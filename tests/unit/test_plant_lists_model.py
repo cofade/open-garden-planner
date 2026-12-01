@@ -481,3 +481,20 @@ def test_global_store_singleton(tmp_path: Path) -> None:
 
     reset_plant_list_store()
 
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        {"list": {"name": "X", "entries": None}},
+        {"name": "X", "entries": None},
+        {"type": "open_garden_planner_plant_list", "list": {"name": "X", "entries": None}},
+        {"type": "open_garden_planner_plant_list", "list": {"name": "X", "entries": "a"}},
+    ],
+)
+def test_a_present_entries_that_is_not_a_list_is_refused(
+    tmp_path: Path, document: dict[str, object]
+) -> None:
+    store = PlantListStore(tmp_path / "null_entries.json")
+    with pytest.raises(ValueError, match="entries"):
+        store.import_list_from_json(json.dumps(document))
+    assert [pl.id for pl in store.all_lists()] == [PlantListStore.FAVORITES_ID]

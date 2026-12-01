@@ -1320,12 +1320,9 @@ class ProjectManager(QObject):
             records.append({"diagnostics": deepcopy(getattr(scene, "_sun_diagnostics", []))})
         return records
 
-    def save_template(self, scene: QGraphicsScene, file_path: Path) -> None:
-        """Export a portable snapshot without changing the current file or history."""
-        from PyQt6.QtCore import QCoreApplication
-
-        from open_garden_planner.core.templates import template_plan
-
+    def is_forbidden_template_target(self, file_path: Path) -> bool:
+        """Whether a template may not be written to ``file_path`` (``.ogp`` applied):
+        the open plan's own file, or a file among the bundled examples."""
         destination = file_path.with_suffix(".ogp")
         bundled = Path(__file__).resolve().parent.parent / "resources" / "examples"
         same_project = self._current_file and (
@@ -1333,7 +1330,16 @@ class ProjectManager(QObject):
             or (destination.exists() and self._current_file.exists()
                 and destination.samefile(self._current_file))
         )
-        if same_project or destination.resolve().is_relative_to(bundled):
+        return bool(same_project or destination.resolve().is_relative_to(bundled))
+
+    def save_template(self, scene: QGraphicsScene, file_path: Path) -> None:
+        """Export a portable snapshot without changing the current file or history."""
+        from PyQt6.QtCore import QCoreApplication
+
+        from open_garden_planner.core.templates import template_plan
+
+        destination = file_path.with_suffix(".ogp")
+        if self.is_forbidden_template_target(file_path):
             raise ValueError(QCoreApplication.translate(
                 "ProjectManager", "Choose a template filename outside the current project and bundled examples."
             ))

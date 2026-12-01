@@ -128,6 +128,11 @@ WRITE_TOOL_NAMES = frozenset(
         "mirror_objects",
         "boolean_objects",
         "replace_species",
+        # #834: the network tools (the two searches spend the user's API quota)
+        "search_plants_online",
+        "apply_online_species",
+        "fetch_companion_data",
+        "load_satellite_background",
         "move_object",
         "set_object_position",
         "delete_object",
@@ -177,6 +182,14 @@ WRITE_TOOL_NAMES = frozenset(
         "add_journal_note",
         "edit_journal_note",
         "delete_journal_note",
+        # #821: task status, propagation dates, crop-rotation records, amendment
+        # preferences and the shopping list; stored document state, one undo step each.
+        "set_task_status",
+        "set_propagation_dates",
+        "reset_propagation_dates",
+        "set_planting_records",
+        "set_amendment_preferences",
+        "set_shopping_item",
         # #816: the object property table, type change and plant details.
         "set_object_properties",
         "change_object_type",
@@ -220,6 +233,53 @@ WRITE_TOOL_NAMES = frozenset(
         "export_pdf",
         "export_dxf",
         "export_csv",
+        # #833: the plan's own settings (location, canvas size, guides, background
+        # images, a season file, the permaculture switches).
+        "set_garden_location",
+        "clear_garden_location",
+        "set_canvas_size",
+        "set_guides",
+        "import_background_image",
+        "set_background_image",
+        "calibrate_background_image",
+        "remove_background_image",
+        "create_season",
+        "create_food_forest_layers",
+        "set_permaculture_auto_assign",
+        # #822: the app-wide libraries (not undo steps) and the guilds in the plan.
+        "create_plant_list",
+        "rename_plant_list",
+        "delete_plant_list",
+        "add_plant_list_entry",
+        "update_plant_list_entry",
+        "remove_plant_list_entry",
+        "set_favorite",
+        "import_plant_list",
+        "save_seed_packet",
+        "delete_seed_packet",
+        "save_custom_plant",
+        "delete_custom_plant",
+        "save_guild_template",
+        "insert_guild",
+        "add_to_guild",
+        "remove_from_guild",
+        # #823: the rest of the File menu. All eleven are behind the token, the four
+        # reads too: they show paths, files and devices of the owner's machine.
+        "export_png",
+        "export_svg",
+        "list_dxf_layers",
+        "import_dxf",
+        "list_printers",
+        "print_plan",
+        "list_plan_templates",
+        "save_plan_as_template",
+        "new_plan_from_template",
+        "list_recent_plans",
+        "clear_recent_plans",
+        # Reads that name files on the owner's machine (section 8.19).
+        "list_seasons",
+        "list_background_images",
+        "list_guild_templates",
     }
 )
 
@@ -276,12 +336,16 @@ def test_registry_gates_exactly_the_hand_written_write_tools() -> None:
 
 
 def test_write_tool_names_count() -> None:
-    # 78 scene/document writes (reorder_layers since #813, three property writes since
-    # #816, set_object_height since #1043, seven multi-object tools since #817, eleven
-    # copy-and-repeat tools since #832, twelve drawing-board tools since #818, five
-    # constraint writes since #819, eleven record writes since #820) plus the four file
-    # tools (#812).
-    assert len(WRITE_TOOL_NAMES) == 82
+    # 133 in all: 115 scene, document, plan-data, library and network writes (among them
+    # reorder_layers since #813, three property writes since #816, set_object_height since
+    # #1043, seven multi-object tools since #817, eleven copy-and-repeat tools since #832,
+    # twelve drawing-board tools since #818, five constraint writes since #819, eleven
+    # record writes since #820, six plan-data writes since #821, eleven plan-setup writes
+    # since #833, sixteen library and guild writes since #822, four network tools since
+    # #834), the four file tools (#812), the eleven File-menu tools (#823) and the three
+    # reads that name files on the owner's machine (list_seasons, list_background_images,
+    # list_guild_templates).
+    assert len(WRITE_TOOL_NAMES) == 133
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

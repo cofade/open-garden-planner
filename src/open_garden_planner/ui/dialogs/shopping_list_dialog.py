@@ -9,8 +9,9 @@ now feeds into here via its "Add to Shopping List" button.
 """
 from __future__ import annotations
 
+import logging
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QBrush, QColor, QFont
@@ -37,6 +38,7 @@ from open_garden_planner.core.i18n import (
     format_trimmed,
     parse_decimal,
 )
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.models.shopping_list import (
     ShoppingListCategory,
     ShoppingListItem,
@@ -44,6 +46,8 @@ from open_garden_planner.models.shopping_list import (
 from open_garden_planner.services.export_service import ExportService
 from open_garden_planner.services.pdf_report_service import PdfReportService
 from open_garden_planner.ui.theme import ThemeColors
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from open_garden_planner.services.shopping_list_service import ShoppingListService
@@ -69,6 +73,7 @@ class ShoppingListDialog(QDialog):
         self,
         service: ShoppingListService,
         parent: QWidget | None = None,
+        operation_context: Any | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(self.tr("Shopping List"))
@@ -76,6 +81,9 @@ class ShoppingListDialog(QDialog):
         self.resize(820, 520)
 
         self._service = service
+        #: The app's operation context; a dialog built on its own (a test) writes through
+        #: one made from its service, with an undo stack of its own (#821).
+        self._operation_context = operation_context
         self._items: list[ShoppingListItem] = []
         # Map row index → ShoppingListItem (None for category header rows).
         self._row_items: list[ShoppingListItem | None] = []
@@ -309,21 +317,48 @@ class ShoppingListDialog(QDialog):
                 return
             if new_price < 0:
                 self._status_label.setText(self.tr("Invalid price — ignored."))
-                self._service.update_price(item, None)
+                self._set_item(item, clear_price=True)
+                item.price_each = None
                 self._refresh_price_cell(row, item)
                 self._refresh_total_cell(row, item)
                 self._update_grand_total()
                 return
-        self._service.update_price(item, new_price)
+        if new_price is None:
+            self._set_item(item, clear_price=True)
+        else:
+            self._set_item(item, price=new_price)
+        item.price_each = new_price
         self._refresh_total_cell(row, item)
         self._update_grand_total()
+
+    def _context(self) -> Any:
+        """The app's context a shopping-list write runs with, or ``None`` (logged)."""
+        from open_garden_planner.ui.operations.context import required_context
+
+        return required_context(self._operation_context, "ShoppingListDialog")
+
+    def _set_item(self, item: ShoppingListItem, **changes: Any) -> None:
+        """Store a changed row through the one operation (one undo step).
+
+        A request that changes nothing does nothing, silently; any other refusal is
+        logged, never raised out of a Qt slot.
+        """
+        from open_garden_planner.ui.operations.plan_data import apply_shopping_item
+
+        context = self._context()
+        if context is None:
+            return
+        try:
+            apply_shopping_item(context, item.id, **changes)
+        except OperationRefused as refused:
+            if refused.code != "unchanged":
+                logger.warning("Shopping list change refused: %s", refused)
 
     def _on_have_toggled(
         self, row: int, item: ShoppingListItem, cell: QTableWidgetItem
     ) -> None:
         excluded = cell.checkState() == Qt.CheckState.Checked
-        pm = self._service.project_manager
-        pm.set_shopping_item_excluded(item.id, excluded)
+        self._set_item(item, excluded=excluded)
         if excluded:
             self._apply_excluded_style(row)
         else:

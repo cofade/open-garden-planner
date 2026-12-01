@@ -41,6 +41,7 @@ from open_garden_planner.ui.views.planting_calendar_view import (
     _GANTT_COLORS,
     PlantingCalendarView,
 )
+from tests.op_context import give_view_context
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -98,6 +99,7 @@ def _view(qtbot) -> PlantingCalendarView:
     pm = ProjectManager()
     pm.set_location({"frost_dates": {"last_spring_frost": "04-09"}})
     view = PlantingCalendarView(scene, pm)
+    give_view_context(view, scene=scene, project_manager=pm)
     qtbot.addWidget(view)
     view._prop_toggle.setChecked(True)
     view.refresh()

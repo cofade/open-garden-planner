@@ -1,20 +1,20 @@
 """Centrally built plant membership actions and one-step transfers."""
 
 import contextlib
+import logging
 from typing import Any
 from uuid import UUID
 
 from PyQt6.QtCore import QCoreApplication, QTimer
 from PyQt6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QVBoxLayout
 
-from open_garden_planner.core.guild_commands import (
-    GuildMembershipCommand,
-    guild_members,
-    remove_membership,
-)
 from open_garden_planner.core.object_types import is_plant_type
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.models.plant_data import PlantFunction
+from open_garden_planner.ui.operations import guilds as guild_operations
 from open_garden_planner.ui.widgets.trait_filters import trait_label
+
+logger = logging.getLogger(__name__)
 
 
 def add_to_guild(item: Any, view: Any) -> None:
@@ -45,18 +45,25 @@ def add_to_guild(item: Any, view: Any) -> None:
     layout.addWidget(buttons)
     if not dialog.exec() or generation != scene.document_generation or item.scene() is not scene:
         return
-    gid = guild_combo.currentData()
-    if not guild_members(scene, gid):
-        return
-    new = {"guild_id": gid, "role": role_combo.currentData()}
-    if item.metadata.get("guild") == new:
-        return
-    old = item.metadata.get("guild")
-    changes: list[tuple[Any, dict[str, Any] | None]] = []
-    if isinstance(old, dict) and old.get("role") == "centre":
-        changes = [(member, None) for member in guild_members(scene, old.get("guild_id", "")) if member is not item]
-    changes.append((item, new))
-    view.command_manager.execute(GuildMembershipCommand(changes))
+    # The dialog's two answers are the operation's parameters. A guild that is gone, or
+    # the same role again, is refused and ignored, as the old handler returned silently.
+    try:
+        guild_operations.add_to_guild(
+            view.operation_context, item_id=str(item.item_id),
+            guild_id=guild_combo.currentData(), role=role_combo.currentData(),
+        )
+    except OperationRefused as refused:
+        if refused.code not in ("unchanged", "unknown_guild"):
+            logger.warning("Plant not added to the guild: %s", refused)
+
+
+def _remove_from_guild(view: Any, item: Any) -> None:
+    """The 'Remove from guild' entry: the operation, never an exception out of a Qt slot."""
+    try:
+        guild_operations.remove_from_guild(view.operation_context, item_id=str(item.item_id))
+    except OperationRefused as refused:
+        if refused.code != "not_in_guild":
+            logger.warning("Plant not removed from the guild: %s", refused)
 
 
 def build_guild_actions(menu: Any, item: Any) -> None:
@@ -89,4 +96,4 @@ def build_guild_actions(menu: Any, item: Any) -> None:
     add.triggered.connect(defer_add)
     remove = menu.addAction(QCoreApplication.translate("GuildActions", "Remove from guild"))
     remove.setEnabled(item.metadata.get("guild") is not None)
-    remove.triggered.connect(lambda: view.command_manager.execute(remove_membership(item.scene(), item)))
+    remove.triggered.connect(lambda: _remove_from_guild(view, item))

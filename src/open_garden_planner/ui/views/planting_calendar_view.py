@@ -13,6 +13,7 @@ transplanting), with user-adjustable per-step dates.
 from __future__ import annotations
 
 import datetime
+import logging
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
@@ -36,6 +37,7 @@ from open_garden_planner.app.settings import get_settings
 from open_garden_planner.core.frost_dates import parse_frost
 from open_garden_planner.core.i18n import format_day_month, month_abbreviation
 from open_garden_planner.core.measurement_display import length_text, temperature_text
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.sim_clock import plan_day_of
 from open_garden_planner.core.solar import plan_place
 from open_garden_planner.core.units import LengthStyle
@@ -56,6 +58,7 @@ from open_garden_planner.services.task_status import effective_status
 from open_garden_planner.services.weather_service import WeatherForecast, get_frost_alerts
 from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.icons import get_icon, get_pixmap
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import (
     URGENCY_TOKENS,
     is_dark_theme,
@@ -115,6 +118,8 @@ def _urgency_qcolor(urgency: str) -> QColor:
 
 # All task types including propagation steps
 _PROP_TASK_TYPES = ("prick_out", "harden_off")
+
+logger = logging.getLogger(__name__)
 
 # Refresh debounce — coalesce edit/undo bursts and skip work while the tab is
 # hidden (refresh() is heavyweight, #210/#225). Mirrors the Tasks tab pattern.
@@ -493,7 +498,11 @@ class _DashboardPanel(QFrame):
             done_btn.hide()
         else:
             task_id = task.task_id
-            done_btn.toggled.connect(lambda checked: self.task_toggled.emit(task_id, checked))
+            bind_signal(
+                done_btn.toggled,
+                lambda checked: self.task_toggled.emit(task_id, checked),
+                op="set_task_status",
+            )
 
         return row
 
@@ -1270,6 +1279,9 @@ class PlantingCalendarView(QWidget):
         #: two cannot disagree about which frost anchor years exist (#414).
         self._plan_state: PlanState | None = None
         self._soil_service: Any | None = None
+        #: The app's operation context (``set_operation_context``); without one a write
+        #: is dropped and logged as an error (#821).
+        self._op_context: Any | None = None
         # Debounced refresh so the view can be wired to stack_changed (undo/redo)
         # without heavyweight churn; skips work while the tab is hidden (#225).
         self._refresh_timer = QTimer(self)
@@ -1287,6 +1299,17 @@ class PlantingCalendarView(QWidget):
     def set_soil_service(self, service: Any | None) -> None:
         """Inject the SoilService so the dashboard can show soil mismatch cards (US-12.10d)."""
         self._soil_service = service
+
+    def set_operation_context(self, context: Any) -> None:
+        """Give the view the app's operation context, the one the agent's tools run with."""
+        self._op_context = context
+
+    def _operation_context(self) -> Any:
+        """The app's context a task-status or propagation-date write runs with (#821), or
+        ``None`` (logged)."""
+        from open_garden_planner.ui.operations.context import required_context
+
+        return required_context(self._op_context, "PlantingCalendarView")
 
     def schedule_refresh(self) -> None:
         """Coalesce refresh requests (debounced) — safe to wire to stack_changed."""
@@ -1678,10 +1701,17 @@ class PlantingCalendarView(QWidget):
         kick off a redundant weather fetch; the resulting ``task_states_changed``
         already schedules a (debounced) full refresh in the app.
         """
-        if hasattr(self._project_manager, "set_task_completion"):
-            self._project_manager.set_task_completion(
-                task_id, done, done_date=plan_day_of(self._canvas_scene)
-            )
+        from open_garden_planner.ui.operations.plan_data import apply_task_status
+
+        context = self._operation_context()
+        if context is None:
+            return
+        try:
+            apply_task_status(context, task_id, "done" if done else "open")
+        except OperationRefused as refused:
+            # The toggle already shows the state: a no-change request does nothing.
+            if refused.code != "unchanged":
+                logger.warning("Task status change refused: %s", refused)
         self._rebuild_dashboard()
 
     def _on_propagation_toggled(self, checked: bool) -> None:
@@ -1711,6 +1741,8 @@ class PlantingCalendarView(QWidget):
         this layer and `set_propagation_override` apply the SAME rule rather than
         two rules that happen to agree on well-formed input.
         """
+        species_key: str
+        writes: list[tuple[str, str, str]]
         species_key, writes = payload            # type: ignore[misc]
 
         # ALL-OR-NOTHING. The loop below writes as it goes, so a batch whose second
@@ -1744,12 +1776,19 @@ class PlantingCalendarView(QWidget):
             self.step_date_rejected.emit(species_key, invalid[0])
             return
 
+        from open_garden_planner.ui.operations.plan_data import apply_propagation_steps
+
         refused: list[str] = []
-        for step_id, start_iso, end_iso in writes:
-            if not self._project_manager.set_propagation_override(
-                species_key, step_id, start_iso, end_iso
-            ):
-                refused.append(step_id)
+        context = self._operation_context()
+        if context is None:
+            return
+        try:
+            # The whole gesture is ONE undo step (the same body set_propagation_dates runs).
+            apply_propagation_steps(context, species_key, list(writes))
+        except OperationRefused as refusal:
+            # "unchanged": every step already has these dates; nothing to store.
+            if refusal.code != "unchanged":
+                refused = [writes[0][0]] if writes else []
         if refused:
             # The panel filters inverted pairs before emitting, so this should be
             # unreachable. Checking it anyway is the point: `set_propagation_override`
@@ -1806,7 +1845,21 @@ class PlantingCalendarView(QWidget):
 
     def _on_step_date_reset(self, species_key: str, step_id: str) -> None:
         """Clear a propagation step override and revert to calculated dates."""
-        self._project_manager.clear_propagation_override(species_key, step_id)
+        from open_garden_planner.ui.operations.plan_data import apply_propagation_steps
+
+        context = self._operation_context()
+        if context is None:
+            return
+        try:
+            apply_propagation_steps(
+                context,
+                species_key,
+                [(step_id, None, None)],
+                action="reset_propagation_dates",
+            )
+        except OperationRefused as refusal:
+            if refusal.code != "no_override":
+                logger.warning("Propagation reset refused: %s", refusal)
         self.refresh()
         self._repopulate_detail(species_key)
 

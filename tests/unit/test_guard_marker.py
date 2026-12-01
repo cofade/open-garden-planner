@@ -126,6 +126,9 @@ NOT_A_GUARD: dict[str, str] = {
     "tests/unit/test_scene3d_mutation_script.py::test_a_broken_run_fails_the_script": "hands the helper a tmp_path tree",
     "tests/unit/test_quick3d_boundary.py::test_importing_the_package_is_free": "hands the helper a tmp_path tree",
     "tests/integration/test_distribution_inventory_pipeline.py::test_pipeline_generates_and_verifies_a_bundle": "hands the helper a tmp_path tree",
+    # #823: a refused export must write nothing, checked by globbing the test's own tmp_path.
+    "tests/unit/test_file_actions_operations.py::test_export_svg_refuses_a_width_out_of_range_and_a_missing_folder": "globs only its own tmp_path for a file a refusal must not write",
+    "tests/integration/test_agent_file_actions.py::test_export_png_over_mcp_refuses_out_of_range_and_writes_nothing": "globs only its own tmp_path for a file a refusal must not write",
     "tests/integration/test_distribution_inventory_pipeline.py::test_pipeline_fails_closed_on_lock_drift": "hands the helper a tmp_path tree",
     "tests/integration/test_distribution_inventory_pipeline.py::test_pipeline_records_the_version_it_was_told": "hands the helper a tmp_path tree",
     "tests/integration/test_msix_packaging.py::test_dry_run_stages_a_complete_package_layout": "hands the helper a tmp_path tree",

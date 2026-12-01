@@ -54,10 +54,15 @@ from open_garden_planner.agent_api.tools import editing as editing_tools
 from open_garden_planner.agent_api.tools import files as files_tools
 from open_garden_planner.agent_api.tools import garden as garden_tools
 from open_garden_planner.agent_api.tools import geometry as geometry_tools
+from open_garden_planner.agent_api.tools import guilds as guilds_tools
 from open_garden_planner.agent_api.tools import history as history_tools
 from open_garden_planner.agent_api.tools import layers as layers_tools
+from open_garden_planner.agent_api.tools import libraries as libraries_tools
+from open_garden_planner.agent_api.tools import network as network_tools
 from open_garden_planner.agent_api.tools import objects as objects_tools
 from open_garden_planner.agent_api.tools import plan as plan_tools
+from open_garden_planner.agent_api.tools import plan_data as plan_data_tools
+from open_garden_planner.agent_api.tools import plan_setup as plan_setup_tools
 from open_garden_planner.agent_api.tools import prompts as prompts_tools
 from open_garden_planner.agent_api.tools import properties as properties_tools
 from open_garden_planner.agent_api.tools import render as render_tools
@@ -407,9 +412,14 @@ def build_server(
     layers_tools.register(r, providers)
     history_tools.register(r, providers)
     garden_tools.register(r, providers)
+    plan_data_tools.register(r, providers)
+    libraries_tools.register(r, providers)
+    guilds_tools.register(r, providers)
     files_tools.register(r, providers)
     render_tools.register(r, providers)
     editing_tools.register(r, providers)
+    plan_setup_tools.register(r, providers)
+    network_tools.register(r, providers)
     resources_tools.register(r, providers)
     prompts_tools.register(r, providers)
     mcp.registrations = r.registrations

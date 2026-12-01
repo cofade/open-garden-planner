@@ -255,6 +255,9 @@ class Harness:
     client: McpClient
     files: Path
     _dispatched: list[str] = field(default_factory=list)
+    #: The test's ``monkeypatch``: a scenario that needs a seam (the printer, #823) patches
+    #: through it, so the patch is undone with the test.
+    monkeypatch: Any = None
 
     # -- the plan ------------------------------------------------------------
     @property
@@ -383,7 +386,11 @@ def harness(qtbot: Any, monkeypatch: Any, files: Path) -> Iterator[Harness]:
     from open_garden_planner.app.application import GardenPlannerApp
     from open_garden_planner.app.settings import get_settings
     from tests.agent_api_helpers import start_server
+    from tests.library_helpers import isolate_app_libraries
 
+    # The plant lists, the seed inventory, the custom plants and the guild templates are
+    # app-wide singletons: the scenarios of #822 write them, so they live under ``files``.
+    isolate_app_libraries(files / "app-data", monkeypatch)
     get_settings().show_welcome_on_startup = False
     app = GardenPlannerApp()
     qtbot.addWidget(app)
@@ -408,7 +415,7 @@ def harness(qtbot: Any, monkeypatch: Any, files: Path) -> Iterator[Harness]:
         )
         client = McpClient(server.url, TOKEN)
         client.start()
-        h = Harness(app, server, client, files, dispatched)
+        h = Harness(app, server, client, files, dispatched, monkeypatch)
         try:
             yield h
         finally:

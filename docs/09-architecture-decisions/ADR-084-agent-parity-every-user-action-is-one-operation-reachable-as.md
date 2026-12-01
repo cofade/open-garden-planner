@@ -969,3 +969,387 @@ The decisions they changed:
 - **The vertex ceiling** `MAX_POLYGON_VERTICES` moved Qt-free to `core/polygon_limits.py`;
   the split and boolean refusals and tool descriptions are generated from it
   (`registry.doc_values`), so no text can name another limit.
+
+## ADR-084 addendum: task status, propagation dates, crop rotation, amendments and the shopping list (#821)
+
+Nine tools and five commands for data the GUI wrote straight into `ProjectManager`
+(FR-AGENT-59 to 63). Decisions:
+
+- **Two layers per area, as in the garden records (#820).** An operation checks what an agent can
+  get wrong; the widgets call the body beneath it with a task, step, bed or row they already hold.
+  The Tasks tab's existing tests mark `harvest:tomato` done on a plan with no such task, so a look-up
+  in the GUI path would have broken them (and would have cost a full task generation per click). The
+  bodies are `apply_task_status`, `apply_propagation_steps`, `replace_bed_records` and
+  `apply_shopping_item`; each shares every other check (dates, statuses, the unchanged refusal) with
+  its operation. The amendment preferences need no second layer.
+- **Task ids.** An id is known when it is a manual task or one of the tasks the engine derives for the
+  year before, of and after the plan day (and the year the id itself ends in, and the wall-clock year
+  when the plan stands elsewhere: a live frost alert is dated on the wall clock, #859); the same
+  generators the Tasks tab and `get_tasks` run. A manual task cannot be dismissed (the tab offers Edit
+  and Delete; the refusal points to `delete_manual_task`), a calendar or propagation task cannot
+  (`Task.dismissible`). "Already has that status" compares the stored state with the plan day: a past
+  snooze is open, a done task stays done after its week (archived), and a snooze with another date is a
+  change. The date of a done task and the snooze test use the plan day (`ctx.plan_date()`, the scene's
+  day for a bare context), as `TasksView._mark_done` always did.
+- **Propagation.** The key is normalised (trimmed, lower case) BEFORE the command takes its snapshot, so
+  undo restores under the key execute wrote. The setter's `False` (inverted or unparseable dates) is now a
+  refusal, and the command validates on construction so no invalid pair reaches the stack. A species is
+  known when a plant of the plan has propagation data for it (`PlanState.propagation_species`), a step when
+  it is one of `STEP_IDS`. An override whose stored dates are invalid (a hand-edited file) cannot be put
+  back by undo through the setter, which refuses it: accepted, the reader ignores such a pair anyway (#415).
+- **Crop rotation.** `set_planting_records` REPLACES the bed's records (the shape of `set_succession_plan`,
+  no record ids). The new dict is built from the stored rows at the moment of the call: other beds' rows,
+  rows that cannot be read and keys this code does not know are kept. Today's panel wrote
+  `history.to_dict()`, which dropped every unreadable row; that data loss is gone. The panel passes the
+  bed's records in stored order and an edit removes ONE equal record (a record has no id). The rule for a
+  bed moved out of `GardenPlannerApp._is_bed_item` into `plan_data.is_crop_rotation_bed` (the app's method
+  delegates); the history rebuild is `crop_rotation_history`, shared by the app's signal handler and the
+  panel. A record accepts a year of 1900 to 2200 (the dialog's 2000 to 2100 is inside), an empty family and
+  an empty nutrient demand; an `area_id` an agent gives in a record is ignored, a record's bed is `bed_id`.
+- **Amendments.** `enabled_amendment_ids` null means "all", omitted leaves it (the tool maps omission to
+  `OMITTED`, a private default hidden from the schema, as `create_object`'s `box_dx`); the issue's text is
+  followed, and the description says so in capitals because an agent that sends `null` for "unspecified"
+  would enable everything. The set of every id is stored as `None`, as the dialog does. The library list and
+  its three groups come from `group_amendments`, moved out of the dialog into
+  `services/amendment_loader.py`; the tool reports the English name.
+- **Shopping list.** The read returns the rows of `ShoppingListService.build()` (the dialog's own list).
+  The issue says "price optional"; one parameter cannot be both "leave" and "remove", so the tool has
+  `clear_price` (the dialog clears on an empty or a negative entry, and keeps doing so). A negative price is
+  refused by the tool. `SetShoppingItemCommand` patches only that item's key of the price table in `execute`
+  and `undo`: `prune_stale_prices` writes the table outside the stack. `ShoppingListService.update_price`
+  had no production caller and is removed (its tests run the operation), so the one G2 write of
+  `set_shopping_list_prices` left is `prune_stale_prices`, which the issue says to leave alone.
+- **The GUI behaviour that changed.** Every one of the listed actions is now an undo step and marks the
+  document dirty through the stack (they did mark it dirty before, through the setter); a request that
+  changes nothing does nothing, silently (before, a repeated "Done" rewrote the done date); an Edit in the
+  crop-rotation panel no longer drops unreadable rows. Nothing else.
+- **Not changed.** `FILE_VERSION`, the saved keys, `set_task_completion` (kept; it has no caller now) and
+  the existing tools but `delete_manual_task`, whose sentence on completing and dismissing now points to
+  `set_task_status`; the refusal text of `refuse_generated_task` still says the Tasks tab (a follow-up).
+
+## ADR-084 addendum: the libraries outside the plan and the guilds (#822)
+
+Twenty-two tools (FR-AGENT-64 to 68): plant lists, the favourites, the seed inventory, the
+custom plants, the guild templates and the guilds in the plan. Decisions:
+
+- **Two domains.** `libraries` (`ui/operations/libraries.py`, `agent_api/tools/libraries.py`,
+  toolset `library`) holds the four stores that live in the app's data folder; `guilds`
+  (`ui/operations/guilds.py`, `agent_api/tools/guilds.py`) holds the templates and the guilds in
+  the plan. Reads of the guilds (`list_guild_templates`, `list_guilds`) and the three plan writes
+  are in the `garden` toolset, `save_guild_template` in `library`.
+- **The stores come from the context.** `OpContext` gained `plant_list_store`, `seed_inventory`,
+  `plant_library` and `guild_library()` (a fresh `GuildLibrary`, because it reads its folders when
+  built), each from the source's own attribute when it has one and from the app-wide accessor
+  otherwise, and two refresh hooks (`refresh_seed_inventory`, `refresh_custom_plants`). No body
+  calls a `get_...()` accessor, so a test injects a temporary store, and a panel hands the
+  operations ITS store (the Plant Lists panel, the Seed Inventory tab and the Manage Custom Plants
+  dialog build a small context over the store they hold).
+- **`app_data` and not undoable.** Every library write is `effect="app_data"`,
+  `undo="not_undoable"` with one shared reason, and its description says "NOT an undo step" and
+  names the call that reverses it. This is the first use of the effect. The guild plan writes are
+  ordinary `plan_write` one-step operations.
+- **The question #816 deferred (option (c)) is answered.** `save_custom_plant` writes the
+  app-wide library only. No tool edits a placed plant's species fields, `set_plant_details` and
+  `set_object_properties` stay as they were, and `save_custom_plant` never touches the plan: a
+  placed plant keeps its own copy of the species data, as the Manage Custom Plants dialog has
+  always told the user. The GUI's own path is unchanged in effect: the Plant Details panel still
+  writes the library and pushes its plan command (one undo step for the plan, none for the
+  library, #559), but the library half is now the same operation, run with `trusted=True` because
+  the panel holds a whole record including the provider fields (`source_id`, `data_source`, the
+  raw payload) that the agent tool cannot set.
+- **A GUI-only parameter an agent never passes.** `add_plant_list_entry`, `update_plant_list_entry`
+  and `set_favorite` also take a finished species record (`species`, `refresh_species`) because a
+  search result or a plant's snapshot has no catalogue key, and `save_custom_plant` takes
+  `trusted`. G4 only requires the REQUIRED parameters, so the tools do not pass them; the
+  descriptions do not mention them. One shared helper (`plant_species_of_item`) answers "which
+  species has this plant" for both the panel and `item_id`.
+- **Save semantics.** `save_seed_packet` and `save_custom_plant` take only the fields to change and
+  a `clear_fields` list for the nullable ones (a null in a tool call cannot tell "keep" from
+  "empty"). They do not refuse a request that changes nothing: there is no undo step to keep
+  clean, and the Plant Details panel's save would otherwise be refused after the widgets had
+  already changed the record it shares with the library. Every other change that would do nothing
+  is refused, as the issue says for `set_favorite`. A value the dialogs cannot produce is refused
+  (the seed dialog's year, quantity, temperature and day ranges; a species minimum above its
+  maximum; an unknown enum key). The photo of a seed packet is never writable by a tool: it is a
+  file the app attaches.
+- **A write the store hides.** `PlantLibrary._save` swallows an `OSError`, so `save_custom_plant`
+  and `delete_custom_plant` read the file back (`PlantLibrary.stored_record`, a reader), compare
+  it as JSON (a tuple in the record must not look like a lost write) and refuse and roll the
+  memory back when it differs. A record that cannot be written as JSON is refused before the
+  library is touched, because its writer opens the file for writing first and would leave it
+  truncated. `SeedInventoryStore.save` raises, so the seed
+  operations catch it, restore the packet and refuse; `import_plant_list` removes a list the store
+  inserted before its write failed.
+- **`list_plant_lists` is its own operation.** `get_plant_lists` stays what it was (the resource's
+  body, and the test that pins it as reachable only through the resource); the tool's operation is
+  richer (the favourites flag, every entry id).
+- **Idempotence.** Declared idempotent, with the repeat refused as "no change": rename, delete,
+  `add_plant_list_entry`, `update_plant_list_entry`, remove, `set_favorite`, both deletes,
+  `save_guild_template`, `add_to_guild`, `remove_from_guild`. Not idempotent: `create_plant_list`,
+  `import_plant_list`, `save_seed_packet` and `save_custom_plant` (a call without an id adds one
+  each time), `insert_guild`. The shared hint test compares plan state, which the library tools do
+  not touch, so their repeats are run in `tests/integration/test_agent_libraries.py` and
+  `test_agent_guilds.py` and named in that test's own-test set.
+- **Guilds.** `insert_guild` runs the dialog's `prepare_guild` again from its parameters; the
+  dialog keeps its preview and its inline error, then hands its answers (`request`) to the
+  operation, which reads `auto_assign` from the project as the app did. `add_to_guild` and
+  `remove_from_guild` keep what the menu did: they work on a plant inside a group and on a locked
+  layer, a centre that joins another guild or leaves its own dissolves the old guild in the same
+  command, and a centre cannot join its own guild. `save_guild_template` moved the editor's checks
+  into the operation and takes `replace_existing` (the editor's "edit" versus "new or
+  duplicate"); a bundled id is refused because `GuildLibrary.save` would otherwise write a
+  shadowing user file. There is no delete tool (the app has no delete).
+- **Gate numbers.** G2 for `PlantListStore`, `SeedInventoryStore` and `GuildLibrary` fell to zero,
+  and for `PlantLibrary` to zero except `import_from_dict`, which is the plan load's sync of a
+  plan's custom plants into the library (`ProjectManager._sync_custom_plants`, in `core`): a side
+  effect of opening a file, not an action in the issue's table. G1: `GuildMembershipCommand` 4 to
+  3, `execute` 57 to 54. G7: the plant-list menu, the seed tab's buttons and the custom-plants
+  dialog's buttons are declared.
+- **Tests never touch the user's data.** `tests/library_helpers.py` builds the four stores under
+  `tmp_path` and swaps the singletons (`isolate_app_libraries`); the parity harness does so before
+  it builds its app. The data folder redirect of `tests/conftest.py` still stands underneath.
+- **No disk path in a result.** A refusal or a read never carries a folder: the import names only
+  the exception class of an `OSError`, and a template file that failed to load has the template
+  folders replaced by `<templates>`. Tests plant an error that contains a path.
+- **Limits.** Text fields take up to 2000 characters (100000 for notes and descriptions), a guard
+  against a runaway agent that no field a person types in reaches; the GUI logs a refusal, so the
+  limits are far above what a dialog can produce.
+- **A custom plant as a species key.** Its id works for `add_plant_list_entry`, `set_favorite` and
+  `insert_guild` (as a template's suggested species, a `selections` value or the centre);
+  `set_species` assigns bundled species only and refuses it. The app's "Load Custom Plant" button
+  therefore has no agent route, and the tool descriptions say so (a test pins each claim).
+- **Not done, on purpose.** `ProjectManager.seed_inventory` (a plan copy nothing writes, which
+  `ShoppingListService` reads) is untouched, as the issue asks; the operations use the app-wide
+  store the tab shows. The oddity is for the owner to decide.
+
+## ADR-084 addendum: the File menu (#823)
+
+Eleven tools and three named changes (tier B, package 3 of the parity epic). The decisions:
+
+- **The write token covers every new tool, the four reads too.** `list_dxf_layers`,
+  `list_printers`, `list_plan_templates` and `list_recent_plans` are `effect=read` but
+  `gate=write_token`: they show files, devices and paths of the owner's machine, and
+  `garden://examples` already leaves the owner's templates off the open surface on purpose
+  (`examples_resource`: "intentionally excludes personal templates"). A reader without the token can
+  still list the bundled examples through that resource. This is the rule for every new tool that
+  names a file or a path on the owner's machine (§8.19, "Paths and the token"; the package-3 rules
+  addendum below).
+- **Pictures.** `export_png` and `export_svg` call `ExportService` through the operation and are
+  `waits_for_sun_map` (the dispatcher runs them behind `SunExportGate.run_worker`); the GUI
+  handlers wrap the same call in `run_gui`, so the wait dialog and `ExportCanceled` survive. The
+  PNG has its own result model (`ImageExportResult`): `ExportResult.format` is a closed
+  `Literal` and a field added to it would change four tools' published schemas. Bounds: dpi 72
+  to 600, width 1 to 500 cm, at most 100 million pixels. The pixel bound is ours: Qt returns a
+  null image without an error beyond what the machine can allocate, which would have painted
+  into nothing.
+- **One path resolver.** Every output goes through `resolve_export_path`. Its refusal for a
+  missing folder is now an `ExportRefused` (a `ValueError` subclass with the code `bad_path`), so
+  the message is unchanged for the four older tools and a new operation can make it an
+  `OperationRefused`. A DXF to READ goes through `resolve_input_path`, built on the same base
+  folder (`resolve_plan_relative`: the plan's folder, never the working folder): the name is used
+  as given (the dialog offers All Files; `resolve_export_path` would rewrite the extension) and
+  the file must exist. A template to open joins the same base folder (`resolve_plan_relative`) and is then
+  checked by `validate_open_plan`, as `open_plan` does, so its refusal text stays the same.
+- **The DXF import is one undo step, which it was not.** `DxfImportService.import_file` added
+  the layers a file named to the scene while it parsed, outside any command: undoing the import
+  left them, and a refusal after the parse left them too. It now leaves the scene untouched and
+  returns the layers the items need (`DxfImportResult.new_layers`); the operation puts them in
+  the same `CompoundCommand` as the items through the new `AddImportedLayersCommand`, which
+  appends them at the bottom like `CanvasScene.add_layer` did and activates nothing
+  (`AddLayerCommand` inserts at the top and activates, which an import must not do). This
+  changes the GUI's Import DXF too: its Ctrl+Z removes the layers as well.
+- **Printing.** `print_plan` prints to a named printer or the system's default with no preview:
+  `GardenPrintManager.print_to(printer)` runs `_render_to_printer`, the routine the preview
+  dialog also runs per page. A printer that cannot be opened is a refusal (the routine used to
+  return silently). The printer is built by `open_printer(name)` of `ui/operations/files.py`, the
+  one place a device is asked for and the seam the tests replace with a PDF-writing printer. File >
+  Print keeps its options dialog and the preview: the user's last click in the preview is the
+  print command, and the operation has no moment in which to open one. `include_grid` and
+  `include_labels` are `None` by default, meaning what the canvas shows now, as the dialog's boxes.
+  The page count is the dialog's own `tile_grid` of the page the printer was given.
+- **Templates.** `save_plan_as_template` takes exactly one of `name` (the app's templates folder)
+  and `file_path`; the target rule (`ProjectManager.is_forbidden_template_target`: the open plan's
+  own file or a bundled example) is asked first and refused with the code `template_target`, which
+  the GUI maps back to its translated text; any other failure of the write is `write_failed`. It does not
+  flush the side panels: the menu entry does not, and a flush could dirty the plan. An
+  existing template is replaced without a question, like every export. `new_plan_from_template`
+  mirrors `open_plan` with `as_template=True`; a file that cannot be read is a refusal that keeps
+  the load error as its cause, which the GUI shows in its own translated words.
+- **The GUI handlers call the operations.** New Project (with the dialog's year), New from
+  example and template, Save as template, the five exports, Import DXF and Clear Recent
+  Projects run the operation after their dialog (`force=True` where the unsaved-changes question
+  was asked first). New, Open, Save and Save As, whose tools exist, and Print declare their
+  operation through `bind_action` without running it (their GUI paths keep the recovery offer, the autosave
+  clean-up and the preview). The PDF dialog's progress bar is the operation's `progress_callback`, and
+  its name field the operation's `project_name`: both are left out of the tool.
+- **Exit is not exempted.** The issue asked for an entry with category `process`, but G4 accepts
+  an exemption only for an OPERATION that no tool reaches, and Exit has none; an entry would be
+  "exempted but is not an operation" and fail. The entry stays undeclared in the G7 baseline
+  (the owner decides, here or later, whether `view_only` or a new category is right).
+- **Known gap.** The PDF dialog's `project_name` is not a tool parameter (the issue's list has
+  none); a tool call names the report after the plan.
+
+## ADR-084 addendum: the plan's own settings (#833)
+
+Location, canvas size, ruler guides, background images, seasons and the two permaculture
+switches are fifteen operations in a new domain `plan_setup` (`ui/operations/plan_setup.py`, tools in
+`agent_api/tools/plan_setup.py`, scenarios in `tests/parity/scenarios/plan_setup.py`). Decisions:
+
+- **Toolsets** (the issue named none): location, seasons and the permaculture tools `garden`;
+  the canvas size and the background-image tools `core`; the guides `cad` (a drawing aid).
+  `create_season` is `effect=file` (it writes a plan file and rewrites the saved one), so it is
+  `not_undoable` with that reason, not additive, idempotent (a repeat is refused: the file exists).
+- **New commands** in `core/plan_setup_commands.py`: `SetLocationCommand`,
+  `ResizeCanvasCommand`, `SetGuidesCommand`, `SetBackgroundImageStateCommand` (opacity, lock and
+  scale together, labelled by what changed). None moves an object, so none needs the restack
+  scans (`changes_ground_band`, `changes_containment` False). `CommandManager` marks the
+  document dirty on every step, which fixes the two defects (the canvas size and the guides did
+  not mark the plan changed).
+- **Importing and removing an image use `CreateItemCommand` and `DeleteItemsCommand`.** The
+  issue asked to test first whether they restore the image exactly: a round trip (import, remove,
+  undo, redo, save, reload) compares the whole serialised image, and it holds, so no dedicated
+  command was written (`tests/unit/test_plan_setup_operations.py`). The remove step's label is the
+  generic "Delete item"; the import step's is "Create background image".
+- **A background image's id.** The image had no id (`BackgroundImageItem` is not a
+  `GardenItemMixin`, and giving it `item_id` would make every object tool see it). It now has an
+  `image_id` (a UUID made at construction), saved as an ADDITIVE `image_id` key (older versions
+  ignore it, no `FILE_VERSION` change); a plan saved before #833 gets fresh ids on load, and a
+  placeholder (missing picture) keeps the id of its session only, because its raw record is saved
+  as it was read. The issue said to stop and ask when no stable id exists; the brief of this
+  package told the agent to take the recommended route instead.
+- **`set_garden_location` REPLACES** the whole location (the dialog does), takes an extra
+  optional `timezone` (the dialog's time-zone box; ADR-053 addendum, #945), and keeps a zone name
+  already stored even when this machine does not know it. `get_garden_location` answers `null` for a
+  stored location without numeric coordinates (`plan_place`), so a hand-edited plan cannot break
+  the read model.
+- **Guides.** A gesture (drag, drop on the ruler, the position prompt) works on a DRAFT copy held
+  by the view and pushes ONE `set_guides` step when it ends; the scene's list is not touched
+  mid-gesture and no command is pushed per mouse move. The operation has a parameter `bounded`
+  (default true: a guide must lie on the canvas, as the tool's description says); the GUI passes
+  false because a ruler reaches past the canvas edge and a user may drop a guide there. A new
+  document now starts with no guides (they were left over from the old plan).
+- **Calibration.** The two measured points lie `d` scene units apart where the image is drawn at
+  `1 / scale_factor` units per pixel, so they are `d * scale_factor` pixels apart; the old code
+  used `d` as pixels, which is right only for an image never calibrated before. The one function
+  `calibrated_scale_factor` serves the context-menu flow and `calibrate_background_image`.
+  The tool is not idempotent: the points are read on the image as it is.
+- **`create_season`** takes `file_path` (default: next to the saved plan, `<name>_<year>.ogp`, the
+  Season Manager's own suggestion, now one function), `keep_plants` and an operation-only
+  `overwrite` (the GUI passes true: its save dialog has already asked). The checks the Season
+  Manager makes (a saved plan, the year range) are shared; the rest are the file refusals above.
+  The message box asking to open the new season stays in the GUI.
+- **`create_food_forest_layers` is additive and NOT declared idempotent**, although a repeat is
+  refused: the registrar's rule keeps `additive` and `idempotent` apart.
+- **GUI refusal texts.** `plan_setup.refusal_messages()` maps the codes a dialog can still reach
+  to translated sentences (`PlanSetup` context); an `unchanged` refusal is silent.
+- **Not here.** The satellite background (#834, a network request). `resize_canvas` and
+  `set_guide_lines([])` stay direct calls in the new-document path (`_new_project_document`), which
+  is neither the user's Canvas Size action nor a guide edit: a new document has no undo history to
+  join. The satellite import composes `ResizeCanvasCommand` (#834).
+
+## ADR-084 addendum: actions that use the network (#834)
+
+Five tools for the three things the app fetches on a user's request: the online plant
+search and the species it applies, Permapeople companion data and the satellite background,
+plus the offline catalog search the same dialog starts with (FR-AGENT-79 to 82). Decisions:
+
+- **Three phases.** A network action is a `prepare_*` operation on the main thread (it
+  validates, reads the keys from the settings and returns a request object of
+  `services/network_fetch.py`), the fetch in a daemon thread, and an apply operation on the
+  main thread. The tool handler calls both operations through `providers.call` (G4 sees both
+  names) and runs the fetch with `agent_api/network.fetch_off_main`: one overall deadline
+  (60 s for the plant databases, 120 s for a satellite mosaic of up to nine requests), and a
+  cancel flag set on a timeout or a cancelled call (the server stopping) that the satellite
+  fetch polls between tiles (`fetch_bbox`'s `cancel_check`). The abandoned thread's answer is
+  dropped; nothing is applied after a call has ended. The thread is a daemon of its own, not
+  anyio's worker pool (whose threads are not daemons), so a request still running when the app
+  closes never holds the exit; stopping the server with a fetch in flight is tested. `MainThreadBridge`'s timeout is not
+  lengthened: no request ever runs on the main thread. The apply operation checks again what
+  it changes (the plant may be gone), so a plan edited during the fetch is refused cleanly.
+- **The prepare operations are `effect="network"`, `not_undoable`.** The harness requires one
+  `one_step` operation per tool, and phase 1 changes nothing. `store_companion_data` is
+  `app_data`, `not_undoable` (it fills the app-wide cache, not the plan).
+- **The keys stay in the request objects.** A prepare operation returns
+  `PlantAPIManager` / `PermapeopleClient` instances (built from the settings on the main
+  thread) or a `SatelliteRequest` whose key field has `repr=False`; no tool result model has a
+  field that could hold one. Every fetch failure becomes `network_fetch`'s own sentence, never
+  an HTTP library's text (a `requests` error names the URL, and Trefle and Perenual put the key
+  in the URL). That leak was real below the tools too: `PlantAPIManager.search` logged the
+  client's error text, URL and token included. The Trefle and Perenual clients now redact the
+  credential (`plant_api/base.redact_secrets`) and no longer chain the original exception (a
+  logged traceback would print it). A test fakes the failure at the `requests` layer and finds
+  the key in no result, error text or log line.
+- **Searches are token-gated (the issue's recommendation, taken).** Both searches change no
+  plan, but each call spends the user's API quota; only a client the user allowed to edit may
+  spend it. `search_plant_catalog` is offline and open. `search_plants_online` is declared
+  `additive` (it changes nothing) and NOT `idempotent`: a repeat changes no state, but every
+  repeat is another billed request, so it is not offered as retry-safe (the registrar's
+  "additive tools are not idempotent" invariant holds as well).
+- **The GUI runs the same operations.** The search dialog's OK calls `apply_species_record`
+  (the spacing-override question is asked first, `species_override_conflicts`, and its answer
+  is `apply_database_size`); the map picker's result goes through
+  `apply_satellite_background`; the companion panel runs `prepare_companion_fetch`, then the
+  fetch on a daemon thread polled by a timer, then `store_companion_data`, so the window no
+  longer freezes during the request. The dialogs themselves stay.
+- **The satellite import is one `CompoundCommand` of #833's commands**:
+  `DeleteItemsCommand` for the old images, `ResizeCanvasCommand`, `CreateItemCommand` for the new
+  one, so the restack flags and the bed bookkeeping are those commands' own. A calibration of a
+  removed image is stopped first, as `remove_background_image` does. The apply also refuses a plan
+  opened or started during the fetch (`plan_changed`: the prepare operation and the GUI capture
+  `scene.document_generation`, the apply compares it, as `guild_actions.add_to_guild` does).
+- **Area limits.** `MapPickerDialog` enforces only a degenerate-rectangle limit (each side above
+  1e-6 degrees). The tool adds what a request needs: Web Mercator's latitudes, no antimeridian
+  crossing, and an area whose picture gives a canvas `validate_canvas_size` accepts (0.5 m to
+  1000 m a side), all checked in phase 1 before a billed request. Phase 3 checks the size of the
+  picture it got against the same limits (a stitched mosaic can overshoot the area, and the
+  map picker has no limit), so a canvas a saved plan could not reload is never made.
+- **No key, no setting through a tool.** Refusals name the Preferences tab ("Online services")
+  and never a key; no tool reads or writes a key or any Agent API setting.
+
+## ADR-084 addendum: the package-3 rules (#821, #822, #823, #833, #834)
+
+Package 3 has the same few shapes in several places. One rule each:
+
+- **A refusal in the GUI.** A handler never shows `str(refused)` (the agent's English sentence,
+  which names tools). It maps `refused.code` through an exhaustive `code -> translated text` map
+  with `message_for`, whose generic sentence covers an unknown code. The maps are
+  `files.refusal_messages()`, `plan_setup.refusal_messages()`, the main window's species and
+  satellite maps, the guild template editor's and the Plant Lists panel's file map; the
+  operation modules declare the codes (`network.APPLY_SPECIES_CODES`, `SATELLITE_CODES`,
+  `guilds.SAVE_TEMPLATE_CODES`, `libraries.IMPORT_LIST_CODES`, `EXPORT_LIST_CODES`,
+  `files.GUI_CODES`). The resolve helpers raise `OperationRefused` with a code at the source
+  (`require_unconstrained` -> `constrained`; `resolve_layer`, `require_layer_name`,
+  `resolve_read_item`, `require_unique_items`, `creation_target_layer`) and keep the agent's text,
+  so a constrained plant in Search Plant Database is a status message. An AST guard enforces it
+  (§8.19 says exactly what it scans).
+- **Paths and the token.** A new tool whose result names a file or path on the owner's machine is
+  behind the write token, reads included: `list_seasons` (file paths), `list_background_images`
+  (the image's file name), `list_guild_templates` (`errors[].file`) and the four #823 reads. The
+  open reads return ids and values only (`list_custom_plants` carries web image URLs,
+  `list_seed_packets` only `has_photo`, `export_plant_list` species keys and notes). Tools shipped
+  before package 3 keep their gate. A path a tool takes is joined to the plan's folder
+  (`resolve_plan_relative`), never to the working folder. `resolve_input_path` (a file read as
+  named, which must exist) serves the DXF import; the template, the background image and
+  `create_season`'s target join the same folder but keep their own checks (`validate_open_plan`,
+  `check_image_path`, the `.ogp` check), their refusal codes and their agent text.
+- **The context a widget writes with.** A view or dialog runs the app's `OpContext`; one built
+  without it logs an error and drops the write (`required_context`) and never makes a private
+  context with its own undo stack. Library widgets use `library_context`: the app's context, found
+  through the widget's window, with the widget's own store first, so an open Manage Custom Plants
+  dialog follows a write in the Plant Details panel. `CanvasView.operation_context` keeps its
+  fallback over the view itself (its own scene and `command_manager`, the app's undo stack in the
+  app), documented in §8.19.
+- **Containment.** The five #821 plan-data commands touch only `ProjectManager` data and are
+  registered in `CONTAINMENT_NEUTRAL_COMMANDS` and the guard's named set
+  (`test_plant_above_parent_stacking.py`), the deliberate decision the guard asks for.
+- **Smaller rules.** Undoing a DXF import restores the layer that was active before it;
+  `create_season` refuses an unsaved plan first, then the plan's own year and a year it links to
+  another file (`year_exists`; writing that season's own file again is allowed); `.tif` images are
+  accepted; `save_guild_template` reports `replaced` only for a template that existed;
+  re-applying the same species resets a footprint resized by hand (`unchanged` only when nothing
+  would change); Search Plant Database checks the plant before it asks about database values;
+  unticking Have is "Mark shopping item as needed"; `search_plant_catalog` reads the context's
+  custom plants; a folder named as a DXF is `not_a_file`.
+- **Not done.** The Insert Guild dialog builds the guild command once for its own checks and the
+  operation builds it again (a cost only, no behaviour). The GUI refusal maps stay beside their
+  handlers rather than in each operation module (the texts keep their translation contexts).

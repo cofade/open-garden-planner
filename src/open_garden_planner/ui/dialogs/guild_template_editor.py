@@ -20,6 +20,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from open_garden_planner.core.operations import OperationRefused
+from open_garden_planner.core.tools.refusal_messages import message_for
 from open_garden_planner.core.unit_preference import active_unit_system
 from open_garden_planner.core.units import UnitSystem
 from open_garden_planner.models.guild import GuildTemplate
@@ -27,6 +29,8 @@ from open_garden_planner.models.plant_data import PlantFunction
 from open_garden_planner.services.guild_library import GuildLibrary
 from open_garden_planner.services.species_catalog import offline_catalog
 from open_garden_planner.ui.guild_errors import guild_error_message
+from open_garden_planner.ui.operations import guilds as guild_operations
+from open_garden_planner.ui.operations.context import library_context
 from open_garden_planner.ui.plant_traits import species_display_name
 from open_garden_planner.ui.widgets.trait_filters import trait_label
 from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
@@ -182,19 +186,47 @@ class GuildTemplateEditor(QDialog):
             "centre": self.centre_combo.currentData(), "roles": roles, "license": self.license_edit.text(),
             "attribution": self.attribution_edit.text(), "sources": self.sources_edit.toPlainText().splitlines()})
 
+    @staticmethod
+    def refusal_messages() -> dict[str, str]:
+        """The dialog's own words for each code ``save_guild_template`` refuses with
+        (``guilds.SAVE_TEMPLATE_CODES``); an unknown code gets ``message_for``'s generic
+        sentence, never the agent's English text."""
+        from PyQt6.QtCore import QCoreApplication
+
+        ineligible = QCoreApplication.translate("GuildTemplateEditor", "Replace unresolved or function-ineligible suggested species")
+        return {
+            "template_exists": QCoreApplication.translate("GuildTemplateEditor", "Choose a new ID; this template already exists."),
+            "unresolved_centre": QCoreApplication.translate("GuildTemplateEditor", "Centre species is unresolved"),
+            "unresolved": ineligible,
+            "member_function": ineligible,
+            "bundled_template": QCoreApplication.translate(
+                "GuildTemplateEditor",
+                "A bundled template cannot be changed; save it under a new ID."
+            ),
+            "invalid_template": QCoreApplication.translate("GuildTemplateEditor", "The template is not valid."),
+            "save_failed": QCoreApplication.translate("GuildTemplateEditor", "The template file could not be written."),
+        }
+
     def save(self) -> None:
         if self.readonly:
             return
         try:
             template = self.definition()
-            if (self.original is None or self.duplicate) and template.id in self.library.templates:
-                raise ValueError(self.tr("Choose a new ID; this template already exists."))
-            if not template.centre.startswith("function:") and template.centre not in self.catalog:
-                raise ValueError(self.tr("Centre species is unresolved"))
-            for role in template.roles:
-                if not role.suggested_species or any(s not in self.catalog or role.function not in self.catalog[s].get("functions", []) for s in role.suggested_species):
-                    raise ValueError(self.tr("Replace unresolved or function-ineligible suggested species"))
-            self.library.save(template)
+            # The checks (a new id, a resolved centre, eligible species) are the
+            # operation's; its refusal comes back as this dialog's translated text.
+            try:
+                guild_operations.save_guild_template(
+                    library_context(self, guild_library=self.library),
+                    template=template.to_dict(),
+                    replace_existing=self.original is not None and not self.duplicate,
+                )
+            except OperationRefused as refused:
+                self.validation_label.setText(
+                    self.tr("Template could not be saved: {error}").format(
+                        error=message_for(self.refusal_messages(), refused)
+                    )
+                )
+                return
             self.saved_template = template
         except Exception as error:
             self.validation_label.setText(self.tr("Template could not be saved: {error}").format(error=guild_error_message(error)))

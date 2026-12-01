@@ -41,10 +41,10 @@ every internet connection, each one shows the provider your IP address.
 | --- | --- | --- | --- |
 | Weather forecast and frost alerts | [Open-Meteo](https://open-meteo.com/en/terms) | Latitude and longitude of the plan's location | When a plan has a location set |
 | Frost dates and hardiness zone | [Open-Meteo](https://open-meteo.com/en/terms) (historical archive) | Latitude and longitude of the location you look up | When you click *Lookup from Coordinates* in the location dialog |
-| Satellite background | [Google Maps Platform](https://policies.google.com/privacy) | The address or place you type into the map's search box (sent while you type), your Windows language and region, the map area you view or import, and your own Google Maps API key | Only when you open the satellite import with your own API key |
-| Online plant search | [Trefle](https://trefle.io), [Perenual](https://perenual.com), [Permapeople](https://permapeople.org) | Your search term and, where needed, your own API key | Only when you search the online plant database |
+| Satellite background | [Google Maps Platform](https://policies.google.com/privacy) | The address or place you type into the map's search box (sent while you type), your Windows language and region, the map area you view or import, and your own Google Maps API key | Only when you open the satellite import with your own API key, or when an AI assistant you allowed to edit the plan loads one (the map area only, no search box) |
+| Online plant search | [Trefle](https://trefle.io), [Perenual](https://perenual.com), [Permapeople](https://permapeople.org) | Your search term and, where needed, your own API key | Only when you search the online plant database, or when an AI assistant you allowed to edit the plan searches it or applies a result |
 | Plant thumbnail download | Image hosts returned by plant providers (e.g. Wikimedia Commons, Perenual, Permapeople) | The image URL the provider returned | When viewing plant details that include a thumbnail image |
-| Companion plants | [Permapeople](https://permapeople.org) | The selected plant's scientific name (or common name) and, where needed, your own API key | Only when you click *Fetch from Permapeople* or *Refresh* in the companion panel |
+| Companion plants | [Permapeople](https://permapeople.org) | The selected plant's scientific name (or common name) and, where needed, your own API key | Only when you click *Fetch from Permapeople* or *Refresh* in the companion panel, or when an AI assistant you allowed to edit the plan fetches companion data |
 | Update check (GitHub download only) | [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) | A request for the latest release; if you click *Download & Install*, the download of the new installer | When the version installed from GitHub starts. The Microsoft Store version does not check GitHub; the Store updates it |
 
 Links in the app (for example to Wikipedia or a plant database) open in your web browser;
@@ -56,7 +56,9 @@ The built-in Agent API is on by default and listens on `127.0.0.1` only, so othe
 cannot reach it. An AI assistant **you connect** to it (*Help > Connect AI Assistant...*, or
 by hand) can read your whole plan - including its location, plants, tasks and notes. It
 can change the plan, save it and export it to files on your computer only if you turn on
-*Allow AI assistants to edit the plan* in the preferences. What
+*Allow AI assistants to edit the plan* in the preferences; only then can it also start the
+online plant search, a companion fetch or a satellite import listed above, with your keys.
+It never sees the keys themselves. What
 the assistant then sends to its own provider is decided by that assistant, under its
 provider's privacy terms, not by Open Garden Planner.
 

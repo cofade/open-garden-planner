@@ -16,6 +16,7 @@ from open_garden_planner.ui.canvas.items import CircleItem, RectangleItem
 from open_garden_planner.ui.views import tasks_view as tasks_module
 from open_garden_planner.ui.views.planting_calendar_view import PlantingCalendarView
 from open_garden_planner.ui.views.tasks_view import TasksView
+from tests.op_context import give_view_context
 
 
 @pytest.fixture
@@ -49,6 +50,7 @@ class TestCalendarAndTasks:
         scene.addItem(plant)
 
         view = PlantingCalendarView(scene, pm)
+        give_view_context(view, scene=scene, project_manager=pm)
         qtbot.addWidget(view)
         view.refresh()
         assert view._plan_state is not None
@@ -79,6 +81,7 @@ class TestCalendarAndTasks:
 
         monkeypatch.setattr(tasks_module, "build_plan_state", spy)
         view = TasksView(scene, pm)
+        give_view_context(view, scene=scene, project_manager=pm)
         qtbot.addWidget(view)
         view.refresh()
         assert seen and seen[-1]["today"] == datetime.date(2031, 7, 1)
@@ -98,10 +101,29 @@ class TestCalendarAndTasks:
         scene.bind_plan_clock(clock)
         pm = ProjectManager()
         view = TasksView(scene, pm)
+        give_view_context(view, scene=scene, project_manager=pm)
         qtbot.addWidget(view)
         view._mark_done(Task(task_id="harvest:tomato", source="calendar",
                              task_type="harvest", title="Tomato"))
         assert pm.task_states["harvest:tomato"]["done_date"] == "2031-07-01"
+
+    def test_a_view_without_the_apps_context_drops_the_write_loudly(
+        self, qtbot, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A view without the app's context used to make a private one with
+        an undo stack of its own, so its write refreshed no other view and never reached
+        the app's Ctrl+Z. Now the write is dropped and logged as an error."""
+        from open_garden_planner.services.task_generator import Task
+
+        scene = CanvasScene(width_cm=1000, height_cm=800)
+        pm = ProjectManager()
+        view = TasksView(scene, pm)
+        qtbot.addWidget(view)
+        with caplog.at_level("ERROR"):
+            view._mark_done(Task(task_id="harvest:tomato", source="calendar",
+                                 task_type="harvest", title="Tomato"))
+        assert "harvest:tomato" not in pm.task_states
+        assert any("no operation context" in r.getMessage() for r in caplog.records)
 
     def test_the_calendar_dashboard_done_toggle_writes_the_plan_day(self, qtbot) -> None:
         scene = CanvasScene(width_cm=1000, height_cm=800)
@@ -110,6 +132,7 @@ class TestCalendarAndTasks:
         scene.bind_plan_clock(clock)
         pm = ProjectManager()
         view = PlantingCalendarView(scene, pm)
+        give_view_context(view, scene=scene, project_manager=pm)
         qtbot.addWidget(view)
         view._on_task_toggled("harvest:tomato", True)
         assert pm.task_states["harvest:tomato"]["done_date"] == "2031-07-01"
@@ -138,6 +161,7 @@ class TestCalendarAndTasks:
         scene.bind_plan_clock(clock)
         pm = ProjectManager()
         view = TasksView(scene, pm)
+        give_view_context(view, scene=scene, project_manager=pm)
         qtbot.addWidget(view)
         monkeypatch.setattr(
             QMenu, "exec", lambda menu, *_args: menu.actions()[1].trigger()

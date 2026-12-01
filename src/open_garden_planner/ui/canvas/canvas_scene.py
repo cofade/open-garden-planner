@@ -1550,13 +1550,35 @@ class CanvasScene(QGraphicsScene):
         if not self._calibration_mode or len(self._calibration_points) != 2:
             return
 
-        # Calculate pixel distance
-        line = QLineF(self._calibration_points[0], self._calibration_points[1])
-        pixel_distance = line.length()
+        # The same body the agent's calibrate_background_image runs: it works out the
+        # scale from the two points and the typed distance, and is one undo step (#833).
+        image = self._calibration_image
+        views = self.views()
+        if image is not None and views:
+            from open_garden_planner.core.operations import OperationRefused
+            from open_garden_planner.core.tools.refusal_messages import message_for
+            from open_garden_planner.ui.operations.plan_setup import (
+                calibrate_background_image,
+                refusal_messages,
+            )
 
-        # Apply calibration to the image
-        if self._calibration_image:
-            self._calibration_image.calibrate(pixel_distance, distance_cm)
+            first, second = self._calibration_points
+            try:
+                calibrate_background_image(
+                    views[0].operation_context,
+                    image_id=str(image.image_id),
+                    x1=first.x(),
+                    y1=first.y(),
+                    x2=second.x(),
+                    y2=second.y(),
+                    real_distance_cm=distance_cm,
+                )
+            except OperationRefused as refused:
+                # "Unchanged" (the same scale again) finishes quietly; anything else
+                # leaves the measurement open so the distance can be corrected.
+                if refused.code != "unchanged":
+                    views[0].set_status_message(message_for(refusal_messages(), refused))
+                    return
 
         # Clean up calibration mode
         self.cancel_calibration()

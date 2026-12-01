@@ -129,3 +129,574 @@ def test_an_unmapped_code_falls_back_without_raising(qtbot: Any) -> None:
     text = message_for({}, OperationRefused("brand_new", "x"))
     assert text and "brand_new" not in text
     assert refusal_code(ValueError("no code")) == NO_CODE
+
+
+# ------------------------------------------------ package 3: the same convention
+
+
+def _species_map() -> dict[str, str]:
+    from open_garden_planner.app.application import GardenPlannerApp
+
+    return GardenPlannerApp.species_refusal_messages()
+
+
+def _satellite_map() -> dict[str, str]:
+    from open_garden_planner.app.application import GardenPlannerApp
+
+    return GardenPlannerApp.satellite_refusal_messages()
+
+
+def _guild_template_map() -> dict[str, str]:
+    from open_garden_planner.ui.dialogs.guild_template_editor import GuildTemplateEditor
+
+    return GuildTemplateEditor.refusal_messages()
+
+
+def _plant_list_file_map() -> dict[str, str]:
+    from open_garden_planner.ui.panels.plant_lists_panel import PlantListsPanel
+
+    return PlantListsPanel.list_file_refusal_messages()
+
+
+def _p3_cases() -> list[tuple[str, frozenset[str], tuple[Callable[..., Any], ...],
+                              Callable[[], dict[str, str]]]]:
+    from open_garden_planner.ui.operations import guilds, libraries, network
+
+    return [
+        ("apply_species", network.APPLY_SPECIES_CODES,
+         (network.apply_species_record, network.require_species_target, resolve.resolve_plant,
+          resolve.resolve_item, resolve.require_unconstrained),
+         _species_map),
+        ("satellite", network.SATELLITE_CODES, (network.apply_satellite_background,),
+         _satellite_map),
+        ("guild_template", guilds.SAVE_TEMPLATE_CODES, (guilds.save_guild_template,),
+         _guild_template_map),
+        ("plant_list_file", libraries.IMPORT_LIST_CODES | libraries.EXPORT_LIST_CODES,
+         (libraries.import_plant_list, libraries.export_plant_list, libraries._require_list),
+         _plant_list_file_map),
+    ]
+
+
+P3_IDS = ["apply_species", "satellite", "guild_template", "plant_list_file"]
+
+
+@pytest.mark.parametrize("index", range(len(P3_IDS)), ids=P3_IDS)
+def test_package_3_declarations_are_complete_and_mapped(index: int, qtbot: Any) -> None:
+    name, declared, functions, build = _p3_cases()[index]
+    assert literal_codes(*functions) - declared == set(), f"{name}: raised but not declared"
+    messages = build()
+    assert declared - set(messages) == set(), f"{name}: no GUI text"
+    assert all(isinstance(text, str) and text for text in messages.values())
+
+
+def test_the_file_menus_codes_have_a_text(qtbot: Any) -> None:
+    from open_garden_planner.ui.operations import files
+
+    messages = files.refusal_messages()
+    assert files.GUI_CODES - set(messages) == set()
+    assert NO_CODE in messages
+
+
+# The convention, enforced. A GUI module (``app/``, ``ui/`` outside
+# ``ui/operations/``) never shows a refusal's agent text:
+#
+# * inside ``except OperationRefused as x``, ``x`` is read only as ``x.code`` or passed to
+#   ``message_for``, a logger or one of the named mapping helpers below (whose own bodies
+#   are held to the same rule for their first parameter). ``x.__cause__`` (the plan
+#   error or item reason an operation chains, which carries its own translated text) is
+#   used only as an ``isinstance`` / ``is None`` / ``is not None`` operand or as the
+#   argument of a named cause helper, directly or through ``alias = x.__cause__``; never
+#   ``str()``-ed, formatted, indexed or shown as it is;
+# * a ``try`` that calls an operation (a name imported from ``ui.operations``) and has a
+#   broad handler (``ValueError``/``Exception``) that shows the exception has an
+#   ``except OperationRefused`` BEFORE it, so a refusal never reaches ``str(e)``.
+_ALLOWED_ATTRS = {"code"}
+_LOGGER_CALLS = {"warning", "info", "debug", "error", "exception"}
+#: Helpers that map a refusal's code to text; their bodies are scanned too.
+REFUSAL_HELPERS = {
+    "_file_refusal_text", "_report_constraint_refusal", "_boolean_refusal_text",
+    "_notify_trim_refused",
+}
+#: Helpers that turn a refusal's chained cause (``refused.__cause__``) into its own
+#: translated text. They take the cause, not the refusal.
+CAUSE_HELPERS = {"_plan_error_message", "_image_error_text"}
+_BROAD = {"ValueError", "Exception", "BaseException"}
+#: ``ui.operations`` modules whose names are helpers, not operations.
+_NOT_OPERATIONS = {"binding", "context", "resolve"}
+
+
+def _gui_modules() -> list[Any]:
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2] / "src" / "open_garden_planner"
+    paths = [
+        *sorted((root / "app").glob("*.py")),
+        *sorted((root / "ui").rglob("*.py")),
+        *sorted((root / "core" / "tools").glob("*.py")),
+    ]
+    return [p for p in paths if (root / "ui" / "operations") not in p.parents]
+
+
+#: Callee names that run an operation without naming it: the registry's
+#: ``OPERATIONS[name].fn``, ``view.run_operation("...")`` and an operation passed in as a
+#: parameter (``_run_plan_setup(operation, ...)``, ``body(context, ...)``).
+_INDIRECT_CALLS = {"run_operation", "operation", "body"}
+
+
+def _parents(tree: ast.AST) -> dict[ast.AST, ast.AST]:
+    parents: dict[ast.AST, ast.AST] = {}
+    for node in ast.walk(tree):
+        for child in ast.iter_child_nodes(node):
+            parents[child] = node
+    return parents
+
+
+def _called_name(call: ast.Call) -> str:
+    func = call.func
+    return func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+
+
+def _is_none(node: ast.AST) -> bool:
+    return isinstance(node, ast.Constant) and node.value is None
+
+
+def _cause_use_ok(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
+    """Whether ``node`` (``x.__cause__`` or an alias of it) is used only as the guard
+    allows: an ``isinstance`` subject, a ``None`` identity test operand, or the argument of
+    a named cause helper."""
+    parent = parents.get(node)
+    if isinstance(parent, ast.Call) and node in parent.args:
+        called = _called_name(parent)
+        if called == "isinstance" and parent.args[0] is node:
+            return True
+        return called in CAUSE_HELPERS
+    if isinstance(parent, ast.Compare) and all(
+        isinstance(op, (ast.Is, ast.IsNot)) for op in parent.ops
+    ):
+        operands = [parent.left, *parent.comparators]
+        return all(operand is node or _is_none(operand) for operand in operands)
+    return False
+
+
+def _helper_use_ok(
+    node: ast.Name, parents: dict[ast.AST, ast.AST], *, returns_refusal: bool
+) -> bool:
+    """What a mapping helper may do with its refusal beyond the handler rules: hand it back
+    (``return refused``) when its return annotation names ``OperationRefused``, so the
+    caller reports it; and unpack its structured ``details`` into a translated template
+    (``self.tr("... {count} ...").format(**refused.details)``)."""
+    parent = parents.get(node)
+    if isinstance(parent, ast.Return):
+        return returns_refusal
+    if isinstance(parent, ast.Attribute) and parent.attr == "details":
+        unpack = parents.get(parent)
+        call = parents.get(unpack) if unpack is not None else None
+        if not (
+            isinstance(unpack, ast.keyword) and unpack.arg is None
+            and isinstance(call, ast.Call) and _called_name(call) == "format"
+        ):
+            return False
+        template = call.func.value if isinstance(call.func, ast.Attribute) else None
+        return isinstance(template, ast.Call) and _called_name(template) in {"tr", "translate"}
+    return False
+
+
+def _bad_uses(
+    name: str,
+    body: list[ast.stmt],
+    parents: dict[ast.AST, ast.AST],
+    *,
+    helper: bool = False,
+    returns_refusal: bool = False,
+) -> list[int]:
+    """Lines where ``name`` is used other than the allowed ways (``helper``: ``name`` is the
+    first parameter of a mapping helper, which may also unpack its details into a translated
+    template, and hand the refusal back when ``returns_refusal``)."""
+    bad: list[int] = []
+    aliases: set[str] = set()
+    for statement in body:
+        for node in ast.walk(statement):
+            if not (isinstance(node, ast.Name) and node.id == name):
+                continue
+            parent = parents.get(node)
+            if isinstance(parent, ast.Attribute) and parent.attr in _ALLOWED_ATTRS:
+                continue
+            if helper and _helper_use_ok(node, parents, returns_refusal=returns_refusal):
+                continue
+            if isinstance(parent, ast.Attribute) and parent.attr == "__cause__":
+                holder = parents.get(parent)
+                if isinstance(holder, ast.Assign) and holder.value is parent and all(
+                    isinstance(t, ast.Name) for t in holder.targets
+                ):
+                    aliases.update(t.id for t in holder.targets if isinstance(t, ast.Name))
+                    continue
+                if _cause_use_ok(parent, parents):
+                    continue
+            if isinstance(parent, ast.Call) and node in parent.args:
+                called = _called_name(parent)
+                if called == "message_for" or called in _LOGGER_CALLS or called in REFUSAL_HELPERS:
+                    continue
+                # ``getattr(x, "code", "")`` reads the code, as ``x.code`` does.
+                if called == "getattr" and len(parent.args) > 1 and isinstance(
+                    parent.args[1], ast.Constant
+                ) and parent.args[1].value in _ALLOWED_ATTRS:
+                    continue
+            bad.append(node.lineno)
+    for statement in body:
+        for node in ast.walk(statement):
+            if (
+                isinstance(node, ast.Name) and node.id in aliases
+                and isinstance(node.ctx, ast.Load) and not _cause_use_ok(node, parents)
+            ):
+                bad.append(node.lineno)
+    return bad
+
+
+def _caught(handler: ast.ExceptHandler) -> set[str]:
+    if handler.type is None:
+        return {"BaseException"}
+    nodes = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
+    return {getattr(n, "id", None) or getattr(n, "attr", "") for n in nodes}
+
+
+def _operation_names(tree: ast.AST) -> set[str]:
+    """Names bound by ``from open_garden_planner.ui.operations[...] import ...``: the
+    operation functions and the operation modules (``library_operations``)."""
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ImportFrom) or not node.module:
+            continue
+        module = node.module
+        if module == "open_garden_planner.ui.operations":
+            names.update(
+                a.asname or a.name for a in node.names if a.name not in _NOT_OPERATIONS
+            )
+        elif module.startswith("open_garden_planner.ui.operations."):
+            if module.rsplit(".", 1)[1] in _NOT_OPERATIONS:
+                continue
+            names.update(a.asname or a.name for a in node.names)
+    return names
+
+
+def _calls_an_operation(body: list[ast.stmt], operations: set[str]) -> bool:
+    """Whether ``body`` calls an operation outside an inner ``try`` that handles its
+    refusal itself."""
+    stack: list[ast.AST] = list(body)
+    while stack:
+        node = stack.pop()
+        if isinstance(node, ast.Try) and any(
+            "OperationRefused" in _caught(h) for h in node.handlers
+        ):
+            stack.extend(node.handlers)
+            stack.extend(node.orelse)
+            stack.extend(node.finalbody)
+            continue
+        stack.extend(ast.iter_child_nodes(node))
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if isinstance(func, ast.Name) and (func.id in operations or func.id in _INDIRECT_CALLS):
+            return True
+        if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) \
+                and func.value.id in operations:
+            return True
+        if isinstance(func, ast.Attribute) and func.attr in _INDIRECT_CALLS:
+            return True
+        if isinstance(func, ast.Attribute) and func.attr == "fn" \
+                and isinstance(func.value, ast.Subscript) \
+                and getattr(func.value.value, "id", "") == "OPERATIONS":
+            return True
+    return False
+
+
+def _returns_a_refusal(annotation: ast.expr | None) -> bool:
+    """Whether a return annotation is exactly ``OperationRefused``, ``OperationRefused | None``
+    (either order) or ``Optional[OperationRefused]``. Parsed, not matched as text:
+    ``list[OperationRefused]`` and ``NotOperationRefused`` are not it."""
+    if annotation is None:
+        return False
+    if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
+        try:  # a quoted annotation
+            annotation = ast.parse(annotation.value, mode="eval").body
+        except SyntaxError:
+            return False
+
+    def refusal(node: ast.expr) -> bool:
+        return (isinstance(node, ast.Name) and node.id == "OperationRefused") or (
+            isinstance(node, ast.Attribute) and node.attr == "OperationRefused"
+        )
+
+    def none(node: ast.expr) -> bool:
+        return isinstance(node, ast.Constant) and node.value is None
+
+    if refusal(annotation):
+        return True
+    if isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr):
+        left, right = annotation.left, annotation.right
+        return (refusal(left) and none(right)) or (none(left) and refusal(right))
+    if isinstance(annotation, ast.Subscript):
+        name = annotation.value
+        called = name.id if isinstance(name, ast.Name) else getattr(name, "attr", "")
+        return called == "Optional" and refusal(annotation.slice)
+    return False
+
+
+def _touches_a_refusal(helper: ast.FunctionDef) -> list[int]:
+    """Lines where a cause helper (it is given ``refused.__cause__``) names a refusal: the
+    ``OperationRefused`` type anywhere, including its parameter annotations, or
+    ``message_for``. It may read and stringify the cause it was given, nothing else."""
+    return [
+        node.lineno
+        for node in ast.walk(helper)
+        if (isinstance(node, ast.Name) and node.id in {"OperationRefused", "message_for"})
+        or (isinstance(node, ast.Attribute) and node.attr in {"OperationRefused", "message_for"})
+        or (isinstance(node, ast.Constant) and isinstance(node.value, str)
+            and "OperationRefused" in node.value)
+    ]
+
+
+def _leaks(source: str) -> list[int]:
+    tree = ast.parse(source)
+    parents = _parents(tree)
+    operations = _operation_names(tree)
+    bad: list[int] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name in REFUSAL_HELPERS:
+            params = [a.arg for a in node.args.args if a.arg not in ("self", "cls")]
+            if params:
+                returns = _returns_a_refusal(node.returns)
+                bad.extend(_bad_uses(
+                    params[0], node.body, parents, helper=True, returns_refusal=returns
+                ))
+        if isinstance(node, ast.FunctionDef) and node.name in CAUSE_HELPERS:
+            bad.extend(_touches_a_refusal(node))
+        if not isinstance(node, ast.Try):
+            continue
+        seen_refusal = False
+        calls_operation = _calls_an_operation(node.body, operations)
+        for handler in node.handlers:
+            caught = _caught(handler)
+            if "OperationRefused" in caught:
+                seen_refusal = True
+                if handler.name:
+                    bad.extend(_bad_uses(handler.name, handler.body, parents))
+            elif caught & _BROAD and handler.name and calls_operation and not seen_refusal:
+                bad.extend(_bad_uses(handler.name, handler.body, parents))
+    return sorted(set(bad))
+
+
+@pytest.mark.guard
+def test_no_gui_handler_shows_a_refusals_agent_text() -> None:
+    offenders = [
+        f"{path.name}:{line}"
+        for path in _gui_modules()
+        for line in _leaks(path.read_text(encoding="utf-8"))
+    ]
+    assert offenders == [], "GUI code shows str(refused); map refused.code with message_for"
+
+
+def test_the_guard_catches_a_leak() -> None:
+    leak = "try:\n    run()\nexcept OperationRefused as refused:\n    box.show(str(refused))\n"
+    fine = (
+        "try:\n    run()\nexcept OperationRefused as refused:\n"
+        "    logger.warning('x %s', refused)\n"
+        "    if refused.code == 'a':\n"
+        "        box.show(message_for(messages, refused))\n"
+    )
+    broad = (
+        "from open_garden_planner.ui.operations.files import import_dxf\n"
+        "try:\n    import_dxf(ctx)\nexcept ValueError as error:\n    box.show(str(error))\n"
+    )
+    broad_after = (
+        "from open_garden_planner.ui.operations.files import import_dxf\n"
+        "try:\n    import_dxf(ctx)\nexcept OperationRefused as refused:\n"
+        "    box.show(message_for(m, refused))\nexcept Exception as error:\n"
+        "    box.show(str(error))\n"
+    )
+    helper = (
+        "def _file_refusal_text(refused):\n    return str(refused)\n"
+    )
+    nested = (
+        "from open_garden_planner.ui.operations import guilds\n"
+        "try:\n    try:\n        guilds.save(ctx)\n    except OperationRefused as refused:\n"
+        "        box.show(message_for(m, refused))\nexcept Exception as error:\n"
+        "    box.show(str(error))\n"
+    )
+    module = (
+        "from open_garden_planner.ui.operations import libraries as library_operations\n"
+        "try:\n    library_operations.export_plant_list(ctx)\n"
+        "except Exception as e:\n    box.show(str(e))\n"
+    )
+    assert _leaks(leak) == [4]
+    assert _leaks(fine) == []
+    assert _leaks(broad) == [5]
+    assert _leaks(broad_after) == []
+    assert _leaks(helper) == [2]
+    assert _leaks(module) == [5]
+    assert _leaks(nested) == []
+    registry = "try:\n    OPERATIONS[name].fn(ctx)\nexcept ValueError as e:\n    show(str(e))\n"
+    by_view = "try:\n    view.run_operation('x')\nexcept Exception as e:\n    show(f'{e}')\n"
+    passed = (
+        "def run(operation):\n    try:\n        operation(ctx)\n"
+        "    except ValueError as e:\n        show(str(e))\n"
+    )
+    assert _leaks(registry) == [4]
+    assert _leaks(by_view) == [4]
+    assert _leaks(passed) == [5]
+
+
+def _handler(body: str) -> str:
+    return (
+        "try:\n    run()\nexcept OperationRefused as refused:\n"
+        + "".join(f"    {line}\n" for line in body.splitlines())
+    )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "box.show(str(refused.__cause__))",
+        "box.show(f'{refused.__cause__}')",
+        "box.show(refused.__cause__)",
+        "cause = refused.__cause__\nbox.show(str(cause))",
+        "cause = refused.__cause__\nbox.show(cause)",
+        "cause = refused.__cause__\nbox.show(cause.args[0])",
+        "box.show(getattr(refused, '__cause__', None))",
+        "box.show(refused.__cause__.args[0])",
+        "box.show(unknown_helper(refused.__cause__))",
+        "if refused.__cause__ == other:\n    pass",
+        "if refused.__cause__ is other:\n    pass",
+        "again = refused.__cause__\nsecond = again\nbox.show(str(second))",
+    ],
+)
+def test_the_guard_catches_a_leaked_cause(body: str) -> None:
+    assert _leaks(_handler(body)), body
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "if refused.__cause__ is not None:\n    pass",
+        "if refused.__cause__ is None:\n    pass",
+        "ok = isinstance(refused.__cause__, Exception)",
+        "box.show(self._plan_error_message(refused.__cause__))",
+        "cause = refused.__cause__\n"
+        "box.show(self._plan_error_message(cause) if cause is not None and "
+        "isinstance(cause, Exception) else 'x')",
+        "cause = refused.__cause__\nbox.show(self._plan_error_message(cause) if isinstance(cause, Exception) else None)",
+    ],
+)
+def test_the_guard_allows_the_named_uses_of_a_cause(body: str) -> None:
+    assert _leaks(_handler(body)) == [], body
+
+
+@pytest.mark.parametrize(
+    "helper_body",
+    [
+        "return str(refused)",
+        "return f'{refused}'",
+        "return refused.args[0]",
+        "return refused.args",
+        "return '%s' % refused",
+        "return '{}'.format(refused)",
+        "return repr(refused)",
+        "return refused.__cause__",
+        "return str(refused.__cause__)",
+        "return refused.message",
+        "return '{x}'.format(**refused.details, y=refused)",
+        "return str(refused.details)",
+        "return refused",  # only a helper annotated ``-> OperationRefused`` may hand it back
+        "return '{reason}'.format(**refused.details)",
+        "return reason_text.format(**refused.details)",
+        "return self.describe('{count}').format(**refused.details)",
+    ],
+)
+def test_the_guard_catches_a_leak_in_a_helper_body(helper_body: str) -> None:
+    source = f"def _file_refusal_text(self, refused):\n    {helper_body}\n"
+    assert _leaks(source), helper_body
+
+
+@pytest.mark.parametrize(
+    "helper_body",
+    [
+        "return message_for(MESSAGES, refused)",
+        "return MESSAGES.get(refused.code, '')",
+        "return self.tr('{count} of {limit}').format(**refused.details)",
+        "return self._boolean_refusal_text(refused, 'x')",
+    ],
+)
+def test_the_guard_allows_what_a_mapping_helper_does(helper_body: str) -> None:
+    source = f"def _file_refusal_text(self, refused):\n    {helper_body}\n"
+    assert _leaks(source) == [], helper_body
+
+
+def test_a_helper_annotated_as_returning_a_refusal_may_hand_it_back() -> None:
+    handed = (
+        "def _report_constraint_refusal(self, refused: OperationRefused) -> "
+        "OperationRefused | None:\n    if refused.code == 'a':\n        return None\n"
+        "    return refused\n"
+    )
+    assert _leaks(handed) == []
+    unannotated = handed.replace(" -> OperationRefused | None", "").replace(
+        "_report_constraint_refusal", "_file_refusal_text")
+    assert _leaks(unannotated) == [4]
+    other_helper = handed.replace("_report_constraint_refusal", "_file_refusal_text").replace(
+        "OperationRefused | None", "str")
+    assert _leaks(other_helper) == [4]
+
+
+@pytest.mark.parametrize(
+    "helper",
+    [
+        "def _plan_error_message(self, error: OperationRefused) -> str:\n    return str(error)\n",
+        "def _plan_error_message(self, error):\n"
+        "    return message_for(MESSAGES, error)\n",
+        "def _plan_error_message(self, error):\n"
+        "    return str(error) if isinstance(error, OperationRefused) else ''\n",
+    ],
+)
+def test_a_cause_helper_may_not_touch_a_refusal(helper: str) -> None:
+    assert _leaks(helper), helper
+
+
+def test_a_cause_helper_may_stringify_the_cause_it_was_given() -> None:
+    helper = (
+        "def _plan_error_message(self, error: Exception) -> str:\n"
+        "    if not isinstance(error, PlanValidationError):\n        return str(error)\n"
+        "    return MESSAGES[error.category].format(field=error.field)\n"
+    )
+    assert _leaks(helper) == []
+
+
+@pytest.mark.parametrize(
+    "annotation, hands_back",
+    [
+        ("OperationRefused", True),
+        ("OperationRefused | None", True),
+        ("None | OperationRefused", True),
+        ("Optional[OperationRefused]", True),
+        ("typing.Optional[OperationRefused]", True),
+        ("'OperationRefused | None'", True),
+        ("core.operations.OperationRefused", True),
+        ("list[OperationRefused]", False),
+        ("NotOperationRefused", False),
+        ("OperationRefusedLike | None", False),
+        ("OperationRefused | str", False),
+        ("dict[str, OperationRefused]", False),
+        ("str", False),
+    ],
+)
+def test_only_a_parsed_refusal_annotation_lets_a_helper_hand_the_refusal_back(
+    annotation: str, hands_back: bool
+) -> None:
+    source = (
+        f"def _file_refusal_text(self, refused) -> {annotation}:\n    return refused\n"
+    )
+    assert (_leaks(source) == []) is hands_back, annotation
+
+
+def test_an_image_cause_helper_may_stringify_its_cause_only() -> None:
+    fine = "def _image_error_text(error: Exception) -> str:\n    return str(error)\n"
+    assert _leaks(fine) == []
+    bad = "def _image_error_text(error, refused: OperationRefused):\n    return str(error)\n"
+    assert _leaks(bad)

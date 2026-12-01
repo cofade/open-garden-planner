@@ -20,6 +20,7 @@ This module imports nothing from ``agent_api`` or ``app``; the source is typed
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -29,9 +30,13 @@ if TYPE_CHECKING:
     from open_garden_planner.core.commands import CommandManager
     from open_garden_planner.core.project import ProjectManager
     from open_garden_planner.core.sim_clock import SimClock
+    from open_garden_planner.models.plant_lists import PlantListStore
+    from open_garden_planner.models.seed_inventory import SeedInventoryStore
     from open_garden_planner.services.companion_planting_service import (
         CompanionPlantingService,
     )
+    from open_garden_planner.services.guild_library import GuildLibrary
+    from open_garden_planner.services.plant_library import PlantLibrary
     from open_garden_planner.services.soil_service import SoilService
     from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
     from open_garden_planner.ui.canvas.canvas_view import CanvasView
@@ -106,18 +111,91 @@ class OpContext:
         """The planting calendar, refreshed after a soil write."""
         return self._source.calendar_view
 
+    # -- the app-wide libraries (#822) ------------------------------------------
+    # Kept outside the plan file; shared by every plan; nothing in them is undoable.
+    # The source may carry its own instance (a test's temporary store, or the panel
+    # that owns one); without one the app-wide instance is used. A body asks for the
+    # store here and never calls a ``get_...()`` accessor itself, so a test injects one.
+    @property
+    def plant_list_store(self) -> PlantListStore:
+        """The plant lists and the favourites (``plant_lists.json``)."""
+        found = getattr(self._source, "plant_list_store", None)
+        if found is None:
+            from open_garden_planner.models.plant_lists import get_plant_list_store
+
+            found = get_plant_list_store()
+        return cast("PlantListStore", found)
+
+    @property
+    def seed_inventory(self) -> SeedInventoryStore:
+        """The seed inventory (``seed_inventory.json``)."""
+        found = getattr(self._source, "seed_inventory", None)
+        if found is None:
+            from open_garden_planner.models.seed_inventory import get_seed_inventory
+
+            found = get_seed_inventory()
+        return cast("SeedInventoryStore", found)
+
+    @property
+    def plant_library(self) -> PlantLibrary:
+        """The custom plants (``custom_plants.json``)."""
+        found = getattr(self._source, "plant_library", None)
+        if found is None:
+            from open_garden_planner.services.plant_library import get_plant_library
+
+            found = get_plant_library()
+        return cast("PlantLibrary", found)
+
+    def guild_library(self) -> GuildLibrary:
+        """The guild templates, read from disk NOW (it is not a shared object).
+
+        ``GuildLibrary()`` reads the bundled and the user folders when it is built, so
+        a body builds one per call and sees what another window saved a moment ago."""
+        found = getattr(self._source, "guild_library", None)
+        if found is not None:
+            found.reload()
+            return cast("GuildLibrary", found)
+        from open_garden_planner.services.guild_library import GuildLibrary
+
+        return GuildLibrary()
+
+    def refresh_seed_inventory(self) -> None:
+        """Reload the Seed Inventory tab, which does not hear about store changes."""
+        view = getattr(self._source, "seed_inventory_view", None)
+        if view is not None:
+            view.refresh()
+
+    def refresh_custom_plants(self) -> None:
+        """Reload the Manage Custom Plants dialog while it is open (it reads once)."""
+        refresh = getattr(self._source, "refresh_custom_plants", None)
+        if callable(refresh):
+            refresh()
+
     # -- app hooks (the same methods the menus run) -----------------------------
     def flush_pending_panel_edits(self) -> None:
         """Commit a half-typed edit in a side panel before the document changes."""
         self._source._flush_pending_panel_edits()
 
-    def new_document(self, *, width_cm: float, height_cm: float) -> None:
+    def new_document(
+        self, *, width_cm: float, height_cm: float, garden_year: int | None = None
+    ) -> None:
         """Start a new empty plan: the method File > New runs after its dialog."""
-        self._source._new_project_document(width_cm=width_cm, height_cm=height_cm)
+        if garden_year is None:
+            self._source._new_project_document(width_cm=width_cm, height_cm=height_cm)
+        else:
+            self._source._new_project_document(
+                width_cm=width_cm, height_cm=height_cm, garden_year=garden_year
+            )
 
-    def load_project_file(self, path: str) -> None:
-        """Load a ``.ogp`` file, RAISING on a parse failure (no message box)."""
-        self._source._load_project_file(path)
+    def load_project_file(self, path: str, *, as_template: bool = False) -> None:
+        """Load a ``.ogp`` file, RAISING on a parse failure (no message box).
+
+        ``as_template`` opens it as File > New from template does: an untitled copy
+        that counts as changed and is not added to the recent list."""
+        if as_template:
+            self._source._load_project_file(path, as_template=True)
+        else:
+            self._source._load_project_file(path)
 
     def end_showcase_after_save(self, path: Path) -> None:
         """End a bundled example's showcase once it is saved as the user's plan (#795)."""
@@ -131,6 +209,14 @@ class OpContext:
         """The species name the companion panels use for a plant item."""
         return cast(str, self._source._companion_species_name(item))
 
+    def refresh_companion_panel(self) -> None:
+        """Redraw the Companion Planting panel after its data changed (#834).
+
+        A no-op for a source without the panel (a context built in a test)."""
+        panel = getattr(self._source, "companion_panel", None)
+        if panel is not None:
+            panel.refresh()
+
     def plan_date(self) -> datetime.date:
         """The plan date an agent writes and reads must see.
 
@@ -143,3 +229,69 @@ class OpContext:
         if held is not None:
             return cast("datetime.date", held)
         return self.sim_clock.plan_date
+
+
+_logger = logging.getLogger(__name__)
+
+
+def required_context(context: OpContext | None, owner: str) -> OpContext | None:
+    """``context``, or ``None`` with a logged ERROR when a widget was never given one.
+
+    The views and dialogs that write plan data run the app's ONE context
+    (``AgentHost.op_context``), set when the app builds them, so a write refreshes every
+    other open view and lands on the app's undo stack. A widget without one never makes a
+    private context (whose undo stack and refreshes nobody else would see): the write is
+    dropped and logged. A test gives the widget a context like the app does.
+    """
+    if context is None:
+        _logger.error(
+            "%s has no operation context; the write was dropped (the app sets one with "
+            "set_operation_context or the operation_context argument)", owner,
+        )
+    return context
+
+
+class _Overlay:
+    """A context source: the given attributes first, then the app's own source."""
+
+    def __init__(self, base: Any, overrides: dict[str, Any]) -> None:
+        self.__dict__["_overlay_base"] = base
+        self.__dict__.update(overrides)
+
+    def __getattr__(self, name: str) -> Any:
+        base = self.__dict__["_overlay_base"]
+        if base is None:
+            raise AttributeError(name)
+        return getattr(base, name)
+
+
+def app_operation_context(widget: Any) -> OpContext | None:
+    """The app's one context (``AgentHost.op_context``) for a widget inside the app's
+    window, or ``None`` for a widget built on its own (a test)."""
+    candidates: list[Any] = []
+    current = widget
+    while current is not None:
+        candidates.append(current)
+        parent = getattr(current, "parentWidget", None)
+        current = parent() if callable(parent) else None
+    window = getattr(widget, "window", None)
+    if callable(window):
+        candidates.append(window())
+    for candidate in candidates:
+        host = getattr(candidate, "_agent_host", None)
+        context = getattr(host, "op_context", None)
+        if isinstance(context, OpContext):
+            return context
+    return None
+
+
+def library_context(widget: Any, **stores: Any) -> OpContext:
+    """The context a library widget's write runs with (#822).
+
+    The app's own context when the widget is in the app's window, so a write runs the
+    app's refresh hooks (an open Manage Custom Plants dialog, the Seed Inventory tab);
+    ``stores`` (the widget's own store, the one a test injects) come first. A widget
+    built on its own gets a context over ``stores`` alone, whose hooks do nothing.
+    """
+    app = app_operation_context(widget) if widget is not None else None
+    return OpContext(_Overlay(app._source if app is not None else None, stores))

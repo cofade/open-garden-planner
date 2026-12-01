@@ -24,6 +24,7 @@ from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.items.rectangle_item import RectangleItem
 from open_garden_planner.ui.dialogs.amendment_plan_dialog import AmendmentPlanDialog
 from open_garden_planner.ui.dialogs.soil_test_dialog import SoilTestDialog
+from tests.op_context import standalone_context
 
 # ---------------------------------------------------------------------------
 # Pure calculator rules
@@ -312,7 +313,10 @@ class TestAmendmentPlanDialog:
         scene, svc, _ = scene_with_two_deficient_beds
         pm = svc._pm  # access the manager wired into the fixture
         dialog = AmendmentPlanDialog(
-            canvas_scene=scene, soil_service=svc, project_manager=pm
+            canvas_scene=scene, soil_service=svc, project_manager=pm,
+            operation_context=standalone_context(
+                scene=scene, project_manager=pm, soil_service=svc
+            ),
         )
         qtbot.addWidget(dialog)  # type: ignore[attr-defined]
 

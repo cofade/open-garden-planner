@@ -30,6 +30,7 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.models.layer import Layer
 from open_garden_planner.ui.icons import get_icon
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import theme_color
 
 
@@ -303,10 +304,18 @@ class LayersPanel(QWidget):
         add_btn.clicked.connect(self._on_add_layer)
         layout.addWidget(add_btn)
         self.food_forest_button = QPushButton(self.tr("Create food-forest layer set"))
-        self.food_forest_button.clicked.connect(self.food_forest_requested)
+        bind_signal(
+            self.food_forest_button.clicked,
+            lambda _checked=False: self.food_forest_requested.emit(),
+            op="create_food_forest_layers",
+        )
         layout.addWidget(self.food_forest_button)
         self.auto_assignment = QCheckBox(self.tr("Auto-assign plants to food-forest layers"))
-        self.auto_assignment.toggled.connect(self.auto_assignment_requested)
+        bind_signal(
+            self.auto_assignment.toggled,
+            self.auto_assignment_requested.emit,
+            op="set_permaculture_auto_assign",
+        )
         layout.addWidget(self.auto_assignment)
 
         # Add spacer at the bottom to push everything to the top

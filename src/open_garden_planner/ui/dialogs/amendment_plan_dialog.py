@@ -17,8 +17,9 @@ the active :class:`ProjectManager` and survive save/load.
 """
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
@@ -40,19 +41,25 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.core.i18n import format_decimal
-from open_garden_planner.services.amendment_loader import get_default_loader
+from open_garden_planner.core.operations import OperationRefused
+from open_garden_planner.services.amendment_loader import (
+    get_default_loader,
+    group_amendments,
+)
 from open_garden_planner.services.shopping_list_service import (
     AggregatedAmendment,
     aggregate_amendments,
 )
 from open_garden_planner.services.soil_service import SoilService
 from open_garden_planner.ui.dialogs.soil_test_dialog import _amendment_display_lang
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.widgets import CollapsiblePanel
 
 if TYPE_CHECKING:
     from open_garden_planner.core.project import ProjectManager
-    from open_garden_planner.models.amendment import Amendment
     from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+
+logger = logging.getLogger(__name__)
 
 
 class AmendmentPlanDialog(QDialog):
@@ -65,6 +72,7 @@ class AmendmentPlanDialog(QDialog):
         soil_service: SoilService | None = None,
         on_add_to_shopping_list: Callable[[], None] | None = None,
         project_manager: ProjectManager | None = None,
+        operation_context: Any | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(self.tr("Amendment Plan"))
@@ -75,6 +83,9 @@ class AmendmentPlanDialog(QDialog):
         self._soil_service = soil_service
         self._on_add_to_shopping_list = on_add_to_shopping_list
         self._project_manager = project_manager
+        #: The app's operation context; a dialog built on its own (a test) writes through
+        #: one made from its own members, with an undo stack of its own (#821).
+        self._operation_context = operation_context
         self._aggregated: list[AggregatedAmendment] = []
         self._library_checkboxes: dict[str, QCheckBox] = {}
         self._library_loaded = False
@@ -113,13 +124,21 @@ class AmendmentPlanDialog(QDialog):
                 "one. Disable to let mineral compounds compete on equal footing."
             )
         )
-        self._prefer_organic_check.toggled.connect(self._on_prefer_organic_toggled)
+        bind_signal(
+            self._prefer_organic_check.toggled,
+            self._on_prefer_organic_toggled,
+            op="set_amendment_preferences",
+        )
         header_row.addWidget(self._prefer_organic_check)
 
         header_row.addStretch(1)
 
         self._reset_library_button = QPushButton(self.tr("Enable all"), self)
-        self._reset_library_button.clicked.connect(self._on_reset_library_clicked)
+        bind_signal(
+            self._reset_library_button.clicked,
+            self._on_reset_library_clicked,
+            op="set_amendment_preferences",
+        )
         header_row.addWidget(self._reset_library_button)
 
         library_layout.addLayout(header_row)
@@ -201,28 +220,10 @@ class AmendmentPlanDialog(QDialog):
         except Exception:
             amendments = []
 
-        organic: list[Amendment] = []
-        mineral: list[Amendment] = []
-        structural: list[Amendment] = []
-        from open_garden_planner.models.amendment import (
-            FIX_IMPROVES_AERATION,
-            FIX_IMPROVES_DRAINAGE,
-            FIX_IMPROVES_WATER_RETENTION,
-        )
-        structural_tags = {
-            FIX_IMPROVES_AERATION,
-            FIX_IMPROVES_DRAINAGE,
-            FIX_IMPROVES_WATER_RETENTION,
-        }
-        for a in amendments:
-            if structural_tags.intersection(a.fixes) and not (
-                a.n_level_effect or a.p_level_effect or a.k_level_effect
-            ):
-                structural.append(a)
-            elif a.organic:
-                organic.append(a)
-            else:
-                mineral.append(a)
+        groups = group_amendments(amendments)
+        organic = groups["organic"]
+        mineral = groups["mineral"]
+        structural = groups["structural"]
 
         sections = (
             (self.tr("Organic"), organic),
@@ -257,7 +258,9 @@ class AmendmentPlanDialog(QDialog):
                 check.setChecked(
                     enabled_set is None or amendment.id in enabled_set
                 )
-                check.toggled.connect(self._on_library_toggled)
+                bind_signal(
+                    check.toggled, self._on_library_toggled, op="set_amendment_preferences"
+                )
                 self._library_checkboxes[amendment.id] = check
                 row, col = divmod(idx, 2)
                 grid.addWidget(check, row, col, Qt.AlignmentFlag.AlignLeft)
@@ -278,20 +281,38 @@ class AmendmentPlanDialog(QDialog):
         ]
         all_ids = set(self._library_checkboxes.keys())
         new_value: list[str] | None = None if set(ids) == all_ids else sorted(ids)
-        self._project_manager.set_enabled_amendments(new_value)
+        self._set_preferences(enabled_amendment_ids=new_value)
         self._populate_table()
+
+    def _set_preferences(self, **changes: Any) -> None:
+        """Store a changed preference through the one operation (one undo step).
+
+        A request that changes nothing does nothing, silently; any other refusal is
+        logged, never raised out of a Qt slot.
+        """
+        from open_garden_planner.ui.operations.context import required_context
+        from open_garden_planner.ui.operations.plan_data import set_amendment_preferences
+
+        context = required_context(self._operation_context, "AmendmentPlanDialog")
+        if context is None:
+            return
+        try:
+            set_amendment_preferences(context, **changes)
+        except OperationRefused as refused:
+            if refused.code != "unchanged":
+                logger.warning("Amendment preference change refused: %s", refused)
 
     def _on_prefer_organic_toggled(self, checked: bool) -> None:
         """Push the organic-preference flag to ProjectManager and recompute."""
         if not self._library_loaded or self._project_manager is None:
             return
-        self._project_manager.set_prefer_organic(bool(checked))
+        self._set_preferences(prefer_organic=bool(checked))
         self._populate_table()
 
     def _on_reset_library_clicked(self) -> None:
         """Re-tick every checkbox and clear the project's allowlist."""
         if self._project_manager is not None:
-            self._project_manager.set_enabled_amendments(None)
+            self._set_preferences(enabled_amendment_ids=None)
         for check in self._library_checkboxes.values():
             check.blockSignals(True)
             check.setChecked(True)

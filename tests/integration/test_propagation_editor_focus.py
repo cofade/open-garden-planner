@@ -34,6 +34,7 @@ from open_garden_planner.ui.views.planting_calendar_view import (
     _STEP_COMMIT_DEBOUNCE_MS,
     PlantingCalendarView,
 )
+from tests.op_context import give_view_context
 
 TOMATO = {
     "scientific_name": "Solanum lycopersicum", "common_name": "Tomato",
@@ -60,6 +61,7 @@ def _view(qtbot, species=(TOMATO, PEPPER)) -> PlantingCalendarView:
     pm.set_location({"frost_dates": {"last_spring_frost": "04-09"}})
 
     view = PlantingCalendarView(scene, pm)
+    give_view_context(view, scene=scene, project_manager=pm)
     qtbot.addWidget(view)
     view._prop_toggle.setChecked(True)
     view.refresh()

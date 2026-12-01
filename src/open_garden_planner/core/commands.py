@@ -2151,6 +2151,20 @@ class ApplySpeciesCommand(Command):
         self._old_species_name = old_species_name
         self._new_species_name = new_species_name
 
+    def changes_anything(self) -> bool:
+        """Whether running the command would change the plant: its species record, its
+        spacing override, its footprint or its species name (re-applying
+        the same record still resets a resized footprint)."""
+        radius_changes = self._new_radius is not None and (
+            self._old_radius is None or abs(self._new_radius - self._old_radius) > 1e-9
+        )
+        return bool(
+            self._old_species != self._new_species
+            or self._old_spacing_override != self._new_spacing_override
+            or radius_changes
+            or self._old_species_name != self._new_species_name
+        )
+
     @property
     def description(self) -> str:
         """Human-readable description."""
@@ -4168,6 +4182,60 @@ class AddLayerCommand(Command):
         self._scene.set_active_layer(self._prev_active)  # type: ignore[attr-defined]
 
 
+class AddImportedLayersCommand(Command):
+    """Append the layers a file import brings, at the bottom of the order (undoable).
+
+    The layer half of the DXF import's ONE undo step (#823): ``CompoundCommand`` runs
+    it before the ``CreateItemsCommand`` that places the items on those layers, and
+    undoes it after. It is ``CanvasScene.add_layer``'s placement (appended, the layer's
+    own ``z_order`` kept) and, unlike ``AddLayerCommand``, it neither activates a layer
+    nor re-numbers the others: an import must not change which layer the user draws on.
+    """
+
+    def __init__(self, scene: QGraphicsScene, layers: Sequence["Layer"]) -> None:
+        """Initialise the command.
+
+        Args:
+            scene: The canvas scene.
+            layers: The (not yet added) layers, in the order they are appended.
+        """
+        self._scene = scene
+        self._layers = tuple(layers)
+        #: The active layer when the layers came in (``execute``): the one undo returns
+        #: to when the user has since activated an imported layer.
+        self._active_at_execute: Layer | None = None
+
+    @property
+    def description(self) -> str:
+        return QCoreApplication.translate("Commands", "Add imported layers")
+
+    def execute(self) -> None:
+        """Append the layers, in order, that the scene does not hold yet."""
+        self._active_at_execute = self._scene.active_layer  # type: ignore[attr-defined]
+        for layer in self._layers:
+            if layer not in self._scene.layers:  # type: ignore[attr-defined]
+                self._scene.add_layer(layer)  # type: ignore[attr-defined]
+
+    def undo(self) -> None:
+        """Take the layers out again.
+
+        An imported layer the user made active meanwhile is not left active (the plan
+        would draw on, and save a ``layer_id`` of, a layer it no longer has): the
+        active layer goes back to the one active at the import, as
+        ``CanvasScene.remove_layer`` and ``AddLayerCommand.undo`` repair it.
+        """
+        layers = self._scene.layers  # type: ignore[attr-defined]
+        for layer in self._layers:
+            if layer in layers:
+                layers.remove(layer)
+        self._scene.layers_changed.emit()  # type: ignore[attr-defined]
+        if self._scene.active_layer in self._layers:  # type: ignore[attr-defined]
+            fallback = self._active_at_execute
+            if fallback not in layers:
+                fallback = layers[0] if layers else None
+            self._scene.set_active_layer(fallback)  # type: ignore[attr-defined]
+
+
 class DeleteLayerCommand(Command):
     """Delete a layer, moving its items to a replacement layer (undoable).
 
@@ -5501,6 +5569,267 @@ class DeleteCameraTourCommand(_CameraToursCommand):
         return QCoreApplication.translate("Commands", "Delete camera tour")
 
 
+class _PlanDataCommand(Command):
+    """Base of the commands that change ONLY the plan's project data (#821).
+
+    Task status, propagation dates, the crop-rotation history, the amendment
+    preferences and the shopping list live in ``ProjectManager``, not on a canvas
+    item, so executing or undoing one can neither reclassify a ground band nor
+    change which bed holds a plant: the scene's two O(items) restack scans are
+    skipped (#592, #629).
+    """
+
+    changes_ground_band = False
+    changes_containment = False
+
+
+class SetTaskStatusCommand(_PlanDataCommand):
+    """Set (or clear) one task's stored status: done, snoozed, dismissed, open (#821).
+
+    The ONE write path of task state is ``ProjectManager.set_task_status`` /
+    ``clear_task_status`` (ADR-029); this command only calls those two. ``status``
+    ``"open"`` without ``snooze_until`` clears the stored state (Reopen and
+    Un-snooze); a snooze is ``"open"`` with ``snooze_until``. The prior stored
+    dict is copied on construction so undo restores it, or removes the entry when
+    there was none.
+    """
+
+    def __init__(
+        self,
+        project_manager: "Any",
+        task_id: str,
+        status: str,
+        *,
+        done_date: str | None = None,
+        snooze_until: str | None = None,
+    ) -> None:
+        self._pm = project_manager
+        self._task_id = task_id
+        self._status = status
+        self._done_date = done_date
+        self._snooze_until = snooze_until
+        existing = self._pm.task_states.get(task_id)
+        self._old: dict[str, Any] | None = deepcopy(existing) if existing is not None else None
+
+    @property
+    def description(self) -> str:
+        if self._status == "open" and not self._snooze_until:
+            return QCoreApplication.translate("Commands", "Reopen task")
+        if self._snooze_until:
+            return QCoreApplication.translate("Commands", "Snooze task")
+        if self._status == "done":
+            return QCoreApplication.translate("Commands", "Complete task")
+        return QCoreApplication.translate("Commands", "Dismiss task")
+
+    def execute(self) -> None:
+        if self._status == "open" and not self._snooze_until:
+            self._pm.clear_task_status(self._task_id)
+        else:
+            self._pm.set_task_status(
+                self._task_id,
+                self._status,
+                done_date=self._done_date,
+                snooze_until=self._snooze_until,
+            )
+
+    def undo(self) -> None:
+        old = self._old
+        if old is None:
+            self._pm.clear_task_status(self._task_id)
+            return
+        self._pm.set_task_status(
+            self._task_id,
+            str(old.get("status", "open")),
+            done_date=old.get("done_date"),
+            snooze_until=old.get("snooze_until"),
+        )
+
+
+class SetPropagationOverrideCommand(_PlanDataCommand):
+    """Store or remove the date overrides of one species' propagation steps (#821).
+
+    ``writes`` is ``[(step_id, start_iso, end_iso)]``; a step whose dates are both
+    ``None`` has its override REMOVED. A whole gesture of the planting calendar
+    (several steps of one species) is one undo step. The pairs are validated on
+    construction with the setter's own rule (ISO dates, end not before start), so
+    nothing invalid ever reaches the undo stack. Undo puts every step's previous
+    override back, or removes the one it created.
+    """
+
+    def __init__(
+        self,
+        project_manager: "Any",
+        species_key: str,
+        writes: "Sequence[tuple[str, str | None, str | None]]",
+    ) -> None:
+        import datetime as _dt
+
+        self._pm = project_manager
+        # The setters normalise the key (ADR-016); so does this snapshot, or undo
+        # would restore under a different key than execute wrote.
+        self._species_key = species_key.strip().lower()
+        self._writes = [(step, start, end) for step, start, end in writes]
+        for step, start, end in self._writes:
+            if start is None and end is None:
+                continue
+            try:
+                inverted = _dt.date.fromisoformat(str(end)) < _dt.date.fromisoformat(str(start))
+            except ValueError:
+                inverted = True
+            if inverted:
+                raise ValueError(f"Invalid propagation dates for step {step!r}: {start} .. {end}")
+        stored = self._pm.propagation_overrides.get(self._species_key, {})
+        self._old: dict[str, dict[str, str] | None] = {
+            step: (dict(stored[step]) if isinstance(stored.get(step), dict) else None)
+            for step, _start, _end in self._writes
+        }
+
+    @property
+    def description(self) -> str:
+        if all(start is None and end is None for _s, start, end in self._writes):
+            return QCoreApplication.translate("Commands", "Reset propagation dates")
+        return QCoreApplication.translate("Commands", "Set propagation dates")
+
+    def execute(self) -> None:
+        for step, start, end in self._writes:
+            if start is None or end is None:
+                self._pm.clear_propagation_override(self._species_key, step)
+            else:
+                self._pm.set_propagation_override(self._species_key, step, start, end)
+
+    def undo(self) -> None:
+        for step, _start, _end in reversed(self._writes):
+            old = self._old[step]
+            if old is None:
+                self._pm.clear_propagation_override(self._species_key, step)
+            else:
+                self._pm.set_propagation_override(
+                    self._species_key, step, str(old.get("start")), str(old.get("end"))
+                )
+
+
+class SetCropRotationCommand(_PlanDataCommand):
+    """Replace the plan's whole crop-rotation dict in ONE undo step (#821).
+
+    The new dict is built by the caller from the CURRENT one right before this
+    command is made, so a change made a moment ago is not lost. Both the old and
+    the new dict are deep-copied: the project keeps its own list of records.
+    """
+
+    def __init__(self, project_manager: "Any", new_rotation: "dict[str, Any]") -> None:
+        self._pm = project_manager
+        self._old: dict[str, Any] = deepcopy(self._pm.crop_rotation)
+        self._new: dict[str, Any] = deepcopy(new_rotation)
+
+    @property
+    def description(self) -> str:
+        return QCoreApplication.translate("Commands", "Edit crop rotation records")
+
+    def execute(self) -> None:
+        self._pm.set_crop_rotation(deepcopy(self._new))
+
+    def undo(self) -> None:
+        self._pm.set_crop_rotation(deepcopy(self._old))
+
+
+class SetAmendmentPreferencesCommand(_PlanDataCommand):
+    """Change the amendment allowlist and/or the organic preference in ONE step (#821).
+
+    ``set_enabled`` says whether ``enabled_ids`` is to be written (``None`` then
+    means "every amendment"); ``prefer_organic`` ``None`` leaves the flag alone.
+    Undo restores both values as they were, whichever of them the command wrote.
+    """
+
+    def __init__(
+        self,
+        project_manager: "Any",
+        *,
+        set_enabled: bool,
+        enabled_ids: "list[str] | None" = None,
+        prefer_organic: bool | None = None,
+    ) -> None:
+        self._pm = project_manager
+        self._set_enabled = set_enabled
+        self._enabled_ids = list(enabled_ids) if enabled_ids is not None else None
+        self._prefer_organic = prefer_organic
+        old_enabled = self._pm.enabled_amendments
+        self._old_enabled: list[str] | None = list(old_enabled) if old_enabled is not None else None
+        self._old_prefer_organic: bool = bool(self._pm.prefer_organic)
+
+    @property
+    def description(self) -> str:
+        return QCoreApplication.translate("Commands", "Change amendment preferences")
+
+    def execute(self) -> None:
+        if self._set_enabled:
+            self._pm.set_enabled_amendments(self._enabled_ids)
+        if self._prefer_organic is not None:
+            self._pm.set_prefer_organic(self._prefer_organic)
+
+    def undo(self) -> None:
+        self._pm.set_enabled_amendments(self._old_enabled)
+        self._pm.set_prefer_organic(self._old_prefer_organic)
+
+
+class SetShoppingItemCommand(_PlanDataCommand):
+    """Change one shopping-list row: the "have it" flag and/or the price (#821).
+
+    ``excluded`` ``None`` leaves the flag alone; ``price`` sets a unit price and
+    ``clear_price`` removes it. Only THIS item's entry of the price table is
+    patched, in ``execute`` and in ``undo``: ``ShoppingListService.prune_stale_prices``
+    writes the table outside the undo stack, so a snapshot of the whole table
+    would bring back entries it dropped in between.
+    """
+
+    def __init__(
+        self,
+        project_manager: "Any",
+        item_id: str,
+        *,
+        excluded: bool | None = None,
+        price: float | None = None,
+        clear_price: bool = False,
+    ) -> None:
+        self._pm = project_manager
+        self._item_id = item_id
+        self._excluded = excluded
+        self._price = price
+        self._clear_price = clear_price
+        self._old_excluded: bool = bool(self._pm.is_shopping_item_excluded(item_id))
+        self._old_price: float | None = self._pm.shopping_list_prices.get(item_id)
+
+    @property
+    def description(self) -> str:
+        if self._excluded is not None and self._price is None and not self._clear_price:
+            # Named by the value: unticking "Have" is not "mark as owned".
+            if self._excluded:
+                return QCoreApplication.translate("Commands", "Mark shopping item as owned")
+            return QCoreApplication.translate("Commands", "Mark shopping item as needed")
+        return QCoreApplication.translate("Commands", "Edit shopping list item")
+
+    def _patch_price(self, price: float | None) -> None:
+        prices = dict(self._pm.shopping_list_prices)
+        if price is None:
+            prices.pop(self._item_id, None)
+        else:
+            prices[self._item_id] = float(price)
+        self._pm.set_shopping_list_prices(prices)
+
+    def execute(self) -> None:
+        if self._excluded is not None:
+            self._pm.set_shopping_item_excluded(self._item_id, self._excluded)
+        if self._clear_price:
+            self._patch_price(None)
+        elif self._price is not None:
+            self._patch_price(self._price)
+
+    def undo(self) -> None:
+        if self._excluded is not None:
+            self._pm.set_shopping_item_excluded(self._item_id, self._old_excluded)
+        if self._clear_price or self._price is not None:
+            self._patch_price(self._old_price)
+
+
 # Commands whose effect cannot change an item's ground band (#592). Every one of
 # them preserves the inputs to ``canvas_scene.on_ground``. Vertex insertions and
 # deletions keep the scan because a grouped polygon can cross the detail limit
@@ -5533,7 +5862,9 @@ for _ground_band_neutral in _GROUND_BAND_NEUTRAL_COMMANDS:
 
 #: Commands that cannot change which plant-parent contains a plant (#629): an add is
 #: derived synchronously by `addItem` and a delete cannot hide anything. The camera-tour
-#: commands (#737) change the plan's list of tours and never touch a scene item.
+#: commands (#737) change the plan's list of tours and never touch a scene item. The
+#: plan-data commands (#821) change only ``ProjectManager`` data (task status,
+#: propagation dates, crop rotation, amendment preferences, the shopping list).
 CONTAINMENT_NEUTRAL_COMMANDS = (
     CreateItemCommand,
     CreateItemsCommand,
@@ -5543,6 +5874,12 @@ CONTAINMENT_NEUTRAL_COMMANDS = (
     SaveCameraTourCommand,
     RenameCameraTourCommand,
     DeleteCameraTourCommand,
+    _PlanDataCommand,
+    SetTaskStatusCommand,
+    SetPropagationOverrideCommand,
+    SetCropRotationCommand,
+    SetAmendmentPreferencesCommand,
+    SetShoppingItemCommand,
 )
 for _containment_neutral in CONTAINMENT_NEUTRAL_COMMANDS:
     _containment_neutral.changes_containment = False

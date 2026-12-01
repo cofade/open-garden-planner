@@ -19,6 +19,22 @@ from open_garden_planner.services.shopping_list_service import (
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.items.circle_item import CircleItem
 from open_garden_planner.ui.canvas.items.rectangle_item import RectangleItem
+from tests.op_context import standalone_context
+
+
+def _set_price(service: ShoppingListService, item: object, price: float | None) -> None:
+    """Price a row through the operation the dialog and the agent run (one undo step);
+    ``ShoppingListService.update_price`` had no production caller and is gone."""
+    from open_garden_planner.ui.operations.plan_data import apply_shopping_item
+
+    context = standalone_context(
+        scene=service.scene, project_manager=service.project_manager,
+        soil_service=service.soil_service,
+    )
+    if price is None:
+        apply_shopping_item(context, item.id, clear_price=True)
+    else:
+        apply_shopping_item(context, item.id, price=price)
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -242,7 +258,7 @@ class TestMaterialsKgAutoFormat:
 
 
 class TestPricePersistence:
-    def test_update_price_writes_to_project_manager(self, qtbot) -> None:
+    def test_a_price_set_through_the_operation_is_stored_and_rebuilt(self, qtbot) -> None:
         scene = _make_scene()
         _add_plant(scene, common_name="Tomato", source_id="t")
         pm = ProjectManager()
@@ -250,7 +266,7 @@ class TestPricePersistence:
 
         items = svc.build()
         plant = next(i for i in items if i.category is ShoppingListCategory.PLANTS)
-        svc.update_price(plant, 2.50)
+        _set_price(svc, plant, 2.50)
 
         assert pm.shopping_list_prices == {plant.id: 2.50}
         # Rebuilding picks up the saved price.
@@ -264,8 +280,8 @@ class TestPricePersistence:
         pm = ProjectManager()
         svc = ShoppingListService(scene, MagicMock(), pm)
         plant = next(i for i in svc.build() if i.category is ShoppingListCategory.PLANTS)
-        svc.update_price(plant, 2.50)
-        svc.update_price(plant, None)
+        _set_price(svc, plant, 2.50)
+        _set_price(svc, plant, None)
         assert pm.shopping_list_prices == {}
 
     def test_zero_price_is_persisted_as_real_value(self, qtbot) -> None:
@@ -275,7 +291,7 @@ class TestPricePersistence:
         pm = ProjectManager()
         svc = ShoppingListService(scene, MagicMock(), pm)
         plant = next(i for i in svc.build() if i.category is ShoppingListCategory.PLANTS)
-        svc.update_price(plant, 0.0)
+        _set_price(svc, plant, 0.0)
         assert pm.shopping_list_prices == {plant.id: 0.0}
         rebuilt = next(i for i in svc.build() if i.id == plant.id)
         assert rebuilt.price_each == 0.0
@@ -342,7 +358,7 @@ class TestPricePrune:
 
         items = svc.build()
         plant_item = next(i for i in items if i.category is ShoppingListCategory.PLANTS)
-        svc.update_price(plant_item, 3.00)
+        _set_price(svc, plant_item, 3.00)
         assert pm.shopping_list_prices  # price recorded
 
         scene.removeItem(plant)  # remove the plant
@@ -358,7 +374,7 @@ class TestPricePrune:
 
         items = svc.build()
         plant_item = next(i for i in items if i.category is ShoppingListCategory.PLANTS)
-        svc.update_price(plant_item, 3.00)
+        _set_price(svc, plant_item, 3.00)
         svc.prune_stale_prices()
 
         assert pm.shopping_list_prices == {plant_item.id: 3.00}
@@ -371,7 +387,7 @@ class TestPricePrune:
 
         items = svc.build()
         plant_item = next(i for i in items if i.category is ShoppingListCategory.PLANTS)
-        svc.update_price(plant_item, 3.00)
+        _set_price(svc, plant_item, 3.00)
         pm.mark_clean()  # reset dirty flag
 
         svc.prune_stale_prices()  # nothing stale
@@ -447,7 +463,7 @@ class TestSoilFillMaterials:
         pm = ProjectManager()
         svc = ShoppingListService(scene, _no_amendments_soil_service(), pm)
         soil = next(m for m in svc.build() if m.id == "soil_fill:m3")
-        svc.update_price(soil, 12.50)
+        _set_price(svc, soil, 12.50)
         rebuilt = next(m for m in svc.build() if m.id == "soil_fill:m3")
         assert rebuilt.price_each == pytest.approx(12.50)
 

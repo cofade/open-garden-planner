@@ -48,6 +48,7 @@ from open_garden_planner.core import (
 )
 from open_garden_planner.core.i18n import format_decimal, format_trimmed, list_separator
 from open_garden_planner.core.measurement_display import area_text, length_text
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.plan_time import plan_now, plan_timezone
 from open_garden_planner.core.plant_renderer import is_plant_type
 from open_garden_planner.core.solar import plan_place
@@ -72,7 +73,7 @@ from open_garden_planner.services.soil_service import (
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.icons import get_icon, get_pixmap
-from open_garden_planner.ui.operations.binding import bind_action
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal
 from open_garden_planner.ui.panels import (
     CompanionPanel,
     ConstraintsPanel,
@@ -1114,27 +1115,33 @@ class GardenPlannerApp(QMainWindow):
     def _setup_file_menu(self, menu: QMenu) -> None:
         """Set up the File menu actions."""
         # New Project
-        new_action = QAction(self.tr("&New Project"), self)
-        new_action.setShortcut(QKeySequence("Ctrl+N"))
+        new_action = bind_action(
+            self.tr("&New Project"), op="new_plan", parent=self,
+            shortcut=QKeySequence("Ctrl+N"), triggered=self._on_new_project,
+        )
         new_action.setStatusTip(self.tr("Create a new garden project"))
-        new_action.triggered.connect(self._on_new_project)
         self._set_action_icon(new_action, "file_new")
         menu.addAction(new_action)
 
-        example_action = QAction(self.tr("New from example..."), self)
-        example_action.triggered.connect(self._on_new_from_example)
+        example_action = bind_action(
+            self.tr("New from example..."), op="new_plan_from_template", parent=self,
+            triggered=self._on_new_from_example,
+        )
         self._set_action_icon(example_action, "file_new")
         menu.addAction(example_action)
-        template_action = QAction(self.tr("New from template..."), self)
-        template_action.triggered.connect(self._on_new_from_template)
+        template_action = bind_action(
+            self.tr("New from template..."), op="new_plan_from_template", parent=self,
+            triggered=self._on_new_from_template,
+        )
         self._set_action_icon(template_action, "file_open")
         menu.addAction(template_action)
 
         # Open Project
-        open_action = QAction(self.tr("&Open..."), self)
-        open_action.setShortcut(QKeySequence("Ctrl+O"))
+        open_action = bind_action(
+            self.tr("&Open..."), op="open_plan", parent=self,
+            shortcut=QKeySequence("Ctrl+O"), triggered=self._on_open_project,
+        )
         open_action.setStatusTip(self.tr("Open an existing project"))
-        open_action.triggered.connect(self._on_open_project)
         self._set_action_icon(open_action, "file_open")
         menu.addAction(open_action)
 
@@ -1146,47 +1153,63 @@ class GardenPlannerApp(QMainWindow):
         menu.addSeparator()
 
         # Save
-        save_action = QAction(self.tr("&Save"), self)
-        save_action.setShortcut(QKeySequence("Ctrl+S"))
+        save_action = bind_action(
+            self.tr("&Save"), op="save_plan", parent=self,
+            shortcut=QKeySequence("Ctrl+S"), triggered=self._on_save,
+        )
         save_action.setStatusTip(self.tr("Save the current project"))
-        save_action.triggered.connect(self._on_save)
         self._set_action_icon(save_action, "file_save")
         menu.addAction(save_action)
 
         # Save As
-        save_as_action = QAction(self.tr("Save &As..."), self)
-        save_as_action.setShortcut(QKeySequence("Ctrl+Shift+S"))
+        save_as_action = bind_action(
+            self.tr("Save &As..."), op="save_plan", parent=self,
+            shortcut=QKeySequence("Ctrl+Shift+S"), triggered=self._on_save_as,
+        )
         save_as_action.setStatusTip(self.tr("Save the project with a new name"))
-        save_as_action.triggered.connect(self._on_save_as)
         self._set_action_icon(save_as_action, "file_save_as")
         menu.addAction(save_as_action)
 
-        save_template_action = QAction(self.tr("Save as template..."), self)
-        save_template_action.triggered.connect(self._on_save_template)
+        save_template_action = bind_action(
+            self.tr("Save as template..."), op="save_plan_as_template", parent=self,
+            triggered=self._on_save_template,
+        )
         self._set_action_icon(save_template_action, "file_save_as")
         menu.addAction(save_template_action)
 
         menu.addSeparator()
 
         # Manage Seasons (US-10.7)
-        seasons_action = QAction(self.tr("&Manage Seasons..."), self)
+        seasons_action = bind_action(
+            self.tr("&Manage Seasons..."),
+            op="create_season",
+            parent=self,
+            triggered=self._on_manage_seasons,
+        )
         seasons_action.setStatusTip(self.tr("Create a new season or switch between seasons"))
-        seasons_action.triggered.connect(self._on_manage_seasons)
         self._set_action_icon(seasons_action, "seasons")
         menu.addAction(seasons_action)
 
         menu.addSeparator()
 
         # Import Background Image
-        import_image_action = QAction(self.tr("&Import Background Image..."), self)
+        import_image_action = bind_action(
+            self.tr("&Import Background Image..."),
+            op="import_background_image",
+            parent=self,
+            triggered=self._on_import_background_image,
+        )
         import_image_action.setStatusTip(self.tr("Import a background image (satellite photo, etc.)"))
-        import_image_action.triggered.connect(self._on_import_background_image)
         self._set_action_icon(import_image_action, "background_image")
         menu.addAction(import_image_action)
 
         # Load Satellite Background (via embedded Google Maps picker)
-        load_satellite_action = QAction(self.tr("Load Sa&tellite Background..."), self)
-        load_satellite_action.triggered.connect(self._on_load_satellite_background)
+        load_satellite_action = bind_action(
+            self.tr("Load Sa&tellite Background..."),
+            op="apply_satellite_background",
+            parent=self,
+            triggered=self._on_load_satellite_background,
+        )
         self._load_satellite_action = load_satellite_action
         # QMenu does not show action tooltips by default; enable them so the
         # missing-key guidance is visible without opening the Preferences.
@@ -1196,16 +1219,22 @@ class GardenPlannerApp(QMainWindow):
         self._update_satellite_menu_state()
 
         # Import DXF
-        import_dxf_action = QAction(self.tr("Import &DXF..."), self)
+        import_dxf_action = bind_action(
+            self.tr("Import &DXF..."), op="import_dxf", parent=self,
+            triggered=self._on_import_dxf,
+        )
         import_dxf_action.setStatusTip(self.tr("Import a DXF CAD file onto the canvas"))
-        import_dxf_action.triggered.connect(self._on_import_dxf)
         self._set_action_icon(import_dxf_action, "file_import")
         menu.addAction(import_dxf_action)
 
         # Set Garden Location
-        location_action = QAction(self.tr("Set Garden &Location..."), self)
+        location_action = bind_action(
+            self.tr("Set Garden &Location..."),
+            op="set_garden_location",
+            parent=self,
+            triggered=self._on_set_location,
+        )
         location_action.setStatusTip(self.tr("Set GPS coordinates and frost dates for planting calendar"))
-        location_action.triggered.connect(self._on_set_location)
         self._set_action_icon(location_action, "location")
         menu.addAction(location_action)
 
@@ -1224,43 +1253,56 @@ class GardenPlannerApp(QMainWindow):
         export_menu = menu.addMenu(self.tr("&Export"))
         self._set_action_icon(export_menu.menuAction(), "file_export")
 
-        export_png = QAction(self.tr("Export as &PNG..."), self)
+        export_png = bind_action(
+            self.tr("Export as &PNG..."), op="export_png", parent=self,
+            triggered=self._on_export_png,
+        )
         export_png.setStatusTip(self.tr("Export the plan as a PNG image"))
-        export_png.triggered.connect(self._on_export_png)
         self._set_action_icon(export_png, "export_png")
         export_menu.addAction(export_png)
 
-        export_svg = QAction(self.tr("Export as &SVG..."), self)
+        export_svg = bind_action(
+            self.tr("Export as &SVG..."), op="export_svg", parent=self,
+            triggered=self._on_export_svg,
+        )
         export_svg.setStatusTip(self.tr("Export the plan as an SVG vector file"))
-        export_svg.triggered.connect(self._on_export_svg)
         self._set_action_icon(export_svg, "export_svg")
         export_menu.addAction(export_svg)
 
-        export_csv = QAction(self.tr("Export Plant List as &CSV..."), self)
+        export_csv = bind_action(
+            self.tr("Export Plant List as &CSV..."), op="export_csv", parent=self,
+            triggered=self._on_export_plant_csv,
+        )
         export_csv.setStatusTip(self.tr("Export all plants to a CSV spreadsheet"))
-        export_csv.triggered.connect(self._on_export_plant_csv)
         self._set_action_icon(export_csv, "export_csv")
         export_menu.addAction(export_csv)
 
-        export_dxf = QAction(self.tr("Export as D&XF..."), self)
+        export_dxf = bind_action(
+            self.tr("Export as D&XF..."), op="export_dxf", parent=self,
+            triggered=self._on_export_dxf,
+        )
         export_dxf.setStatusTip(self.tr("Export the plan as a DXF file for CAD software"))
-        export_dxf.triggered.connect(self._on_export_dxf)
         self._set_action_icon(export_dxf, "export_dxf")
         export_menu.addAction(export_dxf)
 
-        export_pdf_report = QAction(self.tr("Export PDF &Report..."), self)
+        export_pdf_report = bind_action(
+            self.tr("Export PDF &Report..."), op="export_pdf", parent=self,
+            triggered=self._on_export_pdf_report,
+        )
         export_pdf_report.setStatusTip(self.tr("Generate a multi-page PDF report of the garden plan"))
-        export_pdf_report.triggered.connect(self._on_export_pdf_report)
         self._set_action_icon(export_pdf_report, "export_pdf")
         export_menu.addAction(export_pdf_report)
 
         menu.addSeparator()
 
         # Print
-        print_action = QAction(self.tr("&Print..."), self)
-        print_action.setShortcut(QKeySequence("Ctrl+P"))
+        # The preview keeps the options dialog and the page-by-page preview; the paint
+        # routine behind it is the one print_plan runs (GardenPrintManager.print_to).
+        print_action = bind_action(
+            self.tr("&Print..."), op="print_plan", parent=self,
+            shortcut=QKeySequence("Ctrl+P"), triggered=self._on_print,
+        )
         print_action.setStatusTip(self.tr("Print the garden plan"))
-        print_action.triggered.connect(self._on_print)
         self._set_action_icon(print_action, "print")
         menu.addAction(print_action)
 
@@ -1508,9 +1550,13 @@ class GardenPlannerApp(QMainWindow):
         menu.addSeparator()
 
         # Canvas Size
-        canvas_size_action = QAction(self.tr("Canvas Si&ze..."), self)
+        canvas_size_action = bind_action(
+            self.tr("Canvas Si&ze..."),
+            op="set_canvas_size",
+            parent=self,
+            triggered=self._on_canvas_size,
+        )
         canvas_size_action.setStatusTip(self.tr("Resize the canvas dimensions"))
-        canvas_size_action.triggered.connect(self._on_canvas_size)
         self._set_action_icon(canvas_size_action, "canvas_size")
         menu.addAction(canvas_size_action)
 
@@ -1889,10 +1935,14 @@ class GardenPlannerApp(QMainWindow):
         self._set_action_icon(insert_guild_action, "companion")
         menu.addAction(insert_guild_action)
         # Search Plant Database
-        search_action = QAction(self.tr("&Search Plant Database"), self)
-        search_action.setShortcut(QKeySequence("Ctrl+K"))
+        search_action = bind_action(
+            self.tr("&Search Plant Database"),
+            op="apply_species_record",
+            shortcut=QKeySequence("Ctrl+K"),
+            parent=self,
+            triggered=self._on_search_plant_database,
+        )
         search_action.setStatusTip(self.tr("Search for plant species in online databases"))
-        search_action.triggered.connect(self._on_search_plant_database)
         self._set_action_icon(search_action, "plant_search")
         menu.addAction(search_action)
 
@@ -2233,8 +2283,10 @@ class GardenPlannerApp(QMainWindow):
         self.category_toolbar.item_selected.connect(self._on_gallery_item_selected)
         self.canvas_view.tool_changed.connect(self.update_tool)
         self.canvas_view.tool_type_changed.connect(self._sync_toolbar_state_by_type)
-        self.canvas_view.import_background_image_requested.connect(
-            self._on_import_background_image
+        bind_signal(
+            self.canvas_view.import_background_image_requested,
+            self._on_import_background_image,
+            op="import_background_image",
         )
         # US-12.10a: bed → "Add soil test…" routes through CanvasView
         self.canvas_view.soil_test_requested.connect(self._on_soil_test_requested)
@@ -2358,7 +2410,9 @@ class GardenPlannerApp(QMainWindow):
         self._sun_toolbar.setVisible(True)
         # Toolbar-to-clock wiring runs via wire_toolbar_to_clock below (after
         # _sun_controller subscribes to instant_changed, #1102).
-        self._sun_toolbar.location_requested.connect(self._on_set_location)
+        bind_signal(
+            self._sun_toolbar.location_requested, self._on_set_location, op="set_garden_location"
+        )
         self._sun_toolbar.animation_toggled.connect(self._on_sun_animation_toggled)
         self._date_diagnostics_deferred = False
         location = self._project_manager.location or {}
@@ -2534,6 +2588,7 @@ class GardenPlannerApp(QMainWindow):
         # message should come from the tab rather than from the canvas view.
         self.calendar_view.status_message.connect(self._show_status_message)
         self.calendar_view.set_soil_service(self._soil_service)
+        self.calendar_view.set_operation_context(self._agent_host.op_context)
         self._tab_widget.addTab(self.calendar_view, self.tr("Planting Calendar"))
         self._set_tab_icon(self.calendar_view, "tab_calendar")
 
@@ -2549,6 +2604,7 @@ class GardenPlannerApp(QMainWindow):
             self.canvas_scene, self._project_manager, cmd_mgr
         )
         self.tasks_view.set_soil_service(self._soil_service)
+        self.tasks_view.set_operation_context(self._agent_host.op_context)
         self._tab_widget.addTab(self.tasks_view, self.tr("Tasks"))
         self._set_tab_icon(self.tasks_view, "tab_tasks")
 
@@ -2789,8 +2845,16 @@ class GardenPlannerApp(QMainWindow):
         self.layers_panel.layer_renamed.connect(self._on_layer_renamed)
         self.layers_panel.layer_deleted.connect(self._on_layer_deleted)
         self.layers_panel.layer_add_requested.connect(self._on_layer_add_requested)
-        self.layers_panel.food_forest_requested.connect(self._on_food_forest_requested)
-        self.layers_panel.auto_assignment_requested.connect(self._on_auto_assignment_requested)
+        bind_signal(
+            self.layers_panel.food_forest_requested,
+            self._on_food_forest_requested,
+            op="create_food_forest_layers",
+        )
+        bind_signal(
+            self.layers_panel.auto_assignment_requested,
+            self._on_auto_assignment_requested,
+            op="set_permaculture_auto_assign",
+        )
         self._project_manager.permaculture_assignment_changed.connect(self.layers_panel.set_auto_assignment)
 
         # Connect scene layer changes to panel
@@ -2861,7 +2925,11 @@ class GardenPlannerApp(QMainWindow):
             self.plant_database_panel.set_command_manager(
                 self.canvas_view.command_manager
             )
-        self.plant_database_panel.search_button.clicked.connect(self._on_search_plant_database)
+        bind_signal(
+            self.plant_database_panel.search_button.clicked,
+            self._on_search_plant_database,
+            op="apply_species_record",
+        )
         self.plant_details_collapsible = CollapsiblePanel(self.tr("Plant Details"), self.plant_database_panel, expanded=True)
         sidebar_layout.addWidget(self.plant_details_collapsible)
 
@@ -2880,6 +2948,7 @@ class GardenPlannerApp(QMainWindow):
         # 8. Crop Rotation Panel (collapsible, US-10.6) — only shown for bed selection
         self.crop_rotation_panel = CropRotationPanel(self._crop_rotation_service)
         self.crop_rotation_panel.set_project_manager(self._project_manager)
+        self.crop_rotation_panel.set_operation_context(self._agent_host.op_context)
         self.crop_rotation_collapsible = CollapsiblePanel(
             self.tr("Crop Rotation"), self.crop_rotation_panel, expanded=True
         )
@@ -3309,16 +3378,14 @@ class GardenPlannerApp(QMainWindow):
 
     @staticmethod
     def _is_bed_item(item: object) -> bool:
-        """Check if a canvas item is a bed/area suitable for crop rotation."""
-        from open_garden_planner.core.object_types import ObjectType
+        """Check if a canvas item is a bed/area suitable for crop rotation.
 
-        ot = getattr(item, "object_type", None)
-        return ot in (
-            ObjectType.GARDEN_BED,
-            ObjectType.RAISED_BED,
-            ObjectType.GREENHOUSE,
-            ObjectType.COLD_FRAME,
-        )
+        The rule lives with the crop-rotation operations (#821), so the panel, the bed
+        indicators and the agent's ``set_planting_records`` can never disagree.
+        """
+        from open_garden_planner.ui.operations.plan_data import is_crop_rotation_bed
+
+        return is_crop_rotation_bed(item)
 
     def _on_companion_highlight_species(self, species: str) -> None:
         """Select canvas plants matching *species* when user clicks a companion entry.
@@ -3360,12 +3427,25 @@ class GardenPlannerApp(QMainWindow):
         )
 
         if dialog.exec():
-            # User clicked OK - create new project with specified dimensions
-            self._new_project_document(
-                width_cm=dialog.width_cm,
-                height_cm=dialog.height_cm,
-                garden_year=dialog.garden_year,
-            )
+            # User clicked OK: the same operation the agent's new_plan runs. The
+            # unsaved-changes question was asked above, so the answer is force.
+            from open_garden_planner.ui.operations.files import new_plan
+
+            try:
+                new_plan(
+                    self._agent_host.op_context,
+                    width_cm=dialog.width_cm,
+                    height_cm=dialog.height_cm,
+                    force=True,
+                    garden_year=dialog.garden_year,
+                )
+            except ValueError as error:  # an OperationRefused, or a plain check's ValueError
+                from open_garden_planner.core.tools.refusal_messages import message_for
+                from open_garden_planner.ui.operations.files import refusal_messages
+
+                QMessageBox.critical(
+                    self, self.tr("Error"), message_for(refusal_messages(), error)
+                )
 
     def _new_project_document(
         self,
@@ -3402,6 +3482,8 @@ class GardenPlannerApp(QMainWindow):
 
         # Resize the canvas
         self.canvas_scene.resize_canvas(width_cm, height_cm)
+        # The old plan's ruler guides belong to the old plan (#833).
+        self.canvas_scene.set_guide_lines([])
 
         # Reset layers to default
         from open_garden_planner.models.layer import create_default_layers
@@ -3470,9 +3552,16 @@ class GardenPlannerApp(QMainWindow):
         )
 
         if dialog.exec():
+            from open_garden_planner.ui.operations.plan_setup import set_canvas_size
+
             width_cm = dialog.width_cm
             height_cm = dialog.height_cm
-            self.canvas_scene.resize_canvas(width_cm, height_cm)
+            # One undo step; the plan counts as changed (#833). The dialog's own
+            # limits stay; the operation checks the shared canvas limits.
+            if not self._run_plan_setup(
+                set_canvas_size, width_cm=width_cm, height_cm=height_cm
+            ):
+                return
             self.canvas_view.fit_in_view()
 
             width_m = width_cm / 100.0
@@ -3484,6 +3573,35 @@ class GardenPlannerApp(QMainWindow):
                         width=length_text(width_m * 100), height=length_text(height_m * 100)
                     )
                 )
+
+    @staticmethod
+    def _file_refusal_text(refused: OperationRefused) -> str:
+        """The translated text of a File-menu operation's refusal (never the agent's
+        English sentence, which names tools)."""
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.files import refusal_messages
+
+        return message_for(refusal_messages(), refused)
+
+    def _run_plan_setup(self, operation: Any, **params: Any) -> bool:
+        """Run a plan-setup operation for a dialog's answer (#833); ``True`` when it ran.
+
+        A request that changes nothing is silent (the dialog was confirmed with the old
+        values). Any other refusal is shown in the status bar, in the user's language;
+        the plan is untouched then.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.plan_setup import refusal_messages
+
+        try:
+            operation(self._agent_host.op_context, **params)
+        except OperationRefused as refused:
+            status = self.statusBar()
+            if refused.code != "unchanged" and status is not None:
+                status.showMessage(message_for(refusal_messages(), refused), 6000)
+            return False
+        return True
 
     def _default_dialog_dir(self) -> Path:
         """Resolve the directory file dialogs should open in (issue #199).
@@ -3533,6 +3651,12 @@ class GardenPlannerApp(QMainWindow):
             self._load_project_file(file_path)
         except Exception as e:
             QMessageBox.critical(self, self.tr("Error"), self.tr("Failed to open file:\n{error}").format(error=self._plan_error_message(e)))
+
+    @staticmethod
+    def _image_error_text(error: Exception) -> str:
+        """The image item's own (already translated) reason an image could not be loaded;
+        the chained cause of an ``unreadable_image`` refusal."""
+        return str(error)
 
     def _plan_error_message(self, error: Exception) -> str:
         from open_garden_planner.core.plan_io import PlanValidationError
@@ -3690,7 +3814,10 @@ class GardenPlannerApp(QMainWindow):
 
         recent_files = get_settings().recent_files
         if not recent_files:
-            no_recent = QAction(self.tr("No recent projects"), self)
+            no_recent = bind_action(
+                self.tr("No recent projects"), parent=self,
+                view_only="a disabled note that the recent list is empty",
+            )
             no_recent.setEnabled(False)
             self._recent_menu.addAction(no_recent)
             return
@@ -3698,16 +3825,19 @@ class GardenPlannerApp(QMainWindow):
         for file_path in recent_files:
             path = Path(file_path)
             if path.exists():
-                action = QAction(path.stem, self)
+                action = bind_action(
+                    path.stem, op="open_plan", parent=self,
+                    triggered=lambda _checked, fp=str(path): self._on_open_recent_file(fp),
+                )
                 action.setToolTip(str(path))
                 action.setData(str(path))
-                action.triggered.connect(
-                    lambda _checked, fp=str(path): self._on_open_recent_file(fp)
-                )
                 self._recent_menu.addAction(action)
             else:
                 # Show missing files with indicator (grayed out)
-                action = QAction(self.tr("{name} (not found)").format(name=path.stem), self)
+                action = bind_action(
+                    self.tr("{name} (not found)").format(name=path.stem), parent=self,
+                    view_only="a disabled note that a recent file is gone",
+                )
                 action.setToolTip(self.tr("File not found: {path}").format(path=path))
                 action.setEnabled(False)
                 self._recent_menu.addAction(action)
@@ -3715,8 +3845,10 @@ class GardenPlannerApp(QMainWindow):
         self._recent_menu.addSeparator()
 
         # Clear recent files action
-        clear_action = QAction(self.tr("Clear Recent Projects"), self)
-        clear_action.triggered.connect(self._on_clear_recent_files)
+        clear_action = bind_action(
+            self.tr("Clear Recent Projects"), op="clear_recent_plans", parent=self,
+            triggered=self._on_clear_recent_files,
+        )
         self._recent_menu.addAction(clear_action)
 
     def _on_open_recent_file(self, file_path: str) -> None:
@@ -3731,9 +3863,11 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_clear_recent_files(self) -> None:
         """Handle clearing recent files list."""
-        from open_garden_planner.app.settings import get_settings
+        from open_garden_planner.ui.operations.files import clear_recent_plans
 
-        get_settings().clear_recent_files()
+        # An empty list is refused: the menu then held only its note, nothing to clear.
+        with contextlib.suppress(ValueError):
+            clear_recent_plans(self._agent_host.op_context)
         self.statusBar().showMessage(self.tr("Recent projects list cleared"), 2000)
 
     def _on_save(self) -> None:
@@ -3747,8 +3881,26 @@ class GardenPlannerApp(QMainWindow):
         """Gallery and file picker share the normal atomic document replacement."""
         if not self._confirm_discard_changes():
             return
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.files import new_plan_from_template
+
         try:
-            self._load_project_file(file_path, as_template=True)
+            # The question was asked above; its answer is force (the same operation as
+            # the agent's new_plan_from_template).
+            new_plan_from_template(self._agent_host.op_context, file_path=file_path, force=True)
+        except OperationRefused as refused:
+            from open_garden_planner.core.tools.refusal_messages import message_for
+            from open_garden_planner.ui.operations.files import refusal_messages
+
+            # A plan that could not be read keeps its own translated explanation.
+            cause = refused.__cause__
+            shown = (
+                self._plan_error_message(cause)
+                if refused.code == "not_a_plan" and isinstance(cause, Exception)
+                else message_for(refusal_messages(), refused)
+            )
+            QMessageBox.critical(self, self.tr("Error"),
+                                 self.tr("Failed to open file:\n{error}").format(error=shown))
         except Exception as error:
             QMessageBox.critical(self, self.tr("Error"),
                                  self.tr("Failed to open file:\n{error}").format(
@@ -3801,9 +3953,26 @@ class GardenPlannerApp(QMainWindow):
             self.tr("Open Garden Planner (*.ogp);;All Files (*)"),
         )
         if path:
+            from open_garden_planner.core.operations import OperationRefused
+            from open_garden_planner.core.tools.refusal_messages import message_for
+            from open_garden_planner.ui.operations.files import (
+                refusal_messages,
+                save_plan_as_template,
+            )
+
             try:
-                self._project_manager.save_template(self.canvas_scene, Path(path))
-            except Exception as error:
+                save_plan_as_template(self._agent_host.op_context, file_path=path)
+            except OperationRefused as refused:
+                # A failed write keeps the plan error's own translated explanation.
+                cause = refused.__cause__
+                shown = (
+                    self._plan_error_message(cause)
+                    if refused.code == "write_failed" and isinstance(cause, Exception)
+                    else message_for(refusal_messages(), refused)
+                )
+                QMessageBox.critical(self, self.tr("Error"),
+                                     self.tr("Failed to save file:\n{error}").format(error=shown))
+            except Exception as error:  # never out of a Qt slot (the target check reads the disk)
                 QMessageBox.critical(self, self.tr("Error"),
                                      self.tr("Failed to save file:\n{error}").format(
                                          error=self._plan_error_message(error)))
@@ -3891,16 +4060,26 @@ class GardenPlannerApp(QMainWindow):
         if file_path.suffix.lower() != ".png":
             file_path = file_path.with_suffix(".png")
 
+        from open_garden_planner.ui.operations.files import export_png
+
         try:
-            self._sun_export_gate.run_gui(lambda: ExportService.export_to_png(
-                self.canvas_scene,
-                file_path,
+            result = self._sun_export_gate.run_gui(lambda: export_png(
+                self._agent_host.op_context,
+                file_path=str(file_path),
                 dpi=dialog.selected_dpi,
                 output_width_cm=dialog.selected_output_width_cm,
             ))
-            self.statusBar().showMessage(self.tr("Exported: {path}").format(path=file_path))
+            self.statusBar().showMessage(
+                self.tr("Exported: {path}").format(path=result["file_path"])
+            )
         except ExportCanceled:
             return
+        except OperationRefused as refused:
+            QMessageBox.critical(
+                self, self.tr("Export Error"), self.tr("Failed to export PNG:\n{error}").format(
+                    error=self._file_refusal_text(refused)
+                )
+            )
         except Exception as e:
             QMessageBox.critical(self, self.tr("Export Error"), self.tr("Failed to export PNG:\n{error}").format(error=e))
 
@@ -3923,17 +4102,25 @@ class GardenPlannerApp(QMainWindow):
         if file_path.suffix.lower() != ".svg":
             file_path = file_path.with_suffix(".svg")
 
+        from open_garden_planner.ui.operations.files import export_svg
+
         try:
-            self._sun_export_gate.run_gui(lambda: ExportService.export_to_svg(
-                self.canvas_scene,
-                file_path,
+            result = self._sun_export_gate.run_gui(lambda: export_svg(
+                self._agent_host.op_context,
+                file_path=str(file_path),
                 output_width_cm=ExportService.PAPER_A4_LANDSCAPE_WIDTH_CM,
-                title=self._project_manager.display_name,
-                description="Created with Open Garden Planner",
             ))
-            self.statusBar().showMessage(self.tr("Exported: {path}").format(path=file_path))
+            self.statusBar().showMessage(
+                self.tr("Exported: {path}").format(path=result["file_path"])
+            )
         except ExportCanceled:
             return
+        except OperationRefused as refused:
+            QMessageBox.critical(
+                self, self.tr("Export Error"), self.tr("Failed to export SVG:\n{error}").format(
+                    error=self._file_refusal_text(refused)
+                )
+            )
         except Exception as e:
             QMessageBox.critical(self, self.tr("Export Error"), self.tr("Failed to export SVG:\n{error}").format(error=e))
 
@@ -3956,12 +4143,14 @@ class GardenPlannerApp(QMainWindow):
         if file_path.suffix.lower() != ".csv":
             file_path = file_path.with_suffix(".csv")
 
+        from open_garden_planner.ui.operations.files import export_csv
+
         try:
-            count = ExportService.export_plant_list_to_csv(
-                self.canvas_scene,
-                file_path,
-                include_species_data=True,
+            written = export_csv(
+                self._agent_host.op_context, kind="plant_list", file_path=str(file_path)
             )
+            count = written["row_count"]
+            written_path = Path(written["file_path"])
             if count == 0:
                 QMessageBox.information(
                     self,
@@ -3969,7 +4158,15 @@ class GardenPlannerApp(QMainWindow):
                     self.tr("No plants found in the project. The CSV file will be empty."),
                 )
             self.statusBar().showMessage(
-                self.tr("Exported {count} plant(s) to: {path}").format(count=count, path=file_path)
+                self.tr("Exported {count} plant(s) to: {path}").format(count=count, path=written_path)
+            )
+        except OperationRefused as refused:
+            QMessageBox.critical(
+                self,
+                self.tr("Export Error"),
+                self.tr("Failed to export plant list:\n{error}").format(
+                    error=self._file_refusal_text(refused)
+                ),
             )
         except Exception as e:
             QMessageBox.critical(
@@ -4016,9 +4213,10 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_import_dxf(self) -> None:
         """Handle Import DXF action."""
-        from open_garden_planner.core.commands import CreateItemsCommand
-        from open_garden_planner.services.dxf_service import DxfImportService
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
         from open_garden_planner.ui.dialogs.dxf_import_dialog import DxfImportDialog
+        from open_garden_planner.ui.operations.files import import_dxf, refusal_messages
 
         file_path, _ = QFileDialog.getOpenFileName(
             self,
@@ -4034,40 +4232,45 @@ class GardenPlannerApp(QMainWindow):
             return
 
         try:
-            result = DxfImportService.import_file(
-                self.canvas_scene,
-                file_path,
+            result = import_dxf(
+                self._agent_host.op_context,
+                file_path=file_path,
                 scale_factor=dialog.scale_factor,
-                selected_layers=dialog.selected_layers,
+                layers=dialog.selected_layers,
             )
-        except Exception as e:
+        except OperationRefused as refused:
+            if refused.code in ("nothing_importable", "no_layers_selected"):
+                QMessageBox.information(
+                    self,
+                    self.tr("Nothing Imported"),
+                    self.tr("No supported entities found in the selected layers."),
+                )
+                return
             QMessageBox.critical(
-                self, self.tr("Import Error"), self.tr("Failed to import DXF:\n{error}").format(error=e)
+                self, self.tr("Import Error"), self.tr("Failed to import DXF:\n{error}").format(
+                    error=message_for(refusal_messages(), refused)
+                )
+            )
+            return
+        except Exception as error:  # never out of a Qt slot (the import reads the disk)
+            QMessageBox.critical(
+                self, self.tr("Import Error"), self.tr("Failed to import DXF:\n{error}").format(
+                    error=error
+                )
             )
             return
 
-        if not result.items:
-            QMessageBox.information(
-                self,
-                self.tr("Nothing Imported"),
-                self.tr("No supported entities found in the selected layers."),
-            )
-            return
-
-        cmd = CreateItemsCommand(self.canvas_scene, result.items, "DXF import")
-        self.canvas_view.command_manager.execute(cmd)
-
-        msg = self.tr("Imported {n} item(s) from DXF.").format(n=len(result.items))
-        if result.skipped_count:
-            types = ", ".join(result.skipped_types)
+        msg = self.tr("Imported {n} item(s) from DXF.").format(n=result["created_count"])
+        if result["skipped_count"]:
+            types = ", ".join(result["skipped_types"])
             msg += " " + self.tr("Skipped {k} unsupported entity/entities ({types}).").format(
-                k=result.skipped_count, types=types
+                k=result["skipped_count"], types=types
             )
         self.statusBar().showMessage(msg)
 
     def _on_export_dxf(self) -> None:
         """Handle Export as DXF action."""
-        from open_garden_planner.services.dxf_service import DxfExportService
+        from open_garden_planner.ui.operations.files import export_dxf
 
         default_name = self._default_save_path(self._project_manager.project_name + ".dxf")
         file_path, _ = QFileDialog.getSaveFileName(
@@ -4084,8 +4287,18 @@ class GardenPlannerApp(QMainWindow):
             file_path_obj = file_path_obj.with_suffix(".dxf")
 
         try:
-            DxfExportService.export(self.canvas_scene, file_path_obj)
-            self.statusBar().showMessage(self.tr("Exported: {path}").format(path=file_path_obj))
+            written = export_dxf(self._agent_host.op_context, file_path=str(file_path_obj))
+            self.statusBar().showMessage(
+                self.tr("Exported: {path}").format(path=written["file_path"])
+            )
+        except OperationRefused as refused:
+            QMessageBox.critical(
+                self,
+                self.tr("Export Error"),
+                self.tr("Failed to export DXF:\n{error}").format(
+                    error=self._file_refusal_text(refused)
+                ),
+            )
         except Exception as e:
             QMessageBox.critical(
                 self, self.tr("Export Error"), self.tr("Failed to export DXF:\n{error}").format(error=e)
@@ -4095,11 +4308,8 @@ class GardenPlannerApp(QMainWindow):
         """Handle Export PDF Report action."""
         from PyQt6.QtWidgets import QProgressDialog
 
-        from open_garden_planner.services.pdf_report_service import (
-            PdfReportOptions,
-            PdfReportService,
-        )
         from open_garden_planner.ui.dialogs.pdf_report_dialog import PdfReportDialog
+        from open_garden_planner.ui.operations.files import export_pdf
 
         dialog = PdfReportDialog(
             project_name=self._project_manager.display_name,
@@ -4122,32 +4332,7 @@ class GardenPlannerApp(QMainWindow):
         if file_path_obj.suffix.lower() != ".pdf":
             file_path_obj = file_path_obj.with_suffix(".pdf")
 
-        opts = PdfReportOptions(
-            paper_size=dialog.paper_size,
-            orientation=dialog.orientation,
-            include_cover=dialog.include_cover,
-            include_overview=dialog.include_overview,
-            include_bed_details=dialog.include_bed_details,
-            include_plant_list=dialog.include_plant_list,
-            include_garden_notes=dialog.include_garden_notes,
-            garden_journal_notes=(
-                self._project_manager.garden_journal_notes
-                if dialog.include_garden_notes
-                else None
-            ),
-            include_harvest_summary=dialog.include_harvest_summary,
-            harvest_logs=(
-                self._project_manager.harvest_logs
-                if dialog.include_harvest_summary
-                else None
-            ),
-            include_legend=dialog.include_legend,
-            project_name=dialog.project_name,
-            author=dialog.author,
-            north_angle_deg=self._project_manager.north_angle_deg,
-        )
-
-        def generate() -> None:
+        def generate() -> dict[str, Any]:
             # Construct only after readiness: QProgressDialog can retain its
             # constructor's delayed-show timer even after changing its duration.
             progress = QProgressDialog(
@@ -4159,17 +4344,45 @@ class GardenPlannerApp(QMainWindow):
                 if total > 0:
                     progress.setValue(int(current / total * 100))
             try:
-                PdfReportService.generate(self.canvas_scene, opts, file_path_obj, on_progress)
+                # The same operation the agent's export_pdf runs; the dialog's
+                # answers are its options, the progress bar its callback.
+                written = export_pdf(
+                    self._agent_host.op_context,
+                    file_path=str(file_path_obj),
+                    paper_size=dialog.paper_size,
+                    orientation=dialog.orientation,
+                    include_cover=dialog.include_cover,
+                    include_overview=dialog.include_overview,
+                    include_bed_details=dialog.include_bed_details,
+                    include_plant_list=dialog.include_plant_list,
+                    include_garden_notes=dialog.include_garden_notes,
+                    include_harvest_summary=dialog.include_harvest_summary,
+                    include_legend=dialog.include_legend,
+                    author=dialog.author,
+                    project_name=dialog.project_name,
+                    progress_callback=on_progress,
+                )
                 progress.setValue(100)
+                return written
             finally:
                 progress.close()
                 progress.deleteLater()
 
         try:
-            self._sun_export_gate.run_gui(generate)
-            self.statusBar().showMessage(self.tr("Exported: {path}").format(path=file_path_obj))
+            written = self._sun_export_gate.run_gui(generate)
+            self.statusBar().showMessage(
+                self.tr("Exported: {path}").format(path=written["file_path"])
+            )
         except ExportCanceled:
             return
+        except OperationRefused as refused:
+            QMessageBox.critical(
+                self,
+                self.tr("Export Error"),
+                self.tr("Failed to export PDF report:\n{error}").format(
+                    error=self._file_refusal_text(refused)
+                ),
+            )
         except Exception as e:
             QMessageBox.critical(
                 self,
@@ -5611,19 +5824,15 @@ class GardenPlannerApp(QMainWindow):
             pass
 
     def _on_food_forest_requested(self) -> None:
-        from open_garden_planner.core.permaculture_commands import FoodForestLayersCommand
-        from open_garden_planner.models.plant_data import PermacultureLayer
-        from open_garden_planner.ui.widgets.trait_filters import trait_label
+        from open_garden_planner.ui.operations.plan_setup import create_food_forest_layers
 
-        command = FoodForestLayersCommand(self.canvas_scene, {v.value: trait_label(v.value) for v in PermacultureLayer})
-        if command.added:
-            self.canvas_view.command_manager.execute(command)
+        # Nothing to add is a silent no-op, as the panel button always was (#833).
+        self._run_plan_setup(create_food_forest_layers)
 
     def _on_auto_assignment_requested(self, enabled: bool) -> None:
-        from open_garden_planner.core.permaculture_commands import AutoAssignPermacultureCommand
+        from open_garden_planner.ui.operations.plan_setup import set_permaculture_auto_assign
 
-        if enabled != self._project_manager.auto_assign_permaculture_layers:
-            self.canvas_view.command_manager.execute(AutoAssignPermacultureCommand(self._project_manager, enabled))
+        self._run_plan_setup(set_permaculture_auto_assign, enabled=enabled)
 
     def _on_layer_add_requested(self, name: str) -> None:
         """Create a new layer at the top of the order (undoable).
@@ -5844,6 +6053,12 @@ class GardenPlannerApp(QMainWindow):
             # Scene has been deleted, ignore
             pass
 
+    def refresh_custom_plants(self) -> None:
+        """Reload every open Manage Custom Plants dialog after an agent's library write (#822)."""
+        from open_garden_planner.ui.dialogs.custom_plants_dialog import CustomPlantsDialog
+
+        CustomPlantsDialog.refresh_open()
+
     def _on_manage_custom_plants(self) -> None:
         """Handle Manage Custom Plants action."""
         from open_garden_planner.ui.dialogs import CustomPlantsDialog
@@ -5886,14 +6101,10 @@ class GardenPlannerApp(QMainWindow):
 
     def _resolved_google_maps_api_key(self) -> str:
         """Resolve the Google Maps key without copying environment secrets."""
-        import os
+        from open_garden_planner.services.google_maps_service import resolve_api_key
 
-        from open_garden_planner.app.settings import get_settings
-
-        return (
-            get_settings().google_maps_api_key.strip()
-            or os.environ.get("OGP_GOOGLE_MAPS_KEY", "").strip()
-        )
+        # The one resolution the agent's load_satellite_background uses too (#834).
+        return resolve_api_key()
 
     def _update_satellite_menu_state(self) -> None:
         """Refresh satellite action availability after settings changes."""
@@ -5962,8 +6173,20 @@ class GardenPlannerApp(QMainWindow):
 
         dialog = InsertGuildDialog(self.canvas_scene, auto_assign=self._project_manager.auto_assign_permaculture_layers,
                                     parent=self)
-        if dialog.exec() and dialog.command is not None:
-            self.canvas_view.command_manager.execute(dialog.command)
+        if dialog.exec() and dialog.request is not None:
+            from open_garden_planner.core.operations import OperationRefused
+            from open_garden_planner.ui.operations.guilds import insert_guild
+
+            try:
+                insert_guild(self._agent_host.op_context, **dialog.request)
+            except OperationRefused as refused:
+                # The dialog checked the same answers a moment ago: a refusal means the
+                # plan changed under it (an agent's edit). Said, never raised in a slot.
+                logger.warning("Guild not inserted: %s", refused)
+                self._show_status_message(
+                    self.tr("The guild was not inserted; the plan changed meanwhile"), 5000
+                )
+                return
             self._update_companion_panel()
 
     def _on_search_plant_database(self) -> None:
@@ -5995,38 +6218,79 @@ class GardenPlannerApp(QMainWindow):
                         break
 
                 if plant_item:
-                    # Update existing plant with species data (merge local calendar
-                    # DB). Routed through the shared assignment helper so the spacing
-                    # circle refreshes, a manual override is reconciled, and the
-                    # change is a single undoable step (issue #213).
-                    from open_garden_planner.services.bundled_species_db import (
-                        merge_calendar_data,
-                    )
-                    from open_garden_planner.ui.plant_species_assignment import (
-                        apply_species_to_item,
-                        confirm_apply_database_values,
-                    )
-                    apply_species_to_item(
-                        plant_item,
-                        merge_calendar_data(plant_data.to_dict()),
-                        confirm=lambda: confirm_apply_database_values(self),
-                    )
-
-                    # Update the panel display
-                    self._update_plant_database_panel()
-
-                    self.statusBar().showMessage(
-                        self.tr("Updated plant with species: {name}").format(
-                            name=plant_data.common_name
-                        ),
-                        3000,
-                    )
+                    self._apply_searched_species(plant_item, plant_data)
                 else:
                     # No plant selected - show message
                     self.statusBar().showMessage(
                         self.tr("Select a plant object (tree, shrub, or perennial) to assign species data"),
                         5000,
                     )
+
+    @staticmethod
+    def species_refusal_messages() -> dict[str, str]:
+        """The status text Search Plant Database shows for each refusal of its apply
+        (``network.APPLY_SPECIES_CODES``)."""
+        from PyQt6.QtCore import QCoreApplication
+
+        from open_garden_planner.core.tools.refusal_messages import common_messages
+
+        return {
+            **common_messages(),
+            "not_a_plant": QCoreApplication.translate(
+                "GardenPlannerApp",
+                "Select a plant object (tree, shrub, or perennial) to assign species data"
+            ),
+            "unchanged": QCoreApplication.translate("GardenPlannerApp", "The plant already has this species data"),
+            "invalid_species": QCoreApplication.translate("GardenPlannerApp", "The species record is incomplete"),
+            "not_a_bool": QCoreApplication.translate("GardenPlannerApp", "The species record is incomplete"),
+        }
+
+    def _apply_searched_species(self, plant_item: Any, plant_data: Any) -> None:
+        """Give the selected plant the species the search dialog returned (#834).
+
+        Through ``apply_species_record``, the operation the agent's
+        ``apply_online_species`` applies with: one undo step that sets the species data
+        (merged with the bundled calendar), the plant's species name and its footprint.
+        The question about a conflicting manual spacing override is asked here, before
+        the operation, and its answer is the operation's ``apply_database_size``.
+        """
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.services.bundled_species_db import merge_calendar_data
+        from open_garden_planner.ui.operations.network import (
+            apply_species_record,
+            require_species_target,
+        )
+        from open_garden_planner.ui.plant_species_assignment import (
+            confirm_apply_database_values,
+            species_override_conflicts,
+        )
+
+        context = self._agent_host.op_context
+        item_id = str(plant_item.item_id)
+        record = plant_data.to_dict()
+        try:
+            # A locked, grouped or constrained plant is refused BEFORE the question
+            # below: asking first and refusing after would waste the user's answer.
+            require_species_target(context, item_id)
+            apply_database_size = True
+            if species_override_conflicts(plant_item, merge_calendar_data(dict(record))):
+                apply_database_size = confirm_apply_database_values(self)
+            apply_species_record(
+                context,
+                item_id=item_id,
+                species=record,
+                apply_database_size=apply_database_size,
+            )
+        except OperationRefused as refused:
+            status = self.statusBar()
+            if status is not None:
+                status.showMessage(message_for(self.species_refusal_messages(), refused), 5000)
+            return
+        self._update_plant_database_panel()
+        self.statusBar().showMessage(
+            self.tr("Updated plant with species: {name}").format(name=plant_data.common_name),
+            3000,
+        )
 
     def _on_keyboard_shortcuts(self) -> None:
         """Handle Keyboard Shortcuts action."""
@@ -6317,34 +6581,60 @@ class GardenPlannerApp(QMainWindow):
             self,
             self.tr("Import Background Image"),
             str(self._default_dialog_dir()),
-            self.tr("Images (*.png *.jpg *.jpeg *.tiff *.bmp);;All Files (*)"),
+            self.tr("Images (*.png *.jpg *.jpeg *.tif *.tiff *.bmp);;All Files (*)"),
         )
         if file_path:
+            from open_garden_planner.core.operations import OperationRefused
+            from open_garden_planner.core.tools.refusal_messages import message_for
+            from open_garden_planner.ui.operations.plan_setup import (
+                import_background_image,
+                refusal_messages,
+            )
+
             try:
-                from open_garden_planner.ui.canvas.items import BackgroundImageItem
-
-                image_item = BackgroundImageItem(file_path)
-                self.canvas_scene.addItem(image_item)
-
-                # Center the image on the canvas
-                canvas_center = self.canvas_scene.canvas_rect.center()
-                image_rect = image_item.boundingRect()
-                image_item.setPos(
-                    canvas_center.x() - image_rect.width() / 2,
-                    canvas_center.y() - image_rect.height() / 2,
+                # The same body the agent's import_background_image runs: the image is
+                # centred on the canvas, and the import is one undo step (#833).
+                import_background_image(self._agent_host.op_context, file_path=file_path)
+            except OperationRefused as refused:
+                # An undecodable file carries the image item's own (translated) reason.
+                cause = refused.__cause__
+                reason = (
+                    self._image_error_text(cause)
+                    if refused.code == "unreadable_image" and isinstance(cause, Exception)
+                    else message_for(refusal_messages(), refused)
                 )
+                QMessageBox.critical(
+                    self,
+                    self.tr("Error"),
+                    self.tr("Failed to import image:\n{error}").format(error=reason),
+                )
+                return
+            self.statusBar().showMessage(self.tr("Imported: {path}").format(path=file_path))
 
-                self._project_manager.mark_dirty()
-                self.statusBar().showMessage(self.tr("Imported: {path}").format(path=file_path))
-            except Exception as e:
-                QMessageBox.critical(self, self.tr("Error"), self.tr("Failed to import image:\n{error}").format(error=e))
+    @staticmethod
+    def satellite_refusal_messages() -> dict[str, str]:
+        """The text File > Load Satellite Background shows for each refusal of its apply
+        (``network.SATELLITE_CODES``)."""
+        from PyQt6.QtCore import QCoreApplication
+
+        return {
+            "invalid_image": QCoreApplication.translate(
+                "GardenPlannerApp",
+                "The fetched satellite picture could not be loaded; nothing changed."
+            ),
+            "invalid_area_size": QCoreApplication.translate(
+                "GardenPlannerApp",
+                "The fetched picture is larger than a plan's canvas can be; nothing "
+                "changed. Choose a smaller area."
+            ),
+            "plan_changed": QCoreApplication.translate(
+                "GardenPlannerApp",
+                "Another plan was opened while the picture was fetched; nothing changed."
+            ),
+        }
 
     def _on_load_satellite_background(self) -> None:
         """Open the embedded Google Maps picker and import the chosen area."""
-        import io
-        from datetime import UTC, datetime
-
-        from open_garden_planner.ui.canvas.items import BackgroundImageItem
         from open_garden_planner.ui.dialogs.map_picker_dialog import (
             MapPickerDialog,
         )
@@ -6362,6 +6652,9 @@ class GardenPlannerApp(QMainWindow):
             )
             return
 
+        # The plan the picture is for: an agent may open another one while the picker
+        # is up, and the apply refuses it then (plan_changed).
+        generation = self.canvas_scene.document_generation
         dialog = MapPickerDialog(self, api_key=api_key)
         self._active_satellite_picker = dialog
         try:
@@ -6376,54 +6669,34 @@ class GardenPlannerApp(QMainWindow):
             if self._app_close_pending:
                 QTimer.singleShot(0, self.close)
 
-        # PIL image → PNG bytes.
-        buf = io.BytesIO()
-        result.image.save(buf, format="PNG")
-        png_bytes = buf.getvalue()
+        # Phase 3 of the satellite import, the operation the agent's
+        # load_satellite_background applies with: the old background images go, the
+        # picture comes in centred and the canvas takes its size, as ONE undo step (#834).
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.services.network_fetch import encode_satellite_image
+        from open_garden_planner.ui.operations.network import apply_satellite_background
 
-        # Replace any existing background image (a project has at most one
-        # logical 'satellite layer'; stacking would only confuse the user).
-        scene = self.canvas_scene
-        for item in list(scene.items()):
-            if isinstance(item, BackgroundImageItem):
-                scene.removeItem(item)
+        try:
+            applied = apply_satellite_background(
+                self._agent_host.op_context,
+                image=encode_satellite_image(result),
+                document_generation=generation,
+            )
+        except OperationRefused as refused:
+            from open_garden_planner.core.tools.refusal_messages import message_for
 
-        image_item = BackgroundImageItem.from_fetch_result(
-            image_path=f"google_satellite_z{result.zoom}.png",
-            png_bytes=png_bytes,
-            meters_per_pixel=result.meters_per_pixel,
-            bbox_nw=(result.bbox.nw_lat, result.bbox.nw_lng),
-            bbox_se=(result.bbox.se_lat, result.bbox.se_lng),
-            zoom=result.zoom,
-            source=result.source,
-            attribution=result.attribution,
-            fetched_at=datetime.now(UTC).isoformat(timespec="seconds"),
-        )
-        scene.addItem(image_item)
-
-        # Resize the canvas to match the selected area so the satellite image
-        # IS the canvas. Image scene-size in cm = image_local_size_px / scale_factor
-        # (px/cm). Using the item's own dimensions keeps us in sync with the
-        # cropped image, no matter what the service returned.
-        image_rect = image_item.boundingRect()
-        canvas_w_cm = image_rect.width() / image_item.scale_factor
-        canvas_h_cm = image_rect.height() / image_item.scale_factor
-        scene.resize_canvas(canvas_w_cm, canvas_h_cm)
-
-        # Centre on the new canvas. ``boundingRect()`` is in local (pre-scale)
-        # coords; because ``transformOriginPoint`` is at the local centre, the
-        # scene centre after ``setPos(pos)`` is ``pos + (w/2, h/2)`` regardless
-        # of the scale factor — so we must NOT multiply by ``scale`` here.
-        canvas_center = scene.canvas_rect.center()
-        image_item.setPos(
-            canvas_center.x() - image_rect.width() / 2,
-            canvas_center.y() - image_rect.height() / 2,
-        )
+            QMessageBox.warning(
+                self,
+                self.tr("Satellite background"),
+                message_for(self.satellite_refusal_messages(), refused),
+            )
+            return
+        canvas_w_cm = applied["canvas_width_cm"]
+        canvas_h_cm = applied["canvas_height_cm"]
 
         # Zoom the view to the new canvas so the user sees the whole import.
         self.canvas_view.fit_in_view()
 
-        self._project_manager.mark_dirty()
         if result.source == "google_js_view_capture":
             self.statusBar().showMessage(
                 self.tr(
@@ -6457,8 +6730,12 @@ class GardenPlannerApp(QMainWindow):
 
         dialog = LocationDialog(self, location=self._project_manager.location)
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            self._project_manager.set_location(dialog.location_data)
-            self.statusBar().showMessage(self.tr("Garden location updated"), 3000)
+            from open_garden_planner.core.plan_setup import location_params
+            from open_garden_planner.ui.operations.plan_setup import set_garden_location
+
+            # One undo step (#833); the dialog's answer is the operation's parameters.
+            if self._run_plan_setup(set_garden_location, **location_params(dialog.location_data)):
+                self.statusBar().showMessage(self.tr("Garden location updated"), 3000)
 
     def _on_set_north_orientation(self) -> None:
         """Handle Set North Orientation (#663): one undoable plan setting."""
@@ -6962,6 +7239,7 @@ class GardenPlannerApp(QMainWindow):
             soil_service=self._soil_service,
             on_add_to_shopping_list=self._on_shopping_list,
             project_manager=self._project_manager,
+            operation_context=self._agent_host.op_context,
         )
         dialog.exec()
 
@@ -6981,7 +7259,9 @@ class GardenPlannerApp(QMainWindow):
             soil_service=self._soil_service,
             project_manager=self._project_manager,
         )
-        dialog = ShoppingListDialog(service=service, parent=self)
+        dialog = ShoppingListDialog(
+            service=service, parent=self, operation_context=self._agent_host.op_context
+        )
         dialog.exec()
 
     def _on_location_changed(self, location: object) -> None:
@@ -7025,22 +7305,9 @@ class GardenPlannerApp(QMainWindow):
         readable rows and drops only the broken one, matching
         ``_agent_rotation_avoid_families``.
         """
-        from open_garden_planner.models.crop_rotation import (
-            CropRotationHistory,
-            PlantingRecord,
-        )
+        from open_garden_planner.ui.operations.plan_data import crop_rotation_history
 
-        if rotation_data and isinstance(rotation_data, dict):
-            records: list[PlantingRecord] = [
-                rec
-                for rec in (
-                    _read_crop_rotation_record(raw) for raw in rotation_data.get("records", [])
-                )
-                if rec is not None
-            ]
-            self._crop_rotation_service.history = CropRotationHistory(records=records)
-        else:
-            self._crop_rotation_service.history = CropRotationHistory()
+        self._crop_rotation_service.history = crop_rotation_history(rotation_data)
         self._update_bed_rotation_indicators()
 
     def _on_season_changed(self, year: object) -> None:
@@ -7078,16 +7345,37 @@ class GardenPlannerApp(QMainWindow):
             keep_plants = dialog.new_season_keep_plants
             if path is None or year is None:
                 return
+            from open_garden_planner.core.operations import OperationRefused
+            from open_garden_planner.core.tools.refusal_messages import message_for
+            from open_garden_planner.ui.operations.plan_setup import (
+                create_season,
+                refusal_messages,
+            )
+
             try:
-                self._project_manager.create_new_season(
-                    self.canvas_scene, year, path, keep_plants
+                # The same body the agent's create_season runs. The dialog's save box
+                # has already asked about overwriting, so overwrite=True (#833).
+                create_season(
+                    self._agent_host.op_context,
+                    year=year,
+                    file_path=str(path.with_suffix(".ogp")),
+                    keep_plants=keep_plants,
+                    overwrite=True,
                 )
-            except Exception as e:
+            except OperationRefused as refused:
                 from PyQt6.QtWidgets import QMessageBox
+
+                # A failed write keeps the plan error's own translated explanation.
+                cause = refused.__cause__
+                reason = (
+                    self._plan_error_message(cause)
+                    if refused.code == "write_failed" and isinstance(cause, Exception)
+                    else message_for(refusal_messages(), refused)
+                )
                 QMessageBox.critical(
                     self,
                     self.tr("Error"),
-                    self.tr("Failed to create season file:\n{error}").format(error=e),
+                    self.tr("Failed to create season file:\n{error}").format(error=reason),
                 )
                 return
 

@@ -6,9 +6,10 @@ selects that plant on the canvas (if placed).
 """
 
 import math
-from typing import TYPE_CHECKING
+import threading
+from typing import TYPE_CHECKING, Any
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -27,6 +28,7 @@ from open_garden_planner.services.companion_planting_service import (
     CompanionRelationship,
 )
 from open_garden_planner.ui.icons import get_icon, get_pixmap
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import set_text_role, theme_color
 
 if TYPE_CHECKING:
@@ -60,6 +62,12 @@ class CompanionPanel(QWidget):
         self._service = companion_service
         self._canvas_scene: CanvasScene | None = None
         self._radius_cm: float = 200.0  # 2 m default, should match app radius
+        # The running Permapeople fetch (#834): its worker's outcome, filled off the
+        # main thread and read by the poll timer on it.
+        self._fetch_outcome: dict[str, Any] | None = None
+        self._fetch_poll = QTimer(self)  # parented: never fires into a dead panel
+        self._fetch_poll.setInterval(50)
+        self._fetch_poll.timeout.connect(self._poll_companion_fetch)
         self._setup_ui()
         self.update_for_plant(None)
 
@@ -70,6 +78,10 @@ class CompanionPanel(QWidget):
     def set_canvas_scene(self, scene: "CanvasScene") -> None:
         """Attach the canvas scene used to cross-reference placed plants."""
         self._canvas_scene = scene
+
+    def refresh(self) -> None:
+        """Rebuild the lists for the plant shown now (after the companion data changed)."""
+        self.update_for_plant(getattr(self, "_current_item", None))
 
     def set_radius_cm(self, radius_cm: float) -> None:
         """Set the proximity radius (in cm) used to detect nearby plants."""
@@ -138,14 +150,16 @@ class CompanionPanel(QWidget):
         self._fetch_permapeople_btn.setToolTip(
             self.tr("Fetch companion/antagonist data from Permapeople for this plant")
         )
-        self._fetch_permapeople_btn.clicked.connect(self._on_fetch_permapeople)
+        bind_signal(self._fetch_permapeople_btn.clicked, self._on_fetch_permapeople,
+                    op="store_companion_data")
         actions_row.addWidget(self._fetch_permapeople_btn)
 
         self._refresh_permapeople_btn = QPushButton(self.tr("Refresh"))
         self._refresh_permapeople_btn.setToolTip(
             self.tr("Refresh companion data from Permapeople (re-fetches and replaces cache)")
         )
-        self._refresh_permapeople_btn.clicked.connect(self._on_refresh_permapeople)
+        bind_signal(self._refresh_permapeople_btn.clicked, self._on_refresh_permapeople,
+                    op="store_companion_data")
         actions_row.addWidget(self._refresh_permapeople_btn)
 
         layout.addLayout(actions_row)
@@ -340,56 +354,111 @@ class CompanionPanel(QWidget):
             )
         return ""
 
+    def _operation_context(self) -> Any:
+        """The app's operation context, through the canvas view; None without one."""
+        scene = self._canvas_scene
+        views = scene.views() if scene is not None else []
+        return getattr(views[0], "operation_context", None) if views else None
+
     def _fetch_permapeople_companions(self, species_name: str, force: bool = False) -> None:
-        """Fetch companions from Permapeople for a species.
+        """Fetch companions from Permapeople for a species, in three phases (#834).
+
+        The same operations the agent's ``fetch_companion_data`` runs: the cache or the
+        credentials are checked on the main thread (``prepare_companion_fetch``), the
+        requests run on a worker thread so the window stays responsive, and the poll
+        timer stores the answer on the main thread (``store_companion_data``).
 
         Args:
             species_name: The plant's name.
             force: If True, re-fetch even if cached.
         """
-        from open_garden_planner.services.companion_cache import get_cached_companions
-        from open_garden_planner.services.plant_api.permapeople_client import (
-            PermapeopleClient,
-        )
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.network import prepare_companion_fetch
 
-        # Check cache first (unless force=True)
-        if not force:
-            cached = get_cached_companions(species_name)
-            if cached is not None:
-                self._service.add_provider_companions(species_name, cached)
-                self._update_provider_credit()
-                self.update_for_plant(self._current_item)
-                return
-
-        # Need to fetch from API
+        ctx = self._operation_context()
+        if ctx is None or self._fetch_outcome is not None:
+            return  # no app context, or a fetch is already running
         try:
-            client = PermapeopleClient()
-            if not client.is_configured():
+            request = prepare_companion_fetch(ctx, species_name=species_name, force=force)["request"]
+        except OperationRefused as refused:
+            if refused.code == "not_configured":
                 self._provider_credit.setText(
                     self.tr("Permapeople credentials not configured — "
-                        "set them in Preferences → Plant APIs")
+                        "set them in Preferences → Online services")
                 )
                 self._provider_credit.setVisible(True)
-                return
+            return
+        if request.cached is not None:
+            self._store_companions(request.species_name, request.cached, from_cache=True)
+            return
+        outcome: dict[str, Any] = {}
+        self._fetch_outcome = outcome
+        self._set_fetch_buttons_enabled(False)
+        self._provider_credit.setText(self.tr("Fetching companion data from Permapeople…"))
+        self._provider_credit.setVisible(True)
 
-            # Search for the plant to get its ID
-            results = client.search(species_name, limit=1)
-            if not results:
-                return
-            plant_id = results[0].source_id
-            if not plant_id:
-                return
+        def work() -> None:
+            from open_garden_planner.services.network_fetch import (
+                NetworkFetchError,
+                fetch_permapeople_companions,
+            )
 
-            companions = client.get_companions(plant_id)
-            if companions:
-                self._service.add_provider_companions(species_name, companions)
-                self._update_provider_credit()
-                self.update_for_plant(self._current_item)
-        except Exception as exc:
+            try:
+                outcome["companions"] = fetch_permapeople_companions(request)
+            except NetworkFetchError as error:
+                outcome["error"] = error.code
+            except Exception:  # the worker must always report back
+                outcome["error"] = "fetch_failed"
+            outcome["species"] = request.species_name
+            outcome["done"] = True
+
+        # A daemon thread: closing the app never waits for a slow provider.
+        threading.Thread(target=work, name="permapeople-companions", daemon=True).start()
+        self._fetch_poll.start()
+
+    def _poll_companion_fetch(self) -> None:
+        """Main thread: store the worker's answer once it has one."""
+        outcome = self._fetch_outcome
+        if outcome is None or not outcome.get("done"):
+            return
+        self._fetch_poll.stop()
+        self._fetch_outcome = None
+        self._set_fetch_buttons_enabled(True)
+        self._provider_credit.setVisible(False)
+        error = outcome.get("error")
+        if error == "no_such_plant":
+            self._update_provider_credit()  # Permapeople has no such plant: quiet, as before
+            return
+        if error is not None:
             self._provider_credit.setText(
-                self.tr("Failed to fetch companion data: {error}").format(error=str(exc))
+                self.tr("Failed to fetch companion data from Permapeople. Check the "
+                        "connection and the keys in Preferences.")
             )
             self._provider_credit.setVisible(True)
+            return
+        self._store_companions(outcome["species"], outcome["companions"], from_cache=False)
+
+    def _store_companions(
+        self, species_name: str, companions: list[dict[str, Any]], *, from_cache: bool
+    ) -> None:
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.network import store_companion_data
+
+        ctx = self._operation_context()
+        if ctx is None:
+            return
+        try:
+            # Stores and refreshes this panel (OpContext.refresh_companion_panel).
+            store_companion_data(
+                ctx, species_name=species_name, companions=companions, from_cache=from_cache
+            )
+        except OperationRefused:
+            return
+        self._update_provider_credit()
+
+    def _set_fetch_buttons_enabled(self, enabled: bool) -> None:
+        self._fetch_permapeople_btn.setEnabled(enabled)
+        self._refresh_permapeople_btn.setEnabled(enabled)
 
     def _update_provider_credit(self) -> None:
         """Update the provider credit line based on loaded provider rules."""

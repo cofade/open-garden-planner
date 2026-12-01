@@ -4143,6 +4143,20 @@ An unexpected optional-tagging exception has a separate fallback for an intact p
 (ADR-072 addendum). The regressions are in `tests/unit/test_mp4_stream.py` and
 `tests/integration/test_tour_video_reliability.py`.
 
+### 8.11.7 A request URL can carry an API key (#834)
+
+Trefle (`token=`) and Perenual (`key=`) take the key in the query string, so a
+`requests` exception names it, and before #834 `PlantAPIManager.search` logged that text
+and the search dialog showed it. The clients now redact it
+(`services/plant_api/base.redact_secrets`: the known secret and any `token=`/`key=` value)
+and raise `from None`, so a logged traceback does not print the chained original either;
+`google_maps_service._scrub_key` does the same for the Static Maps key. Above the clients,
+a network action never passes a lower layer's exception text on: `network_fetch` raises its
+own sentence and logs only the exception's type. The request objects that carry a key hide
+it from `repr`. `tests/unit/test_network_fetch.py` fakes the failure at the `requests` layer
+with a recognisable key and asserts it is in no result, error text or log line (it fails
+without the redaction). No Agent API tool reads or writes a key or an Agent API setting.
+
 ## 8.12 Constraint Solver Architecture
 
 The constraint solver lives in [`core/constraints.py`](../../src/open_garden_planner/core/constraints.py) and [`core/constraint_solver_newton.py`](../../src/open_garden_planner/core/constraint_solver_newton.py). It supports 17 constraint types and runs in two phases.
@@ -4760,7 +4774,23 @@ before ONE command is built), `run_object_type_change` (the panel's Type combo, 
 context menu's Change Type and `change_object_type`: a shape's fill and stroke reset to
 the new type's style, a ridge-bearing building's ridge in the same step, several lines
 one step) and `plant_details_command` (instance fields, lifetime dates and traits of
-one plant as one step; species fields wait for #822).
+one plant as one step; species fields are not edited by it, see the libraries below).
+
+**The libraries outside the plan (#822, ADR-084).** The plant lists and favourites, the seed
+inventory, the custom plants and the guild templates live in the app's data folder, are shared by
+every plan and are not on the undo stack. Each action on them is one operation in
+`ui/operations/libraries.py` (`guilds.py` for the templates), declared `effect="app_data"`,
+`undo="not_undoable"` with one shared reason; the panel, tab or dialog and the tool call the same
+body, so the stores are written from there only (gate G2). A body asks the context for its store
+(`ctx.plant_list_store`, `ctx.seed_inventory`, `ctx.plant_library`, `ctx.guild_library()`), never
+a `get_...()` accessor: a test injects a temporary one, and a panel passes the store it holds. A
+store that does not announce its changes (the seed inventory, the custom plants) is reloaded by a
+hook the operation calls (`ctx.refresh_seed_inventory()`, `ctx.refresh_custom_plants()`); the plant
+lists announce themselves (`PlantListStore.changed`). Rules a new library tool follows: validate
+before the store is touched and refuse with a sentence; read a store that hides a failed write
+back and roll the memory back (`PlantLibrary.stored_record`); never return a path on disk; say
+"NOT an undo step" and the reversing call in the description; take only the fields to change plus
+`clear_fields` for the nullable ones. Tests build their stores with `tests/library_helpers.py`.
 
 **The garden records (#820, ADR-084).** Soil tests, pest and disease logs, harvest entries and
 journal notes with their pins have fifteen tools in the `garden` toolset (`list_*`, then `add_*`
@@ -4785,6 +4815,37 @@ mismatch borders, badges, calendar, Tasks tab); the other kinds refresh through 
 `ProjectManager` signals. A journal pin moves with `move_object` and `set_object_position`
 (`resolve_item(..., allow_journal_pin=True)`): its anchor is its tip, `pos()`, not its
 screen-pixel bounding rect.
+
+**Plan data (#821, ADR-084).** Task status, propagation step dates, the crop-rotation records, the amendment preferences and the shopping list are project data the views and dialogs used to write straight into `ProjectManager`, so none was undoable. Each has a command (`_PlanDataCommand` subclasses: they skip the scene's ground-band and containment scans, touching no item), an operation in `ui/operations/plan_data.py` and a tool in `agent_api/tools/plan_data.py`; the widgets run the same bodies, so each user action and each tool call is one undo step. Rules a new plan-data write follows: the operation checks what an agent can get wrong (an id, a status, a date), then runs the body the widgets call with the row, task or step they already hold (a widget's own list needs no look-up, and the widgets' existing tests use ids no plan generates); a request that changes nothing raises `unchanged` and the widget does nothing, silently; a gesture that stores several steps is ONE command; the command patches only the keys it owns (`SetShoppingItemCommand` one entry of the price table: `prune_stale_prices` writes the table outside the stack), and the crop-rotation command replaces a dict built from the CURRENT one. A widget built outside the app (a test) gets `standalone_context(...)` from its own members; in the app the views, panel and dialogs take the app's context (`set_operation_context(...)` / `operation_context=`). `null` and omitted differ for `set_amendment_preferences(enabled_amendment_ids)` (null is "all enabled"), so the tool maps its own omission to `OMITTED` and keeps the marker out of the published schema, as `create_object`'s `box_dx` does.
+
+**The plan's own settings (#833, ADR-084).** The garden location, the canvas size, the ruler
+guides, the background images, the seasons and the two permaculture switches (domain `plan_setup`,
+fifteen tools) were direct setters; each is now a command pushed by one operation. Rules a new
+plan-wide setting follows: the setting changes through ONE command whose `execute` and `undo` call
+the same setter (`ProjectManager.set_location`, so every listener hears both; `scene.resize_canvas`),
+and `CommandManager` marks the document dirty, so no handler calls `mark_dirty`; a mouse gesture
+that edits such a setting works on a DRAFT held by the view and runs the operation once when the
+gesture ends (`CanvasView._begin_guide_gesture` / `_end_guide_gesture`), never once per move; an
+operation's GUI-only leniency is a keyword the tool does not expose (`set_guides(bounded=False)`,
+`create_season(overwrite=True)`), not a second code path; a replaced collection (`set_guides`,
+`set_garden_location`) is said to REPLACE in the tool description; and a file the operation writes
+(`create_season`) is declared `not_undoable` with the reason. A scale measured on an object that is
+itself drawn at a scale (a calibrated image) is measured in scene units, so the calibration divides
+by the current scale (`calibrated_scale_factor`).
+
+**Actions that use the network (#834, ADR-084 addendum, FR-AGENT-79 to 82).** A tool that
+fetches from the internet works in three phases: a `prepare_*` operation on the main thread
+(it validates and reads the keys from the settings, returning a request object of
+`services/network_fetch.py` that carries them), the fetch OFF the main thread under one
+deadline (`agent_api/network.fetch_off_main`: a DAEMON thread awaited under
+`anyio.fail_after`, so an abandoned request never holds the app's exit as anyio's own
+non-daemon workers would, and a cancel flag a multi-request fetch polls), then an apply operation on the main thread that checks the plan again and makes the
+one undo step. Never lengthen `MainThreadBridge`'s timeout to fit a request, and never read
+settings on the worker thread. The GUI runs the same three phases (the companion panel on a
+daemon thread polled by a `QTimer`, so the window stays usable). Every fetch failure is the
+module's own sentence; a lower layer's exception text may name the request URL and the key
+(§8.11.7). Tests run against `tests/network_fakes.py`: fakes at the client methods and at
+the tile download, and a socket guard that fails any test reaching beyond loopback.
 
 **Lifecycle.** `AgentApiServer` builds a `FastMCP`, takes its
 `streamable_http_app()` ASGI app, and runs a `uvicorn.Server` we own on a
@@ -4939,6 +5000,81 @@ idempotent (the same file at the same path), `save_plan` is not (a relative path
 resolves against the open file and the save moves the open file): registered only when writes are enabled and
 a token is set, and every call must carry the token. **Breaking for read-only
 clients:** a client connected without the token can no longer save or export.
+
+**The rest of the File menu (#823, ADR-084 addendum).** `export_png`, `export_svg`,
+`import_dxf`, `print_plan`, `save_plan_as_template`, `new_plan_from_template`,
+`clear_recent_plans` and the four reads `list_dxf_layers`, `list_printers`,
+`list_plan_templates`, `list_recent_plans` are all behind the write token and in the `files`
+toolset. Rules they follow, which a new file tool should too: every OUTPUT path goes through
+`resolve_export_path`, never a second resolver; a picture that paints the plan is
+`waits_for_sun_map` and its GUI handler wraps the operation call in
+`SunExportGate.run_gui`; a file read as untrusted input (a DXF) is parsed before anything
+changes, its failure is one `OperationRefused`, and the plan is then exactly as it was; an
+import that brings layers puts them in the same undo step as its objects; a device is reached
+through one replaceable function (`open_printer`), so a test never prints; a request out of
+range is refused with the bound named, never clamped. Tests check what was written (a PNG's
+pixel size, an SVG's title, a CSV's rows, a PDF's page count, imported positions), not that a
+file exists.
+
+**Paths and the token (#821-#834).** One rule for every tool since agent-parity package 3:
+a tool whose result names a file or a path on the owner's computer (a season's file, a
+background image's file name, a user template file that failed to load, a template, a recent
+plan) is behind the write token, even when it only reads (`list_seasons`,
+`list_background_images`, `list_guild_templates`, `list_plan_templates`, `list_recent_plans`,
+`list_dxf_layers`); an open read returns ids and values only. Tools that existed before P3 keep
+the gate they shipped with. A path a tool TAKES is never resolved against the process's working
+folder (the install folder in the frozen build, #199): `resolve_plan_relative` joins a relative
+path to the folder the GUI's dialogs open in (`default_dialog_dir`); `resolve_export_path`
+(an output: suffix applied, folder must exist) and `resolve_input_path` (an input: the name as
+given, since the open dialogs offer All Files, and the file must exist) are built on it. The DXF
+import reads through `resolve_input_path`; a template to open, a background image and
+`create_season`'s target (an output that keeps its own `.ogp` check) join the same base folder
+through `resolve_plan_relative` / `check_image_path(base_dir=...)` and keep their own checks,
+codes and agent text (`validate_open_plan`, `check_image_path`).
+
+**A refusal in the GUI.** A GUI handler never shows a refusal's `str()`: that is the agent's
+English sentence and names tools. It maps `refused.code` with
+`core/tools/refusal_messages.message_for` over an exhaustive `code -> self.tr(...)` map
+(`files.refusal_messages()`, `plan_setup.refusal_messages()`, the species, satellite, guild
+template and plant-list file maps); an unknown code is logged and shown as one generic sentence.
+A resolve helper raises `OperationRefused` with a code at its source (`require_unconstrained` ->
+`constrained`, `resolve_layer` -> `invalid_layer_id`/`unknown_layer`, `resolve_read_item`,
+`creation_target_layer` -> `locked_layer`), so no GUI path ends in the crash dialog; the agent's
+text is unchanged. A handler may log and drop a refusal only where the GUI cannot produce it.
+`tests/unit/test_gui_refusal_messages.py` checks each declared code has a text and scans `app/`,
+`ui/` (outside `ui/operations/`) and `core/tools/`: inside `except OperationRefused as x`, `x` is
+read only as `.code` (or `getattr(x, "code")`) or passed to `message_for`, a logger
+or one of exactly four mapping helpers (`_file_refusal_text`, `_report_constraint_refusal`,
+`_boolean_refusal_text`, `_notify_trim_refused`), whose own bodies are held to the same rule for
+their first parameter (any `str()`, f-string, `.args` or other read fails; two uses are added:
+`.format(**x.details)` on a `tr(...)`/`translate(...)` template, and `return x` only in a helper
+annotated `-> OperationRefused`, i.e. `_report_constraint_refusal`); `x.__cause__` (a plan error
+or item reason with its own translated text) is only an `isinstance` / `is None` / `is not None`
+operand or the argument of a named cause helper (`_plan_error_message`, whose body may not name
+`OperationRefused` or `message_for`), directly or through `alias = x.__cause__`; and a `try`
+that runs an operation (a name imported from `ui.operations`, `OPERATIONS[name].fn`,
+`run_operation(...)`, or a callable passed in as `operation`/`body`) handles `OperationRefused`
+before any broad `ValueError`/`Exception` handler that shows the exception.
+
+What the guard does not follow: a refusal a helper returns (`_report_constraint_refusal`) is
+trusted to be mapped by its callers, which are not scanned; the helper lists
+(`REFUSAL_HELPERS`, `CAUSE_HELPERS`) are trusted by name, so a same-named function elsewhere, or
+a helper that does something unsafe the scan has no rule for, passes; an
+operation reached through another name, and a refusal text built outside these shapes are not
+seen either.
+
+**The context a widget writes with.** A view or dialog that writes plan data runs the
+app's ONE `OpContext` (`AgentHost.op_context`, given by `set_operation_context` or the
+`operation_context` argument), so its write lands on the app's undo stack and refreshes the
+other views. A widget without one never builds a private context: `required_context` logs an
+error and the write is dropped (tests give the widget a context, `tests/op_context.py`). A
+library widget (custom plants, plant lists, seed inventory, the guild template editor, the stars
+and Add to List menus) writes through `library_context(widget, store=...)`: the app's context,
+found through the widget's window, with the widget's own store in front. One exception:
+`CanvasView.operation_context` falls back to a context over the view itself when the app has
+not set `op_context` (134 test files build a bare view). That fallback holds the view's own
+scene and the view's own `command_manager`, which is the app's undo stack in the app, so it
+makes no second stack; the app always sets `op_context`.
 
 **Resources & prompts (US-D1.5).** Seven read-only resources today (US-D1.5 shipped
 the first five below; `garden://examples` and `garden://plant-lists` came later) — `garden://plan`
@@ -11582,6 +11718,11 @@ raises a number. The same file holds one list:
   stay counted.
 
 There is no exemption table for parameters (owner decision, ADR-084 #814 addendum).
+
+Since #822 the G2 counts of the plant-list store, the seed inventory and the guild library are
+zero, and the custom plant library's are zero except `PlantLibrary.import_from_dict`: the sync of
+a plan's custom plants into the library when a plan is opened (`ProjectManager._sync_custom_plants`)
+is a side effect of loading, not a user action.
 
 **Exemptions.** `quality/agent-parity-exemptions.json` lists operations that deliberately have
 no tool, with a category from the closed list `security`, `os_dialog`, `help`, `process` and a

@@ -118,6 +118,7 @@ SURFACES: tuple[Surface, ...] = (
             "has_item_references", "is_shopping_item_excluded", "get_pest_log_history",
             "get_harvest_history", "get_journal_note", "get_manual_task", "snapshot_dict",
             "diagnostics_snapshot", "load_season_objects", "recovery_dict",
+            "is_forbidden_template_target",
         ),
         reader_notes={
             "recovery_dict": "the autosave snapshot: it flushes pending edits into the "
@@ -155,7 +156,7 @@ SURFACES: tuple[Surface, ...] = (
         accessors=("get_plant_library",),
         receivers=(),
         mutators=("add_plant", "update_plant", "remove_plant", "import_from_dict"),
-        readers=("get_plant", "get_all_plants", "search_plants", "to_dict"),
+        readers=("get_plant", "get_all_plants", "search_plants", "to_dict", "stored_record"),
     ),
     Surface(
         name="GuildLibrary",
@@ -212,7 +213,8 @@ SURFACES: tuple[Surface, ...] = (
 #: unresolved receiver. (``providers`` was listed until #813: the agent tools now
 #: reach the host through ``providers.call(name, ...)``.)
 FOREIGN_RECEIVERS: dict[str, str] = {
-    "image": "the satellite picker's PIL picture (app/application.py): image.save writes "
+    "image": "the satellite picker's PIL picture (services/network_fetch.py since #834, "
+    "app/application.py before): image.save writes "
     "PNG bytes into a buffer, not a store; the module names ProjectManager, so its "
     "non-distinctive save would otherwise fail closed",
 }
@@ -273,9 +275,6 @@ NOT_STORE_MODULES: dict[str, str] = {
     "services/companion_cache.py": "a cache of downloaded companion data",
     "services/plant_api/thumbnail_loader.py": "a cache of downloaded plant thumbnails",
     # Flagged since #814 added home/expanduser/getenv/environ to PERSISTENCE_NAMES:
-    "app/application.py": "reads the OGP_GOOGLE_MAPS_KEY environment fallback; its only "
-    "'writes' by name are a PDF progress dialog's setValue (twice) and str.replace on a menu "
-    "text; its store writes go through the counted surfaces",
     "services/ai_client_onboarding.py": "writes an AI assistant's OWN configuration file in "
     "the home folder (Connect AI assistant); no plan or app data, and handing it to an "
     "agent would let the agent configure its own access (ADR-084, never exposed)",

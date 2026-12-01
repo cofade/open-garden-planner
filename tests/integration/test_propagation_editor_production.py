@@ -27,6 +27,7 @@ from open_garden_planner.models.plant_data import PlantSpeciesData
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.items.circle_item import CircleItem
 from open_garden_planner.ui.views.planting_calendar_view import PlantingCalendarView
+from tests.op_context import give_view_context
 
 SPECIES = {
     "scientific_name": "Solanum lycopersicum",
@@ -77,6 +78,7 @@ def _view(qtbot) -> tuple[PlantingCalendarView, str]:
     pm.set_location({"frost_dates": {"last_spring_frost": "04-09"}})
 
     view = PlantingCalendarView(scene, pm)
+    give_view_context(view, scene=scene, project_manager=pm)
     qtbot.addWidget(view)
     view._prop_toggle.setChecked(True)
     view.refresh()
@@ -199,6 +201,7 @@ class TestUndatedAndManualTasksReachTheWidgets:
         pm.set_manual_task(ManualTask(id="undated", title="Check the hedge", date=None))
 
         view = TasksView(scene, pm)
+        give_view_context(view, scene=scene, project_manager=pm)
         qtbot.addWidget(view)
         view.refresh()   # raised TypeError before the fix
 
@@ -214,6 +217,7 @@ class TestUndatedAndManualTasksReachTheWidgets:
                                       date=far.isoformat()))
 
         view = TasksView(scene, pm)
+        give_view_context(view, scene=scene, project_manager=pm)
         qtbot.addWidget(view)
         view.refresh()
 
@@ -239,6 +243,7 @@ class TestUndatedAndManualTasksReachTheWidgets:
                                       date=due.isoformat()))
 
         view = TasksView(scene, pm)
+        give_view_context(view, scene=scene, project_manager=pm)
         qtbot.addWidget(view)
         view.refresh()
 

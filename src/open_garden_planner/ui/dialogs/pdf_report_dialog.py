@@ -1,5 +1,7 @@
 """PDF report export dialog."""
 
+from typing import Literal
+
 from PyQt6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -150,13 +152,13 @@ class PdfReportDialog(QDialog):
         return self._author_edit.text().strip()
 
     @property
-    def paper_size(self) -> str:
-        names = ["A4", "A3", "Letter", "Legal"]
+    def paper_size(self) -> Literal["A4", "A3", "Letter", "Legal"]:
+        names: list[Literal["A4", "A3", "Letter", "Legal"]] = ["A4", "A3", "Letter", "Legal"]
         idx = self._size_group.checkedId()
         return names[idx] if 0 <= idx < len(names) else "A4"
 
     @property
-    def orientation(self) -> str:
+    def orientation(self) -> Literal["landscape", "portrait"]:
         return "portrait" if self._orientation_group.checkedId() == 1 else "landscape"
 
     @property

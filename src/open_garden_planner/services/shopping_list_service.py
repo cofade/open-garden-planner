@@ -154,6 +154,16 @@ class ShoppingListService:
         """
         return self._project_manager
 
+    @property
+    def scene(self) -> CanvasScene:
+        """The scene the list is built from (read-only; the dialog's operations use it)."""
+        return self._scene
+
+    @property
+    def soil_service(self) -> SoilService:
+        """The soil service the Materials rows are computed with (read-only)."""
+        return self._soil_service
+
     # ── Public API ────────────────────────────────────────────────────────────
 
     def build(self) -> list[ShoppingListItem]:
@@ -368,19 +378,6 @@ class ShoppingListService:
             price = saved.get(item.id)
             if price is not None:
                 item.price_each = float(price)
-
-    def update_price(self, item: ShoppingListItem, price: float | None) -> None:
-        """Mutate ``item`` and persist the change to ``ProjectManager``.
-
-        Zero is a real price and round-trips; only ``None`` clears the entry.
-        """
-        item.price_each = price
-        prices = dict(self._project_manager.shopping_list_prices)
-        if price is None:
-            prices.pop(item.id, None)
-        else:
-            prices[item.id] = float(price)
-        self._project_manager.set_shopping_list_prices(prices)
 
     def prune_stale_prices(self) -> None:
         """Drop price entries whose item ID is no longer in the current list.

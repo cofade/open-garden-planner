@@ -229,11 +229,11 @@ class ArcTool(BaseTool):
                     end_x=self._p2.x(),
                     end_y=self._p2.y(),
                 )
-            except ValueError as refused:
-                self._notify_refused(str(refused))
+            except ValueError:
+                self._notify_refused()
         self._reset_state()
 
-    def _notify_refused(self, _reason: str) -> None:
+    def _notify_refused(self) -> None:
         """Say that the arc was refused (a radius under 0.5 cm, a locked active layer)."""
         self._view.set_status_message(
             QCoreApplication.translate(

@@ -524,6 +524,10 @@ class CanvasView(QGraphicsView):
         # Guide dragging state: (guide, is_new_guide_not_yet_in_list)
         self._dragging_guide: GuideLine | None = None
         self._dragging_guide_is_new: bool = False
+        # While a guide is dragged, the gesture works on this COPY of the plan's guides
+        # and paints it; the scene's list changes only when the gesture ends, as ONE
+        # set_guides operation = one undo step (#833). None outside a gesture.
+        self._guide_draft: list[GuideLine] | None = None
         self._hovered_guide: GuideLine | None = None  # guide under cursor
 
         # Theme colors for overlays (defaults; overridden by apply_theme_colors)
@@ -2883,8 +2887,7 @@ class CanvasView(QGraphicsView):
                 # Dragging from top ruler → new horizontal guide
                 scene_pos = self.mapToScene(vp_pos.toPoint())
                 guide = GuideLine(is_horizontal=True, position=scene_pos.y())
-                self._dragging_guide = guide
-                self._dragging_guide_is_new = True
+                self._begin_guide_gesture(guide, is_new=True)
                 event.accept()
                 return
 
@@ -2892,16 +2895,14 @@ class CanvasView(QGraphicsView):
                 # Dragging from left ruler → new vertical guide
                 scene_pos = self.mapToScene(vp_pos.toPoint())
                 guide = GuideLine(is_horizontal=False, position=scene_pos.x())
-                self._dragging_guide = guide
-                self._dragging_guide_is_new = True
+                self._begin_guide_gesture(guide, is_new=True)
                 event.accept()
                 return
 
             # Check if pressing on an existing guide
             hit = self._guide_hit_test(vp_pos)
             if hit:
-                self._dragging_guide = hit
-                self._dragging_guide_is_new = False
+                self._begin_guide_gesture(hit, is_new=False)
                 event.accept()
                 return
 
@@ -3139,12 +3140,14 @@ class CanvasView(QGraphicsView):
                 guide.position = scene_pos.x()
                 self.setCursor(Qt.CursorShape.SplitHCursor)
 
-            # Add to scene's guide list on first move (lazy: avoids phantom guide on click)
+            # Add to the gesture's list on first move (lazy: avoids phantom guide on click)
+            # (By identity: two guides at one position are equal but are not the same.)
             if (
                 self._dragging_guide_is_new
-                and guide not in self._canvas_scene.guide_lines
+                and self._guide_draft is not None
+                and not any(g is guide for g in self._guide_draft)
             ):
-                self._canvas_scene.guide_lines.append(guide)
+                self._guide_draft.append(guide)
 
             self.scene().update()
             self.viewport().update()
@@ -3461,11 +3464,12 @@ class CanvasView(QGraphicsView):
             dropped_on_ruler = (guide.is_horizontal and vp_pos.y() < rs) or (
                 not guide.is_horizontal and vp_pos.x() < rs
             )
-            if dropped_on_ruler and guide in self._canvas_scene.guide_lines:
-                self._canvas_scene.guide_lines.remove(guide)
+            if dropped_on_ruler and self._guide_draft is not None:
+                # By identity: a new guide dropped back on the ruler must not take an
+                # existing guide at the same position with it.
+                self._guide_draft[:] = [g for g in self._guide_draft if g is not guide]
 
-            self._dragging_guide = None
-            self._dragging_guide_is_new = False
+            self._end_guide_gesture()
             self.unsetCursor()
             self.scene().update()
             self.viewport().update()
@@ -4419,7 +4423,7 @@ class CanvasView(QGraphicsView):
             self._draw_point_snap_glyph(painter)
 
         # Draw persistent guide lines
-        if self._guides_visible and self._canvas_scene.guide_lines:
+        if self._guides_visible and self._live_guides():
             self._draw_guide_lines(painter, rect)
 
     def _draw_canvas_border(self, painter: QPainter) -> None:
@@ -4715,7 +4719,7 @@ class CanvasView(QGraphicsView):
         """
         painter.setBrush(Qt.BrushStyle.NoBrush)
 
-        for guide in self._canvas_scene.guide_lines:
+        for guide in self._live_guides():
             is_hovered = guide is self._hovered_guide or guide is self._dragging_guide
             color = self._guide_highlight_color if is_hovered else self._guide_color
             pen = QPen(color)
@@ -5040,7 +5044,7 @@ class CanvasView(QGraphicsView):
         guide_pen = QPen(self._guide_color)
         guide_pen.setWidth(2)
         painter.setPen(guide_pen)
-        for guide in self._canvas_scene.guide_lines:
+        for guide in self._live_guides():
             if guide.is_horizontal:
                 vp_y = int(self.mapFromScene(0, guide.position).y())
                 if rs <= vp_y <= vp.height():
@@ -5059,7 +5063,7 @@ class CanvasView(QGraphicsView):
 
     def _guide_hit_test(self, vp_pos: QPointF, hit_px: int = 5) -> GuideLine | None:
         """Return the guide line under vp_pos (viewport coords), or None."""
-        for guide in self._canvas_scene.guide_lines:
+        for guide in self._live_guides():
             if guide.is_horizontal:
                 scene_pt = self.mapFromScene(0, guide.position)
                 if abs(scene_pt.y() - vp_pos.y()) <= hit_px:
@@ -5069,6 +5073,55 @@ class CanvasView(QGraphicsView):
                 if abs(scene_pt.x() - vp_pos.x()) <= hit_px:
                     return guide
         return None
+
+    def _live_guides(self) -> list[GuideLine]:
+        """The guides to paint and hit-test: the gesture's draft while one is dragged,
+        else the plan's own."""
+        if self._guide_draft is not None and self._dragging_guide is not None:
+            return self._guide_draft
+        return self._canvas_scene.guide_lines
+
+    def _begin_guide_gesture(self, guide: GuideLine, *, is_new: bool) -> None:
+        """Start dragging ``guide``: work on a copy of the plan's guides (#833)."""
+        draft = [GuideLine(g.is_horizontal, g.position) for g in self._canvas_scene.guide_lines]
+        if not is_new:
+            # ``guide`` is the plan's own object (a hit test); take its copy.
+            index = next(
+                i for i, g in enumerate(self._canvas_scene.guide_lines) if g is guide
+            )
+            guide = draft[index]
+        self._guide_draft = draft
+        self._dragging_guide = guide
+        self._dragging_guide_is_new = is_new
+
+    def _end_guide_gesture(self) -> None:
+        """Finish a guide gesture: ONE ``set_guides`` operation, or nothing when no guide moved."""
+        draft = self._guide_draft
+        self._guide_draft = None
+        self._dragging_guide = None
+        self._dragging_guide_is_new = False
+        if draft is not None:
+            self._set_guides([(g.is_horizontal, g.position) for g in draft])
+
+    def _set_guides(self, guides: list[tuple[bool, float]]) -> None:
+        """Replace the plan's guides through the operation the agent's set_guides runs.
+
+        Guides may lie off the canvas here (a ruler reaches past its edge), so the call is
+        not bounded. Unchanged guides push no step.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.plan_setup import guide_view
+        from open_garden_planner.ui.operations.plan_setup import set_guides
+
+        try:
+            set_guides(
+                self.operation_context,
+                guides=[guide_view(horizontal, position) for horizontal, position in guides],
+                bounded=False,
+            )
+        except OperationRefused as refused:
+            if refused.code != "unchanged":
+                logging.getLogger(__name__).warning("Guides not changed: %s", refused)
 
     def _edit_guide_position(self, guide: GuideLine) -> None:
         """Show input dialog to set guide position numerically."""
@@ -5084,7 +5137,13 @@ class CanvasView(QGraphicsView):
             1_000_000.0,
         )
         if ok:
-            guide.position = value
+            # One undo step; the guide object is replaced by the operation.
+            self._set_guides(
+                [
+                    (g.is_horizontal, value if g is guide else g.position)
+                    for g in self._canvas_scene.guide_lines
+                ]
+            )
             self.scene().update()
             self.viewport().update()
 
@@ -6044,7 +6103,10 @@ class CanvasView(QGraphicsView):
                 "The result would have {count} vertices; the plan supports "
                 "at most {limit}. Keep the shapes separate."
             ).format(**refused.details)
-        return str(refused)
+        # An unmapped code: the generic sentence (logged), never the agent's text.
+        from open_garden_planner.core.tools.refusal_messages import message_for
+
+        return message_for({}, refused)
 
     def create_array_along_path(self) -> None:
         return self._clipboard_operations.create_array_along_path()

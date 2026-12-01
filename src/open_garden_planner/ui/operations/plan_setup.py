@@ -1,0 +1,566 @@
+"""The plan's own settings as operations (#833, ADR-084): location, canvas size, ruler
+guides, background images, seasons and the two permaculture switches.
+
+Each was a direct setter or an in-place edit with no undo step before; each is now one
+command (``core/plan_setup_commands.py``) pushed by exactly one operation that the GUI
+handler and the MCP tool both call. A question a dialog asks (the location, the size, the
+file to import, the season's folder) is a parameter; the dialogs stay in the GUI.
+
+Rules of the module:
+
+* Every refusal is checked before anything changes; a refused call leaves the plan and the
+  undo stack as they were.
+* ``create_season`` is the one operation that writes a file; it is declared not undoable.
+* The satellite background (a network request) is not here (#834).
+"""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from uuid import UUID
+
+from PyQt6.QtCore import QCoreApplication, QRectF
+
+from open_garden_planner.core.commands import CreateItemCommand, DeleteItemsCommand
+from open_garden_planner.core.measurement_display import length_text
+from open_garden_planner.core.operations import OperationRefused, operation
+from open_garden_planner.core.plan_io import (
+    MAX_CANVAS_CM,
+    MIN_CANVAS_CM,
+    PlanValidationError,
+    validate_canvas_size,
+)
+from open_garden_planner.core.plan_setup import (
+    SEASON_YEAR_MAX,
+    SEASON_YEAR_MIN,
+    build_location,
+    calibrated_scale_factor,
+    check_image_path,
+    check_number,
+    guide_view,
+    location_view,
+    parse_guides,
+    season_entries,
+    suggest_season_path,
+)
+from open_garden_planner.core.plan_setup_commands import (
+    ResizeCanvasCommand,
+    SetBackgroundImageStateCommand,
+    SetGuidesCommand,
+    SetLocationCommand,
+)
+
+if TYPE_CHECKING:
+    from open_garden_planner.core.commands import Command
+    from open_garden_planner.ui.operations.context import OpContext
+
+#: Why creating a season pushes no undo step.
+SEASON_REASON = (
+    "It writes a new plan file to disk and adds the link to the saved plan file; "
+    "it does not change the open plan, and a file cannot be taken back with Ctrl+Z."
+)
+
+
+def _done(action: str, command: Command | None, details: dict[str, Any]) -> dict[str, Any]:
+    """The result every write returns: what ran, the label of its ONE undo step, the facts."""
+    return {
+        "action": action,
+        "undo_description": command.description if command is not None else None,
+        "details": details,
+    }
+
+
+# --------------------------------------------------------------------------- location
+
+
+@operation(domain="plan_setup", effect="read", gate="open")
+def get_garden_location(ctx: OpContext) -> dict[str, Any]:
+    """The plan's garden location, or ``None`` in ``location`` when none is set."""
+    return {"location": location_view(ctx.project_manager.location)}
+
+
+@operation(domain="plan_setup", effect="plan_write", gate="write_token")
+def set_garden_location(
+    ctx: OpContext,
+    *,
+    latitude: float,
+    longitude: float,
+    elevation_m: float | None = None,
+    last_spring_frost: str | None = None,
+    first_fall_frost: str | None = None,
+    hardiness_zone: str | None = None,
+    timezone: str | None = None,
+) -> dict[str, Any]:
+    """Store the garden location (File > Set Garden Location): ONE ``SetLocationCommand``.
+
+    It REPLACES the whole location, as the dialog does: a value left out is not kept
+    from the old one. The change goes through ``ProjectManager.set_location``, so the sun,
+    the calendar and the tasks follow ``location_changed`` on execute and on undo.
+    """
+    pm = ctx.project_manager
+    data = build_location(
+        latitude=latitude,
+        longitude=longitude,
+        elevation_m=elevation_m,
+        last_spring_frost=last_spring_frost,
+        first_fall_frost=first_fall_frost,
+        hardiness_zone=hardiness_zone,
+        timezone=timezone,
+        current=pm.location,
+    )
+    if data == pm.location:
+        raise OperationRefused(
+            "unchanged", "The garden location is already exactly that; nothing to change."
+        )
+    command = SetLocationCommand(pm, data)
+    ctx.command_manager.execute(command)
+    return _done("set_garden_location", command, {"location": location_view(pm.location)})
+
+
+@operation(domain="plan_setup", effect="plan_write", gate="write_token")
+def clear_garden_location(ctx: OpContext) -> dict[str, Any]:
+    """Remove the garden location: ONE ``SetLocationCommand`` (undo brings it back)."""
+    pm = ctx.project_manager
+    if pm.location is None:
+        raise OperationRefused(
+            "no_location", "The plan has no garden location; nothing to clear."
+        )
+    command = SetLocationCommand(pm, None)
+    ctx.command_manager.execute(command)
+    return _done("clear_garden_location", command, {"location": None})
+
+
+# --------------------------------------------------------------------------- canvas size
+
+
+@operation(domain="plan_setup", effect="plan_write", gate="write_token")
+def set_canvas_size(ctx: OpContext, *, width_cm: float, height_cm: float) -> dict[str, Any]:
+    """Resize the canvas (Edit > Canvas Size): ONE ``ResizeCanvasCommand``.
+
+    Objects are not moved; those outside a smaller canvas stay where they are, as in the
+    GUI. The limits are the shared canvas limits (``validate_canvas_size``).
+    """
+    scene = ctx.scene
+    try:
+        width, height = validate_canvas_size(width_cm, height_cm)
+    except PlanValidationError as error:
+        raise OperationRefused(
+            "invalid_size",
+            f"{error.field} is outside the canvas limits: each side must be a number "
+            f"between {MIN_CANVAS_CM:g} to {MAX_CANVAS_CM:g} cm "
+            f"({MIN_CANVAS_CM / 100:g} to {MAX_CANVAS_CM / 100:g} m).",
+        ) from None
+    if (width, height) == (scene.width_cm, scene.height_cm):
+        raise OperationRefused(
+            "unchanged", f"The canvas is already {width:g} x {height:g} cm; nothing to change."
+        )
+    command = ResizeCanvasCommand(scene, width, height)
+    ctx.command_manager.execute(command)
+    return _done(
+        "set_canvas_size",
+        command,
+        {
+            "width_cm": scene.width_cm,
+            "height_cm": scene.height_cm,
+            "previous_width_cm": command.old_size[0],
+            "previous_height_cm": command.old_size[1],
+        },
+    )
+
+
+# --------------------------------------------------------------------------- guides
+
+
+def _current_guides(ctx: OpContext) -> list[dict[str, Any]]:
+    return [guide_view(g.is_horizontal, g.position) for g in ctx.scene.guide_lines]
+
+
+@operation(domain="plan_setup", effect="read", gate="open")
+def list_guides(ctx: OpContext) -> dict[str, Any]:
+    """Every ruler guide, in the order the plan holds them."""
+    return {"guides": _current_guides(ctx)}
+
+
+@operation(domain="plan_setup", effect="plan_write", gate="write_token")
+def set_guides(
+    ctx: OpContext, *, guides: list[dict[str, Any]], bounded: bool = True
+) -> dict[str, Any]:
+    """Replace ALL ruler guides: ONE ``SetGuidesCommand`` (an empty list removes them).
+
+    The GUI calls it once when a drag, a drop on the ruler or the position prompt ends,
+    so one gesture is one undo step. ``bounded=False`` (the GUI's call) lets a guide lie
+    off the canvas, as a user may drag it; the agent's tool is always bounded.
+    """
+    scene = ctx.scene
+    parsed = parse_guides(guides, scene.width_cm, scene.height_cm, bounded=bounded)
+    current = [(g.is_horizontal, g.position) for g in scene.guide_lines]
+    if parsed == current:
+        raise OperationRefused(
+            "unchanged", "The guides are already exactly that list; nothing to change."
+        )
+    command = SetGuidesCommand(scene, parsed)
+    ctx.command_manager.execute(command)
+    return _done("set_guides", command, {"guides": _current_guides(ctx)})
+
+
+# --------------------------------------------------------------------------- background images
+
+
+def _images(ctx: OpContext) -> list[Any]:
+    """The plan's background images, bottom first (insertion order)."""
+    from open_garden_planner.ui.canvas.items import BackgroundImageItem
+
+    return [i for i in reversed(ctx.scene.items()) if isinstance(i, BackgroundImageItem)]
+
+
+def _image_view(item: Any) -> dict[str, Any]:
+    rect = item.mapRectToScene(QRectF(item.pixmap().rect()))
+    width_cm, height_cm = item.image_size_cm()
+    return {
+        "image_id": str(item.image_id),
+        "file_name": Path(item.image_path).name if item.image_path else "",
+        "x_cm": rect.left(),
+        "y_cm": rect.top(),
+        "width_cm": width_cm,
+        "height_cm": height_cm,
+        "opacity": item.opacity,
+        "locked": item.locked,
+        "scale_factor": item.scale_factor,
+        "geo_referenced": item.geo_metadata is not None,
+        "missing_file": item.is_placeholder,
+    }
+
+
+def resolve_image(ctx: OpContext, image_id: str) -> Any:
+    """The background image with this id, or an ``OperationRefused``."""
+    try:
+        wanted = UUID(str(image_id))
+    except (ValueError, TypeError, AttributeError):
+        raise OperationRefused(
+            "invalid_id",
+            f"Not a valid background image id: {image_id!r}. Use list_background_images for the ids.",
+        ) from None
+    for item in _images(ctx):
+        if item.image_id == wanted:
+            return item
+    raise OperationRefused(
+        "unknown_image",
+        f"No background image with id {image_id}. Use list_background_images for the "
+        "plan's images; one may have been removed.",
+    )
+
+
+@operation(domain="plan_setup", effect="read", gate="write_token")
+def list_background_images(ctx: OpContext) -> dict[str, Any]:
+    """Every background image with its position, size, opacity, lock and scale."""
+    return {"images": [_image_view(i) for i in _images(ctx)]}
+
+
+@operation(domain="plan_setup", effect="plan_write", gate="write_token", timeout_s=30.0)
+def import_background_image(ctx: OpContext, *, file_path: str) -> dict[str, Any]:
+    """Add an image file as a background, centred on the canvas: ONE ``CreateItemCommand``.
+
+    File > Import Background Image's body; the file dialog stays in the GUI.
+    """
+    from open_garden_planner.config.paths import default_dialog_dir
+    from open_garden_planner.ui.canvas.items import BackgroundImageItem
+
+    path = check_image_path(
+        file_path, base_dir=default_dialog_dir(ctx.project_manager.current_file)
+    )
+    try:
+        item = BackgroundImageItem(str(path))
+    except (ValueError, OSError) as error:
+        # The item's own text says why (a size cap, an undecodable file); it is in the
+        # user's language, so the GUI shows it as it is.
+        raise OperationRefused("unreadable_image", f"The image could not be loaded: {error}") from error
+    scene = ctx.scene
+    centre = scene.canvas_rect.center()
+    box = item.boundingRect()
+    item.setPos(centre.x() - box.width() / 2, centre.y() - box.height() / 2)
+    command = CreateItemCommand(
+        scene, item, QCoreApplication.translate("Commands", "background image")
+    )
+    ctx.command_manager.execute(command)
+    return _done("import_background_image", command, {"image": _image_view(item)})
+
+
+@operation(domain="plan_setup", effect="plan_write", gate="write_token")
+def set_background_image(
+    ctx: OpContext,
+    *,
+    image_id: str,
+    opacity: float | None = None,
+    locked: bool | None = None,
+) -> dict[str, Any]:
+    """Change a background image's opacity and/or lock: ONE ``SetBackgroundImageStateCommand``."""
+    item = resolve_image(ctx, image_id)
+    if opacity is None and locked is None:
+        raise OperationRefused(
+            "nothing_to_change", "Give at least one of opacity (0 to 1) or locked (true or false)."
+        )
+    new_opacity: float | None = None
+    if opacity is not None:
+        new_opacity = check_number(opacity, "opacity")
+        if not 0.0 <= new_opacity <= 1.0:
+            raise OperationRefused(
+                "opacity_out_of_range", f"opacity must be between 0.0 (invisible) and 1.0, got {new_opacity}."
+            )
+    if locked is not None and not isinstance(locked, bool):
+        raise OperationRefused("invalid_locked", "locked must be true or false.")
+    same_opacity = new_opacity is None or new_opacity == item.opacity
+    same_lock = locked is None or locked == item.locked
+    if same_opacity and same_lock:
+        raise OperationRefused(
+            "unchanged", "The image already has that opacity and lock state; nothing to change."
+        )
+    command = SetBackgroundImageStateCommand(item, opacity=new_opacity, locked=locked)
+    ctx.command_manager.execute(command)
+    return _done("set_background_image", command, {"image": _image_view(item)})
+
+
+@operation(domain="plan_setup", effect="plan_write", gate="write_token")
+def calibrate_background_image(
+    ctx: OpContext,
+    *,
+    image_id: str,
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    real_distance_cm: float,
+) -> dict[str, Any]:
+    """Rescale an image so two points on it are ``real_distance_cm`` apart: ONE command.
+
+    The points are scene positions (cm, y north). The image is scaled about its centre,
+    as the calibration dialog does.
+    """
+    item = resolve_image(ctx, image_id)
+    points = [check_number(v, name) for v, name in ((x1, "x1"), (y1, "y1"), (x2, "x2"), (y2, "y2"))]
+    scene_distance = math.hypot(points[2] - points[0], points[3] - points[1])
+    factor = calibrated_scale_factor(scene_distance, item.scale_factor, real_distance_cm)
+    width_px, height_px = item.image_size_pixels()
+    if not math.isfinite(max(width_px, height_px) / factor):
+        raise OperationRefused(
+            "invalid_distance", "These points and this distance give an image scale that cannot be used."
+        )
+    if math.isclose(factor, item.scale_factor, rel_tol=1e-9):
+        raise OperationRefused(
+            "unchanged", "The image already has that scale; nothing to change."
+        )
+    command = SetBackgroundImageStateCommand(item, scale_factor=factor)
+    ctx.command_manager.execute(command)
+    return _done("calibrate_background_image", command, {"image": _image_view(item)})
+
+
+@operation(domain="plan_setup", effect="plan_write", gate="write_token")
+def remove_background_image(ctx: OpContext, *, image_id: str) -> dict[str, Any]:
+    """Take a background image off the canvas: ONE ``DeleteItemsCommand``."""
+    item = resolve_image(ctx, image_id)
+    scene = ctx.scene
+    if scene.is_calibrating and getattr(scene, "_calibration_image", None) is item:
+        scene.cancel_calibration()
+    command = DeleteItemsCommand(scene, [item])
+    ctx.command_manager.execute(command)
+    return _done("remove_background_image", command, {"image_id": str(item.image_id)})
+
+
+# --------------------------------------------------------------------------- seasons
+
+
+def _same_path(a: Path, b: Path) -> bool:
+    """Whether two paths name the same file (case and ``..`` as the system resolves them)."""
+    if a.exists() and b.exists():
+        return a.samefile(b)
+    return a.resolve() == b.resolve()
+
+
+def _season_overview(ctx: OpContext) -> dict[str, Any]:
+    pm = ctx.project_manager
+    current = pm.current_file
+    return {
+        "season_year": pm.season_year,
+        "file_path": str(current) if current is not None else None,
+        "seasons": season_entries(pm.season_year, pm.linked_seasons, current),
+    }
+
+
+@operation(domain="plan_setup", effect="read", gate="write_token")
+def list_seasons(ctx: OpContext) -> dict[str, Any]:
+    """This plan's season year and its linked seasons with their file paths."""
+    return _season_overview(ctx)
+
+
+@operation(domain="plan_setup", effect="file", gate="write_token",
+           undo="not_undoable", reason=SEASON_REASON, timeout_s=30.0)
+def create_season(
+    ctx: OpContext,
+    *,
+    year: int,
+    file_path: str | None = None,
+    keep_plants: bool = False,
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    """Write next season's plan file (File > Manage Seasons > Save as New Season).
+
+    ``ProjectManager.create_new_season`` writes the new file from the plan as it is now
+    (unsaved changes included) and rewrites the CURRENT file on disk to link the two. It
+    opens nothing. ``overwrite`` is the GUI's: its save dialog has already asked the user.
+    """
+    pm = ctx.project_manager
+    if isinstance(year, bool) or not isinstance(year, int) or not SEASON_YEAR_MIN <= year <= SEASON_YEAR_MAX:
+        raise OperationRefused(
+            "year_out_of_range",
+            f"year must be a whole number from {SEASON_YEAR_MIN} to {SEASON_YEAR_MAX}, got {year!r}.",
+        )
+    if not isinstance(keep_plants, bool):
+        raise OperationRefused("invalid_keep_plants", "keep_plants must be true or false.")
+    current = pm.current_file
+    if current is None:
+        raise OperationRefused(
+            "plan_not_saved",
+            "The plan has not been saved yet, and a season is linked to the saved plan file. "
+            "Save it first with save_plan(file_path), then create the season.",
+        )
+    if year == pm.season_year:
+        raise OperationRefused(
+            "year_exists",
+            f"The open plan is the {year} season itself. Pick another year.",
+        )
+    if file_path is None:
+        target = suggest_season_path(current, year)
+    elif not isinstance(file_path, str) or not file_path.strip():
+        raise OperationRefused("no_file", "file_path is empty; leave it out to use the suggested name.")
+    else:
+        from open_garden_planner.services.agent.exports import resolve_plan_relative
+
+        # The base folder every tool path has (the plan's), never the working folder.
+        target = resolve_plan_relative(file_path.strip(), project_manager=pm)
+    if target.suffix.lower() != ".ogp":
+        raise OperationRefused(
+            "not_ogp", f"A season file must end in .ogp, got {target.name!r}."
+        )
+    if not target.parent.is_dir():
+        raise OperationRefused("no_folder", f"The folder does not exist: {target.parent}")
+    linked = [
+        entry["file_path"]
+        for entry in season_entries(pm.season_year, pm.linked_seasons, current)
+        if entry["year"] == year and entry["file_path"]
+    ]
+    if linked and not any(_same_path(Path(path), target) for path in linked):
+        # The link is keyed by year: a second file for a year the plan already links
+        # would be written and never reachable. Writing that season's own
+        # file again (the GUI's confirmed overwrite) is allowed.
+        raise OperationRefused(
+            "year_exists",
+            f"The plan already links a {year} season in another file ({Path(linked[0]).name}; "
+            "list_seasons shows it). Pick another year, or pass that file as file_path to "
+            "write it again.",
+        )
+    if target.exists() and current.exists() and target.samefile(current):
+        raise OperationRefused(
+            "current_file",
+            "That is the plan's own file; a season needs a different file. Pick another name.",
+        )
+    if target.exists() and not overwrite:
+        raise OperationRefused(
+            "file_exists", f"{target} already exists. Pick another file_path; nothing was written."
+        )
+    try:
+        pm.create_new_season(ctx.scene, year, target, keep_plants)
+    except Exception as error:  # a write or serialisation failure: reported, never raised into Qt
+        raise OperationRefused("write_failed", f"The season file could not be written: {error}") from error
+    details = {"year": year, "new_file_path": str(target.with_suffix(".ogp")), "keep_plants": keep_plants}
+    details.update(_season_overview(ctx))
+    return _done("create_season", None, details)
+
+
+# --------------------------------------------------------------------------- permaculture
+
+
+@operation(domain="plan_setup", effect="plan_write", gate="write_token")
+def create_food_forest_layers(ctx: OpContext) -> dict[str, Any]:
+    """Add the food-forest layer set (Layers panel button): ONE ``FoodForestLayersCommand``.
+
+    Only layers the plan lacks are added, named in the user's language as the panel names
+    them; a plan that has them all is refused.
+    """
+    from open_garden_planner.core.permaculture_commands import FoodForestLayersCommand
+    from open_garden_planner.models.plant_data import PermacultureLayer
+    from open_garden_planner.ui.widgets.trait_filters import trait_label
+
+    command = FoodForestLayersCommand(
+        ctx.scene, {v.value: trait_label(v.value) for v in PermacultureLayer}
+    )
+    if not command.added:
+        raise OperationRefused(
+            "no_new_layers", "The plan already has every food-forest layer; nothing to add."
+        )
+    ctx.command_manager.execute(command)
+    return _done(
+        "create_food_forest_layers",
+        command,
+        {"layer_ids": [str(layer.id) for layer in command.added],
+         "layer_names": [layer.name for layer in command.added]},
+    )
+
+
+@operation(domain="plan_setup", effect="plan_write", gate="write_token")
+def set_permaculture_auto_assign(ctx: OpContext, *, enabled: bool) -> dict[str, Any]:
+    """Switch automatic food-forest layer assignment on or off: ONE ``AutoAssignPermacultureCommand``."""
+    from open_garden_planner.core.permaculture_commands import AutoAssignPermacultureCommand
+
+    pm = ctx.project_manager
+    if not isinstance(enabled, bool):
+        raise OperationRefused("invalid_enabled", "enabled must be true or false.")
+    if enabled == pm.auto_assign_permaculture_layers:
+        state = "on" if enabled else "off"
+        raise OperationRefused(
+            "unchanged", f"Automatic food-forest layer assignment is already {state}; nothing to change."
+        )
+    command = AutoAssignPermacultureCommand(pm, enabled)
+    ctx.command_manager.execute(command)
+    return _done("set_permaculture_auto_assign", command, {"enabled": enabled})
+
+
+# --------------------------------------------------------------------------- GUI texts
+
+#: The refusal codes a GUI handler of this module can meet and shows (the others are
+#: reached only by an agent: the dialogs have already checked what they can).
+GUI_CODES = frozenset({
+    "invalid_size", "unsupported_image_type", "no_such_file", "not_a_file", "unreadable_image",
+    "invalid_distance", "same_points", "current_file", "no_folder", "write_failed",
+    "year_out_of_range", "unknown_image", "invalid_number", "year_exists",
+})
+
+
+def refusal_messages() -> dict[str, str]:
+    """The translated status text for each refusal code a GUI handler of this module meets."""
+    return {
+        "invalid_size": QCoreApplication.translate(
+            "PlanSetup", "The canvas size must be between {low} and {high}"
+        ).format(low=length_text(MIN_CANVAS_CM), high=length_text(MAX_CANVAS_CM)),
+        "unsupported_image_type": QCoreApplication.translate(
+            "PlanSetup", "Use a PNG, JPG, TIFF or BMP image"
+        ),
+        "no_such_file": QCoreApplication.translate("PlanSetup", "The file no longer exists"),
+        "not_a_file": QCoreApplication.translate("PlanSetup", "That is not a file"),
+        "unreadable_image": QCoreApplication.translate("PlanSetup", "The image could not be loaded"),
+        "invalid_distance": QCoreApplication.translate("PlanSetup", "Distance must be positive"),
+        "invalid_number": QCoreApplication.translate("PlanSetup", "The value is not a usable number"),
+        "unknown_image": QCoreApplication.translate("PlanSetup", "The image is no longer in the plan"),
+        "same_points": QCoreApplication.translate("PlanSetup", "Pick two different points"),
+        "current_file": QCoreApplication.translate(
+            "PlanSetup", "A season needs its own file; choose a different name"
+        ),
+        "no_folder": QCoreApplication.translate("PlanSetup", "The folder does not exist"),
+        "write_failed": QCoreApplication.translate("PlanSetup", "The season file could not be written"),
+        "year_out_of_range": QCoreApplication.translate(
+            "PlanSetup", "The season year must be between {low} and {high}"
+        ).format(low=SEASON_YEAR_MIN, high=SEASON_YEAR_MAX),
+        "year_exists": QCoreApplication.translate(
+            "PlanSetup", "This plan is, or already links, a season of that year in another file"
+        ),
+    }

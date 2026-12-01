@@ -13,7 +13,12 @@ from open_garden_planner.models.plant_data import (
     WaterNeeds,
 )
 
-from .base import PlantAPIClient, PlantAPIError, PlantDetailUnavailableError
+from .base import (
+    PlantAPIClient,
+    PlantAPIError,
+    PlantDetailUnavailableError,
+    redact_secrets,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +92,11 @@ class TrefleClient(PlantAPIClient):
             return results
 
         except requests.RequestException as e:
-            raise PlantAPIError(f"{self.name} API request failed: {e}") from e
+            # The URL in the error text carries the credential: redact it, and do
+            # not chain the original (a logged traceback would print it, #834).
+            raise PlantAPIError(
+                f"{self.name} API request failed: {redact_secrets(str(e), self._api_token)}"
+            ) from None
 
     def get_by_id(self, plant_id: str) -> PlantSpeciesData:
         """Get detailed plant data by Trefle ID.
@@ -137,7 +146,11 @@ class TrefleClient(PlantAPIClient):
             return self._parse_species(main_species)
 
         except requests.RequestException as e:
-            raise PlantAPIError(f"{self.name} API request failed: {e}") from e
+            # The URL in the error text carries the credential: redact it, and do
+            # not chain the original (a logged traceback would print it, #834).
+            raise PlantAPIError(
+                f"{self.name} API request failed: {redact_secrets(str(e), self._api_token)}"
+            ) from None
 
     def is_available(self) -> bool:
         """Check if the Trefle API is currently available.

@@ -1,5 +1,9 @@
 """Dialog for managing custom plant species."""
 
+import contextlib
+import logging
+import weakref
+
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QDialog,
@@ -15,10 +19,20 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.plant_cycle_label import plant_cycle_label
 from open_garden_planner.models.plant_data import PlantSpeciesData
 from open_garden_planner.services import get_plant_library
+from open_garden_planner.ui.operations import libraries as library_operations
+from open_garden_planner.ui.operations.binding import bind_signal
+from open_garden_planner.ui.operations.context import OpContext, library_context
 from open_garden_planner.ui.theme import set_text_role
+
+logger = logging.getLogger(__name__)
+
+#: The dialogs that are open now. The library does not announce changes, so an agent's
+#: ``save_custom_plant`` asks them to reload (``refresh_open``).
+_OPEN: "weakref.WeakSet[CustomPlantsDialog]" = weakref.WeakSet()
 
 
 class CustomPlantsDialog(QDialog):
@@ -44,6 +58,34 @@ class CustomPlantsDialog(QDialog):
 
         self._setup_ui()
         self._load_plants()
+        _OPEN.add(self)
+
+    @classmethod
+    def refresh_open(cls) -> None:
+        """Reload every open dialog from the library (called after an agent's write)."""
+        for dialog in list(_OPEN):
+            with contextlib.suppress(RuntimeError):  # the dialog was deleted under us
+                dialog.refresh()
+
+    def refresh(self) -> None:
+        """Reload the table from the library, keeping the selected plant if it is still there."""
+        keep = self._selected_plant_id
+        self._load_plants()
+        for row in range(self.table.rowCount()):
+            cell = self.table.item(row, 4)
+            if keep is not None and cell is not None and cell.text() == keep:
+                self.table.selectRow(row)
+                return
+        self._on_selection_changed()
+
+    def done(self, result: int) -> None:
+        _OPEN.discard(self)
+        super().done(result)
+
+    def _context(self) -> OpContext:
+        """What the operations run against: THIS dialog's library, in the app's context
+        when the dialog is in the app's window."""
+        return library_context(self, plant_library=self._library)
 
     def _setup_ui(self) -> None:
         """Set up the dialog UI."""
@@ -98,7 +140,7 @@ class CustomPlantsDialog(QDialog):
         # Create New button
         self.new_btn = QPushButton(self.tr("Create New"))
         self.new_btn.setToolTip(self.tr("Create a new custom plant species"))
-        self.new_btn.clicked.connect(self._on_create_new)
+        bind_signal(self.new_btn.clicked, self._on_create_new, op="save_custom_plant")
         button_layout.addWidget(self.new_btn)
 
         button_layout.addStretch()
@@ -107,7 +149,7 @@ class CustomPlantsDialog(QDialog):
         self.delete_btn = QPushButton(self.tr("Delete"))
         self.delete_btn.setToolTip(self.tr("Delete the selected plant"))
         self.delete_btn.setEnabled(False)
-        self.delete_btn.clicked.connect(self._on_delete)
+        bind_signal(self.delete_btn.clicked, self._on_delete, op="delete_custom_plant")
         button_layout.addWidget(self.delete_btn)
 
         layout.addLayout(button_layout)
@@ -184,14 +226,17 @@ class CustomPlantsDialog(QDialog):
     def _on_create_new(self) -> None:
         """Create a new custom plant."""
         # Create a new plant with default values
-        new_plant = PlantSpeciesData(
-            scientific_name=self.tr("New Species"),
-            common_name=self.tr("New Plant"),
-            data_source="custom",
-        )
-
-        # Add to library
-        plant_id = self._library.add_plant(new_plant)
+        try:
+            plant_id = library_operations.save_custom_plant(
+                self._context(),
+                fields={
+                    "scientific_name": self.tr("New Species"),
+                    "common_name": self.tr("New Plant"),
+                },
+            )["plant_id"]
+        except OperationRefused as refused:
+            logger.warning("Custom plant not created: %s", refused)
+            return
 
         # Reload table and select the new plant
         self._load_plants()
@@ -221,7 +266,13 @@ class CustomPlantsDialog(QDialog):
         )
 
         if result == QMessageBox.StandardButton.Yes:
-            self._library.remove_plant(self._selected_plant_id)
+            try:
+                library_operations.delete_custom_plant(
+                    self._context(), plant_id=self._selected_plant_id
+                )
+            except OperationRefused as refused:
+                logger.warning("Custom plant not deleted: %s", refused)
+                return
             self._selected_plant = None
             self._selected_plant_id = None
             self._load_plants()

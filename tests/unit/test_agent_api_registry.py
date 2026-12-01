@@ -304,6 +304,15 @@ ADDITIVE = frozenset({
     "create_arc", "create_bezier", "offset_object",
     # #820: the three tools that add one record and change nothing that exists
     "add_pest_log", "add_harvest_record", "add_journal_note",
+    # #833: an image is only added; the food-forest layers are only added
+    "import_background_image", "create_food_forest_layers",
+    # #822: a new list, an imported list (always a new one) and a new guild only add
+    "create_plant_list", "import_plant_list", "insert_guild",
+    # #823: a DXF import only adds objects (and layers the plan lacks)
+    "import_dxf",
+    # #834: an online search changes nothing at all. Not idempotent on purpose: every
+    # repeat spends the user's API quota, so it is not offered as retry-safe
+    "search_plants_online",
 })
 
 #: The changing tools whose repeat with the same arguments changes nothing more
@@ -320,6 +329,12 @@ IDEMPOTENT_WRITES = frozenset(
         "export_pdf",
         "export_dxf",
         "export_csv",
+        # #823: the same call writes the same file again / finds the list already empty
+        # (refused); print_plan and import_dxf repeat their effect, so they are not here
+        "export_png",
+        "export_svg",
+        "save_plan_as_template",
+        "clear_recent_plans",
         "edit_manual_task",
         "delete_manual_task",
         "set_species",
@@ -363,6 +378,45 @@ IDEMPOTENT_WRITES = frozenset(
         "edit_soil_test",
         "delete_soil_test",
         "delete_journal_note",
+        # #821: a repeat is refused ("already has", "unchanged", "no stored dates"),
+        # plan untouched
+        "set_task_status",
+        "set_propagation_dates",
+        "reset_propagation_dates",
+        "set_planting_records",
+        "set_amendment_preferences",
+        "set_shopping_item",
+        # #833: a repeat is refused (unchanged / unknown id / the season file exists),
+        # plan and files untouched. Not here: create_food_forest_layers (additive, which
+        # the rule keeps apart from idempotent), calibrate_background_image
+        # (the points are measured on the image as it is, so a repeat rescales again) and
+        # import_background_image (a second call adds a second image).
+        "set_garden_location",
+        "clear_garden_location",
+        "set_canvas_size",
+        "set_guides",
+        "set_background_image",
+        "remove_background_image",
+        "create_season",
+        "set_permaculture_auto_assign",
+        # #822: a repeat is refused (the entry or list is gone, already listed or already in
+        # that state, or the note and the species data are unchanged), the stores untouched
+        # (run against the real app in tests/integration/test_agent_libraries.py and
+        # test_agent_guilds.py)
+        "rename_plant_list",
+        "delete_plant_list",
+        "add_plant_list_entry",
+        "update_plant_list_entry",
+        "remove_plant_list_entry",
+        "set_favorite",
+        "delete_seed_packet",
+        "delete_custom_plant",
+        "save_guild_template",
+        "add_to_guild",
+        "remove_from_guild",
+        # #834: the same record again is refused ("already has exactly this species
+        # record"), plan untouched
+        "apply_online_species",
     }
 )
 
@@ -374,7 +428,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 127  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools
+    assert len(tools) == 189  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

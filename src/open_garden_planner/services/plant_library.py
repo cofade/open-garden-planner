@@ -114,6 +114,19 @@ class PlantLibrary:
         self._save()
         return True
 
+    def stored_record(self, plant_id: str) -> dict[str, Any] | None:
+        """The plant as the library FILE holds it now, or ``None`` when it is not there.
+
+        ``_save`` swallows a failed write, so the in-memory entry says nothing about the
+        disk. A caller that must know (an operation that refuses when the write was lost)
+        reads the file back with this."""
+        try:
+            with open(self._library_path, encoding="utf-8") as f:
+                stored = json.load(f).get("plants", {}).get(plant_id)
+        except (OSError, ValueError, AttributeError):
+            return None
+        return stored if isinstance(stored, dict) else None
+
     def get_plant(self, plant_id: str) -> PlantSpeciesData | None:
         """Get a plant by its ID.
 
