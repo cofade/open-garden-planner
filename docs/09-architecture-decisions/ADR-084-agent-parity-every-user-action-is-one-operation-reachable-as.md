@@ -1353,3 +1353,79 @@ Package 3 has the same few shapes in several places. One rule each:
 - **Not done.** The Insert Guild dialog builds the guild command once for its own checks and the
   operation builds it again (a cost only, no behaviour). The GUI refusal maps stay beside their
   handlers rather than in each operation module (the texts keep their translation contexts).
+
+## ADR-084 addendum: the 3D workspace, photos and camera tours (#835)
+
+Eleven tools (one read, ten writes; toolset `view`) over eleven operations in
+`ui/operations/view3d.py`. Nothing here is on the undo stack, and nothing here changes what the
+3D view draws.
+
+- **One guard.** Every operation that needs the 3D view asks `_engine` first: it refuses with
+  `CaptureRefused`'s own code and sentence (`workspace_capture.BLOCKERS`) instead of calling a
+  setter that silently does nothing without an engine. The question is `capture_blocker()`
+  WITHOUT `for_agent`, so the unseen engine `render_3d_view` may have started (#736) is never
+  driven by a control. Controls pass while the view is `warming_up` or a tour is only
+  previewed (the pane's own controls are enabled then and always worked); only a picture
+  (`save_3d_photo`, `record_3d_tour`) waits for an idle pipeline, and those two ask the
+  dispatcher to try `warming_up` again for a bounded time, as `render_3d` does (`timeout_s`
+  30). `get_3d_state`, `set_3d_weather` (a stored choice) and `cancel_3d_recording` need no
+  running engine.
+- **A recording refuses everything else.** While a recording WRITES A FILE
+  (`capture.recording_file`) every operation but the read and the cancel refuses `recording`:
+  the run drives the sim clock and the camera. A preview in the Camera Tour dialog is not such
+  a recording, so the pane's own controls keep working during one (no GUI behaviour changed);
+  it still blocks a picture and a second tour.
+- **`set_workspace_mode` and the tab.** The operation switches the mode and brings the Garden
+  Plan tab to the front (`OpContext.show_plan_tab`), which the app used to do in a second
+  connection on the three mode actions (removed: the operation is the one path, for Alt+1/2/3,
+  the switch, View > 3D View and the tool). It is refused only when NOTHING changes: the issue
+  said "already in that mode", but with another tab in front that refusal would leave an agent
+  unable to bring the 3D view back, so that case switches the tab and says so
+  (`garden_plan_tab_switched`). The engine starts on the main thread inside the call; the
+  result reports `engine_state` and the description tells the agent to poll `get_3d_state`.
+- **No `fetch_off_main`.** A camera tour is a main-thread `QObject` paced by the event loop one
+  frame at a time (`TourRecorder`), so there is no blocking work to move to a daemon thread and
+  nothing for a deadline to cut off. `record_3d_tour` starts the recorder and returns; the
+  coordinator keeps the recorder (and the writer, parented to the coordinator and deleted when
+  the run ends), the progress and how the last run ended (`WorkspaceCaptureCoordinator.tour_progress`,
+  `last_tour`: counts only, never the writer's message, which names the file). The same-plan
+  rule is the coordinator's own: a replaced document cancels the recording
+  (`document_changed`). A photo is one frame on the main thread like `render_3d` (30 s hop).
+- **Camera keys.** `keys` are `{eye, target, fov_deg}` in scene centimetres, the convention of
+  `render_3d_view`, and become `CameraKey`s. `path` flies a `CameraPath`; `held` a `HeldCamera`;
+  `orbit` a `DroneOrbit`, whose pose is a ground target, a distance and two angles, derived
+  from the key (the eye is recovered exactly): the target must be ON THE GROUND (height 0) and
+  the camera must look down within `orbit_pitch_range`, both refused with the fix. An orbit
+  eases in and out, as the dialog's default does. With no keys an orbit or a held shot starts
+  from the owner's own view (the dialog's defaults). Not offered: a time-lapse (date or time
+  ranges), the video quality, and the plan's saved tours (#737); the dialog keeps them.
+- **The weather is plan data.** `living.weather_chosen` stores a concrete weather with the plan
+  (`set_plan_weather`, which marks it changed), and never as an undo step. `set_3d_weather` is
+  therefore declared `plan_write` and `not_undoable` with that reason, not `view`: the issue's
+  "nothing here changes the plan" is true of every other tool here.
+- **The years ahead are the sun clock.** `set_3d_years_ahead` moves the one `SimClock` (the
+  plan date of every view); each call adds to the current date, and 0 returns to the date before
+  the first jump. `get_sun_clock` belongs to #824, which this package does not contain, so the
+  test reads the clock itself.
+- **Reads that cannot say.** `get_3d_state` is open and carries no file name or path; how the
+  last tour ended is a count and an outcome (`finished`, `cancelled`, `failed`), the reason
+  stays in the log. The tools that take or return a path (`save_3d_photo`, `record_3d_tour`)
+  are behind the token and resolve against the plan's folder (`resolve_export_path`, and
+  `resolve_plan_relative` for the PNG folder); a photo keeps .png, .jpg or .jpeg and a video is
+  .mp4.
+- **The pane's controls run the operations.** `Workspace._run_operation` runs one with the app's
+  context (`workspace_context`: the app's own, or a context over the workspace and its clock when
+  it stands alone), drops a refusal (the operation's sentence is the agent's) and the caller
+  re-syncs the control, so a switch refused during a recording shows what is. Save Photo keeps its
+  file dialog and maps the refusal code to its own translated text. The photo row's sliders and
+  grade now follow the settings when the agent sets them, so a later slider move cannot undo them.
+  The coordinators take the workspace's `operate` callable; one built without it does nothing.
+- **Show in Plan** is declared view-only: it centres the plan (switching 3D to Split) and selects
+  nothing, and #824's `set_selection` is not in this package. The Camera Tour entry is view-only
+  (it opens the dialog, whose buttons keep their own wiring).
+- **G7.** `qaction` 64 to 49, `connect:triggered` 79 to 63, `connect:clicked` 113 to 111,
+  `connect:currentIndexChanged` 48 to 47 and `connect:valueChanged` 45 to 44.
+- **Evidence.** The default tier runs the real workspace on the stand-in engine
+  (`tests/integration/test_agent_3d_control.py`, the parity scenarios, the real app over MCP in
+  `test_agent_3d_control_app.py`). The real engine's mode switch, overlay, 1080p photo and a
+  three-second MP4 are in `test_agent_3d_control_render.py` (render tier).
