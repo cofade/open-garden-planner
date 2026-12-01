@@ -1,0 +1,121 @@
+"""Result models of the Agent API's network tools (#834, ADR-084).
+
+Their own models, in their own module, so the shared result models in ``schema.py``
+(and every other tool's published output schema) stay unchanged. No field of any of
+them can hold an API key: the keys never leave the request objects of
+``services/network_fetch.py``.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class PlantMatch(BaseModel):
+    """One plant a search found."""
+
+    source: str = Field(
+        description="Where the record comes from: 'trefle', 'perenual' or 'permapeople' (an "
+        "online database), 'custom' (the user's custom plants) or 'bundled' (the app's own "
+        "species database)."
+    )
+    plant_id: str = Field(
+        description="The record's id in its source; with an online source, pass it and the "
+        "source to apply_online_species. Empty for a bundled species (assign that one with "
+        "set_species by its scientific name)."
+    )
+    scientific_name: str = Field(description="The scientific (botanical) name.")
+    common_name: str = Field(description="The common name, as the source gives it.")
+    family: str = Field(description="The botanical family, or empty.")
+    max_height_cm: float | None = Field(description="Mature height in cm, if known.")
+    max_spread_cm: float | None = Field(description="Mature spread in cm, if known.")
+
+
+class PlantCatalogResult(BaseModel):
+    """Result of ``search_plant_catalog``: the offline search."""
+
+    text: str = Field(description="The text searched for.")
+    total: int = Field(description="How many plants matched; results holds at most limit.")
+    results: list[PlantMatch] = Field(description="The matches, bundled species first.")
+
+
+class OnlinePlantSearchResult(BaseModel):
+    """Result of ``search_plants_online``."""
+
+    query: str = Field(description="The text searched for.")
+    answered_by: str | None = Field(
+        description="The ONE online database whose results are listed: the search asks the "
+        "configured databases in the order trefle, perenual, permapeople and stops at the "
+        "first that finds anything. Null when none found anything (results may still hold "
+        "the user's custom plants)."
+    )
+    configured_sources: list[str] = Field(
+        description="The online databases that have a key, in the order they are asked."
+    )
+    failed_sources: list[str] = Field(
+        description="Configured databases that failed to answer while another answered."
+    )
+    results: list[PlantMatch] = Field(
+        description="The user's matching custom plants first, then the answering "
+        "database's results."
+    )
+
+
+class OnlineSpeciesResult(BaseModel):
+    """Result of ``apply_online_species``."""
+
+    action: Literal["apply_online_species"] = Field(description="The mutation performed.")
+    item_id: str = Field(description="The plant that got the species.")
+    undo_description: str = Field(
+        description="What one undo (Ctrl+Z, or the undo tool) reverses: the whole assignment."
+    )
+    scientific_name: str = Field(description="The species now assigned.")
+    common_name: str = Field(description="Its common name, as the source gives it.")
+    source: str = Field(description="The database the record came from.")
+    x: float = Field(description="The plant's centre x after the change, scene cm.")
+    y: float = Field(description="The plant's centre y after the change, scene cm (y north).")
+
+
+class CompanionEntry(BaseModel):
+    """One companion relationship Permapeople lists."""
+
+    plant: str = Field(description="The other plant's name, as Permapeople gives it.")
+    type: str = Field(description="'beneficial' or 'antagonistic'.")
+
+
+class CompanionDataResult(BaseModel):
+    """Result of ``fetch_companion_data``."""
+
+    species_name: str = Field(description="The species the data is for.")
+    from_cache: bool = Field(
+        description="True when the answer came from the local cache and no request was made."
+    )
+    companion_count: int = Field(description="How many relationships were found.")
+    beneficial: int = Field(description="How many of them are beneficial.")
+    antagonistic: int = Field(description="How many of them are antagonistic.")
+    companions: list[CompanionEntry] = Field(description="The relationships found.")
+
+
+class SatelliteBackgroundResult(BaseModel):
+    """Result of ``load_satellite_background``."""
+
+    action: Literal["load_satellite_background"] = Field(
+        description="The mutation performed."
+    )
+    undo_description: str = Field(
+        description="What one undo reverses: the new picture, the removal of the old "
+        "background images and the canvas resize, together."
+    )
+    canvas_width_cm: float = Field(description="The canvas width now, in cm (the picture's).")
+    canvas_height_cm: float = Field(description="The canvas height now, in cm.")
+    replaced_images: int = Field(description="How many background images were removed.")
+    zoom: int = Field(description="The map zoom level of the picture.")
+    tile_grid: list[int] = Field(
+        description="[columns, rows] of map requests the picture was stitched from; each "
+        "one is a billed request."
+    )
+    meters_per_pixel: float = Field(description="Ground size of one picture pixel, metres.")
+    source: str = Field(description="How the picture was fetched ('google_static_maps').")
+    attribution: str = Field(description="The picture's attribution line, kept on the image.")

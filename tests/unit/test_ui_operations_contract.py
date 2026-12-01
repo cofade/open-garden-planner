@@ -144,8 +144,8 @@ def test_every_body_module_registers_into_the_one_registry() -> None:
 
     domains = {spec.domain for spec in OPERATIONS.values()}
     assert domains == {"constraints", "editing", "files", "garden", "geometry", "guilds",
-                       "history", "layers", "libraries", "objects", "plan", "plan_data",
-                       "plan_setup", "properties", "render", "selection"}
+                       "history", "layers", "libraries", "network", "objects", "plan",
+                       "plan_data", "plan_setup", "properties", "render", "selection"}
     for spec in OPERATIONS.values():
         assert spec.fn.__module__ == f"open_garden_planner.ui.operations.{spec.domain}"
         assert next(iter(spec.params), None) != "ctx"

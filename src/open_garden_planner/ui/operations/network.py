@@ -1,0 +1,455 @@
+"""Operations of the actions that use the network (#834, ADR-084).
+
+Three things the app fetches from the internet on a user's request: an online plant
+search and the species it applies, a plant's companions from Permapeople, and a
+satellite picture as the plan's background. Each works in three phases (the
+``ogp-agent-parity`` skill, "Actions that use the network or take long"):
+
+1. a ``prepare_*`` operation, on the Qt main thread: it validates the request, reads the
+   keys from the settings and returns a request object from
+   ``services/network_fetch.py`` (the key travels inside it; no result shows it);
+2. the fetch, OFF the main thread: a function of ``services/network_fetch.py``, run by
+   the tool handler's worker thread or the GUI's thread pool;
+3. an apply operation, on the main thread, that checks again what it is about to change
+   (the user may have edited the plan meanwhile) and applies the answer as ONE undo step
+   (or declares why it pushes none).
+
+``search_plant_catalog`` is the offline first step of the same Search Plant Database
+dialog: the bundled species and the user's custom plants, no network.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import TYPE_CHECKING, Any
+
+from open_garden_planner.core.operations import OperationRefused, operation
+from open_garden_planner.ui.operations.resolve import (
+    item_center,
+    refresh_soil_mismatches,
+    require_unconstrained,
+    resolve_plant,
+)
+
+if TYPE_CHECKING:
+    from open_garden_planner.ui.operations.context import OpContext
+
+#: Why a ``prepare_*`` operation pushes no undo step.
+PREPARE_REASON = (
+    "It validates a network request and reads the keys from the settings; it changes "
+    "nothing. The fetch runs off the main thread after it."
+)
+#: Why storing companion data pushes no undo step.
+COMPANION_REASON = (
+    "It fills the app-wide Permapeople companion cache, which is not part of the plan "
+    "and has no undo history."
+)
+#: Where the user enters the keys (the Preferences tab's English name).
+SETTINGS_PAGE = "Preferences > Online services"
+
+#: The most results a catalog search returns.
+MAX_CATALOG_LIMIT = 200
+#: The most results an online search asks for.
+MAX_ONLINE_LIMIT = 50
+#: The highest latitude Web Mercator (and so Google's static maps) can show.
+MAX_MERCATOR_LAT = 85.05112878
+#: The smallest side of a satellite area in degrees: the map picker's own limit.
+MIN_AREA_DEGREES = 1e-6
+
+#: The refusal codes of the species apply, for the GUI's status text.
+APPLY_SPECIES_CODES = frozenset({
+    "invalid_species", "not_a_bool", "not_a_plant", "unchanged",
+    "invalid_id", "unknown_object", "group_member", "journal_pin", "locked_layer",
+    "constrained",
+})
+#: The refusal codes of the satellite apply, for the GUI's status text.
+SATELLITE_CODES = frozenset({"invalid_image"})
+
+
+def _text(value: Any, name: str, code: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise OperationRefused(code, f"{name} must be a non-empty text.")
+    return value.strip()
+
+
+def _limit(value: Any, highest: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= highest:
+        raise OperationRefused(
+            "invalid_limit", f"limit must be a whole number from 1 to {highest}."
+        )
+    return value
+
+
+# ------------------------------------------------------------------ plant search
+
+
+@operation(domain="network", effect="read", gate="open")
+def search_plant_catalog(
+    ctx: OpContext, *, text: str, limit: int = 20  # noqa: ARG001  (app-wide data and settings only)
+) -> dict[str, Any]:
+    """Search the bundled species and the user's custom plants, offline (#834).
+
+    The first step of Plants > Search Plant Database, which searches offline before it
+    offers an online search (``species_catalog.search_offline``). Matches the text in
+    scientific names, common names and aliases.
+    """
+    from open_garden_planner.services.network_fetch import plant_match
+    from open_garden_planner.services.species_catalog import search_offline
+
+    query = _text(text, "text", "empty_text")
+    count = _limit(limit, MAX_CATALOG_LIMIT)
+    records = search_offline(query)
+    return {
+        "text": query,
+        "total": len(records),
+        "results": [plant_match(record) for record in records[:count]],
+    }
+
+
+@operation(
+    domain="network", effect="network", gate="write_token",
+    undo="not_undoable", reason=PREPARE_REASON,
+)
+def prepare_plant_search(
+    ctx: OpContext, *, query: str, limit: int = 10  # noqa: ARG001  (app-wide data and settings only)
+) -> dict[str, Any]:
+    """Phase 1 of ``search_plants_online``: the search text and the configured databases.
+
+    Refuses when no online plant database has a key (``PlantAPIManager.search`` would
+    otherwise answer an empty list, indistinguishable from "no match").
+    """
+    from open_garden_planner.services.network_fetch import PlantSearchRequest
+    from open_garden_planner.services.plant_api.manager import PlantAPIManager
+
+    text = _text(query, "query", "empty_query")
+    count = _limit(limit, MAX_ONLINE_LIMIT)
+    manager = PlantAPIManager.from_settings()
+    configured = tuple(manager.configured_sources)
+    if not configured:
+        raise OperationRefused(
+            "not_configured",
+            "No online plant database is configured (Trefle, Perenual or Permapeople). "
+            f"Ask the user to add a key in {SETTINGS_PAGE}; search_plant_catalog "
+            "searches the bundled species and custom plants without one.",
+        )
+    return {"request": PlantSearchRequest(manager, text, count, configured)}
+
+
+def _require_species_target(ctx: OpContext, item_id: str) -> Any:
+    """The plant a species is applied to: a plant, editable, without a constraint.
+
+    A species assignment resizes the plant's footprint, so it clears the same
+    constraint gate ``set_species`` and ``resize_object`` do.
+    """
+    item = resolve_plant(ctx, item_id, "apply_online_species")
+    require_unconstrained(ctx, item, item_id, "apply_online_species")
+    return item
+
+
+@operation(
+    domain="network", effect="network", gate="write_token",
+    undo="not_undoable", reason=PREPARE_REASON,
+)
+def prepare_online_species(
+    ctx: OpContext, *, item_id: str, source: str, plant_id: str
+) -> dict[str, Any]:
+    """Phase 1 of ``apply_online_species``: check the plant and the database first.
+
+    Every refusal the apply would make about the plant is made here too, before a
+    request spends the user's quota.
+    """
+    from open_garden_planner.services.network_fetch import (
+        ONLINE_PLANT_SOURCES,
+        SpeciesDetailRequest,
+    )
+    from open_garden_planner.services.plant_api.manager import PlantAPIManager
+
+    _require_species_target(ctx, item_id)
+    name = source.strip().lower() if isinstance(source, str) else ""
+    if name not in ONLINE_PLANT_SOURCES:
+        raise OperationRefused(
+            "not_online_source",
+            f"source must be one of {', '.join(ONLINE_PLANT_SOURCES)} (the 'source' of a "
+            f"search_plants_online result), not {source!r}. A bundled species is "
+            "assigned with set_species.",
+        )
+    ident = _text(plant_id, "plant_id", "empty_plant_id")
+    manager = PlantAPIManager.from_settings()
+    if not manager.is_source_configured(name):
+        raise OperationRefused(
+            "not_configured",
+            f"The {name} plant database is not configured. Ask the user to add its key "
+            f"in {SETTINGS_PAGE}.",
+        )
+    return {"request": SpeciesDetailRequest(manager, item_id, name, ident)}
+
+
+@operation(domain="network", effect="plan_write", gate="write_token")
+def apply_species_record(
+    ctx: OpContext,
+    *,
+    item_id: str,
+    species: dict[str, Any],
+    apply_database_size: bool = True,
+) -> dict[str, Any]:
+    """Give a plant a species record (an online or a catalog one): one undo step.
+
+    Phase 3 of ``apply_online_species`` and the body of Plants > Search Plant Database's
+    OK. The record is merged with the bundled planting calendar
+    (``merge_calendar_data``) and assigned through ``build_species_command``, the same
+    command ``set_species`` runs: the plant's species data, its species name (its
+    picture) and its footprint, which adopts the species' mature spread.
+    ``apply_database_size`` answers the question the GUI asks when the plant has a
+    manual spacing override that disagrees with the database: true applies the
+    database values, false keeps the user's.
+
+    Refuses when the plant is gone or no longer a plant (the user may have changed the
+    plan during the fetch), when it is locked or constrained, and when it already has
+    exactly this record.
+    """
+    from open_garden_planner.services.bundled_species_db import merge_calendar_data
+    from open_garden_planner.ui.plant_species_assignment import build_species_command
+
+    if not isinstance(species, dict) or not (
+        str(species.get("scientific_name") or "").strip()
+        or str(species.get("common_name") or "").strip()
+    ):
+        raise OperationRefused(
+            "invalid_species", "species must be a species record with a scientific or common name."
+        )
+    if not isinstance(apply_database_size, bool):
+        raise OperationRefused("not_a_bool", "apply_database_size must be true or false.")
+    item = _require_species_target(ctx, item_id)
+    merged = merge_calendar_data(dict(species))
+    if item.metadata.get("plant_species") == merged:
+        raise OperationRefused(
+            "unchanged", f"{item_id} already has exactly this species record; nothing to change."
+        )
+    command = build_species_command(item, merged, confirm=lambda: apply_database_size)
+    ctx.command_manager.execute(command)
+    refresh_soil_mismatches(ctx)
+    cx, cy = item_center(ctx, item)
+    return {
+        "action": "apply_online_species",
+        "item_id": item_id,
+        "undo_description": command.description,
+        "scientific_name": str(merged.get("scientific_name") or ""),
+        "common_name": str(merged.get("common_name") or ""),
+        "source": str(merged.get("data_source") or ""),
+        "x": cx,
+        "y": cy,
+    }
+
+
+# ------------------------------------------------------------------ companions
+
+
+@operation(
+    domain="network", effect="network", gate="write_token",
+    undo="not_undoable", reason=PREPARE_REASON,
+)
+def prepare_companion_fetch(
+    ctx: OpContext, *, species_name: str, force: bool = False  # noqa: ARG001  (app-wide data and settings only)
+) -> dict[str, Any]:
+    """Phase 1 of a companion fetch: the cached answer, or a configured Permapeople client.
+
+    The companion panel's order: the cache first (unless ``force``), then the
+    credentials. A cached answer needs no key and no request.
+    """
+    from open_garden_planner.services.companion_cache import get_cached_companions
+    from open_garden_planner.services.network_fetch import CompanionRequest
+    from open_garden_planner.services.plant_api.permapeople_client import PermapeopleClient
+
+    name = _text(species_name, "species_name", "empty_species")
+    if not isinstance(force, bool):
+        raise OperationRefused("not_a_bool", "force must be true or false.")
+    if not force:
+        cached = get_cached_companions(name)
+        if cached is not None:
+            return {"request": CompanionRequest(name, list(cached))}
+    client = PermapeopleClient.from_settings()
+    if not client.is_configured():
+        raise OperationRefused(
+            "not_configured",
+            "Permapeople is not configured. Ask the user to add the Permapeople key id "
+            f"and secret in {SETTINGS_PAGE}.",
+        )
+    return {"request": CompanionRequest(name, None, client)}
+
+
+@operation(
+    domain="network", effect="app_data", gate="write_token",
+    undo="not_undoable", reason=COMPANION_REASON,
+)
+def store_companion_data(
+    ctx: OpContext,
+    *,
+    species_name: str,
+    companions: list[dict[str, Any]],
+    from_cache: bool,
+) -> dict[str, Any]:
+    """Phase 3 of a companion fetch: keep the answer and show it.
+
+    ``CompanionPlantingService.add_provider_companions`` writes the cache file and adds
+    the relationships to the companion rules; the companion panel is then refreshed.
+    An empty answer stores nothing, as the panel always did.
+    """
+    name = _text(species_name, "species_name", "empty_species")
+    if not isinstance(companions, list) or not all(isinstance(c, dict) for c in companions):
+        raise OperationRefused("invalid_companions", "companions must be a list of objects.")
+    if companions:
+        ctx.companion_service.add_provider_companions(name, companions)
+    ctx.refresh_companion_panel()
+    listed = [
+        {"plant": str(c.get("plant_b") or ""), "type": str(c.get("type") or "beneficial")}
+        for c in companions
+        if c.get("plant_b")
+    ]
+    return {
+        "species_name": name,
+        "from_cache": bool(from_cache),
+        "companion_count": len(listed),
+        "beneficial": sum(1 for c in listed if c["type"] != "antagonistic"),
+        "antagonistic": sum(1 for c in listed if c["type"] == "antagonistic"),
+        "companions": listed,
+    }
+
+
+# ------------------------------------------------------------------ satellite
+
+
+def _degrees(value: Any, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        raise OperationRefused("invalid_area", f"{name} must be a finite number of degrees.")
+    return float(value)
+
+
+@operation(
+    domain="network", effect="network", gate="write_token",
+    undo="not_undoable", reason=PREPARE_REASON,
+)
+def prepare_satellite_background(
+    ctx: OpContext, *, north: float, west: float, south: float, east: float  # noqa: ARG001  (app-wide data and settings only)
+) -> dict[str, Any]:
+    """Phase 1 of ``load_satellite_background``: check the area and find the key.
+
+    The area must be a real rectangle (each side above the map picker's 1e-6 degree
+    limit), inside Web Mercator's latitudes, not crossing the 180th meridian, and its
+    picture must give a canvas the plan can have (``validate_canvas_size``): the canvas
+    is resized to the picture. All checked before a request is billed.
+    """
+    from open_garden_planner.core.plan_io import (
+        MAX_CANVAS_CM,
+        MIN_CANVAS_CM,
+        PlanValidationError,
+        validate_canvas_size,
+    )
+    from open_garden_planner.services.google_maps_service import (
+        BoundingBox,
+        bbox_size_m,
+        resolve_api_key,
+    )
+    from open_garden_planner.services.network_fetch import SatelliteRequest
+
+    n, w, s, e = (_degrees(north, "north"), _degrees(west, "west"),
+                  _degrees(south, "south"), _degrees(east, "east"))
+    if not (s >= -MAX_MERCATOR_LAT and n <= MAX_MERCATOR_LAT):
+        raise OperationRefused(
+            "invalid_area",
+            f"north and south must lie between -{MAX_MERCATOR_LAT} and {MAX_MERCATOR_LAT} "
+            "degrees latitude.",
+        )
+    if not (w >= -180.0 and e <= 180.0):
+        raise OperationRefused(
+            "invalid_area", "west and east must lie between -180 and 180 degrees longitude."
+        )
+    if n - s < MIN_AREA_DEGREES or e - w < MIN_AREA_DEGREES:
+        raise OperationRefused(
+            "invalid_area",
+            "north must be north of south and east east of west (an area that crosses the "
+            "180th meridian is not supported), each by more than 0.000001 degrees.",
+        )
+    bbox = BoundingBox(nw_lat=n, nw_lng=w, se_lat=s, se_lng=e)
+    width_m, height_m = bbox_size_m(bbox)
+    try:
+        validate_canvas_size(width_m * 100.0, height_m * 100.0)
+    except PlanValidationError:
+        raise OperationRefused(
+            "invalid_area_size",
+            f"The area is about {width_m:.1f} m x {height_m:.1f} m; the canvas is resized "
+            f"to it, and each side must be from {MIN_CANVAS_CM / 100:g} m to "
+            f"{MAX_CANVAS_CM / 100:g} m. Choose a smaller or larger area.",
+        ) from None
+    key = resolve_api_key()
+    if not key:
+        raise OperationRefused(
+            "no_key",
+            f"No Google Maps API key is set. Ask the user to add one in {SETTINGS_PAGE} "
+            "(or OGP_GOOGLE_MAPS_KEY in the .env file).",
+        )
+    return {"request": SatelliteRequest(bbox, key), "width_m": width_m, "height_m": height_m}
+
+
+@operation(domain="network", effect="plan_write", gate="write_token", timeout_s=30.0)
+def apply_satellite_background(ctx: OpContext, *, image: Any) -> dict[str, Any]:
+    """Phase 3 of a satellite import: replace the background and resize the canvas.
+
+    ``image`` is a ``network_fetch.SatelliteImage`` (the fetched picture, PNG-encoded off
+    the main thread). Every background image of the plan is removed, the new one is
+    added centred, carrying its geo-reference and attribution, and the canvas takes the
+    picture's size: ONE ``LoadSatelliteBackgroundCommand``, so one undo brings the old
+    images and the old canvas size back. The decode of a large mosaic can take seconds,
+    hence the longer main-thread wait.
+    """
+    from datetime import UTC, datetime
+
+    from open_garden_planner.core.background_commands import LoadSatelliteBackgroundCommand
+    from open_garden_planner.services.network_fetch import SatelliteImage
+    from open_garden_planner.ui.canvas.items import BackgroundImageItem
+
+    if not isinstance(image, SatelliteImage) or not image.png_bytes:
+        raise OperationRefused("invalid_image", "image must be a fetched satellite picture.")
+    try:
+        item = BackgroundImageItem.from_fetch_result(
+            image_path=f"google_satellite_z{image.zoom}.png",
+            png_bytes=image.png_bytes,
+            meters_per_pixel=image.meters_per_pixel,
+            bbox_nw=image.nw,
+            bbox_se=image.se,
+            zoom=image.zoom,
+            source=image.source,
+            attribution=image.attribution,
+            fetched_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        )
+        rect = item.boundingRect()
+        width_cm = rect.width() / item.scale_factor
+        height_cm = rect.height() / item.scale_factor
+    except Exception:  # the picture is network data (invariant 14)
+        raise OperationRefused(
+            "invalid_image", "The fetched satellite picture could not be decoded; nothing changed."
+        ) from None
+    if not (math.isfinite(width_cm) and math.isfinite(height_cm)
+            and width_cm > 0 and height_cm > 0):
+        raise OperationRefused(
+            "invalid_image", "The fetched satellite picture has no usable size; nothing changed."
+        )
+    scene = ctx.scene
+    # Image scene size = local pixels / scale_factor (px per cm). The transform origin is
+    # the local centre, so the scene centre after setPos(pos) is pos + half the LOCAL
+    # size, whatever the scale.
+    item.setPos(width_cm / 2 - rect.width() / 2, height_cm / 2 - rect.height() / 2)
+    old_images = [i for i in scene.items() if isinstance(i, BackgroundImageItem)]
+    command = LoadSatelliteBackgroundCommand(scene, old_images, item, (width_cm, height_cm))
+    ctx.command_manager.execute(command)
+    return {
+        "action": "load_satellite_background",
+        "undo_description": command.description,
+        "canvas_width_cm": width_cm,
+        "canvas_height_cm": height_cm,
+        "replaced_images": len(old_images),
+        "zoom": image.zoom,
+        "tile_grid": list(image.tile_grid),
+        "meters_per_pixel": image.meters_per_pixel,
+        "source": image.source,
+        "attribution": image.attribution,
+    }

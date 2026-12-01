@@ -30,6 +30,7 @@ from open_garden_planner.agent_api.server import build_server
 from open_garden_planner.app.application import GardenPlannerApp
 from open_garden_planner.app.settings import get_settings
 from tests.agent_api_helpers import start_server
+from tests.network_fakes import block_internet, configure_keys, install_fake_services
 
 _TOKEN = "idempotent-hints-token"
 
@@ -49,6 +50,16 @@ def app(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
         yield window
     finally:
         window._stop_agent_api()
+
+
+@pytest.fixture(autouse=True)
+def _fake_network(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: Any) -> Any:
+    """The network tools (#834) run against fake services, never the internet."""
+    guard = block_internet(monkeypatch)
+    install_fake_services(monkeypatch, cache_dir=tmp_path_factory.mktemp("companions"))
+    configure_keys(trefle=True, permapeople=True, google=True)
+    yield
+    assert guard.attempts == [], guard.attempts
 
 
 def _drive(url: str, body: Body, out: dict[str, Any]) -> None:
@@ -470,6 +481,13 @@ async def _case_unlock_object_position(session: Any, _tmp: Path, _gui: Gui) -> C
     return "unlock_object_position", {"item_id": rect}, [rect], []
 
 
+async def _case_apply_online_species(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    """A tree takes an online record (#834, a fake Trefle); the repeat finds it has it."""
+    tree = await _create(session, object_type="TREE", x=800.0, y=600.0, radius=45.0)
+    return ("apply_online_species", {"item_id": tree, "source": "trefle", "plant_id": "101"},
+            [tree], [])
+
+
 async def _case_replace_species(session: Any, _tmp: Path, _gui: Gui) -> Case:
     """Two trees take one species (#832); the repeat finds both already have it."""
     trees = [await _create(session, object_type="TREE", x=x, y=600.0, radius=45.0)
@@ -627,6 +645,7 @@ _REST: dict[str, Setup] = {
     "set_object_height": _case_set_object_height,
     "set_curve_geometry": _case_set_curve_geometry,
     "replace_species": _case_replace_species,
+    "apply_online_species": _case_apply_online_species,
     "align_objects": _case_align_objects,
     "align_objects:turned": _case_align_objects_turned,
     "distribute_objects": _case_distribute_objects,
@@ -651,7 +670,7 @@ _REST: dict[str, Setup] = {
 #: The property tools refuse a repeat as ``unchanged`` (ADR-084 addendum, #816).
 _REFUSES_REPEAT = {
     "set_object_properties", "change_object_type", "set_plant_details", "set_curve_geometry",
-    "replace_species", "align_objects", "distribute_objects",
+    "replace_species", "align_objects", "distribute_objects", "apply_online_species",
     # #821: each refuses the repeat ("already has ...", "already as asked", "already apply")
     "set_task_status", "set_propagation_dates", "reset_propagation_dates",
     "set_planting_records", "set_amendment_preferences", "set_shopping_item",
@@ -815,6 +834,25 @@ def test_clearing_the_recent_list_twice_leaves_it_as_the_first_call_did(
         settings.recent_files = saved
     assert out["counts"] == (2, 0) and out["repeat_refused"] and out["after_repeat"] == []
     assert out["plan_unchanged"]
+
+
+def test_an_online_search_and_its_repeat_change_nothing(
+    app: GardenPlannerApp, qtbot: Any
+) -> None:
+    """``search_plants_online`` (#834, a fake Trefle) is ADDITIVE without adding: it
+    changes nothing at all, and both calls answer the same. It is declared NOT
+    idempotent anyway, because every repeat spends the user's API quota."""
+
+    async def body(session: Any, out: dict[str, Any]) -> None:
+        tree = await _create(session, object_type="TREE", x=800.0, y=600.0, radius=45.0)
+        before = await _plan_state(session, [tree])
+        first = await _ok(session, "search_plants_online", {"query": "apple"})
+        repeat = await _ok(session, "search_plants_online", {"query": "apple"})
+        assert await _plan_state(session, [tree]) == before, "a search changed the plan"
+        out["same"] = first == repeat and bool(first["results"])
+
+    out = _run(app, body, qtbot)
+    assert out["same"] is True
 
 
 #: Idempotent tools with a test of their own above (their effect is not plan state).

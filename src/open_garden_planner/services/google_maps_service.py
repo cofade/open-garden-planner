@@ -103,6 +103,21 @@ def has_api_key(api_key: str | None = None) -> bool:
     return bool(_normalise_api_key(api_key))
 
 
+def resolve_api_key(settings: object | None = None) -> str:
+    """The key the app uses: the Preferences value, else ``OGP_GOOGLE_MAPS_KEY``.
+
+    Read it on the Qt main thread (the settings live there). The File menu's
+    satellite import and the agent's ``load_satellite_background`` both resolve the
+    key here, so the two cannot disagree (#834).
+    """
+    if settings is None:
+        from open_garden_planner.config.settings import get_settings
+
+        settings = get_settings()
+    stored = str(getattr(settings, "google_maps_api_key", "") or "").strip()
+    return stored or os.environ.get(_ENV_VAR, "").strip()
+
+
 def get_api_key(api_key: str | None = None) -> str:
     """Return an explicit key or environment fallback, or raise if missing."""
     key = _normalise_api_key(api_key)

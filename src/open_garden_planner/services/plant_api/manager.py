@@ -123,6 +123,17 @@ class PlantAPIManager:
         """
         return sum(1 for c in self._clients if c.is_configured())
 
+    @property
+    def configured_sources(self) -> list[str]:
+        """The lower-case names of the configured databases, in the order ``search``
+        asks them (``["trefle", "permapeople"]``). Hits no network, unlike
+        ``get_available_sources()``."""
+        return [c.name.lower() for c in self._clients if c.is_configured()]
+
+    def is_source_configured(self, source: str) -> bool:
+        """Whether the database named ``source`` (any case) has its credentials."""
+        return source.lower() in self.configured_sources
+
     def search(self, query: str, limit: int = 10) -> list[PlantSpeciesData]:
         """Search for plants across custom library and all available APIs.
 

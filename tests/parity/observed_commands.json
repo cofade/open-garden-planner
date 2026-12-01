@@ -26,6 +26,9 @@
   "align_objects": [
     "AlignItemsCommand"
   ],
+  "apply_online_species": [
+    "ApplySpeciesCommand"
+  ],
   "arrange_object": [
     "ArrangeItemsCommand"
   ],
@@ -163,6 +166,7 @@
   "extend_object": [
     "ExtendPolylineCommand"
   ],
+  "fetch_companion_data": [],
   "fillet_corner": [
     "CompoundCommand",
     "FilletCornerCommand",
@@ -226,6 +230,9 @@
   "list_seasons": [],
   "list_seed_packets": [],
   "list_soil_tests": [],
+  "load_satellite_background": [
+    "LoadSatelliteBackgroundCommand"
+  ],
   "lock_object_position": [
     "AddConstraintCommand"
   ],
@@ -305,6 +312,8 @@
   "save_plan": [],
   "save_plan_as_template": [],
   "save_seed_packet": [],
+  "search_plant_catalog": [],
+  "search_plants_online": [],
   "set_active_layer": [],
   "set_amendment_preferences": [
     "SetAmendmentPreferencesCommand"
