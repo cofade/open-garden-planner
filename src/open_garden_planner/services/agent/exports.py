@@ -102,7 +102,7 @@ def resolve_plan_relative(requested: str, *, project_manager: ProjectManager) ->
 
 
 def resolve_input_path(requested: str | None, *, project_manager: ProjectManager) -> Path:
-    """Resolve a file a tool READS (a DXF drawing, an image, a template) — #823 review.
+    """Resolve a file a tool READS (today the DXF drawing ``import_dxf`` opens).
 
     The input counterpart of :func:`resolve_export_path`: the same base folder
     (:func:`resolve_plan_relative`), but the name is never rewritten (the GUI's open

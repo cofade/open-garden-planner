@@ -5043,9 +5043,14 @@ A resolve helper raises `OperationRefused` with a code at its source (`require_u
 text is unchanged. A handler may log and drop a refusal only where the GUI cannot produce it.
 `tests/unit/test_gui_refusal_messages.py` checks each declared code has a text and scans `app/`,
 `ui/` (outside `ui/operations/`) and `core/tools/`: inside `except OperationRefused as x`, `x` is
-read only as `.code`/`.__cause__` (or `getattr(x, "code")`) or passed to `message_for`, a logger
+read only as `.code` (or `getattr(x, "code")`) or passed to `message_for`, a logger
 or one of exactly four mapping helpers (`_file_refusal_text`, `_report_constraint_refusal`,
-`_boolean_refusal_text`, `_notify_trim_refused`), whose own bodies may not `str()` it; and a `try`
+`_boolean_refusal_text`, `_notify_trim_refused`), whose own bodies are held to the same rule for
+their first parameter (any `str()`, f-string, `.args` or other read fails; only `return x` and
+`.format(**x.details)` into a translated template are added); `x.__cause__` (a plan error or item
+reason with its own translated text) is only an `isinstance` / `is None` / `is not None` operand or
+the argument of a named cause helper (`_plan_error_message`, `_unreadable_image_text`), directly
+or through `alias = x.__cause__`; and a `try`
 that runs an operation (a name imported from `ui.operations`, `OPERATIONS[name].fn`,
 `run_operation(...)`, or a callable passed in as `operation`/`body`) handles `OperationRefused`
 before any broad `ValueError`/`Exception` handler that shows the exception. It cannot see an

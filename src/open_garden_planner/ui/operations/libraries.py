@@ -56,8 +56,12 @@ APP_DATA_REASON = (
 #: above anything a person types.
 MAX_NAME = 2000
 MAX_TEXT = 100_000
-#: The longest plant list JSON ``import_plant_list`` reads (characters).
-MAX_IMPORT_CHARS = 5_000_000
+#: The longest plant list JSON ``import_plant_list`` reads (characters). The MCP transport
+#: answers HTTP 413 to a request body over 4 MiB (``mcp.server.transport_security``,
+#: ``DEFAULT_MAX_REQUEST_BODY_SIZE``) before any tool runs, and JSON-RPC escaping makes the body
+#: larger than the text (a quote costs 2 bytes, an escaped non-ASCII character 7): 500 000
+#: characters stay under it even at the worst case, so this refusal is reachable.
+MAX_IMPORT_CHARS = 500_000
 
 # -- shared pieces --------------------------------------------------------------------
 

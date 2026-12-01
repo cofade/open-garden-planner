@@ -325,8 +325,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             NOT an undo step (an app-wide library, outside the plan): delete_plant_list
             removes the imported list. A repeat imports another copy.
 
-            Refused when json_text is empty, not valid JSON, not a plant list, or over
-            5 million characters. Nothing is changed then.
+            Refused when json_text is empty, not valid JSON, not a plant list (JSON of
+            another shape or another document type), or over 500,000 characters (the
+            transport itself refuses a request body over 4 MiB). Nothing is changed then.
 
             This is a write tool and requires the Agent API token.
 

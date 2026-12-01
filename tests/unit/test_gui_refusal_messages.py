@@ -200,19 +200,26 @@ def test_the_file_menus_codes_have_a_text(qtbot: Any) -> None:
 # The convention, enforced. A GUI module (``app/``, ``ui/`` outside
 # ``ui/operations/``) never shows a refusal's agent text:
 #
-# * inside ``except OperationRefused as x``, ``x`` is read only as ``x.code`` /
-#   ``x.__cause__`` or passed to ``message_for``, a logger or one of the named mapping
-#   helpers below (whose own bodies are checked not to ``str()`` it);
+# * inside ``except OperationRefused as x``, ``x`` is read only as ``x.code`` or passed to
+#   ``message_for``, a logger or one of the named mapping helpers below (whose own bodies
+#   are held to the same rule for their first parameter). ``x.__cause__`` (the plan
+#   error or item reason an operation chains, which carries its own translated text) is
+#   used only as an ``isinstance`` / ``is None`` / ``is not None`` operand or as the
+#   argument of a named cause helper, directly or through ``alias = x.__cause__``; never
+#   ``str()``-ed, formatted, indexed or shown as it is;
 # * a ``try`` that calls an operation (a name imported from ``ui.operations``) and has a
 #   broad handler (``ValueError``/``Exception``) that shows the exception has an
 #   ``except OperationRefused`` BEFORE it, so a refusal never reaches ``str(e)``.
-_ALLOWED_ATTRS = {"code", "__cause__"}
+_ALLOWED_ATTRS = {"code"}
 _LOGGER_CALLS = {"warning", "info", "debug", "error", "exception"}
 #: Helpers that map a refusal's code to text; their bodies are scanned too.
 REFUSAL_HELPERS = {
     "_file_refusal_text", "_report_constraint_refusal", "_boolean_refusal_text",
     "_notify_trim_refused",
 }
+#: Helpers that turn a refusal's chained cause (``refused.__cause__``) into its own
+#: translated text. They take the cause, not the refusal.
+CAUSE_HELPERS = {"_plan_error_message", "_unreadable_image_text"}
 _BROAD = {"ValueError", "Exception", "BaseException"}
 #: ``ui.operations`` modules whose names are helpers, not operations.
 _NOT_OPERATIONS = {"binding", "context", "resolve"}
@@ -249,9 +256,52 @@ def _called_name(call: ast.Call) -> str:
     return func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
 
 
-def _bad_uses(name: str, body: list[ast.stmt], parents: dict[ast.AST, ast.AST]) -> list[int]:
-    """Lines where ``name`` is used other than the allowed ways."""
+def _is_none(node: ast.AST) -> bool:
+    return isinstance(node, ast.Constant) and node.value is None
+
+
+def _cause_use_ok(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
+    """Whether ``node`` (``x.__cause__`` or an alias of it) is used only as the guard
+    allows: an ``isinstance`` subject, a ``None`` identity test operand, or the argument of
+    a named cause helper."""
+    parent = parents.get(node)
+    if isinstance(parent, ast.Call) and node in parent.args:
+        called = _called_name(parent)
+        if called == "isinstance" and parent.args[0] is node:
+            return True
+        return called in CAUSE_HELPERS
+    if isinstance(parent, ast.Compare) and all(
+        isinstance(op, (ast.Is, ast.IsNot)) for op in parent.ops
+    ):
+        operands = [parent.left, *parent.comparators]
+        return all(operand is node or _is_none(operand) for operand in operands)
+    return False
+
+
+def _helper_use_ok(node: ast.Name, parents: dict[ast.AST, ast.AST]) -> bool:
+    """What a mapping helper may do with its refusal beyond the handler rules: hand it back
+    (``return refused``: the caller reports it) and unpack its structured ``details`` into
+    a translated template (``self.tr("... {count} ...").format(**refused.details)``)."""
+    parent = parents.get(node)
+    if isinstance(parent, ast.Return):
+        return True
+    if isinstance(parent, ast.Attribute) and parent.attr == "details":
+        unpack = parents.get(parent)
+        call = parents.get(unpack) if unpack is not None else None
+        return (
+            isinstance(unpack, ast.keyword) and unpack.arg is None
+            and isinstance(call, ast.Call) and _called_name(call) == "format"
+        )
+    return False
+
+
+def _bad_uses(
+    name: str, body: list[ast.stmt], parents: dict[ast.AST, ast.AST], *, helper: bool = False
+) -> list[int]:
+    """Lines where ``name`` is used other than the allowed ways (``helper``: ``name`` is the
+    first parameter of a mapping helper, which may also hand it back or unpack its details)."""
     bad: list[int] = []
+    aliases: set[str] = set()
     for statement in body:
         for node in ast.walk(statement):
             if not (isinstance(node, ast.Name) and node.id == name):
@@ -259,6 +309,17 @@ def _bad_uses(name: str, body: list[ast.stmt], parents: dict[ast.AST, ast.AST]) 
             parent = parents.get(node)
             if isinstance(parent, ast.Attribute) and parent.attr in _ALLOWED_ATTRS:
                 continue
+            if helper and _helper_use_ok(node, parents):
+                continue
+            if isinstance(parent, ast.Attribute) and parent.attr == "__cause__":
+                holder = parents.get(parent)
+                if isinstance(holder, ast.Assign) and holder.value is parent and all(
+                    isinstance(t, ast.Name) for t in holder.targets
+                ):
+                    aliases.update(t.id for t in holder.targets if isinstance(t, ast.Name))
+                    continue
+                if _cause_use_ok(parent, parents):
+                    continue
             if isinstance(parent, ast.Call) and node in parent.args:
                 called = _called_name(parent)
                 if called == "message_for" or called in _LOGGER_CALLS or called in REFUSAL_HELPERS:
@@ -269,6 +330,13 @@ def _bad_uses(name: str, body: list[ast.stmt], parents: dict[ast.AST, ast.AST]) 
                 ) and parent.args[1].value in _ALLOWED_ATTRS:
                     continue
             bad.append(node.lineno)
+    for statement in body:
+        for node in ast.walk(statement):
+            if (
+                isinstance(node, ast.Name) and node.id in aliases
+                and isinstance(node.ctx, ast.Load) and not _cause_use_ok(node, parents)
+            ):
+                bad.append(node.lineno)
     return bad
 
 
@@ -338,11 +406,7 @@ def _leaks(source: str) -> list[int]:
         if isinstance(node, ast.FunctionDef) and node.name in REFUSAL_HELPERS:
             params = [a.arg for a in node.args.args if a.arg not in ("self", "cls")]
             if params:
-                for inner in ast.walk(node):
-                    if isinstance(inner, ast.Call) and _called_name(inner) == "str" \
-                            and any(isinstance(a, ast.Name) and a.id == params[0]
-                                    for a in inner.args):
-                        bad.append(inner.lineno)
+                bad.extend(_bad_uses(params[0], node.body, parents, helper=True))
         if not isinstance(node, ast.Try):
             continue
         seen_refusal = False
@@ -416,3 +480,85 @@ def test_the_guard_catches_a_leak() -> None:
     assert _leaks(registry) == [4]
     assert _leaks(by_view) == [4]
     assert _leaks(passed) == [5]
+
+
+def _handler(body: str) -> str:
+    return (
+        "try:\n    run()\nexcept OperationRefused as refused:\n"
+        + "".join(f"    {line}\n" for line in body.splitlines())
+    )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "box.show(str(refused.__cause__))",
+        "box.show(f'{refused.__cause__}')",
+        "box.show(refused.__cause__)",
+        "cause = refused.__cause__\nbox.show(str(cause))",
+        "cause = refused.__cause__\nbox.show(cause)",
+        "cause = refused.__cause__\nbox.show(cause.args[0])",
+        "box.show(getattr(refused, '__cause__', None))",
+        "box.show(refused.__cause__.args[0])",
+        "box.show(unknown_helper(refused.__cause__))",
+        "if refused.__cause__ == other:\n    pass",
+        "if refused.__cause__ is other:\n    pass",
+        "again = refused.__cause__\nsecond = again\nbox.show(str(second))",
+    ],
+)
+def test_the_guard_catches_a_leaked_cause(body: str) -> None:
+    assert _leaks(_handler(body)), body
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "if refused.__cause__ is not None:\n    pass",
+        "if refused.__cause__ is None:\n    pass",
+        "ok = isinstance(refused.__cause__, Exception)",
+        "box.show(self._plan_error_message(refused.__cause__))",
+        "cause = refused.__cause__\n"
+        "box.show(self._plan_error_message(cause) if cause is not None and "
+        "isinstance(cause, Exception) else 'x')",
+        "cause = refused.__cause__\nbox.show(self._unreadable_image_text(cause))",
+    ],
+)
+def test_the_guard_allows_the_named_uses_of_a_cause(body: str) -> None:
+    assert _leaks(_handler(body)) == [], body
+
+
+@pytest.mark.parametrize(
+    "helper_body",
+    [
+        "return str(refused)",
+        "return f'{refused}'",
+        "return refused.args[0]",
+        "return refused.args",
+        "return '%s' % refused",
+        "return '{}'.format(refused)",
+        "return repr(refused)",
+        "return refused.__cause__",
+        "return str(refused.__cause__)",
+        "return refused.message",
+        "return '{x}'.format(**refused.details, y=refused)",
+        "return str(refused.details)",
+    ],
+)
+def test_the_guard_catches_a_leak_in_a_helper_body(helper_body: str) -> None:
+    source = f"def _file_refusal_text(self, refused):\n    {helper_body}\n"
+    assert _leaks(source), helper_body
+
+
+@pytest.mark.parametrize(
+    "helper_body",
+    [
+        "return message_for(MESSAGES, refused)",
+        "return MESSAGES.get(refused.code, '')",
+        "return refused",
+        "return self.tr('{count} of {limit}').format(**refused.details)",
+        "return self._boolean_refusal_text(refused, 'x')",
+    ],
+)
+def test_the_guard_allows_what_a_mapping_helper_does(helper_body: str) -> None:
+    source = f"def _file_refusal_text(self, refused):\n    {helper_body}\n"
+    assert _leaks(source) == [], helper_body

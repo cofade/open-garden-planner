@@ -217,6 +217,44 @@ def test_an_import_of_anything_else_is_refused_and_changes_nothing(
     refused("invalid_import", ops.import_plant_list, ctx, libs, json_text=text)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"hello":"world"}',  # valid JSON, not a plant list: used to import an empty list
+        '{"type":"something_else","list":{"name":"X"}}',  # another document type
+        '{"type":"something_else","list":{"name":"X","entries":[]}}',
+        '{"type":"open_garden_planner_plant_list"}',  # declares the type, carries no list
+        '{"list":{"name":"X"}}',  # no entries array and no declared type
+        '{"name":"X"}',
+        '{"name":5,"entries":[]}',
+        '{"list":{"name":"X","description":[],"entries":[]}}',
+    ],
+)
+def test_json_that_is_not_a_plant_list_is_refused_and_changes_nothing(
+    ctx: OpContext, libs: Libraries, text: str
+) -> None:
+    message = refused("invalid_import", ops.import_plant_list, ctx, libs, json_text=text)
+    assert "not a plant list the app can import" in message
+
+
+@pytest.mark.parametrize(
+    "text, name, count",
+    [
+        ('{"type":"open_garden_planner_plant_list","list":{"name":"Typed"}}', "Typed", 0),
+        ('{"name":"Bare","entries":[]}', "Bare", 0),  # the bare list record, no wrapper
+        ('{"list":{"name":"Untyped","entries":[]}}', "Untyped", 0),  # a wrapper, no type
+        ('{"version":"1.0","type":"open_garden_planner_plant_list",'
+         '"list":{"entries":[]}}', "Imported List", 0),
+    ],
+)
+def test_every_plant_list_shape_the_gui_accepted_still_imports(
+    ctx: OpContext, libs: Libraries, text: str, name: str, count: int
+) -> None:
+    result = ops.import_plant_list(ctx, json_text=text)
+    imported = libs.plant_lists.get_list(result["list_id"])
+    assert (imported.name, len(imported.entries)) == (name, count)
+
+
 def test_an_import_that_cannot_be_written_leaves_no_list_behind(
     ctx: OpContext, libs: Libraries, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -240,6 +278,15 @@ def test_an_import_that_cannot_be_written_leaves_no_list_behind(
 def test_an_oversized_import_is_refused(ctx: OpContext, libs: Libraries) -> None:
     refused("too_large", ops.import_plant_list, ctx, libs,
             json_text="x" * (ops.MAX_IMPORT_CHARS + 1))
+
+
+def test_the_import_limit_is_reachable_under_the_transports_own_body_limit() -> None:
+    """The MCP transport answers HTTP 413 to a body over its limit before any tool runs, so
+    a limit above it could never be reached. Worst case a character costs 7 bytes in the
+    JSON-RPC body (an escaped non-ASCII character inside an escaped string)."""
+    from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE
+
+    assert ops.MAX_IMPORT_CHARS * 7 < DEFAULT_MAX_REQUEST_BODY_SIZE
 
 
 def test_reads_show_what_the_store_holds(ctx: OpContext, libs: Libraries) -> None:

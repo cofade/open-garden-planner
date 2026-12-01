@@ -136,6 +136,42 @@ class PlantListEntry:
         )
 
 
+#: The ``type`` an exported plant list file carries (``PlantListStore.export_list_to_json``).
+PLANT_LIST_FILE_TYPE = "open_garden_planner_plant_list"
+
+
+def plant_list_document_payload(data: Any) -> dict[str, Any]:
+    """The plant list inside a parsed import document, or a ``ValueError`` saying why not.
+
+    Accepts what ``export_list_to_json`` writes (``{"type": ..., "list": {...}}``) and the
+    bare list record (``{"name": ..., "entries": [...]}``). A document is a plant list when
+    it declares the export type, or its list record has an ``entries`` array; JSON that is
+    neither (``{"hello": "world"}``), or that declares another ``type``, is refused rather
+    than imported as an empty list.
+    """
+    if not isinstance(data, dict):
+        raise ValueError(
+            f"Invalid plant list JSON structure: expected an object, not {type(data).__name__}"
+        )
+    declared = data.get("type")
+    if declared is not None and declared != PLANT_LIST_FILE_TYPE:
+        raise ValueError("it declares another kind of document (its type is not a plant list)")
+    payload = data.get("list", data)
+    if not isinstance(payload, dict):
+        raise ValueError("the list record must be a JSON object")
+    entries = payload.get("entries")
+    if entries is None and not (declared is not None and "list" in data):
+        raise ValueError("it has no 'entries' array, so it is not a plant list")
+    if entries is not None and (
+        not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries)
+    ):
+        raise ValueError("'entries' must be an array of objects")
+    for key in ("name", "description"):
+        if not isinstance(payload.get(key, ""), str):
+            raise ValueError(f"'{key}' must be text")
+    return payload
+
+
 @dataclass
 class PlantList:
     """A named collection of plant species."""
@@ -467,7 +503,7 @@ class PlantListStore(QObject):
             raise KeyError(f"Plant list not found: {list_id}")
         data = {
             "version": "1.0",
-            "type": "open_garden_planner_plant_list",
+            "type": PLANT_LIST_FILE_TYPE,
             "list": pl.to_dict(),
         }
         return json.dumps(data, indent=2)
@@ -478,13 +514,7 @@ class PlantListStore(QObject):
         Guarantees unique ID (never overwrites the reserved favorites id)
         and unique list name.
         """
-        data = json.loads(json_text)
-        if isinstance(data, dict) and "list" in data:
-            list_data = data["list"]
-        elif isinstance(data, dict):
-            list_data = data
-        else:
-            raise ValueError("Invalid plant list JSON structure")
+        list_data = plant_list_document_payload(json.loads(json_text))
 
         imported = PlantList.from_dict(list_data)
 
