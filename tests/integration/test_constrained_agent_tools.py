@@ -926,3 +926,132 @@ def test_a_constrained_house_with_a_hand_moved_ridge_turns_as_in_the_gui(
     assert plan_state(ctx)[1:3] == before[1:3]
     assert hand_moved != agent_ridge, "a turn re-derives the hand-moved ridge, as in the GUI"
     assert agent, "the agent's plan was recorded"
+
+
+# --------------------------------------------------------------------------- review round 3
+
+def _residuals(ctx: OpContext) -> list[float]:
+    from open_garden_planner.ui.constraint_presentation import constraint_residual
+
+    graph = ctx.scene.constraint_graph
+    return [constraint_residual(ctx.scene, c) or 0.0 for c in graph.constraints.values()]
+
+
+def test_a_partner_correction_under_a_hundredth_is_applied(ctx: OpContext) -> None:
+    """Review round 3: the GUI's solve drops a move no longer than 0.01 cm on each axis;
+    the agent's solve drops nothing, so a DISTANCE partner follows even a 0.008 cm move
+    (listed, one step) and the relation is held to the solve's own 0.05 cm."""
+    from open_garden_planner.core.constraints import APPLY_TOLERANCE_CM
+
+    items = build_case(ctx, "DISTANCE")
+    b_before = QPointF(items["B"].pos())
+    result = object_ops.move_object(ctx, item_id=str(items["A"].item_id), dx=0.008, dy=0.0)
+    assert items["B"].pos().x() - b_before.x() == pytest.approx(0.008, abs=1e-6)
+    assert str(items["B"].item_id) in moved_ids(result)
+    assert max(_residuals(ctx)) <= APPLY_TOLERANCE_CM
+
+
+def test_an_angle_whose_far_correction_is_under_a_hundredth_is_accepted(
+    ctx: OpContext,
+) -> None:
+    """Review round 3: a 0.005 cm move of A across the arm AB of a 90 degree ANGLE turns
+    that arm by about 0.0006 degrees, which the solve corrects with moves under 0.01 cm.
+    The GUI drops them; the agent applies them, so the angle is held to the solve's stop
+    and the move is accepted (round 2's margin refused or passed it by chance)."""
+    from open_garden_planner.core.constraints import APPLY_TOLERANCE_CM
+
+    items = build_case(ctx, "ANGLE")
+    depth = ctx.command_manager.undo_depth
+    object_ops.move_object(ctx, item_id=str(items["A"].item_id), dx=0.0, dy=0.005)
+    assert ctx.command_manager.undo_depth == depth + 1
+    assert max(_residuals(ctx)) <= APPLY_TOLERANCE_CM
+
+
+def test_a_constraint_on_a_rebuilt_ridge_refuses_the_edit(ctx: OpContext) -> None:
+    """A ridge linked to the building an edit changes is rebuilt with it, so a constraint
+    on the ridge itself is judged like the component's: turning the house would break
+    the ridge's HORIZONTAL, so the call is refused (``constraint_broken``, naming that
+    constraint and remove_constraints) with the plan and both stacks as they were, the
+    hand-dragged ridge end included. A RuntimeError is kept for a restore that fails."""
+    from open_garden_planner.ui.operations import constraints as constraint_ops
+    from open_garden_planner.ui.operations import geometry as geometry_ops
+    from tests.integration.constrained_cases import rect
+
+    house, ridge, _shed = _house_with_hand_moved_ridge(ctx)
+    marker = rect(ctx, 600.0, 400.0, 100.0, 100.0)
+    end = ridge.mapToScene(ridge.points[0])
+    marker.setPos(marker.pos() + QPointF(0.0, end.y() - marker.mapToScene(
+        marker.rect().center()).y()))
+    added = constraint_ops.add_constraint(
+        ctx, constraint_type="HORIZONTAL", a_item_id=str(ridge.item_id),
+        a_anchor_type="ENDPOINT", a_anchor_index=0, b_item_id=str(marker.item_id))
+    with_redo(ctx, {"C": marker})
+    refusal = refuses(ctx, "constraint_broken", lambda: geometry_ops.rotate_object(
+        ctx, item_id=str(house.item_id), angle=10.0, relative=True))
+    assert added["constraint_id"] in str(refusal) and "remove_constraints" in str(refusal)
+
+
+def test_a_failing_follow_undo_still_undoes_the_edit(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review round 3: each undo of the trial runs on its own, so a follow-up whose undo
+    raises does not skip the edit's undo; the plan is written back and the failure is
+    reported loudly, chained to the undo's error."""
+    from open_garden_planner.core.commands import ConstraintFollowCommand
+
+    items = build_case(ctx, "DISTANCE")
+    before = plan_state(ctx)
+
+    def broken(_self: Any) -> None:
+        raise ZeroDivisionError("follow undo exploded")
+
+    monkeypatch.setattr(ConstraintFollowCommand, "undo", broken)
+    with pytest.raises(RuntimeError, match="an undo failed") as caught:
+        object_ops.move_object(ctx, item_id=str(items["A"].item_id), dx=30.0, dy=0.0)
+    assert isinstance(caught.value.__cause__, ZeroDivisionError)
+    assert plan_state(ctx) == before
+
+
+def test_a_failing_restore_does_not_mask_the_error_in_flight(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review round 3: when the restore itself fails while another error is leaving the
+    trial, the original error propagates, with the restore's failure as a note."""
+    from open_garden_planner.ui.operations import constrained
+
+    items = build_case(ctx, "DISTANCE")
+
+    def solver_error(*_a: Any, **_k: Any) -> Any:
+        raise ZeroDivisionError("solver exploded")
+
+    def restore_error(*_a: Any, **_k: Any) -> str:
+        raise KeyError("restore exploded")
+
+    monkeypatch.setattr(ctx.view, "constraint_solve", solver_error)
+    monkeypatch.setattr(constrained, "restore_trial", restore_error)
+    with pytest.raises(ZeroDivisionError) as caught:
+        object_ops.move_object(ctx, item_id=str(items["A"].item_id), dx=30.0, dy=0.0)
+    assert any("could not be restored" in note for note in caught.value.__notes__)
+
+
+def test_a_failing_restore_carries_the_undo_errors(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When the restore itself fails with no other error leaving the trial, the
+    restore's error propagates and carries every undo failure as a note."""
+    from open_garden_planner.core.commands import ConstraintFollowCommand
+    from open_garden_planner.ui.operations import constrained
+
+    items = build_case(ctx, "DISTANCE")
+
+    def undo_error(_self: Any) -> None:
+        raise ZeroDivisionError("follow undo exploded")
+
+    def restore_error(*_a: Any, **_k: Any) -> str:
+        raise KeyError("restore exploded")
+
+    monkeypatch.setattr(ConstraintFollowCommand, "undo", undo_error)
+    monkeypatch.setattr(constrained, "restore_trial", restore_error)
+    with pytest.raises(KeyError) as caught:
+        object_ops.move_object(ctx, item_id=str(items["A"].item_id), dx=30.0, dy=0.0)
+    assert any("follow undo exploded" in note for note in caught.value.__notes__)

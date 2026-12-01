@@ -266,8 +266,43 @@ def poses_match(a: Any, b: Any) -> bool:
     return bool(a == b)
 
 
+def edited_ridges(scene: Any, edited: set[UUID]) -> list[Any]:
+    """The roof ridges linked to an owner the edit changes (``edited``: its scope and its
+    pinned objects). Rebuilding the owner re-derives such a ridge (ADR-046), on the
+    edit and on its undo, so a hand-dragged end does not survive either; nothing else
+    moves a ridge. The link resolves both ways (``linked_ridge``)."""
+    from open_garden_planner.ui.canvas.roof_ridge_link import linked_ridge
+
+    ridges: list[Any] = []
+    for owner in scene.items():
+        if item_uuid(owner) not in edited:
+            continue
+        ridge = linked_ridge(owner)
+        if ridge is not None and all(ridge is not seen for seen in ridges):
+            ridges.append(ridge)
+    return ridges
+
+
+def ridge_constraints(ctx: OpContext, ridges: list[Any], known: list[Any]) -> list[Any]:
+    """The constraints on ``ridges`` that are not already among ``known``."""
+    graph = ctx.scene.constraint_graph
+    known_ids = {c.constraint_id for c in known}
+    out: list[Any] = []
+    for ridge in ridges:
+        uid = item_uuid(ridge)
+        for constraint in graph.get_item_constraints(uid) if uid is not None else []:
+            if constraint.constraint_id not in known_ids:
+                known_ids.add(constraint.constraint_id)
+                out.append(constraint)
+    return out
+
+
 def restore_trial(
-    scene: Any, items: list[Any], states: list[dict[str, Any]], graph_before: list[Any]
+    scene: Any,
+    items: list[Any],
+    states: list[dict[str, Any]],
+    graph_before: list[Any],
+    derived: list[Any] | None = None,
 ) -> str:
     """Write every captured state back; return what the undo had left wrong ('' when
     nothing), measured BEFORE the write-back, plus anything still wrong after it.
@@ -276,27 +311,23 @@ def restore_trial(
     this returns. A polyline (a house's linked ridge) is written back LAST, because
     restoring its house re-derives it. A linked roof ridge is DERIVED geometry
     (ADR-046): an undo legitimately re-derives it, dropping a hand-dragged endpoint
-    (that edit is not sticky), so its difference is restored silently and not
-    reported; every other difference means a command's undo did not restore what its
+    (that edit is not sticky), so the difference of a ridge in ``derived`` (the ridges
+    of the objects the edit changes, :func:`edited_ridges`) is restored silently and
+    not reported; every other difference means a command's undo did not restore what its
     execute changed, and is reported (the caller raises).
     """
-    from open_garden_planner.core.constraints import ConstraintGraph
-    from open_garden_planner.core.object_types import ObjectType
     from open_garden_planner.ui.canvas.geometry_apply import apply_rect_like_geometry
 
     graph = scene.constraint_graph
     pairs = list(zip(items, states, strict=True))
+    exempt = {id(ridge) for ridge in derived or []}
     undo_drift = [
         item for item, state in pairs
-        if getattr(item, "object_type", None) is not ObjectType.ROOF_RIDGE
-        and not poses_match(item_pose(item), state["pose"])
+        if id(item) not in exempt and not poses_match(item_pose(item), state["pose"])
     ]
     graph_drift = graph.to_list() != graph_before
     if graph_drift:
-        fresh = ConstraintGraph.from_list(graph_before)
-        graph.clear()
-        graph._constraints.update(fresh._constraints)
-        graph._adjacency.update(fresh._adjacency)
+        graph.replace_from_list(graph_before)
     ordered = [p for p in pairs if p[1]["points"] is None] + [
         p for p in pairs if p[1]["points"] is not None
     ]
@@ -353,16 +384,18 @@ def plan_constrained(
     for an inserted or deleted vertex). It runs after ``primary`` and returns a command
     it has ALREADY applied, or ``None``; it must leave nothing applied when it raises.
 
-    The rule (#825 review): every constraint of the component is measured with
+    The rule: every constraint of the component, and of every roof ridge linked to an
+    object the edit changes (the edit rebuilds such a ridge), is measured with
     :func:`constraint_residual` (all types, SYMMETRY included) before and after the
     trial. A constraint that HELD before (within ``APPLY_TOLERANCE_CM``, or satisfied
     by the Constraints panel's own test; a SYMMETRY by its residual alone) must
-    afterwards be within the larger of ``AFTER_TOLERANCE_CM`` and its residual before:
-    a held relation may not get worse.
-    A constraint that was already broken, or that the edit itself removed (a deleted
-    vertex drops the constraints of its anchor, as in the GUI), is not judged. The
-    solver's global convergence is not a criterion: it also counts pre-existing
-    violations and pairs the edit holds still.
+    afterwards be within the larger of ``APPLY_TOLERANCE_CM`` and its residual before,
+    plus the solver's noise floor (``FLOAT_EPS``): a held relation may not get worse.
+    Nothing is dropped beyond that floor (the solve runs with ``drop_below=0``), so no
+    other margin is needed. A constraint that was already broken, or that the edit
+    itself removed (a deleted vertex drops the constraints of its anchor, as in the
+    GUI), is not judged. The solver's global convergence is not a criterion: it also
+    counts pre-existing violations and pairs the edit holds still.
 
     Raises ``OperationRefused`` (nothing changed, both stacks untouched):
     ``constraint_unverifiable`` when a constraint of the component holds an object the
@@ -370,7 +403,8 @@ def plan_constrained(
     change an object locked in place; ``constraints_unsatisfiable`` when a held
     constraint is out of tolerance after the component solve (the solver could not
     restore it); ``constraint_broken`` when the GUI path of a vertex write (which
-    solves no partner) would leave a held constraint out of tolerance. The trial's
+    solves no partner) would leave a held constraint out of tolerance, or when the edit
+    rebuilds a linked ridge whose own constraint would break. The trial's
     restore writes back every item's captured state and the constraint list (whatever
     an undo re-derived), compares the poses to ``POSE_EPS_CM``, and raises
     ``RuntimeError`` if anything still differs, after the write-back; an error already
@@ -383,6 +417,12 @@ def plan_constrained(
     constraints = component_constraints(ctx, scope)
     require_solvable(ctx, constraints, tool)
     before = held_residuals(scene, constraints)
+    # A ridge linked to an edited owner is rebuilt by the edit: a constraint on it is
+    # judged too, though the solve does not place the ridge.
+    ridges = edited_ridges(scene, set(scope) | set(pinned))
+    on_ridges = ridge_constraints(ctx, ridges, constraints)
+    require_solvable(ctx, on_ridges, tool)
+    before_ridges = held_residuals(scene, on_ridges)
     locked = locked_poses(ctx)
     items = [item for item in scene.items() if item_uuid(item) is not None]
     # Every addressable item's state, written back after the trial whatever the
@@ -400,8 +440,10 @@ def plan_constrained(
         if follow_up is not None:
             follow = follow_up()
         else:
+            # Every correction down to the solver's noise floor (the GUI drops those
+            # under 0.01 cm), so the after-check needs no margin over the solve's stop.
             moves, vertex_moves, _converged = ctx.view.constraint_solve(
-                extra_pinned=set(pinned), scope_ids=set(scope)
+                extra_pinned=set(pinned), scope_ids=set(scope), drop_below=0.0
             )
             if moves or vertex_moves:
                 pending = ConstraintFollowCommand(moves, vertex_moves)
@@ -411,6 +453,7 @@ def plan_constrained(
             (item for item, pose in locked.items() if item_pose(item) != pose), None
         )
         broken = broken_constraints(scene, before)
+        broken_ridge = broken_constraints(scene, before_ridges)
         if moved_lock is not None:
             subject = str(item_uuid(moved_lock))
             refusal = OperationRefused(
@@ -418,6 +461,15 @@ def plan_constrained(
                 f"This {tool} would change {subject}, which is locked in place (an "
                 "EQUAL partner is resized along), so nothing changed. "
                 f"unlock_object_position(item_id={subject!r}) frees it (one undo step).",
+            )
+        elif broken_ridge:
+            refusal = OperationRefused(
+                "constraint_broken",
+                f"This {tool} rebuilds the linked roof ridge of the building it changes, "
+                f"which would break the ridge's own constraint "
+                f"{blocking_constraint_sentence(broken_ridge[0])}, so nothing changed. "
+                "A ridge follows its building; remove the ridge's constraint with "
+                "remove_constraints(constraint_ids=[...]) first.",
             )
         elif broken and follow_up is None:
             refusal = OperationRefused(
@@ -443,24 +495,37 @@ def plan_constrained(
         in_flight = error
         raise
     finally:
+        # Each undo on its own: a failing follow-up undo must not skip the primary's.
+        undo_errors: list[BaseException] = []
+        for undoable, ran in ((follow, follow is not None), (primary, executed)):
+            if not ran or undoable is None:
+                continue
+            try:
+                undoable.undo()
+            except Exception as error:
+                undo_errors.append(error)
+        # Every snapshot is written back before anything is judged or raised.
         try:
-            if follow is not None:
-                follow.undo()
-            if executed:
-                primary.undo()
-        finally:
-            # Every snapshot is written back before anything is judged or raised.
-            drift = restore_trial(scene, items, states, graph_before)
-        if drift:
+            drift = restore_trial(scene, items, states, graph_before, ridges)
+        except Exception as error:
+            if in_flight is None:
+                for undo_error in undo_errors:
+                    error.add_note(f"an undo of the trial of {tool} failed: {undo_error!r}")
+                raise
+            # Never mask the error that is already on its way out.
+            in_flight.add_note(f"the trial of {tool} could not be restored: {error!r}")
+            drift = ""
+        problems = [drift] if drift else []
+        problems.extend(f"an undo failed: {error!r}" for error in undo_errors)
+        if problems:
             message = (
-                f"the trial of {tool} did not restore the plan exactly: {drift} "
-                "(the snapshot was written back)"
+                f"the trial of {tool} did not restore the plan exactly: "
+                f"{'; '.join(problems)} (the snapshot was written back)"
             )
             if in_flight is not None:
-                # Never mask the error that is already on its way out.
                 in_flight.add_note(message)
             else:
-                raise RuntimeError(message)
+                raise RuntimeError(message) from (undo_errors[0] if undo_errors else None)
     if refusal is not None:
         raise refusal
     final = primary if follow is None else CompoundCommand(
@@ -497,19 +562,26 @@ def held_residuals(scene: Any, constraints: list[Constraint]) -> dict[Any, float
     return held
 
 
-#: What a held constraint may be off after an edit, in cm: the committed solve's stop
-#: (``APPLY_TOLERANCE_CM``, 0.05) plus the 0.01 cm below which the solve's own move list
-#: drops an item or vertex delta (``_compute_constraint_solve_moves``, shared with the
-#: GUI). A converged solve can therefore leave up to 0.06; refusing that would refuse a
-#: correct edit. The margin is chosen over recording the dropped deltas because those
-#: lists also feed the GUI's own commits, which #825 does not change (review round 2).
-AFTER_TOLERANCE_CM = 0.06
+def _noise_allowance() -> float:
+    from open_garden_planner.core.constraints import SOLVER_NOISE_FLOOR_CM
+    from open_garden_planner.ui.constraint_presentation import ANGLE_RESIDUAL_SCALE
+
+    return SOLVER_NOISE_FLOOR_CM * ANGLE_RESIDUAL_SCALE
+
+
+#: What a held constraint may exceed ``APPLY_TOLERANCE_CM`` by after an edit: the
+#: solver's noise floor (``SOLVER_NOISE_FLOOR_CM``, 1e-6 cm), the only correction the
+#: agent's solve does not apply (its solve-move list drops nothing above it), scaled by
+#: the angle measure's 100 per degree, so 1e-4 in all. A position is then judged to
+#: 1e-4 cm, an angle to 1e-6 degrees.
+FLOAT_EPS = _noise_allowance()
 
 
 def broken_constraints(scene: Any, held: dict[Any, float]) -> list[Constraint]:
     """The held constraints now out of tolerance: farther off than the larger of
-    ``AFTER_TOLERANCE_CM`` and their residual before. A constraint gone from the graph
+    ``APPLY_TOLERANCE_CM`` and their residual before. A constraint gone from the graph
     (removed by the edit itself) is not judged; one whose anchors no longer resolve is."""
+    from open_garden_planner.core.constraints import APPLY_TOLERANCE_CM
     from open_garden_planner.ui.constraint_presentation import constraint_residual
 
     graph = scene.constraint_graph
@@ -519,7 +591,7 @@ def broken_constraints(scene: Any, held: dict[Any, float]) -> list[Constraint]:
         if constraint is None:
             continue
         after = constraint_residual(scene, constraint)
-        if after is None or after > max(AFTER_TOLERANCE_CM, residual_before) + 1e-9:
+        if after is None or after > max(APPLY_TOLERANCE_CM, residual_before) + FLOAT_EPS:
             out.append(constraint)
     return out
 

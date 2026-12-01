@@ -73,6 +73,12 @@ DISPLAY_TOLERANCE_CM = 0.1
 #: a sub-millimetre chase is invisible while the cursor is moving.
 APPLY_TOLERANCE_CM = 0.05
 
+#: The solver's noise floor, in cm: a solved item or vertex delta not larger than this
+#: on either axis is not reported (``solve`` / ``solve_anchored``). It is the only
+#: correction an agent's constrained edit does not apply (#825: its solve-move list
+#: drops nothing above it, the GUI's drops what is under 0.01 cm).
+SOLVER_NOISE_FLOOR_CM = 1e-6
+
 #: Incidence constraints are those whose residual is a distance from a line,
 #: a circle, or a tangency condition rather than a plain anchor-to-anchor gap.
 INCIDENCE_TYPES = frozenset(
@@ -953,7 +959,7 @@ class ConstraintGraph:
             orig = original_positions[uid]
             delta_x = pos[0] - orig[0]
             delta_y = pos[1] - orig[1]
-            if abs(delta_x) > 1e-6 or abs(delta_y) > 1e-6:
+            if abs(delta_x) > SOLVER_NOISE_FLOOR_CM or abs(delta_y) > SOLVER_NOISE_FLOOR_CM:
                 item_deltas[uid] = (delta_x, delta_y)
 
         return SolverResult(
@@ -1719,7 +1725,7 @@ class ConstraintGraph:
             orig = original_positions[uid]
             delta_x = pos[0] - orig[0]
             delta_y = pos[1] - orig[1]
-            if abs(delta_x) > 1e-6 or abs(delta_y) > 1e-6:
+            if abs(delta_x) > SOLVER_NOISE_FLOOR_CM or abs(delta_y) > SOLVER_NOISE_FLOOR_CM:
                 item_deltas[uid] = (delta_x, delta_y)
 
         # Compute vertex deltas for deformable items
@@ -1733,7 +1739,7 @@ class ConstraintGraph:
             item_dx, item_dy = item_deltas.get(uid, (0.0, 0.0))
             vdx = vp[0] - orig_v[0] - item_dx
             vdy = vp[1] - orig_v[1] - item_dy
-            if abs(vdx) > 1e-6 or abs(vdy) > 1e-6:
+            if abs(vdx) > SOLVER_NOISE_FLOOR_CM or abs(vdy) > SOLVER_NOISE_FLOOR_CM:
                 v_deltas[vk] = (vdx, vdy)
 
         return SolverResult(
@@ -2276,3 +2282,15 @@ class ConstraintGraph:
         """Remove all constraints."""
         self._constraints.clear()
         self._adjacency.clear()
+
+    def replace_from_list(self, data: list[dict[str, Any]]) -> None:
+        """Make THIS graph equal to :py:meth:`from_list` of ``data``, in place.
+
+        Callers hold the scene's graph object (and its ``constraints`` dict), so a
+        restore must not swap the object; an agent's trial writes the saved list back
+        through this (#825).
+        """
+        fresh = ConstraintGraph.from_list(data)
+        self.clear()
+        self._constraints.update(fresh._constraints)
+        self._adjacency.update(fresh._adjacency)
