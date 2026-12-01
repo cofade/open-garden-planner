@@ -330,10 +330,11 @@ def test_the_probe_tries_once_and_never_uses_tempfile(
 @pytest.mark.skipif(__import__("sys").platform != "win32", reason="a Windows ACL")
 def test_a_real_folder_that_denies_writing_is_refused_at_once(tmp_path: Path) -> None:
     """A real folder whose ACL denies the user the right to create files, as System32 does:
-    refused at once, not after a loop over names."""
+    refused, not after a loop over names. No clock is read here (a wall-clock assertion
+    belongs to the perf set): the old ``tempfile`` probe looped over 2**31 names in such a
+    folder and so ran into the per-test timeout instead of returning."""
     import getpass
     import subprocess
-    import time
 
     folder = tmp_path / "locked"
     folder.mkdir()
@@ -343,14 +344,13 @@ def test_a_real_folder_that_denies_writing_is_refused_at_once(tmp_path: Path) ->
     if deny.returncode != 0:
         pytest.skip(f"icacls could not set a deny ACL here: {deny.stderr.strip()}")
     try:
-        started = time.monotonic()
         with pytest.raises(OperationRefused) as caught:
             operations._require_writable(folder)
         assert caught.value.code == "not_writable"
-        assert time.monotonic() - started < 2.0
     finally:
         subprocess.run(["icacls", str(folder), "/remove:d", user],
                        capture_output=True, check=False)
+    assert list(folder.iterdir()) == [], "no probe file was left"
 
 
 def test_a_tour_the_view_cannot_render_yet_writes_no_probe_file(
