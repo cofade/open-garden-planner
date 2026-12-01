@@ -59,6 +59,7 @@ def pe_imported_dlls(path: Path) -> list[str]:
     if dd_off + 16 > opt_off + opt_size:
         return []
     (size_of_image,) = struct.unpack_from("<I", data, opt_off + 56)
+    (size_of_headers,) = struct.unpack_from("<I", data, opt_off + 60)
     if size_of_image == 0:
         raise ValueError(f"{path} has zero SizeOfImage")
     (num_rva,) = struct.unpack_from("<I", data, num_rva_off)
@@ -79,8 +80,14 @@ def pe_imported_dlls(path: Path) -> list[str]:
         )
 
     sec_off = opt_off + opt_size
-    if sec_off + num_sections * 40 > len(data):
+    sec_table_end = sec_off + num_sections * 40
+    if sec_table_end > len(data):
         raise ValueError(f"{path} has truncated section headers")
+    if size_of_headers < sec_table_end or size_of_headers > len(data) or size_of_headers > size_of_image:
+        raise ValueError(
+            f"{path} has invalid SizeOfHeaders ({size_of_headers}) for "
+            f"section table end {sec_table_end}, file size {len(data)}, SizeOfImage {size_of_image}"
+        )
 
     sections: list[tuple[int, int, int]] = []
     mapped_spans: list[tuple[int, int]] = []
