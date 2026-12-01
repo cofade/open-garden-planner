@@ -227,6 +227,10 @@ SCENARIOS: dict[str, Scenario] = {
             "variety_cultivar": "Cox", "current_height_cm": 350.0,
             "planting_date": "2026-03-01", "functions": ["pollinator_attractor"]}},
         check=_check_plant_set,
+        # #825: a plant that is a member of a turned group takes its own notes
+        variants=(Variant(lambda bag: {"item_id": bag["bench"],
+                                       "details": {"notes": "Bench by the table"}},
+                          setup=grouped_pair),),
         refusals=(
             # option (c), owner decision 2026-11-29: species fields are not plant details
             Refusal(lambda bag: {"item_id": bag["tree"], "details": {"common_name": "Pear"}},

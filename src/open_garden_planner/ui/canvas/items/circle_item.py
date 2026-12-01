@@ -847,8 +847,10 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         """
         if new_radius <= 0 or abs(new_radius - self._radius) < 1e-6:
             return
-        # Scene-space centre of the current circle (correct under any rotation).
-        scene_center = self.mapToScene(self.rect().center())
+        # Centre of the current circle in the PARENT frame, the frame pos() lives in
+        # (the scene for a top-level plant, its group's frame for a group member;
+        # PF-CAN-81, #825). Correct under any rotation.
+        scene_center = self.mapToParent(self.rect().center())
         diameter = new_radius * 2
         new_center = QPointF(new_radius, new_radius)
         # Keep the scene centre fixed: the centre-anchor case of the shared

@@ -152,6 +152,59 @@ def unique(items: Iterable[Any]) -> list[Any]:
     return out
 
 
+def require_solvable(ctx: OpContext, constraints: list[Constraint], tool: str) -> None:
+    """Refuse (``constraint_unverifiable``) a component with a constraint on an object
+    the solver does not place: the solve and the GUI's nudge leave such an object where it
+    is (the solve only moves garden objects and helper lines), and the Constraints panel's
+    test cannot always read its anchors, so the relation could break unseen."""
+    from open_garden_planner.ui.canvas.items import GardenItemMixin
+    from open_garden_planner.ui.canvas.items.construction_item import (
+        ConstructionCircleItem,
+        ConstructionLineItem,
+    )
+
+    kinds = (GardenItemMixin, ConstructionLineItem, ConstructionCircleItem)
+    solvable = {
+        uid for item in ctx.scene.items()
+        if isinstance(item, kinds) and (uid := item_uuid(item)) is not None
+    }
+    for constraint in constraints:
+        for anchor in (constraint.anchor_a, constraint.anchor_b, constraint.anchor_c):
+            if anchor is not None and anchor.item_id not in solvable:
+                raise OperationRefused(
+                    "constraint_unverifiable",
+                    f"Constraint {blocking_constraint_sentence(constraint)} holds "
+                    f"{anchor.item_id}, an arc, a bezier curve or a missing object that the "
+                    f"solver does not move, so {tool} could not keep it. Remove it with "
+                    "remove_constraints(constraint_ids=[...]) first (one undo step).",
+                )
+
+
+def locked_poses(ctx: OpContext) -> dict[Any, tuple[Any, ...]]:
+    """The pose of every object locked in place (a FIXED constraint), keyed by item."""
+    from open_garden_planner.core.constraints import ConstraintType
+
+    locked_ids = {
+        c.anchor_a.item_id for c in ctx.scene.constraint_graph.constraints.values()
+        if c.constraint_type == ConstraintType.FIXED
+    }
+    return {
+        item: item_pose(item) for item in ctx.scene.items()
+        if item_uuid(item) in locked_ids
+    }
+
+
+def item_pose(item: Any) -> tuple[Any, ...]:
+    """Position, turn and outline of an item: what a lock must keep."""
+    rect = item.rect() if callable(getattr(item, "rect", None)) else None
+    polygon = item.polygon() if callable(getattr(item, "polygon", None)) else None
+    return (
+        (item.pos().x(), item.pos().y()), item.rotation(),
+        (rect.x(), rect.y(), rect.width(), rect.height()) if rect is not None else None,
+        tuple((p.x(), p.y()) for p in polygon) if polygon is not None else None,
+    )
+
+
 def plan_constrained(
     ctx: OpContext,
     primary: Command,
@@ -169,15 +222,21 @@ def plan_constrained(
     moves. Nothing is left changed: the caller executes the command.
 
     Raises ``OperationRefused`` (nothing changed, both stacks untouched):
-    ``constraints_unsatisfiable`` when the solver does not converge, and
-    ``constraint_broken`` when a constraint that held before the edit would not hold after
-    it (the Constraints panel's own test, ``constraint_satisfied``).
+    ``constraint_unverifiable`` when a constraint of the component holds an object the
+    solver does not place (an arc, a bezier curve, a missing object), whose relation could
+    neither be kept nor checked; ``constraints_unsatisfiable`` when the solver does not
+    converge; ``fixed`` when the edit (an EQUAL partner's resize) would change an object
+    locked in place; and ``constraint_broken`` when a constraint that held before the edit
+    would not hold after it (the Constraints panel's own test, ``constraint_satisfied``).
     """
     from open_garden_planner.core.commands import CompoundCommand, ConstraintFollowCommand
     from open_garden_planner.ui.constraint_presentation import constraint_satisfied
 
     scene = ctx.scene
-    held = [c for c in component_constraints(ctx, scope) if constraint_satisfied(scene, c)]
+    constraints = component_constraints(ctx, scope)
+    require_solvable(ctx, constraints, tool)
+    held = [c for c in constraints if constraint_satisfied(scene, c)]
+    locked = locked_poses(ctx)
     # Every addressable item's position, so the trial is reverted bit-exactly whatever
     # the commands' own undo does with floating-point deltas.
     saved = [(item, item.pos()) for item in scene.items() if item_uuid(item) is not None]
@@ -200,8 +259,19 @@ def plan_constrained(
             if moves or vertex_moves:
                 follow = ConstraintFollowCommand(moves, vertex_moves)
                 follow.execute()
+            moved_lock = next(
+                (item for item, pose in locked.items() if item_pose(item) != pose), None
+            )
             broken = [c for c in held if not constraint_satisfied(scene, c)]
-            if broken:
+            if moved_lock is not None:
+                subject = str(item_uuid(moved_lock))
+                refusal = OperationRefused(
+                    "fixed",
+                    f"This {tool} would change {subject}, which is locked in place (an "
+                    "EQUAL partner is resized along), so nothing changed. "
+                    f"unlock_object_position(item_id={subject!r}) frees it (one undo step).",
+                )
+            elif broken:
                 refusal = OperationRefused(
                     "constraint_broken",
                     f"This {tool} would break constraint "

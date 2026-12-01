@@ -384,3 +384,265 @@ def test_a_constraint_the_solve_would_break_refuses_with_nothing_changed(
     assert caught.value.code == "constraint_broken"
     assert "HORIZONTAL" in str(caught.value)
     assert plan_state(ctx) == before
+
+
+# --------------------------------------------------------------------------- the other types
+
+#: The constraint types the GUI matrix does not drive, each as its add_constraint
+#: anchors: (role, object, anchor type, index), and a value.
+OTHER_TYPES: dict[str, tuple[list[tuple[str, str, str, int]], float | None]] = {
+    "EDGE_LENGTH": ([("a", "A", "EDGE_TOP", 0)], 200.0),
+    "HORIZONTAL_DISTANCE": ([("a", "A", "CENTER", 0), ("b", "B", "CENTER", 0)], 500.0),
+    "VERTICAL_DISTANCE": ([("a", "A", "CENTER", 0), ("b", "B", "CENTER", 0)], 300.0),
+    "SYMMETRY_HORIZONTAL": ([("a", "A", "CENTER", 0), ("b", "B", "CENTER", 0)], None),
+    "SYMMETRY_VERTICAL": ([("a", "A", "CENTER", 0), ("b", "B", "CENTER", 0)], None),
+    "PERPENDICULAR": ([("a", "A", "EDGE_TOP", 0), ("b", "B", "EDGE_LEFT", 0)], None),
+    "POINT_ON_EDGE": ([("a", "A", "CORNER", 1), ("b", "B", "CORNER", 0),
+                       ("c", "B", "CORNER", 1)], None),
+    "POINT_ON_CIRCLE": ([("a", "A", "CENTER", 0), ("b", "P", "CENTER", 0)], None),
+}
+
+
+def other_case(ctx: OpContext, kind: str) -> tuple[dict[str, Any], Any]:
+    from open_garden_planner.ui.canvas.items import CircleItem
+    from open_garden_planner.ui.operations import constraints as constraint_ops
+    from tests.integration.constrained_cases import rect
+
+    items = {"A": rect(ctx, 1000.0, 1000.0, 200.0, 100.0),
+             "B": rect(ctx, 1500.0, 1300.0, 200.0, 100.0)}
+    circle = CircleItem(1700.0, 900.0, 250.0, layer_id=ctx.scene.active_layer.id)
+    ctx.scene.addItem(circle)
+    items["P"] = circle
+    anchors, value = OTHER_TYPES[kind]
+    params: dict[str, Any] = {"constraint_type": kind}
+    for role, name, anchor_type, index in anchors:
+        params.update({f"{role}_item_id": str(items[name].item_id),
+                       f"{role}_anchor_type": anchor_type, f"{role}_anchor_index": index})
+    if value is not None:
+        params["value"] = value
+    added = constraint_ops.add_constraint(ctx, **params)
+    graph = ctx.scene.constraint_graph
+    return items, graph.constraints[__import__("uuid").UUID(added["constraint_id"])]
+
+
+def symmetric(constraint: Any, items: dict[str, Any]) -> bool:
+    """SYMMETRY_* by hand: the Constraints panel's test has no branch for it."""
+    a = items["A"].mapToScene(items["A"].rect().center())
+    b = items["B"].mapToScene(items["B"].rect().center())
+    axis = constraint.target_distance
+    if constraint.constraint_type.name == "SYMMETRY_HORIZONTAL":
+        return abs(b.x() - a.x()) < 0.1 and abs(a.y() + b.y() - 2 * axis) < 0.1
+    return abs(b.y() - a.y()) < 0.1 and abs(a.x() + b.x() - 2 * axis) < 0.1
+
+
+@pytest.mark.parametrize("kind", list(OTHER_TYPES))
+@pytest.mark.parametrize("tool", ["move_object", "rotate_object"])
+def test_the_other_constraint_types_hold_or_refuse(ctx: OpContext, tool: str, kind: str) -> None:
+    """Every constraint type the tools now accept either still holds after the call (by the
+    panel's test, by hand for SYMMETRY) as ONE step, or is refused with nothing changed."""
+    from open_garden_planner.ui.operations import geometry as geometry_ops
+
+    items, constraint = other_case(ctx, kind)
+    item_id = str(items["A"].item_id)
+    before, depth = plan_state(ctx), ctx.command_manager.undo_depth
+    try:
+        if tool == "move_object":
+            object_ops.move_object(ctx, item_id=item_id, dx=50.0, dy=20.0)
+        else:
+            geometry_ops.rotate_object(ctx, item_id=item_id, angle=20.0, relative=True)
+    except OperationRefused as refused:
+        assert refused.code in OUTCOMES[(tool, kind)], refused
+        assert plan_state(ctx) == before
+        return
+    assert "ok" in OUTCOMES[(tool, kind)], f"{tool} {kind} succeeded"
+    assert ctx.command_manager.undo_depth == depth + 1
+    if kind.startswith("SYMMETRY"):
+        assert symmetric(constraint, items)
+    else:
+        assert all_satisfied(ctx)
+    ctx.command_manager.undo()
+    assert plan_state(ctx)[:2] == before[:2]
+
+
+#: What each (tool, type) does: "ok" (the constraint holds after one step) or a code.
+OUTCOMES: dict[tuple[str, str], set[str]] = {
+    (tool, kind): {"ok"} for tool in ("move_object", "rotate_object") for kind in OTHER_TYPES
+}
+# The rotation handle refuses an inter-object PERPENDICULAR, and so does rotate_object.
+OUTCOMES[("rotate_object", "PERPENDICULAR")] = {"blocked_by_constraint"}
+
+
+@pytest.mark.parametrize("tool", MOVE_TOOLS)
+def test_a_constraint_on_an_object_the_solver_cannot_place_is_refused(
+    ctx: OpContext, tool: str
+) -> None:
+    """A constraint whose partner is not a garden object or a helper line (a record a
+    hand-edited or old file left, naming a missing object): the solver cannot place the
+    partner and the panel cannot read it, so the relation would break unseen. Refused
+    with nothing changed. (A constraint cannot be ATTACHED to an arc or a bezier curve;
+    only a lock addresses one, alone in its component.)"""
+    import uuid
+
+    from open_garden_planner.core.constraints import AnchorRef
+    from open_garden_planner.core.measure_snapper import AnchorType
+    from tests.integration.constrained_cases import rect
+
+    a = rect(ctx, 1000.0, 1000.0, 200.0, 100.0)
+    ctx.scene.constraint_graph.add_constraint(
+        AnchorRef(a.item_id, AnchorType.CENTER), AnchorRef(uuid.uuid4(), AnchorType.CENTER),
+        300.0)
+    refuses(ctx, "constraint_unverifiable", lambda: move(ctx, tool, a, 50.0))
+
+
+def test_a_locked_equal_partner_refuses_the_resize(ctx: OpContext) -> None:
+    """The resize handle resizes an EQUAL partner along; a partner locked in place must
+    not change, so resize_object refuses (a FIXED always reads as satisfied)."""
+    from open_garden_planner.ui.operations import constraints as constraint_ops
+    from open_garden_planner.ui.operations import geometry as geometry_ops
+
+    items = build_case(ctx, "EQUAL")
+    constraint_ops.lock_object_position(ctx, item_id=str(items["B"].item_id))
+    with_redo(ctx, items)
+    refusal = refuses(ctx, "fixed", lambda: geometry_ops.resize_object(
+        ctx, item_id=str(items["A"].item_id), width=360.0, height=None, radius=None))
+    assert str(items["B"].item_id) in str(refusal)
+
+
+# --------------------------------------------------------------------------- TD-007
+
+def _square(ctx: OpContext) -> Any:
+    from open_garden_planner.ui.canvas.items import PolygonItem
+
+    poly = PolygonItem([QPointF(0, 0), QPointF(300, 0), QPointF(300, 300), QPointF(0, 300)],
+                       layer_id=ctx.scene.active_layer.id)
+    poly.setPos(1000.0, 1000.0)
+    ctx.scene.addItem(poly)
+    return poly
+
+
+def _holds_or_refused(ctx: OpContext, call: Any, *, expect: str) -> None:
+    """``expect`` "ok": one step, every constraint holds, one undo restores the plan;
+    otherwise the refusal code, with the plan and both stacks untouched."""
+    before, depth = plan_state(ctx), ctx.command_manager.undo_depth
+    if expect != "ok":
+        with pytest.raises(OperationRefused) as caught:
+            call()
+        assert caught.value.code == expect, caught.value
+        assert plan_state(ctx) == before
+        return
+    call()
+    assert ctx.command_manager.undo_depth == depth + 1
+    assert all_satisfied(ctx)
+    ctx.command_manager.undo()
+    assert plan_state(ctx)[:2] == before[:2]
+
+
+def test_an_edge_length_survives_its_edge_turning_past_45_degrees(ctx: OpContext) -> None:
+    """TD-007: a polygon edge's anchor KIND follows its direction (EDGE_TOP becomes a
+    side edge when it turns past 45 degrees); the constraint is found by its index, so a
+    set_vertex that turns the edge but keeps its length leaves the EDGE_LENGTH holding."""
+    import math
+
+    from open_garden_planner.ui.operations import constraints as constraint_ops
+    from open_garden_planner.ui.operations import geometry as geometry_ops
+
+    poly = _square(ctx)
+    anchors = constraint_ops.list_anchors(ctx, item_id=str(poly.item_id))["anchors"]
+    edge = next(a for a in anchors if a["anchor_type"].startswith("EDGE")
+                and a["anchor_index"] == 0)
+    constraint_ops.add_constraint(
+        ctx, constraint_type="EDGE_LENGTH", a_item_id=str(poly.item_id),
+        a_anchor_type=edge["anchor_type"], a_anchor_index=0, value=300.0)
+    start = poly.mapToScene(poly.polygon().at(0))
+    angle = math.radians(60.0)
+    target = (start.x() + 300.0 * math.cos(angle), start.y() + 300.0 * math.sin(angle))
+    _holds_or_refused(ctx, lambda: geometry_ops.set_vertex(
+        ctx, item_id=str(poly.item_id), index=1, x=target[0], y=target[1]), expect="ok")
+
+
+def test_a_vertex_added_before_an_anchored_corner_keeps_the_constraint(ctx: OpContext) -> None:
+    """TD-007: inserting a vertex renumbers the corners after it; AddVertexCommand moves
+    the constraint's anchor index along, so the COINCIDENT keeps its corner."""
+    from open_garden_planner.ui.operations import constraints as constraint_ops
+    from open_garden_planner.ui.operations import geometry as geometry_ops
+    from tests.integration.constrained_cases import rect
+
+    poly = _square(ctx)
+    a = rect(ctx, 1500.0, 1300.0, 200.0, 100.0)
+    constraint_ops.add_constraint(
+        ctx, constraint_type="COINCIDENT", a_item_id=str(a.item_id), a_anchor_type="CORNER",
+        a_anchor_index=0, b_item_id=str(poly.item_id), b_anchor_type="CORNER",
+        b_anchor_index=2)
+    assert all_satisfied(ctx)
+    _holds_or_refused(ctx, lambda: geometry_ops.add_vertex(
+        ctx, item_id=str(poly.item_id), index=1, x=1150.0, y=950.0), expect="ok")
+
+
+def test_deleting_an_anchored_corner_is_refused(ctx: OpContext) -> None:
+    """TD-007: deleting the very corner a COINCIDENT holds leaves the constraint without
+    its anchor: the relation cannot hold, so the call is refused with nothing changed."""
+    from open_garden_planner.ui.operations import constraints as constraint_ops
+    from open_garden_planner.ui.operations import geometry as geometry_ops
+    from tests.integration.constrained_cases import rect
+
+    poly = _square(ctx)
+    a = rect(ctx, 1500.0, 1300.0, 200.0, 100.0)
+    constraint_ops.add_constraint(
+        ctx, constraint_type="COINCIDENT", a_item_id=str(a.item_id), a_anchor_type="CORNER",
+        a_anchor_index=0, b_item_id=str(poly.item_id), b_anchor_type="CORNER",
+        b_anchor_index=2)
+    with_redo(ctx, {"C": a})
+    _holds_or_refused(ctx, lambda: geometry_ops.delete_vertex(
+        ctx, item_id=str(poly.item_id), index=2), expect=DELETE_ANCHORED_CORNER)
+
+
+#: What deleting the anchored corner does (measured; see the test).
+DELETE_ANCHORED_CORNER = "constraint_broken"
+
+
+def test_the_agent_resize_sizes_an_equal_pair_as_the_handle_does(ctx: OpContext) -> None:
+    """Equivalence: the right-edge resize handle dragged 60 cm and resize_object to the
+    same width end with the same sizes for A and its EQUAL partner, and one undo each.
+    (The handle holds the opposite edge and the tool the centre, so positions differ by
+    design; the sizes the constraint is about agree.)"""
+    from open_garden_planner.ui.canvas.items.resize_handle import HandlePosition, ResizeHandle
+    from open_garden_planner.ui.operations import geometry as geometry_ops
+
+    items = build_case(ctx, "EQUAL")
+    a, b = items["A"], items["B"]
+    a.setSelected(True)
+    handle = next(child for child in a.childItems() if isinstance(child, ResizeHandle)
+                  and child.handle_position == HandlePosition.MIDDLE_RIGHT)
+    start = handle.scenePos()
+    depth = ctx.command_manager.undo_depth
+    assert handle.begin_drag(start)
+    handle.apply_drag(start + QPointF(60.0, 0.0))
+    handle.end_drag()
+    gui = (a.rect().width(), b.rect().width())
+    assert ctx.command_manager.undo_depth == depth + 1
+    ctx.command_manager.undo()
+    geometry_ops.resize_object(ctx, item_id=str(a.item_id), width=gui[0], height=None,
+                               radius=None)
+    assert (a.rect().width(), b.rect().width()) == pytest.approx(gui)
+    assert all_satisfied(ctx)
+
+
+def test_the_agent_rotation_ends_where_the_handle_ends(ctx: OpContext, qtbot: Any) -> None:
+    """Equivalence: the rotation handle's drag and rotate_object to the angle the drag
+    reached end with the partner in the same place (to the live solver's 1 cm)."""
+    from open_garden_planner.ui.operations import geometry as geometry_ops
+    from tests.integration.constrained_cases import rotate
+
+    items = build_case(ctx, "COINCIDENT")
+    start_angle = float(items["A"].rotation_angle)
+    rotate(ctx, items["A"], qtbot)
+    gui = poses(items)
+    reached = float(items["A"].rotation_angle)
+    assert abs(reached - start_angle) > 10.0
+    ctx.command_manager.undo()
+    geometry_ops.rotate_object(ctx, item_id=str(items["A"].item_id), angle=reached,
+                               relative=False)
+    agent = poses(items)
+    for name in gui:
+        assert all(abs(g - x) <= 1.0 for g, x in zip(gui[name], agent[name], strict=True)), (
+            name, gui[name], agent[name])

@@ -235,6 +235,14 @@ whose operation now handles constraints: `move_object`, `set_object_position`,
   back exactly; only then does the one command run through the stack, so a refusal
   leaves the plan and BOTH stacks untouched (an `execute` and a roll-back would have
   cleared the redo stack).
+- *What the trial cannot see is refused.* A constraint whose anchor names an object the
+  solver does not place (a missing object; an arc or a bezier curve takes only a lock,
+  alone in its component) is refused up front (`constraint_unverifiable`): neither the
+  solve nor the panel's test could keep or read it. An object locked in place that the
+  edit would change (an EQUAL partner a resize carries) is refused (`fixed`): a FIXED
+  always reads as satisfied, so the pose of every locked object is compared instead.
+  SYMMETRY_HORIZONTAL/VERTICAL, which the panel's test cannot judge, are covered by the
+  solver's convergence (their residual is in its error) and checked by hand in the tests.
 - *A plant with its own constraints is not carried by its bed*, as the nudge and the drag
   leave it (`bed_child_has_constraints`); before #825 the agent refused the whole move.
 - *A constraint that reaches into a group is refused* (`constrained_group_member`): the
@@ -252,8 +260,10 @@ frame defect would scale. The deformable partner the nudge drops follows the age
 **GUI fixes the investigation confirmed** (each its own commit and test): the Properties
 size fields' solve now joins the resize's undo step (`register_live_edit_with_solve`,
 #825 step 4; the matrix row flips); an ANGLE's third anchor blocks a resize
-(`blocking_scale_constraints`); a resize of a group member is anchored in its group's
-frame (`_resize_geometry` mapped the anchor to the scene while `pos()` is parent-local).
+(`blocking_scale_constraints`); a resize of a group member, and a species' footprint
+resize of a member plant (`CircleItem.set_radius_centered`), are anchored in the
+group's frame (both mapped the anchor to the scene while `pos()` is parent-local,
+PF-CAN-81).
 
 **Remaining limits** (GUI behaviour unchanged, documented, not copied by the agent): the
 nudge and the Properties position fields still solve at the live 1.0 cm tolerance and drop
@@ -267,10 +277,14 @@ names could be made correct.
 
 **Group members (part 2).** The drill-down's list (ADR-075, FR-DRILL-02) is the rule per
 operation, through `resolve_item(..., allow_group_member=True)` where it applies:
-`move_object`, `set_object_position`, `resize_object`, `rotate_object`, `set_species` and
-`set_object_properties` accept a member, which stays in its group, as one undo step;
-`get_object` (the member's record found in its group, its centre and turn mapped to the
-scene in Qt's order), `get_geometry` and `list_object_properties` read one. Refused, as
+`move_object`, `set_object_position`, `resize_object`, `rotate_object`, `set_species`,
+`set_object_properties` and `set_plant_details` accept a member, which stays in its
+group, as one undo step; `get_object` (the member's record found in its group, its
+centre and turn mapped to the scene in Qt's order; its bounding box and
+`outside_canvas` still come from the group-local record), `get_geometry`,
+`list_object_properties` and `get_plant_details` read one. The vertex writes still refuse
+a member: the drill-down offers no vertex editing (a group child's double-click and
+context menu go to its group). Refused, as
 in the GUI: a member whose own id or any grouped ancestor's takes part in a constraint
 (`constrained_in_group_frame`, the rule `drill_down_movement_reason` now shares), a member
 of a scaled or sheared group (a pose the plan cannot save), and every other write

@@ -7,8 +7,9 @@ notes edited; its layer cannot change, Cut and Delete are refused, and a member 
 
 =====================  ======================================================
 may (a member)         move_object, set_object_position, resize_object,
-                       rotate_object, set_species, set_object_properties;
-                       get_object, get_geometry, list_object_properties read it
+                       rotate_object, set_species, set_object_properties,
+                       set_plant_details; get_object, get_geometry,
+                       list_object_properties, get_plant_details read it
 may not                delete_object, set_object_layer, the vertex writes, and
                        every other write; a constrained member; a member of a
                        scaled group
@@ -160,9 +161,12 @@ def test_a_member_takes_a_species_and_a_colour(ctx: OpContext) -> None:
         ctx, item_ids=[str(bench.item_id)], properties={"fill_color": "#FF0000"})
     garden_ops.set_species(ctx, item_id=str(bench.item_id), species="Tomato",
                            apply_database_size=True)
+    property_ops.set_plant_details(ctx, item_id=str(bench.item_id),
+                                   details={"notes": "By the table"})
+    assert property_ops.get_plant_details(ctx, item_id=str(bench.item_id))
     assert bench.metadata.get("plant_species") is not None
     assert bench.parentItem() is case["inner"]
-    assert ctx.command_manager.undo_depth == depth + 2
+    assert ctx.command_manager.undo_depth == depth + 3
 
 
 def refuses(ctx: OpContext, code: str, call: Any) -> str:
@@ -284,3 +288,126 @@ def test_the_properties_panel_resizes_a_member_where_it_stands(
     assert member.rect().width() == pytest.approx(260.0)
     moved = member.mapToScene(member.rect().topLeft())
     assert (moved.x(), moved.y()) == pytest.approx((corner.x(), corner.y()), abs=1e-6)
+
+
+# --------------------------------------------------------------------------- bed links
+
+def _bed(ctx: OpContext, x: float, y: float) -> Any:
+    from open_garden_planner.core.commands import CreateItemCommand
+
+    bed = RectangleItem(0, 0, 400.0, 300.0, object_type=ObjectType.RAISED_BED,
+                        layer_id=ctx.scene.active_layer.id)
+    bed.setPos(x, y)
+    bed.setTransformOriginPoint(bed.rect().center())
+    ctx.command_manager.execute(CreateItemCommand(ctx.scene, bed, "bed"))
+    return bed
+
+
+def _plant(ctx: OpContext, x: float, y: float) -> Any:
+    from open_garden_planner.core.commands import CreateItemCommand
+
+    plant = CircleItem(x, y, 15.0, object_type=ObjectType.PERENNIAL,
+                       layer_id=ctx.scene.active_layer.id)
+    ctx.command_manager.execute(CreateItemCommand(ctx.scene, plant, "plant"))
+    return plant
+
+
+def assert_same_plan(gui: Any, agent: Any) -> None:
+    """Equal records, links included, numbers to 1e-6 cm (a rotated move's last bits)."""
+    if isinstance(gui, dict):
+        assert set(gui) == set(agent), (gui, agent)
+        for key in gui:
+            assert_same_plan(gui[key], agent[key])
+    elif isinstance(gui, list):
+        assert len(gui) == len(agent), (gui, agent)
+        for g, a in zip(gui, agent, strict=True):
+            assert_same_plan(g, a)
+    elif isinstance(gui, float):
+        assert gui == pytest.approx(agent, abs=1e-6)
+    else:
+        assert gui == agent
+
+
+def _links(*plants: Any) -> list[Any]:
+    return [plant.parent_bed_id for plant in plants]
+
+
+def _arrow_then_agent(ctx: OpContext, member: Any, steps: int) -> tuple[Any, Any]:
+    """Move ``member`` east by ``steps`` arrow presses in the drill-down, read the
+    outcome, undo it, and make the same scene move with move_object."""
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtGui import QKeyEvent
+
+    view = ctx.view
+    ctx.scene.clearSelection()
+    top = member
+    while top.parentItem() is not None:
+        top = top.parentItem()
+    top.setSelected(True)
+    view.begin_group_drill_down(member)
+    start = item_center(ctx, member)
+    for _ in range(steps):
+        view._move_selected_items(QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_Right,
+                                            Qt.KeyboardModifier.NoModifier))
+    gui = snapshot(ctx)["objects"]
+    end = item_center(ctx, member)
+    for _ in range(steps):
+        ctx.command_manager.undo()
+    view._clear_group_drill_down()
+    ctx.scene.clearSelection()
+    object_ops.move_object(ctx, item_id=str(member.item_id), dx=end[0] - start[0],
+                           dy=end[1] - start[1])
+    return gui, snapshot(ctx)["objects"]
+
+
+@pytest.mark.parametrize("angle", [0.0, 25.0])
+def test_a_member_plant_crossing_a_bed_relinks_as_the_drill_down_does(
+    ctx: OpContext, angle: float
+) -> None:
+    """A member plant moved into a top-level bed: the agent's move and the drill-down's
+    arrow keys end with the same plan, links included; one undo restores the link."""
+    bed = _bed(ctx, 1600.0, 900.0)
+    case = grouped(ctx, angle=angle, nested=False)
+    bench = case["bench"]
+    before_links = _links(bench)
+    gui, agent = _arrow_then_agent(ctx, bench, steps=8)
+    assert_same_plan(gui, agent)
+    ctx.command_manager.undo()
+    assert _links(bench) == before_links
+    assert bed.scene() is ctx.scene
+
+
+@pytest.mark.parametrize("angle", [0.0, 25.0])
+def test_a_member_bed_carries_its_plants_as_the_drill_down_does(
+    ctx: OpContext, angle: float
+) -> None:
+    """A member bed with a linked co-member plant and a linked top-level plant: the
+    plants follow once and keep their link, as with the drill-down's arrow keys."""
+    from open_garden_planner.ui.operations.selection import group_items
+
+    bed = _bed(ctx, 1000.0, 1000.0)
+    inner_plant = _plant(ctx, 1100.0, 1100.0)
+    other = _rect(ctx, 1600.0, 1000.0)
+    assert inner_plant.parent_bed_id == bed.item_id
+    group = group_items(ctx, [bed, inner_plant, other]).group
+    if angle:
+        ctx.command_manager.execute(RotateItemCommand(group, 0.0, angle, apply_rotation))
+    outer_plant = _plant(ctx, *_scene_point(bed, 300.0, 200.0))
+    assert outer_plant.parent_bed_id == bed.item_id
+    gui, agent = _arrow_then_agent(ctx, bed, steps=2)
+    assert_same_plan(gui, agent)
+    assert _links(inner_plant, outer_plant) == [bed.item_id, bed.item_id]
+
+
+def _scene_point(item: Any, x: float, y: float) -> tuple[float, float]:
+    point = item.mapToScene(QPointF(x, y))
+    return point.x(), point.y()
+
+
+def test_a_member_plant_keeps_its_place_when_it_takes_a_species(ctx: OpContext) -> None:
+    case = grouped(ctx, angle=25.0, nested=True)
+    bench = case["bench"]
+    centre = item_center(ctx, bench)
+    garden_ops.set_species(ctx, item_id=str(bench.item_id), species="Zucchini",
+                           apply_database_size=True)
+    assert item_center(ctx, bench) == pytest.approx(centre)
