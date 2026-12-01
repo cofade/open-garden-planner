@@ -920,7 +920,7 @@ The decisions they changed:
   copy about 1 cm larger per side and let `find_smallest_bed_containing` disagree with the
   reconcile: a pasted plant changed bed on the next 1 cm nudge, round-3 review). The smallest
   parent that holds a plant's point wins (#443); an exact tie keeps the link the plant holds
-  (`commands.decide_plant_link`, the one decision `BedMembershipChange` and `bed_link_change`
+  (`CanvasScene.decide_plant_link`, the one decision `BedMembershipChange` and `bed_link_change`
   ask, so every command, the drag, the arrow key and the agent's moves decide the same).
   A copy (paste, duplicate, mirror, the four arrays; `copied_parents=`)
   records, before the items are added, which created plant it linked to which copied parent,

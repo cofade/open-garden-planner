@@ -291,15 +291,20 @@ original's plants, live on the exe.
 (9503 cm²) outranks a 100 cm square (10000 cm²); a linked plant dragged into the
 overlap of two equal beds keeps its bed instead of going to the topmost; an equal
 copy over its original takes none of its plants; a pasted plant that lands in a
-strictly smaller existing bed goes there. A bed whose type is changed to a plain
-shape keeps its plants' links until they move (the type change does not detach
-them); the next move drops each link or hands it to a real bed. Cost: one
-`PlantLinkContext` per reconcile walks the scene once and computes each parent's
-area once.
+strictly smaller existing bed goes there. A type change re-decides its plants'
+links in the same undo step (`ChangeObjectTypeCommand` carries a
+`BedMembershipChange` focused on the item): a bed turned into a plain shape lets its
+plants go or hands them to a real bed around them, and a shape turned into a bed
+takes the plants standing in it. A stale link to a non-parent (an older file, a
+direct write) is dropped on the plant's next move. Cost: one `PlantLinkContext` per
+reconcile or per drag release walks the scene once and computes each parent's area
+once.
 
 **Validation.** `tests/integration/test_bed_membership_reconciliation.py`
-(converted bed, round vs square, equal beds), `tests/unit/test_editing_*_operations.py`
-(mirror, arrays, paste/duplicate, nudge after a copy), and the bed golden gate in
+(type change and stale link, round vs square, equal beds),
+`tests/unit/test_editing_mirror_operation.py`, `tests/unit/test_editing_array_operations.py`
+and `tests/unit/test_editing_clipboard_operations.py` (mirror, arrays, paste/duplicate,
+nudge after a copy, undo order), and the bed golden gate in
 `tests/integration/test_bed_context_menu.py` (every plant-parent shape's
 `plant_parent_area` is its model area, selected or not).
 
