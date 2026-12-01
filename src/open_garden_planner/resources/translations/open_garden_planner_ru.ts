@@ -614,12 +614,12 @@
             <translation>Все фигуры должны быть на одном слое</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6222" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6225" />
             <source>Already at back</source>
             <translation>Уже на заднем плане</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6221" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6224" />
             <source>Already at front</source>
             <translation>Уже на переднем плане</translation>
         </message>
@@ -785,7 +785,7 @@
             <translation>Расстояние в см</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6182" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6185" />
             <source>Distance must be positive</source>
             <translation>Расстояние должно быть положительным</translation>
         </message>
@@ -909,12 +909,12 @@
             <translation>Импортировать фоновое изображение…</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6186" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6189" />
             <source>Invalid distance. Enter a length such as 12' 6" or 150 in.</source>
             <translation>Недопустимое расстояние. Введите длину, например 12' 6" или 150 in.</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6185" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6188" />
             <source>Invalid distance. Enter a number in centimeters.</source>
             <translation>Некорректное расстояние. Введите число в сантиметрах.</translation>
         </message>
@@ -949,12 +949,12 @@
             <translation>Группа не выбрана</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6224" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6227" />
             <source>No overlapping object behind</source>
             <translation>Нет перекрывающегося объекта сзади</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6223" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6226" />
             <source>No overlapping object in front</source>
             <translation>Нет перекрывающегося объекта спереди</translation>
         </message>
@@ -1091,18 +1091,18 @@
             <translation>Выберите фигуру для смещения</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6220" />
-            <location filename="../../ui/canvas/canvas_view.py" line="6227" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6223" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6230" />
             <source>Select an object to arrange</source>
             <translation>Выберите объект для упорядочивания</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6197" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6200" />
             <source>Select at least 2 objects to align</source>
             <translation>Выберите не менее 2 объектов для выравнивания</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6241" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6244" />
             <source>Select at least 3 objects to distribute</source>
             <translation>Выберите не менее 3 объектов для распределения</translation>
         </message>
@@ -4372,77 +4372,77 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</source>
     <context>
         <name>FileActions</name>
         <message>
-            <location filename="../../ui/operations/files.py" line="750" />
+            <location filename="../../ui/operations/files.py" line="752" />
             <source>A selected layer is not in the file</source>
             <translation>Выбранного слоя нет в файле</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/files.py" line="745" />
+            <location filename="../../ui/operations/files.py" line="747" />
             <source>No file was chosen</source>
             <translation>Файл не выбран</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/files.py" line="728" />
+            <location filename="../../ui/operations/files.py" line="730" />
             <source>No supported entities found in the selected layers.</source>
             <translation>В выбранных слоях не найдено поддерживаемых объектов.</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/files.py" line="762" />
+            <location filename="../../ui/operations/files.py" line="764" />
             <source>The file could not be opened as a plan</source>
             <translation>Файл не удалось открыть как план</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/files.py" line="747" />
+            <location filename="../../ui/operations/files.py" line="749" />
             <source>The file could not be read as a DXF drawing</source>
             <translation>Файл не удалось прочитать как чертёж DXF</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/files.py" line="758" />
+            <location filename="../../ui/operations/files.py" line="760" />
             <source>The file could not be written</source>
             <translation>Файл не удалось записать</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/files.py" line="759" />
+            <location filename="../../ui/operations/files.py" line="761" />
             <source>The file is not a garden plan (.ogp) or no longer exists</source>
             <translation>Файл не является планом сада (.ogp) или больше не существует</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/files.py" line="746" />
+            <location filename="../../ui/operations/files.py" line="748" />
             <source>The file no longer exists</source>
             <translation>Файл больше не существует</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/files.py" line="734" />
+            <location filename="../../ui/operations/files.py" line="736" />
             <source>The folder does not exist</source>
             <translation>Папка не существует</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/files.py" line="731" />
+            <location filename="../../ui/operations/files.py" line="733" />
             <source>The garden year must be between {low} and {high}</source>
             <translation>Год сада должен быть от {low} до {high}</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/files.py" line="763" />
+            <location filename="../../ui/operations/files.py" line="765" />
             <source>The open plan has unsaved changes</source>
             <translation>В открытом плане есть несохранённые изменения</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/files.py" line="735" />
+            <location filename="../../ui/operations/files.py" line="737" />
             <source>The output width is outside the range the export allows</source>
             <translation>Ширина вывода вне диапазона, допустимого для экспорта</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/files.py" line="741" />
+            <location filename="../../ui/operations/files.py" line="743" />
             <source>The picture would be too large to draw; lower the resolution or the width</source>
             <translation>Изображение слишком велико для отрисовки; уменьшите разрешение или ширину</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/files.py" line="738" />
+            <location filename="../../ui/operations/files.py" line="740" />
             <source>The resolution is outside the range the export allows</source>
             <translation>Разрешение вне диапазона, допустимого для экспорта</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/files.py" line="751" />
+            <location filename="../../ui/operations/files.py" line="753" />
             <source>The scale factor is outside the range the import allows</source>
             <translation>Коэффициент масштаба вне диапазона, допустимого для импорта</translation>
         </message>
@@ -5960,13 +5960,13 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</source>
             <translation>&amp;Вид</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6522" />
-            <location filename="../../app/application.py" line="6524" />
+            <location filename="../../app/application.py" line="6533" />
+            <location filename="../../app/application.py" line="6535" />
             <source>1 object selected</source>
             <translation>Выбран 1 объект</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6517" />
+            <location filename="../../app/application.py" line="6528" />
             <source>1 object | Area: {area} | Perimeter: {perimeter}</source>
             <translation>1 объект | Площадь: {area} | Периметр: {perimeter}</translation>
         </message>
@@ -5975,87 +5975,87 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</source>
             <translation type="vanished">3D-вид недоступен</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6413" />
+            <location filename="../../app/application.py" line="6424" />
             <source>&lt;h3&gt;Data Sources &amp; Licenses&lt;/h3&gt;</source>
             <translation>&lt;h3&gt;Источники данных и лицензии&lt;/h3&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6435" />
+            <location filename="../../app/application.py" line="6446" />
             <source>&lt;h4&gt;Bundled data&lt;/h4&gt;</source>
             <translation>&lt;h4&gt;Встроенные данные&lt;/h4&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6455" />
+            <location filename="../../app/application.py" line="6466" />
             <source>&lt;h4&gt;Icons&lt;/h4&gt;</source>
             <translation>&lt;h4&gt;Иконки&lt;/h4&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6415" />
+            <location filename="../../app/application.py" line="6426" />
             <source>&lt;h4&gt;Online plant databases&lt;/h4&gt;</source>
             <translation>&lt;h4&gt;Онлайн-базы данных о растениях&lt;/h4&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6442" />
+            <location filename="../../app/application.py" line="6453" />
             <source>&lt;li&gt;&lt;b&gt;Companion planting&lt;/b&gt; — RHS Companion Planting guide, Louise Riotte 'Carrots Love Tomatoes', Rodale's 'Companion Planting for Vegetables'&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Совместные посадки&lt;/b&gt; — руководство RHS по совместным посадкам, Луиза Риотт «Морковь любит помидоры», Rodale «Совместные посадки для овощей»&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6429" />
+            <location filename="../../app/application.py" line="6440" />
             <source>&lt;li&gt;&lt;b&gt;Perenual&lt;/b&gt; — &lt;a href='https://perenual.com'&gt;perenual.com&lt;/a&gt;&lt;br&gt;Free for personal and commercial use.&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Perenual&lt;/b&gt; — &lt;a href='https://perenual.com'&gt;perenual.com&lt;/a&gt;&lt;br&gt;Бесплатно для личного и коммерческого использования.&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6417" />
+            <location filename="../../app/application.py" line="6428" />
             <source>&lt;li&gt;&lt;b&gt;Permapeople&lt;/b&gt; — &lt;a href='https://permapeople.org'&gt;permapeople.org&lt;/a&gt;&lt;br&gt;License: CC BY-SA 4.0 (Creative Commons Attribution-ShareAlike 4.0)&lt;br&gt;Data is curated from public horticultural sources and available under a share-alike license.&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Permapeople&lt;/b&gt; — &lt;a href='https://permapeople.org'&gt;permapeople.org&lt;/a&gt;&lt;br&gt;Лицензия: CC BY-SA 4.0 (Creative Commons Attribution-ShareAlike 4.0)&lt;br&gt;Данные подобраны из открытых садоводческих источников и доступны по лицензии с сохранением условий (share-alike).&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6447" />
+            <location filename="../../app/application.py" line="6458" />
             <source>&lt;li&gt;&lt;b&gt;Seed viability&lt;/b&gt; — Oregon State University Extension, Johnny's Selected Seeds, Mother Earth News, RHS&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Всхожесть семян&lt;/b&gt; — Extension Орегонского государственного университета, Johnny’s Selected Seeds, Mother Earth News, RHS&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6451" />
+            <location filename="../../app/application.py" line="6462" />
             <source>&lt;li&gt;&lt;b&gt;Soil amendments&lt;/b&gt; — Rodale, RHS, USDA Extension&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Улучшители почвы&lt;/b&gt; — Rodale, RHS, Extension Министерства сельского хозяйства США (USDA)&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6437" />
+            <location filename="../../app/application.py" line="6448" />
             <source>&lt;li&gt;&lt;b&gt;Species database&lt;/b&gt; — RHS, Cornell University, Royal Botanic Gardens Kew, USDA/GRIN-Global, University of Minnesota, Oregon State University&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;База данных видов растений&lt;/b&gt; — RHS, Корнеллский университет, Королевские ботанические сады Кью, USDA/GRIN-Global, Университет Миннесоты, Орегонский государственный университет&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6457" />
+            <location filename="../../app/application.py" line="6468" />
             <source>&lt;li&gt;&lt;b&gt;Tabler Icons&lt;/b&gt; — MIT License&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Иконки Tabler&lt;/b&gt; — лицензия MIT&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6424" />
+            <location filename="../../app/application.py" line="6435" />
             <source>&lt;li&gt;&lt;b&gt;Trefle&lt;/b&gt; — &lt;a href='https://trefle.io'&gt;trefle.io&lt;/a&gt;&lt;br&gt;Attribution required per their API terms of service.&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Trefle&lt;/b&gt; — &lt;a href='https://trefle.io'&gt;trefle.io&lt;/a&gt;&lt;br&gt;Требуется указание авторства согласно условиям использования их API.&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6458" />
+            <location filename="../../app/application.py" line="6469" />
             <source>&lt;li&gt;&lt;b&gt;UI icons&lt;/b&gt; — GPLv3 (original work)&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Иконки интерфейса&lt;/b&gt; — GPLv3 (оригинальная работа)&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6460" />
+            <location filename="../../app/application.py" line="6471" />
             <source>&lt;p&gt;All bundled data files are licensed under CC BY-SA 4.0. See &lt;code&gt;resources/data/PROVENANCE.md&lt;/code&gt; for details.&lt;/p&gt;</source>
             <translation>&lt;p&gt;Все встроенные файлы данных распространяются по лицензии CC BY-SA 4.0. Подробности см. в файле &lt;code&gt;resources/data/PROVENANCE.md&lt;/code&gt;.&lt;/p&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6414" />
+            <location filename="../../app/application.py" line="6425" />
             <source>&lt;p&gt;Open Garden Planner uses data from the following sources:&lt;/p&gt;</source>
             <translation>&lt;p&gt;Open Garden Planner использует данные из следующих источников:&lt;/p&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6368" />
+            <location filename="../../app/application.py" line="6379" />
             <source>&lt;p&gt;Precision garden planning for passionate gardeners.&lt;/p&gt;&lt;p&gt;Free and open source under GPLv3.&lt;/p&gt;</source>
             <translation>&lt;p&gt;Точное планирование сада для увлечённых садоводов.&lt;/p&gt;&lt;p&gt;Бесплатное ПО с открытым исходным кодом под лицензией GPLv3.&lt;/p&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6364" />
+            <location filename="../../app/application.py" line="6375" />
             <source>&lt;p&gt;Version {v}&lt;/p&gt;</source>
             <translation>&lt;p&gt;Версия {v}&lt;/p&gt;</translation>
         </message>
@@ -6082,7 +6082,7 @@ Would you like to recover this file?</source>
 Восстановить этот файл?</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6624" />
+            <location filename="../../app/application.py" line="6635" />
             <source>API key missing</source>
             <translation>Отсутствует ключ API</translation>
         </message>
@@ -6092,7 +6092,7 @@ Would you like to recover this file?</source>
             <translation>О &amp;Qt</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6334" />
+            <location filename="../../app/application.py" line="6345" />
             <source>About Open Garden Planner</source>
             <translation>О программе Open Garden Planner</translation>
         </message>
@@ -6197,7 +6197,7 @@ Would you like to recover this file?</source>
             <translation>Проанализировать весь план на совместимость посадок</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6608" />
+            <location filename="../../app/application.py" line="6619" />
             <source>Another plan was opened while the picture was fetched; nothing changed.</source>
             <translation>Пока загружалось изображение, был открыт другой план; ничего не изменено.</translation>
         </message>
@@ -6212,12 +6212,12 @@ Would you like to recover this file?</source>
             <translation>Авто&amp;-сохранение</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4604" />
+            <location filename="../../app/application.py" line="4615" />
             <source>Auto-save disabled</source>
             <translation>Автосохранение отключено</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4601" />
+            <location filename="../../app/application.py" line="4612" />
             <source>Auto-save enabled</source>
             <translation>Автосохранение включено</translation>
         </message>
@@ -6227,7 +6227,7 @@ Would you like to recover this file?</source>
             <translation>Не удалось автосохранить: {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4625" />
+            <location filename="../../app/application.py" line="4636" />
             <source>Auto-save interval set to {n} minute(s)</source>
             <translation>Интервал автосохранения установлен в {n} минут(ы)</translation>
         </message>
@@ -6257,17 +6257,17 @@ Would you like to recover this file?</source>
             <translation>На пер&amp;едний план</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4125" />
+            <location filename="../../app/application.py" line="4129" />
             <source>CSV Spreadsheet (*.csv);;All Files (*)</source>
             <translation>Таблица CSV (*.csv);;Все файлы (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4322" />
+            <location filename="../../app/application.py" line="4333" />
             <source>Cancel</source>
             <translation>Отмена</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5901" />
+            <location filename="../../app/application.py" line="5912" />
             <source>Cannot delete the layer because its replacement layer is locked.</source>
             <translation>Невозможно удалить слой, так как заменяющий его слой заблокирован.</translation>
         </message>
@@ -6351,7 +6351,7 @@ Would you like to recover this file?</source>
         </message>
         <message>
             <location filename="../../app/application.py" line="2123" />
-            <location filename="../../app/application.py" line="7296" />
+            <location filename="../../app/application.py" line="7307" />
             <source>Current season year — use File &gt; Manage Seasons to configure</source>
             <translation>Текущий год сезона — настройте через Файл &gt; Управление сезонами</translation>
         </message>
@@ -6375,14 +6375,14 @@ Would you like to recover this file?</source>
             <translation type="vanished">Созд&amp;ать копию</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4215" />
-            <location filename="../../app/application.py" line="4263" />
+            <location filename="../../app/application.py" line="4219" />
+            <location filename="../../app/application.py" line="4274" />
             <source>DXF Files (*.dxf);;All Files (*)</source>
             <translation>Файлы DXF (*.dxf);;Все файлы (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6387" />
             <location filename="../../app/application.py" line="6398" />
+            <location filename="../../app/application.py" line="6409" />
             <source>Data Sources &amp;&amp; Licenses</source>
             <translation>Источники данных и лицензии</translation>
         </message>
@@ -6392,7 +6392,7 @@ Would you like to recover this file?</source>
             <translation>Удалить все ограничения</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7109" />
+            <location filename="../../app/application.py" line="7120" />
             <source>Delete journal note</source>
             <translation>Удалить заметку из журнала</translation>
         </message>
@@ -6402,7 +6402,7 @@ Would you like to recover this file?</source>
             <translation>Удалить выбранные объекты</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7110" />
+            <location filename="../../app/application.py" line="7121" />
             <source>Delete this journal note?</source>
             <translation>Удалить эту заметку из журнала?</translation>
         </message>
@@ -6430,7 +6430,7 @@ Would you like to recover this file?</source>
             <translation>Распределить выбранные объекты с равным вертикальным интервалом</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4395" />
+            <location filename="../../app/application.py" line="4406" />
             <source>Do you want to save changes before proceeding?</source>
             <translation>Вы хотите сохранить изменения перед продолжением?</translation>
         </message>
@@ -6465,9 +6465,10 @@ Would you like to recover this file?</source>
             <location filename="../../app/application.py" line="3896" />
             <location filename="../../app/application.py" line="3899" />
             <location filename="../../app/application.py" line="3967" />
-            <location filename="../../app/application.py" line="3997" />
-            <location filename="../../app/application.py" line="6586" />
-            <location filename="../../app/application.py" line="7348" />
+            <location filename="../../app/application.py" line="3970" />
+            <location filename="../../app/application.py" line="4001" />
+            <location filename="../../app/application.py" line="6597" />
+            <location filename="../../app/application.py" line="7359" />
             <source>Error</source>
             <translation>Ошибка</translation>
         </message>
@@ -6482,16 +6483,16 @@ Would you like to recover this file?</source>
             <translation>Выход из приложения</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4069" />
-            <location filename="../../app/application.py" line="4074" />
-            <location filename="../../app/application.py" line="4110" />
-            <location filename="../../app/application.py" line="4115" />
-            <location filename="../../app/application.py" line="4156" />
-            <location filename="../../app/application.py" line="4163" />
-            <location filename="../../app/application.py" line="4280" />
-            <location filename="../../app/application.py" line="4287" />
-            <location filename="../../app/application.py" line="4364" />
-            <location filename="../../app/application.py" line="4372" />
+            <location filename="../../app/application.py" line="4073" />
+            <location filename="../../app/application.py" line="4078" />
+            <location filename="../../app/application.py" line="4114" />
+            <location filename="../../app/application.py" line="4119" />
+            <location filename="../../app/application.py" line="4160" />
+            <location filename="../../app/application.py" line="4167" />
+            <location filename="../../app/application.py" line="4291" />
+            <location filename="../../app/application.py" line="4298" />
+            <location filename="../../app/application.py" line="4375" />
+            <location filename="../../app/application.py" line="4383" />
             <source>Export Error</source>
             <translation>Ошибка экспорта</translation>
         </message>
@@ -6501,7 +6502,7 @@ Would you like to recover this file?</source>
             <translation>&amp;Экспорт PDF-отчёта…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4307" />
+            <location filename="../../app/application.py" line="4318" />
             <source>Export PDF Report</source>
             <translation>Экспорт PDF-отчёта</translation>
         </message>
@@ -6511,7 +6512,7 @@ Would you like to recover this file?</source>
             <translation>Экспортировать список растений как &amp;CSV...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4123" />
+            <location filename="../../app/application.py" line="4127" />
             <source>Export Plant List as CSV</source>
             <translation>Экспорт списка растений в CSV</translation>
         </message>
@@ -6536,17 +6537,17 @@ Would you like to recover this file?</source>
             <translation>Экспорт в &amp;DXF…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4261" />
+            <location filename="../../app/application.py" line="4272" />
             <source>Export as DXF</source>
             <translation>Экспорт в DXF</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4040" />
+            <location filename="../../app/application.py" line="4044" />
             <source>Export as PNG</source>
             <translation>Экспорт в PNG</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4082" />
+            <location filename="../../app/application.py" line="4086" />
             <source>Export as SVG</source>
             <translation>Экспорт в SVG</translation>
         </message>
@@ -6566,74 +6567,75 @@ Would you like to recover this file?</source>
             <translation>Экспортировать план как векторный файл SVG</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4151" />
+            <location filename="../../app/application.py" line="4155" />
             <source>Exported {count} plant(s) to: {path}</source>
             <translation>Экспортировано {count} растение(й) в: {path}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4063" />
-            <location filename="../../app/application.py" line="4104" />
-            <location filename="../../app/application.py" line="4275" />
-            <location filename="../../app/application.py" line="4357" />
+            <location filename="../../app/application.py" line="4067" />
+            <location filename="../../app/application.py" line="4108" />
+            <location filename="../../app/application.py" line="4286" />
+            <location filename="../../app/application.py" line="4368" />
             <source>Exported: {path}</source>
             <translation>Экспортировано: {path}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7349" />
+            <location filename="../../app/application.py" line="7360" />
             <source>Failed to create season file:
 {error}</source>
             <translation>Не удалось создать файл сезона:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4281" />
-            <location filename="../../app/application.py" line="4287" />
+            <location filename="../../app/application.py" line="4292" />
+            <location filename="../../app/application.py" line="4298" />
             <source>Failed to export DXF:
 {error}</source>
             <translation>Не удалось экспортировать DXF:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4365" />
-            <location filename="../../app/application.py" line="4373" />
+            <location filename="../../app/application.py" line="4376" />
+            <location filename="../../app/application.py" line="4384" />
             <source>Failed to export PDF report:
 {error}</source>
             <translation>Не удалось экспортировать PDF‑отчёт:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4069" />
-            <location filename="../../app/application.py" line="4074" />
+            <location filename="../../app/application.py" line="4073" />
+            <location filename="../../app/application.py" line="4078" />
             <source>Failed to export PNG:
 {error}</source>
             <translation>Не удалось экспортировать PNG:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4110" />
-            <location filename="../../app/application.py" line="4115" />
+            <location filename="../../app/application.py" line="4114" />
+            <location filename="../../app/application.py" line="4119" />
             <source>Failed to export SVG:
 {error}</source>
             <translation>Не удалось экспортировать SVG:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4157" />
-            <location filename="../../app/application.py" line="4163" />
+            <location filename="../../app/application.py" line="4161" />
+            <location filename="../../app/application.py" line="4167" />
             <source>Failed to export plant list:
 {error}</source>
             <translation>Не удалось экспортировать список растений:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4240" />
+            <location filename="../../app/application.py" line="4244" />
+            <location filename="../../app/application.py" line="4251" />
             <source>Failed to import DXF:
 {error}</source>
             <translation>Не удалось импортировать DXF:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6587" />
+            <location filename="../../app/application.py" line="6598" />
             <source>Failed to import image:
 {error}</source>
             <translation>Не удалось импортировать изображение:
@@ -6649,7 +6651,7 @@ Would you like to recover this file?</source>
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4202" />
+            <location filename="../../app/application.py" line="4206" />
             <source>Failed to print:
 {error}</source>
             <translation>Не удалось напечатать:
@@ -6664,7 +6666,8 @@ Would you like to recover this file?</source>
         </message>
         <message>
             <location filename="../../app/application.py" line="3968" />
-            <location filename="../../app/application.py" line="3997" />
+            <location filename="../../app/application.py" line="3971" />
+            <location filename="../../app/application.py" line="4001" />
             <source>Failed to save file:
 {error}</source>
             <translation>Не удалось сохранить файл:
@@ -6686,7 +6689,7 @@ Would you like to recover this file?</source>
             <translation>Найти и заменить объекты по имени, типу, слою или виду</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7272" />
+            <location filename="../../app/application.py" line="7283" />
             <source>First fall frost</source>
             <translation>Первый осенний заморозок</translation>
         </message>
@@ -6712,7 +6715,7 @@ Would you like to recover this file?</source>
         </message>
         <message>
             <location filename="../../app/application.py" line="2115" />
-            <location filename="../../app/application.py" line="7251" />
+            <location filename="../../app/application.py" line="7262" />
             <source>Garden GPS location — use File &gt; Set Garden Location to configure</source>
             <translation>GPS-координаты участка — настройте через Файл &gt; Задать местоположение участка</translation>
         </message>
@@ -6732,7 +6735,7 @@ Would you like to recover this file?</source>
             <translation>Местоположение участка</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6716" />
+            <location filename="../../app/application.py" line="6727" />
             <source>Garden location updated</source>
             <translation>Местоположение участка обновлено</translation>
         </message>
@@ -6747,7 +6750,7 @@ Would you like to recover this file?</source>
             <translation>Сформировать список покупок: растения, семена и материалы</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4322" />
+            <location filename="../../app/application.py" line="4333" />
             <source>Generating PDF…</source>
             <translation>Формируется PDF…</translation>
         </message>
@@ -6757,7 +6760,7 @@ Would you like to recover this file?</source>
             <translation>Сбор урожая</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6913" />
+            <location filename="../../app/application.py" line="6924" />
             <source>Harvest recorded</source>
             <translation>Сбор урожая зафиксирован</translation>
         </message>
@@ -6767,7 +6770,7 @@ Would you like to recover this file?</source>
             <translation>Выделить совместимые и несовместимые растения рядом с выбранным</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6567" />
+            <location filename="../../app/application.py" line="6578" />
             <source>Images (*.png *.jpg *.jpeg *.tif *.tiff *.bmp);;All Files (*)</source>
             <translation>Изображения (*.png *.jpg *.jpeg *.tif *.tiff *.bmp);;Все файлы (*)</translation>
         </message>
@@ -6781,17 +6784,18 @@ Would you like to recover this file?</source>
             <translation>Импортировать &amp;DXF…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6565" />
+            <location filename="../../app/application.py" line="6576" />
             <source>Import Background Image</source>
             <translation>Импорт фонового изображения</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4213" />
+            <location filename="../../app/application.py" line="4217" />
             <source>Import DXF</source>
             <translation>Импортировать DXF</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4240" />
+            <location filename="../../app/application.py" line="4244" />
+            <location filename="../../app/application.py" line="4251" />
             <source>Import Error</source>
             <translation>Ошибка импорта</translation>
         </message>
@@ -6806,12 +6810,12 @@ Would you like to recover this file?</source>
             <translation>Импортировать фоновое изображение (спутниковый снимок и т. п.)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4246" />
+            <location filename="../../app/application.py" line="4257" />
             <source>Imported {n} item(s) from DXF.</source>
             <translation>Импортировано {n} элемент(ов) из DXF.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6590" />
+            <location filename="../../app/application.py" line="6601" />
             <source>Imported: {path}</source>
             <translation>Импортировано: {path}</translation>
         </message>
@@ -6821,17 +6825,17 @@ Would you like to recover this file?</source>
             <translation>Вставить гильдию…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7066" />
+            <location filename="../../app/application.py" line="7077" />
             <source>Journal note added</source>
             <translation>Заметка в журнале добавлена</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5741" />
+            <location filename="../../app/application.py" line="5752" />
             <source>Language Changed</source>
             <translation>Язык изменён</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5742" />
+            <location filename="../../app/application.py" line="5753" />
             <source>Language has been set to {language}.
 
 Please restart the application for the change to take effect.</source>
@@ -6840,12 +6844,12 @@ Please restart the application for the change to take effect.</source>
 Перезапустите приложение, чтобы изменения вступили в силу.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7270" />
+            <location filename="../../app/application.py" line="7281" />
             <source>Last spring frost</source>
             <translation>Последний весенний заморозок</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7263" />
+            <location filename="../../app/application.py" line="7274" />
             <source>Latitude: {lat}, Longitude: {lon}</source>
             <translation>Широта: {lat}, Долгота: {lon}</translation>
         </message>
@@ -6864,7 +6868,7 @@ Please restart the application for the change to take effect.</source>
             <translation type="vanished">Спутниковый фон загружен (захваченный вид карты, масштаб {zoom}) — холст изменён до {w_m:.0f} м × {h_m:.0f} м</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6680" />
+            <location filename="../../app/application.py" line="6691" />
             <source>Loaded satellite background (captured map view, zoom {zoom}) — canvas resized to {w_m} x {h_m}</source>
             <translation>Спутниковый фон загружен (снимок карты, масштаб {zoom}) — размер холста изменён на {w_m} x {h_m}</translation>
         </message>
@@ -6873,7 +6877,7 @@ Please restart the application for the change to take effect.</source>
             <translation type="vanished">Спутниковый фон загружен ({cols}×{rows} плиток, масштаб {zoom}) — холст изменён до {w_m:.0f} м × {h_m:.0f} м</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6691" />
+            <location filename="../../app/application.py" line="6702" />
             <source>Loaded satellite background ({cols}x{rows} tiles, zoom {zoom}) — canvas resized to {w_m} x {h_m}</source>
             <translation>Спутниковый фон загружен ({cols}x{rows} фрагментов, масштаб {zoom}) — размер холста изменён на {w_m} x {h_m}</translation>
         </message>
@@ -6882,7 +6886,7 @@ Please restart the application for the change to take effect.</source>
             <translation type="vanished">Управление &amp;сезонами...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7357" />
+            <location filename="../../app/application.py" line="7368" />
             <source>New Season Created</source>
             <translation>Новый сезон создан</translation>
         </message>
@@ -6907,33 +6911,33 @@ Please restart the application for the change to take effect.</source>
             <translation type="vanished">Создан новый проект: {width}м × {height}м</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4726" />
+            <location filename="../../app/application.py" line="4737" />
             <source>Night — the sun is below the horizon</source>
             <translation>Ночь — солнце ниже горизонта</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4887" />
+            <location filename="../../app/application.py" line="4898" />
             <source>Nitrogen (N)</source>
             <translation>Азот (N)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4147" />
+            <location filename="../../app/application.py" line="4151" />
             <source>No Plants Found</source>
             <translation>Растения не найдены</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6829" />
+            <location filename="../../app/application.py" line="6840" />
             <source>No changes</source>
             <translation>Изменений нет</translation>
         </message>
         <message>
             <location filename="../../app/application.py" line="2114" />
-            <location filename="../../app/application.py" line="7249" />
+            <location filename="../../app/application.py" line="7260" />
             <source>No location set</source>
             <translation>Местоположение не задано</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4148" />
+            <location filename="../../app/application.py" line="4152" />
             <source>No plants found in the project. The CSV file will be empty.</source>
             <translation>В проекте не найдено растений. Файл CSV будет пустым.</translation>
         </message>
@@ -6944,32 +6948,32 @@ Please restart the application for the change to take effect.</source>
         </message>
         <message>
             <location filename="../../app/application.py" line="2100" />
-            <location filename="../../app/application.py" line="6506" />
+            <location filename="../../app/application.py" line="6517" />
             <source>No selection</source>
             <translation>Ничего не выбрано</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4236" />
+            <location filename="../../app/application.py" line="4240" />
             <source>No supported entities found in the selected layers.</source>
             <translation>В выбранных слоях нет поддерживаемых объектов</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6741" />
+            <location filename="../../app/application.py" line="6752" />
             <source>North orientation set to {angle}°</source>
             <translation>Направление на север: {angle}°</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4235" />
+            <location filename="../../app/application.py" line="4239" />
             <source>Nothing Imported</source>
             <translation>Ничего не импортировано</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4539" />
+            <location filename="../../app/application.py" line="4550" />
             <source>Nothing to redo</source>
             <translation>Повторять нечего</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4529" />
+            <location filename="../../app/application.py" line="4540" />
             <source>Nothing to undo</source>
             <translation>Отменять нечего</translation>
         </message>
@@ -6987,7 +6991,7 @@ Please restart the application for the change to take effect.</source>
             <location filename="../../app/application.py" line="3628" />
             <location filename="../../app/application.py" line="3925" />
             <location filename="../../app/application.py" line="3947" />
-            <location filename="../../app/application.py" line="3976" />
+            <location filename="../../app/application.py" line="3980" />
             <source>Open Garden Planner (*.ogp);;All Files (*)</source>
             <translation>Open Garden Planner (*.ogp);;Все файлы (*)</translation>
         </message>
@@ -7016,7 +7020,7 @@ Please restart the application for the change to take effect.</source>
             <translation>Открыто: {name}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4885" />
+            <location filename="../../app/application.py" line="4896" />
             <source>Overall</source>
             <translation>Общий</translation>
         </message>
@@ -7026,17 +7030,17 @@ Please restart the application for the change to take effect.</source>
             <translation>Наложить полупрозрачные позиции растений из предыдущего сезона</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7407" />
+            <location filename="../../app/application.py" line="7418" />
             <source>Overlay {year} season plants (ghosted)</source>
             <translation>Наложить растения сезона {year} (полупрозрачно)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4309" />
+            <location filename="../../app/application.py" line="4320" />
             <source>PDF Files (*.pdf);;All Files (*)</source>
             <translation>Файлы PDF (*.pdf);;Все файлы (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4042" />
+            <location filename="../../app/application.py" line="4046" />
             <source>PNG Image (*.png);;All Files (*)</source>
             <translation>Изображение PNG (*.png);;Все файлы (*)</translation>
         </message>
@@ -7046,17 +7050,17 @@ Please restart the application for the change to take effect.</source>
             <translation>Вставить объекты из буфера обмена</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6872" />
+            <location filename="../../app/application.py" line="6883" />
             <source>Pest/disease log recorded</source>
             <translation>Журнал вредителей и болезней зафиксирован</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4888" />
+            <location filename="../../app/application.py" line="4899" />
             <source>Phosphorus (P)</source>
             <translation>Фосфор (P)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6101" />
+            <location filename="../../app/application.py" line="6112" />
             <source>Pick an area on Google Maps and load it as a true-to-scale satellite background</source>
             <translation>Выберите область на Google Картах и загрузите её как спутниковый фон в реальном масштабе</translation>
         </message>
@@ -7086,7 +7090,7 @@ Please restart the application for the change to take effect.</source>
             <translation>Укажите истинный север на плане, не поворачивая чертёж</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4889" />
+            <location filename="../../app/application.py" line="4900" />
             <source>Potassium (K)</source>
             <translation>Калий (K)</translation>
         </message>
@@ -7096,7 +7100,7 @@ Please restart the application for the change to take effect.</source>
             <translation>Настро&amp;йки…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4201" />
+            <location filename="../../app/application.py" line="4205" />
             <source>Print Error</source>
             <translation>Ошибка печати</translation>
         </message>
@@ -7146,7 +7150,7 @@ Please restart the application for the change to take effect.</source>
             <translation>Повторить последнее отменённое действие</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4537" />
+            <location filename="../../app/application.py" line="4548" />
             <source>Redo: {desc}</source>
             <translation>Повторить: {desc}</translation>
         </message>
@@ -7178,12 +7182,12 @@ Please restart the application for the change to take effect.</source>
             <translation type="vanished">&amp;Моделирование солнца и тени</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4084" />
+            <location filename="../../app/application.py" line="4088" />
             <source>SVG Vector (*.svg);;All Files (*)</source>
             <translation>Вектор SVG (*.svg);;Все файлы (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6668" />
+            <location filename="../../app/application.py" line="6679" />
             <source>Satellite background</source>
             <translation>Спутниковый фон</translation>
         </message>
@@ -7193,7 +7197,7 @@ Please restart the application for the change to take effect.</source>
             <translation>Сохранить &amp;как...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3974" />
+            <location filename="../../app/application.py" line="3978" />
             <source>Save Project As</source>
             <translation>Сохранить проект как</translation>
         </message>
@@ -7215,12 +7219,12 @@ Please restart the application for the change to take effect.</source>
             <translation>Сохранить проект с новым именем</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4002" />
+            <location filename="../../app/application.py" line="4006" />
             <source>Saved: {path}</source>
             <translation>Сохранено: {path}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4017" />
+            <location filename="../../app/application.py" line="4021" />
             <source>Saved: {path}. The plan now follows your own date and time, no longer the example's.</source>
             <translation>Сохранено: {path}. Теперь план следует вашим дате и времени, а не дате и времени примера.</translation>
         </message>
@@ -7235,7 +7239,7 @@ Please restart the application for the change to take effect.</source>
             <translation>Сезон</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7358" />
+            <location filename="../../app/application.py" line="7369" />
             <source>Season {year} has been created.
 
 Open the new season now?</source>
@@ -7244,18 +7248,18 @@ Open the new season now?</source>
 Открыть новый сезон сейчас?</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7301" />
+            <location filename="../../app/application.py" line="7312" />
             <source>Season {year} — use File &gt; Manage Seasons to manage seasons</source>
             <translation>Сезон {year} — настройте через Файл &gt; Управление сезонами</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7299" />
+            <location filename="../../app/application.py" line="7310" />
             <source>Season: {year}</source>
             <translation>Сезон: {year}</translation>
         </message>
         <message>
             <location filename="../../app/application.py" line="2122" />
-            <location filename="../../app/application.py" line="7294" />
+            <location filename="../../app/application.py" line="7305" />
             <source>Season: —</source>
             <translation>Сезон: —</translation>
         </message>
@@ -7276,8 +7280,8 @@ Open the new season now?</source>
             <translation>Выделить вс&amp;ё</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6208" />
-            <location filename="../../app/application.py" line="6222" />
+            <location filename="../../app/application.py" line="6219" />
+            <location filename="../../app/application.py" line="6233" />
             <source>Select a plant object (tree, shrub, or perennial) to assign species data</source>
             <translation>Выберите объект растения (дерево, кустарник или многолетник), чтобы назначить данные о виде</translation>
         </message>
@@ -7287,7 +7291,7 @@ Open the new season now?</source>
             <translation>Выделить все объекты</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4570" />
+            <location filename="../../app/application.py" line="4581" />
             <source>Selected {count} object(s)</source>
             <translation>Выбрано {count} объект(ов)</translation>
         </message>
@@ -7332,12 +7336,12 @@ Open the new season now?</source>
             <translation>Задать направление на север...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6106" />
+            <location filename="../../app/application.py" line="6117" />
             <source>Set a Google Maps API key in Preferences or OGP_GOOGLE_MAPS_KEY in your .env file to enable satellite background loading</source>
             <translation>Укажите ключ Google Maps API в Настройках или переменную OGP_GOOGLE_MAPS_KEY в файле .env, чтобы включить загрузку спутникового фона</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6625" />
+            <location filename="../../app/application.py" line="6636" />
             <source>Set a Google Maps API key in Preferences or OGP_GOOGLE_MAPS_KEY in your .env file to enable satellite background loading.</source>
             <translation>Укажите ключ Google Maps API в Настройках или переменную OGP_GOOGLE_MAPS_KEY в файле .env, чтобы включить загрузку спутникового фона.</translation>
         </message>
@@ -7347,7 +7351,7 @@ Open the new season now?</source>
             <translation>Задайте общий для проекта анализ почвы — он будет использоваться, если у отдельных грядок нет своего</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4722" />
+            <location filename="../../app/application.py" line="4733" />
             <source>Set garden location first: File → Set Garden Location…</source>
             <translation>Сначала задайте местоположение участка: Файл → Задать местоположение участка…</translation>
         </message>
@@ -7434,7 +7438,7 @@ Open the new season now?</source>
             <translation type="vanished">Смоделировать солнечные тени для выбранной даты и времени суток</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4249" />
+            <location filename="../../app/application.py" line="4260" />
             <source>Skipped {k} unsupported entity/entities ({types}).</source>
             <translation>Пропущено {k} неподдерживаемых объектов ({types}).</translation>
         </message>
@@ -7474,27 +7478,27 @@ Open the new season now?</source>
             <translation>&amp;Наложение «Здоровье почвы»</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4880" />
+            <location filename="../../app/application.py" line="4891" />
             <source>Soil Health Overlay</source>
             <translation>Наложение «Здоровье почвы»</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4877" />
+            <location filename="../../app/application.py" line="4888" />
             <source>Soil Overlay</source>
             <translation>Наложение «Почва»</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4881" />
+            <location filename="../../app/application.py" line="4892" />
             <source>Soil parameter:</source>
             <translation>Параметр почвы:</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6834" />
+            <location filename="../../app/application.py" line="6845" />
             <source>Soil test recorded</source>
             <translation>Анализ почвы зафиксирован</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6955" />
+            <location filename="../../app/application.py" line="6966" />
             <source>Succession plan saved</source>
             <translation>План севооборота сохранён</translation>
         </message>
@@ -7522,7 +7526,7 @@ Details: {error}</source>
 Подробности: {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7034" />
+            <location filename="../../app/application.py" line="7045" />
             <source>The active layer is locked; unlock it to add a journal note</source>
             <translation>Активный слой заблокирован; разблокируйте его, чтобы добавить заметку в журнал</translation>
         </message>
@@ -7532,27 +7536,27 @@ Details: {error}</source>
             <translation>Размер холста в поле {field} должен быть в диапазоне от 50 до 100 000 см.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6603" />
+            <location filename="../../app/application.py" line="6614" />
             <source>The fetched picture is larger than a plan's canvas can be; nothing changed. Choose a smaller area.</source>
             <translation>Загруженное изображение больше, чем может быть холст плана; ничего не изменено. Выберите меньшую область.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6599" />
+            <location filename="../../app/application.py" line="6610" />
             <source>The fetched satellite picture could not be loaded; nothing changed.</source>
             <translation>Не удалось загрузить полученный спутниковый снимок; ничего не изменено.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6170" />
+            <location filename="../../app/application.py" line="6181" />
             <source>The guild was not inserted; the plan changed meanwhile</source>
             <translation>Гильдия не вставлена; план за это время изменился</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7062" />
+            <location filename="../../app/application.py" line="7073" />
             <source>The journal note could not be added; nothing changed</source>
             <translation>Не удалось добавить заметку дневника; ничего не изменено</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7097" />
+            <location filename="../../app/application.py" line="7108" />
             <source>The journal note could not be saved; nothing changed</source>
             <translation>Не удалось сохранить заметку дневника; ничего не изменено</translation>
         </message>
@@ -7572,28 +7576,28 @@ Details: {error}</source>
             <translation>Значение в поле {field} плана должно быть положительным.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6226" />
+            <location filename="../../app/application.py" line="6237" />
             <source>The plant already has this species data</source>
             <translation>У растения уже есть эти данные о виде</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6227" />
-            <location filename="../../app/application.py" line="6228" />
+            <location filename="../../app/application.py" line="6238" />
+            <location filename="../../app/application.py" line="6239" />
             <source>The species record is incomplete</source>
             <translation>Запись о виде неполная</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5705" />
+            <location filename="../../app/application.py" line="5716" />
             <source>Theme changed to {theme}</source>
             <translation>Тема изменена на {theme}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7123" />
+            <location filename="../../app/application.py" line="7134" />
             <source>This journal pin is on a locked layer; unlock the layer first</source>
             <translation>Эта булавка журнала находится на заблокированном слое; сначала разблокируйте слой</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7121" />
+            <location filename="../../app/application.py" line="7132" />
             <source>This journal pin is part of a group; ungroup it first</source>
             <translation>Эта булавка журнала входит в группу; сначала разгруппируйте её</translation>
         </message>
@@ -7692,17 +7696,17 @@ Details: {error}</source>
             <translation>Отменить последнее действие</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4527" />
+            <location filename="../../app/application.py" line="4538" />
             <source>Undo: {desc}</source>
             <translation>Отменить: {desc}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4394" />
+            <location filename="../../app/application.py" line="4405" />
             <source>Unsaved Changes</source>
             <translation>Несохранённые изменения</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6274" />
+            <location filename="../../app/application.py" line="6285" />
             <source>Updated plant with species: {name}</source>
             <translation>Обновлено растение с видом: {name}</translation>
         </message>
@@ -7741,7 +7745,7 @@ Details: {error}</source>
             <translation type="vanished">X: 0.00 см  Y: 0.00 см</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6486" />
+            <location filename="../../app/application.py" line="6497" />
             <source>X: {x}  Y: {y}</source>
             <translation>X: {x}  Y: {y}</translation>
         </message>
@@ -7759,7 +7763,7 @@ Please save your project to a permanent location.</source>
 Сохраните проект в постоянное расположение.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7266" />
+            <location filename="../../app/application.py" line="7277" />
             <source>Zone</source>
             <translation>Зона</translation>
         </message>
@@ -7789,28 +7793,28 @@ Please save your project to a permanent location.</source>
             <translation>Отдалить холст</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7476" />
+            <location filename="../../app/application.py" line="7487" />
             <source>frost alert</source>
             <translation>Оповещение о заморозках</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7476" />
+            <location filename="../../app/application.py" line="7487" />
             <source>frost alerts</source>
             <translation>Оповещения о заморозках</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4886" />
+            <location filename="../../app/application.py" line="4897" />
             <source>pH</source>
             <translation>pH</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6549" />
-            <location filename="../../app/application.py" line="6551" />
+            <location filename="../../app/application.py" line="6560" />
+            <location filename="../../app/application.py" line="6562" />
             <source>{count} objects selected</source>
             <translation>{count} объектов выбрано</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6544" />
+            <location filename="../../app/application.py" line="6555" />
             <source>{count} objects | Total Area: {area} | Total Perimeter: {perimeter}</source>
             <translation>{count} объектов | Общая площадь: {area} | Общий периметр: {perimeter}</translation>
         </message>
@@ -11647,12 +11651,13 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
         </message>
         <message>
             <location filename="../../ui/panels/plant_lists_panel.py" line="457" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="465" />
             <source>Could not export list: {error}</source>
             <translation>Не удалось экспортировать список: {error}</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="502" />
-            <location filename="../../ui/panels/plant_lists_panel.py" line="510" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="517" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="525" />
             <source>Could not import list: {error}</source>
             <translation>Не удалось импортировать список: {error}</translation>
         </message>
@@ -11672,17 +11677,18 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>Перетащите, чтобы разместить на холсте</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="529" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="544" />
             <source>Edit Note...</source>
             <translation>Редактировать заметку…</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="596" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="611" />
             <source>Edit Plant Note</source>
             <translation>Редактировать заметку о растении…</translation>
         </message>
         <message>
             <location filename="../../ui/panels/plant_lists_panel.py" line="456" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="464" />
             <source>Export Failed</source>
             <translation>Ошибка экспорта</translation>
         </message>
@@ -11703,13 +11709,13 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
         </message>
         <message>
             <location filename="../../ui/panels/plant_lists_panel.py" line="240" />
-            <location filename="../../ui/panels/plant_lists_panel.py" line="546" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="561" />
             <source>Favorites</source>
             <translation>Избранное</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="501" />
-            <location filename="../../ui/panels/plant_lists_panel.py" line="509" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="516" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="524" />
             <source>Import Failed</source>
             <translation>Ошибка импорта</translation>
         </message>
@@ -11719,23 +11725,23 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>Импортировать список из JSON…</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="474" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="489" />
             <source>Import Plant List</source>
             <translation>Импортировать список растений</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="493" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="508" />
             <source>Import Successful</source>
             <translation>Импорт выполнен</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="494" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="509" />
             <source>Imported list '{name}' with {count} plants.</source>
             <translation>Импортирован список "{name}" с {count} растениями.</translation>
         </message>
         <message>
             <location filename="../../ui/panels/plant_lists_panel.py" line="439" />
-            <location filename="../../ui/panels/plant_lists_panel.py" line="476" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="491" />
             <source>JSON Files (*.json)</source>
             <translation>Файлы JSON (*.json)</translation>
         </message>
@@ -11755,7 +11761,7 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>Название списка:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="539" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="554" />
             <source>Move to List</source>
             <translation>Перенести в список</translation>
         </message>
@@ -11775,12 +11781,12 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>Новое название:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="697" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="712" />
             <source>No Plants Selected</source>
             <translation>Растения не выбраны</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="597" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="612" />
             <source>Note for {name}:</source>
             <translation>Заметка для {name}:</translation>
         </message>
@@ -11791,12 +11797,12 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>Заметка: {note}</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="698" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="713" />
             <source>Please select one or more plants on the canvas first.</source>
             <translation>Сначала выберите одно или несколько растений на холсте.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="584" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="599" />
             <source>Remove from List</source>
             <translation>Убрать из списка</translation>
         </message>
@@ -11811,12 +11817,12 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>Переименовать список растений…</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="576" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="591" />
             <source>Select matching plant on canvas to update snapshot</source>
             <translation>Выберите соответствующее растение на холсте, чтобы обновить данные</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="654" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="669" />
             <source>Snapshot Updated</source>
             <translation>Данные обновлены</translation>
         </message>
@@ -11826,19 +11832,24 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>Источник: {source}</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="655" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="670" />
             <source>Species data updated from selected canvas plant.</source>
             <translation>Данные вида обновлены по выбранному растению на холсте.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="467" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="475" />
             <source>The file is not a plant list exported by this app.</source>
             <translation>Файл не является списком растений, экспортированным этим приложением.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="468" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="478" />
             <source>The file is too large to be a plant list.</source>
             <translation>Файл слишком велик для списка растений.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/panels/plant_lists_panel.py" line="481" />
+            <source>The list no longer exists.</source>
+            <translation>Список больше не существует.</translation>
         </message>
         <message>
             <location filename="../../ui/panels/plant_lists_panel.py" line="318" />
@@ -11846,12 +11857,12 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>Неизвестное растение</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="562" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="577" />
             <source>Update from Plan</source>
             <translation>Обновить из плана</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="572" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="587" />
             <source>Update stored snapshot from selected canvas plant</source>
             <translation>Обновить сохранённые данные по выбранному растению на холсте</translation>
         </message>
@@ -13006,7 +13017,7 @@ to assign species data.</source>
         <name>ProjectManager</name>
         <message>
             <location filename="../../core/project.py" line="1343" />
-            <location filename="../../ui/operations/files.py" line="754" />
+            <location filename="../../ui/operations/files.py" line="756" />
             <source>Choose a template filename outside the current project and bundled examples.</source>
             <translation>Выберите имя файла шаблона за пределами текущего проекта и встроенных примеров.</translation>
         </message>

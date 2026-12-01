@@ -152,10 +152,10 @@ def _guild_template_map() -> dict[str, str]:
     return GuildTemplateEditor.refusal_messages()
 
 
-def _plant_list_import_map() -> dict[str, str]:
+def _plant_list_file_map() -> dict[str, str]:
     from open_garden_planner.ui.panels.plant_lists_panel import PlantListsPanel
 
-    return PlantListsPanel.import_refusal_messages()
+    return PlantListsPanel.list_file_refusal_messages()
 
 
 def _p3_cases() -> list[tuple[str, frozenset[str], tuple[Callable[..., Any], ...],
@@ -171,12 +171,13 @@ def _p3_cases() -> list[tuple[str, frozenset[str], tuple[Callable[..., Any], ...
          _satellite_map),
         ("guild_template", guilds.SAVE_TEMPLATE_CODES, (guilds.save_guild_template,),
          _guild_template_map),
-        ("plant_list_import", libraries.IMPORT_LIST_CODES, (libraries.import_plant_list,),
-         _plant_list_import_map),
+        ("plant_list_file", libraries.IMPORT_LIST_CODES | libraries.EXPORT_LIST_CODES,
+         (libraries.import_plant_list, libraries.export_plant_list, libraries._require_list),
+         _plant_list_file_map),
     ]
 
 
-P3_IDS = ["apply_species", "satellite", "guild_template", "plant_list_import"]
+P3_IDS = ["apply_species", "satellite", "guild_template", "plant_list_file"]
 
 
 @pytest.mark.parametrize("index", range(len(P3_IDS)), ids=P3_IDS)
@@ -196,13 +197,22 @@ def test_the_file_menus_codes_have_a_text(qtbot: Any) -> None:
     assert NO_CODE in messages
 
 
-# The convention, enforced: inside ``except OperationRefused as x`` a GUI module may read
-# ``x.code`` / ``x.__cause__`` and pass ``x`` to ``message_for``, a ``*refusal*`` mapping
-# helper or a logger, nothing else.
-# ``str(x)``, an f-string or ``.format(error=x)`` would show the agent's English text,
-# which names tools, in a dialog (r1 review).
+# The convention, enforced (r1 review). A GUI module (``app/``, ``ui/`` outside
+# ``ui/operations/``) never shows a refusal's agent text:
+#
+# * inside ``except OperationRefused as x``, ``x`` is read only as ``x.code`` /
+#   ``x.__cause__`` or passed to ``message_for``, a logger or one of the named mapping
+#   helpers below (whose own bodies are checked not to ``str()`` it);
+# * a ``try`` that calls an operation (a name imported from ``ui.operations``) and has a
+#   broad handler (``ValueError``/``Exception``) that shows the exception has an
+#   ``except OperationRefused`` BEFORE it, so a refusal never reaches ``str(e)``.
 _ALLOWED_ATTRS = {"code", "__cause__"}
-_ALLOWED_CALLS = {"message_for", "warning", "info", "debug", "error", "exception"}
+_LOGGER_CALLS = {"warning", "info", "debug", "error", "exception"}
+#: Helpers that map a refusal's code to text; their bodies are scanned too.
+REFUSAL_HELPERS = {"_file_refusal_text", "_report_constraint_refusal", "_boolean_refusal_text"}
+_BROAD = {"ValueError", "Exception", "BaseException"}
+#: ``ui.operations`` modules whose names are helpers, not operations.
+_NOT_OPERATIONS = {"binding", "context", "resolve"}
 
 
 def _gui_modules() -> list[Any]:
@@ -213,37 +223,118 @@ def _gui_modules() -> list[Any]:
     return [p for p in paths if (root / "ui" / "operations") not in p.parents]
 
 
-def _leaks(source: str) -> list[int]:
-    tree = ast.parse(source)
+def _parents(tree: ast.AST) -> dict[ast.AST, ast.AST]:
     parents: dict[ast.AST, ast.AST] = {}
     for node in ast.walk(tree):
         for child in ast.iter_child_nodes(node):
             parents[child] = node
+    return parents
+
+
+def _called_name(call: ast.Call) -> str:
+    func = call.func
+    return func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+
+
+def _bad_uses(name: str, body: list[ast.stmt], parents: dict[ast.AST, ast.AST]) -> list[int]:
+    """Lines where ``name`` is used other than the allowed ways."""
     bad: list[int] = []
-    for handler in ast.walk(tree):
-        if not isinstance(handler, ast.ExceptHandler) or handler.name is None:
-            continue
-        caught = ast.unparse(handler.type) if handler.type is not None else ""
-        if "OperationRefused" not in caught:
-            continue
-        for statement in handler.body:
-            for node in ast.walk(statement):
-                if not (isinstance(node, ast.Name) and node.id == handler.name):
+    for statement in body:
+        for node in ast.walk(statement):
+            if not (isinstance(node, ast.Name) and node.id == name):
+                continue
+            parent = parents.get(node)
+            if isinstance(parent, ast.Attribute) and parent.attr in _ALLOWED_ATTRS:
+                continue
+            if isinstance(parent, ast.Call) and node in parent.args:
+                called = _called_name(parent)
+                if called == "message_for" or called in _LOGGER_CALLS or called in REFUSAL_HELPERS:
                     continue
-                parent = parents.get(node)
-                if isinstance(parent, ast.Attribute) and parent.attr in _ALLOWED_ATTRS:
-                    continue
-                if isinstance(parent, ast.Call) and node in parent.args:
-                    func = parent.func
-                    called = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
-                    # ... or a mapping helper named for it (``_file_refusal_text``,
-                    # ``_report_constraint_refusal``), which reads ``.code`` itself.
-                    if called in _ALLOWED_CALLS or "refusal" in called:
-                        continue
-                bad.append(node.lineno)
+            bad.append(node.lineno)
     return bad
 
 
+def _caught(handler: ast.ExceptHandler) -> set[str]:
+    if handler.type is None:
+        return {"BaseException"}
+    nodes = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
+    return {getattr(n, "id", None) or getattr(n, "attr", "") for n in nodes}
+
+
+def _operation_names(tree: ast.AST) -> set[str]:
+    """Names bound by ``from open_garden_planner.ui.operations[...] import ...``: the
+    operation functions and the operation modules (``library_operations``)."""
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ImportFrom) or not node.module:
+            continue
+        module = node.module
+        if module == "open_garden_planner.ui.operations":
+            names.update(
+                a.asname or a.name for a in node.names if a.name not in _NOT_OPERATIONS
+            )
+        elif module.startswith("open_garden_planner.ui.operations."):
+            if module.rsplit(".", 1)[1] in _NOT_OPERATIONS:
+                continue
+            names.update(a.asname or a.name for a in node.names)
+    return names
+
+
+def _calls_an_operation(body: list[ast.stmt], operations: set[str]) -> bool:
+    """Whether ``body`` calls an operation outside an inner ``try`` that handles its
+    refusal itself."""
+    stack: list[ast.AST] = list(body)
+    while stack:
+        node = stack.pop()
+        if isinstance(node, ast.Try) and any(
+            "OperationRefused" in _caught(h) for h in node.handlers
+        ):
+            stack.extend(node.handlers)
+            stack.extend(node.orelse)
+            stack.extend(node.finalbody)
+            continue
+        stack.extend(ast.iter_child_nodes(node))
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if isinstance(func, ast.Name) and func.id in operations:
+            return True
+        if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) \
+                and func.value.id in operations:
+            return True
+    return False
+
+
+def _leaks(source: str) -> list[int]:
+    tree = ast.parse(source)
+    parents = _parents(tree)
+    operations = _operation_names(tree)
+    bad: list[int] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name in REFUSAL_HELPERS:
+            params = [a.arg for a in node.args.args if a.arg not in ("self", "cls")]
+            if params:
+                for inner in ast.walk(node):
+                    if isinstance(inner, ast.Call) and _called_name(inner) == "str" \
+                            and any(isinstance(a, ast.Name) and a.id == params[0]
+                                    for a in inner.args):
+                        bad.append(inner.lineno)
+        if not isinstance(node, ast.Try):
+            continue
+        seen_refusal = False
+        calls_operation = _calls_an_operation(node.body, operations)
+        for handler in node.handlers:
+            caught = _caught(handler)
+            if "OperationRefused" in caught:
+                seen_refusal = True
+                if handler.name:
+                    bad.extend(_bad_uses(handler.name, handler.body, parents))
+            elif caught & _BROAD and handler.name and calls_operation and not seen_refusal:
+                bad.extend(_bad_uses(handler.name, handler.body, parents))
+    return sorted(set(bad))
+
+
+@pytest.mark.guard
 def test_no_gui_handler_shows_a_refusals_agent_text() -> None:
     offenders = [
         f"{path.name}:{line}"
@@ -261,5 +352,34 @@ def test_the_guard_catches_a_leak() -> None:
         "    if refused.code == 'a':\n"
         "        box.show(message_for(messages, refused))\n"
     )
+    broad = (
+        "from open_garden_planner.ui.operations.files import import_dxf\n"
+        "try:\n    import_dxf(ctx)\nexcept ValueError as error:\n    box.show(str(error))\n"
+    )
+    broad_after = (
+        "from open_garden_planner.ui.operations.files import import_dxf\n"
+        "try:\n    import_dxf(ctx)\nexcept OperationRefused as refused:\n"
+        "    box.show(message_for(m, refused))\nexcept Exception as error:\n"
+        "    box.show(str(error))\n"
+    )
+    helper = (
+        "def _file_refusal_text(refused):\n    return str(refused)\n"
+    )
+    nested = (
+        "from open_garden_planner.ui.operations import guilds\n"
+        "try:\n    try:\n        guilds.save(ctx)\n    except OperationRefused as refused:\n"
+        "        box.show(message_for(m, refused))\nexcept Exception as error:\n"
+        "    box.show(str(error))\n"
+    )
+    module = (
+        "from open_garden_planner.ui.operations import libraries as library_operations\n"
+        "try:\n    library_operations.export_plant_list(ctx)\n"
+        "except Exception as e:\n    box.show(str(e))\n"
+    )
     assert _leaks(leak) == [4]
     assert _leaks(fine) == []
+    assert _leaks(broad) == [5]
+    assert _leaks(broad_after) == []
+    assert _leaks(helper) == [2]
+    assert _leaks(module) == [5]
+    assert _leaks(nested) == []

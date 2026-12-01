@@ -221,7 +221,8 @@ def export_pdf(
            undo="not_undoable", reason=FILE_REASON)
 def export_dxf(ctx: OpContext, *, file_path: str | None) -> dict[str, Any]:
     """Export the plan to a DXF drawing."""
-    return export_dxf_file(ctx.scene, ctx.project_manager, file_path)
+    # A missing folder is an ExportRefused (bad_path): an OperationRefused with that code.
+    return _writing(lambda: export_dxf_file(ctx.scene, ctx.project_manager, file_path))
 
 
 @operation(domain="files", effect="file", gate="write_token",

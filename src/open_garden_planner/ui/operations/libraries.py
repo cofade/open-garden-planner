@@ -488,6 +488,8 @@ def set_favorite(
 #: The refusal codes ``import_plant_list`` raises; the Plant Lists panel maps each to its
 #: own text (``tests/unit/test_gui_refusal_messages.py``).
 IMPORT_LIST_CODES = frozenset({"invalid_import", "too_large"})
+#: The refusal codes ``export_plant_list`` raises (its list is gone).
+EXPORT_LIST_CODES = frozenset({"unknown_list"})
 
 
 @operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",

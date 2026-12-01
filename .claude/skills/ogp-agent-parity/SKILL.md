@@ -514,7 +514,8 @@ apply); stop and ask on the issue instead.
 - **Moving a `tr()` string to another class.** Its translation context changes.
 - **An open tool that names the owner's files.** A tool whose result holds a path or a file
   name of the owner's machine is `gate="write_token"`, reads included (section 8.19, "Paths
-  and the token"). A path a tool takes goes through `resolve_export_path` (output) or
-  `resolve_input_path` (input), never `Path(text).resolve()`, which uses the working folder.
+  and the token"). A path a tool takes joins the plan's folder: `resolve_export_path` (an
+  output), `resolve_input_path` (a file read as named) or `resolve_plan_relative` under a check
+  of your own; never `Path(text).resolve()`, which uses the working folder.
 - **A plain `ValueError` from a check a GUI path reaches.** Raise `OperationRefused` with a
   code, so the handler's `except OperationRefused` and its text map cover it.

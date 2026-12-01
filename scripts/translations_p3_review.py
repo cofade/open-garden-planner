@@ -64,6 +64,7 @@ DE = {
         "The file is not a plant list exported by this app.":
             "Die Datei ist keine von dieser App exportierte Pflanzenliste.",
         "The file is too large to be a plant list.": "Die Datei ist zu groß für eine Pflanzenliste.",
+        "The list no longer exists.": "Die Liste existiert nicht mehr.",
     },
 }
 
@@ -127,6 +128,7 @@ ES = {
             "El archivo no es una lista de plantas exportada por esta aplicación.",
         "The file is too large to be a plant list.":
             "El archivo es demasiado grande para ser una lista de plantas.",
+        "The list no longer exists.": "La lista ya no existe.",
     },
 }
 
@@ -190,5 +192,6 @@ FR = {
             "Le fichier n'est pas une liste de plantes exportée par cette application.",
         "The file is too large to be a plant list.":
             "Le fichier est trop volumineux pour être une liste de plantes.",
+        "The list no longer exists.": "La liste n'existe plus.",
     },
 }

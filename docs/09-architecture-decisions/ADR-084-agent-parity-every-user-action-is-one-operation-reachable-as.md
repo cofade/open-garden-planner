@@ -1145,11 +1145,12 @@ Eleven tools and three named changes (tier B, package 3 of the parity epic). The
 - **One path resolver.** Every output goes through `resolve_export_path`. Its refusal for a
   missing folder is now an `ExportRefused` (a `ValueError` subclass with the code `bad_path`), so
   the message is unchanged for the four older tools and a new operation can make it an
-  `OperationRefused`. A file to READ (a DXF, a template) goes through `resolve_input_path`, built on
-  the same base folder (`resolve_plan_relative`: the plan's folder, never the working folder): the
-  name is used as given (the dialog offers All Files) and the file must exist. The first version
-  ran the input through `resolve_export_path`, which rewrote its extension to `.dxf`; the P3 review
-  replaced that. A template is then checked by `validate_open_plan`, as `open_plan` does.
+  `OperationRefused`. A DXF to READ goes through `resolve_input_path`, built on the same base
+  folder (`resolve_plan_relative`: the plan's folder, never the working folder): the name is used
+  as given (the dialog offers All Files) and the file must exist. The first version ran the input
+  through `resolve_export_path`, which rewrote its extension to `.dxf`; the P3 review replaced
+  that. A template to open joins the same base folder (`resolve_plan_relative`) and is then
+  checked by `validate_open_plan`, as `open_plan` does, so its refusal text stays the same.
 - **The DXF import is one undo step, which it was not.** `DxfImportService.import_file` added
   the layers a file named to the scene while it parsed, outside any command: undoing the import
   left them, and a refusal after the parse left them too. It now leaves the scene untouched and
@@ -1309,7 +1310,8 @@ plus the offline catalog search the same dialog starts with (FR-AGENT-79 to 82).
 
 ## ADR-084 addendum: the P3 review (#821, #822, #823, #833, #834)
 
-Two review rounds of package 3 found the same few shapes in several places. One rule each:
+The first review round of package 3 (two reports) found the same few shapes in several places.
+One rule each:
 
 - **A refusal in the GUI.** A handler never shows `str(refused)` (the agent's English sentence,
   which names tools). It maps `refused.code` through an exhaustive `code -> translated text` map
@@ -1329,8 +1331,10 @@ Two review rounds of package 3 found the same few shapes in several places. One 
   four #823 reads. The open reads return ids and values only (`list_custom_plants` carries web
   image URLs, `list_seed_packets` only `has_photo`, `export_plant_list` species keys and notes).
   Tools shipped before P3 keep their gate. A path a tool takes is joined to the plan's folder
-  (`resolve_plan_relative`), never to the working folder; `resolve_input_path` reads a file as
-  named and checks it exists.
+  (`resolve_plan_relative`), never to the working folder. `resolve_input_path` (a file read as
+  named, which must exist) serves the DXF import; the template, the background image and
+  `create_season`'s target join the same folder but keep their own checks (`validate_open_plan`,
+  `check_image_path`, the `.ogp` check), so their refusal codes and agent text did not change.
 - **The context a widget writes with.** A view or dialog runs the app's `OpContext`; one built
   without it logs an error and drops the write (`required_context`) instead of making a private
   context with its own undo stack, whose writes refreshed no other view. Library widgets use

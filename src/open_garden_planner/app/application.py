@@ -3966,6 +3966,10 @@ class GardenPlannerApp(QMainWindow):
                 )
                 QMessageBox.critical(self, self.tr("Error"),
                                      self.tr("Failed to save file:\n{error}").format(error=shown))
+            except Exception as error:  # never out of a Qt slot (the target check reads the disk)
+                QMessageBox.critical(self, self.tr("Error"),
+                                     self.tr("Failed to save file:\n{error}").format(
+                                         error=self._plan_error_message(error)))
 
     def _on_save_as(self) -> None:
         """Handle Save As action."""
@@ -4239,6 +4243,13 @@ class GardenPlannerApp(QMainWindow):
             QMessageBox.critical(
                 self, self.tr("Import Error"), self.tr("Failed to import DXF:\n{error}").format(
                     error=message_for(refusal_messages(), refused)
+                )
+            )
+            return
+        except Exception as error:  # never out of a Qt slot (the import reads the disk)
+            QMessageBox.critical(
+                self, self.tr("Import Error"), self.tr("Failed to import DXF:\n{error}").format(
+                    error=error
                 )
             )
             return

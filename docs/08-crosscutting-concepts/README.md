@@ -5026,8 +5026,11 @@ the gate they shipped with. A path a tool TAKES is never resolved against the pr
 folder (the install folder in the frozen build, #199): `resolve_plan_relative` joins a relative
 path to the folder the GUI's dialogs open in (`default_dialog_dir`); `resolve_export_path`
 (an output: suffix applied, folder must exist) and `resolve_input_path` (an input: the name as
-given, since the open dialogs offer All Files, and the file must exist) are built on it. The
-DXF import, the background-image import, the templates and `create_season`'s target use them.
+given, since the open dialogs offer All Files, and the file must exist) are built on it. The DXF
+import reads through `resolve_input_path`; a template to open, a background image and
+`create_season`'s target (an output that keeps its own `.ogp` check) join the same base folder
+through `resolve_plan_relative` / `check_image_path(base_dir=...)` and keep their own checks,
+codes and agent text (`validate_open_plan`, `check_image_path`).
 
 **A refusal in the GUI (P3 review).** A GUI handler never shows a refusal's `str()`: that is the
 agent's English sentence and names tools. It maps `refused.code` with

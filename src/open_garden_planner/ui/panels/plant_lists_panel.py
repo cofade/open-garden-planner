@@ -450,7 +450,15 @@ class PlantListsPanel(QWidget):
                     self.tr("Export Successful"),
                     self.tr("List exported to {path}").format(path=file_path),
                 )
-            except Exception as e:
+            except OperationRefused as refused:
+                QMessageBox.warning(
+                    self,
+                    self.tr("Export Failed"),
+                    self.tr("Could not export list: {error}").format(
+                        error=message_for(self.list_file_refusal_messages(), refused)
+                    ),
+                )
+            except Exception as e:  # writing the file: the OS's own (localised) text
                 QMessageBox.warning(
                     self,
                     self.tr("Export Failed"),
@@ -458,14 +466,21 @@ class PlantListsPanel(QWidget):
                 )
 
     @staticmethod
-    def import_refusal_messages() -> dict[str, str]:
-        """The panel's text for each refusal of ``import_plant_list``
-        (``libraries.IMPORT_LIST_CODES``)."""
+    def list_file_refusal_messages() -> dict[str, str]:
+        """The panel's text for each refusal of ``import_plant_list`` and
+        ``export_plant_list`` (``libraries.IMPORT_LIST_CODES``, ``EXPORT_LIST_CODES``)."""
         from PyQt6.QtCore import QCoreApplication
 
         return {
-            "invalid_import": QCoreApplication.translate("PlantListsPanel", "The file is not a plant list exported by this app."),
-            "too_large": QCoreApplication.translate("PlantListsPanel", "The file is too large to be a plant list."),
+            "invalid_import": QCoreApplication.translate(
+                "PlantListsPanel", "The file is not a plant list exported by this app."
+            ),
+            "too_large": QCoreApplication.translate(
+                "PlantListsPanel", "The file is too large to be a plant list."
+            ),
+            "unknown_list": QCoreApplication.translate(
+                "PlantListsPanel", "The list no longer exists."
+            ),
         }
 
     def _on_import_list(self) -> None:
@@ -500,7 +515,7 @@ class PlantListsPanel(QWidget):
                     self,
                     self.tr("Import Failed"),
                     self.tr("Could not import list: {error}").format(
-                        error=message_for(self.import_refusal_messages(), refused)
+                        error=message_for(self.list_file_refusal_messages(), refused)
                     ),
                 )
             except Exception as e:  # reading the file: the OS's own (localised) text
