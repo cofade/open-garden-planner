@@ -36,7 +36,7 @@ No roadmap phase is active. Open work is tracked in GitHub issues; the current t
 | 3D rendering quality and performance | #744, #804, #806, #809, #831, #1012, #1061 | The 3D view's trust and frame budget. #1061 collects the 3D backlog package's known smells. #804 (a smooth year lapse) waits on a recorded tour's per-date memory cost (about 11-17 MB a date, measured in #1013's work). #806's eye-level night, #809's real device-loss recovery, #831's pane-versus-capture occlusion and #1012's orbit swim (`aoBias` 1.4) each wait on an owner decision. |
 | Documentation before advertising | #939 | The user-facing documents describe today's product before it is shared. |
 | 2D canvas follow-ups | #855 | Open-frame weighted-path cost for hundreds of garden lights at a grazing sun. |
-| Agent parity (epic #810) | #824-#826, #835 | Every user action reachable as an MCP tool, enforced by gates (ADR-084). #811 shipped in v1.43.5, package 1 (#812-#816) in v1.45.0 and package 2 (#817, #832, #818, #819, #820) in v1.46.0 and package 3 (#821, #833, #822, #834, #823) in v1.47.0; package 4 (#824, #835, #825) comes next, then package 5 (#826). |
+| Agent parity (epic #810) | #824-#826, #835 | Every user action reachable as an MCP tool, enforced by gates (ADR-084). Package 4 (#824, #835, #825) comes next, then package 5 (#826). |
 | SVG export polish | #1029 | Clipped-stroke editability, halo metrics and the badge typeface after #850's size fix. |
 
 This table is a pointer, not a tracker. Each issue owns its scope and acceptance criteria.
