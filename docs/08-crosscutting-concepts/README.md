@@ -11856,12 +11856,14 @@ loosen.
 - **Names.** A record matches the accepted row whose name, with rank and epithet, equals its
   own (`normalize_name` keeps `var.`/`subsp.`/`f.`). A variety is never read as its species,
   a misapplied synonym (`non Mill.`) is skipped, and a homonym or a synonym with two accepted
-  symbols stays unmatched, so a symbol is never chosen by row order.
+  symbols stays unmatched, so a symbol is never chosen by row order. A hybrid sign (`×`/`x`)
+  before the epithet is ignored on both sides; an `[excluded]` row is accepted (it marks a
+  taxon outside USDA's geographic scope, not an invalid name).
+- **Unmatched means no symbol.** A record that matches nothing loses every import-owned key
+  and `--check` reports it. The only hand-set symbol is the named `OVERRIDES` table (the
+  cultivated apple, `Malus domestica` -> `MAPU`), which the importer verifies against the
+  checklist it reads and refuses to run without.
 - **Saved plans keep what they were given.** A plan stores the species snapshot with its
   symbol, so a wrong symbol that ships is copied into users' files: verify with `--check`
   against a fresh checklist before a release.
-- **Adding species moves pinned numbers.** The sprite-resolution golden
-  (`scripts/make_sprite_resolution_golden.py`), the counts in `test_plant_art.py` and the
-  harness figures quoted in the ADR and pitfall docs (`test_retracted_figures.py`) all
-  derive from the species count; regenerate or update them in the same change.
 
