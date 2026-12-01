@@ -47,15 +47,25 @@ delivery has sip delete the widget Qt is delivering to. The product holds its vi
 strongly (`GardenPlannerApp.canvas_view`); only tests drop it.
 
 **Fix.** `tests/conftest.py` wraps `pytest_runtest_teardown` (`wrapper=True, tryfirst=True`,
-outside pytest-qt's wrapper) and holds the registered widgets and every top-level widget
-(`tests/teardown_hold.py`) until the teardown, `_reclaim_widgets` included, is over. The
-same probe then printed `view alive [True]`. Pinned by `tests/unit/test_teardown_hold.py`:
-a cycle-only registered widget dies in a collection (the control), survives it while held,
-and the conftest's implementation sits outside pytest-qt's in pluggy's call order.
+outside pytest-qt's wrapper) in `tests/teardown_gc.no_automatic_collection()`: no
+AUTOMATIC collection starts during the teardown, `_reclaim_widgets` included; pytest-qt
+closes and `deleteLater()`s the widgets, Qt deletes them, and the garbage left is collected
+afterwards, outside any delivery (an explicit `gc.collect()` still runs). A probe that
+lets an automatic collection start inside the delivery to the viewport printed
+`view alive [False]` with the old conftest and `[True]` with the fix. The first attempt,
+holding the widgets strongly, was wrong: the full run then failed two
+`test_preferences_layout.py` tests with `RuntimeError: wrapped C/C++ object of type
+PreferencesDialog has been deleted` in pytest-qt's `_close_widgets` - a held wrapper keeps
+pytest-qt's weak reference alive after Qt deleted the dialog with its parent. Pinned by
+`tests/unit/test_teardown_gc.py`: a cycle-only registered widget dies in any collection
+(the hazard), the pause stops automatic runs and restores the collector's state, and the
+conftest's implementation sits outside pytest-qt's in pluggy's call order.
 
 **Lesson.** A crash under `_process_events` with no Python frame above it, at the same
 test every run but never in a replay, is a lifetime bug whose trigger is the collector's
 allocation count: ask what in that teardown is ONLY cycle-garbage (`weakref` + `gc.collect()`
-in a teardown wrapper answers it in one run), and reproduce by collecting INSIDE event
-delivery, not around it. Bisecting such a crash finds the commit that moves the
-collection; name it the amplifier.
+in a teardown wrapper answers it in one run), and reproduce by letting a collection start
+INSIDE event delivery, not around it. Bisecting such a crash finds the commit that moves
+the collection; name it the amplifier. Do not "fix" a weak reference in someone else's
+harness by holding the object: the weak reference is how that harness learns the object
+is gone.

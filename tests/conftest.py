@@ -879,20 +879,18 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None):
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None):
-    """Hold the test's widgets until its teardown is over (``tests/teardown_hold.py``).
+    """No automatic collection during a test's teardown (``tests/teardown_gc.py``).
 
-    ``tryfirst`` makes this the outermost wrapper: the hold is taken before pytest-qt's
-    own teardown wrapper runs its first ``processEvents()``, and released after every
-    fixture finaliser, ``_reclaim_widgets`` included. Without it a cyclic collection
-    inside that ``processEvents()`` deleted a ``CanvasView`` that Qt was delivering to.
+    ``tryfirst`` makes this the outermost wrapper: the collector is paused before
+    pytest-qt's own teardown wrapper runs its first ``processEvents()`` and resumed after
+    every fixture finaliser, ``_reclaim_widgets`` included. Without it a collection that
+    started inside that ``processEvents()`` deleted a ``CanvasView`` (only cycle garbage
+    once the test returned) that Qt was delivering to.
     """
-    from tests.teardown_hold import widgets_to_hold
+    from tests.teardown_gc import no_automatic_collection
 
-    held = widgets_to_hold(item)
-    try:
+    with no_automatic_collection():
         return (yield)
-    finally:
-        del held
 
 
 def pytest_configure(config: pytest.Config) -> None:
