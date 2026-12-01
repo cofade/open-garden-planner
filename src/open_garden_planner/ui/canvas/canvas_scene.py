@@ -2654,6 +2654,27 @@ class CanvasScene(QGraphicsScene):
                 parents.append(item)
         return PlantLinkContext(by_id=by_id, parents=parents)
 
+    def plants_standing_in(self, shape: QGraphicsItem) -> list[QGraphicsItem]:
+        """The plants whose link point (``footprints.bed_membership_point``) ``shape``'s
+        own outline contains, whatever ``shape``'s type: the plants a shape about to
+        become a plant-parent would take (a type change, round-6 review)."""
+        from open_garden_planner.ui.canvas.footprints import (
+            bed_membership_point,
+            contains_path,
+            shape_contains,
+        )
+        from open_garden_planner.ui.canvas.items import GardenItemMixin
+
+        path = contains_path(shape)
+        return [
+            item
+            for item in self.items()
+            if isinstance(item, GardenItemMixin)
+            and is_plant_type(item.object_type)
+            and item is not shape
+            and shape_contains(shape, bed_membership_point(item), path)
+        ]
+
     def plant_parent_holds(self, parent: QGraphicsItem, scene_point: QPointF) -> bool:
         """Whether ``parent`` is a plant-parent on this scene whose shape contains
         ``scene_point``: the test :meth:`find_smallest_bed_containing` applies to each

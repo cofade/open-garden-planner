@@ -1599,6 +1599,76 @@ def test_turning_a_bed_into_a_plain_shape_lets_its_plants_go_in_the_same_step(
     let_go()
 
 
+@pytest.mark.parametrize("new_type", [ObjectType.GARDEN_BED, ObjectType.CONTAINER])
+def test_a_bed_to_bed_type_change_leaves_every_link_alone(
+    canvas: CanvasView, new_type: ObjectType
+) -> None:
+    """Round-6 review P1-1: a RAISED_BED changed into another plant-parent kind re-decided
+    links, so a plant deliberately linked to the OUTER bed while standing in this one
+    was taken by it. Only a change that makes an item a plant-parent or stops it being
+    one re-decides links: here every ``parent_bed_id`` and ``child_item_ids`` stays
+    exactly as it was, for a deliberate link and for a stale one (a plant linked to
+    this bed while standing outside it), after the change, undo and redo."""
+    from open_garden_planner.ui.operations.properties import run_object_type_change
+
+    scene = canvas.scene()
+    outer = RectangleItem(x=0.0, y=0.0, width=1000.0, height=1000.0,
+                          object_type=ObjectType.GARDEN_BED)
+    inner = RectangleItem(x=100.0, y=100.0, width=300.0, height=300.0,
+                          object_type=ObjectType.RAISED_BED)
+    scene.addItem(outer)
+    scene.addItem(inner)
+    deliberate = CircleItem(200.0, 200.0, 3.0, object_type=ObjectType.PERENNIAL)
+    stale = CircleItem(600.0, 600.0, 3.0, object_type=ObjectType.PERENNIAL)
+    for plant, parent in ((deliberate, outer), (stale, inner)):
+        scene.addItem(plant)
+        parent.add_child_id(plant.item_id)
+        plant.parent_bed_id = parent.item_id
+
+    def links() -> tuple[object, ...]:
+        return (deliberate.parent_bed_id, stale.parent_bed_id,
+                tuple(outer.child_item_ids), tuple(inner.child_item_ids))
+
+    before = links()
+    run_object_type_change(canvas.command_manager, [inner], new_type)
+    assert inner.object_type is new_type
+    assert links() == before
+    canvas.command_manager.undo()
+    assert links() == before
+    canvas.command_manager.redo()
+    assert links() == before
+
+
+def test_a_shape_turned_into_a_bed_takes_the_plants_standing_in_it(canvas: CanvasView) -> None:
+    """The other direction (ADR-037 addendum, the #443 rule for a bed drawn around
+    plants): a rectangle turned into a raised bed takes the plants standing in it, also
+    those linked to an enclosing bed; plants outside it keep their link. Undo gives the
+    enclosing bed its children back in their order."""
+    from open_garden_planner.ui.operations.properties import run_object_type_change
+
+    scene = canvas.scene()
+    outer = RectangleItem(x=0.0, y=0.0, width=1000.0, height=1000.0,
+                          object_type=ObjectType.GARDEN_BED)
+    shape = RectangleItem(x=100.0, y=100.0, width=300.0, height=300.0,
+                          object_type=ObjectType.GENERIC_RECTANGLE)
+    scene.addItem(outer)
+    scene.addItem(shape)
+    plants = []
+    for x in (150.0, 700.0, 250.0, 800.0, 350.0):
+        plant = CircleItem(x, 200.0, 3.0, object_type=ObjectType.PERENNIAL)
+        scene.addItem(plant)
+        outer.add_child_id(plant.item_id)
+        plant.parent_bed_id = outer.item_id
+        plants.append(plant)
+    before = outer.child_item_ids
+    run_object_type_change(canvas.command_manager, [shape], ObjectType.RAISED_BED)
+    inside = {plants[i].item_id for i in (0, 2, 4)}
+    assert set(shape.child_item_ids) == inside
+    assert outer.child_item_ids == [plants[1].item_id, plants[3].item_id]
+    canvas.command_manager.undo()
+    assert outer.child_item_ids == before and shape.child_item_ids == []
+
+
 def test_a_round_bed_and_a_square_rank_by_model_area(canvas: CanvasView) -> None:
     """An intended change (ADR-037 addendum): a round bed of 110 cm (9503 cm²) is smaller
     than a 100 cm square (10000 cm²), so a plant dragged into both goes to the round

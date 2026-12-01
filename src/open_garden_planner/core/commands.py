@@ -5,8 +5,8 @@ executed, undone, and redone.
 """
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Sequence
-from contextlib import AbstractContextManager, nullcontext, suppress
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
 from copy import deepcopy
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -342,6 +342,11 @@ def _refresh_z_after_relink(scene: QGraphicsScene, item: QGraphicsItem) -> None:
     ``ensure_z_above_parent`` helper.
     """
     layer_id = getattr(item, "layer_id", None)
+    pending = _Z_REFRESH_BATCHES.get(id(scene))
+    if pending is not None:
+        # Inside ``_batched_z_refresh``: one refresh per layer when the batch ends.
+        pending.add(layer_id)
+        return
     refresh_layer = getattr(scene, "_refresh_layer_z", None)
     if layer_id is not None and callable(refresh_layer):
         refresh_layer(layer_id)
@@ -349,6 +354,39 @@ def _refresh_z_after_relink(scene: QGraphicsScene, item: QGraphicsItem) -> None:
     refresh_all = getattr(scene, "_update_items_z_order", None)
     if callable(refresh_all):
         refresh_all()
+
+
+#: The layers each scene's open ``_batched_z_refresh`` still owes a refresh (``None``
+#: stands for an item without a layer: the whole-scene sweep).
+_Z_REFRESH_BATCHES: dict[int, set[Any]] = {}
+
+
+@contextmanager
+def _batched_z_refresh(scene: QGraphicsScene) -> Iterator[None]:
+    """Collect the z refreshes of many relinks and run each layer's once at the end.
+
+    A relink re-derives its layer's stacking (``_refresh_z_after_relink``); a
+    reconcile or an undo that relinks hundreds of plants did that hundreds of times
+    (round-6 review: seconds per type change on a 2000-plant plan). Nested batches
+    on one scene fold into the outermost.
+    """
+    key = id(scene)
+    if key in _Z_REFRESH_BATCHES:
+        yield
+        return
+    _Z_REFRESH_BATCHES[key] = set()
+    try:
+        yield
+    finally:
+        pending = _Z_REFRESH_BATCHES.pop(key)
+        refresh_layer = getattr(scene, "_refresh_layer_z", None)
+        refresh_all = getattr(scene, "_update_items_z_order", None)
+        if None in pending and callable(refresh_all):
+            refresh_all()
+        elif callable(refresh_layer):
+            for layer_id in pending:
+                if layer_id is not None:
+                    refresh_layer(layer_id)
 
 
 def _bulk_add_scope(scene: QGraphicsScene) -> AbstractContextManager[None]:
@@ -455,6 +493,7 @@ def set_parent_link(
     parent_id: UUID | None,
     *,
     refresh_soil: bool = True,
+    index: "dict[UUID, Any] | None" = None,
 ) -> bool:
     """Set *item*'s parent bed, keeping BOTH sides of the link in step.
 
@@ -468,17 +507,21 @@ def set_parent_link(
     ``_remap_parent_links`` / ``_stamp_identity``.) Returns whether anything
     changed. This docstring is the authoritative direct-writer list; prose
     elsewhere points here.
+
+    ``index``: the scene's garden items by id, for a caller that links many plants
+    in one batch (a reconcile, an undo); without it each lookup walks the scene
+    (``find_item_by_id``), which a batch of thousands of plants cannot afford.
     """
     from open_garden_planner.ui.canvas.items import GardenItemMixin
 
     if not isinstance(item, GardenItemMixin):
         return False
     current = item.parent_bed_id
+    finder = index.get if index is not None else getattr(scene, "find_item_by_id", None)
     if current == parent_id:
         # A stale state can carry the right id with a child list that never got
         # it (an array copy restored its source's link; a pre-#443 file). Heal
         # that instead of treating the link as done.
-        finder = getattr(scene, "find_item_by_id", None)
         if parent_id is not None and callable(finder):
             parent = finder(parent_id)
             if isinstance(parent, GardenItemMixin) and item.item_id not in parent.child_item_ids:
@@ -489,7 +532,6 @@ def set_parent_link(
                 return True
         return False
 
-    finder = getattr(scene, "find_item_by_id", None)
     if current is not None and callable(finder):
         old_parent = finder(current)
         if isinstance(old_parent, GardenItemMixin):
@@ -503,6 +545,17 @@ def set_parent_link(
     if refresh_soil:
         trigger_soil_mismatch_refresh(scene)
     return True
+
+
+def _garden_index(scene: QGraphicsScene) -> dict[UUID, Any]:
+    """The scene's garden items by id, in one walk (``set_parent_link``'s ``index``)."""
+    from open_garden_planner.ui.canvas.items import GardenItemMixin
+
+    try:
+        items = list(scene.items())
+    except TypeError:  # a command/scene double, not a real QGraphicsScene
+        return {}
+    return {item.item_id: item for item in items if isinstance(item, GardenItemMixin)}
 
 
 def _detach_from_parent(scene: QGraphicsScene, item: QGraphicsItem) -> None:
@@ -609,6 +662,15 @@ class BedMembershipChange:
         if not callable(decide) or not callable(make_context):
             return False
         context = make_context()
+        with _batched_z_refresh(self._scene):
+            moved = self._reconcile_in(decide, context)
+        if moved:
+            trigger_soil_mismatch_refresh(self._scene)
+        self.changed = self.changed or moved
+        return moved
+
+    def _reconcile_in(self, decide: Any, context: Any) -> bool:
+        """``reconcile``'s loop: re-decide every affected plant; whether any moved."""
         moved = False
         for plant in self._plants:
             if plant.scene() is not self._scene:
@@ -617,11 +679,10 @@ class BedMembershipChange:
             target = decide(plant, held, context)
             if not self._affects(plant, target):
                 continue
-            if set_parent_link(self._scene, plant, target, refresh_soil=False):
+            if set_parent_link(
+                self._scene, plant, target, refresh_soil=False, index=context.by_id
+            ):
                 moved = True
-        if moved:
-            trigger_soil_mismatch_refresh(self._scene)
-        self.changed = self.changed or moved
         return moved
 
     def restore(self) -> None:
@@ -633,14 +694,18 @@ class BedMembershipChange:
         Mirror-Move replaces the plant OBJECT while reusing its id, so the
         object that carries the new link is not the one restored here — the
         re-added original must get its parent's child id back (and the heal path
-        does exactly that).
+        does exactly that). One id index serves the whole restore: the heal path
+        looks a parent up per plant, and a scene walk per plant made an undo over a
+        large plan cost seconds (round-6 review).
         """
+        index = _garden_index(self._scene)
         moved = False
-        for plant, old_parent in self._before.items():
-            if plant.scene() is self._scene and set_parent_link(
-                self._scene, plant, old_parent, refresh_soil=False
-            ):
-                moved = True
+        with _batched_z_refresh(self._scene):
+            for plant, old_parent in self._before.items():
+                if plant.scene() is self._scene and set_parent_link(
+                    self._scene, plant, old_parent, refresh_soil=False, index=index
+                ):
+                    moved = True
         if moved:
             self._restore_child_order()
             trigger_soil_mismatch_refresh(self._scene)
@@ -1688,6 +1753,32 @@ class CompoundCommand(Command):
             command.undo()
 
 
+class ZBatchedCompoundCommand(CompoundCommand):
+    """A ``CompoundCommand`` whose bed relinks refresh each layer's stacking ONCE, when
+    the whole step ends (``_batched_z_refresh``), not once per step.
+
+    For a batch of type changes (round-6 review): twenty beds turned into plain shapes
+    re-derived the layer's z twenty times. Only z, which is derived, waits.
+    """
+
+    def __init__(
+        self,
+        scene: QGraphicsScene | None,
+        commands: Sequence[Command],
+        description: str | None = None,
+    ) -> None:
+        super().__init__(commands, description)
+        self._scene = scene
+
+    def execute(self) -> None:
+        with _batched_z_refresh(self._scene) if self._scene is not None else nullcontext():
+            super().execute()
+
+    def undo(self) -> None:
+        with _batched_z_refresh(self._scene) if self._scene is not None else nullcontext():
+            super().undo()
+
+
 class ChangePropertyCommand(Command):
     """Command for changing a property on an item."""
 
@@ -1833,18 +1924,29 @@ class ChangeObjectTypeCommand(Command):
         self._membership_built = False
 
     def _membership_change(self) -> BedMembershipChange | None:
+        """The links this change re-decides, or None: only a change that makes the item
+        a plant-parent or stops it being one (round-6 review: a bed-to-bed change such
+        as RAISED_BED to GARDEN_BED must not touch a deliberate link).
+
+        Bed to shape: the plants linked to the item. Shape to bed: the plants whose
+        link point it holds (``CanvasScene.plants_standing_in``). Never every plant of
+        the plan, so a type change costs what its own plants cost.
+        """
         from open_garden_planner.core.object_types import is_plant_parent_type
 
         scene = self._item.scene() or self._scene
         item_id = getattr(self._item, "item_id", None)
         if scene is None or item_id is None:
             return None
-        if not (
-            is_plant_parent_type(self._old_state.get("object_type"))
-            or is_plant_parent_type(self._new_state.get("object_type"))
-        ):
+        was_parent = is_plant_parent_type(self._old_state.get("object_type"))
+        if was_parent == is_plant_parent_type(self._new_state.get("object_type")):
             return None
-        return BedMembershipChange(scene, focus_parents={item_id})
+        if was_parent:
+            plants = [p for p in scene_plants(scene) if p.parent_bed_id == item_id]  # type: ignore[attr-defined]
+        else:
+            standing = getattr(scene, "plants_standing_in", None)
+            plants = list(standing(self._item)) if callable(standing) else []
+        return BedMembershipChange(scene, plants) if plants else None
 
     @property
     def item(self) -> QGraphicsItem:

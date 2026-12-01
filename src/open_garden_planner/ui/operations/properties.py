@@ -144,8 +144,25 @@ def run_object_type_change(
         PropertyRefused: ``no_items``, ``not_applicable`` or ``unchanged``
             (``object_type_command``); nothing has been changed.
     """
-    command = object_type_command(items, object_type)
+    command = _type_command(items, object_type)
     _run_type_command(manager, command)
+    return command
+
+
+def _type_command(items: Iterable[Any], object_type: ObjectType) -> Command:
+    """``object_type_command``, with a batch of changes refreshing each layer's z ONCE.
+
+    Every bed turned into a plain shape (or back) relinks its plants in the same step,
+    and each relink re-derives its layer's stacking; twenty beds did that twenty times
+    (round-6 review). ``ZBatchedCompoundCommand`` defers it to the end of the step.
+    """
+    from open_garden_planner.core.commands import CompoundCommand, ZBatchedCompoundCommand
+
+    items = list(items)
+    command = object_type_command(items, object_type)
+    if isinstance(command, CompoundCommand):
+        scene = next((item.scene() for item in items if item.scene() is not None), None)
+        command = ZBatchedCompoundCommand(scene, command.commands)
     return command
 
 
@@ -177,7 +194,7 @@ def change_object_type(
         )
     # the GUI's builder and executor (run_object_type_change), split so the changed
     # ids are read before the change: a raise there must leave the plan unchanged
-    command = object_type_command(items, member)
+    command = _type_command(items, member)
     changed = _changed_ids(command)
     _run_type_command(ctx.command_manager, command)
     return {
