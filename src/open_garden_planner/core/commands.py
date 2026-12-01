@@ -2961,6 +2961,85 @@ def _apply_captured_position(item: QGraphicsItem, position: QPointF) -> None:
         item.setPos(position)
 
 
+class ConstraintFollowCommand(Command):
+    """The moves a committed constraint solve made after an edit, as one undoable part (#825).
+
+    An edit of a constrained object (a move, a resize, a rotation, a vertex write, a
+    Properties-panel size) changes the object and then solves its component of the
+    constraint graph; this command carries what that solve moved, so it rides in the
+    edit's own ``CompoundCommand`` and one Ctrl+Z restores the partners with the object.
+    It is ``CanvasView.apply_constraint_solver`` made undoable: ``moves`` and
+    ``vertex_moves`` are the solver's absolute positions (``(item, before, after)``,
+    ``(item, index, local_before, local_after)``); a moved bed carries its plants and a
+    moved object its attached reference points (``_capture_bed_child_moves``). Absolute
+    positions make undo exact, and the bed links follow as for every move.
+    """
+
+    def __init__(
+        self,
+        moves: list[tuple[QGraphicsItem, QPointF, QPointF]],
+        vertex_moves: "list[tuple[QGraphicsItem, int, QPointF, QPointF]] | None" = None,
+    ) -> None:
+        self._moves = [(item, QPointF(old), QPointF(new)) for item, old, new in moves]
+        self._vertex_moves = [
+            (item, index, QPointF(old), QPointF(new))
+            for item, index, old, new in (vertex_moves or [])
+        ]
+        self._child_moves: list[tuple[QGraphicsItem, QPointF, QPointF]] = []
+        self._children_captured = False
+        self._membership: BedMembershipChange | None = None
+
+    @property
+    def description(self) -> str:
+        return QCoreApplication.translate("Commands", "Move items (constrained)")
+
+    @property
+    def moved_items(self) -> list[QGraphicsItem]:
+        """Every item this command moves or reshapes, the carried children included."""
+        items: list[QGraphicsItem] = []
+        for item in (
+            [item for item, _old, _new in self._moves]
+            + [item for item, _index, _old, _new in self._vertex_moves]
+            + [child for child, _old, _new in self._child_moves]
+        ):
+            if item not in items:
+                items.append(item)
+        return items
+
+    def execute(self) -> None:
+        moved = [item for item, _old, _new in self._moves] + [
+            item for item, _index, _old, _new in self._vertex_moves
+        ]
+        scene = moved[0].scene() if moved else None
+        self._membership = _membership_change_for_move(scene, moved)
+        if not self._children_captured:
+            # Captured where the edit before this one left the children, so the
+            # carried delta is the solver's, applied once (AddConstraintCommand's rule).
+            self._children_captured = True
+            self._child_moves = _capture_bed_child_moves(self._moves)
+        for item, _old, new in self._moves:
+            item.setPos(new)
+        for item, index, _old, new in self._vertex_moves:
+            if hasattr(item, "_move_vertex_to"):
+                item._move_vertex_to(index, new)
+        for child, _old, new in self._child_moves:
+            _apply_captured_position(child, new)
+        if self._membership is not None:
+            self._membership.reconcile()
+
+    def undo(self) -> None:
+        if self._membership is not None:
+            self._membership.restore()
+        for child, old, _new in reversed(self._child_moves):
+            _apply_captured_position(child, old)
+        for item, index, old, _new in reversed(self._vertex_moves):
+            if hasattr(item, "_move_vertex_to"):
+                item._move_vertex_to(index, old)
+        for item, old, _new in reversed(self._moves):
+            item.setPos(old)
+        self._membership = None
+
+
 class AddConstraintCommand(Command):
     """Command for adding a constraint (distance, alignment, or angle).
 

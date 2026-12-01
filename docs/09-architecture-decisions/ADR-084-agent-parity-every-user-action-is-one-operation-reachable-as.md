@@ -1453,3 +1453,38 @@ Eleven tools (one read, ten writes; toolset `view`) over eleven operations in
   (`tests/integration/test_agent_3d_control.py`, the parity scenarios, the real app over MCP in
   `test_agent_3d_control_app.py`). The real engine's mode switch, overlay, 1080p photo and a
   three-second MP4 are in `test_agent_3d_control_render.py` (render tier).
+
+## ADR-084 addendum: constrained objects and group members (#825)
+
+Issue #825 replaces two agent-only refusals with the GUI's own rules; the decision, the
+evidence and the limits are in the ADR-036 addendum of #825. What it means for the
+operations layer:
+
+- **One body for a constrained edit.** `ui/operations/constrained.py` holds the shared
+  preflight (`require_not_fixed`, `require_outside_groups`, `component_ids`) and
+  `plan_constrained(ctx, primary, pinned=, scope=, tool=)`, which tries the edit and the
+  committed solve, checks every constraint of the component with the Constraints panel's
+  test, puts the plan back exactly, and returns ONE command (the edit, plus a
+  `ConstraintFollowCommand` when the solver moved anything) for the caller to execute.
+  The moves, the resize, the rotation, the vertex writes and `set_species` all go through
+  it; a refusal leaves the plan and both stacks untouched.
+- **The GUI keeps its paths.** The arrow keys, the Properties position fields and the
+  drag still run `CanvasView._compute_constraint_propagation` (the live 1.0 cm solve);
+  their remaining defects are pinned in `tests/integration/test_constrained_gui_matrix.py`
+  and listed in the ADR-036 addendum, not copied. The Properties size fields now register
+  their solve through `register_live_edit_with_solve`, the same `ConstraintFollowCommand`.
+  `CanvasView.constraint_solve` exposes the committed solve's verdict (converged or not).
+- **Results.** The nine tools return their own models, `EditWriteResult` and
+  `ObjectsMoveResult` (subclasses of `WriteResult` / `ObjectsWriteResult` with
+  `moved_objects`), so no other tool's published output schema changed. A known
+  consequence: the shared `WriteResult.constraints_removed` field description still says
+  every geometry write except delete refuses a constrained object; it is a shared schema
+  text and is left for the integrator's decision (changing it changes every write tool).
+- **Group members per operation.** `resolve_item`, `resolve_read_item` and `resolve_plant`
+  take `allow_group_member` (default off), as `allow_journal_pin` did for #820; only the
+  operations on the drill-down's list pass it. `resolve.group_pose_is_saved` refuses a
+  member of a scaled or sheared group. `group_item.constrained_in_group_frame` is the one
+  rule the drill-down and the agent share for a member that may not move.
+- **Hypothesis on record.** The step-1 statement the issue asks for (hypothesis,
+  prediction, abandon criterion) is the first paragraph of the ADR-036 addendum, written
+  and committed before the matrix.

@@ -412,7 +412,7 @@ class GardenPlannerApp(QMainWindow):
         item_deltas: list[tuple[Any, Any]],
         item_id: str,
         tool_name: str,
-    ) -> None:
+    ) -> set[Any]:
         return self._agent_host._agent_preflight_object_move(item_deltas, item_id, tool_name)
 
     def _agent_apply_object_move(
@@ -794,14 +794,6 @@ class GardenPlannerApp(QMainWindow):
         return self._agent_host._agent_linked_roof_ridge(item)
 
     # --- US-D2.2: resize / rotate ------------------------------------------
-
-    def _agent_require_unconstrained(
-        self,
-        item: Any,
-        item_id: str,
-        tool_name: str,
-    ) -> None:
-        return self._agent_host._agent_require_unconstrained(item, item_id, tool_name)
 
     def _agent_resize_object(
         self,

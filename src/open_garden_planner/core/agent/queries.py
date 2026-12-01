@@ -390,19 +390,84 @@ def find_objects(
 def get_object(
     snapshot: dict[str, Any], item_id: str, *, raw: bool = False
 ) -> dict[str, Any] | ObjectDetail | None:
-    """Return full detail for a single object, or ``None`` if the id is unknown."""
+    """Return full detail for a single object, or ``None`` if the id is unknown.
+
+    A member of a group is found too (#825: the agent may edit a member as the GUI's
+    drill-down does, so it must be able to read one). Its record is in its group's
+    frame; the detail reports its centre and turn in the scene frame, mapped through
+    every group around it (:func:`_group_to_parent`). ``raw`` returns the record itself.
+    """
     obj = _find(snapshot, item_id)
+    chain: list[dict[str, Any]] = []
     if obj is None:
-        return None
+        found = _find_member(snapshot.get("objects") or [], str(item_id), [])
+        if found is None:
+            return None
+        obj, chain = found
     if raw:
         return obj
     stack_indices = _stack_indices(snapshot.get("objects") or [])
-    return _object_detail(
+    detail = _object_detail(
         obj,
         _layer_names_by_id(snapshot),
         stack_indices,
         _canvas_size(snapshot),
     )
+    if not chain:
+        return detail
+    cx, cy = detail.center_x_cm, detail.center_y_cm
+    turn = detail.rotation_deg
+    for group in reversed(chain):  # the innermost group first
+        cx, cy = _group_to_parent(group, cx, cy)
+        turn += float(group.get("rotation", 0.0) or 0.0)
+    return detail.model_copy(update={
+        "center_x_cm": cx, "center_y_cm": cy, "rotation_deg": turn,
+        "stack_index": None,
+    })
+
+
+def _find_member(
+    objects: list[dict[str, Any]], target: str, chain: list[dict[str, Any]]
+) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
+    """The group member with id ``target`` and the groups around it, outermost first."""
+    if not target:
+        return None
+    for obj in objects:
+        if obj.get("type") != "group":
+            continue
+        children = obj.get("children") or []
+        for child in children:
+            if str(child.get("item_id")) == target:
+                return child, [*chain, obj]
+        found = _find_member(children, target, [*chain, obj])
+        if found is not None:
+            return found
+    return None
+
+
+def _group_to_parent(group: dict[str, Any], x: float, y: float) -> tuple[float, float]:
+    """Map a point of ``group``'s own frame into its parent's frame, as Qt's
+    ``mapToParent`` does (measured): the turn about the saved pivot, then the saved base
+    transform (a nested group's compensating translation), then the offset."""
+    angle = float(group.get("rotation", 0.0) or 0.0)
+    if angle:
+        origin = group.get("transform_origin") or {}
+        ox, oy = float(origin.get("x", 0.0)), float(origin.get("y", 0.0))
+        rad = math.radians(angle)
+        cos_a, sin_a = math.cos(rad), math.sin(rad)
+        x, y = (
+            ox + cos_a * (x - ox) - sin_a * (y - oy),
+            oy + sin_a * (x - ox) + cos_a * (y - oy),
+        )
+    base = group.get("transform")
+    if isinstance(base, dict):
+        x, y = (
+            float(base.get("m11", 1.0)) * x + float(base.get("m21", 0.0)) * y
+            + float(base.get("dx", 0.0)),
+            float(base.get("m12", 0.0)) * x + float(base.get("m22", 1.0)) * y
+            + float(base.get("dy", 0.0)),
+        )
+    return x + float(group.get("x", 0.0)), y + float(group.get("y", 0.0))
 
 
 def objects_in_region(

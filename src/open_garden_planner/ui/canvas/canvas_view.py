@@ -3570,6 +3570,12 @@ class CanvasView(QGraphicsView):
     def _reenforce_parallel_after_vertex_move(self, item: object, vertex_index: int) -> None:
         return self._drag_constraints._reenforce_parallel_after_vertex_move(item, vertex_index)
 
+    def apply_vertex_release_corrections(
+        self, item: object, vertex_index: int
+    ) -> list[tuple[Any, int, QPointF, QPointF]]:
+        """The corrections a vertex drag's release applies, applied; see DragConstraints."""
+        return self._drag_constraints.apply_vertex_release_corrections(item, vertex_index)
+
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
         """Handle mouse double click for tool operations and constraint editing."""
         scene_pos = self.mapToScene(event.position().toPoint())
@@ -3897,6 +3903,20 @@ class CanvasView(QGraphicsView):
         scope_ids: set | None = None,
     ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
         return self._drag_constraints._compute_constraint_solve_moves(
+            extra_pinned, scope_ids=scope_ids
+        )
+
+    def constraint_solve(
+        self,
+        extra_pinned: set | None = None,
+        scope_ids: set | None = None,
+    ) -> tuple[
+        list[tuple[QGraphicsItem, QPointF, QPointF]],
+        list[tuple[QGraphicsItem, int, QPointF, QPointF]],
+        bool,
+    ]:
+        """The committed solve with its verdict: moves, vertex moves, converged (#825)."""
+        return self._drag_constraints.solve_with_convergence(
             extra_pinned, scope_ids=scope_ids
         )
 
@@ -5493,25 +5513,16 @@ class CanvasView(QGraphicsView):
         ancestor is owned by the group frame. Refusing the movement is safer
         than silently bypassing it; clear the drill-down to move the group.
         """
+        from open_garden_planner.ui.canvas.items.group_item import constrained_frame_chain
+
         target = item if item is not None else self._drill_down_item
         if target is None:
             return None
-        item_ids = []
-        item_id = getattr(target, "item_id", None)
-        if item_id is not None:
-            item_ids.append(item_id)
-        node = target.parentItem()
-        while node is not None:
-            parent_id = getattr(node, "item_id", None)
-            if parent_id is not None:
-                item_ids.append(parent_id)
-            node = node.parentItem()
-        graph = self._canvas_scene.constraint_graph
-        for candidate in item_ids:
-            if graph.get_item_constraints(candidate):
-                return self.tr(
-                    "A constrained member or group cannot be moved while drilled down"
-                )
+        # The one rule the agent's moves of a member share (#825).
+        if constrained_frame_chain(self._canvas_scene.constraint_graph, target):
+            return self.tr(
+                "A constrained member or group cannot be moved while drilled down"
+            )
         return None
 
     def begin_drill_down_drag(

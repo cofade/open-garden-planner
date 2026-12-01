@@ -85,6 +85,28 @@ def selection_tree(items: list[QGraphicsItem]) -> list[QGraphicsItem]:
     return result
 
 
+def constrained_in_group_frame(graph: Any, item: QGraphicsItem) -> bool:
+    """Whether a group member may not move because a constraint owns its frame (#771).
+
+    The drill-down rule, shared by ``CanvasView.drill_down_movement_reason`` and the
+    agent's moves (#825): a member whose own id, or the id of its group or of any
+    grouped ancestor, takes part in a constraint is refused. ``False`` for an object
+    that is not a group member.
+    """
+    return isinstance(item.parentItem(), GroupItem) and constrained_frame_chain(graph, item)
+
+
+def constrained_frame_chain(graph: Any, item: QGraphicsItem) -> bool:
+    """Whether ``item`` or any of its Qt ancestors takes part in a constraint."""
+    node: QGraphicsItem | None = item
+    while node is not None:
+        node_id = getattr(node, "item_id", None)
+        if node_id is not None and graph.get_item_constraints(node_id):
+            return True
+        node = node.parentItem()
+    return False
+
+
 def repaint_group_member(item: QGraphicsItem) -> None:
     """Drop one group member's cached picture after the group's selection moved (#1031).
 

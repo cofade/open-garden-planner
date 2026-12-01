@@ -2,8 +2,11 @@
 
 Resize and rotate go through ``ui.canvas.geometry_apply``, the apply path the
 Properties panel and every drag-release handler share; the vertex writes build their
-commands there too. Each write is one undo step, and every geometry write refuses a
-constrained object (ADR-036) until issue #825 replaces that rule.
+commands there too. Each write is one undo step. Since #825 resize, rotate and the
+vertex writes accept a constrained object under the GUI's rules
+(``ui.operations.constrained``; ADR-036 addendum of #825), and resize and rotate accept
+a member of a group (the drill-down, FR-DRILL-02); ``set_curve_geometry`` still refuses
+a constrained curve.
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ def get_geometry(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
     """Main-thread body of the unauthenticated ``get_geometry`` read."""
     from open_garden_planner.ui.canvas.geometry_inspect import describe_geometry
 
-    item = resolve_read_item(ctx, item_id, include_curves=True)
+    item = resolve_read_item(ctx, item_id, include_curves=True, allow_group_member=True)
     require_unique_items(ctx, [item], action="get_geometry")
     center = item_center(ctx, item)
     constraints = item_constraints(ctx, item)
@@ -83,10 +86,17 @@ def resize_object(
         is_resizable_rect_like,
         is_round_like,
     )
+    from open_garden_planner.ui.operations.constrained import (
+        centres,
+        moved_objects,
+        unique,
+    )
 
-    item = resolve_item(ctx, item_id)
+    item = resolve_item(ctx, item_id, allow_group_member=True)
     type_name = object_type_name(item)
-    require_unconstrained(ctx, item, item_id, "resize_object")
+    constrained = require_constrained_edit(ctx, item, item_id, "resize_object")
+    if constrained:
+        require_resizable(item, item_id)
 
     if not is_resizable_rect_like(item):
         # A polygon/polyline has a different geometry model; a text label or
@@ -124,9 +134,18 @@ def resize_object(
             item, new_width, new_height, keep_center=True
         )
 
-    cmd = ResizeItemCommand(
-        item, old_geometry, new_geometry, apply_rect_like_geometry
+    partner_resizes = (
+        equal_partner_resizes(ctx, item, old_geometry, new_geometry) if constrained else []
     )
+    cmd: Command = ResizeItemCommand(
+        item, old_geometry, new_geometry, apply_rect_like_geometry,
+        partner_resizes=partner_resizes or None,
+    )
+    changed = [item, *(partner for partner, *_rest in partner_resizes)]
+    followers: list[Any] = []
+    if constrained:
+        cmd, followers = solve_constrained_edit(ctx, cmd, changed, "resize_object")
+    before = centres(ctx, unique([*changed, *followers]))
     ctx.command_manager.execute(cmd)
 
     cx, cy = item_center(ctx, item)
@@ -139,7 +158,113 @@ def resize_object(
         "width": None if is_round else new_width,
         "height": None if is_round else new_height,
         "radius": (new_width / 2.0) if is_round else None,
+        "moved_objects": moved_objects(ctx, before),
     }
+
+
+def require_constrained_edit(ctx: OpContext, item: Any, item_id: str, tool: str) -> bool:
+    """The shared preflight of a geometry write on one object (#825); ``True`` when the
+    object is constrained, so the write must solve its partners.
+
+    Refused: a group member when it or a group around it is constrained (the drill-down
+    does not move such a member either, and the solver cannot place a member), and a
+    FIXED object (the GUI's handles refuse it).
+    """
+    from open_garden_planner.ui.canvas.items.group_item import constrained_in_group_frame
+    from open_garden_planner.ui.operations.constrained import require_not_fixed
+
+    if constrained_in_group_frame(ctx.scene.constraint_graph, item):
+        raise OperationRefused(
+            "constrained_group_member",
+            f"{item_id} is a member of a group, and it or a group around it takes part in "
+            f"a geometric constraint, so {tool} cannot change it: the constraint is "
+            "solved in the plan's frame, not the group's. Remove the constraint with "
+            "remove_constraints, or edit the whole group.",
+        )
+    if not item_constraints(ctx, item):
+        return False
+    require_not_fixed(ctx, [item], tool)
+    return True
+
+
+def require_resizable(item: Any, item_id: str) -> None:
+    """Refuse (``blocked_by_constraint``) the resize the app's resize handle refuses."""
+    from open_garden_planner.ui.canvas.items.handle_geometry import blocking_scale_constraints
+    from open_garden_planner.ui.operations.constrained import blocking_constraint_sentence
+
+    blocking = blocking_scale_constraints(item)
+    if blocking:
+        raise OperationRefused(
+            "blocked_by_constraint",
+            f"{item_id} takes part in constraint {blocking_constraint_sentence(blocking[0])}"
+            + (f" (+{len(blocking) - 1} more)" if len(blocking) > 1 else "")
+            + ", which a resize would break; the app's resize handle refuses it too (only "
+            "HORIZONTAL, VERTICAL, PARALLEL, PERPENDICULAR and EQUAL constraints let an "
+            "object be resized). remove_constraints(constraint_ids=[...]) removes it, one "
+            "undo step.",
+        )
+
+
+def equal_partner_resizes(
+    ctx: OpContext, item: Any, old_geometry: dict[str, Any], new_geometry: dict[str, Any]
+) -> list[tuple[Any, Any, Any, Any]]:
+    """The EQUAL partners a resize carries, as ``ResizeItemCommand.partner_resizes``.
+
+    The resize handle's own rule (``_capture_equal_partner_pre_states`` and
+    ``_apply_equal_propagation_live``, every EQUAL-connected object however many hops
+    away): the resize is applied on trial, the partners follow live, their new sizes are
+    read, and everything is put back exactly as it was.
+    """
+    from open_garden_planner.core.tools.constraint_tool import (
+        _apply_equal_propagation_live,
+        _build_equal_resize_fn,
+        _capture_equal_partner_pre_states,
+    )
+    from open_garden_planner.ui.canvas.geometry_apply import (
+        apply_rect_like_geometry,
+        capture_rect_like_geometry,
+    )
+
+    scene = ctx.scene
+    pre_states = _capture_equal_partner_pre_states(item, scene)
+    if not pre_states:
+        return []
+    saved = [(partner, capture_rect_like_geometry(partner), partner.pos())
+             for partner, *_rest in pre_states]
+    apply_rect_like_geometry(item, new_geometry)
+    resizes = []
+    try:
+        _apply_equal_propagation_live(item, scene)
+        for partner, old_size, apply_fn, anchor_type in pre_states:
+            new_size, _fn = _build_equal_resize_fn(partner, anchor_type)
+            if new_size is not None and new_size != old_size:
+                resizes.append((partner, old_size, new_size, apply_fn))
+    finally:
+        for partner, geometry, position in reversed(saved):
+            apply_rect_like_geometry(partner, geometry)
+            if partner.pos() != position:
+                partner.setPos(position)
+        apply_rect_like_geometry(item, old_geometry)
+    return resizes
+
+
+def solve_constrained_edit(
+    ctx: OpContext, command: Command, changed: list[Any], tool: str
+) -> tuple[Command, list[Any]]:
+    """``command`` plus the solve of the constraints of ``changed``, as one command.
+
+    ``changed`` are the objects the edit itself places (held still by the solver).
+    """
+    from open_garden_planner.ui.operations.constrained import (
+        component_ids,
+        plan_constrained,
+        require_outside_groups,
+    )
+
+    scope = component_ids(ctx, changed)
+    require_outside_groups(ctx, scope, tool)
+    pinned = {item.item_id for item in changed}
+    return plan_constrained(ctx, command, pinned=pinned, scope=scope, tool=tool)
 
 
 @operation(domain="geometry", effect="plan_write", gate="write_token")
@@ -166,9 +291,21 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
     from open_garden_planner.core.angles import is_zero_angle, normalize_angle_deg
     from open_garden_planner.core.commands import RotateItemCommand
     from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
+    from open_garden_planner.ui.canvas.items.group_item import GroupItem
+    from open_garden_planner.ui.operations.constrained import (
+        centres,
+        moved_objects,
+        unique,
+    )
 
-    item = resolve_item(ctx, item_id)
-    require_unconstrained(ctx, item, item_id, "rotate_object")
+    item = resolve_item(ctx, item_id, allow_group_member=True)
+    constrained = require_constrained_edit(ctx, item, item_id, "rotate_object")
+    if constrained:
+        if isinstance(item, GroupItem):
+            # A group's own constraint (its lock aside) is not solved by an agent's
+            # turn: the group rotation carries members and followers (#1022).
+            require_unconstrained(ctx, item, item_id, "rotate_object")
+        require_rotatable(ctx, item, item_id)
     refusal = getattr(item, "rotation_refusal_reason", None)
     if callable(refusal):
         reason = refusal()
@@ -203,10 +340,27 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
             "x": cx,
             "y": cy,
             "rotation_deg": normalized,
+            "moved_objects": [],
         }
     if getattr(item, "_rotation_plan_active", False):
         raise ValueError("A group rotation is already in progress.")
-
+    if constrained:
+        # The rotation handle's rule (#485): the object turns about its centre and is
+        # held there while the solver corrects its partners, in the same step.
+        turn: Command = RotateItemCommand(item, current_angle, new_angle, apply_rotation)
+        turn, partners = solve_constrained_edit(ctx, turn, [item], "rotate_object")
+        before = centres(ctx, unique([item, *partners]))
+        ctx.command_manager.execute(turn)
+        cx, cy = item_center(ctx, item)
+        return {
+            "item_id": item_id,
+            "action": "rotate",
+            "undo_description": turn.description,
+            "x": cx,
+            "y": cy,
+            "rotation_deg": new_angle,
+            "moved_objects": moved_objects(ctx, before),
+        }
     plan = getattr(item, "begin_rotation_plan", None)
     finish = getattr(item, "finish_rotation_plan", None)
     planned = False
@@ -220,13 +374,15 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
             # command's redo must not recompute it (#1022 review).
             ensure()
         followers = getattr(item, "rotation_follower_snapshots", None)
+        snapshots = followers(new_angle) if callable(followers) else None
         cmd = RotateItemCommand(
             item,
             current_angle,
             new_angle,
             apply_rotation,
-            followers=followers(new_angle) if callable(followers) else None,
+            followers=snapshots,
         )
+        before = centres(ctx, unique([item, *(row[0] for row in snapshots or [])]))
         ctx.command_manager.execute(cmd)
     finally:
         if planned and callable(finish):
@@ -240,16 +396,44 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
         "x": cx,
         "y": cy,
         "rotation_deg": new_angle,
+        "moved_objects": moved_objects(ctx, before),
     }
 
 
+def require_rotatable(ctx: OpContext, item: Any, item_id: str) -> None:
+    """Refuse (``blocked_by_constraint``) the turn the app's rotation handle refuses: an
+    object with a PARALLEL or PERPENDICULAR constraint to another object."""
+    from open_garden_planner.core.constraints import ConstraintType
+    from open_garden_planner.ui.operations.constrained import blocking_constraint_sentence
+
+    graph = ctx.scene.constraint_graph
+    if not graph.has_interobject_rotation_constraint(item.item_id):
+        return
+    blocking = next(
+        c for c in item_constraints(ctx, item)
+        if c.constraint_type in (ConstraintType.PARALLEL, ConstraintType.PERPENDICULAR)
+        and c.anchor_a.item_id != c.anchor_b.item_id
+    )
+    raise OperationRefused(
+        "blocked_by_constraint",
+        f"{item_id} takes part in constraint {blocking_constraint_sentence(blocking)} with "
+        "another object, which a turn would break; the app's rotation handle refuses it "
+        "too. remove_constraints(constraint_ids=[...]) removes it, one undo step.",
+    )
+
+
 def resolve_vertex_item(ctx: OpContext, item_id: str, tool_name: str) -> Any:
-    """Resolve a writable vertex-backed item and clear the D2 geometry gate."""
+    """Resolve a writable vertex-backed item; refuse a locked (FIXED) one (#825).
+
+    A constrained shape is accepted: :func:`execute_vertex_command` holds the shape
+    still and solves its partners. A group member is still refused (the drill-down
+    offers no vertex editing).
+    """
     from open_garden_planner.ui.canvas.geometry_apply import is_vertex_editable
 
     item = resolve_item(ctx, item_id)
     require_unique_items(ctx, [item], action=tool_name)
-    require_unconstrained(ctx, item, item_id, tool_name)
+    require_constrained_edit(ctx, item, item_id, tool_name)
     if not is_vertex_editable(item):
         raise ValueError(
             f"{item_id} is a {object_type_name(item)}, which is not "
@@ -293,8 +477,13 @@ def set_vertex(ctx: OpContext, *, item_id: str, index: int, x: float, y: float) 
             f"vertex {index} of {item_id} is already at "
             f"({target_x:g}, {target_y:g}); nothing to change."
         )
+    if item_constraints(ctx, item):
+        require_feasible_vertex(ctx, item, item_id, index, target_x, target_y)
     command = build_move_vertex_command(item, index, old_local, new_local)
-    command = execute_vertex_command(ctx, item, command)
+    report: list[dict[str, Any]] = []
+    command = execute_vertex_command(
+        ctx, item, command, "set_vertex", report, moved_vertex=index
+    )
     actual = item.mapToScene(item._get_vertex_position(index))
     return vertex_result(
         ctx,
@@ -304,16 +493,35 @@ def set_vertex(ctx: OpContext, *, item_id: str, index: int, x: float, y: float) 
         command=command,
         index=index,
         actual=actual,
+        moved=report,
     )
 
 
-def execute_vertex_command(ctx: OpContext, item: Any, command: Command) -> Command:
+def execute_vertex_command(
+    ctx: OpContext,
+    item: Any,
+    command: Command,
+    tool: str = "set_vertex",
+    report: list[dict[str, Any]] | None = None,
+    moved_vertex: int | None = None,
+) -> Command:
     """Execute one agent vertex write, membership corrections in the same step.
 
     Agent ``set_vertex`` / ``add_vertex`` / ``delete_vertex`` reshape a bed
     or trellis directly (no drag-release handler), so the membership the
     geometry decides must ride in the SAME undo entry (#443 (i)). The
     returned command is what the response reports.
+
+    A constrained shape (#825) gets exactly what the GUI's vertex editing does: a
+    moved vertex (``moved_vertex``) is followed by the corrections a vertex drag's
+    release applies (``CanvasView.apply_vertex_release_corrections``: the component
+    solved, vertex corrections only, intra-object PARALLEL re-aligned), recorded in the
+    same step; an inserted or deleted vertex is followed by nothing (the GUI renumbers
+    the anchors and solves nothing). Partner OBJECTS never move, as in the GUI, where
+    every other object is held still. ``set_vertex`` has already refused a target the
+    constraints do not allow (``vertex_not_feasible``); here a result that would break
+    a constraint that held is refused. ``report`` receives every object the write
+    changed, with its old and new centre.
     """
     from open_garden_planner.core.commands import (
         CompoundCommand,
@@ -321,19 +529,94 @@ def execute_vertex_command(ctx: OpContext, item: Any, command: Command) -> Comma
     )
     from open_garden_planner.core.object_types import is_plant_parent_type
     from open_garden_planner.ui.canvas.items import GardenItemMixin
+    from open_garden_planner.ui.operations.constrained import (
+        centres,
+        moved_objects,
+        unique,
+    )
 
     manager = ctx.command_manager
     if isinstance(item, GardenItemMixin) and is_plant_parent_type(item.object_type):
         reconcile = ReconcileBedMembershipCommand(
             ctx.scene, focus_parents={item.item_id}
         )
-        final: Command = CompoundCommand(
-            [command, reconcile], command.description
-        )
-        manager.execute(final)
-        return final
+        command = CompoundCommand([command, reconcile], command.description)
+    partners: list[Any] = []
+    if item_constraints(ctx, item):
+        command, partners = plan_vertex_edit(ctx, item, command, tool, moved_vertex)
+    before = centres(ctx, unique([item, *partners]))
     manager.execute(command)
+    if report is not None:
+        report.extend(moved_objects(ctx, before))
     return command
+
+
+def plan_vertex_edit(
+    ctx: OpContext, item: Any, command: Command, tool: str, moved_vertex: int | None
+) -> tuple[Command, list[Any]]:
+    """A constrained shape's vertex write as the GUI's vertex editing makes it (#825)."""
+    from open_garden_planner.core.commands import MultiVertexMoveCommand
+    from open_garden_planner.ui.operations.constrained import (
+        component_ids,
+        plan_constrained,
+        require_outside_groups,
+    )
+
+    scope = component_ids(ctx, [item])
+    require_outside_groups(ctx, scope, tool)
+    shapes: list[Any] = []
+
+    def release() -> Command | None:
+        if moved_vertex is None:
+            return None
+        corrections = ctx.view.apply_vertex_release_corrections(item, moved_vertex)
+        if not corrections:
+            return None
+        shapes.extend(shape for shape, *_rest in corrections if shape is not item)
+        return MultiVertexMoveCommand(corrections)
+
+    final, _followers = plan_constrained(
+        ctx, command, pinned={item.item_id}, scope=scope, tool=tool, follow_up=release
+    )
+    return final, shapes
+
+
+def require_feasible_vertex(
+    ctx: OpContext, item: Any, item_id: str, index: int, x: float, y: float
+) -> None:
+    """Refuse (``vertex_not_feasible``) a target the constraints on the vertex do not
+    allow. The GUI's vertex drag projects the cursor onto the feasible set with every
+    other object held still (``CanvasScene.project_vertex_drag``); the agent asked for
+    an exact point, so a target the projection would move is refused, never bent."""
+    import math
+
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.ui.operations.constrained import blocking_constraint_sentence
+
+    projected = ctx.scene.project_vertex_drag(item, index, QPointF(x, y))
+    if math.hypot(projected.x() - x, projected.y() - y) <= FEASIBLE_VERTEX_CM:
+        return
+    touching = [
+        c for c in item_constraints(ctx, item)
+        if any(anchor is not None and anchor.item_id == item.item_id
+               and anchor.anchor_index == index
+               and anchor.anchor_type.name in ("CORNER", "ENDPOINT")
+               for anchor in (c.anchor_a, c.anchor_b, c.anchor_c))
+    ]
+    named = f" ({blocking_constraint_sentence(touching[0])})" if touching else ""
+    raise OperationRefused(
+        "vertex_not_feasible",
+        f"Vertex {index} of {item_id} cannot go to ({x:g}, {y:g}): a constraint on it"
+        f"{named} holds it, and the nearest point it allows is "
+        f"({projected.x():.2f}, {projected.y():.2f}); the app's vertex editing would "
+        "move it there instead. Ask for that point, or remove the constraint with "
+        "remove_constraints(constraint_ids=[...]) first. Nothing changed.",
+    )
+
+
+#: How far a requested vertex target may lie from the point the constraints allow (cm).
+FEASIBLE_VERTEX_CM = 0.01
 
 
 @operation(domain="geometry", effect="plan_write", gate="write_token")
@@ -357,7 +640,8 @@ def add_vertex(ctx: OpContext, *, item_id: str, index: int, x: float, y: float) 
     target_x, target_y = validate_vertex_point(ctx, x, y)
     local = item.mapFromScene(QPointF(target_x, target_y))
     command = build_add_vertex_command(item, index, local)
-    command = execute_vertex_command(ctx, item, command)
+    report: list[dict[str, Any]] = []
+    command = execute_vertex_command(ctx, item, command, "add_vertex", report)
     actual = item.mapToScene(item._get_vertex_position(index))
     return vertex_result(
         ctx,
@@ -367,6 +651,7 @@ def add_vertex(ctx: OpContext, *, item_id: str, index: int, x: float, y: float) 
         command=command,
         index=index,
         actual=actual,
+        moved=report,
     )
 
 
@@ -387,7 +672,8 @@ def delete_vertex(ctx: OpContext, *, item_id: str, index: int) -> dict[str, Any]
     )
     deleted = item.mapToScene(item._get_vertex_position(index))
     command = build_delete_vertex_command(item, index)
-    command = execute_vertex_command(ctx, item, command)
+    report: list[dict[str, Any]] = []
+    command = execute_vertex_command(ctx, item, command, "delete_vertex", report)
     return vertex_result(
         ctx,
         item,
@@ -396,6 +682,7 @@ def delete_vertex(ctx: OpContext, *, item_id: str, index: int) -> dict[str, Any]
         command=command,
         index=index,
         actual=deleted,
+        moved=report,
     )
 
 
@@ -408,6 +695,7 @@ def vertex_result(
     command: Any,
     index: int,
     actual: Any,
+    moved: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     cx, cy = item_center(ctx, item)
     return {
@@ -420,6 +708,7 @@ def vertex_result(
         "vertex_x_cm": float(actual.x()),
         "vertex_y_cm": float(actual.y()),
         "vertex_count": int(item._get_vertex_count()),
+        "moved_objects": list(moved or []),
     }
 
 

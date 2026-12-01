@@ -2880,31 +2880,23 @@ class PropertiesPanel(QWidget):
 
         apply_rect_like_geometry(item, new_geometry)
 
-        if self._command_manager:
-            from open_garden_planner.core.commands import (
-                register_applied_with_membership,
-            )
-
-            cmd = ResizeItemCommand(
-                item, old_geometry, new_geometry, apply_rect_like_geometry
-            )
-            # A bed resized from the panel re-decides its plants too, in this
-            # ONE undo step (the live geometry is already applied) — #443.
-            scene_for_links = item.scene()
-            if scene_for_links is not None:
-                register_applied_with_membership(
-                    scene_for_links, self._command_manager, cmd, item
-                )
-            else:
-                self._command_manager.register_applied(cmd)
-
-        # Update scene and run constraint solver
+        cmd = ResizeItemCommand(
+            item, old_geometry, new_geometry, apply_rect_like_geometry
+        )
         scene = item.scene()
-        if scene:
-            scene.update()
-            views = scene.views()
-            if views and hasattr(views[0], 'apply_constraint_solver'):
-                views[0].apply_constraint_solver(item)
+        if scene is None:
+            if self._command_manager:
+                self._command_manager.register_applied(cmd)
+            return
+        # The constraint solve this resize asks for rides in the resize's ONE undo
+        # step (#825 step 4; before it, one Ctrl+Z left the partners where the solver
+        # put them), as does a bed's re-decided plant membership (#443).
+        from open_garden_planner.ui.operations.constrained import (
+            register_live_edit_with_solve,
+        )
+
+        register_live_edit_with_solve(self._command_manager, scene, item, cmd)
+        scene.update()
 
     def _attach_commit_timer(self, edit: QWidget, on_commit: Callable[[], None]) -> None:
         """Attach a single-shot debounce timer that commits a free-text edit.

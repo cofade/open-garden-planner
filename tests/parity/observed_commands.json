@@ -258,10 +258,13 @@
   "move_object": [
     "AlignItemsCommand",
     "CompoundCommand",
+    "ConstraintFollowCommand",
     "MoveItemsCommand",
     "SetParentBedCommand"
   ],
   "move_objects": [
+    "CompoundCommand",
+    "ConstraintFollowCommand",
     "MoveItemsCommand"
   ],
   "nearest_objects": [],
@@ -316,6 +319,8 @@
     "ResizeItemCommand"
   ],
   "rotate_object": [
+    "CompoundCommand",
+    "ConstraintFollowCommand",
     "RotateItemCommand"
   ],
   "save_3d_photo": [],
@@ -364,6 +369,8 @@
   ],
   "set_object_position": [
     "AlignItemsCommand",
+    "CompoundCommand",
+    "ConstraintFollowCommand",
     "MoveItemsCommand"
   ],
   "set_object_properties": [

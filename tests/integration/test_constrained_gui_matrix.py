@@ -1,0 +1,164 @@
+"""What the GUI does to a constrained object, path by path: the specification of #825.
+
+Issue #825 step 2. Before an agent tool may change a constrained object, the GUI's own
+behaviour is pinned here, on the unchanged GUI code: for each constraint type and each
+user path (arrow-key nudge, the Properties panel's position fields, its size fields,
+the rotation handle) the test records which objects moved and by how much, how many
+undo steps the gesture left, whether every constraint still holds afterwards (the
+Constraints panel's own test, ``constraint_satisfied``) and whether one undo restores
+the plan. The agent tools then follow this table (``test_constrained_agent_tools``).
+
+The cases are built in ``constrained_cases``.
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from PyQt6.QtCore import QPointF
+
+from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+from open_garden_planner.ui.canvas.canvas_view import CanvasView
+from open_garden_planner.ui.operations.context import OpContext
+from tests.integration.constrained_cases import (
+    PATHS,
+    SETUPS,
+    all_satisfied,
+    deformable_partner,
+    grouped_partner,
+    nudge,
+    run_path,
+)
+
+#: Whether one undo restores a Properties-panel resize whose solve moved a partner.
+#: False on the unchanged GUI (the defect, commit d074a566); #825 step 4 made it True.
+PANEL_SIZE_UNDO = True
+
+
+@pytest.fixture
+def ctx(qtbot: Any) -> OpContext:
+    scene = CanvasScene(width_cm=5000, height_cm=3000)
+    view = CanvasView(scene=scene)
+    qtbot.addWidget(view)
+    view.set_snap_enabled(False)
+    return OpContext(SimpleNamespace(canvas_scene=scene, canvas_view=view))
+
+
+# --------------------------------------------------------------------------- the table
+
+EAST = (50.0, 0.0, 0.0, 0.0, 0.0)  # moved 50 cm east, nothing else
+WIDER = (0.0, 0.0, 0.0, 50.0, 0.0)  # 50 cm wider, nothing else
+TURNED = (0.0, 0.0, 30.0, 0.0, 0.0)  # turned about 30 degrees in place
+
+#: (path, type) -> (changes per object, undo steps, satisfied after, one undo restores).
+#: A rotation's angle comes from a real mouse drag (about 30 degrees); compared coarser.
+EXPECTED: dict[tuple[str, str], tuple[dict[str, tuple[float, ...]], int, bool, bool]] = {
+    # The arrow key: the selection moves, the solver's partners follow, ONE step.
+    ("nudge", "DISTANCE"): ({"A": EAST, "B": EAST}, 1, True, True),
+    ("nudge", "HORIZONTAL"): ({"A": EAST}, 1, True, True),
+    ("nudge", "VERTICAL"): ({"A": EAST, "B": EAST}, 1, True, True),
+    ("nudge", "COINCIDENT"): ({"A": EAST, "B": EAST}, 1, True, True),
+    ("nudge", "EQUAL"): ({"A": EAST}, 1, True, True),
+    ("nudge", "PARALLEL"): ({"A": EAST}, 1, True, True),
+    ("nudge", "FIXED"): ({}, 0, True, True),  # a locked object is skipped
+    ("nudge", "ANGLE"): ({"A": EAST}, 1, True, True),
+    # The Properties panel's position: the same propagation, the same single step.
+    ("panel_position", "DISTANCE"): ({"A": EAST, "B": EAST}, 1, True, True),
+    ("panel_position", "HORIZONTAL"): ({"A": EAST}, 1, True, True),
+    ("panel_position", "VERTICAL"): ({"A": EAST, "B": EAST}, 1, True, True),
+    ("panel_position", "COINCIDENT"): ({"A": EAST, "B": EAST}, 1, True, True),
+    ("panel_position", "EQUAL"): ({"A": EAST}, 1, True, True),
+    ("panel_position", "PARALLEL"): ({"A": EAST}, 1, True, True),
+    ("panel_position", "FIXED"): ({}, 0, True, True),  # refused (#552)
+    ("panel_position", "ANGLE"): ({"A": EAST}, 1, True, True),
+    # The Properties panel's size: a resize, then a solve of the component that was
+    # NOT on the undo stack before #825 (one undo left the partner where the solver put
+    # it); no EQUAL partner follows (left violated, a known limit).
+    ("panel_size", "DISTANCE"): ({"A": (-12.5, 0.0, 0.0, 50.0, 0.0),
+                                  "B": (12.5, 0.0, 0.0, 0.0, 0.0)}, 1, True, PANEL_SIZE_UNDO),
+    ("panel_size", "HORIZONTAL"): ({"A": WIDER}, 1, True, True),
+    ("panel_size", "VERTICAL"): ({"A": (-12.5, 0.0, 0.0, 50.0, 0.0),
+                                  "B": (12.5, 0.0, 0.0, 0.0, 0.0)}, 1, True, PANEL_SIZE_UNDO),
+    ("panel_size", "COINCIDENT"): ({"A": (-50.0, 0.0, 0.0, 50.0, 0.0)}, 1, True, True),
+    ("panel_size", "EQUAL"): ({"A": WIDER}, 1, False, True),
+    ("panel_size", "PARALLEL"): ({"A": WIDER}, 1, True, True),
+    ("panel_size", "FIXED"): ({"A": WIDER}, 1, True, True),  # the panel does not refuse
+    ("panel_size", "ANGLE"): ({"A": WIDER}, 1, True, True),
+    # The rotation handle: refused for FIXED and an inter-object PARALLEL; the solver's
+    # partner corrections ride in the rotation's one step (#485).
+    ("rotation", "DISTANCE"): ({"A": TURNED}, 1, True, True),
+    ("rotation", "HORIZONTAL"): ({"A": TURNED}, 1, True, True),
+    ("rotation", "VERTICAL"): ({"A": TURNED}, 1, True, True),
+    ("rotation", "COINCIDENT"): ({"A": TURNED, "B": (11.6, 57.3, 0.0, 0.0, 0.0)}, 1, True, True),
+    ("rotation", "EQUAL"): ({"A": TURNED}, 1, True, True),
+    ("rotation", "PARALLEL"): ({}, 0, True, True),
+    ("rotation", "FIXED"): ({}, 0, True, True),
+    ("rotation", "ANGLE"): ({"A": TURNED}, 1, True, True),
+}
+
+
+def assert_changes(actual: dict[str, tuple[float, ...]],
+                   expected: dict[str, tuple[float, ...]], *, rotation: bool) -> None:
+    assert set(actual) == set(expected), (actual, expected)
+    for name, want in expected.items():
+        got = actual[name]
+        for index, (g, w) in enumerate(zip(got, want, strict=True)):
+            # A real mouse drag lands within a pixel: its angle (and the partner
+            # correction that follows from it) is compared coarser.
+            tol = (1.5 if index == 2 else 2.0) if rotation else 0.15
+            assert abs(g - w) <= tol, (name, got, want)
+
+
+@pytest.mark.parametrize("kind", list(SETUPS))
+@pytest.mark.parametrize("path", PATHS)
+def test_gui_path_matrix(ctx: OpContext, qtbot: Any, path: str, kind: str) -> None:
+    observed = run_path(ctx, path, kind, qtbot)
+    changed, steps, satisfied, restores = EXPECTED[(path, kind)]
+    assert_changes(observed["changes"], changed, rotation=path == "rotation")
+    assert observed["steps"] == steps
+    assert observed["satisfied"] is satisfied
+    assert observed["undo_restores"] is restores
+
+
+def test_a_one_centimetre_nudge_keeps_a_distance(ctx: OpContext, qtbot: Any) -> None:
+    """Shift+arrow (1 cm): the live solver's 1 cm tolerance does not swallow the step."""
+    observed = run_path(ctx, "nudge", "DISTANCE", qtbot, fine=True)
+    assert_changes(observed["changes"], {"A": (1.0, 0.0, 0.0, 0.0, 0.0),
+                                         "B": (1.0, 0.0, 0.0, 0.0, 0.0)}, rotation=False)
+    assert observed["steps"] == 1 and observed["satisfied"] and observed["undo_restores"]
+
+
+def test_a_partner_inside_a_turned_group_is_moved_in_the_wrong_frame(
+    ctx: OpContext, qtbot: Any
+) -> None:
+    """Known GUI defect (#825 investigation): the nudge's solver treats a member's
+    group-local ``pos()`` as a scene position, so the member lands off its constraint.
+    The agent tools refuse a constraint that reaches into a group instead."""
+    a, _b, _group = grouped_partner(ctx)
+    nudge(ctx, a)
+    assert not all_satisfied(ctx)
+
+
+def test_a_moved_group_leaves_its_constrained_members_partner_behind(
+    ctx: OpContext, qtbot: Any
+) -> None:
+    """Known GUI behaviour: moving the group does not propagate a member's constraint."""
+    a, _b, group = grouped_partner(ctx)
+    before = QPointF(a.pos())
+    nudge(ctx, group)
+    assert a.pos() == before
+    assert not all_satisfied(ctx)
+
+
+def test_the_nudge_drops_a_deformable_partners_vertex_corrections(
+    ctx: OpContext, qtbot: Any
+) -> None:
+    """Known GUI defect (#825 weak spot 2): a polygon with two constrained corners is
+    deformable, and the nudge's propagation ignores the solver's vertex deltas."""
+    a, poly = deformable_partner(ctx)
+    before = [QPointF(p) for p in poly.polygon()]
+    nudge(ctx, a)
+    assert [QPointF(p) for p in poly.polygon()] == before
+    assert not all_satisfied(ctx)
