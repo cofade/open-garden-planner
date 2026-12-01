@@ -969,3 +969,60 @@ The decisions they changed:
 - **The vertex ceiling** `MAX_POLYGON_VERTICES` moved Qt-free to `core/polygon_limits.py`;
   the split and boolean refusals and tool descriptions are generated from it
   (`registry.doc_values`), so no text can name another limit.
+
+## ADR-084 addendum: task status, propagation dates, crop rotation, amendments and the shopping list (#821)
+
+Nine tools and five commands for data the GUI wrote straight into `ProjectManager`
+(FR-AGENT-59 to 63). Decisions:
+
+- **Two layers per area, as in the garden records (#820).** An operation checks what an agent can
+  get wrong; the widgets call the body beneath it with a task, step, bed or row they already hold.
+  The Tasks tab's existing tests mark `harvest:tomato` done on a plan with no such task, so a look-up
+  in the GUI path would have broken them (and would have cost a full task generation per click). The
+  bodies are `apply_task_status`, `apply_propagation_steps`, `replace_bed_records` and
+  `apply_shopping_item`; each shares every other check (dates, statuses, the unchanged refusal) with
+  its operation. The amendment preferences need no second layer.
+- **Task ids.** An id is known when it is a manual task or one of the tasks the engine derives for the
+  year before, of and after the plan day (and the year the id itself ends in, and the wall-clock year
+  when the plan stands elsewhere: a live frost alert is dated on the wall clock, #859); the same
+  generators the Tasks tab and `get_tasks` run. A manual task cannot be dismissed (the tab offers Edit
+  and Delete; the refusal points to `delete_manual_task`), a calendar or propagation task cannot
+  (`Task.dismissible`). "Already has that status" compares the stored state with the plan day: a past
+  snooze is open, a done task stays done after its week (archived), and a snooze with another date is a
+  change. The date of a done task and the snooze test use the plan day (`ctx.plan_date()`, the scene's
+  day for a bare context), as `TasksView._mark_done` always did.
+- **Propagation.** The key is normalised (trimmed, lower case) BEFORE the command takes its snapshot, so
+  undo restores under the key execute wrote. The setter's `False` (inverted or unparseable dates) is now a
+  refusal, and the command validates on construction so no invalid pair reaches the stack. A species is
+  known when a plant of the plan has propagation data for it (`PlanState.propagation_species`), a step when
+  it is one of `STEP_IDS`. An override whose stored dates are invalid (a hand-edited file) cannot be put
+  back by undo through the setter, which refuses it: accepted, the reader ignores such a pair anyway (#415).
+- **Crop rotation.** `set_planting_records` REPLACES the bed's records (the shape of `set_succession_plan`,
+  no record ids). The new dict is built from the stored rows at the moment of the call: other beds' rows,
+  rows that cannot be read and keys this code does not know are kept. Today's panel wrote
+  `history.to_dict()`, which dropped every unreadable row; that data loss is gone. The panel passes the
+  bed's records in stored order and an edit removes ONE equal record (a record has no id). The rule for a
+  bed moved out of `GardenPlannerApp._is_bed_item` into `plan_data.is_crop_rotation_bed` (the app's method
+  delegates); the history rebuild is `crop_rotation_history`, shared by the app's signal handler and the
+  panel. A record accepts a year of 1900 to 2200 (the dialog's 2000 to 2100 is inside), an empty family and
+  an empty nutrient demand; an `area_id` an agent gives in a record is ignored, a record's bed is `bed_id`.
+- **Amendments.** `enabled_amendment_ids` null means "all", omitted leaves it (the tool maps omission to
+  `OMITTED`, a private default hidden from the schema, as `create_object`'s `box_dx`); the issue's text is
+  followed, and the description says so in capitals because an agent that sends `null` for "unspecified"
+  would enable everything. The set of every id is stored as `None`, as the dialog does. The library list and
+  its three groups come from `group_amendments`, moved out of the dialog into
+  `services/amendment_loader.py`; the tool reports the English name.
+- **Shopping list.** The read returns the rows of `ShoppingListService.build()` (the dialog's own list).
+  The issue says "price optional"; one parameter cannot be both "leave" and "remove", so the tool has
+  `clear_price` (the dialog clears on an empty or a negative entry, and keeps doing so). A negative price is
+  refused by the tool. `SetShoppingItemCommand` patches only that item's key of the price table in `execute`
+  and `undo`: `prune_stale_prices` writes the table outside the stack. `ShoppingListService.update_price` is
+  kept (tests and the ABI use it), so G2 for `set_shopping_list_prices` stays at 2 (that method and
+  `prune_stale_prices`), not zero; the issue says to leave the prune alone.
+- **The GUI behaviour that changed.** Every one of the listed actions is now an undo step and marks the
+  document dirty through the stack (they did mark it dirty before, through the setter); a request that
+  changes nothing does nothing, silently (before, a repeated "Done" rewrote the done date); an Edit in the
+  crop-rotation panel no longer drops unreadable rows. Nothing else.
+- **Not changed.** `FILE_VERSION`, the saved keys, `set_task_completion` (kept; it has no caller now) and
+  the existing tools but `delete_manual_task`, whose sentence on completing and dismissing now points to
+  `set_task_status`; the refusal text of `refuse_generated_task` still says the Tasks tab (a follow-up).

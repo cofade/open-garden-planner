@@ -437,7 +437,7 @@ def test_an_agent_changes_the_preferences_and_omitted_is_not_null(
     assert read["prefer_organic"] is False and not read["all_enabled"]
     assert ok(results[3])["all_enabled"] and ok(results[3])["prefer_organic"] is False
     assert "Unknown amendment id" in refusal(results[4])
-    assert "Pass enabled_amendment_ids" in refusal(results[5])
+    assert "Pass enabled_amendment_ids (a list" in refusal(results[5])
     ok(results[6])
     assert pm.enabled_amendments == sorted(ids[:2]) and pm.prefer_organic is False
 

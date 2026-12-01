@@ -315,7 +315,7 @@ SCENARIOS: dict[str, Scenario] = {
         refusals=(
             Refusal({"enabled_amendment_ids": ["no-such-substance"]}, "Unknown amendment id",
                     redo=True),
-            Refusal({}, "Pass enabled_amendment_ids"),
+            Refusal({}, "Pass enabled_amendment_ids (a list"),
             Refusal({"prefer_organic": True}, "already are as asked"),
         ),
     ),
@@ -331,7 +331,7 @@ SCENARIOS: dict[str, Scenario] = {
         refusals=(
             Refusal({"item_id": "plant:nothing", "excluded": True}, "No shopping-list item has id",
                     redo=True),
-            Refusal(lambda bag: {"item_id": bag["item"], "price": -1}, "is negative"),
+            Refusal(lambda bag: {"item_id": bag["item"], "price": -1}, "is negative. Use 0"),
             Refusal(lambda bag: {"item_id": bag["item"], "excluded": False},
                     "already is as asked"),
         ),
