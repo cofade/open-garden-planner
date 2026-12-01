@@ -518,17 +518,6 @@ def _detach_from_parent(scene: QGraphicsScene, item: QGraphicsItem) -> None:
     set_parent_link(scene, item, None)
 
 
-def _parent_area(item: Any) -> float:
-    """A plant-parent's area in cm²: its model geometry (``_compute_area_cm2``), or its
-    ``boundingRect`` for a kind without one."""
-    compute = getattr(item, "_compute_area_cm2", None)
-    area = compute() if callable(compute) else None
-    if area is None:
-        rect = item.boundingRect()
-        area = rect.width() * rect.height()
-    return float(abs(area))
-
-
 class BedMembershipChange:
     """Re-derive plant→bed links from geometry, with exact undo data.
 
@@ -555,10 +544,9 @@ class BedMembershipChange:
     ) -> None:
         self._scene = scene
         self._focus: set[UUID] = set(focus_parents or ())
-        # A paste or duplicate: the parents created as copies. A copied plant keeps the
-        # link to its copied parent, and the copy does not take a plant from a parent
-        # that still holds it at least as tightly (dogfood D: at the default offset the
-        # copy overlaps its original, and equal-size beds were tied).
+        # A copy (paste, duplicate, mirror, array): the parents created as copies. A
+        # plant the copy linked to one of them holds that link in a tie (``_held_link``;
+        # dogfood D: at the default offset the copy overlaps its original).
         self._copied: set[UUID] = set(copied_parents or ())
         self._always: set[QGraphicsItem] = set(plants or ())
         if plants is not None:
@@ -583,6 +571,13 @@ class BedMembershipChange:
             for plant in self._always
             if (parent := self._before.get(plant)) is not None and parent in self._copied
         }
+        # Each parent's child order before the change, so an undo that re-links plants
+        # gives them back in their order (a re-link appends).
+        self._child_order: dict[UUID, list[UUID]] = {}
+        for parent_id in {p for p in self._before.values() if p is not None}:
+            parent = self._item(parent_id)
+            if parent is not None:
+                self._child_order[parent_id] = parent.child_item_ids
         self.changed = False
 
     def _affects(self, plant: QGraphicsItem, target: UUID | None) -> bool:
@@ -611,61 +606,48 @@ class BedMembershipChange:
         return callable(holds) and bool(holds(parent, bed_membership_point(plant)))
 
     def _strictly_smaller(self, first: UUID | None, second: UUID | None) -> bool:
-        """Whether parent ``first`` is strictly smaller than ``second``, by model area.
+        """Whether parent ``first`` is strictly smaller than ``second``: the ONE size
+        measure ``find_smallest_bed_containing`` ranks by (``plant_parent_area``, a model
+        area), so a bed and its copy are exactly equal at any size or turn."""
+        from open_garden_planner.ui.canvas.footprints import strictly_smaller_parent
 
-        ``_parent_area`` reads the model geometry, so a bed and its copy are exactly equal
-        at any size or turn (round-2 review P1-a: ``boundingRect`` carries a pen and
-        selection margin that made a fresh copy about 1 cm larger per side).
-        """
         a, b = self._item(first), self._item(second)
         if a is None or b is None:
             return False
-        return _parent_area(a) < _parent_area(b) * (1.0 - 1e-9)
+        return bool(strictly_smaller_parent(a, b))
 
-    def _copied_parent_holding(self, plant: QGraphicsItem) -> UUID | None:
-        """The copied parent the copy linked ``plant`` to, while its shape still holds the
-        plant's point; else None (the plant falls back to the geometry rule)."""
-        parent_id = self._copied_links.get(plant)
+    def _held_link(self, plant: QGraphicsItem) -> UUID | None:
+        """The link ``plant`` holds for the tie rule, while its parent still holds the
+        plant's point; else None.
+
+        A plant the copy created holds the copied parent the copy linked it to
+        (``_copied_links``, frozen before the add, so a redo after undo detached the
+        plant states it again); every other plant holds its current link.
+        """
+        parent_id = self._copied_links.get(plant, plant.parent_bed_id)  # type: ignore[attr-defined]
         parent = self._item(parent_id)
         return parent_id if parent is not None and self._holds(parent, plant) else None
-
-    def _keeps_existing_link(self, plant: QGraphicsItem, target: UUID | None) -> bool:
-        """Whether a copied parent leaves an EXISTING plant with its current parent: the
-        current parent still holds it and the copy is not strictly smaller, so an equal
-        copy dropped over its original takes nothing (dogfood D)."""
-        if target not in self._copied:
-            return False
-        current = plant.parent_bed_id  # type: ignore[attr-defined]
-        if current is None or current == target:
-            return False
-        holder = self._item(current)
-        if holder is None or not self._holds(holder, plant):
-            return False
-        return not self._strictly_smaller(target, current)
 
     def reconcile(self) -> bool:
         """Point the affected plants at the bed their CURRENT position asks for.
 
-        The smallest parent that holds a plant's point wins (#443), with one tie rule for
-        a copy, which knows what it copied (``_copied_links``): a plant the copy created
-        keeps its copied parent while that parent holds it, unless a strictly smaller
-        parent holds it too; and a copied parent takes an existing plant only from a
-        strictly larger parent. Sizes are model areas, never ``boundingRect``.
+        The smallest parent that holds a plant's point wins (#443); an exact tie keeps
+        the link the plant holds (``_held_link``): a copied plant its copied parent, an
+        existing plant its existing parent. So an equal copy laid over its original
+        (paste, duplicate, mirror, an array) takes none of the original's plants, and a
+        strictly smaller parent still wins. Sizes are model areas, the same measure
+        ``find_smallest_bed_containing`` uses, so the next nudge decides the same.
         """
         moved = False
         for plant in self._plants:
             if plant.scene() is not self._scene:
                 continue
             target = plant_membership_target(self._scene, plant)
-            copied = self._copied_parent_holding(plant) if self._copied_links else None
-            if copied is not None:
-                if target is None or not self._strictly_smaller(target, copied):
-                    target = copied
-            else:
-                if not self._affects(plant, target):
-                    continue
-                if self._copied and self._keeps_existing_link(plant, target):
-                    continue
+            held = self._held_link(plant)
+            if held is not None and (target is None or not self._strictly_smaller(target, held)):
+                target = held
+            if not self._affects(plant, target):
+                continue
             if set_parent_link(self._scene, plant, target, refresh_soil=False):
                 moved = True
         if moved:
@@ -691,7 +673,24 @@ class BedMembershipChange:
             ):
                 moved = True
         if moved:
+            self._restore_child_order()
             trigger_soil_mismatch_refresh(self._scene)
+
+    def _restore_child_order(self) -> None:
+        """Put each parent's children back in their pre-change order: the ids it held
+        then come first, in that order; any other id keeps its place after them."""
+        for parent_id, order in self._child_order.items():
+            parent = self._item(parent_id)
+            if parent is None:
+                continue
+            current = parent.child_item_ids
+            ranked = [cid for cid in order if cid in current]
+            if current[: len(ranked)] == ranked:
+                continue
+            for cid in current:
+                parent.remove_child_id(cid)
+            for cid in ranked + [cid for cid in current if cid not in ranked]:
+                parent.add_child_id(cid)
 
 
 class ReconcileBedMembershipCommand(Command):
@@ -801,6 +800,28 @@ def register_applied_with_membership(
         command_manager.register_applied(CompoundCommand([command, reconcile]))
     else:
         command_manager.register_applied(command)
+
+
+def _walk_groups(items: Sequence[QGraphicsItem]) -> list[QGraphicsItem]:
+    """``items`` and, depth first, every item inside a ``QGraphicsItemGroup`` among
+    them: the walk ``iter_plant_parents`` filters, in the items' own order."""
+    from PyQt6.QtWidgets import QGraphicsItemGroup
+
+    result: list[QGraphicsItem] = []
+    seen: set[int] = set()
+
+    def visit(item: QGraphicsItem) -> None:
+        if id(item) in seen:
+            return
+        seen.add(id(item))
+        result.append(item)
+        if isinstance(item, QGraphicsItemGroup):
+            for child in item.childItems():
+                visit(child)
+
+    for item in items:
+        visit(item)
+    return result
 
 
 def iter_plant_parents(items: Sequence[QGraphicsItem]) -> list[Any]:
@@ -958,9 +979,11 @@ class CreateItemsCommand(Command):
         from open_garden_planner.core.plant_renderer import is_plant_type
         from open_garden_planner.ui.canvas.items import GardenItemMixin
 
+        # Plants inside a copied group count too (walked like ``iter_plant_parents``), so
+        # a grouped bed's copied plants get their frozen copied links as well.
         created_plants: list[QGraphicsItem] = [
             item
-            for item in self._items
+            for item in _walk_groups(self._items)
             if isinstance(item, GardenItemMixin) and is_plant_type(item.object_type)
         ]
         parents = {p.item_id for p in iter_plant_parents(self._items)}
@@ -1002,8 +1025,12 @@ class CreateItemsCommand(Command):
                 _auto_parent_plant(self._scene, item)
 
     def undo(self) -> None:
-        """Remove the items and restore the links they displaced."""
-        for item in self._items:
+        """Remove the items and restore the links they displaced.
+
+        The members of a created group are detached too: they leave the scene with it,
+        so a bed outside the copy (one that took a copied plant) must lose the id.
+        """
+        for item in _walk_groups(self._items):
             _detach_from_parent(self._scene, item)
         for item in self._items:
             if item.scene() is not None:
@@ -1236,31 +1263,29 @@ def _membership_for_added_items(
 
     plants: list[QGraphicsItem] = []
     parents = iter_plant_parents(items)
-    # Copies are not in the scene yet, so a copied bed cannot be found through
-    # the scene when its plant's inherited link is dropped.
-    by_id = {
-        item.item_id: item
-        for item in [*items, *parents]
-        if isinstance(item, GardenItemMixin)
-    }
+    copied_ids = {p.item_id for p in parents}
     for item in items:
         if not isinstance(item, GardenItemMixin):
             continue
         if is_plant_type(item.object_type):
-            # A copy of a PLANT is a new plant: its source's link must not ride
-            # along. Non-plant children keep a deliberate remap (the mirror
-            # tool re-parents a copied bed's children onto the copy).
-            if clear_inherited and item.parent_bed_id is not None:
-                copied_parent = by_id.get(item.parent_bed_id)
-                if isinstance(copied_parent, GardenItemMixin):
-                    copied_parent.remove_child_id(item.item_id)
+            # A copy of a PLANT is a new plant: its SOURCE's link must not ride
+            # along. A link the copy remapped onto a parent copied in the same
+            # step (the mirror tool re-parents a copied bed's plants onto the
+            # copy, as paste does) is the copy's own and is kept: it wins a tie
+            # with the original bed (``BedMembershipChange._held_link``).
+            if (
+                clear_inherited
+                and item.parent_bed_id is not None
+                and item.parent_bed_id not in copied_ids
+            ):
                 set_parent_link(scene, item, None, refresh_soil=False)
             plants.append(item)
     if parents:
         # A new bed can change the link of plants that did not move — but only
         # the plants that link to it, not a deliberate link to another bed.
+        ids = {p.item_id for p in parents}
         return BedMembershipChange(
-            scene, plants, focus_parents={p.item_id for p in parents}
+            scene, plants, focus_parents=ids, copied_parents=ids if clear_inherited else None
         )
     if plants:
         return BedMembershipChange(scene, plants)

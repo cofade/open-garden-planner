@@ -266,6 +266,36 @@ def shape_contains(parent: Any, scene_point: QPointF,
     return bool(shape.contains(local))
 
 
+def plant_parent_area(parent: Any) -> float:
+    """A plant-parent's size in cm²: the ONE measure that ranks parents for a link.
+
+    The model geometry (``_compute_area_cm2``), so a bed and its copy are equal at any
+    size or turn and the size never depends on the pen or on the selection margin that
+    ``boundingRect`` carries. A kind without a model area falls back to the area of the
+    path ``shape_contains`` tests (``contains_path``), which carries no selection margin.
+    ``find_smallest_bed_containing`` and every reconcile tie rule ask this; two measures
+    made a paste and the next 1 cm nudge disagree (round-3 review P1).
+    """
+    compute = getattr(parent, "_compute_area_cm2", None)
+    area = compute() if callable(compute) else None
+    if area is None:
+        area = 0.0
+        for polygon in contains_path(parent).toFillPolygons():
+            n = polygon.count()
+            twice = 0.0
+            for i in range(n):
+                a, b = polygon.at(i), polygon.at((i + 1) % n)
+                twice += a.x() * b.y() - b.x() * a.y()
+            area += abs(twice) / 2.0
+    return float(abs(area))
+
+
+def strictly_smaller_parent(first: Any, second: Any) -> bool:
+    """Whether plant-parent ``first`` is strictly smaller than ``second``
+    (``plant_parent_area``); equal sizes up to float noise are a tie."""
+    return plant_parent_area(first) < plant_parent_area(second) * (1.0 - 1e-9)
+
+
 def centre_is_inside(item: Any, parent: Any) -> bool:
     """Is the item in that parent, by the point BOTH decisions ask?
 

@@ -914,27 +914,26 @@ The decisions they changed:
   `floor(usable / spacing) + 1` copies spread evenly over the stretch, so the gap equals the
   spacing only when it divides the stretch (the dialog's long-standing behaviour, kept for GUI
   parity).
-- **Copies keep their links.** During a paste or duplicate (`BedMembershipChange
-  (copied_parents=)`), the command knows what it copied: each created plant whose remapped
-  link names a parent created in the same step is recorded before the items are added. That
-  plant keeps its copied parent while the parent's shape holds its point, unless a strictly
-  smaller parent holds it too; a copied parent takes an existing plant only from a strictly
-  larger parent. Sizes are model areas (`_compute_area_cm2`), never `boundingRect`, whose pen
-  and selection margin made a fresh copy about 1 cm larger per side, so a 2 % slack held only
-  for beds over about 100 cm a side (round-2 review). The link is re-stated on redo. At the
-  default offset a copied plant had gone to the overlapping original, also in master's GUI
-  (#443; `test_a_copied_bed_keeps_its_copied_plants_even_over_the_original`, 30-300 cm and
-  turned).
-- **Curves and constraints.** `list_anchors`, `list_constraints` and the position lock
-  find arcs and Bezier curves (they are not `GardenItemMixin`; the resolver said "No
-  object"). `add_constraint` refuses a curve's anchor with that reason (`unknown_anchor`):
-  the app's constraint tools do not pick a curve (`find_nearest_anchor`), and the solver,
-  the drag solve and the dimension lines do not map one, so an agent's constraint on it
-  would be neither drawn nor kept. A FIXED lock still addresses it. Constraining arcs is a
-  feature for the GUI and the agent together, not an agent-only path.
-- **Journal photos.** A note refused after its dialog closed (pin tool or edit) deletes
-  the photos that dialog copied into `journal_photos/`
-  (`JournalNoteDialog.discard_copied_photos`); a note's earlier photo is never touched.
+- **Copies keep their links; one size measure, one tie rule.** Every link decision ranks
+  plant-parents by one measure, `footprints.plant_parent_area` (the model area,
+  `_compute_area_cm2`; never `boundingRect`, whose pen and selection-only margin made a fresh
+  copy about 1 cm larger per side and let `find_smallest_bed_containing` disagree with the
+  reconcile: a pasted plant changed bed on the next 1 cm nudge, round-3 review). The smallest
+  parent that holds a plant's point wins (#443); an exact tie keeps the link the plant holds
+  (`BedMembershipChange._held_link`, and `bed_link_change` for the drag, the arrow key and the
+  agent's moves). A copy (paste, duplicate, mirror, the four arrays; `copied_parents=`)
+  records, before the items are added, which created plant it linked to which copied parent,
+  plants inside a copied group included; that is the link such a plant holds, re-stated on
+  redo. So an equal copy laid over its original takes none of its plants (the mirror copy took
+  all three at 300 cm, live on the exe), and a copied plant keeps its copied bed over the
+  original at any size or turn. **A pasted plant that lands in a strictly smaller EXISTING bed
+  goes there** (#443 smallest wins, for copies too): a bed copied with its plants onto a spot
+  where a pot or a smaller bed lies hands the plants standing in it to that parent, and a
+  copied nested pair (a big bed with a raised bed inside) keeps each plant in the inner copy.
+  Undo gives each parent its children back in their order
+  (`test_a_mirror_copy_over_its_original_takes_none_of_its_plants`,
+  `test_an_array_copy_over_a_bed_takes_none_of_its_plants`,
+  `test_a_copied_plant_landing_in_a_strictly_smaller_bed_goes_there`).
 - **Boolean** refuses a shape with garden records (`tracking_records`, as the split) and a
   subtract whose second shape lies inside the first (`has_hole`: it made a keyhole polygon).
 - **Trim** of a polygon or rectangle walks every corner once (the edge's start corner was lost

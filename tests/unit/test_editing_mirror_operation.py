@@ -237,3 +237,103 @@ def test_an_unknown_id_is_refused(ctx: OpContext) -> None:
     with pytest.raises(ValueError, match="No object with id"):
         mirror_objects(ctx, item_ids=[UNKNOWN], **AXIS)
     assert _depth(ctx) == 0
+
+
+def _bed_with_three_plants(
+    ctx: OpContext, side: float, rotation: float
+) -> tuple[RectangleItem, list[CircleItem]]:
+    """A ``side`` cm raised bed at (1000, 1000) holding three plants on its centre line.
+
+    The plants sit 0.27 of a side either side of the centre (81 cm on a 300 cm bed), so
+    inside the inscribed circle and inside the bed at any turn."""
+    bed = RectangleItem(x=1000.0, y=1000.0, width=side, height=side,
+                        object_type=ObjectType.RAISED_BED, name="Bed")
+    ctx.scene.addItem(bed)
+    if rotation:
+        bed._apply_rotation(rotation)
+    centre = bed.sceneBoundingRect().center()
+    radius = min(15.0, side / 10.0)
+    plants = []
+    for name, fx in (("Basil", -0.27), ("Thyme", 0.0), ("Sage", 0.27)):
+        plant = CircleItem(center_x=centre.x() + fx * side, center_y=centre.y(),
+                           radius=radius, object_type=ObjectType.PERENNIAL, name=name)
+        ctx.scene.addItem(plant)
+        bed.add_child_id(plant.item_id)
+        plant.parent_bed_id = bed.item_id
+        plants.append(plant)
+    return bed, plants
+
+
+@pytest.mark.parametrize(
+    ("side", "rotation"), [(300.0, 0.0), (60.0, 0.0), (30.0, 0.0), (60.0, 30.0)]
+)
+def test_a_mirror_copy_over_its_original_takes_none_of_its_plants(
+    ctx: OpContext, side: float, rotation: float
+) -> None:
+    """Live on the exe: an axis 5 cm east of the centre lays the copy over the original,
+    and the copy took the ORIGINAL bed's plants (all three at 300 cm, two of three at 30
+    and 40 cm), again on redo. An equal copy must take no existing plant; the copied
+    plants keep the copy; undo gives the original its children back in their order."""
+    bed, plants = _bed_with_three_plants(ctx, side, rotation)
+    before_children = bed.child_item_ids
+    cx = bed.sceneBoundingRect().center().x()
+
+    result = mirror_objects(ctx, item_ids=[str(bed.item_id)], axis_x1=cx + 5.0, axis_y1=0.0,
+                            axis_x2=cx + 5.0, axis_y2=2000.0, copy=True)
+
+    new = [_find(ctx, i) for i in result["item_ids"]]
+    new_bed = next(i for i in new if i.object_type is ObjectType.RAISED_BED)
+    new_plants = [i for i in new if i.object_type is ObjectType.PERENNIAL]
+    assert len(new_plants) == 3
+
+    def links_hold() -> None:
+        assert [p.parent_bed_id for p in plants] == [bed.item_id] * 3
+        assert bed.child_item_ids == before_children
+        assert all(p.parent_bed_id == new_bed.item_id for p in new_plants)
+        assert set(new_bed.child_item_ids) == {p.item_id for p in new_plants}
+
+    links_hold()
+    ctx.command_manager.undo()
+    assert [p.parent_bed_id for p in plants] == [bed.item_id] * 3
+    assert bed.child_item_ids == before_children
+    ctx.command_manager.redo()
+    links_hold()
+    # The next 1 cm nudge of an original plant asks the same tie rule (one size measure,
+    # an exact tie keeps the link): through the move command, and through the drag's,
+    # the arrow key's and the agent's move decision (``bed_link_change``).
+    from open_garden_planner.core.commands import MoveItemsCommand
+    from open_garden_planner.ui.operations.objects import bed_link_change
+
+    ctx.command_manager.execute(MoveItemsCommand([plants[1]], QPointF(1.0, 0.0)))
+    assert all(bed_link_change(ctx.scene, p, delta=QPointF(1.0, 0.0)) is None for p in plants)
+    links_hold()
+
+
+def test_the_gui_mirror_tool_copy_takes_none_of_the_originals_plants(qtbot: Any) -> None:
+    """The Mirror tool runs the same body (``CanvasView.mirror_items``), so it had the same
+    theft; a 60 cm bed with the axis 5 cm east of its centre, as on the exe."""
+    from open_garden_planner.core.tools.base_tool import ToolType
+
+    scene = CanvasScene(width_cm=2000, height_cm=2000)
+    view = CanvasView(scene=scene)
+    qtbot.addWidget(view)
+    view.set_snap_enabled(False)
+    ctx = OpContext(SimpleNamespace(canvas_scene=scene, canvas_view=view))
+    bed, plants = _bed_with_three_plants(ctx, 60.0, 0.0)
+    before = bed.child_item_ids
+    cx = bed.sceneBoundingRect().center().x()
+    scene.clearSelection()
+    bed.setSelected(True)
+    view.tool_manager.set_active_tool(ToolType.MIRROR)
+    tool = view.tool_manager.active_tool
+    tool._copy_mode = True
+    tool._sources = tool._collect_sources()
+    tool._axis_start, tool._axis_end = QPointF(cx + 5.0, 0.0), QPointF(cx + 5.0, 2000.0)
+    tool._perform_mirror(True)
+
+    beds = [i for i in scene.items() if getattr(i, "object_type", None) is ObjectType.RAISED_BED]
+    new_bed = next(b for b in beds if b is not bed)
+    assert [p.parent_bed_id for p in plants] == [bed.item_id] * 3
+    assert bed.child_item_ids == before
+    assert len(new_bed.child_item_ids) == 3
+    assert not set(new_bed.child_item_ids) & set(before)

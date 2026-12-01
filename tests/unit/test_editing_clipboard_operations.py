@@ -426,3 +426,156 @@ def test_the_gui_duplicate_at_its_default_offset_keeps_the_copied_links(
                      if getattr(i, "object_type", None) is ObjectType.PERENNIAL and i is not plant)
     assert new_plant.parent_bed_id == new_bed.item_id
     assert plant.parent_bed_id == bed.item_id
+
+
+def _nudge(ctx: OpContext, item: Any) -> None:
+    """A 1 cm move east through the command every move path uses."""
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.core.commands import MoveItemsCommand
+
+    ctx.command_manager.execute(MoveItemsCommand([item], QPointF(1.0, 0.0)))
+
+
+def test_a_pasted_triangle_bed_keeps_its_plant_after_a_nudge(ctx: OpContext) -> None:
+    """Round-3 review P1: the copied right-triangle bed (model 20000 cm², box about 43600)
+    pasted over a 173 x 173 square (29929 cm²) kept its plant, and a 1 cm nudge moved the
+    plant to the square, because the smallest-bed lookup ranked by ``boundingRect``.
+    Both now rank by model area: the triangle is the smaller bed both times."""
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.ui.canvas.items import PolygonItem
+
+    tri = PolygonItem([QPointF(0, 0), QPointF(200, 0), QPointF(0, 200)],
+                      object_type=ObjectType.GARDEN_BED)
+    tri.setPos(1000, 1000)
+    ctx.scene.addItem(tri)
+    plant = CircleItem(1030, 1030, 3.0, object_type=ObjectType.PERENNIAL)
+    ctx.scene.addItem(plant)
+    tri.add_child_id(plant.item_id)
+    plant.parent_bed_id = tri.item_id
+    square = RectangleItem(x=0.0, y=0.0, width=173.0, height=173.0,
+                           object_type=ObjectType.RAISED_BED)
+    ctx.scene.addItem(square)
+    result = duplicate_objects(ctx, item_ids=[_ids(tri)], dx=-1000.0, dy=-1000.0)
+    new = [_find(ctx, i) for i in result["item_ids"]]
+    new_tri = next(i for i in new if i.object_type is ObjectType.GARDEN_BED)
+    new_plant = next(i for i in new if i.object_type is ObjectType.PERENNIAL)
+    assert new_plant.parent_bed_id == new_tri.item_id
+    _nudge(ctx, new_plant)
+    assert new_plant.parent_bed_id == new_tri.item_id
+    assert new_plant.item_id in new_tri.child_item_ids
+    assert new_plant.item_id not in square.child_item_ids
+
+
+def test_a_square_copy_over_a_smaller_round_bed_leaves_its_plant_after_a_nudge(
+    ctx: OpContext,
+) -> None:
+    """Round-3 review P1: a 95 x 95 copy (9025 cm²) pasted over a plant in a round bed of
+    100 cm diameter (7854 cm²) left the plant in the round bed, and a 1 cm nudge moved it
+    to the copy, whose ``boundingRect`` was the smaller. The round bed is smaller by
+    model area, so it keeps the plant after the paste and after the nudge."""
+    round_bed = CircleItem(1050, 1050, 50.0, object_type=ObjectType.GARDEN_BED)
+    ctx.scene.addItem(round_bed)
+    plant = CircleItem(1050, 1050, 3.0, object_type=ObjectType.PERENNIAL)
+    ctx.scene.addItem(plant)
+    round_bed.add_child_id(plant.item_id)
+    plant.parent_bed_id = round_bed.item_id
+    source = RectangleItem(x=0.0, y=0.0, width=95.0, height=95.0,
+                           object_type=ObjectType.RAISED_BED)
+    ctx.scene.addItem(source)
+    result = duplicate_objects(ctx, item_ids=[_ids(source)], dx=1002.5, dy=1002.5)
+    copy = _find(ctx, result["item_ids"][0])
+    assert plant.parent_bed_id == round_bed.item_id
+    _nudge(ctx, plant)
+    assert plant.parent_bed_id == round_bed.item_id
+    assert plant.item_id in round_bed.child_item_ids
+    assert copy.child_item_ids == []
+
+
+@pytest.mark.parametrize("side", [300.0, 60.0])
+def test_a_grouped_bed_copied_over_its_original_keeps_its_copied_plant(
+    ctx: OpContext, side: float
+) -> None:
+    """Round-3 review P2: a plant inside a copied GROUP was not among the created plants,
+    so it never got its frozen copied link: over the original it fell to the tie, and a
+    redo after undo detached it could lose the copied bed."""
+    from open_garden_planner.ui.canvas.items import GroupItem
+
+    scene, view = ctx.scene, ctx.view
+    bed = RectangleItem(x=500.0, y=500.0, width=side, height=side,
+                        object_type=ObjectType.RAISED_BED)
+    scene.addItem(bed)
+    plant = CircleItem(500.0 + side * 0.7, 500.0 + side * 0.7, 3.0,
+                       object_type=ObjectType.PERENNIAL)
+    scene.addItem(plant)
+    bed.add_child_id(plant.item_id)
+    plant.parent_bed_id = bed.item_id
+    scene.clearSelection()
+    bed.setSelected(True)
+    plant.setSelected(True)
+    view.group_selected()
+    group = next(i for i in scene.items() if isinstance(i, GroupItem) and i.parentItem() is None)
+    result = duplicate_objects(ctx, item_ids=[_ids(group)], dx=5.0, dy=5.0)
+    new_group = _find(ctx, result["item_ids"][0])
+    new_bed = next(c for c in new_group.childItems()
+                   if getattr(c, "object_type", None) is ObjectType.RAISED_BED)
+    new_plant = next(c for c in new_group.childItems()
+                     if getattr(c, "object_type", None) is ObjectType.PERENNIAL)
+
+    def links_hold() -> None:
+        assert new_plant.parent_bed_id == new_bed.item_id
+        assert new_bed.child_item_ids == [new_plant.item_id]
+        assert plant.parent_bed_id == bed.item_id
+        assert bed.child_item_ids == [plant.item_id]
+
+    links_hold()
+    # Lay the copy UNDER the original, so a tie left to the topmost bed would hand the
+    # redone plant to the original: only the frozen copied link keeps it on the copy.
+    new_group.setZValue(group.zValue() - 10.0)
+    ctx.command_manager.undo()
+    ctx.command_manager.redo()
+    links_hold()
+
+
+@pytest.mark.parametrize("grouped", [False, True])
+def test_a_copied_plant_landing_in_a_strictly_smaller_bed_goes_there(
+    ctx: OpContext, grouped: bool
+) -> None:
+    """#443, smallest wins, for a copied plant too (ADR-084 addendum): a bed copied with
+    its plant onto a spot where a strictly smaller existing bed (a pot) holds the copied
+    plant's point links that plant to the pot. A plant inside a copied GROUP follows the
+    same rule (round-3 review P2: it was not tracked, so it kept the copied bed)."""
+    from open_garden_planner.ui.canvas.items import GroupItem
+
+    scene, view = ctx.scene, ctx.view
+    bed = RectangleItem(x=500.0, y=500.0, width=300.0, height=300.0,
+                        object_type=ObjectType.RAISED_BED)
+    scene.addItem(bed)
+    plant = CircleItem(710.0, 710.0, 3.0, object_type=ObjectType.PERENNIAL)
+    scene.addItem(plant)
+    bed.add_child_id(plant.item_id)
+    plant.parent_bed_id = bed.item_id
+    pot = CircleItem(1710.0, 1710.0, 20.0, object_type=ObjectType.CONTAINER_ROUND)
+    scene.addItem(pot)
+    source: Any = bed
+    if grouped:
+        scene.clearSelection()
+        bed.setSelected(True)
+        plant.setSelected(True)
+        view.group_selected()
+        source = next(i for i in scene.items()
+                      if isinstance(i, GroupItem) and i.parentItem() is None)
+    result = duplicate_objects(ctx, item_ids=[_ids(source)], dx=1000.0, dy=1000.0)
+    new = [_find(ctx, i) for i in result["item_ids"]]
+    if grouped:
+        new = new[0].childItems()
+    new_bed = next(c for c in new if getattr(c, "object_type", None) is ObjectType.RAISED_BED)
+    new_plant = next(c for c in new if getattr(c, "object_type", None) is ObjectType.PERENNIAL)
+    assert new_plant.parent_bed_id == pot.item_id
+    assert pot.child_item_ids == [new_plant.item_id]
+    assert new_bed.child_item_ids == []
+    ctx.command_manager.undo()
+    assert pot.child_item_ids == []
+    ctx.command_manager.redo()
+    assert new_plant.parent_bed_id == pot.item_id and pot.child_item_ids == [new_plant.item_id]

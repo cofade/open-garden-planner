@@ -395,3 +395,57 @@ def test_a_path_with_a_corner_is_measured_exactly(ctx: OpContext, angle: float) 
     got = sorted(_centres(ctx, result))
     assert [c for pt in got for c in pt] == pytest.approx(
         [c for pt in expected for c in pt], abs=0.02)
+
+
+def _array_of_bed(ctx: OpContext, how: str, bed: RectangleItem) -> dict[str, Any]:
+    """One copy of ``bed`` laid 10 cm east of it, over it, by each array."""
+    cx, cy = _centre(bed)
+    bed_id = str(bed.item_id)
+    if how == "linear":
+        return create_linear_array(ctx, item_id=bed_id, count=2, spacing_cm=10.0)
+    if how == "grid":
+        return create_grid_array(ctx, item_id=bed_id, rows=1, cols=2, row_spacing_cm=10.0,
+                                 col_spacing_cm=10.0)
+    if how == "circular":
+        # The original sits on the circle at 0 degrees, the copy opposite: 2 radii west.
+        return create_circular_array(ctx, item_id=bed_id, count=2, radius_cm=5.0)
+    path = _polyline(ctx, [(cx + 10.0, cy), (cx + 20.0, cy)])
+    return create_array_along_path(ctx, item_id=bed_id, path_id=str(path.item_id), count=2)
+
+
+@pytest.mark.parametrize("how", ["linear", "grid", "circular", "path"])
+@pytest.mark.parametrize("side", [300.0, 60.0, 30.0])
+def test_an_array_copy_over_a_bed_takes_none_of_its_plants(
+    ctx: OpContext, how: str, side: float
+) -> None:
+    """The mirror copy's theft (an equal copy over its original took the original's
+    plants) applies to every copy that lands over a bed: an equal copy takes nothing, on
+    the first run and on redo, and undo leaves the original's children in their order."""
+    bed = RectangleItem(x=1000.0, y=1000.0, width=side, height=side,
+                        object_type=ObjectType.RAISED_BED, name="Bed")
+    ctx.scene.addItem(bed)
+    cx, cy = _centre(bed)
+    plants = []
+    for fx in (-0.27, 0.0, 0.27):
+        plant = CircleItem(center_x=cx + fx * side, center_y=cy, radius=min(15.0, side / 10.0),
+                           object_type=ObjectType.PERENNIAL, name="Basil")
+        ctx.scene.addItem(plant)
+        bed.add_child_id(plant.item_id)
+        plant.parent_bed_id = bed.item_id
+        plants.append(plant)
+    before = bed.child_item_ids
+
+    result = _array_of_bed(ctx, how, bed)
+    copies = [_find(ctx, i) for i in result["item_ids"]]
+    assert copies and all(c.object_type is ObjectType.RAISED_BED for c in copies)
+
+    def links_hold() -> None:
+        assert [p.parent_bed_id for p in plants] == [bed.item_id] * 3
+        assert bed.child_item_ids == before
+        assert all(c.child_item_ids == [] for c in copies)
+
+    links_hold()
+    ctx.command_manager.undo()
+    assert bed.child_item_ids == before
+    ctx.command_manager.redo()
+    links_hold()

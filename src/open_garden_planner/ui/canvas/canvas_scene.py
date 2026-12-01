@@ -2657,21 +2657,27 @@ class CanvasScene(QGraphicsScene):
             The best-matching plant-parent item, or None.
         """
         from open_garden_planner.core.object_types import is_plant_parent_type
-        from open_garden_planner.ui.canvas.footprints import shape_contains
+        from open_garden_planner.ui.canvas.footprints import (
+            plant_parent_area,
+            shape_contains,
+        )
         from open_garden_planner.ui.canvas.items import GardenItemMixin
 
         best_bed: QGraphicsItem | None = None
         best_area = float("inf")
 
+        # Sizes are model areas (``plant_parent_area``), the measure every reconcile tie
+        # rule uses; ``boundingRect`` carried the pen and a selection-only margin. Equal
+        # sizes keep the first (topmost) candidate; a caller that knows the current
+        # link settles a tie by it (``BedMembershipChange``).
         for item in self.items():
             if not isinstance(item, GardenItemMixin):
                 continue
             if not is_plant_parent_type(item.object_type):
                 continue
             if shape_contains(item, scene_point):
-                rect = item.boundingRect()
-                area = rect.width() * rect.height()
-                if area < best_area:
+                area = plant_parent_area(item)
+                if area < best_area * (1.0 - 1e-9):
                     best_area = area
                     best_bed = item
 
