@@ -108,8 +108,9 @@ def set_sun_clock(
     if _touring(ctx):
         raise OperationRefused(
             "tour_recording",
-            "A 3D camera tour is recording and moves the sun clock itself; wait until it "
-            "ends (or stop it in the 3D view), then set the clock.",
+            "A 3D camera tour is recording and moves the sun clock itself; wait until "
+            "get_3d_state reports recording false (or stop it with cancel_3d_recording), "
+            "then set the clock.",
         )
     day = _parse_date(date) if date is not None else None
     moment = _parse_time(time) if time is not None else None

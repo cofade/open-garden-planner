@@ -708,3 +708,72 @@ def test_a_repeated_idempotent_tool_leaves_the_view_and_the_files_as_the_first_c
     rig.settle(150)
     assert rig.state() == after_first, f"{name} is not idempotent"
     assert [p.read_bytes() for p in sorted(tmp_path.glob("*.png"))] == photos_first
+
+
+# ── the shared sun clock while a tour runs (#824 with #835) ──────────────────
+
+
+def _with_the_sun_controls(rig: ThreeDRig) -> OpContext:
+    """The rig's context plus the two sun controls ``set_sun_clock`` needs (#824).
+
+    The clock and the capture are the rig's real ones; the toolbar and the Hours of Sun map
+    are read only for their state on a date or time write, so plain holders stand in."""
+    from open_garden_planner.core.playback import PlaybackMode
+
+    manager = SimpleNamespace(current_file=None, file_stem="plan", location=dict(BERLIN))
+    return OpContext(SimpleNamespace(
+        _workspace=rig.workspace, _sim_clock=rig.clock, _tab_widget=rig.tabs,
+        _project_manager=manager,
+        _sun_toolbar=SimpleNamespace(animation_active=False, playback_mode=PlaybackMode.DAY,
+                                     playback_speed="normal"),
+        _live_sun_map=SimpleNamespace(enabled=False)))
+
+
+def test_an_agent_recording_refuses_the_sun_clock_and_years_ahead_until_it_ends(
+        rig: ThreeDRig, tmp_path: Path) -> None:
+    ctx = _with_the_sun_controls(rig)
+    rig.open_by_tool()
+    rig.run("record_3d_tour", file_path=str(tmp_path / "t"), format="png", duration_s=5.0, fps=24)
+    before = rig.clock.wall
+    assert rig.state()["recording"] is True
+    with pytest.raises(OperationRefused) as clock_refused:
+        OPERATIONS["set_sun_clock"].fn(ctx, date="2026-08-01", time="09:00")
+    assert clock_refused.value.code == "tour_recording"
+    assert "cancel_3d_recording" in str(clock_refused.value)
+    assert rig.state()["recording"] is True
+    assert rig.refusal("set_3d_years_ahead", years=1).code == "recording"
+    assert rig.clock.wall == before, "neither refusal moved the clock"
+    rig.run("cancel_3d_recording")
+    wait_until_over(rig)
+    # the cause was the recording: with it over, both go through
+    assert OPERATIONS["set_sun_clock"].fn(ctx, date="2026-08-01", time="09:00")["date"] == "2026-08-01"
+    assert rig.run("set_3d_years_ahead", years=1)["plan_date"] == "2027-08-01"
+
+
+def test_a_preview_that_moves_the_clock_refuses_years_ahead_and_a_sweep(rig: ThreeDRig) -> None:
+    """A preview leaves the pane's controls working, but not the ones that write the clock:
+    the preview puts the owner's reading back at its end, over the jump (#824 with #835)."""
+    from datetime import time
+
+    from open_garden_planner.core.camera_path import HeldCamera, TourSpec
+    from open_garden_planner.ui.view3d.video_writer import NullWriter
+
+    ctx = _with_the_sun_controls(rig)
+    rig.open_by_tool()
+    capture = rig.workspace.capture
+    capture.start_tour(TourSpec(HeldCamera(capture.camera_key()), 5.0, 24,
+                                time_range=(time(8, 0), time(20, 0))),
+                       (64, 36), NullWriter(), realtime=True)
+    assert capture.recording and not capture.recording_file
+    assert capture.held_reading() is not None
+    held = capture.held_reading()
+    assert rig.refusal("set_3d_years_ahead", years=1).code == "tour_recording"
+    assert rig.refusal("set_3d_analysis", sweep_day=True).code == "tour_recording"
+    with pytest.raises(OperationRefused) as clock_refused:
+        OPERATIONS["set_sun_clock"].fn(ctx, time="09:00")
+    assert clock_refused.value.code == "tour_recording"
+    assert rig.run("set_3d_analysis", sun_path=True)["sun_path"] is True, "the rest still works"
+    capture.cancel_recording()
+    rig.qtbot.waitUntil(lambda: not capture.recording, timeout=20000)
+    assert rig.clock.wall == held, "the owner's reading came back"
+    assert rig.workspace.growth.origin is None, "no jump was started"

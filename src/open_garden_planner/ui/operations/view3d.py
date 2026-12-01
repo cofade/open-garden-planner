@@ -102,6 +102,24 @@ def _not_recording(workspace: Any) -> None:
         )
 
 
+
+def _clock_free(workspace: Any) -> None:
+    """Refuse a write of the shared sun clock while a tour holds it (#824, #835).
+
+    A tour that moves the date or time keeps the owner's reading and puts it back when it
+    ends, so a jump or a sweep meanwhile would be undone; ``set_sun_clock`` refuses the
+    same case with the same code. A file recording is refused earlier, as ``recording``;
+    this also covers a preview of such a tour, which the pane's other controls allow.
+    """
+    if workspace.capture.held_reading() is not None:
+        raise OperationRefused(
+            "tour_recording",
+            "A camera tour is moving the plan's date and time and puts the owner's reading "
+            "back when it ends, so a change of the date now would be lost. Wait until "
+            "get_3d_state reports recording false, or stop it with cancel_3d_recording. "
+            "Nothing was changed.",
+        )
+
 def _engine(ctx: OpContext) -> Any:
     """The workspace with its engine showing, or the refusal that says why not."""
     workspace = _workspace(ctx)
@@ -317,6 +335,8 @@ def set_3d_analysis(
     if not differs:
         raise OperationRefused("unchanged", "Every switch is already as asked. Nothing was changed.")
     # the one step that can fail goes first, so a refusal leaves everything as it was
+    if sweep_day is True and not analysis.sweeping:
+        _clock_free(workspace)
     if sweep_day is True and not analysis.sweeping and not workspace.set_sweeping(True):
         raise OperationRefused(
             "no_daylight",
@@ -356,6 +376,7 @@ def set_3d_years_ahead(ctx: OpContext, *, years: int) -> dict[str, Any]:
             "was changed.",
         )
     workspace = _engine(ctx)
+    _clock_free(workspace)
     growth = workspace.growth
     today = ctx.sim_clock.plan_date
     if years == 0:

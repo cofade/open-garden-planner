@@ -1437,6 +1437,16 @@ Eleven tools (one read, ten writes; toolset `view`) over eleven operations in
 - **Show in Plan** is declared view-only: it centres the plan (switching 3D to Split) and selects
   nothing, and #824's `set_selection` is not in this package. The Camera Tour entry is view-only
   (it opens the dialog, whose buttons keep their own wiring).
+- **On the merge with #824.** Show in Plan stays view-only: it selects nothing, so
+  `set_selection` is not its operation; an agent gets the same view with
+  `set_workspace_mode("split")` and then `set_view_state(center_x, center_y)` (or
+  `set_selection(item_ids, center=true)`, which also selects). Every write of the shared sun
+  clock follows one rule: `set_sun_clock`, `set_3d_years_ahead` and starting a day sweep are
+  refused `tour_recording` while a tour holds the clock (`capture.held_reading()`), a preview
+  included, because the tour puts the owner's reading back when it ends; a file recording is
+  refused before that, as `recording`, by every 3D tool. Pinned by
+  `test_an_agent_recording_refuses_the_sun_clock_and_years_ahead_until_it_ends` and
+  `test_a_preview_that_moves_the_clock_refuses_years_ahead_and_a_sweep`.
 - **G7.** `qaction` 64 to 49, `connect:triggered` 79 to 63, `connect:clicked` 113 to 111,
   `connect:currentIndexChanged` 48 to 47 and `connect:valueChanged` 45 to 44.
 - **Evidence.** The default tier runs the real workspace on the stand-in engine
