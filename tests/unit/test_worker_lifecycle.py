@@ -114,7 +114,7 @@ isolate()
 from PyQt6.QtCore import QEvent, QThread
 from PyQt6.QtWidgets import QApplication
 from open_garden_planner.app.application import GardenPlannerApp
-from open_garden_planner.core.worker_lifecycle import drain_retiring_workers
+from open_garden_planner.core.worker_lifecycle import _RETIRING_WORKERS, drain_retiring_workers
 
 class _SlowWorker(QThread):
     def __init__(self, parent=None):
@@ -133,6 +133,10 @@ w.start()
 # Force a short timeout so wait() returns False while the thread is still running.
 win._sun_heatmap.shutdown(timeout_ms=5)
 assert w.parent() is None
+assert w.isRunning()
+assert w in _RETIRING_WORKERS
+# Drop the local reference before deleting win so only the retirement registry holds it.
+del w
 win.close()
 with contextlib.suppress(RuntimeError):
     win.deleteLater()

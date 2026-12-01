@@ -3836,7 +3836,20 @@ class CanvasView(QGraphicsView):
             )
         except OperationRefused as refused:
             # An unchanged value pushes nothing, silently, as before #819.
-            if refused.code != "unchanged":
+            if refused.code == "not_feasible":
+                from PyQt6.QtCore import QCoreApplication
+                from PyQt6.QtWidgets import QMessageBox
+
+                QMessageBox.warning(
+                    self,
+                    QCoreApplication.translate("ConstraintTool", "Conflicting Constraint"),
+                    QCoreApplication.translate(
+                        "ConstraintTool",
+                        "This constraint conflicts with existing constraints "
+                        "and cannot be applied. The existing constraints are unchanged.",
+                    ),
+                )
+            elif refused.code != "unchanged":
                 _log.warning("Constraint edit refused: %s", refused)
 
     @staticmethod

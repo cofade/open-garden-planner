@@ -100,6 +100,22 @@ def test_check_mermaid_catches_unmatched_closer_dangling_edge_and_tab_header(tmp
     assert any("unrecognized sequenceDiagram statement" in err.message for err in check_mermaid.check_docs(tmp_path))
 
     nonsense.unlink()
+    bad_mid = tmp_path / "bad_mid.md"
+    bad_mid.write_text(
+        "```mermaid\nsequenceDiagram\n    alt ok\n        A->>B: hi\n    and wrong\n        B->>A: bye\n    end\n```\n",
+        encoding="utf-8",
+    )
+    assert any("unexpected 'and' inside 'alt'" in err.message for err in check_mermaid.check_docs(tmp_path))
+
+    bad_mid.unlink()
+    acc_ok = tmp_path / "acc_ok.md"
+    acc_ok.write_text(
+        "```mermaid\nsequenceDiagram\n    accDescr {\n        Multi-line description\n        across two lines\n    }\n    A->>B: hi\n```\n",
+        encoding="utf-8",
+    )
+    assert check_mermaid.check_docs(tmp_path) == []
+
+    acc_ok.unlink()
     tabbed = tmp_path / "tabbed.md"
     tabbed.write_text("```mermaid\nflowchart\tTD\n    A[Render\n```\n", encoding="utf-8")
     assert any("unterminated delimiter" in err.message for err in check_mermaid.check_docs(tmp_path))

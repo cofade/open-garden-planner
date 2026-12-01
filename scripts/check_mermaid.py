@@ -85,6 +85,14 @@ def extract_blocks(path: Path) -> tuple[list[tuple[int, list[tuple[int, str]]]],
     return blocks, errors
 
 
+_SEQ_BLOCK_MID_OWNER = {
+    "else": "alt",
+    "and": "par",
+    "option": "critical",
+}
+_SEQ_ACC_DESCR_OPEN = re.compile(r"^accDescr\s*\{", re.IGNORECASE)
+
+
 def check_block(path: Path, start_line: int, body: list[tuple[int, str]]) -> list[MermaidError]:
     """Validate one Mermaid diagram block."""
     errors: list[MermaidError] = []
@@ -103,9 +111,18 @@ def check_block(path: Path, start_line: int, body: list[tuple[int, str]]) -> lis
     is_sequence = header == "sequenceDiagram"
     is_flowchart = re.match(r"^(?:flowchart|graph)\s+", header) is not None
 
-    depth = 0
+    block_stack: list[str] = []
+    in_acc_descr = False
     for ln, stripped in non_empty[1:]:
         if is_sequence:
+            if in_acc_descr:
+                if "}" in stripped:
+                    in_acc_descr = False
+                continue
+            if _SEQ_ACC_DESCR_OPEN.match(stripped):
+                if "}" not in stripped:
+                    in_acc_descr = True
+                continue
             cleaned = _HTML_ENTITY.sub("", stripped)
             if ";" in cleaned:
                 errors.append(
@@ -116,17 +133,27 @@ def check_block(path: Path, start_line: int, body: list[tuple[int, str]]) -> lis
                     )
                 )
             if _SEQ_BLOCK_OPEN.match(stripped):
-                depth += 1
+                block_stack.append(stripped.split()[0])
             elif _SEQ_BLOCK_MID.match(stripped):
-                if depth == 0:
+                kw = stripped.split()[0]
+                expected_owner = _SEQ_BLOCK_MID_OWNER[kw]
+                if not block_stack:
                     errors.append(
-                        MermaidError(path, ln, f"unexpected {stripped.split()[0]!r} outside block")
+                        MermaidError(path, ln, f"unexpected {kw!r} outside {expected_owner!r} block")
+                    )
+                elif block_stack[-1] != expected_owner:
+                    errors.append(
+                        MermaidError(
+                            path,
+                            ln,
+                            f"unexpected {kw!r} inside {block_stack[-1]!r} block (only valid in {expected_owner!r})",
+                        )
                     )
             elif stripped == "end":
-                if depth == 0:
+                if not block_stack:
                     errors.append(MermaidError(path, ln, "unexpected 'end' without matching block"))
                 else:
-                    depth -= 1
+                    block_stack.pop()
             elif stripped.startswith("Note ") and ":" not in stripped:
                 errors.append(MermaidError(path, ln, "Note statement missing ':'"))
             elif not (
@@ -139,12 +166,12 @@ def check_block(path: Path, start_line: int, body: list[tuple[int, str]]) -> lis
                 )
         elif is_flowchart:
             if stripped.startswith("subgraph ") or stripped == "subgraph":
-                depth += 1
+                block_stack.append("subgraph")
             elif stripped == "end":
-                if depth == 0:
+                if not block_stack:
                     errors.append(MermaidError(path, ln, "unexpected 'end' without matching subgraph"))
                 else:
-                    depth -= 1
+                    block_stack.pop()
             # Check for unterminated/unmatched quotes or bracket/brace delimiters.
             delim_err = _check_flowchart_delimiters(stripped)
             if delim_err is not None:
@@ -172,8 +199,12 @@ def check_block(path: Path, start_line: int, body: list[tuple[int, str]]) -> lis
                             )
                         )
 
-    if depth > 0:
-        errors.append(MermaidError(path, start_line, f"{depth} unclosed block(s) missing 'end'"))
+    if in_acc_descr:
+        errors.append(MermaidError(path, start_line, "unclosed accDescr block missing '}'"))
+    if block_stack:
+        errors.append(
+            MermaidError(path, start_line, f"{len(block_stack)} unclosed block(s) missing 'end'")
+        )
 
     return errors
 

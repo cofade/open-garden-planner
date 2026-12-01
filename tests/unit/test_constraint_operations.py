@@ -982,6 +982,43 @@ def test_edit_constraint_refuses_move_that_collapses_angle_ray(ctx: OpContext) -
     assert ctx.command_manager.undo_depth == depth_before
 
 
+def test_canvas_edit_constraint_distance_warns_on_infeasible(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#1127 Round 4: CanvasView._edit_constraint_distance surfaces QMessageBox.warning
+    when edit_constraint_value refuses with not_feasible."""
+    from PyQt6.QtWidgets import QMessageBox
+
+    from open_garden_planner.core.tools.constraint_tool import DistanceInputDialog
+
+    d = _rect(ctx, 0.0, 100.0, w=20.0, h=20.0)
+    b = _rect(ctx, 100.0, 100.0, w=20.0, h=20.0)
+    a = _rect(ctx, 100.02, 100.0, w=20.0, h=20.0)
+    c = _rect(ctx, 100.0, 200.0, w=20.0, h=20.0)
+    ops.lock_object_position(ctx, item_id=d)
+    ops.lock_object_position(ctx, item_id=b)
+    ops.lock_object_position(ctx, item_id=c)
+    ops.add_constraint(
+        ctx, constraint_type="ANGLE",
+        a_item_id=a, b_item_id=b, c_item_id=c, value=90.0,
+    )
+    hdist_id = ops.add_constraint(
+        ctx, constraint_type="HORIZONTAL_DISTANCE",
+        a_item_id=d, b_item_id=a, value=100.02,
+    )["constraint_id"]
+
+    monkeypatch.setattr(DistanceInputDialog, "exec", lambda _self: 1)
+    monkeypatch.setattr(DistanceInputDialog, "distance_cm", lambda _self: 100.0)
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda _p, title, text: warnings.append(f"{title}: {text}")
+    )
+
+    ctx.view._edit_constraint_distance(uuid.UUID(hdist_id))
+    assert len(warnings) == 1
+    assert ctx.scene.constraint_graph.constraints[uuid.UUID(hdist_id)].target_distance == pytest.approx(100.02)
+
+
 def test_angle_tool_accepts_distinct_anchor_types_and_warns_on_infeasible(
     ctx: OpContext, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
