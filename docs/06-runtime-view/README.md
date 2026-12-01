@@ -55,7 +55,7 @@ sequenceDiagram
     U->>H: Undo or Redo
     H->>P: before_history_navigation
     P->>H: Commit active text and end numeric gesture
-    P->>P: Finish pending annotation; keep text or withdraw empty pair
+    P->>P: Finish pending annotation, keep text or withdraw empty pair
     H->>H: Select and apply current history entry
     H->>P: history_navigated
     P->>P: Refresh model values without committing
@@ -80,7 +80,7 @@ sequenceDiagram
     participant W as Main window
     A->>W: Build drawing toolbars and dedicated Plan & Sun row
     A->>S: restore_geometry(restore_window_state=False)
-    S->>W: Restore window bounds; retain application toolbar topology
+    S->>W: Restore window bounds, retain application toolbar topology
     A->>S: Restore main splitter proportions
     A->>W: Apply permanent/feature toolbar visibility
 ```
@@ -110,12 +110,12 @@ sequenceDiagram
     A-->>C: Scene or command change
     A->>H: Withdraw stale measurements immediately (keep dated preview)
     A->>A: Debounce collection of the latest exposure snapshot
-    A->>H: Cancel obsolete work; request latest after worker retirement
+    A->>H: Cancel obsolete work, request latest after worker retirement
     H->>W: Compute latest exposure inputs
-    C->>D: Clear warnings; publish unavailable state
+    C->>D: Clear warnings, publish unavailable state
     U->>A: New / validated Open / recovery / agent lifecycle
     A->>H: document_replaced before item teardown
-    H->>W: Cancel; retain ownership until finished
+    H->>W: Cancel, retain ownership until finished
     H->>H: Clear overlay and cached results
     W-->>H: Possible queued old success
     H->>H: Reject unwanted / old-generation result
@@ -469,7 +469,7 @@ flowchart TD
     Open([GUI opens an original:<br/>check its adjacent snapshot])
     Check{Auto-save<br/>files found?}
     Prompt["Prompt user:<br/>'Recover unsaved changes?'"]
-    Load[Load one complete recovery<br/>untitled and dirty; retain its source until save]
+    Load["Load one complete recovery<br/>untitled and dirty; retain its source until save"]
     Keep[Keep snapshot on disk<br/>open original only when explicitly requested]
     Del[Delete only the explicitly discarded snapshot]
     Done([Continue])
@@ -515,7 +515,7 @@ sequenceDiagram
     App->>App: Validate all inputs before mutation
     App->>Commands: execute one existing command
     Commands-->>App: Mark dirty and refresh views
-    App-->>Client: Result; one undo reverses the write
+    App-->>Client: Result, one undo reverses the write
 ```
 
 The soil prompt extracts one bed from the status/mismatch envelopes. Calendar
@@ -590,7 +590,7 @@ the `(lat, lon)` they were fetched for:
 
 ```mermaid
 flowchart LR
-    C([Weather → Today's Weather; while it is chosen,<br/>a new location — also the one a new or<br/>opened document brings (the same coordinates: nothing)])
+    C(["Weather → Today's Weather; while it is chosen,<br/>a new location — also the one a new or<br/>opened document brings (the same coordinates: nothing)"])
     W["Workspace.forecast_wanted"]
     P["PlantingCalendarView.request_forecast<br/>(the weather part of refresh; tab may be hidden)"]
     F["WeatherWidget fetch (Open-Meteo) — another place<br/>cancels and disconnects the old fetch"]
@@ -661,7 +661,7 @@ lawn is never held, and a held pass keeps the plan's blade budget (§8.29.12).
 
 ```mermaid
 flowchart TD
-    A([View → 3D View (Plan → Split) / Alt+2 / Alt+3 /<br/>the mode buttons / View → Workspace])
+    A(["View → 3D View (Plan → Split) / Alt+2 / Alt+3 /<br/>the mode buttons / View → Workspace"])
     B["Workspace.set_mode: build the 3D pane (strip + stacked body)"]
     G["Init3DGuard.begin(): a marker of a dead process?<br/>→ compatibility flag on. Own marker written"]
     F["engine_factory(prefer_software): import quick3d,<br/>Quick3DHost + Quick3DSink; container into the pane"]
@@ -740,7 +740,7 @@ sequenceDiagram
     A->>A: unsaved changes? (Discard / Save / Cancel) · Agent API stopped · heatmap worker joined
     A->>W: shutdown() — while the main window still exists
     W->>W: Split position saved · start marker removed (a clean close is not a crash)
-    W->>L: shutdown() (its timers stopped; the host is not touched)
+    W->>L: shutdown() (its timers stopped, the host is not touched)
     W->>K: shutdown() — no pass, no timer, plan memories dropped, scene signals disconnected
     W->>H: close() — every Model destroyed, the window closed
     A->>A: UI state saved · autosave stopped and cleared · accept
@@ -795,7 +795,7 @@ sequenceDiagram
         AC->>AC: ends — the user's time stays
     else the date changes
         C-->>AC: date_changed
-        AC->>AC: timer stopped; a turn later set_time_of_day(remembered)
+        AC->>AC: timer stopped, a turn later set_time_of_day(remembered)
     end
 ```
 
@@ -835,7 +835,7 @@ sequenceDiagram
     H->>Q: buildSky(painted properties) — the light probe under both models
     H->>H: sky-view table for this sun (~0.1 s), gain, inputs
     H->>Q: buildAtmosphere(inputs, volume, table) — same GUI-thread turn, no frame between
-    Note over Q: ONE AtmosphereSky per scene, made at the first call,<br/>then only written; drawn on screen (ScreenSpaceHalf),<br/>no light, no cube (PF-E3D-17); a painted sky only switches it off
+    Note over Q: ONE AtmosphereSky per scene, made at the first call,<br/>then only written, drawn on screen (ScreenSpaceHalf),<br/>no light, no cube (PF-E3D-17), a painted sky only switches it off
     Q-->>H: built (a refusal → painted sky for the session)
 ```
 
@@ -971,10 +971,10 @@ sequenceDiagram
     Timeline->>SimClock: set_date(preferred day in month / Today)
     SimClock->>App: date_changed(local day)
     App->>Scene: refresh_timeline()
-    Scene->>Scene: layer AND plant presence; invalidate sprite caches
+    Scene->>Scene: layer AND plant presence, invalidate sprite caches
     Scene-->>Timeline: timeline_changed (read clock, update hidden count)
-    App->>App: date-present data diagnostics; request latest map if enabled
-    SimClock->>App: instant_changed (mirror exact date/time; 3D relights itself)
+    App->>App: date-present data diagnostics, request latest map if enabled
+    SimClock->>App: instant_changed (mirror exact date/time, 3D relights itself)
 ```
 
 Plant Details validates planting/removal dates before executing one property command.
@@ -1051,7 +1051,7 @@ sequenceDiagram
     App->>PM: load(scene, path, as_template=True)
     PM->>PM: Read / validate version / filter / prepare / apply
     PM-->>App: current_file=None, dirty=True
-    App->>App: Clear old history/autosave; fit view; refresh panels
+    App->>App: Clear old history/autosave, fit view, refresh panels
     App->>App: ShowcaseMoment.document_opened(example's moment or None)
     User->>App: Save
     App->>User: Save As dialog
@@ -1128,7 +1128,7 @@ sequenceDiagram
     Report->>Report: history fractions + later increments → daily series
     Report->>Data: baseline, CSVs, summary, SVG and static website
     Runner->>Data: commit/push durable data
-    Runner->>Pages: upload site artifact; separate deploy job
+    Runner->>Pages: upload site artifact, separate deploy job
 ```
 
 The viewer filters the daily series by range, then sums components into the selected
@@ -1204,17 +1204,17 @@ sequenceDiagram
     participant View as CanvasView
     participant Solver as Constraint graph
     participant Command as RotateItemCommand
-    participant Links as BedMembershipChange
+    participant ItemLinks as BedMembershipChange
     User->>View: drag rotation handle
     View->>Solver: solve with rotated item pinned
     Solver-->>View: partner translations and vertex corrections
     View->>View: carry only unconstrained bed children
     User->>View: release
     View->>Command: register angle and all partner corrections
-    Command->>Links: reconcile affected plant links
+    Command->>ItemLinks: reconcile affected plant links
     User->>Command: undo
     Command->>Command: restore all recorded geometry
-    Command->>Links: restore recorded links
+    Command->>ItemLinks: restore recorded links
 ```
 
 A returned-to-start angle still records partner changes. A gesture with no
@@ -1260,12 +1260,12 @@ sequenceDiagram
     Coord->>Coord: capture_blocker(): not_open, warming_up, recording?
     Note over Coord: a blocker is a sentence at once, never a wait
     Coord->>Host: capture(size, shot, wind, photo)
-    Host->>Host: camera, wind, photo for this picture; capture view on
+    Host->>Host: camera, wind, photo for this picture, capture view on
     Host->>Host: captureView.grabToImage(size / ratio)
     Host->>Qt: grabWindow(): render now, no display needed
     Qt-->>Host: the item's grab done (its event is queued)
     Host->>Host: sendPostedEvents(result): no nested event loop
-    Host->>Host: camera, wind, ring and photo back; capture view rests
+    Host->>Host: camera, wind, ring and photo back, capture view rests
     Host-->>Coord: an image of exactly that size
     Note over Host,Qt: the frame was never presented, so the view never moved
 ```
@@ -1335,13 +1335,13 @@ sequenceDiagram
     TB->>V: set_active_tool(SPLIT)
     V->>T: activate + capture selection (empty selection means scene-wide)
     U->>T: first snapped point (anywhere)
-    T->>T: resolve scoped targets or freeze visible closed shapes; line preview
+    T->>T: resolve scoped targets or freeze visible closed shapes, line preview
     U->>T: mouse move
     T->>T: segment_crosses_item → piece preview for every crossed shape
     U->>T: second snapped point (Shift constrains)
     T->>T: split_item_into_local_polygons for every crossed shape
     T->>H: execute(a bare SplitShapeCommand, or a CompoundCommand for several shapes or a planted bed plus its plant re-home)
-    H->>V: one undo step; sources removed, pieces added
+    H->>V: one undo step, sources removed, pieces added
     Note over U,M: The context menu's Split Along Line… enters the same tool<br/>through start_split_shape(source), scoped to that one shape.
 ```
 
@@ -1369,9 +1369,9 @@ sequenceDiagram
     P->>P: interpretText() on frost TemperatureSpinBoxes
     P->>P: Save AppSettings.unit_profile (+ legacy unit_system)
     P->>U: set_profile(profile)
-    U->>Q: profile_changed(profile) [always]; changed(length) [if length changed]
+    U->>Q: profile_changed(profile) [always], changed(length) [if length changed]
     Q->>V: profile_changed / changed
-    V->>V: Reformat text; block field edit signals
+    V->>V: Reformat text, block field edit signals
     P->>A: Accepted
     A->>U: set_profile(settings.unit_profile) [no-op if equal]
 ```

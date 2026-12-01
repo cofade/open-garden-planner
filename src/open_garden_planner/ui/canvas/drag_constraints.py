@@ -600,9 +600,13 @@ class DragConstraints:
             for i, p in enumerate(host._iter_item_vertices(shape))
         ]
         try:
-            _item_moves, vertex_corrections, _converged = self.solve_with_convergence(
+            _item_moves, vertex_corrections, converged = self.solve_with_convergence(
                 scope_ids=scope_ids, drop_below=drop_below
             )
+            if not converged:
+                # The GUI rule (#1127): a solve that did not converge corrects nothing;
+                # the PARALLEL re-alignment below still runs, as on the release before.
+                vertex_corrections = []
             for gitem, idx, _old_local, new_local in vertex_corrections:
                 if hasattr(gitem, '_move_vertex_to'):
                     gitem._move_vertex_to(idx, new_local)
@@ -879,14 +883,29 @@ class DragConstraints:
         self,
         extra_pinned: set[Any] | None = None,
         scope_ids: set[Any] | None = None,
+        *,
+        require_converged: bool = False,
     ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
         """Run the constraint solver and return position changes.
 
-        :meth:`solve_with_convergence` without the solver's verdict; see it.
+        :meth:`solve_with_convergence` with the GUI's rule for its verdict: moves of
+        a solve that did not converge are never committed (e.g. an edit that conflicts
+        with or collapses an ANGLE constraint, #1127), so it returns none, or, with
+        ``require_converged``, refuses (``not_feasible``).
         """
-        moves, vertex_moves, _converged = self.solve_with_convergence(
+        moves, vertex_moves, converged = self.solve_with_convergence(
             extra_pinned, scope_ids=scope_ids
         )
+        if not converged:
+            if require_converged:
+                from open_garden_planner.core.operations import OperationRefused
+
+                raise OperationRefused(
+                    "not_feasible",
+                    "This constraint value cannot be satisfied with the existing "
+                    "constraints or locked items.",
+                )
+            return [], []
         return moves, vertex_moves
 
     def solve_with_convergence(
@@ -907,8 +926,12 @@ class DragConstraints:
         GUI's 0.01 cm; the agent's constrained edits pass 0, so the solve's every
         correction is applied and the after-check needs no margin, #825), the
         deformable items'
-        vertex moves, and whether the solve converged to ``APPLY_TOLERANCE_CM``
-        (an agent's constrained edit refuses when it did not, #825).
+        vertex moves, and whether the solve converged to ``APPLY_TOLERANCE_CM``.
+        The moves are returned whatever the verdict: the GUI's
+        :meth:`_compute_constraint_solve_moves` discards them when the solve did not
+        converge (#1127); an agent's constrained edit judges every constraint that held
+        before instead, by its residual (#825), since convergence also counts
+        pre-existing violations.
 
         Args:
             extra_pinned: Additional item IDs to treat as pinned (immovable)
@@ -985,7 +1008,6 @@ class DragConstraints:
             deformable_items=deformable_items,
             deformable_vertices=deformable_vertices,
         )
-
         moves: list[Any] = []
         for uid, (pdx, pdy) in result.item_deltas.items():
             if uid in construction_ids:

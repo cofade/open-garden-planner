@@ -157,3 +157,8 @@ def test_a_restore_that_fails_for_a_moment_is_tried_again(
     monkeypatch.setattr(Path, "write_bytes", broken)
     with pytest.raises(OSError):
         mutation.restore(target, b"original")
+
+
+def warm_shared_caches() -> None:
+    """Fill this module's cached script load before the first test of a budgeted run (#1092)."""
+    script()

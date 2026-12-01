@@ -2247,6 +2247,11 @@ class CanvasView(QGraphicsView):
 
             self.set_status_message(attachment_constraint_message())
             return None
+        if refused.code == "conflict_scan_failed":
+            self.set_status_message(
+                self.tr("Could not check for conflicting constraints; no constraint was added.")
+            )
+            return None
         return refused
 
     def _ask_constraint_override(self, conflict_ids: list) -> list | None:
@@ -3857,7 +3862,20 @@ class CanvasView(QGraphicsView):
             )
         except OperationRefused as refused:
             # An unchanged value pushes nothing, silently, as before #819.
-            if refused.code != "unchanged":
+            if refused.code == "not_feasible":
+                from PyQt6.QtCore import QCoreApplication
+                from PyQt6.QtWidgets import QMessageBox
+
+                QMessageBox.warning(
+                    self,
+                    QCoreApplication.translate("ConstraintTool", "Conflicting Constraint"),
+                    QCoreApplication.translate(
+                        "ConstraintTool",
+                        "This constraint conflicts with existing constraints "
+                        "and cannot be applied. The existing constraints are unchanged.",
+                    ),
+                )
+            elif refused.code != "unchanged":
                 _log.warning("Constraint edit refused: %s", refused)
 
     @staticmethod
@@ -3906,9 +3924,11 @@ class CanvasView(QGraphicsView):
         self,
         extra_pinned: set | None = None,
         scope_ids: set | None = None,
+        *,
+        require_converged: bool = False,
     ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
         return self._drag_constraints._compute_constraint_solve_moves(
-            extra_pinned, scope_ids=scope_ids
+            extra_pinned, scope_ids=scope_ids, require_converged=require_converged
         )
 
     def constraint_solve(

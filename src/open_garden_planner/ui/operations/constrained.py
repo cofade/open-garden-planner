@@ -388,7 +388,7 @@ def plan_constrained(
     object the edit changes (the edit rebuilds such a ridge), is measured with
     :func:`constraint_residual` (all types, SYMMETRY included) before and after the
     trial. A constraint that HELD before (within ``APPLY_TOLERANCE_CM``, or satisfied
-    by the Constraints panel's own test; a SYMMETRY by its residual alone) must
+    by the Constraints panel's own test) must
     afterwards be within the larger of ``APPLY_TOLERANCE_CM`` and its residual before,
     plus the solver's noise floor (``FLOAT_EPS``): a held relation may not get worse.
     Nothing is dropped beyond that floor (the solve runs with ``drop_below=0``), so no
@@ -541,7 +541,7 @@ def held_residuals(scene: Any, constraints: list[Constraint]) -> dict[Any, float
     the Constraints panel's coarser test (a relation the user's own live drag left a
     fraction of a centimetre off still counts as held and may not get worse).
     """
-    from open_garden_planner.core.constraints import APPLY_TOLERANCE_CM, ConstraintType
+    from open_garden_planner.core.constraints import APPLY_TOLERANCE_CM
     from open_garden_planner.ui.constraint_presentation import (
         constraint_residual,
         constraint_satisfied,
@@ -552,11 +552,9 @@ def held_residuals(scene: Any, constraints: list[Constraint]) -> dict[Any, float
         residual = constraint_residual(scene, constraint)
         if residual is None:
             continue
-        # The panel's test has no SYMMETRY branch (it compares the anchors' distance
-        # with the axis), so a SYMMETRY is held by its residual alone.
-        panel_held = constraint.constraint_type not in (
-            ConstraintType.SYMMETRY_HORIZONTAL, ConstraintType.SYMMETRY_VERTICAL
-        ) and constraint_satisfied(scene, constraint)
+        # The panel's test judges SYMMETRY by its axis and alignment since #1126, so
+        # every type is held by either measure.
+        panel_held = constraint_satisfied(scene, constraint)
         if residual <= APPLY_TOLERANCE_CM or panel_held:
             held[constraint.constraint_id] = residual
     return held
@@ -572,8 +570,8 @@ def _noise_allowance() -> float:
 #: What a held constraint may exceed ``APPLY_TOLERANCE_CM`` by after an edit: the
 #: solver's noise floor (``SOLVER_NOISE_FLOOR_CM``, 1e-6 cm), the only correction the
 #: agent's solve does not apply (its solve-move list drops nothing above it), scaled by
-#: the angle measure's 100 per degree, so 1e-4 in all. A position is then judged to
-#: 1e-4 cm, an angle to 1e-6 degrees.
+#: the angle measure's 100 per unit, so 1e-4 in all. A position is then judged to
+#: 1e-4 cm, an ANGLE to 1e-6 rad, a PARALLEL/PERPENDICULAR to 1e-6 degrees.
 FLOAT_EPS = _noise_allowance()
 
 

@@ -263,6 +263,7 @@ def isolated_env(scratch: Path, **extra: str) -> dict[str, str]:
     paths = [str(CHILD_SITE), str(REPO / "src"), str(REPO), env.get("PYTHONPATH", "")]
     env["PYTHONPATH"] = os.pathsep.join(p for p in paths if p)
     env[ISOLATED_MARK] = "1"
+    env.setdefault("PYTHONFAULTHANDLER", "1")
     env.update(extra)
     return env
 

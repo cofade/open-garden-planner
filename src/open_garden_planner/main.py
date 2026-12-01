@@ -649,7 +649,7 @@ def main() -> int:
         from PyQt6.QtCore import QTimer
 
         startup_probe.mark("second_theme")
-        QTimer.singleShot(0, lambda: startup_probe.finish(window))
+        QTimer.singleShot(0, lambda w=window: startup_probe.finish(w))
 
     # Open file passed as command-line argument (e.g. double-click .ogp file)
     args = app.arguments()
@@ -658,7 +658,24 @@ def main() -> int:
         if file_arg.suffix.lower() == ".ogp" and file_arg.is_file():
             window._open_project_file(str(file_arg))
 
-    return app.exec()
+    exit_code = app.exec()
+    # Destroy the main window and drain retiring background QThreads while
+    # QApplication is still alive (#1116, #1082, #1072): returning directly lets
+    # CPython clear `app` (earlier local slot) before `window`, which can
+    # segfault (SIGSEGV / 0xC0000005) during Qt teardown.
+    import contextlib
+
+    from PyQt6.QtCore import QEvent
+
+    from open_garden_planner.core.worker_lifecycle import drain_retiring_workers
+
+    with contextlib.suppress(RuntimeError):
+        window.deleteLater()
+        app.sendPostedEvents(window, QEvent.Type.DeferredDelete)
+    app.processEvents()
+    del window
+    drain_retiring_workers(timeout_ms=12_000)
+    return exit_code
 
 
 if __name__ == "__main__":

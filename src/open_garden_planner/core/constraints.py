@@ -196,10 +196,11 @@ def _static_self_residual(
         bc_x, bc_y = cx - bx, cy - by
         ba_len = math.hypot(ba_x, ba_y)
         bc_len = math.hypot(bc_x, bc_y)
-        if ba_len < 1e-9 or bc_len < 1e-9:
-            return None
+        if ba_len < 1e-6 or bc_len < 1e-6:
+            # Collapsed ray -> undefined angle, never feasible (#1127).
+            return 1e6
         cos_val = max(-1.0, min(1.0, (ba_x * bc_x + ba_y * bc_y) / (ba_len * bc_len)))
-        return abs(math.degrees(math.acos(cos_val)) - constraint.target_distance) * 100.0
+        return abs(math.acos(cos_val) - math.radians(constraint.target_distance)) * 100.0
     return None
 
 
@@ -1177,6 +1178,33 @@ class ConstraintGraph:
         # Newton cannot improve (it never receives those constraints).
         skipped_floor = 0.0
 
+        def _current_max_residual() -> float:
+            worst = 0.0
+            for c in self._constraints.values():
+                if c.constraint_type == ConstraintType.FIXED:
+                    continue
+                cid_a = c.anchor_a.item_id
+                cid_b = c.anchor_b.item_id
+                if cid_a not in positions or cid_b not in positions:
+                    continue
+                ka = (cid_a, c.anchor_a.anchor_type, c.anchor_a.anchor_index)
+                kb = (cid_b, c.anchor_b.anchor_type, c.anchor_b.anchor_index)
+                cax, cay = _anchor_pos(cid_a, c.anchor_a, anchor_offsets.get(ka, (0.0, 0.0)))
+                cbx, cby = _anchor_pos(cid_b, c.anchor_b, anchor_offsets.get(kb, (0.0, 0.0)))
+                ccx = ccy = None
+                if c.anchor_c is not None:
+                    cid_c = c.anchor_c.item_id
+                    if cid_c not in positions:
+                        continue
+                    kc = (cid_c, c.anchor_c.anchor_type, c.anchor_c.anchor_index)
+                    ccx, ccy = _anchor_pos(
+                        cid_c, c.anchor_c, anchor_offsets.get(kc, (0.0, 0.0))
+                    )
+                res = _static_self_residual(c, cax, cay, cbx, cby, ccx, ccy)
+                if res is not None and res > worst:
+                    worst = res
+            return worst
+
         for iteration in range(max_iterations):
             max_error = 0.0
 
@@ -1201,13 +1229,18 @@ class ConstraintGraph:
                 # still MEASURED (never moved), so validate_constraint() can
                 # refuse a self-constraint the solver cannot enforce and the
                 # conflict dialog still fires (round-6 review P1).
-                if (
-                    id_a == id_b
-                    and not (
-                        _is_vtx(id_a, constraint.anchor_a)
-                        or _is_vtx(id_b, constraint.anchor_b)
+                same_rigid_item = id_a == id_b and (
+                    constraint.anchor_c is None or constraint.anchor_c.item_id == id_a
+                )
+                any_deformable_anchor = (
+                    _is_vtx(id_a, constraint.anchor_a)
+                    or _is_vtx(id_b, constraint.anchor_b)
+                    or (
+                        constraint.anchor_c is not None
+                        and _is_vtx(constraint.anchor_c.item_id, constraint.anchor_c)
                     )
-                ):
+                )
+                if same_rigid_item and not any_deformable_anchor:
                     skipped_constraint_ids.add(constraint.constraint_id)
                     key_a = (
                         id_a,
@@ -1360,7 +1393,10 @@ class ConstraintGraph:
                     bc_x, bc_y = cx - bx, cy - by
                     ba_len = math.sqrt(ba_x * ba_x + ba_y * ba_y)
                     bc_len = math.sqrt(bc_x * bc_x + bc_y * bc_y)
-                    if ba_len < 1e-9 or bc_len < 1e-9:
+                    if ba_len < 1e-6 or bc_len < 1e-6:
+                        # A collapsed ray has no defined angle (#1127): never
+                        # report convergence when the solver shrank a ray to 0.
+                        max_error = max(max_error, 1e6)
                         continue
 
                     # Unsigned angle between BA and BC in radians
@@ -1686,7 +1722,12 @@ class ConstraintGraph:
 
             iterations_used = iteration + 1
             if max_error <= tolerance:
-                break
+                # Re-check all constraints on the final positions of this sweep:
+                # a later constraint in the sweep may have disturbed an earlier one
+                # (e.g. a distance edit collapsing an ANGLE ray to zero).
+                max_error = max(max_error, _current_max_residual())
+                if max_error <= tolerance:
+                    break
 
         # ── Newton-Raphson refinement ──────────────────────────────────────
         # Gauss-Seidel resolves constraints by alternating 1D projections; for
@@ -1715,8 +1756,10 @@ class ConstraintGraph:
             )
             max_error = min(max_error, refined_err)
             # Newton refined only the constraints it was given; the skipped
-            # self-constraints are a constant floor that must survive it.
-            max_error = max(max_error, skipped_floor)
+            # self-constraints and final-state residuals must survive it.
+            max_error = max(max_error, _current_max_residual(), skipped_floor)
+        else:
+            max_error = max(max_error, _current_max_residual(), skipped_floor)
 
         item_deltas: dict[UUID, tuple[float, float]] = {}
         for uid, pos in positions.items():
@@ -1751,6 +1794,62 @@ class ConstraintGraph:
             item_rotation_deltas=rotation_deltas,
             vertex_deltas=v_deltas,
         )
+
+    def _has_collinear_angle_contradiction(self, component: set[UUID]) -> bool:
+        """Return True if HORIZONTAL/VERTICAL/COINCIDENT force an ANGLE's three anchors collinear.
+
+        Three anchors forced to share one y (or one x) can only form 0° or 180°;
+        without this structural check, a numerical solver can collapse the rays
+        into the tolerance ball (e.g. 0.036 cm) and satisfy both (#1127).
+        """
+        def _akey(ref: AnchorRef) -> tuple[UUID, AnchorType, int]:
+            return (ref.item_id, ref.anchor_type, ref.anchor_index)
+
+        same_y: dict[tuple[UUID, AnchorType, int], tuple[UUID, AnchorType, int]] = {}
+        same_x: dict[tuple[UUID, AnchorType, int], tuple[UUID, AnchorType, int]] = {}
+
+        def _find(
+            parent: dict[tuple[UUID, AnchorType, int], tuple[UUID, AnchorType, int]],
+            k: tuple[UUID, AnchorType, int],
+        ) -> tuple[UUID, AnchorType, int]:
+            while parent.get(k, k) != k:
+                parent[k] = parent.get(parent[k], parent[k])
+                k = parent[k]
+            return k
+
+        def _union(
+            parent: dict[tuple[UUID, AnchorType, int], tuple[UUID, AnchorType, int]],
+            k1: tuple[UUID, AnchorType, int],
+            k2: tuple[UUID, AnchorType, int],
+        ) -> None:
+            r1, r2 = _find(parent, k1), _find(parent, k2)
+            if r1 != r2:
+                parent[r1] = r2
+
+        angles: list[Constraint] = []
+        for c in self._constraints.values():
+            if c.anchor_a.item_id not in component and c.anchor_b.item_id not in component:
+                continue
+            if c.constraint_type == ConstraintType.HORIZONTAL:
+                _union(same_y, _akey(c.anchor_a), _akey(c.anchor_b))
+            elif c.constraint_type == ConstraintType.VERTICAL:
+                _union(same_x, _akey(c.anchor_a), _akey(c.anchor_b))
+            elif c.constraint_type == ConstraintType.COINCIDENT:
+                _union(same_y, _akey(c.anchor_a), _akey(c.anchor_b))
+                _union(same_x, _akey(c.anchor_a), _akey(c.anchor_b))
+            elif c.constraint_type == ConstraintType.ANGLE and c.anchor_c is not None:
+                angles.append(c)
+
+        for c in angles:
+            if not (0.5 < c.target_distance < 179.5):
+                continue
+            assert c.anchor_c is not None
+            ka, kb, kc = _akey(c.anchor_a), _akey(c.anchor_b), _akey(c.anchor_c)
+            if _find(same_y, ka) == _find(same_y, kb) == _find(same_y, kc):
+                return True
+            if _find(same_x, ka) == _find(same_x, kb) == _find(same_x, kc):
+                return True
+        return False
 
     def validate_constraint(
         self,
@@ -1817,6 +1916,8 @@ class ConstraintGraph:
             # affected by it.  Solving the whole graph let a knowingly violated
             # constraint in an unrelated component reject a compatible link.
             component = self.get_connected_component(anchor_a.item_id)
+            if self._has_collinear_angle_contradiction(component):
+                return False
             scoped_positions = {
                 uid: position
                 for uid, position in item_positions.items()
@@ -2119,6 +2220,22 @@ class ConstraintGraph:
                 err = abs(abs(by - ay) - c.target_distance)
             elif c.constraint_type == ConstraintType.COINCIDENT:
                 err = math.sqrt((ax - bx) ** 2 + (ay - by) ** 2)
+            elif c.constraint_type == ConstraintType.ANGLE and c.anchor_c is not None:
+                cx, cy = anchor_pos(c.anchor_c)
+                ba_x, ba_y = ax - bx, ay - by
+                bc_x, bc_y = cx - bx, cy - by
+                ba_len = math.hypot(ba_x, ba_y)
+                bc_len = math.hypot(bc_x, bc_y)
+                if ba_len < 1e-6 or bc_len < 1e-6:
+                    conflicting.append(cid)
+                    continue
+                cos_val = max(
+                    -1.0, min(1.0, (ba_x * bc_x + ba_y * bc_y) / (ba_len * bc_len))
+                )
+                angle_err = abs(math.degrees(math.acos(cos_val)) - c.target_distance)
+                if angle_err > 0.5:
+                    conflicting.append(cid)
+                continue
             else:
                 continue
             if err > tolerance:

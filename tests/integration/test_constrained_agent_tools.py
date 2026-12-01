@@ -426,7 +426,7 @@ def other_case(ctx: OpContext, kind: str) -> tuple[dict[str, Any], Any]:
 
 
 def symmetric(constraint: Any, items: dict[str, Any]) -> bool:
-    """SYMMETRY_* by hand: the Constraints panel's test has no branch for it."""
+    """SYMMETRY_* by hand, at 0.1 cm (finer than the panel's 1 cm test, #1126)."""
     a = items["A"].mapToScene(items["A"].rect().center())
     b = items["B"].mapToScene(items["B"].rect().center())
     axis = constraint.target_distance
@@ -769,8 +769,8 @@ def test_a_vertex_insert_that_shifts_a_held_relation_is_refused(
     ctx: OpContext, kind: str
 ) -> None:
     """Review P1-3: the vertex writes are judged at the committed precision for every
-    type: an insertion that moves the shape's centre breaks a SYMMETRY (which the panel's
-    test cannot judge) and shifts a DISTANCE by less than the panel's 1 cm (which it
+    type: an insertion that moves the shape's centre breaks a SYMMETRY by 0.8 cm (which the
+    panel's 1 cm test would still paint as held) and shifts a DISTANCE by less than the panel's 1 cm (which it
     would still paint as held). Both are refused with nothing changed."""
     from open_garden_planner.ui.operations import geometry as geometry_ops
 
@@ -973,6 +973,23 @@ def test_an_angle_whose_far_correction_is_under_a_hundredth_is_accepted(
     object_ops.move_object(ctx, item_id=str(items["A"].item_id), dx=0.0, dy=0.005)
     assert ctx.command_manager.undo_depth == depth + 1
     assert max(_residuals(ctx)) <= APPLY_TOLERANCE_CM
+
+
+def test_a_move_that_collapses_an_angle_arm_is_refused(ctx: OpContext) -> None:
+    """#1127 meets #825: a move that lands A on the ANGLE's vertex B (locked in place)
+    collapses the arm BA, an angle with no defined value. The solver's residual counts a
+    collapsed arm as never feasible (1e6), so the held ANGLE is broken after the trial
+    and the move is refused with nothing changed, the redo stack included."""
+    from open_garden_planner.ui.operations import constraints as constraint_ops
+    from open_garden_planner.ui.operations.resolve import item_center
+
+    items = build_case(ctx, "ANGLE")
+    constraint_ops.lock_object_position(ctx, item_id=str(items["B"].item_id))
+    with_redo(ctx, items)
+    ax, ay = item_center(ctx, items["A"])
+    bx, by = item_center(ctx, items["B"])
+    refuses(ctx, "constraints_unsatisfiable", lambda: object_ops.move_object(
+        ctx, item_id=str(items["A"].item_id), dx=bx - ax, dy=by - ay))
 
 
 def test_a_constraint_on_a_rebuilt_ridge_refuses_the_edit(ctx: OpContext) -> None:

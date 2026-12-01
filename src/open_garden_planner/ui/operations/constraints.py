@@ -48,11 +48,11 @@ if TYPE_CHECKING:
 
 _CT = ConstraintType
 
-#: The types a feasibility check guarded in the GUI before #819 (the distance,
-#: alignment and coincidence tools called ``CanvasView.is_constraint_feasible``).
+#: The types guarded by ``CanvasView.is_constraint_feasible`` (#1127 adds ANGLE).
 FEASIBILITY_CHECKED_TYPES: frozenset[ConstraintType] = frozenset({
     _CT.DISTANCE, _CT.HORIZONTAL, _CT.VERTICAL, _CT.HORIZONTAL_DISTANCE,
     _CT.VERTICAL_DISTANCE, _CT.COINCIDENT, _CT.POINT_ON_EDGE, _CT.POINT_ON_CIRCLE,
+    _CT.ANGLE,
 })
 #: Executed as built: no conflict scan, no solve (rotation or resize only).
 DIRECT_TYPES: frozenset[ConstraintType] = frozenset({_CT.PARALLEL, _CT.PERPENDICULAR, _CT.EQUAL})
@@ -285,8 +285,15 @@ def plan_constraint(
         return _plan_point_on_circle(a, b, value)
     if t == _CT.ANGLE:
         assert b is not None and c is not None
+        if _same_anchor(a, b) or _same_anchor(b, c) or _same_anchor(a, c):
+            raise OperationRefused(
+                "same_anchor",
+                "Anchors a, b and c of an ANGLE constraint must be three distinct anchors.",
+            )
         target = _require_number(value, MIN_ANGLE_DEG, MAX_ANGLE_DEG, "degrees", "ANGLE")
-        return ConstraintPlan(t, _ref(a), _ref(b), target, anchor_c=_ref(c))
+        return ConstraintPlan(
+            t, _ref(a), _ref(b), target, anchor_c=_ref(c), check_feasible=True
+        )
     if t in (_CT.SYMMETRY_HORIZONTAL, _CT.SYMMETRY_VERTICAL):
         assert b is not None
         if _same_anchor(a, b):
@@ -443,7 +450,7 @@ def _plan_equal(a: AnchorPoint, b: AnchorPoint, value: float | None) -> Constrai
     _require_edge_anchor(a, "a")
     _require_edge_anchor(b, "b")
     _no_value(value, _CT.EQUAL, "the target is object a's size")
-    if a.item is b.item and a.anchor_index == b.anchor_index:
+    if _same_anchor(a, b):
         raise OperationRefused(
             "same_edge", "Anchors a and b name the same edge; pick edges of two sizes."
         )
@@ -648,9 +655,9 @@ def find_conflicts(
 ) -> list[uuid.UUID] | None:
     """The existing constraints a trial solve with ``plan`` forces out of tolerance.
 
-    ``None`` when the scan itself fails: the interactive path then proceeds (the
-    GUI's fail-open, known debt); ``fail_closed=True`` (the rectangle size probe)
-    reports a failed scan as ``[uuid.UUID(int=0)]``, a conflict.
+    ``None`` when the scan itself fails: ``commit_plan`` treats ``None`` as a
+    refusal (``conflict_scan_failed``) by default (#1127). ``fail_closed=True``
+    (the rectangle size probe) reports a failed scan as ``[uuid.UUID(int=0)]``.
     """
     from open_garden_planner.core.measure_snapper import anchor_offset_table
     from open_garden_planner.core.reference_points import constraint_pins
@@ -786,7 +793,7 @@ def commit_plan(
     *,
     replace_conflicting: bool = False,
     remove_constraint_ids: Sequence[uuid.UUID] | None = None,
-    fail_closed: bool = False,
+    fail_closed: bool = True,
 ) -> dict[str, Any]:
     """Add ``plan``'s constraint with its solver moves as ONE undo step.
 
@@ -800,8 +807,7 @@ def commit_plan(
         remove_constraint_ids: Remove exactly these, in the same undo step, and skip
             the scan (the dialog's answer: the user may pick a subset).
         fail_closed: A conflict scan that fails refuses (``conflict_scan_failed``)
-            instead of committing. The agent's ``add_constraint`` passes it; the GUI
-            keeps its fail-open scan (known debt, the module docstring).
+            instead of committing. Enabled by default for both GUI and agent (#1127).
 
     An infeasible constraint is not refused outright: the conflict scan names the
     constraints in the way (``ConstraintConflict``), and the request is feasible once
@@ -840,6 +846,13 @@ def commit_plan(
         conflicts: list[uuid.UUID] = []
         if plan.mode != "direct" and not scanned:
             found = find_conflicts(ctx, plan)
+            if found is None and fail_closed:
+                raise OperationRefused(
+                    "conflict_scan_failed",
+                    "The check for conflicting constraints failed, so the constraint was not "
+                    "added (nothing changed). Inspect the plan's constraints with "
+                    "list_constraints and retry, or add the constraint in the app.",
+                )
             conflicts = [cid for cid in (found or []) if cid in graph.constraints]
             if not conflicts or not _feasible_without(ctx, plan, conflicts):
                 conflicts = _blocking_constraints(ctx, plan)
@@ -938,7 +951,7 @@ def apply_constraint(
     value: float | None = None,
     replace_conflicting: bool = False,
     remove_constraint_ids: Sequence[uuid.UUID] | None = None,
-    fail_closed: bool = False,
+    fail_closed: bool = True,
 ) -> dict[str, Any]:
     """Plan and commit one constraint from picked anchors: the body every GUI tool
     and the agent's ``add_constraint`` share (the agent passes ``fail_closed``)."""
@@ -1299,7 +1312,7 @@ def edit_constraint_value(ctx: OpContext, *, constraint_id: str, value: float) -
     constraint.target_distance = new_value
     try:
         item_moves, vertex_moves = view._compute_constraint_solve_moves(
-            extra_pinned=extra_pinned, scope_ids=scope_ids
+            extra_pinned=extra_pinned, scope_ids=scope_ids, require_converged=True
         )
     finally:
         constraint.target_distance = old_value  # the command sets it
@@ -1371,12 +1384,12 @@ def lock_item(
     *,
     item: Any,
     remove_constraint_ids: Sequence[uuid.UUID] | None = None,
-    fail_closed: bool = False,
+    fail_closed: bool = True,
 ) -> dict[str, Any]:
     """Pin ``item`` where it is (a FIXED constraint): the menu entry and the agent.
 
-    ``fail_closed``: the agent's ``lock_object_position`` refuses when the conflict scan
-    raises, as its ``add_constraint(FIXED)`` does; the menu keeps the GUI's fail-open scan.
+    ``fail_closed`` defaults to ``True`` so both the menu and the agent refuse
+    when the conflict scan raises (#1127).
     """
     plan = _plan_fixed(ctx, item)
     result = commit_plan(

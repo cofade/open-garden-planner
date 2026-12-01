@@ -9,6 +9,7 @@ PyInstaller runtime hook (``workspace_gate.spec``).
 
 from __future__ import annotations
 
+import faulthandler
 import sys
 from pathlib import Path
 
@@ -19,4 +20,5 @@ import workspace_gate_hook  # noqa: F401 - must precede every app import
 from open_garden_planner.main import main
 
 if __name__ == "__main__":
+    faulthandler.enable()
     sys.exit(main())

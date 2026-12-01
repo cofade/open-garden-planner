@@ -4581,6 +4581,17 @@ class GardenPlannerApp(QMainWindow):
                 self.calendar_view.shutdown()
             if getattr(self, "_forecast_holder", None) is not None:
                 self._forecast_holder.shutdown()
+            # Shut down panel/widget background workers (thumbnail fetch, update
+            # download) before deferred-delete teardown destroys their parent
+            # widgets while a QThread is still running (#1072, PF-LIF-12).
+            if getattr(self, "plant_database_panel", None) is not None and hasattr(
+                self.plant_database_panel, "shutdown"
+            ):
+                self.plant_database_panel.shutdown()
+            if getattr(self, "_update_bar", None) is not None and hasattr(
+                self._update_bar, "shutdown"
+            ):
+                self._update_bar.shutdown()
             # The 3D workspace (L1.3): stop its pipeline and close its engine
             # host while this window still exists — and clear a pending start
             # marker, because a clean close is not a crash (ADR-060).

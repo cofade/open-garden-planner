@@ -1280,11 +1280,12 @@ class AngleConstraintTool(BaseTool):
 
         if self._anchor_b is None:
             # Second click: select anchor B (vertex)
-            # Must not be the same anchor point as A
+            # Must not be the same anchor point as A (full identity includes type)
             if (
                 hasattr(self._anchor_a.item, "item_id")
                 and hasattr(anchor.item, "item_id")
                 and self._anchor_a.item.item_id == anchor.item.item_id
+                and self._anchor_a.anchor_type == anchor.anchor_type
                 and self._anchor_a.anchor_index == anchor.anchor_index
             ):
                 return True
@@ -1306,9 +1307,9 @@ class AngleConstraintTool(BaseTool):
 
         # All three must be distinct anchor points (can be on the same item)
         anchor_keys = {
-            (self._anchor_a.item.item_id, self._anchor_a.anchor_index),
-            (self._anchor_b.item.item_id, self._anchor_b.anchor_index),
-            (anchor_c.item.item_id, anchor_c.anchor_index),
+            (self._anchor_a.item.item_id, self._anchor_a.anchor_type, self._anchor_a.anchor_index),
+            (self._anchor_b.item.item_id, self._anchor_b.anchor_type, self._anchor_b.anchor_index),
+            (anchor_c.item.item_id, anchor_c.anchor_type, anchor_c.anchor_index),
         }
         if len(anchor_keys) < 3:
             return True
@@ -1352,8 +1353,20 @@ class AngleConstraintTool(BaseTool):
         refused = self._view.apply_constraint(
             ConstraintType.ANGLE, anchor_a, anchor_b, anchor_c, value=target_deg
         )
-        if refused is not None:
-            _log_refusal(refused)
+        if refused is None:
+            return
+        if refused.code == "not_feasible":
+            QMessageBox.warning(
+                self._view,
+                QCoreApplication.translate("ConstraintTool", "Conflicting Constraint"),
+                QCoreApplication.translate(
+                    "ConstraintTool",
+                    "This constraint conflicts with existing constraints "
+                    "and cannot be applied. The existing constraints are unchanged.",
+                ),
+            )
+            return
+        _log_refusal(refused)
 
     def mouse_move(self, _event: QMouseEvent, scene_pos: QPointF) -> bool:
         self._show_anchor_indicators(scene_pos)
@@ -2541,6 +2554,7 @@ class EqualConstraintTool(BaseTool):
                 hasattr(self._anchor_a.item, "item_id")
                 and hasattr(anchor_b.item, "item_id")
                 and self._anchor_a.item.item_id == anchor_b.item.item_id
+                and self._anchor_a.anchor_type == anchor_b.anchor_type
                 and self._anchor_a.anchor_index == anchor_b.anchor_index
             ):
                 return True

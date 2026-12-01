@@ -649,6 +649,9 @@ class PositionLockMixin:
             scene = getattr(self, "scene", lambda: None)()
             if scene is None or not hasattr(scene, "constraint_graph"):
                 return False
+            layer_id = getattr(self, "layer_id", None)
+            if hasattr(scene, "is_layer_locked") and scene.is_layer_locked(layer_id):
+                return True
             views = scene.views()
             view = views[0] if views else None
             item_id = getattr(self, "item_id", None)
