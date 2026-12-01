@@ -45,15 +45,25 @@ if TYPE_CHECKING:
     from open_garden_planner.ui.operations.context import OpContext
 
 
-def _resolve_items(ctx: OpContext, item_ids: Any) -> list[Any]:
-    """Every id resolved for a write (``resolve_item``'s refusals) before anything is built."""
+def _resolve_items(
+    ctx: OpContext, item_ids: Any, *, allow_group_member: bool = False
+) -> list[Any]:
+    """Every id resolved for a write (``resolve_item``'s refusals) before anything is built.
+
+    ``allow_group_member``: ``set_object_properties`` edits a member's own properties as
+    the Properties panel does for a drilled-down member (#825, FR-DRILL-02). The table
+    has no layer key; a member's layer stays its group's (``set_object_layer`` refuses a
+    member)."""
     if not isinstance(item_ids, list) or not all(isinstance(i, str) for i in item_ids):
         raise PropertyRefused(
             "not_a_list", "item_ids must be a list of object id strings (from list_objects)."
         )
     if not item_ids:
         raise PropertyRefused("no_items", "Name at least one object in item_ids.")
-    return [resolve_item(ctx, item_id) for item_id in item_ids]
+    return [
+        resolve_item(ctx, item_id, allow_group_member=allow_group_member)
+        for item_id in item_ids
+    ]
 
 
 def _ids(items: Iterable[Any]) -> list[str]:
@@ -93,9 +103,10 @@ def _changed_ids(command: Command) -> list[str]:
 def list_object_properties(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
     """Every property one object has: key, value, type, limits or choices (#816).
 
-    A read: an object on a locked layer can be read (``resolve_read_item``).
+    A read: an object on a locked layer can be read (``resolve_read_item``), and so can a
+    member of a group, whose properties ``set_object_properties`` writes (#825).
     """
-    item = resolve_read_item(ctx, item_id)
+    item = resolve_read_item(ctx, item_id, allow_group_member=True)
     return {
         "item_id": item_id,
         "object_type": object_type_name(item),
@@ -114,7 +125,7 @@ def set_object_properties(
     object before a command is built (``apply_object_properties``); a refusal
     leaves the plan and the undo stack untouched.
     """
-    items = _resolve_items(ctx, item_ids)
+    items = _resolve_items(ctx, item_ids, allow_group_member=True)
     if not isinstance(properties, Mapping) or not all(isinstance(k, str) for k in properties):
         raise PropertyRefused(
             "invalid_value", "properties must be an object of property keys to values."

@@ -12,6 +12,7 @@ from open_garden_planner.core.agent import queries, site_queries
 from open_garden_planner.core.agent.schema import (
     AreaMeasurement,
     Clearance,
+    EditWriteResult,
     LengthMeasurement,
     Measurement,
     ObjectDetail,
@@ -461,7 +462,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
         @r.tool(effect="plan_write", gate="write_token", toolset="core",
                 additive=False, idempotent=False)
-        async def move_object(item_id: str, dx: float, dy: float) -> WriteResult:
+        async def move_object(item_id: str, dx: float, dy: float) -> EditWriteResult:
             """Move one object by a relative offset.
 
             The canvas is CAD Y-up: a positive dy moves the object NORTH (up on
@@ -482,10 +483,20 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             off-plan is snapped fully back onto the plan, whatever direction
             was requested.
 
-            Fails if the object (or a plant it contains) participates in a
-            geometric constraint. This refusal is permanent for one-shot agent
-            moves: call get_geometry on the blocking object to inspect the
-            constraint, then remove/edit it in the app.
+            A constrained object moves as the app's arrow keys move it: the
+            object is held at its new place and every constraint partner the
+            solver must move follows, in the SAME undo step; the result's
+            moved_objects lists every object that moved with its old and new
+            centre. A plant with constraints of its own is not carried by its
+            bed. Fails, changing nothing, if the object is locked in place
+            (unlock it with unlock_object_position), if the constraints cannot
+            all hold afterwards (remove the one in the way with
+            remove_constraints; list_constraints shows them), or if a
+            constraint reaches into a group.
+
+            A member of a group (the app's drill-down) can be moved on its
+            own; it stays in its group. It fails if the member, or a group
+            around it, takes part in a constraint.
 
             A garden journal pin (its id is the pin_id of list_journal_notes) moves like
             any object: its position is the pin's tip, one undo step, clamped to the
@@ -506,13 +517,13 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call("move_object", item_id=item_id, dx=dx, dy=dy)
             )
-            return WriteResult(**result)
+            return EditWriteResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="core",
                 additive=False, idempotent=True)
         async def set_object_position(
             item_id: str, x: float, y: float
-        ) -> WriteResult:
+        ) -> EditWriteResult:
             """Set one object's absolute centre in scene centimetres.
 
             This is the absolute counterpart to ``move_object``. The centre is
@@ -522,11 +533,15 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             membership, so those cases inherit ``move_object``'s one-or-two
             undo-step contract.
 
-            Call ``get_geometry`` first for a constrained object. This tool
-            permanently refuses constrained geometry rather than silently
-            skipping the GUI's multi-item live solver. It also refuses group
-            members and objects on locked layers. A garden journal pin (the pin_id
-            of list_journal_notes) can be placed: its "centre" is the pin's tip.
+            A constrained object is placed as move_object moves it: its
+            constraint partners follow in the same undo step (listed in the
+            result's moved_objects), and it fails, changing nothing, for an
+            object locked in place, for constraints that cannot all hold
+            afterwards and for a constraint that reaches into a group. A group
+            member can be placed on its own unless it or a group around it is
+            constrained. Objects on locked layers are refused. A garden journal
+            pin (the pin_id of list_journal_notes) can be placed: its "centre"
+            is the pin's tip.
 
             The resulting position is CLAMPED to the canvas, so the object
             cannot be placed fully off-plan.
@@ -542,7 +557,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                     item_id=item_id, x=x, y=y
                 )
             )
-            return WriteResult(**result)
+            return EditWriteResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="core",
                 additive=False, idempotent=True)

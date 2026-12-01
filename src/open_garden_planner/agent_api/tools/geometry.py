@@ -8,7 +8,7 @@ import anyio
 
 from open_garden_planner.agent_api.registry import doc_values
 from open_garden_planner.core.agent.cad_schema import DrawResult, ShapeEditResult
-from open_garden_planner.core.agent.schema import GeometryResult, WriteResult
+from open_garden_planner.core.agent.schema import EditWriteResult, GeometryResult
 from open_garden_planner.core.polygon_limits import MAX_POLYGON_VERTICES
 
 if TYPE_CHECKING:
@@ -32,15 +32,19 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         The result includes the object's centre, native dimensions/radius,
         curve or leader data when applicable, vertex capabilities, and every
         referencing constraint in deterministic order. If ``is_constrained`` is
-        true, geometry writes deliberately refuse rather than run the GUI's
-        multi-item live solver: inspect ``constraints`` and ask the user to
-        remove or edit them in the app.
+        true, a geometry write follows the app's rules: the object is held where
+        it is asked to go and its constraint partners follow in the same undo
+        step, and what the app refuses (a locked object, a resize a DISTANCE
+        forbids, ...) is refused; the write tools' descriptions say which.
+
+        A member of a group (its id is in get_object(group, raw=True)'s
+        children) can be read too; its centre and points are in the scene frame.
 
         Reads remain unauthenticated under the documented loopback model and
         never mutate the plan.
 
         Args:
-            item_id: Stable UUID of a top-level object.
+            item_id: Stable UUID of an object or of a member of a group.
         """
         result = await anyio.to_thread.run_sync(
             lambda: providers.call("get_geometry", item_id=item_id)
@@ -56,7 +60,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             width: float | None = None,
             height: float | None = None,
             radius: float | None = None,
-        ) -> WriteResult:
+        ) -> EditWriteResult:
             """Resize one object to absolute target dimensions, in centimetres.
 
             The object's CENTRE stays exactly where it is, for every type -- so
@@ -78,13 +82,24 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             a bed can unlink a plant it no longer contains. Use set_parent_bed
             if you need to make a deliberate link afterwards.
 
+            A constrained object is resized as the app's resize handle resizes
+            it: only HORIZONTAL, VERTICAL, PARALLEL, PERPENDICULAR and EQUAL
+            constraints allow it; an EQUAL partner is resized along, and any
+            partner the solver must move follows, all in the SAME undo step
+            (the result's moved_objects lists every object changed, with its
+            old and new centre). A member of a group can be resized on its own.
+
             Fails if the object is drawn from vertices rather than a
             width/height box (polygons, polylines, fences, paths — use
             get_geometry with set_vertex/add_vertex/delete_vertex instead), if
             the dimension doesn't fit the shape, if a value
             is zero/negative/not finite or implausibly large for the plan, if
-            the object participates in a geometric constraint, if it's a
-            journal pin or a group member, or if it's on a locked layer.
+            the object is locked in place (unlock_object_position) or has any
+            other constraint (DISTANCE, ANGLE, COINCIDENT, ...; remove it with
+            remove_constraints), if the constraints cannot all hold afterwards,
+            if a constraint reaches into a group, if it's a journal pin, a
+            group member that is (or whose group is) constrained, or if it's
+            on a locked layer.
 
             Args:
                 item_id: The object's stable UUID (from list_objects/get_object).
@@ -101,13 +116,13 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                     item_id=item_id, width=width, height=height, radius=radius
                 )
             )
-            return WriteResult(**result)
+            return EditWriteResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="cad",
                 additive=False, idempotent=False)
         async def rotate_object(
             item_id: str, angle: float, relative: bool = False
-        ) -> WriteResult:
+        ) -> EditWriteResult:
             """Rotate one object, in degrees.
 
             A POSITIVE angle rotates the object COUNTER-CLOCKWISE: an object
@@ -129,9 +144,19 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             it, but the same undo step re-decides those links from the turned
             shape: a plant that no longer stands inside can be unlinked.
 
-            Fails if the object participates in a geometric constraint, if it's
-            a journal pin or a group member, if it's on a locked layer, or if
-            the angle is not finite. A GROUP also fails when any member or
+            A constrained object turns as the app's rotation handle turns it:
+            it is held in place while every constraint partner the solver must
+            move follows, in the SAME undo step (moved_objects lists every
+            object changed, with its old and new centre). A member of a group
+            can be turned on its own, inside its group.
+
+            Fails if the object is locked in place (unlock_object_position), if
+            it has a PARALLEL or PERPENDICULAR constraint with another object
+            (remove it with remove_constraints), if the constraints cannot all
+            hold afterwards, if a constraint reaches into a group, if it's a
+            journal pin or a group member that is (or whose group is)
+            constrained, if it's on a locked layer, or if the angle is not
+            finite. A GROUP also fails when any member or
             carried linked plant is constrained or on a locked layer, when a
             linked plant belongs to another group, or when a grouped bed's
             linked plant would be separated by the turn.
@@ -147,13 +172,13 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                     "rotate_object", item_id=item_id, angle=angle, relative=relative
                 )
             )
-            return WriteResult(**result)
+            return EditWriteResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="cad",
                 additive=False, idempotent=True)
         async def set_vertex(
             item_id: str, index: int, x: float, y: float
-        ) -> WriteResult:
+        ) -> EditWriteResult:
             """Move one polygon/polyline vertex to an absolute scene point.
 
             Call ``get_geometry`` first. Vertex indices are zero-based and
@@ -163,9 +188,13 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             back only after changing its x/y, otherwise the call adds no command
             and reports nothing to change.
 
-            Constrained objects are refused permanently: the GUI's live solver
-            may move several connected items, which this one-shot tool does not
-            emulate. Rectangles are rect-backed and use ``resize_object`` instead.
+            A constrained shape keeps the vertex exactly where it was asked:
+            the shape is held still and every constraint partner the solver
+            must move follows, in the SAME undo step (moved_objects lists every
+            object changed). A request the constraints do not allow is refused,
+            never bent to the nearest allowed point; so is a shape locked in
+            place (unlock_object_position) and a constraint that reaches into a
+            group. Rectangles are rect-backed and use ``resize_object`` instead.
 
             Args:
                 item_id: Polygon or polyline UUID.
@@ -179,21 +208,24 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                     item_id=item_id, index=index, x=x, y=y
                 )
             )
-            return WriteResult(**result)
+            return EditWriteResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="cad",
                 additive=False, idempotent=False)
         async def add_vertex(
             item_id: str, index: int, x: float, y: float
-        ) -> WriteResult:
+        ) -> EditWriteResult:
             """Insert one polygon/polyline vertex at a list index.
 
             ``index`` is the FINAL index of the inserted point: zero inserts at
             the start, ``vertex_count`` appends, and values in between insert in
             the middle. Exactly one undo step removes it again.
 
-            Call ``get_geometry`` first and refuse if ``is_constrained`` is true.
-            Rectangles use ``resize_object``, not vertex insertion.
+            A constrained shape is handled as set_vertex handles it: its
+            constraint anchors are renumbered with the vertices, its partners
+            follow in the same step, and a request that would break a
+            constraint is refused with nothing changed. Rectangles use
+            ``resize_object``, not vertex insertion.
 
             Args:
                 item_id: Polygon or polyline UUID.
@@ -207,17 +239,19 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                     item_id=item_id, index=index, x=x, y=y
                 )
             )
-            return WriteResult(**result)
+            return EditWriteResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="cad",
                 additive=False, idempotent=False)
-        async def delete_vertex(item_id: str, index: int) -> WriteResult:
+        async def delete_vertex(item_id: str, index: int) -> EditWriteResult:
             """Delete one polygon/polyline vertex (exactly one undo step).
 
             A polygon must retain at least three vertices and a polyline at
             least two; a deletion that would cross that minimum is refused with
-            no scene or history change. Call ``get_geometry`` first and refuse
-            constrained objects.
+            no scene or history change. A constrained shape is handled as
+            set_vertex handles it: partners follow in the same step, and a
+            deletion that would break a constraint is refused with nothing
+            changed.
 
             Args:
                 item_id: Polygon or polyline UUID.
@@ -226,7 +260,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call("delete_vertex", item_id=item_id, index=index)
             )
-            return WriteResult(**result)
+            return EditWriteResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="cad",
                 additive=True, idempotent=False)

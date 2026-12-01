@@ -22,6 +22,7 @@ from open_garden_planner.core.agent.schema import (
     AmendmentPlanView,
     CompanionSuggestion,
     CompatibleSet,
+    EditWriteResult,
     ManualTaskResult,
     PlacementCheck,
     SoilMismatchBedsView,
@@ -900,7 +901,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             item_id: str,
             species: str | None = None,
             apply_database_size: bool = True,
-        ) -> WriteResult:
+        ) -> EditWriteResult:
             """Assign (or clear) the species of an existing plant.
 
             The counterpart to create_object's 'species' argument, for plants
@@ -926,15 +927,19 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             drawn in that case.
 
             Because assigning a species resizes the plant's footprint, this
-            counts as a geometry change: it fails on an object that
-            participates in a geometric constraint, exactly as resize_object
-            does. Clearing a species resizes nothing and is allowed on a
-            constrained plant.
+            counts as a geometry change on a constrained plant: a resize the
+            constraints forbid fails exactly as resize_object does (a lock, a
+            DISTANCE, ...), a plant with an EQUAL constraint is refused (its
+            partner would not follow; use resize_object), and partners the
+            solver must move follow in the same undo step (moved_objects). A
+            species that keeps the size, and clearing a species, are allowed on
+            a constrained plant. A plant that is a member of a group can be
+            given a species.
 
             Also fails if the object is not a plant (TREE/SHRUB/PERENNIAL), if
             the species is unknown, if the plant already has that species or has
-            no species to clear, if it's a journal pin or group member, or if
-            it's on a locked layer.
+            no species to clear, if it's a journal pin, or if it's on a locked
+            layer.
 
             Args:
                 item_id: The plant's stable UUID (from list_objects/get_object).
@@ -951,7 +956,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                     apply_database_size=apply_database_size,
                 )
             )
-            return WriteResult(**result)
+            return EditWriteResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="garden",
                 additive=False, idempotent=True)

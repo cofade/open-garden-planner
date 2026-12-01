@@ -1473,18 +1473,17 @@ def test_geometry_frames_and_vertex_commands_have_exact_undo_semantics(
     assert view.command_manager.can_undo is False
 
 
-def test_constrained_geometry_read_succeeds_but_every_d26_write_refuses(
+def test_constrained_geometry_read_and_every_d26_write_keep_the_constraint(
     canvas: Any, qtbot: Any
 ) -> None:
-    """US-D2.6 adopts permanent refusal with a legible constraint receipt."""
-    import copy
-
+    """US-D2.6 refused these writes on a constrained shape; #825 lets them through under
+    the GUI's rules: the shape goes where it was asked, its DISTANCE partner follows in
+    the same undo step and is listed, and the constraint holds after every call."""
     from open_garden_planner.core.constraints import AnchorRef
     from open_garden_planner.core.measure_snapper import AnchorType
 
     view = canvas
     scene = view.scene()
-    manager = _APP_BY_VIEW[id(view)]._project_manager
     polygon = PolygonItem(
         [QPointF(100.0, 100.0), QPointF(300.0, 100.0), QPointF(220.0, 260.0)],
         object_type=ObjectType.GARDEN_BED,
@@ -1497,8 +1496,8 @@ def test_constrained_geometry_read_succeeds_but_every_d26_write_refuses(
         AnchorRef(other.item_id, AnchorType.CENTER),
         300.0,
     )
-    baseline = copy.deepcopy(manager._serialize_item(polygon))
-    graph_before = copy.deepcopy(scene.constraint_graph.to_list())
+    graph_before = scene.constraint_graph.to_list()
+    undo_before = view.command_manager.undo_depth
 
     server, _ = start_server(_providers(view), write_token=TOKEN, writes_enabled=True)
 
@@ -1531,9 +1530,17 @@ def test_constrained_geometry_read_succeeds_but_every_d26_write_refuses(
             ClientSession(r, w) as session,
         ):
             await session.initialize()
-            calls = [await session.call_tool(name, args) for name, args in requests]
-            body.errors = [call.isError for call in calls]
-            body.text = [str(call.content) for call in calls]
+            body.errors, body.moved, body.held = [], [], []  # type: ignore[attr-defined]
+            for name, args in requests:
+                call = await session.call_tool(name, args)
+                body.errors.append(call.isError)  # type: ignore[attr-defined]
+                body.moved.append({  # type: ignore[attr-defined]
+                    row["item_id"] for row in (call.structuredContent or {}).get(
+                        "moved_objects", [])
+                })
+                listed = await session.call_tool("list_constraints", {})
+                body.held.append(  # type: ignore[attr-defined]
+                    [row["satisfied"] for row in listed.structuredContent["constraints"]])
 
     try:
         _run(server, body, qtbot)
@@ -1541,17 +1548,18 @@ def test_constrained_geometry_read_succeeds_but_every_d26_write_refuses(
         server.stop()
 
     assert body.read_error is False  # type: ignore[attr-defined]
-    assert body.errors == [True, True, True, True]  # type: ignore[attr-defined]
-    assert all(str(constraint.constraint_id) in text for text in body.text)  # type: ignore[attr-defined]
-    assert all("DISTANCE" in text for text in body.text)  # type: ignore[attr-defined]
+    assert body.errors == [False, False, False, False]  # type: ignore[attr-defined]
+    assert body.held == [[True]] * 4  # type: ignore[attr-defined]
+    # The first write's solve places the partner (the pair starts farther apart than
+    # its DISTANCE), so it is listed; the shape is listed by every write.
+    assert all(str(polygon.item_id) in moved for moved in body.moved)  # type: ignore[attr-defined]
+    assert str(other.item_id) in body.moved[0]  # type: ignore[attr-defined]
     assert body.geometry["is_constrained"] is True  # type: ignore[attr-defined]
     assert body.geometry["constraints"][0]["constraint_id"] == str(  # type: ignore[attr-defined]
         constraint.constraint_id
     )
-    assert manager._serialize_item(polygon) == baseline
     assert scene.constraint_graph.to_list() == graph_before
-    assert view.command_manager.can_undo is False
-    assert manager.is_dirty is False
+    assert view.command_manager.undo_depth == undo_before + 4
 
 
 def test_unauthenticated_d26_writes_are_rejected_without_side_effects(

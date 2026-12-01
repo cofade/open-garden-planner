@@ -840,9 +840,29 @@ class DragConstraints:
     ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
         """Run the constraint solver and return position changes.
 
+        :meth:`solve_with_convergence` without the solver's verdict; see it.
+        """
+        moves, vertex_moves, _converged = self.solve_with_convergence(
+            extra_pinned, scope_ids=scope_ids
+        )
+        return moves, vertex_moves
+
+    def solve_with_convergence(
+        self,
+        extra_pinned: set[Any] | None = None,
+        scope_ids: set[Any] | None = None,
+    ) -> tuple[
+        list[tuple[QGraphicsItem, QPointF, QPointF]],
+        list[tuple[QGraphicsItem, int, QPointF, QPointF]],
+        bool,
+    ]:
+        """Run the committed constraint solve; return its moves and whether it converged.
+
         Should be called while the constraint graph already has the desired
         target distances set.  Returns a list of (item, old_pos, new_pos) for
-        every item that would move by more than 0.01 cm.
+        every item that would move by more than 0.01 cm, the deformable items'
+        vertex moves, and whether the solve converged to ``APPLY_TOLERANCE_CM``
+        (an agent's constrained edit refuses when it did not, #825).
 
         Args:
             extra_pinned: Additional item IDs to treat as pinned (immovable)
@@ -865,7 +885,7 @@ class DragConstraints:
 
         graph = host._canvas_scene.constraint_graph
         if not graph.constraints:
-            return [], []
+            return [], [], True
 
         constrained_ids: set[Any] = set()
         for c in graph.constraints.values():
@@ -901,7 +921,7 @@ class DragConstraints:
                     construction_ids.add(uid)
 
         if not item_positions:
-            return [], []
+            return [], [], True
 
         deformable_items, deformable_vertices = host._gather_deformable_info(item_map)
 
@@ -950,6 +970,6 @@ class DragConstraints:
             new_local = gitem.mapFromScene(new_scene)
             vertex_moves.append((gitem, vi, QPointF(old_local), new_local))
 
-        return moves, vertex_moves
+        return moves, vertex_moves, result.converged
 
 

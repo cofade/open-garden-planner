@@ -491,9 +491,13 @@ def move_objects(
 
     The arrow-key nudge with an explicit offset: the plants a moved bed, container or
     trellis holds go with it (reported in ``children_moved``), and ONE common delta is
-    clamped so the whole set stays on the canvas. Refuses an offset that is not a finite
-    number, an object (or a plant it carries, or a group member) that takes part in a
-    constraint (until #825), and an offset the canvas clamp reduces to nothing.
+    clamped so the whole set stays on the canvas. A constrained object moves as the nudge
+    moves it (#825): the listed objects are held still and their constraint partners
+    follow, in the same step (``constrained.plan_constrained``); a plant with
+    constraints of its own is not carried, as the nudge does not carry it. Refuses an
+    offset that is not a finite number, a FIXED object, a constraint that reaches into a
+    group, a solve that cannot keep every constraint, and an offset the canvas clamp
+    reduces to nothing.
     """
     from open_garden_planner.core.canvas_bounds import clamp_delta_within_canvas
     from open_garden_planner.core.item_geometry import scene_frame_tuple
@@ -505,12 +509,26 @@ def move_objects(
             raise OperationRefused(
                 "bad_offset", f"{name} must be a finite number of centimetres, not {value!r}."
             )
+    from open_garden_planner.ui.operations.constrained import (
+        centres,
+        component_ids,
+        moved_objects,
+        plan_constrained,
+        require_not_fixed,
+        require_outside_groups,
+        unique,
+    )
+
     items = resolve_targets(ctx, item_ids, tool="move_objects")
 
-    # Who moves: the objects asked for, plus the plants their beds hold.
-    extra = carried_plants(ctx, items)
+    # Who moves: the objects asked for, plus the plants their beds hold (a plant with
+    # its own constraints stays where the solver puts it, as the nudge leaves it).
+    extra = carried_plants(ctx, items, skip_constrained=True)
     moved = [*items, *extra]
-    require_unconstrained_all(ctx, moved, tool="move_objects")
+    require_not_fixed(ctx, moved, "move_objects")
+    scope = component_ids(ctx, moved)
+    if scope:
+        require_outside_groups(ctx, scope, "move_objects")
 
     canvas = ctx.scene.canvas_rect
     clampable = [scene_frame_tuple(i) for i in moved if not isinstance(i, BackgroundImageItem)]
@@ -533,12 +551,20 @@ def move_objects(
         delta_frame="scene",
         uniform=True,
     )
+    followers: list[Any] = []
+    if scope:
+        command, followers = plan_constrained(
+            ctx, command, pinned={uid for item in moved if (uid := item_uuid(item))},
+            scope=scope, tool="move_objects",
+        )
+    before = centres(ctx, unique([*moved, *followers]))
     ctx.command_manager.execute(command)
     return {
         "action": "move_objects",
         "undo_description": command.description,
         "item_ids": _id_strings(items),
         "children_moved": len(extra),
+        "moved_objects": moved_objects(ctx, before),
     }
 
 

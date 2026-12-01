@@ -50,14 +50,18 @@ def find_curve_or_construction(ctx: OpContext, uuid: UUID) -> Any:
     return None
 
 
-def resolve_read_item(ctx: OpContext, item_id: str, *, include_curves: bool = False) -> Any:
+def resolve_read_item(
+    ctx: OpContext, item_id: str, *, include_curves: bool = False,
+    allow_group_member: bool = False,
+) -> Any:
     """Resolve a top-level live item for a read that needs Qt geometry.
 
     Read visibility intentionally differs from write protection: a locked
-    layer or journal pin remains inspectable. Group members are still not
-    independently addressable because the curated read tools expose only
-    the group's top-level id. ``include_curves`` also finds an arc, a bezier curve
-    and the helper (construction) lines and circles.
+    layer or journal pin remains inspectable. ``include_curves`` also finds an arc, a
+    bezier curve and the helper (construction) lines and circles.
+    ``allow_group_member``: the reads of what an agent may edit on a member
+    (``get_geometry``, ``list_object_properties``; #825) address one; the other reads
+    still refuse a member.
     """
     from uuid import UUID
 
@@ -73,7 +77,7 @@ def resolve_read_item(ctx: OpContext, item_id: str, *, include_curves: bool = Fa
         item = find_curve_or_construction(ctx, uuid)
     if item is None:
         raise OperationRefused("unknown_object", f"No object with id {item_id}")
-    if isinstance(item.parentItem(), GroupItem):
+    if isinstance(item.parentItem(), GroupItem) and not allow_group_member:
         raise OperationRefused(
             "group_member",
             f"{item_id} is a member of a group; address the group itself "
@@ -84,7 +88,7 @@ def resolve_read_item(ctx: OpContext, item_id: str, *, include_curves: bool = Fa
 
 def resolve_item(
     ctx: OpContext, item_id: str, *, include_curves: bool = False,
-    allow_journal_pin: bool = False,
+    allow_journal_pin: bool = False, allow_group_member: bool = False,
 ) -> Any:
     """Look up a scene item by UUID string for a write tool, or raise.
 
@@ -96,6 +100,12 @@ def resolve_item(
     A journal pin is refused unless ``allow_journal_pin``: only ``move_object`` and
     ``set_object_position`` pass it (#820; a user can drag a pin, so an agent may move
     one). Every other write tool still refuses a pin.
+
+    A member of a group is refused unless ``allow_group_member``: since #825 the tools
+    whose edit a user can make on a drilled-down member (FR-DRILL-02: move, resize,
+    rotate, the vertex writes, its appearance, species and notes) pass it, and each keeps
+    the drill-down's own limits (a constrained member does not move; its layer does not
+    change). Every other write tool still refuses a member.
     """
     from uuid import UUID
 
@@ -112,16 +122,23 @@ def resolve_item(
         item = find_curve_or_construction(ctx, uuid)
     if item is None:
         raise OperationRefused("unknown_object", f"No object with id {item_id}")
-    if isinstance(item.parentItem(), GroupItem):
-        # A group member isn't a top-level object (list_objects/get_object
-        # skip it; only a raw snapshot exposes its id nested in the group).
-        # The GUI never lets you select a lone member — you move/delete the
-        # whole group — and moveBy on a QGraphicsItemGroup child would
-        # displace it *within* the group. Address the group by its own id.
+    if isinstance(item.parentItem(), GroupItem) and not allow_group_member:
+        # A group member isn't a top-level object (list_objects skips it; only a
+        # raw snapshot exposes its id nested in the group). The GUI edits one only
+        # through the drill-down focus (FR-DRILL-02), whose edits the tools that
+        # pass allow_group_member make (#825); cut, delete, a layer change and the
+        # rest act on the whole group. Address the group by its own id.
         raise OperationRefused(
             "group_member",
             f"{item_id} is a member of a group; address the group itself "
             "(its own id) rather than an individual member.",
+        )
+    if isinstance(item.parentItem(), GroupItem) and not group_pose_is_saved(item):
+        raise OperationRefused(
+            "group_member",
+            f"{item_id} is a member of a group that is scaled or sheared, a pose the "
+            "plan cannot save, so its members cannot be edited one by one; address the "
+            "group itself (its own id) rather than an individual member.",
         )
     if isinstance(item, JournalPinItem) and not allow_journal_pin:
         # Journal pins have their own ProjectData-linked path
@@ -148,6 +165,23 @@ def resolve_item(
             "each is one undo step.",
         )
     return item
+
+
+def group_pose_is_saved(item: Any) -> bool:
+    """Whether every group around ``item`` has a pose the plan saves (#825).
+
+    A group saves an offset and a turn (#1022); a scale or a shear is not saved and the
+    GUI's group edits refuse it (``has_unsupported_base_transform``), so a member of such
+    a group is not edited on its own either.
+    """
+    from open_garden_planner.ui.canvas.items.group_item import GroupItem
+
+    node = item.parentItem()
+    while isinstance(node, GroupItem):
+        if abs(node.scale() - 1.0) > 1e-9 or node.has_unsupported_base_transform():
+            return False
+        node = node.parentItem()
+    return True
 
 
 def item_is_locked(ctx: OpContext, item: Any) -> bool:
@@ -413,7 +447,9 @@ def require_layer_name(name: str) -> str:
     return clean
 
 
-def resolve_plant(ctx: OpContext, item_id: str, tool_name: str) -> Any:
+def resolve_plant(
+    ctx: OpContext, item_id: str, tool_name: str, *, allow_group_member: bool = False
+) -> Any:
     """``_resolve_agent_item`` plus "and it must be a plant".
 
     Shared by ``set_species`` and ``set_parent_bed``: both are meaningless
@@ -422,7 +458,7 @@ def resolve_plant(ctx: OpContext, item_id: str, tool_name: str) -> Any:
     """
     from open_garden_planner.ui.canvas.items import GardenItemMixin
 
-    item = resolve_item(ctx, item_id)
+    item = resolve_item(ctx, item_id, allow_group_member=allow_group_member)
     if not isinstance(item, GardenItemMixin) or not is_plant_type(
         item.object_type
     ):
@@ -456,8 +492,24 @@ def item_center(ctx: OpContext, item: Any) -> tuple[float, float]:
     Falls back to the bounding-rect centre only if the item can't serialise.
     """
     from open_garden_planner.core.agent import queries
+    from open_garden_planner.ui.canvas.items.group_item import GroupItem
     from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem
 
+    parent = item.parentItem()
+    if isinstance(parent, GroupItem):
+        # A group member serialises in its group's frame (#825): its record's centre
+        # is mapped through the group's scene transform (offset, turn, nesting).
+        from PyQt6.QtCore import QPointF
+
+        from open_garden_planner.core.project import ProjectManager
+
+        record = ProjectManager._serialize_item_core(item)
+        if record is not None:
+            local_x, local_y = queries.object_center(record)
+            mapped = parent.mapToScene(QPointF(local_x, local_y))
+            return mapped.x(), mapped.y()
+        c = item.sceneBoundingRect().center()
+        return c.x(), c.y()
     if isinstance(item, JournalPinItem):
         # A pin's anchor is its tip, ``pos()``: its bounding rect is in screen pixels
         # (it ignores transformations), so a centre derived from it would be wrong.

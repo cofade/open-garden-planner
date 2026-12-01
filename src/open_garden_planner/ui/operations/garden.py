@@ -19,9 +19,9 @@ from open_garden_planner.core.operations import operation
 from open_garden_planner.services.soil_service import SoilService
 from open_garden_planner.ui.operations.resolve import (
     item_center,
+    item_constraints,
     object_type_name,
     refresh_soil_mismatches,
-    require_unconstrained,
     resolve_item,
     resolve_plant,
 )
@@ -1201,20 +1201,36 @@ def set_species(
     its label was removed would be surprising.
     """
     from open_garden_planner.core.commands import ApplySpeciesCommand
+    from open_garden_planner.core.operations import OperationRefused
     from open_garden_planner.services.bundled_species_db import (
         lookup_species,
         merge_calendar_data,
     )
-    from open_garden_planner.ui.plant_species_assignment import apply_species_to_item
+    from open_garden_planner.ui.operations.constrained import (
+        centres,
+        moved_objects,
+        unique,
+    )
+    from open_garden_planner.ui.operations.geometry import (
+        require_constrained_edit,
+        require_resizable,
+        solve_constrained_edit,
+    )
+    from open_garden_planner.ui.plant_species_assignment import (
+        apply_species_to_item,
+        build_species_command,
+    )
 
-    item = resolve_plant(ctx, item_id, "set_species")
+    item = resolve_plant(ctx, item_id, "set_species", allow_group_member=True)
     # Assigning a species RESIZES the footprint (to max_spread_cm), so this
     # is a geometry mutation and must clear the same gate resize_object
     # does. Without this an agent refused by resize_object could get the
     # resize through set_species instead — the perimeter with a door in it
-    # that the US-D2.2 senior review found.
+    # that the US-D2.2 senior review found. Since #825 that gate is the resize
+    # handle's rule, not a blanket refusal of a constrained plant.
+    constrained = False
     if species is not None:
-        require_unconstrained(ctx, item, item_id, "set_species")
+        constrained = require_constrained_edit(ctx, item, item_id, "set_species")
 
     current = item.metadata.get("plant_species")
     if species is None:
@@ -1234,6 +1250,7 @@ def set_species(
             old_species_name=getattr(item, "plant_species", "") or "",  # the name it had
             new_species_name="",                     # ... and the name it has now
         )
+        before = centres(ctx, [item])
         ctx.command_manager.execute(cmd)
         refresh_soil_mismatches(ctx)
         resulting_key = None
@@ -1261,9 +1278,33 @@ def set_species(
                 f"{item_id} already has species {resolved!r}; nothing to "
                 "change."
             )
-        apply_species_to_item(
-            item, species_dict, confirm=lambda: apply_database_size
-        )
+        if constrained:
+            command = build_species_command(
+                item, species_dict, confirm=lambda: apply_database_size
+            )
+            if command._new_radius is not None and command._new_radius != command._old_radius:
+                require_resizable(item, item_id)
+                if any(c.constraint_type.name == "EQUAL" for c in item_constraints(ctx, item)):
+                    raise OperationRefused(
+                        "blocked_by_constraint",
+                        f"{item_id} has an EQUAL constraint, and a species resizes the "
+                        "plant without resizing its EQUAL partner. Resize it with "
+                        "resize_object (the partner follows), or remove the constraint "
+                        "with remove_constraints first.",
+                    )
+                species_command, partners = solve_constrained_edit(
+                    ctx, command, [item], "set_species"
+                )
+            else:
+                species_command, partners = command, []
+            before = centres(ctx, unique([item, *partners]))
+            ctx.command_manager.execute(species_command)
+            refresh_soil_mismatches(ctx)
+        else:
+            before = centres(ctx, [item])
+            apply_species_to_item(
+                item, species_dict, confirm=lambda: apply_database_size
+            )
         resulting_key = species_dict.get("scientific_name") or species
         # The command's label is a constant; name it directly rather than
         # reading the undo stack's top (apply_species_to_item applies
@@ -1284,6 +1325,7 @@ def set_species(
         "x": cx,
         "y": cy,
         "species_key": resulting_key,
+        "moved_objects": moved_objects(ctx, before),
     }
 
 

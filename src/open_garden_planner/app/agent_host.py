@@ -709,15 +709,6 @@ class AgentHost:
         return resolve.linked_roof_ridge(item)
 
 
-    def _agent_require_unconstrained(
-        self,
-        item: Any,
-        item_id: str,
-        tool_name: str,
-    ) -> None:
-        return resolve.require_unconstrained(self.op_context, item, item_id, tool_name)
-
-
     def _agent_resize_object(
         self,
         item_id: str,

@@ -790,14 +790,6 @@ class GardenPlannerApp(QMainWindow):
 
     # --- US-D2.2: resize / rotate ------------------------------------------
 
-    def _agent_require_unconstrained(
-        self,
-        item: Any,
-        item_id: str,
-        tool_name: str,
-    ) -> None:
-        return self._agent_host._agent_require_unconstrained(item, item_id, tool_name)
-
     def _agent_resize_object(
         self,
         item_id: str,

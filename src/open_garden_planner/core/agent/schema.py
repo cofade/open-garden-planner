@@ -873,6 +873,35 @@ class WriteResult(BaseModel):
     )
 
 
+class MovedObject(BaseModel):
+    """One object a geometry write changed, with its centre before and after (#825)."""
+
+    item_id: str = Field(description="Stable UUID of the object.")
+    old_x: float = Field(description="Centre X before the call, scene cm.")
+    old_y: float = Field(description="Centre Y before the call, scene cm (Y-up).")
+    new_x: float = Field(description="Centre X after the call, scene cm.")
+    new_y: float = Field(description="Centre Y after the call, scene cm (Y-up).")
+
+
+class EditWriteResult(WriteResult):
+    """``WriteResult`` of a geometry write that can move constraint partners (#825).
+
+    Returned by move_object, set_object_position, resize_object, rotate_object,
+    set_vertex, add_vertex, delete_vertex and set_species: since #825 they accept a
+    constrained object and move its partners as the app's own edit does, in the same
+    undo step, so the result lists every object the call changed. Its own model, so the
+    other write tools' published output schemas are unchanged.
+    """
+
+    moved_objects: list[MovedObject] = Field(
+        default_factory=list,
+        description="Every object the call changed, with its centre before and after: "
+        "the object addressed, the plants a moved bed carried, and every constraint "
+        "partner the solver moved or resized (an EQUAL partner of a resize keeps its "
+        "centre). The whole list is the ONE undo step. Empty when nothing changed.",
+    )
+
+
 class HistoryResult(BaseModel):
     """Result of one global Agent API undo or redo operation.
 
@@ -1339,6 +1368,17 @@ class ObjectsWriteResult(BaseModel):
         "Null for the other tools.",
     )
 
+
+
+class ObjectsMoveResult(ObjectsWriteResult):
+    """``ObjectsWriteResult`` of move_objects, with every object it moved (#825)."""
+
+    moved_objects: list[MovedObject] = Field(
+        default_factory=list,
+        description="Every object the call moved, with its centre before and after: "
+        "the objects asked for, the plants their beds carried and every constraint "
+        "partner the solver moved. The whole list is the ONE undo step.",
+    )
 
 class ObjectProperty(BaseModel):
     """One property of one object, from the object property table (#816)."""

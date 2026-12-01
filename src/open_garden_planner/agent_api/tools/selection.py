@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Literal
 
 import anyio
 
-from open_garden_planner.core.agent.schema import ObjectsWriteResult
+from open_garden_planner.core.agent.schema import ObjectsMoveResult, ObjectsWriteResult
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import AgentProviders
@@ -76,7 +76,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
     @r.tool(effect="plan_write", gate="write_token", toolset="core",
             additive=False, idempotent=False)
-    async def move_objects(item_ids: list[str], dx: float, dy: float) -> ObjectsWriteResult:
+    async def move_objects(item_ids: list[str], dx: float, dy: float) -> ObjectsMoveResult:
         """Move several objects by one relative offset in ONE undoable step.
 
         The canvas is CAD Y-up: a positive dy moves the objects NORTH (up on
@@ -91,13 +91,18 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         stays on the canvas: an offset that would push any object off the plan is
         trimmed for all of them.
 
+        Constrained objects move as the arrow keys move them: the objects are held
+        at their new place and every constraint partner the solver must move follows,
+        in the same undo step (moved_objects lists every object that moved, with its
+        old and new centre); a plant with constraints of its own is not carried.
+
         Fails, changing nothing, if the list is empty or names an object twice (in any spelling of its id), if
         any id is invalid, unknown, a group member (address the group itself), a
-        journal pin or on a locked layer, if any object (or a plant it carries, or a
-        member of a group being moved) takes part in a geometric constraint (call
-        get_geometry to inspect it, then remove or edit it in the app), if dx and dy
-        are both 0, or if the clamp reduces the move to nothing because the objects
-        are already at the canvas edge.
+        journal pin or on a locked layer, if any object is locked in place (unlock it
+        with unlock_object_position), if the constraints cannot all hold afterwards
+        (remove the one in the way with remove_constraints) or a constraint reaches
+        into a group, if dx and dy are both 0, or if the clamp reduces the move to
+        nothing because the objects are already at the canvas edge.
 
         Args:
             item_ids: Stable UUIDs of the objects (from list_objects), each at most
@@ -109,7 +114,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         result = await anyio.to_thread.run_sync(
             lambda: providers.call("move_objects", item_ids=item_ids, dx=dx, dy=dy)
         )
-        return ObjectsWriteResult(**result)
+        return ObjectsMoveResult(**result)
 
     @r.tool(effect="plan_write", gate="write_token", toolset="core",
             additive=False, idempotent=False)
