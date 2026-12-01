@@ -337,3 +337,30 @@ def test_the_gui_mirror_tool_copy_takes_none_of_the_originals_plants(qtbot: Any)
     assert bed.child_item_ids == before
     assert len(new_bed.child_item_ids) == 3
     assert not set(new_bed.child_item_ids) & set(before)
+
+
+@pytest.mark.parametrize("axis_x", [1060.0, 900.0])
+def test_undoing_a_mirror_move_gives_the_bed_its_children_in_their_order(
+    ctx: OpContext, axis_x: float
+) -> None:
+    """Round-5 review P1-1: a Mirror-Move detaches the moved plant before the membership
+    reconcile runs, so a child-order snapshot taken there missed it and undo appended it
+    last ([1, 2, 0]). The snapshot is taken when the tracker is built. Reflected inside
+    the bed (x = 1060) and out of it (x = 900); undo, then redo and undo again."""
+    bed = RectangleItem(x=1000.0, y=1000.0, width=300.0, height=300.0,
+                        object_type=ObjectType.RAISED_BED)
+    ctx.scene.addItem(bed)
+    for x in (1050.0, 1150.0, 1250.0):
+        plant = CircleItem(center_x=x, center_y=1150.0, radius=10.0,
+                           object_type=ObjectType.PERENNIAL)
+        ctx.scene.addItem(plant)
+        bed.add_child_id(plant.item_id)
+        plant.parent_bed_id = bed.item_id
+    before = bed.child_item_ids
+    mirror_objects(ctx, item_ids=[str(before[0])], axis_x1=axis_x, axis_y1=0.0,
+                   axis_x2=axis_x, axis_y2=2000.0, copy=False)
+    ctx.command_manager.undo()
+    assert bed.child_item_ids == before
+    ctx.command_manager.redo()
+    ctx.command_manager.undo()
+    assert bed.child_item_ids == before

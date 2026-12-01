@@ -444,7 +444,9 @@ def contained_plants(
         yield child
 
 
-def bed_link_change(scene: Any, item: Any, *, delta: Any | None = None) -> tuple[Any, Any] | None:
+def bed_link_change(
+    scene: Any, item: Any, *, delta: Any | None = None, context: Any | None = None
+) -> tuple[Any, Any] | None:
     """The bed link a plant's position asks for: ``(old_parent_id, new_parent_id)`` (#813).
 
     The ONE re-link decision of a move, shared by the GUI drag (asked where the drag
@@ -452,33 +454,34 @@ def bed_link_change(scene: Any, item: Any, *, delta: Any | None = None) -> tuple
     point plus ``delta``). The point is ``bed_membership_point`` (the standing point
     since #443), so the link agrees with where the sun study and the 3D scene stand
     the plant. ``None`` for a non-plant or when the link would not change.
+    ``context``: one ``scene.plant_link_context()`` for a loop of decisions (a drag
+    release over a selection), so the scene is walked once, not once per plant.
     """
     from open_garden_planner.core.plant_renderer import is_plant_type
-    from open_garden_planner.ui.canvas.footprints import bed_membership_point
     from open_garden_planner.ui.canvas.items import GardenItemMixin
 
     if not isinstance(item, GardenItemMixin) or not is_plant_type(item.object_type):
         return None
 
-    plant_center = bed_membership_point(item)
-    if delta is not None:
-        plant_center = plant_center + delta
-
     current_parent_id = item.parent_bed_id
     # The one decision every command's reconcile asks too: smallest wins, an exact tie
     # keeps the current bed, so an equal bed over the plant (a mirror or array copy)
     # does not take it on the next nudge.
-    new_parent_id = scene.decide_plant_link(plant_center, current_parent_id)
+    new_parent_id = scene.plant_link_target(
+        item, current_parent_id, context=context, delta=delta
+    )
     if new_parent_id == current_parent_id:
         return None
     return current_parent_id, new_parent_id
 
 
-def bed_link_command(scene: Any, item: Any, *, delta: Any | None = None) -> Command | None:
+def bed_link_command(
+    scene: Any, item: Any, *, delta: Any | None = None, context: Any | None = None
+) -> Command | None:
     """:func:`bed_link_change` as a ``SetParentBedCommand`` - NOT run; ``None`` if no change."""
     from open_garden_planner.core.commands import SetParentBedCommand
 
-    change = bed_link_change(scene, item, delta=delta)
+    change = bed_link_change(scene, item, delta=delta, context=context)
     if change is None:
         return None
     return SetParentBedCommand(scene, cast(Any, item), *change)

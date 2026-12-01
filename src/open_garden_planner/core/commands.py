@@ -564,9 +564,22 @@ class BedMembershipChange:
             if (parent := self._before.get(plant)) is not None and parent in self._copied
         }
         # Each parent's child order before the change, so an undo that re-links plants
-        # gives them back in their order (a re-link appends). Taken by the first
-        # reconcile, from its own walk of the scene, before any link changes.
-        self._child_order: dict[UUID, list[UUID]] | None = None
+        # gives them back in their order (a re-link appends). Taken HERE, when the
+        # tracker is built: a command may detach a plant before it reconciles (a
+        # Mirror-Move detaches the original first), and a later snapshot would miss it.
+        self._child_order: dict[UUID, list[UUID]] = {}
+        parent_ids = {p for p in self._before.values() if p is not None}
+        if parent_ids:
+            try:
+                items = list(scene.items())
+            except TypeError:  # a command/scene double, not a real QGraphicsScene
+                items = []
+            self._child_order = {
+                item.item_id: item.child_item_ids
+                for item in items
+                if getattr(item, "item_id", None) in parent_ids
+                and hasattr(item, "child_item_ids")
+            }
         self.changed = False
 
     def _affects(self, plant: QGraphicsItem, target: UUID | None) -> bool:
@@ -596,12 +609,6 @@ class BedMembershipChange:
         if not callable(decide) or not callable(make_context):
             return False
         context = make_context()
-        if self._child_order is None:
-            self._child_order = {
-                parent_id: parent.child_item_ids
-                for parent_id in {p for p in self._before.values() if p is not None}
-                if (parent := context.by_id.get(parent_id)) is not None
-            }
         moved = False
         for plant in self._plants:
             if plant.scene() is not self._scene:

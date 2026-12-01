@@ -4370,8 +4370,9 @@ class CanvasView(QGraphicsView):
         decision per plant is ``bed_link_command``, the agent's moves' too (#813).
         """
         commands: list[Command] = []
+        context = self._canvas_scene.plant_link_context()  # one scene walk per release
         for item in self.scene().selectedItems():
-            command = bed_link_command(self._canvas_scene, item)
+            command = bed_link_command(self._canvas_scene, item, context=context)
             if command is not None:
                 commands.append(command)
         return commands

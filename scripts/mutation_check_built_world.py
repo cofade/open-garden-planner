@@ -109,11 +109,16 @@ MUTANTS: tuple[Mutant, ...] = (
            "        point = plant.mapToScene(plant.boundingRect().center())\n",
            (STACKING,), "TestLinkAndLiftAskTheSamePoint"),
     # The drop after a drag and the agent's re-link after move_object are one
-    # decision since #813 (ui/operations/objects.bed_link_change).
+    # decision since #813 (ui/operations/objects.bed_link_change); since the round-5
+    # review it asks the scene's decision at the plant's link point, so the mutant
+    # makes bed_link_change ask the bounding rect's centre instead.
     Mutant("the re-link after a drag or an agent move asks the stable centre",
            SRC + "ui/operations/objects.py",
-           "    plant_center = bed_membership_point(item)\n",
-           f"    plant_center = {_RECT_CENTRE}\n",
+           "    new_parent_id = scene.plant_link_target(\n"
+           "        item, current_parent_id, context=context, delta=delta\n    )\n",
+           "    from PyQt6.QtCore import QPointF as _Mut\n"
+           f"    new_parent_id = scene.decide_plant_link(\n        {_RECT_CENTRE}"
+           " + (delta if delta is not None else _Mut()), current_parent_id, context\n    )\n",
            (STACKING,), "TestLinkAndLiftAskTheSamePoint"),
     Mutant("set_parent_bed's link_is_geometric asks the stable centre",
            SRC + "ui/operations/garden.py",
