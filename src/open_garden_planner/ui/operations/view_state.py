@@ -139,7 +139,7 @@ def set_view_state(
     minimap: bool | None = None,
     previous_season: bool | None = None,
     soil_parameter: str | None = None,
-    pause_recording: bool = False,
+    hide_recording: bool = False,
     zoom_at_cursor: bool = False,
 ) -> dict[str, Any]:
     """Change what is given and leave the rest: zoom, position, tab, toggles.
@@ -147,11 +147,12 @@ def set_view_state(
     Everything is checked before anything changes. The result is the whole view state
     after the call, so a caller reads back what it set.
 
-    A tab other than the Garden Plan hides the 3D view, and a camera tour that records a
-    file waits while it is hidden: an agent's tab change is refused then (``recording``).
-    ``pause_recording`` is the owner's (GUI-only; the agent's tool never passes it): the
-    owner's own Ctrl+2 or Ctrl+3 switches the tab and the recording waits, as a click on
-    the tab bar does; the 3D pane's recording notice and the status bar say so.
+    A tab other than the Garden Plan hides the 3D view (a camera tour that records a file
+    waits while it is hidden), and the fullscreen preview hides the 3D pane's strip with the
+    recording's notice and its Cancel: while such a recording runs an agent's tab change
+    or preview is refused (``recording``). ``hide_recording`` is the owner's (GUI-only; the
+    agent's tool never passes it): the owner's own Ctrl+2, Ctrl+3 and F11 go through, as a
+    click on the tab bar does; the status bar says when the recording waits.
 
     A ``zoom`` alone keeps the middle of the screen where it was. ``zoom_at_cursor`` is
     the View menu's Zoom In / Out (GUI-only): the view's own anchor decides, so with the
@@ -195,8 +196,10 @@ def set_view_state(
     cy = _number("center_y", center_y) if center_y is not None else None
     if tab is not None and (not isinstance(tab, str) or tab.strip().lower() not in TAB_NAMES):
         raise OperationRefused("unknown_tab", f"tab must be one of {list(TAB_NAMES)}.")
-    if tab is not None and not pause_recording:
+    if tab is not None and not hide_recording:
         _refuse_hiding_a_recording(ctx, controls, tab.strip().lower())
+    if fullscreen_preview is True and not hide_recording:
+        _refuse_hiding_a_recording(ctx, controls, None)
     if soil_parameter is not None and (
         not isinstance(soil_parameter, str) or soil_parameter.strip().lower() not in SOIL_PARAMETERS
     ):
@@ -217,12 +220,24 @@ def set_view_state(
     return result
 
 
-def _refuse_hiding_a_recording(ctx: OpContext, controls: Any, tab: str) -> None:
-    """Refuse a switch to another tab while a camera tour records a file (#835 review):
-    the 3D view lives in the Garden Plan tab, and the recording waits while it is hidden."""
+def _refuse_hiding_a_recording(ctx: OpContext, controls: Any, tab: str | None) -> None:
+    """Refuse hiding a camera tour that records a file from the owner (#835 review): a tab
+    other than the Garden Plan hides the 3D view (the recording waits), and the preview
+    (``tab`` None) hides the pane's recording notice and its Cancel."""
     capture = getattr(ctx.workspace, "capture", None)
-    if (capture is None or not capture.recording_file or tab == TAB_NAMES[0]
-            or tab == controls.current_tab()):
+    if capture is None or not capture.recording_file:
+        return
+    if tab is None:
+        if controls.preview_active:
+            return
+        raise OperationRefused(
+            "recording",
+            "A camera tour is being recorded in the 3D view: the fullscreen preview would "
+            "hide the notice that shows it to the user and lets them cancel it. Wait until "
+            "get_3d_state reports recording false, or stop it with cancel_3d_recording, then "
+            "enter the preview. Nothing was changed.",
+        )
+    if tab == TAB_NAMES[0] or tab == controls.current_tab():
         return
     raise OperationRefused(
         "recording",

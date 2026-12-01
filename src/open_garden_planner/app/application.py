@@ -2713,19 +2713,19 @@ class GardenPlannerApp(QMainWindow):
         # second-space CAD-style print workflow added no value on top.)
         tab0_shortcut = bind_action(
             "", op="set_view_state", parent=self,
-            triggered=lambda: self._run_set_view_state(tab="plan", pause_recording=True),
+            triggered=lambda: self._run_set_view_state(tab="plan", hide_recording=True),
         )
         tab0_shortcut.setShortcut(QKeySequence("Ctrl+1"))
         self.addAction(tab0_shortcut)
         tab1_shortcut = bind_action(
             "", op="set_view_state", parent=self,
-            triggered=lambda: self._run_set_view_state(tab="calendar", pause_recording=True),
+            triggered=lambda: self._run_set_view_state(tab="calendar", hide_recording=True),
         )
         tab1_shortcut.setShortcut(QKeySequence("Ctrl+2"))
         self.addAction(tab1_shortcut)
         tab2_shortcut = bind_action(
             "", op="set_view_state", parent=self,
-            triggered=lambda: self._run_set_view_state(tab="seeds", pause_recording=True),
+            triggered=lambda: self._run_set_view_state(tab="seeds", hide_recording=True),
         )
         tab2_shortcut.setShortcut(QKeySequence("Ctrl+3"))
         self.addAction(tab2_shortcut)
@@ -5552,7 +5552,7 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_toggle_preview_mode(self, checked: bool) -> None:
         """Handle toggle preview mode action."""
-        self._run_set_view_state(fullscreen_preview=bool(checked))
+        self._run_set_view_state(fullscreen_preview=bool(checked), hide_recording=True)
 
     def _enter_preview_mode(self) -> None:
         """Enter fullscreen preview mode, hiding all UI chrome."""
@@ -5651,7 +5651,8 @@ class GardenPlannerApp(QMainWindow):
         if event.key() == declare_key(
             "GardenPlannerApp.keyPressEvent", Qt.Key.Key_F11, op="set_view_state"
         ):
-            self._run_set_view_state(fullscreen_preview=not self._preview_mode)
+            self._run_set_view_state(fullscreen_preview=not self._preview_mode,
+                                     hide_recording=True)
             event.accept()
             return
         if self._preview_mode and event.key() == Qt.Key.Key_Escape:

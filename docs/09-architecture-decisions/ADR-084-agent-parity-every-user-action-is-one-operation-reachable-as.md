@@ -1466,8 +1466,9 @@ Eleven tools (one read, ten writes; toolset `view`) over eleven operations in
     the status bar (`Workspace.recording_status`).
   - *A hidden view pauses a recording.* `get_3d_state` reports `paused` and
     `paused_reason` (`view_hidden`, `no_frame`; the recorder's `paused_changed`). An
-    agent's `set_view_state(tab=...)` that would hide the pane is refused `recording`;
-    the owner's Ctrl+2/Ctrl+3 pass the GUI-only `pause_recording` and a tab-bar click
+    agent's `set_view_state(tab=...)` that would hide the pane, or its fullscreen
+    preview (which hides the strip with the notice and Cancel), is refused `recording`;
+    the owner's Ctrl+2/Ctrl+3 and F11 pass the GUI-only `hide_recording` and a tab-bar click
     is not an operation, so the owner can still switch: the status bar says the
     recording waits, and clears when it goes on.
   - The photo row re-syncs its sliders and grade after a refused change.

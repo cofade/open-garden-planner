@@ -516,6 +516,8 @@ class Workspace(QWidget):
         self._notices: dict[str, str] = {}
         #: #835 review: the status bar was told a recording waits for the hidden view
         self._recording_paused_said: bool = False
+        #: ... and anything the status bar was told about a recording (cleared at its end)
+        self._recording_status_said: bool = False
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -683,11 +685,16 @@ class Workspace(QWidget):
                        and not capture.view_showing())
         if waiting and not self._recording_paused_said:
             self._recording_paused_said = True
+            self._recording_status_said = True
             self.recording_status.emit(self.tr(
                 "The camera tour recording is paused while the 3D view is hidden. Show the "
                 "Garden Plan tab again to go on, or cancel it in the 3D view."))
         elif not waiting and self._recording_paused_said:
             self._recording_paused_said = False
+            self._recording_status_said = False
+            self.recording_status.emit("")
+        if not capture.recording_file and self._recording_status_said:
+            self._recording_status_said = False   # the recording is over: so is its word
             self.recording_status.emit("")
 
     def point_at_recording(self) -> None:
@@ -698,6 +705,7 @@ class Workspace(QWidget):
             notice.refresh(self._capture)
             self._refresh_notices()
             notice.flash()
+        self._recording_status_said = True
         self.recording_status.emit(self.tr(
             "A camera tour is being recorded, so the 3D view's controls wait until it has "
             "finished. Cancel it in the 3D view's recording notice to use them now."))

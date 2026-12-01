@@ -152,6 +152,9 @@ def test_a_pane_control_refused_by_a_recording_points_at_the_notice(h: Harness) 
         h.app.statusBar().clearMessage()
         h.app._view3d_action.trigger()
         assert "recording notice" in h.app.statusBar().currentMessage()
+        h.setup("cancel_3d_recording")
+        pump_until(lambda: not capture.recording, 30.0, "the recording to end")
+        assert h.app.statusBar().currentMessage() == "", "the word goes with the recording"
     finally:
         _end(capture)
 
@@ -164,6 +167,15 @@ def test_an_agent_cannot_hide_the_recording_behind_another_tab(h: Harness) -> No
         assert result.is_error and "cancel_3d_recording" in result.text
         assert tabs.currentIndex() == 0 and capture.recording_file
         assert not h.call("set_view_state", {"tab": "plan"}).is_error, "the plan tab stays allowed"
+        # the preview would hide the pane's strip, with the notice and its Cancel
+        preview = h.call("set_view_state", {"fullscreen_preview": True})
+        assert preview.is_error and "cancel_3d_recording" in preview.text
+        assert not h.app._preview_mode
+        # the owner's own F11 goes through (and leaves again the same way)
+        h.app._preview_action.trigger()
+        assert h.app._preview_mode
+        h.app._preview_action.trigger()
+        assert not h.app._preview_mode
     finally:
         _end(capture)
 
