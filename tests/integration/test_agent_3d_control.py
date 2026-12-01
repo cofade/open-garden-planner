@@ -444,6 +444,55 @@ def test_the_save_photo_button_runs_the_operation_and_explains_a_refusal(
     assert warnings and "graphics memory" in warnings[-1]
 
 
+def _save_photo_by_button(rig: ThreeDRig, path: Path,
+                          monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Click Save Photo (the file dialog answers ``path``); the warnings it showed."""
+    capture = rig.workspace.capture
+    warnings: list[str] = []
+    monkeypatch.setattr(capture, "_warn", warnings.append)
+    monkeypatch.setattr("open_garden_planner.ui.view3d.workspace_capture.QFileDialog.getSaveFileName",
+                        lambda *_a, **_k: (str(path), ""))
+    capture.save_photo()
+    return warnings
+
+
+def test_save_photo_renders_while_the_plants_are_still_forged(
+        rig: ThreeDRig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The owner's Save Photo renders whenever the view is shown, as it always did (P1-1 of
+    the #835 review): a forge still upgrading plants holds back only an AGENT's picture."""
+    rig.open_by_tool()
+    capture = rig.workspace.capture
+    monkeypatch.setattr(capture, "_forge_pending", lambda: 2)
+    assert capture.capture_blocker() == "warming_up"   # the agent would be told to wait
+    warnings = _save_photo_by_button(rig, tmp_path / "forging.png", monkeypatch)
+    assert warnings == [] and (tmp_path / "forging.png").exists()
+    assert rig.refusal("save_3d_photo", file_path=str(tmp_path / "agent.png")).code == "warming_up"
+    assert not (tmp_path / "agent.png").exists()
+
+
+def test_save_photo_renders_while_the_date_animates(
+        rig: ThreeDRig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The toolbar's date animation moves the clock every few milliseconds, so the 3D
+    pipeline is never idle while it plays; the owner's Save Photo still renders."""
+    from datetime import timedelta
+
+    from PyQt6.QtCore import QTimer
+
+    rig.open_by_tool()
+    capture = rig.workspace.capture
+    clock = rig.clock
+    animation = QTimer()
+    animation.setInterval(20)
+    animation.timeout.connect(lambda: clock.set_datetime(clock.wall + timedelta(days=1)))
+    animation.start()
+    try:
+        rig.qtbot.waitUntil(lambda: capture.capture_blocker() == "warming_up", timeout=5000)
+        warnings = _save_photo_by_button(rig, tmp_path / "playing.png", monkeypatch)
+    finally:
+        animation.stop()
+    assert warnings == [] and (tmp_path / "playing.png").exists()
+
+
 # ── a camera tour ────────────────────────────────────────────────────────────
 
 
@@ -594,6 +643,26 @@ def test_while_a_tour_is_recorded_every_other_tool_is_refused_and_changes_nothin
     assert rig.state()["recording"] is True, "the read stays open"
     rig.run("cancel_3d_recording")
     wait_until_over(rig)
+
+
+def test_a_photo_row_slider_refused_by_a_recording_shows_the_settings_again(
+        rig: ThreeDRig, tmp_path: Path) -> None:
+    """The row's sliders run ``set_3d_photo_mode``; refused (a recording runs), the row
+    shows the settings that are in force, not the value the owner dragged to."""
+    rig.open_by_tool()
+    capture = rig.workspace.capture
+    capture.photo_action.trigger()
+    assert capture.photo_mode and capture._exposure is not None
+    before, slider = capture.settings, capture._exposure
+    shown = slider.value()
+    rig.run("record_3d_tour", file_path=str(tmp_path / "row"), format="png", duration_s=5.0, fps=24)
+    try:
+        slider.setValue(shown + 5)   # the owner drags: valueChanged runs the operation
+        assert capture.settings == before, "the recording refused the change"
+        assert slider.value() == shown, "the slider shows the settings in force again"
+    finally:
+        rig.run("cancel_3d_recording")
+        wait_until_over(rig)
 
 
 def test_a_recording_can_be_cancelled_and_the_clock_and_tools_come_back(

@@ -139,11 +139,18 @@ def set_view_state(
     minimap: bool | None = None,
     previous_season: bool | None = None,
     soil_parameter: str | None = None,
+    pause_recording: bool = False,
 ) -> dict[str, Any]:
     """Change what is given and leave the rest: zoom, position, tab, toggles.
 
     Everything is checked before anything changes. The result is the whole view state
     after the call, so a caller reads back what it set.
+
+    A tab other than the Garden Plan hides the 3D view, and a camera tour that records a
+    file waits while it is hidden: an agent's tab change is refused then (``recording``).
+    ``pause_recording`` is the owner's (GUI-only; the agent's tool never passes it): the
+    owner's own Ctrl+2 or Ctrl+3 switches the tab and the recording waits, as a click on
+    the tab bar does; the 3D pane's recording notice and the status bar say so.
     """
     controls = _controls(ctx)
     toggles = {
@@ -183,6 +190,8 @@ def set_view_state(
     cy = _number("center_y", center_y) if center_y is not None else None
     if tab is not None and (not isinstance(tab, str) or tab.strip().lower() not in TAB_NAMES):
         raise OperationRefused("unknown_tab", f"tab must be one of {list(TAB_NAMES)}.")
+    if tab is not None and not pause_recording:
+        _refuse_hiding_a_recording(ctx, controls, tab.strip().lower())
     if soil_parameter is not None and (
         not isinstance(soil_parameter, str) or soil_parameter.strip().lower() not in SOIL_PARAMETERS
     ):
@@ -201,6 +210,22 @@ def set_view_state(
     result["action"] = "set_view_state"
     result["changed"] = changed
     return result
+
+
+def _refuse_hiding_a_recording(ctx: OpContext, controls: Any, tab: str) -> None:
+    """Refuse a switch to another tab while a camera tour records a file (#835 review):
+    the 3D view lives in the Garden Plan tab, and the recording waits while it is hidden."""
+    capture = getattr(ctx.workspace, "capture", None)
+    if (capture is None or not capture.recording_file or tab == TAB_NAMES[0]
+            or tab == controls.current_tab()):
+        return
+    raise OperationRefused(
+        "recording",
+        "A camera tour is being recorded in the 3D view, which is in the Garden Plan tab: "
+        f"the {tab!r} tab in front would hide it and the recording would wait. Wait until "
+        "get_3d_state reports recording false, or stop it with cancel_3d_recording, then "
+        "switch the tab. Nothing was changed.",
+    )
 
 
 def _apply_view(

@@ -2581,6 +2581,7 @@ class GardenPlannerApp(QMainWindow):
         self._workspace.mode_changed.connect(self._on_workspace_mode_changed)
         # #736: an agent's unseen 3D engine may hold the window while it starts: say so
         self._workspace.agent_notice.connect(self._show_agent_notice)
+        self._workspace.recording_status.connect(self._show_recording_status)
         # the director's cut (L6): a tour plays the clock itself, and saves like everything else
         self._workspace.capture.clock_wanted.connect(self._sun_toolbar.stop_animation)
         self._workspace.default_save_path = self._default_save_path
@@ -2711,19 +2712,19 @@ class GardenPlannerApp(QMainWindow):
         # second-space CAD-style print workflow added no value on top.)
         tab0_shortcut = bind_action(
             "", op="set_view_state", parent=self,
-            triggered=lambda: self._run_set_view_state(tab="plan"),
+            triggered=lambda: self._run_set_view_state(tab="plan", pause_recording=True),
         )
         tab0_shortcut.setShortcut(QKeySequence("Ctrl+1"))
         self.addAction(tab0_shortcut)
         tab1_shortcut = bind_action(
             "", op="set_view_state", parent=self,
-            triggered=lambda: self._run_set_view_state(tab="calendar"),
+            triggered=lambda: self._run_set_view_state(tab="calendar", pause_recording=True),
         )
         tab1_shortcut.setShortcut(QKeySequence("Ctrl+2"))
         self.addAction(tab1_shortcut)
         tab2_shortcut = bind_action(
             "", op="set_view_state", parent=self,
-            triggered=lambda: self._run_set_view_state(tab="seeds"),
+            triggered=lambda: self._run_set_view_state(tab="seeds", pause_recording=True),
         )
         tab2_shortcut.setShortcut(QKeySequence("Ctrl+3"))
         self.addAction(tab2_shortcut)
@@ -2902,6 +2903,22 @@ class GardenPlannerApp(QMainWindow):
         if shown and status_bar.currentMessage() == shown:
             status_bar.clearMessage()
         self._agent_notice_text = ""
+
+    def _show_recording_status(self, text: str) -> None:
+        """#835 review: the status bar's word on a camera tour that records a file (it
+        waits while the 3D view is hidden, or a 3D control waited for it); cleared after,
+        unless a newer message replaced it meanwhile."""
+        status_bar = self.statusBar()
+        if status_bar is None:
+            return
+        if text:
+            self._recording_status_text = text
+            status_bar.showMessage(text)
+            return
+        shown = getattr(self, "_recording_status_text", "")
+        if shown and status_bar.currentMessage() == shown:
+            status_bar.clearMessage()
+        self._recording_status_text = ""
 
     def _setup_sidebar(self) -> None:
         """Set up the right sidebar with collapsible panels."""
@@ -4872,8 +4889,11 @@ class GardenPlannerApp(QMainWindow):
         target = WorkspaceMode.SPLIT if mode is WorkspaceMode.PLAN else mode
         # the operation also brings the Garden Plan tab to the front (the agent's
         # set_workspace_mode runs the same body, #835); a refusal: already showing
-        with contextlib.suppress(OperationRefused):
+        try:
             self._agent_host.run_operation("set_workspace_mode", mode=target.value)
+        except OperationRefused as refused:
+            if refused.code == "recording":   # a tour records: point at its notice
+                self._workspace.point_at_recording()
 
     def _init_scale_bar_from_settings(self) -> None:
         """Initialize scale bar state from persisted settings."""

@@ -7,8 +7,10 @@ them. The date and the time are written as ONE naive wall reading in the clock's
 plan's ``location["timezone"]``), so the plan date is the one asked for. Nothing here polls
 or mirrors the clock: each call reads the live objects.
 
-While a 3D camera tour records, the tour moves the clock frame by frame and puts the
-owner's reading back afterwards; a write then would be overwritten, so it is refused.
+While a 3D camera tour records a file, or any tour holds the owner's reading to put it
+back when it ends, a write would be overwritten, so it is refused: the one rule of the 3D
+operations (``view3d.tour_holds_clock``), which ``get_sun_clock`` reports as
+``tour_recording``. A preview of a plain flight never touches the clock and refuses nothing.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 from open_garden_planner.core.operations import OperationRefused, operation
 from open_garden_planner.core.playback import SPEEDS, PlaybackMode
 from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE
+from open_garden_planner.ui.operations.view3d import require_clock_free, tour_holds_clock
 
 if TYPE_CHECKING:
     from open_garden_planner.ui.operations.context import OpContext
@@ -36,11 +39,8 @@ def _capture(ctx: OpContext) -> Any:
 
 
 def _touring(ctx: OpContext) -> bool:
-    """A camera tour is recording, or holds the clock to put the owner's reading back."""
-    capture = _capture(ctx)
-    if capture is None:
-        return False
-    return bool(capture.recording or capture.held_reading() is not None)
+    """The 3D operations' one rule (``view3d.tour_holds_clock``)."""
+    return tour_holds_clock(_capture(ctx))
 
 
 def _location(ctx: OpContext) -> dict[str, Any]:
@@ -105,13 +105,7 @@ def set_sun_clock(
     toolbar, live_map = ctx.sun_toolbar, ctx.live_sun_map
     if toolbar is None or live_map is None:
         raise OperationRefused("no_window", "The app's sun controls are not available.")
-    if _touring(ctx):
-        raise OperationRefused(
-            "tour_recording",
-            "A 3D camera tour is recording and moves the sun clock itself; wait until "
-            "get_3d_state reports recording false (or stop it with cancel_3d_recording), "
-            "then set the clock.",
-        )
+    require_clock_free(_capture(ctx))
     day = _parse_date(date) if date is not None else None
     moment = _parse_time(time) if time is not None else None
     mode = _parse_mode(animation_mode) if animation_mode is not None else None

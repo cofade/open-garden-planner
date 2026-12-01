@@ -103,22 +103,35 @@ def _not_recording(workspace: Any) -> None:
 
 
 
-def _clock_free(workspace: Any) -> None:
-    """Refuse a write of the shared sun clock while a tour holds it (#824, #835).
+#: The one refusal of a write of the shared sun clock while a tour holds it (#824, #835).
+TOUR_CLOCK_SENTENCE = (
+    "A 3D camera tour is recording, or is moving the plan's date and time and puts the "
+    "owner's reading back when it ends, so a change of the date or time now would be lost. "
+    "Wait until get_3d_state reports recording false, or stop it with cancel_3d_recording, "
+    "then try again. Nothing was changed."
+)
 
-    A tour that moves the date or time keeps the owner's reading and puts it back when it
-    ends, so a jump or a sweep meanwhile would be undone; ``set_sun_clock`` refuses the
-    same case with the same code. A file recording is refused earlier, as ``recording``;
-    this also covers a preview of such a tour, which the pane's other controls allow.
+
+def tour_holds_clock(capture: Any) -> bool:
+    """THE rule for writes of the shared sun clock while a camera tour runs (#824, #835).
+
+    True while a recording writes a file (it moves the clock frame by frame) or while any
+    tour holds the owner's reading to put it back when it ends (``held_reading``), a
+    preview that moves the date or time included: a write then would be overwritten. A
+    preview of a plain flight never touches the clock, so it holds nothing.
+    ``set_sun_clock``, the day sweep and the years ahead ask this, and ``get_sun_clock``
+    reports it as ``tour_recording``.
     """
-    if workspace.capture.held_reading() is not None:
-        raise OperationRefused(
-            "tour_recording",
-            "A camera tour is moving the plan's date and time and puts the owner's reading "
-            "back when it ends, so a change of the date now would be lost. Wait until "
-            "get_3d_state reports recording false, or stop it with cancel_3d_recording. "
-            "Nothing was changed.",
-        )
+    if capture is None:
+        return False
+    return bool(capture.recording_file or capture.held_reading() is not None)
+
+
+def require_clock_free(capture: Any) -> None:
+    """Refuse a write of the shared sun clock while ``tour_holds_clock``."""
+    if tour_holds_clock(capture):
+        raise OperationRefused("tour_recording", TOUR_CLOCK_SENTENCE)
+
 
 def _engine(ctx: OpContext) -> Any:
     """The workspace with its engine showing, or the refusal that says why not."""
@@ -157,6 +170,7 @@ def get_3d_state(ctx: OpContext) -> dict[str, Any]:
     today = ctx.plan_date()
     settings = capture.settings
     progress = capture.tour_progress
+    paused = bool(capture.tour_paused)
     last = capture.last_tour
     outcome: dict[str, Any] | None = None
     if last is not None:
@@ -193,6 +207,9 @@ def get_3d_state(ctx: OpContext) -> dict[str, Any]:
         "recording_to_file": bool(capture.recording_file),
         "frames_done": progress[0] if progress is not None else None,
         "frames_total": progress[1] if progress is not None else None,
+        "paused": paused,
+        "paused_reason": (None if not paused
+                          else "no_frame" if capture.view_showing() else "view_hidden"),
         "last_recording": outcome,
     }
 
@@ -336,7 +353,7 @@ def set_3d_analysis(
         raise OperationRefused("unchanged", "Every switch is already as asked. Nothing was changed.")
     # the one step that can fail goes first, so a refusal leaves everything as it was
     if sweep_day is True and not analysis.sweeping:
-        _clock_free(workspace)
+        require_clock_free(workspace.capture)
     if sweep_day is True and not analysis.sweeping and not workspace.set_sweeping(True):
         raise OperationRefused(
             "no_daylight",
@@ -376,7 +393,7 @@ def set_3d_years_ahead(ctx: OpContext, *, years: int) -> dict[str, Any]:
             "was changed.",
         )
     workspace = _engine(ctx)
-    _clock_free(workspace)
+    require_clock_free(workspace.capture)
     growth = workspace.growth
     today = ctx.sim_clock.plan_date
     if years == 0:
@@ -518,6 +535,12 @@ def set_3d_photo_mode(
 
 # ---------------------------------------------------------------- a photo
 
+#: Every code ``save_3d_photo`` can refuse with: the Save Photo button maps each to its
+#: own translated text (``WorkspaceCaptureCoordinator.photo_refusal_messages``).
+SAVE_PHOTO_CODES = frozenset({"bad_size", "bad_path", "write_failed", *BLOCKERS})
+#: Every code ``cancel_3d_recording`` can refuse with (the recording notice's Cancel).
+CANCEL_RECORDING_CODES = frozenset({"unavailable", "not_recording", "too_late"})
+
 
 def _file_path(ctx: OpContext, requested: str | None, *, default_name: str, suffixes: tuple[str, ...],
                folder: bool = False) -> Path:
@@ -554,9 +577,17 @@ def _file_path(ctx: OpContext, requested: str | None, *, default_name: str, suff
 @operation(domain="view3d", effect="file", gate="write_token", undo="not_undoable",
            reason=FILE_REASON, timeout_s=30.0, retry_codes=frozenset({WARMING_UP}))
 def save_3d_photo(
-    ctx: OpContext, *, file_path: str | None = None, size: str = "4k"
+    ctx: OpContext, *, file_path: str | None = None, size: str = "4k",
+    while_busy: bool = False,
 ) -> dict[str, Any]:
-    """Save a picture of the 3D view, developed as photo mode develops it (Save Photo)."""
+    """Save a picture of the 3D view, developed as photo mode develops it (Save Photo).
+
+    ``while_busy`` is the Save Photo button's (GUI-only; the agent's tool never passes it):
+    the owner's photo renders whenever the view is shown, as it always did, even while the
+    pipeline is busy (``warming_up``: the date or season animates, plants are still forged)
+    or a tour is only previewed. An agent's photo waits for an idle pipeline, as
+    ``render_3d`` does, so its picture is the settled view.
+    """
     from PyQt6.QtGui import QImageReader
 
     from open_garden_planner.ui.view3d.quick3d.lifecycle import CaptureIncomplete, HostStateError
@@ -572,6 +603,8 @@ def save_3d_photo(
     _not_recording(workspace)
     capture = workspace.capture
     blocker = capture.capture_blocker()
+    if while_busy and blocker in (WARMING_UP, "recording"):
+        blocker = None   # the owner's button: ``write_photo`` says if no frame can be had
     if blocker is not None:
         raise _blocked(blocker)
     try:

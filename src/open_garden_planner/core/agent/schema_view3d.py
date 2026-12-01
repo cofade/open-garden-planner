@@ -79,6 +79,16 @@ class ThreeDState(BaseModel):
     recording_to_file: bool = Field(description="The running tour writes a file.")
     frames_done: int | None = Field(description="Frames rendered so far; null when idle.")
     frames_total: int | None = Field(description="Frames the tour has in all; null when idle.")
+    paused: bool = Field(
+        description="The running tour waits for a frame: the 3D view is hidden (another tab "
+        "in front, a minimised window) or gives no frame yet. It goes on by itself once the "
+        "view shows again. False when no tour runs.")
+    paused_reason: Literal["view_hidden", "no_frame"] | None = Field(
+        default=None,
+        description="Why the tour waits: 'view_hidden' (the user put another tab in front "
+        "or minimised the window; set_view_state(tab='plan') brings the Garden Plan tab "
+        "back) or 'no_frame' (the view is shown and has no frame yet; wait). Null when not "
+        "paused.")
     last_recording: LastRecording | None = Field(
         description="How the last recording ended; null before one. Poll this after "
         "record_3d_tour: recording false and a last_recording means it is over."

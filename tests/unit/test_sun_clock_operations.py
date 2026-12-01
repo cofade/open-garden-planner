@@ -182,6 +182,7 @@ def test_a_recording_tour_holds_the_clock(window: GardenPlannerApp, ctx: OpConte
     capture = window._workspace.capture
     before = get_sun_clock(ctx)
     monkeypatch.setattr(type(capture), "recording", property(lambda _self: True))
+    monkeypatch.setattr(type(capture), "recording_file", property(lambda _self: True))
     assert get_sun_clock(ctx)["tour_recording"] is True
     with pytest.raises(OperationRefused) as caught:
         set_sun_clock(ctx, date="2026-06-21")
@@ -203,3 +204,15 @@ def test_a_tour_that_still_holds_the_owners_reading_refuses_too(
         assert caught.value.code == "tour_recording"
     finally:
         capture._clock_hold = None
+
+
+def test_a_preview_of_a_plain_flight_leaves_the_clock_free(
+    window: GardenPlannerApp, ctx: OpContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One rule (``view3d.tour_holds_clock``): a preview that never holds the clock (a
+    flight with no date or time range) refuses no clock write, and reports no tour."""
+    capture = window._workspace.capture
+    monkeypatch.setattr(type(capture), "recording", property(lambda _self: True))
+    assert capture.recording_file is False and capture.held_reading() is None
+    assert get_sun_clock(ctx)["tour_recording"] is False
+    assert set_sun_clock(ctx, date="2026-06-21")["date"] == "2026-06-21"

@@ -225,6 +225,9 @@ class WorkspaceCaptureCoordinator(QObject):
     #: The plan's saved tours changed: one was saved, renamed or deleted, an undo or a
     #: redo put the list back, or another plan came with its own.
     tours_changed = pyqtSignal()
+    #: A run started or ended, made progress, paused or resumed, or reached its last
+    #: frame (#835): the pane's recording notice says what is.
+    tour_state_changed = pyqtSignal()
 
     def __init__(self, get_host: Callable[[], Any], get_controller: Callable[[], Any],
                  get_look: Callable[[], Any], get_clock: Callable[[], Any],
@@ -282,6 +285,10 @@ class WorkspaceCaptureCoordinator(QObject):
         self._recording_file = False
         self._tour_progress: tuple[int, int] | None = None
         self._last_tour: tuple[bool, bool, int, int] | None = None
+        #: The run waits for a view that gives no frame (the pane is hidden), and the
+        #: run's last frame is out (too late to cancel) - what the notice and an agent read.
+        self._tour_paused = False
+        self._tour_finishing = False
         self._clock_hold: datetime | None = None
         self._tour_holds_utc = False
         self._tour_utc_time: day_time | None = None
@@ -548,11 +555,13 @@ class WorkspaceCaptureCoordinator(QObject):
             return
         grade = self._grade_combo.currentData() if self._grade_combo is not None else NO_GRADE
         # the operation sets them (it adds the focus a blur needs, applies it)
-        self._operate("set_3d_photo_mode", on=self._photo_on,
-                      exposure_ev=self._exposure.value() / _EV_STEPS_PER_STOP,
-                      vignette=self._vignette.value() / _SLIDER_STEPS,
-                      blur=self._blur.value() / _SLIDER_STEPS,
-                      grade=str(grade or NO_GRADE))
+        result = self._operate("set_3d_photo_mode", on=self._photo_on,
+                               exposure_ev=self._exposure.value() / _EV_STEPS_PER_STOP,
+                               vignette=self._vignette.value() / _SLIDER_STEPS,
+                               blur=self._blur.value() / _SLIDER_STEPS,
+                               grade=str(grade or NO_GRADE))
+        if result is None:   # refused (a recording runs): the row says what is in force
+            self._sync_controls(self._settings)
 
     def _with_a_focus(self, settings: PhotoSettings) -> PhotoSettings:
         """``settings``, with a point in focus if there is blur and none was picked.
@@ -646,7 +655,7 @@ class WorkspaceCaptureCoordinator(QObject):
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             result = self._operate("save_3d_photo", on_refused=refusals.append,
-                                   file_path=path, size=key)
+                                   file_path=path, size=key, while_busy=True)
         except Exception as error:  # noqa: BLE001 - a failed picture must not take the app down
             _LOG.error("Photo mode: the picture failed (%s: %s)", type(error).__name__,
                        log_text(error))
@@ -664,20 +673,36 @@ class WorkspaceCaptureCoordinator(QObject):
                            "was saved at {used}.").format(asked=names.get(asked, asked),
                                                            used=names.get(used, used)))
 
+    @staticmethod
+    def photo_refusal_messages(path: str = "") -> dict[str, str]:
+        """What a refused Save Photo says, by the operation's refusal code: one text for
+        every code ``view3d.SAVE_PHOTO_CODES`` declares (``test_gui_refusal_messages``)."""
+        hidden = _tr("The 3D view is not visible right now. Bring it back and try again.")
+        return {
+            "memory": _tr("There is not enough graphics memory for a photo right now. "
+                          "Close other programs that use the graphics card, or choose a "
+                          "smaller size. Nothing was saved."),
+            "device_lost": _tr("The graphics device was lost while the photo was taken, so "
+                               "it could miss parts of the garden. Nothing was saved; try "
+                               "again."),
+            "write_failed": _tr("The picture could not be saved to {path}.").format(path=path),
+            "bad_path": _tr("The folder for {path} does not exist. Choose another folder."
+                            ).format(path=path),
+            "bad_size": _tr("This photo size is not available. Choose another size."),
+            "recording": _tr("A camera tour is being recorded. Save the photo when it has "
+                             "finished, or cancel the recording in the 3D view first."),
+            "warming_up": _tr("The 3D view is still preparing its picture. Try again in a "
+                              "moment."),
+            "unavailable": _tr("3D is not available on this computer, so no photo can be "
+                               "taken."),
+            "not_open": hidden,
+            "hidden_view": hidden,
+        }
+
     def _warn_photo_refusal(self, code: str, path: str) -> None:
         """What a refused Save Photo says, by the operation's refusal code."""
-        if code == "memory":
-            self._warn(_tr("There is not enough graphics memory for a photo right now. "
-                           "Close other programs that use the graphics card, or choose a "
-                           "smaller size. Nothing was saved."))
-        elif code == "device_lost":
-            self._warn(_tr("The graphics device was lost while the photo was taken, so it "
-                           "could miss parts of the garden. Nothing was saved; try again."))
-        elif code == "write_failed":
-            self._warn(_tr("The picture could not be saved to {path}.").format(path=path))
-        else:
-            self._warn(_tr("The 3D view is not visible right now. Bring it back and try "
-                           "again."))
+        messages = self.photo_refusal_messages(path)
+        self._warn(messages.get(code, messages["not_open"]))
 
     def write_photo(self, path: Path, size_key: str = "4k") -> bool:
         """Render the view at a size key and write it; False when the file could not be
@@ -806,6 +831,21 @@ class WorkspaceCaptureCoordinator(QObject):
         return self._tour_progress if self._recorder is not None else None
 
     @property
+    def tour_paused(self) -> bool:
+        """The run in progress waits because the 3D view gives no frame (its pane is
+        hidden: another tab, Plan mode, a minimised window); False without a run."""
+        return self._recorder is not None and self._tour_paused
+
+    def view_showing(self) -> bool:
+        """The 3D pane is on screen (a recording takes frames only then)."""
+        return bool(self._is_pane_showing())
+
+    @property
+    def tour_finishing(self) -> bool:
+        """The run's last frame is out and the file is closing: too late to cancel."""
+        return self._recorder is not None and self._tour_finishing
+
+    @property
     def last_tour(self) -> tuple[bool, bool, int, int] | None:
         """How the last run ended: ``(ok, cancelled, frames, unsettled)``; None before one."""
         return self._last_tour
@@ -894,16 +934,30 @@ class WorkspaceCaptureCoordinator(QObject):
             look.hold_preset(True)   # a recording view presents little: not a slow machine
         recorder.finished.connect(self._on_tour_finished)
         recorder.progress.connect(self._on_tour_progress)
+        recorder.paused_changed.connect(self._on_tour_paused)
+        recorder.finishing.connect(self._on_tour_finishing)
         self._recorder = recorder
         self._recording_file = not realtime
         self._tour_progress = (0, int(recorder.total))
+        self._tour_paused = False
+        self._tour_finishing = False
         self._last_tour = None
+        self.tour_state_changed.emit()
         if not realtime:   # a preview shows how the tour moves, and does not wait for leaves
             self._fly_path(path_eyes(spec))
         return recorder
 
     def _on_tour_progress(self, done: int, total: int, _image: object) -> None:
         self._tour_progress = (int(done), int(total))
+        self.tour_state_changed.emit()
+
+    def _on_tour_paused(self, paused: bool) -> None:
+        self._tour_paused = bool(paused)
+        self.tour_state_changed.emit()
+
+    def _on_tour_finishing(self) -> None:
+        self._tour_finishing = True
+        self.tour_state_changed.emit()
 
     def _tour_frame(self, frame: TourFrame) -> QImage:
         """A tour's picture of one frame: from the frame's camera, on the frame's wind."""
@@ -966,6 +1020,8 @@ class WorkspaceCaptureCoordinator(QObject):
         recorder, self._recorder = self._recorder, None
         self._recording_file = False
         self._tour_progress = None
+        self._tour_paused = False
+        self._tour_finishing = False
         self._last_tour = (bool(result.ok), bool(result.cancelled), int(result.frames),
                            int(result.unsettled))
         if recorder is not None:
@@ -999,6 +1055,7 @@ class WorkspaceCaptureCoordinator(QObject):
                 look.hold_preset(False)
         _LOG.info("Camera tour: ok=%s cancelled=%s frames=%d unsettled=%d", result.ok,
                   result.cancelled, result.frames, result.unsettled)
+        self.tour_state_changed.emit()
 
     def shutdown(self, timeout_s: float = 2.5) -> None:
         """The window is closing: end a recording and wait for its file to close.
