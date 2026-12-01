@@ -6,7 +6,9 @@ Displays suggested nutrient demand level and families to avoid.
 
 from __future__ import annotations
 
-from typing import Any
+import logging
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
 from PyQt6.QtCore import QT_TR_NOOP, QCoreApplication, Qt
 from PyQt6.QtWidgets import (
@@ -20,6 +22,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.plain_text import clip_line
 from open_garden_planner.services.crop_rotation_service import (
     CropRotationService,
@@ -27,7 +30,13 @@ from open_garden_planner.services.crop_rotation_service import (
     RotationStatus,
 )
 from open_garden_planner.ui.icons import get_pixmap
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import set_compact, set_text_role, theme_color
+
+if TYPE_CHECKING:
+    from open_garden_planner.models.crop_rotation import PlantingRecord
+
+logger = logging.getLogger(__name__)
 
 # Status -> semantic theme token (resolved live so a theme switch re-tints)
 _STATUS_TOKENS = {
@@ -117,6 +126,10 @@ class CropRotationPanel(QWidget):
         self._current_area_id: str | None = None
         self._cached_item: object | None = None
         self._project_manager: Any = None
+        #: The app's operation context (``set_operation_context``); a panel built on its
+        #: own (a test) writes through one made from its own project, with an undo stack
+        #: of its own (#821).
+        self._op_context: Any = None
         self._setup_ui()
         self.update_for_bed(None, None)
 
@@ -138,6 +151,10 @@ class CropRotationPanel(QWidget):
         """Re-render the current bed when its succession plan changes."""
         if self._current_area_id is not None:
             self.update_for_bed(self._cached_item, self._current_area_id)
+
+    def set_operation_context(self, context: Any) -> None:
+        """Give the panel the app's operation context, the one the agent's tools run with."""
+        self._op_context = context
 
     def apply_theme_colors(self, _colors: dict[str, str]) -> None:
         """Re-render on theme switch — the status colors are palette-driven."""
@@ -256,19 +273,21 @@ class CropRotationPanel(QWidget):
         self._add_record_btn = QPushButton(self.tr("Add Planting Record..."))
         self._add_record_btn.setEnabled(False)
         set_compact(self._add_record_btn)
-        self._add_record_btn.clicked.connect(self._on_add_record)
+        bind_signal(self._add_record_btn.clicked, self._on_add_record, op="set_planting_records")
         btn_layout.addWidget(self._add_record_btn)
 
         self._edit_record_btn = QPushButton(self.tr("Edit"))
         self._edit_record_btn.setEnabled(False)
         set_compact(self._edit_record_btn)
-        self._edit_record_btn.clicked.connect(self._on_edit_record)
+        bind_signal(self._edit_record_btn.clicked, self._on_edit_record, op="set_planting_records")
         btn_layout.addWidget(self._edit_record_btn)
 
         self._delete_record_btn = QPushButton(self.tr("Delete"))
         self._delete_record_btn.setEnabled(False)
         set_compact(self._delete_record_btn)
-        self._delete_record_btn.clicked.connect(self._on_delete_record)
+        bind_signal(
+            self._delete_record_btn.clicked, self._on_delete_record, op="set_planting_records"
+        )
         btn_layout.addWidget(self._delete_record_btn)
 
         btn_layout.addStretch()
@@ -481,9 +500,7 @@ class CropRotationPanel(QWidget):
         if dialog.exec():
             record = dialog.get_record()
             if record is not None:
-                self._service.history.add_record(record)
-                self._save_history()
-                self.update_for_bed(self._cached_item, self._current_area_id)
+                self._replace_bed_records(lambda records: [*records, record])
 
     def _on_edit_record(self) -> None:
         """Edit the selected planting record."""
@@ -504,10 +521,9 @@ class CropRotationPanel(QWidget):
         if dialog.exec():
             new_record = dialog.get_record()
             if new_record is not None:
-                self._service.history.remove_record(old_record)
-                self._service.history.add_record(new_record)
-                self._save_history()
-                self.update_for_bed(self._cached_item, self._current_area_id)
+                self._replace_bed_records(
+                    lambda records: [*_without_first(records, old_record), new_record]
+                )
 
     def _on_delete_record(self) -> None:
         """Delete the selected planting record after confirmation."""
@@ -526,9 +542,7 @@ class CropRotationPanel(QWidget):
             QMessageBox.StandardButton.No,
         )
         if reply == QMessageBox.StandardButton.Yes:
-            self._service.history.remove_record(record)
-            self._save_history()
-            self.update_for_bed(self._cached_item, self._current_area_id)
+            self._replace_bed_records(lambda records: _without_first(records, record))
 
     def _translate_reason(self, reason: str) -> str:
         """Translate known English reason strings from the service."""
@@ -579,9 +593,57 @@ class CropRotationPanel(QWidget):
         # Fallback: return untranslated
         return reason
 
-    def _save_history(self) -> None:
-        """Persist the rotation history to the project file."""
-        if self._project_manager is not None:
-            self._project_manager.set_crop_rotation(
-                self._service.history.to_dict()
-            )
+    def _operation_context(self) -> Any:
+        """The context a record write runs with."""
+        if self._op_context is not None:
+            return self._op_context
+        from open_garden_planner.core.commands import CommandManager
+        from open_garden_planner.ui.operations.plan_data import standalone_context
+
+        scene = getattr(self._cached_item, "scene", None)
+        self._op_context = standalone_context(
+            scene=scene() if callable(scene) else None,
+            project_manager=self._project_manager,
+            command_manager=CommandManager(),
+        )
+        return self._op_context
+
+    def _replace_bed_records(
+        self, change: Callable[[list[PlantingRecord]], list[PlantingRecord]]
+    ) -> None:
+        """Store the selected bed's new record list through the one operation.
+
+        ``change`` turns the bed's CURRENT stored records (read right now, in stored order)
+        into the new list; the operation replaces the bed's records as ONE undo step and
+        keeps every other row of the rotation dict (#821). A request that changes nothing
+        does nothing; any other refusal is logged, never raised out of a Qt slot.
+        """
+        pm = self._project_manager
+        area_id = self._current_area_id
+        if pm is None or not area_id:
+            return
+        from open_garden_planner.ui.operations.plan_data import (
+            crop_rotation_history,
+            replace_bed_records,
+        )
+
+        current = [
+            rec for rec in crop_rotation_history(pm.crop_rotation).records if rec.area_id == area_id
+        ]
+        try:
+            replace_bed_records(self._operation_context(), area_id, change(current))
+        except OperationRefused as refused:
+            if refused.code != "unchanged":
+                logger.warning("Crop rotation change refused: %s", refused)
+        # The app rebuilds the service's history on crop_rotation_changed; a panel
+        # built on its own has no app, so it reads the stored rows itself.
+        self._service.history = crop_rotation_history(pm.crop_rotation)
+        self.update_for_bed(self._cached_item, self._current_area_id)
+
+
+def _without_first(records: list[PlantingRecord], record: PlantingRecord) -> list[PlantingRecord]:
+    """``records`` without the first one equal to ``record`` (a record has no id)."""
+    rest = list(records)
+    if record in rest:
+        rest.remove(record)
+    return rest

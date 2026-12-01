@@ -2534,6 +2534,7 @@ class GardenPlannerApp(QMainWindow):
         # message should come from the tab rather than from the canvas view.
         self.calendar_view.status_message.connect(self._show_status_message)
         self.calendar_view.set_soil_service(self._soil_service)
+        self.calendar_view.set_operation_context(self._agent_host.op_context)
         self._tab_widget.addTab(self.calendar_view, self.tr("Planting Calendar"))
         self._set_tab_icon(self.calendar_view, "tab_calendar")
 
@@ -2549,6 +2550,7 @@ class GardenPlannerApp(QMainWindow):
             self.canvas_scene, self._project_manager, cmd_mgr
         )
         self.tasks_view.set_soil_service(self._soil_service)
+        self.tasks_view.set_operation_context(self._agent_host.op_context)
         self._tab_widget.addTab(self.tasks_view, self.tr("Tasks"))
         self._set_tab_icon(self.tasks_view, "tab_tasks")
 
@@ -2880,6 +2882,7 @@ class GardenPlannerApp(QMainWindow):
         # 8. Crop Rotation Panel (collapsible, US-10.6) — only shown for bed selection
         self.crop_rotation_panel = CropRotationPanel(self._crop_rotation_service)
         self.crop_rotation_panel.set_project_manager(self._project_manager)
+        self.crop_rotation_panel.set_operation_context(self._agent_host.op_context)
         self.crop_rotation_collapsible = CollapsiblePanel(
             self.tr("Crop Rotation"), self.crop_rotation_panel, expanded=True
         )
@@ -3309,16 +3312,14 @@ class GardenPlannerApp(QMainWindow):
 
     @staticmethod
     def _is_bed_item(item: object) -> bool:
-        """Check if a canvas item is a bed/area suitable for crop rotation."""
-        from open_garden_planner.core.object_types import ObjectType
+        """Check if a canvas item is a bed/area suitable for crop rotation.
 
-        ot = getattr(item, "object_type", None)
-        return ot in (
-            ObjectType.GARDEN_BED,
-            ObjectType.RAISED_BED,
-            ObjectType.GREENHOUSE,
-            ObjectType.COLD_FRAME,
-        )
+        The rule lives with the crop-rotation operations (#821), so the panel, the bed
+        indicators and the agent's ``set_planting_records`` can never disagree.
+        """
+        from open_garden_planner.ui.operations.plan_data import is_crop_rotation_bed
+
+        return is_crop_rotation_bed(item)
 
     def _on_companion_highlight_species(self, species: str) -> None:
         """Select canvas plants matching *species* when user clicks a companion entry.
@@ -6962,6 +6963,7 @@ class GardenPlannerApp(QMainWindow):
             soil_service=self._soil_service,
             on_add_to_shopping_list=self._on_shopping_list,
             project_manager=self._project_manager,
+            operation_context=self._agent_host.op_context,
         )
         dialog.exec()
 
@@ -6981,7 +6983,9 @@ class GardenPlannerApp(QMainWindow):
             soil_service=self._soil_service,
             project_manager=self._project_manager,
         )
-        dialog = ShoppingListDialog(service=service, parent=self)
+        dialog = ShoppingListDialog(
+            service=service, parent=self, operation_context=self._agent_host.op_context
+        )
         dialog.exec()
 
     def _on_location_changed(self, location: object) -> None:
@@ -7025,22 +7029,9 @@ class GardenPlannerApp(QMainWindow):
         readable rows and drops only the broken one, matching
         ``_agent_rotation_avoid_families``.
         """
-        from open_garden_planner.models.crop_rotation import (
-            CropRotationHistory,
-            PlantingRecord,
-        )
+        from open_garden_planner.ui.operations.plan_data import crop_rotation_history
 
-        if rotation_data and isinstance(rotation_data, dict):
-            records: list[PlantingRecord] = [
-                rec
-                for rec in (
-                    _read_crop_rotation_record(raw) for raw in rotation_data.get("records", [])
-                )
-                if rec is not None
-            ]
-            self._crop_rotation_service.history = CropRotationHistory(records=records)
-        else:
-            self._crop_rotation_service.history = CropRotationHistory()
+        self._crop_rotation_service.history = crop_rotation_history(rotation_data)
         self._update_bed_rotation_indicators()
 
     def _on_season_changed(self, year: object) -> None:
