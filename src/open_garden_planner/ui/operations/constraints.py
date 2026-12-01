@@ -978,8 +978,10 @@ def commit_command(
 
 
 def _scene_item(ctx: OpContext, item_id: Any, role: str) -> Any:
-    """A garden or construction item by its id, as the anchor pickers reach it."""
-    from open_garden_planner.ui.canvas.items import GardenItemMixin
+    """A garden item, an arc, a Bezier curve or a construction item by its id, as the
+    anchor pickers reach it (an arc has CENTER and ENDPOINT 0/1; a Bezier curve has no
+    anchors, only a FIXED lock)."""
+    from open_garden_planner.ui.canvas.items import ArcItem, BezierItem, GardenItemMixin
     from open_garden_planner.ui.canvas.items.construction_item import (
         ConstructionCircleItem,
         ConstructionLineItem,
@@ -995,7 +997,8 @@ def _scene_item(ctx: OpContext, item_id: Any, role: str) -> Any:
         ) from None
     for item in ctx.scene.items():
         if getattr(item, "item_id", None) == uid and isinstance(
-            item, (GardenItemMixin, ConstructionLineItem, ConstructionCircleItem)
+            item,
+            (GardenItemMixin, ArcItem, BezierItem, ConstructionLineItem, ConstructionCircleItem),
         ):
             return item
     raise OperationRefused("unknown_item", f"No object with id {item_id} ({role}).")
@@ -1028,12 +1031,33 @@ def resolve_anchor(
     """The live anchor an agent names. A polygon's or polyline's edge is found by
     its INDEX whatever EDGE_* kind is passed (the kind follows the edge's current
     direction, TD-007); the result carries the anchor actually bound."""
+    from open_garden_planner.ui.canvas.items import ArcItem, BezierItem
+
     item = _scene_item(ctx, item_id, role)
     _require_selectable(item, role)
     kind = _parse_anchor_type(anchor_type, role)
     if isinstance(anchor_index, bool) or not isinstance(anchor_index, int):
         raise OperationRefused("invalid_index", f"{role}'s anchor index must be an integer.")
+    if isinstance(item, (ArcItem, BezierItem)):
+        # The constraint tools skip curves (``find_nearest_anchor``), and the solver,
+        # the drag solve and the dimension lines do not map them: a constraint stored on
+        # one would be neither drawn nor kept. Say so instead of naming a conflict.
+        raise OperationRefused(
+            "unknown_anchor",
+            f"The object of {role} is a curve (arc or Bezier). An arc's CENTER and "
+            "ENDPOINT anchors serve snapping and measuring, but constraints do not attach "
+            "to a curve, as in the app's constraint tools; only a FIXED lock "
+            "(lock_object_position) addresses it.",
+        )
     anchors = get_anchor_points(item)
+    if not anchors:
+        # The constraint tools cannot pick a point on it either (a plant symbol): say so
+        # instead of naming one missing anchor.
+        raise OperationRefused(
+            "unknown_anchor",
+            f"The object of {role} has no anchors a constraint can attach to (list_anchors "
+            "lists none for it); only a FIXED lock (lock_object_position) addresses it.",
+        )
     for point in anchors:
         if point.anchor_index != anchor_index:
             continue

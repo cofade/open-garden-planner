@@ -655,3 +655,79 @@ def test_list_constraints_reports_the_panels_satisfied_flag(ctx: OpContext) -> N
     assert listed[1]["satisfied"] is False
     only_c = ops.list_constraints(ctx, item_id=c)["constraints"]
     assert [x["constraint_type"] for x in only_c] == ["SYMMETRY_VERTICAL"]
+
+
+# --------------------------------------------------------------------------- curves
+
+
+def _arc(ctx: OpContext) -> str:
+    from open_garden_planner.ui.operations.geometry import create_arc
+
+    result = create_arc(ctx, start_x=500.0, start_y=500.0, through_x=700.0, through_y=700.0,
+                        end_x=900.0, end_y=500.0)
+    return str(result["item_id"])
+
+
+def _bezier(ctx: OpContext) -> str:
+    from open_garden_planner.ui.operations.geometry import create_bezier
+
+    result = create_bezier(ctx, anchors=[[100.0, 100.0], [300.0, 200.0], [500.0, 100.0]])
+    return str(result["item_id"])
+
+
+def test_list_anchors_of_an_arc_is_its_centre_and_two_endpoints(ctx: OpContext) -> None:
+    """The live re-dogfood: list_anchors said "No object" for an arc that exists."""
+    arc = _arc(ctx)
+    anchors = ops.list_anchors(ctx, item_id=arc)["anchors"]
+    kinds = [(a["anchor_type"], a["anchor_index"]) for a in anchors]
+    assert kinds == [("CENTER", 0), ("ENDPOINT", 0), ("ENDPOINT", 1)]
+    ends = sorted((round(a["x"], 6), round(a["y"], 6)) for a in anchors
+                  if a["anchor_type"] == "ENDPOINT")
+    assert ends == [(500.0, 500.0), (900.0, 500.0)]
+    centre = anchors[0]
+    assert (round(centre["x"], 6), round(centre["y"], 6)) == (700.0, 500.0)
+
+
+def test_list_anchors_of_a_bezier_is_empty_not_unknown(ctx: OpContext) -> None:
+    assert ops.list_anchors(ctx, item_id=_bezier(ctx))["anchors"] == []
+
+
+@pytest.mark.parametrize("curve", ["arc", "bezier"])
+@pytest.mark.parametrize("role", ["a", "b"])
+def test_a_curve_anchor_is_refused_with_the_reason(ctx: OpContext, curve: str,
+                                                    role: str) -> None:
+    """The app's constraint tools do not pick a curve's anchors (``find_nearest_anchor``
+    skips arcs and Bezier curves) and the solver does not map curves, so an agent's
+    constraint on one is refused with that reason, not "No object" and not a conflict:
+    no step, no constraint, nothing moved."""
+    target = _arc(ctx) if curve == "arc" else _bezier(ctx)
+    rect = _rect(ctx, 1200.0, 800.0)
+    curve_end = {"item_id": target, "anchor_type": "ENDPOINT", "anchor_index": 1}
+    corner = {"item_id": rect, "anchor_type": "CORNER", "anchor_index": 0}
+    first, second = (curve_end, corner) if role == "a" else (corner, curve_end)
+    depth = ctx.command_manager.undo_depth
+    before = _state(ctx)
+    with pytest.raises(OperationRefused) as refused:
+        ops.add_constraint(
+            ctx, constraint_type="COINCIDENT",
+            a_item_id=first["item_id"], a_anchor_type=first["anchor_type"],
+            a_anchor_index=first["anchor_index"],
+            b_item_id=second["item_id"], b_anchor_type=second["anchor_type"],
+            b_anchor_index=second["anchor_index"])
+    assert refused.value.code == "unknown_anchor"
+    text = str(refused.value)
+    assert "is a curve" in text and "lock_object_position" in text
+    assert "No object" not in text and "conflict" not in text
+    assert ctx.command_manager.undo_depth == depth
+    assert _state(ctx) == before and ctx.scene.constraint_graph.constraints == {}
+
+
+@pytest.mark.parametrize("curve", ["arc", "bezier"])
+def test_a_curve_can_still_be_locked(ctx: OpContext, curve: str) -> None:
+    """FIXED is the one constraint the app offers on a curve (its "Lock position")."""
+    target = _arc(ctx) if curve == "arc" else _bezier(ctx)
+    depth = ctx.command_manager.undo_depth
+    ops.lock_object_position(ctx, item_id=target)
+    assert ctx.command_manager.undo_depth == depth + 1
+    [record] = ops.list_constraints(ctx, item_id=target)["constraints"]
+    assert record["constraint_type"] == "FIXED"

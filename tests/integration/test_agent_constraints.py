@@ -136,6 +136,61 @@ def test_the_agent_constrains_edits_locks_and_removes(window: GardenPlannerApp, 
     assert b.is_position_locked()
 
 
+def test_the_agent_reads_a_curves_anchors_and_gets_a_reason_for_its_constraint(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    """The live re-dogfood's repro over the wire: ``list_anchors`` on an arc said "No
+    object with id". It lists the arc's CENTER and ENDPOINT 0/1 and a Bezier curve's
+    (empty) anchors; a constraint on a curve is refused with the reason (the app's tools
+    do not attach constraints to curves), and the curve can still be locked."""
+    rect = _rect(window, 1200, 800)
+    server, _ = start_server(window._build_agent_providers(), write_token=TOKEN,
+                             writes_enabled=True)
+    seen: dict[str, Any] = {}
+
+    async def body(ctx: Any) -> None:
+        http_client, ClientSession, url = ctx
+        async with (
+            http_client(url, headers={"Authorization": f"Bearer {TOKEN}"}) as (r, w, _),
+            ClientSession(r, w) as session,
+        ):
+            await session.initialize()
+
+            async def call(name: str, args: dict[str, Any]) -> Any:
+                return await session.call_tool(name, args)
+
+            arc = (await call("create_arc", {
+                "start_x": 500, "start_y": 500, "through_x": 700, "through_y": 700,
+                "end_x": 900, "end_y": 500})).structuredContent["item_id"]
+            curve = (await call("create_bezier", {
+                "anchors": [[100, 100], [300, 200], [500, 100]]})).structuredContent["item_id"]
+            seen["arc"] = (await call("list_anchors", {"item_id": arc})).structuredContent
+            seen["bezier"] = (await call("list_anchors", {"item_id": curve})).structuredContent
+            seen["refused"] = await call("add_constraint", {
+                "constraint_type": "COINCIDENT", "a_item_id": arc,
+                "a_anchor_type": "ENDPOINT", "a_anchor_index": 1,
+                "b_item_id": str(rect.item_id), "b_anchor_type": "CORNER",
+                "b_anchor_index": 0})
+            seen["locked"] = (await call("lock_object_position",
+                                         {"item_id": arc})).structuredContent
+
+    try:
+        _run(server, body, qtbot)
+    finally:
+        server.stop()
+
+    kinds = [(a["anchor_type"], a["anchor_index"]) for a in seen["arc"]["anchors"]]
+    assert kinds == [("CENTER", 0), ("ENDPOINT", 0), ("ENDPOINT", 1)]
+    assert seen["bezier"]["anchors"] == []
+    refused = seen["refused"]
+    assert refused.isError
+    assert "is a curve" in refused.content[0].text
+    assert "No object" not in refused.content[0].text
+    assert seen["locked"]["action"] == "lock_object_position"
+    (only,) = window.canvas_scene.constraint_graph.constraints.values()
+    assert only.constraint_type is ConstraintType.FIXED
+
+
 # --------------------------------------------------------------------------- GUI
 
 
