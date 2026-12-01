@@ -3582,8 +3582,9 @@ class GardenPlannerApp(QMainWindow):
         try:
             operation(self._agent_host.op_context, **params)
         except OperationRefused as refused:
-            if refused.code != "unchanged":
-                self.statusBar().showMessage(message_for(refusal_messages(), refused), 6000)
+            status = self.statusBar()
+            if refused.code != "unchanged" and status is not None:
+                status.showMessage(message_for(refusal_messages(), refused), 6000)
             return False
         return True
 
@@ -4095,7 +4096,7 @@ class GardenPlannerApp(QMainWindow):
                 self._agent_host.op_context, kind="plant_list", file_path=str(file_path)
             )
             count = written["row_count"]
-            file_path = Path(written["file_path"])
+            written_path = Path(written["file_path"])
             if count == 0:
                 QMessageBox.information(
                     self,
@@ -4103,7 +4104,7 @@ class GardenPlannerApp(QMainWindow):
                     self.tr("No plants found in the project. The CSV file will be empty."),
                 )
             self.statusBar().showMessage(
-                self.tr("Exported {count} plant(s) to: {path}").format(count=count, path=file_path)
+                self.tr("Exported {count} plant(s) to: {path}").format(count=count, path=written_path)
             )
         except Exception as e:
             QMessageBox.critical(
@@ -6175,7 +6176,9 @@ class GardenPlannerApp(QMainWindow):
                 "invalid_species": self.tr("The species record is incomplete"),
                 "not_a_bool": self.tr("The species record is incomplete"),
             }
-            self.statusBar().showMessage(message_for(messages, refused), 5000)
+            status = self.statusBar()
+            if status is not None:
+                status.showMessage(message_for(messages, refused), 5000)
             return
         self._update_plant_database_panel()
         self.statusBar().showMessage(
