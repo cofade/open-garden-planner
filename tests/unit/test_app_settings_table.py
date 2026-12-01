@@ -120,6 +120,7 @@ def test_classify_names_the_group() -> None:
         ("autosave_interval_minutes", 2.5, "wrong_type"),
         ("autosave_interval_minutes", 0, "out_of_range"),
         ("autosave_interval_minutes", 31, "out_of_range"),
+        ("autosave_interval_minutes", 7, "not_allowed"),
         ("frost_warning_red_c", float("nan"), "out_of_range"),
         ("frost_warning_red_c", 11.0, "out_of_range"),
         ("frost_warning_red_c", -31, "out_of_range"),
@@ -142,8 +143,8 @@ def test_validate_refuses_with_a_code(key: str, value: object, code: str) -> Non
     ("key", "value", "expected"),
     [
         ("autosave_enabled", False, False),
-        ("autosave_interval_minutes", 7, 7),
-        ("autosave_interval_minutes", 7.0, 7),
+        ("autosave_interval_minutes", 15, 15),
+        ("autosave_interval_minutes", 15.0, 15),
         ("frost_warning_red_c", 3, 3.0),
         ("theme_mode", " Dark ", "dark"),
         ("language", "DE", "de"),

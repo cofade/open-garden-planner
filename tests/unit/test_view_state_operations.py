@@ -300,6 +300,25 @@ def test_the_preview_holds_the_toggles_it_forces_off(window: GardenPlannerApp, c
     assert window.canvas_view.grid_visible and window.grid_action.isChecked()
 
 
+@pytest.mark.parametrize("move", [{"zoom": 2.0}, {"zoom": 1.0, "center_x": 1000.0, "center_y": 1000.0},
+                                  {"fit": {"x": 0.0, "y": 0.0, "width": 200.0, "height": 100.0}}])
+def test_a_view_set_right_after_entering_the_preview_wins_over_its_fit(
+    window: GardenPlannerApp, ctx: OpContext, qtbot: Any, move: dict[str, Any]
+) -> None:
+    """Entering the preview fits the plan 50 ms later; a zoom, a centre or a fit asked for
+    meanwhile is the owner's or the agent's newer wish and is kept (#824 review)."""
+    qtbot.wait(150)   # the window's own start-up fit (100 ms) is over first
+    set_view_state(ctx, fullscreen_preview=True)
+    asked = set_view_state(ctx, **move)
+    qtbot.wait(150)   # well past the preview's fit
+    now = get_view_state(ctx)
+    assert now["zoom_factor"] == asked["zoom_factor"]
+    pixel = 1.0 / now["zoom_factor"]   # a full-screen resize may round the scroll by a pixel
+    assert now["center"]["x"] == pytest.approx(asked["center"]["x"], abs=2 * pixel)
+    assert now["center"]["y"] == pytest.approx(asked["center"]["y"], abs=2 * pixel)
+    set_view_state(ctx, fullscreen_preview=False)
+
+
 @pytest.mark.parametrize(
     ("key", "live", "action"),
     [

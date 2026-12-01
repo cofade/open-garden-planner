@@ -140,6 +140,7 @@ def set_view_state(
     previous_season: bool | None = None,
     soil_parameter: str | None = None,
     pause_recording: bool = False,
+    zoom_at_cursor: bool = False,
 ) -> dict[str, Any]:
     """Change what is given and leave the rest: zoom, position, tab, toggles.
 
@@ -151,6 +152,10 @@ def set_view_state(
     ``pause_recording`` is the owner's (GUI-only; the agent's tool never passes it): the
     owner's own Ctrl+2 or Ctrl+3 switches the tab and the recording waits, as a click on
     the tab bar does; the 3D pane's recording notice and the status bar say so.
+
+    A ``zoom`` alone keeps the middle of the screen where it was. ``zoom_at_cursor`` is
+    the View menu's Zoom In / Out (GUI-only): the view's own anchor decides, so with the
+    cursor on the canvas the point under it stays put, as ``CanvasView.zoom_in`` does.
     """
     controls = _controls(ctx)
     toggles = {
@@ -205,7 +210,7 @@ def set_view_state(
             "(see list_seasons and create_season).",
         )
     changed = _apply_view(ctx, controls, zoom_value, cx, cy, rect, tab, fullscreen_preview,
-                          given, soil_parameter)
+                          given, soil_parameter, zoom_at_cursor=zoom_at_cursor)
     result = _view_payload(ctx)
     result["action"] = "set_view_state"
     result["changed"] = changed
@@ -232,6 +237,7 @@ def _apply_view(
     ctx: OpContext, controls: Any, zoom: float | None, cx: float | None, cy: float | None,
     rect: tuple[float, float, float, float] | str | None, tab: str | None,
     preview: bool | None, toggles: dict[str, bool], soil_parameter: str | None,
+    *, zoom_at_cursor: bool = False,
 ) -> list[str]:
     from PyQt6.QtCore import QPointF, QRectF
 
@@ -240,6 +246,8 @@ def _apply_view(
     if preview is False:
         controls.set_preview(False)
         changed.append("fullscreen_preview")
+    if rect is not None or zoom is not None or cx is not None or cy is not None:
+        controls.cancel_preview_fit()   # a newer wish than the preview's own fit
     if isinstance(rect, str):  # "plan"
         view.fit_in_view()
         changed.append("fit")
@@ -255,7 +263,7 @@ def _apply_view(
             view.centerOn(QPointF(cx if cx is not None else before.x(),
                                   cy if cy is not None else before.y()))
             changed.append("center")
-        else:
+        elif not zoom_at_cursor:
             view.centerOn(before)  # a zoom keeps the middle of the screen where it was
     if tab is not None:
         controls.show_tab(tab.strip().lower())

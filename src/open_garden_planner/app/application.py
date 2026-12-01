@@ -1579,8 +1579,9 @@ class GardenPlannerApp(QMainWindow):
 
         # Auto-save interval options
         self._autosave_interval_actions: list[QAction] = []
-        intervals = [1, 2, 5, 10, 15, 30]
-        for minutes in intervals:
+        from open_garden_planner.core.app_settings import AUTOSAVE_INTERVALS
+
+        for minutes in AUTOSAVE_INTERVALS:  # the values an agent may set too (#824)
             label = self.tr("{n} minute(s)").format(n=minutes)
             action = bind_action(
                 label,
@@ -5777,10 +5778,11 @@ class GardenPlannerApp(QMainWindow):
         self._zoom_by(1 / 1.1)
 
     def _zoom_by(self, factor: float) -> None:
-        """Zoom the plan by ``factor`` through ``set_view_state`` (limits kept as before)."""
+        """Zoom the plan by ``factor`` through ``set_view_state``: the limits and the anchor
+        (the point under the cursor, when it is on the canvas) as ``zoom_in`` keeps them."""
         view = self.canvas_view
         target = max(view.min_zoom, min(view.max_zoom, view.zoom_factor * factor))
-        self._run_set_view_state(zoom=target)
+        self._run_set_view_state(zoom=target, zoom_at_cursor=True)
 
     def _on_fit_to_window(self) -> None:
         """Handle fit to window action."""

@@ -56,6 +56,7 @@ def _row(spec: SettingSpec) -> dict[str, Any]:
         "type": spec.kind,
         "description": spec.description,
         "choices": list(spec.choices) if spec.choices is not None else None,
+        "values": list(spec.values) if spec.values is not None else None,
         "minimum": spec.minimum,
         "maximum": spec.maximum,
         "restart_required": spec.restart_required,

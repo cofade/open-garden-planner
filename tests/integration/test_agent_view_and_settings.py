@@ -266,3 +266,56 @@ def test_a_repeated_call_leaves_the_app_as_the_first_did(window: GardenPlannerAp
         assert not first.isError, name
         assert (not repeat.isError) or "nothing to change" in repeat.content[0].text, name
     assert _value(_session(window, qtbot, [("get_selection", {})])[0])["item_ids"] == [item_id]
+
+
+# ── Zoom In / Out from the View menu (#824 review) ─────────────────────────────
+
+
+def _cursor_on_the_canvas(window: GardenPlannerApp, qtbot: Any) -> tuple[Any, QPointF]:
+    """Put the mouse over the canvas, away from its middle; the scene point under it."""
+    from PyQt6.QtCore import QPoint, Qt
+    from PyQt6.QtGui import QCursor
+    from PyQt6.QtTest import QTest
+
+    view = window.canvas_view
+    viewport = view.viewport()
+    # zoomed in well past the fit, so the scroll range leaves the anchor room either way
+    view.set_zoom(0.5)
+    view.centerOn(view.scene().sceneRect().center())
+    pixel = QPoint(viewport.width() // 4, viewport.height() // 4)
+    # Qt anchors a zoom under the mouse only while the view knows the mouse is over it,
+    # at the last scene point it moved to and the cursor's global position (the offscreen
+    # platform's own cursor: no real pointer moves)
+    view.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, True)
+    QCursor.setPos(viewport.mapToGlobal(pixel))
+    QTest.mouseMove(viewport, pixel)
+    qtbot.wait(10)
+    return pixel, view.mapToScene(pixel)
+
+
+def _visible(window: GardenPlannerApp) -> tuple[float, float, float, float]:
+    view = window.canvas_view
+    rect = view.mapToScene(view.viewport().rect()).boundingRect()
+    return (round(rect.x(), 1), round(rect.y(), 1), round(rect.width(), 1), round(rect.height(), 1))
+
+
+@pytest.mark.parametrize("direction", ["in", "out"])
+def test_zoom_in_and_out_from_the_menu_zoom_as_the_canvas_always_did(
+        window: GardenPlannerApp, qtbot: Any, direction: str) -> None:
+    """The menu's Zoom In / Out (Ctrl++ / Ctrl+-) runs ``set_view_state`` and leaves the
+    view exactly where ``CanvasView.zoom_in`` / ``zoom_out`` (master's handler) left it:
+    with the cursor on the canvas, Qt's ``AnchorUnderMouse`` decides, not the screen's
+    middle (#824 review)."""
+    from PyQt6.QtGui import QAction
+
+    view = window.canvas_view
+    _cursor_on_the_canvas(window, qtbot)
+    start = _visible(window)
+    (view.zoom_in if direction == "in" else view.zoom_out)()
+    canvas_did = _visible(window)
+    _cursor_on_the_canvas(window, qtbot)
+    assert _visible(window) == start
+    text = window.tr("Zoom &In" if direction == "in" else "Zoom &Out")
+    action = next(a for a in window.findChildren(QAction) if a.text() == text)
+    action.trigger()
+    assert _visible(window) == canvas_did

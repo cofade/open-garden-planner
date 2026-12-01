@@ -154,6 +154,7 @@ from open_garden_planner.core.units import (
     nudge_fine_cm,
     parse_length,
 )
+from open_garden_planner.core.view_state import MAX_ZOOM, MIN_ZOOM
 from open_garden_planner.services.soil_service import (
     ALL_PARAMS,
     PARAM_OVERALL,
@@ -315,8 +316,9 @@ class CanvasView(QGraphicsView):
     op_context: OpContext | None = None
 
     # Zoom limits
-    min_zoom: float = 0.01  # 1% - very zoomed out
-    max_zoom: float = 50.0  # 5000% - very zoomed in
+    # the one source of the limits, shared with set_view_state (core/view_state.py)
+    min_zoom: float = MIN_ZOOM  # 1% - very zoomed out
+    max_zoom: float = MAX_ZOOM  # 5000% - very zoomed in
 
     def __init__(self, scene: CanvasScene, parent: object = None) -> None:
         """Initialize the canvas view.

@@ -24,6 +24,12 @@ class SettingEntry(BaseModel):
     choices: list[str] | None = Field(
         default=None, description="The allowed values of a 'choice' setting, else null."
     )
+    values: list[int] | None = Field(
+        default=None,
+        description="The only numbers a number setting takes (the choices the app's menu "
+        "offers, for example the auto-save interval's minutes); null: any number from "
+        "minimum to maximum.",
+    )
     minimum: float | None = Field(default=None, description="Inclusive lower limit of a number.")
     maximum: float | None = Field(default=None, description="Inclusive upper limit of a number.")
     restart_required: bool = Field(

@@ -182,6 +182,13 @@ class ViewControls:
         self._tick(_TOGGLE_ACTIONS[name], value)
 
     # -- the fullscreen preview ---------------------------------------------------
+    def cancel_preview_fit(self) -> None:
+        """Stop the fit the preview makes 50 ms after it starts, when a zoom, a centre or a
+        fit is asked for meanwhile: the later request wins (#824 review)."""
+        timer = getattr(self._w, "_preview_fit_timer", None)
+        if timer is not None:
+            timer.stop()
+
     def set_preview(self, active: bool) -> None:
         if active:
             self._w._enter_preview_mode()
