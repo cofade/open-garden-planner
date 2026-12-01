@@ -231,6 +231,106 @@ def item_pose(item: Any) -> tuple[Any, ...]:
     )
 
 
+#: How far a restored coordinate may lie from its snapshot (cm): float noise only.
+POSE_EPS_CM = 1e-9
+
+
+def capture_state(item: Any) -> dict[str, Any]:
+    """What a trial's restore writes back for one item: its pose, outline and turn."""
+    from PyQt6.QtCore import QPointF
+    from PyQt6.QtGui import QPolygonF
+
+    from open_garden_planner.ui.canvas.geometry_apply import (
+        capture_rect_like_geometry,
+        is_resizable_rect_like,
+    )
+
+    polygon = item.polygon() if callable(getattr(item, "polygon", None)) else None
+    points = getattr(item, "points", None) if polygon is None else None
+    return {
+        "pose": item_pose(item),
+        "pos": QPointF(item.pos()),
+        "rotation": float(item.rotation()),
+        "rect": capture_rect_like_geometry(item) if is_resizable_rect_like(item) else None,
+        "polygon": QPolygonF(polygon) if polygon is not None else None,
+        "points": [QPointF(p) for p in points] if isinstance(points, list) else None,
+    }
+
+
+def poses_match(a: Any, b: Any) -> bool:
+    """Two ``item_pose`` values equal to ``POSE_EPS_CM`` (degrees too)."""
+    if isinstance(a, tuple) and isinstance(b, tuple):
+        return len(a) == len(b) and all(poses_match(x, y) for x, y in zip(a, b, strict=True))
+    if isinstance(a, float) and isinstance(b, float):
+        return abs(a - b) <= POSE_EPS_CM
+    return bool(a == b)
+
+
+def restore_trial(
+    scene: Any, items: list[Any], states: list[dict[str, Any]], graph_before: list[Any]
+) -> str:
+    """Write every captured state back; return what the undo had left wrong ('' when
+    nothing), measured BEFORE the write-back, plus anything still wrong after it.
+
+    Every item whose pose differs is written back, so the plan is the snapshot when
+    this returns. A polyline (a house's linked ridge) is written back LAST, because
+    restoring its house re-derives it. A linked roof ridge is DERIVED geometry
+    (ADR-046): an undo legitimately re-derives it, dropping a hand-dragged endpoint
+    (that edit is not sticky), so its difference is restored silently and not
+    reported; every other difference means a command's undo did not restore what its
+    execute changed, and is reported (the caller raises).
+    """
+    from open_garden_planner.core.constraints import ConstraintGraph
+    from open_garden_planner.core.object_types import ObjectType
+    from open_garden_planner.ui.canvas.geometry_apply import apply_rect_like_geometry
+
+    graph = scene.constraint_graph
+    pairs = list(zip(items, states, strict=True))
+    undo_drift = [
+        item for item, state in pairs
+        if getattr(item, "object_type", None) is not ObjectType.ROOF_RIDGE
+        and not poses_match(item_pose(item), state["pose"])
+    ]
+    graph_drift = graph.to_list() != graph_before
+    if graph_drift:
+        fresh = ConstraintGraph.from_list(graph_before)
+        graph.clear()
+        graph._constraints.update(fresh._constraints)
+        graph._adjacency.update(fresh._adjacency)
+    ordered = [p for p in pairs if p[1]["points"] is None] + [
+        p for p in pairs if p[1]["points"] is not None
+    ]
+    for item, state in ordered:
+        if poses_match(item_pose(item), state["pose"]):
+            continue
+        if state["rect"] is not None:
+            apply_rect_like_geometry(item, state["rect"])
+        if state["polygon"] is not None and callable(getattr(item, "setPolygon", None)):
+            item.setPolygon(state["polygon"])
+        if state["points"] is not None and callable(getattr(item, "_rebuild_path", None)):
+            item._points = [type(p)(p) for p in state["points"]]
+            item._rebuild_path()
+        if abs(item.rotation() - state["rotation"]) > POSE_EPS_CM:
+            item.setRotation(state["rotation"])
+            if hasattr(item, "_rotation_angle"):
+                item._rotation_angle = state["rotation"]
+        if item.pos() != state["pos"]:
+            item.setPos(state["pos"])
+    left = [
+        item for item, state in pairs if not poses_match(item_pose(item), state["pose"])
+    ]
+    problems = []
+    if undo_drift:
+        problems.append(f"the undo left {len(undo_drift)} object(s) changed")
+    if graph_drift:
+        problems.append("the undo left the constraints changed")
+    if left:
+        problems.append(f"{len(left)} object(s) could not be written back")
+    if graph.to_list() != graph_before:
+        problems.append("the constraints could not be written back")
+    return ", ".join(problems)
+
+
 def plan_constrained(
     ctx: OpContext,
     primary: Command,
@@ -256,8 +356,9 @@ def plan_constrained(
     The rule (#825 review): every constraint of the component is measured with
     :func:`constraint_residual` (all types, SYMMETRY included) before and after the
     trial. A constraint that HELD before (within ``APPLY_TOLERANCE_CM``, or satisfied
-    by the Constraints panel's own test) must afterwards be within the larger of
-    ``APPLY_TOLERANCE_CM`` and its residual before: a held relation may not get worse.
+    by the Constraints panel's own test; a SYMMETRY by its residual alone) must
+    afterwards be within the larger of ``AFTER_TOLERANCE_CM`` and its residual before:
+    a held relation may not get worse.
     A constraint that was already broken, or that the edit itself removed (a deleted
     vertex drops the constraints of its anchor, as in the GUI), is not judged. The
     solver's global convergence is not a criterion: it also counts pre-existing
@@ -270,8 +371,10 @@ def plan_constrained(
     constraint is out of tolerance after the component solve (the solver could not
     restore it); ``constraint_broken`` when the GUI path of a vertex write (which
     solves no partner) would leave a held constraint out of tolerance. The trial's
-    restore checks itself against every item's pose and the saved constraint list and
-    raises ``RuntimeError`` rather than leave a drifted plan.
+    restore writes back every item's captured state and the constraint list (whatever
+    an undo re-derived), compares the poses to ``POSE_EPS_CM``, and raises
+    ``RuntimeError`` if anything still differs, after the write-back; an error already
+    in flight is never masked (the drift is added to it as a note).
     """
     from open_garden_planner.core.commands import CompoundCommand, ConstraintFollowCommand
 
@@ -282,15 +385,15 @@ def plan_constrained(
     before = held_residuals(scene, constraints)
     locked = locked_poses(ctx)
     items = [item for item in scene.items() if item_uuid(item) is not None]
-    # Every addressable item's position, so the trial is reverted bit-exactly whatever
-    # the commands' own undo does with floating-point deltas; the poses and the
-    # constraint list then prove the restore.
-    saved = [(item, item.pos()) for item in items]
-    poses_before = [item_pose(item) for item in items]
+    # Every addressable item's state, written back after the trial whatever the
+    # commands' own undo re-derives (a house's linked ridge, an EQUAL partner's rect
+    # rebuilt from its centre, floating-point deltas); the constraint list too.
+    states = [capture_state(item) for item in items]
     graph_before = graph.to_list()
     follow: Command | None = None
     refusal: OperationRefused | None = None
     executed = False
+    in_flight: BaseException | None = None
     try:
         primary.execute()
         executed = True
@@ -336,25 +439,28 @@ def plan_constrained(
                 "Choose another value, or remove the constraint with "
                 "remove_constraints(constraint_ids=[...]) first.",
             )
+    except BaseException as error:
+        in_flight = error
+        raise
     finally:
-        if follow is not None:
-            follow.undo()
-        if executed:
-            primary.undo()
-        for item, position in saved:
-            if item.pos() != position:
-                item.setPos(position)
-        drifted = [
-            item for item, pose in zip(items, poses_before, strict=True)
-            if item_pose(item) != pose
-        ]
-        if drifted or graph.to_list() != graph_before:
-            # Fail loudly: a plan that silently drifted would be worse than an error.
-            raise RuntimeError(
-                f"the trial of {tool} did not restore the plan exactly "
-                f"({len(drifted)} object(s) drifted, constraints "
-                f"{'changed' if graph.to_list() != graph_before else 'kept'})"
+        try:
+            if follow is not None:
+                follow.undo()
+            if executed:
+                primary.undo()
+        finally:
+            # Every snapshot is written back before anything is judged or raised.
+            drift = restore_trial(scene, items, states, graph_before)
+        if drift:
+            message = (
+                f"the trial of {tool} did not restore the plan exactly: {drift} "
+                "(the snapshot was written back)"
             )
+            if in_flight is not None:
+                # Never mask the error that is already on its way out.
+                in_flight.add_note(message)
+            else:
+                raise RuntimeError(message)
     if refusal is not None:
         raise refusal
     final = primary if follow is None else CompoundCommand(
@@ -370,7 +476,7 @@ def held_residuals(scene: Any, constraints: list[Constraint]) -> dict[Any, float
     the Constraints panel's coarser test (a relation the user's own live drag left a
     fraction of a centimetre off still counts as held and may not get worse).
     """
-    from open_garden_planner.core.constraints import APPLY_TOLERANCE_CM
+    from open_garden_planner.core.constraints import APPLY_TOLERANCE_CM, ConstraintType
     from open_garden_planner.ui.constraint_presentation import (
         constraint_residual,
         constraint_satisfied,
@@ -381,16 +487,29 @@ def held_residuals(scene: Any, constraints: list[Constraint]) -> dict[Any, float
         residual = constraint_residual(scene, constraint)
         if residual is None:
             continue
-        if residual <= APPLY_TOLERANCE_CM or constraint_satisfied(scene, constraint):
+        # The panel's test has no SYMMETRY branch (it compares the anchors' distance
+        # with the axis), so a SYMMETRY is held by its residual alone.
+        panel_held = constraint.constraint_type not in (
+            ConstraintType.SYMMETRY_HORIZONTAL, ConstraintType.SYMMETRY_VERTICAL
+        ) and constraint_satisfied(scene, constraint)
+        if residual <= APPLY_TOLERANCE_CM or panel_held:
             held[constraint.constraint_id] = residual
     return held
 
 
+#: What a held constraint may be off after an edit, in cm: the committed solve's stop
+#: (``APPLY_TOLERANCE_CM``, 0.05) plus the 0.01 cm below which the solve's own move list
+#: drops an item or vertex delta (``_compute_constraint_solve_moves``, shared with the
+#: GUI). A converged solve can therefore leave up to 0.06; refusing that would refuse a
+#: correct edit. The margin is chosen over recording the dropped deltas because those
+#: lists also feed the GUI's own commits, which #825 does not change (review round 2).
+AFTER_TOLERANCE_CM = 0.06
+
+
 def broken_constraints(scene: Any, held: dict[Any, float]) -> list[Constraint]:
     """The held constraints now out of tolerance: farther off than the larger of
-    ``APPLY_TOLERANCE_CM`` and their residual before. A constraint gone from the graph
+    ``AFTER_TOLERANCE_CM`` and their residual before. A constraint gone from the graph
     (removed by the edit itself) is not judged; one whose anchors no longer resolve is."""
-    from open_garden_planner.core.constraints import APPLY_TOLERANCE_CM
     from open_garden_planner.ui.constraint_presentation import constraint_residual
 
     graph = scene.constraint_graph
@@ -400,7 +519,7 @@ def broken_constraints(scene: Any, held: dict[Any, float]) -> list[Constraint]:
         if constraint is None:
             continue
         after = constraint_residual(scene, constraint)
-        if after is None or after > max(APPLY_TOLERANCE_CM, residual_before) + 1e-9:
+        if after is None or after > max(AFTER_TOLERANCE_CM, residual_before) + 1e-9:
             out.append(constraint)
     return out
 

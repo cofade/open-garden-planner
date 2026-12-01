@@ -22,6 +22,7 @@ from typing import Any
 
 from open_garden_planner.core.agent.mapping import _BED_TYPE_NAMES, _PLANT_TYPE_NAMES
 from open_garden_planner.core.agent.schema import Measurement, ObjectDetail, ObjectRef
+from open_garden_planner.core.angles import normalize_angle_deg
 from open_garden_planner.core.object_bounds import object_bbox
 
 # --- geometry normalisation -------------------------------------------------
@@ -432,7 +433,7 @@ def get_object(
         canvas_w, canvas_h,
     )
     return detail.model_copy(update={
-        "center_x_cm": cx, "center_y_cm": cy, "rotation_deg": turn,
+        "center_x_cm": cx, "center_y_cm": cy, "rotation_deg": normalize_angle_deg(turn),
         "stack_index": None, "outside_canvas": outside,
     })
 

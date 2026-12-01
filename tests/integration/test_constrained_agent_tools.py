@@ -831,12 +831,98 @@ def test_a_trial_that_does_not_restore_fails_loudly(
     ctx: OpContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Review smell: the trial's restore checks itself; an undo that leaves a turn behind
-    raises instead of leaving a silently drifted plan."""
+    raises, AFTER the snapshot was written back: the plan left behind is the plan
+    before the call, and nothing is on the undo stack (review round 2)."""
     from open_garden_planner.core.commands import RotateItemCommand
     from open_garden_planner.ui.operations import geometry as geometry_ops
 
     items = build_case(ctx, "COINCIDENT")
+    with_redo(ctx, items)
+    before = plan_state(ctx)
     monkeypatch.setattr(RotateItemCommand, "undo", lambda _self: None)
     with pytest.raises(RuntimeError, match="did not restore the plan exactly"):
         geometry_ops.rotate_object(ctx, item_id=str(items["A"].item_id), angle=30.0,
                                    relative=True)
+    assert plan_state(ctx) == before
+
+
+def test_an_error_in_the_trial_is_not_masked_by_the_restore_check(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review round 2: an error already on its way out of the trial propagates as
+    itself, even when the undo also left drift (the drift is a note on it), and the
+    plan is written back."""
+    from open_garden_planner.core.commands import RotateItemCommand
+    from open_garden_planner.ui.operations import geometry as geometry_ops
+
+    items = build_case(ctx, "COINCIDENT")
+    before = plan_state(ctx)
+    monkeypatch.setattr(RotateItemCommand, "undo", lambda _self: None)
+
+    def broken(*_a: Any, **_k: Any) -> Any:
+        raise ZeroDivisionError("solver exploded")
+
+    monkeypatch.setattr(ctx.view, "constraint_solve", broken)
+    with pytest.raises(ZeroDivisionError) as caught:
+        geometry_ops.rotate_object(ctx, item_id=str(items["A"].item_id), angle=30.0,
+                                   relative=True)
+    assert any("did not restore the plan exactly" in note
+               for note in getattr(caught.value, "__notes__", []))
+    assert plan_state(ctx) == before
+
+
+def _house_with_hand_moved_ridge(ctx: OpContext) -> tuple[Any, Any, Any]:
+    """A HOUSE whose linked ridge endpoint the owner dragged by hand, held 500 cm from
+    a shed by a DISTANCE between their centres."""
+    from open_garden_planner.ui.canvas.roof_ridge_link import linked_ridge
+    from open_garden_planner.ui.operations import constraints as constraint_ops
+    from tests.integration.constrained_cases import rect
+
+    created = object_ops.create_object(
+        ctx, object_type="HOUSE", x=1200.0, y=1200.0, width=600.0, height=400.0,
+        radius=None, name=None, species=None)
+    house = ctx.scene.find_item_by_id(__import__("uuid").UUID(created["item_id"]))
+    ridge = linked_ridge(house)
+    assert ridge is not None
+    shed = rect(ctx, 1950.0, 1150.0, 200.0, 100.0)
+    constraint_ops.add_constraint(
+        ctx, constraint_type="DISTANCE", a_item_id=str(house.item_id),
+        b_item_id=str(shed.item_id), value=800.0)
+    assert all_satisfied(ctx)
+    # The hand drag comes last: any edit of the house re-derives the ridge.
+    end = ridge.mapToScene(ridge.points[1])
+    ridge._move_vertex_to(1, ridge.mapFromScene(QPointF(end.x(), end.y() + 80.0)))
+    assert ridge.mapToScene(ridge.points[1]) != end, "the ridge was dragged by hand"
+    return house, ridge, shed
+
+
+def test_a_constrained_house_with_a_hand_moved_ridge_turns_as_in_the_gui(
+    ctx: OpContext,
+) -> None:
+    """Review round 2, P1: the trial's undo re-derives the ridge (the hand-dragged end
+    is not sticky), which the first self-check took for drift and raised on, leaving the
+    ridge changed with no undo entry. The ridge is now written back with the poses; the
+    agent's turn succeeds and ends with the ridge, house and shed the GUI's rotation
+    command gives."""
+    from open_garden_planner.core.commands import RotateItemCommand
+    from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
+    from open_garden_planner.ui.operations import geometry as geometry_ops
+
+    house, ridge, _shed = _house_with_hand_moved_ridge(ctx)
+    hand_moved = [QPointF(p) for p in ridge.points]
+    before = plan_state(ctx)
+    result = geometry_ops.rotate_object(ctx, item_id=str(house.item_id), angle=10.0,
+                                        relative=True)
+    assert result["rotation_deg"] == pytest.approx(10.0)
+    assert all_satisfied(ctx)
+    agent = plan_state(ctx)[0]
+    agent_ridge = [QPointF(p) for p in ridge.points]
+    ctx.command_manager.undo()
+    # The GUI's own rotation of the house alone: the ridge is re-derived the same way.
+    gui_turn = RotateItemCommand(house, float(house.rotation_angle), 10.0, apply_rotation)
+    gui_turn.execute()
+    assert [QPointF(p) for p in ridge.points] == agent_ridge
+    gui_turn.undo()
+    assert plan_state(ctx)[1:3] == before[1:3]
+    assert hand_moved != agent_ridge, "a turn re-derives the hand-moved ridge, as in the GUI"
+    assert agent, "the agent's plan was recorded"
