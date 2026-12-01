@@ -216,11 +216,12 @@ def ok_reasons(item: pytest.Item) -> list[str]:
 
 def ceiling_problem(value: object) -> str | None:
     """Why a ``slow_ok(..., ceiling=...)`` value is invalid, or None when valid (#1092)."""
-    if value is None:
-        return None
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return f"has invalid ceiling {value!r} (must be a finite positive number of seconds)"
-    number = float(value)
+    try:
+        number = float(value)
+    except (OverflowError, ValueError, TypeError):
+        return f"has invalid ceiling {value!r} (must be a finite positive number of seconds)"
     if not math.isfinite(number) or number <= 0:
         return f"has invalid ceiling {value!r} (must be a finite positive number of seconds)"
     return None

@@ -944,3 +944,86 @@ def test_a_locked_curve_reports_its_position_and_is_satisfied(ctx: OpContext, cu
     [rect_record] = ops.list_constraints(ctx, item_id=rect)["constraints"]
     assert (rect_record["target_x"], rect_record["target_y"]) == (1200.0, 800.0)
     assert all(r["satisfied"] for r in ops.list_constraints(ctx)["constraints"])
+
+
+def test_edit_constraint_refuses_move_that_collapses_angle_ray(ctx: OpContext) -> None:
+    """#1127 Round 2: editing a horizontal distance so it collapses a 90° ANGLE ray to 0
+    must not converge or commit the collapsed move."""
+    # Place 3 rectangles so center A=(100.02, 100.0), B=(100.0, 100.0) (0.02 cm ray),
+    # C=(100.0, 200.0) -> exact 90° angle at B, and horizontal distance(A, B) = 0.02?
+    # Use a 4th anchor D=(0.0, 100.0) locked with B=(100.0, 100.0) locked, A=(100.02, 100.0),
+    # C=(100.0, 200.0) locked: H-dist(D, A) = 100.02 edited to 100.00 collapses BA to 0!
+    d = _rect(ctx, 0.0, 100.0, w=20.0, h=20.0)
+    b = _rect(ctx, 100.0, 100.0, w=20.0, h=20.0)
+    a = _rect(ctx, 100.02, 100.0, w=20.0, h=20.0)
+    c = _rect(ctx, 100.0, 200.0, w=20.0, h=20.0)
+    ops.lock_object_position(ctx, item_id=d)
+    ops.lock_object_position(ctx, item_id=b)
+    ops.lock_object_position(ctx, item_id=c)
+    ops.add_constraint(
+        ctx, constraint_type="ANGLE",
+        a_item_id=a, b_item_id=b, c_item_id=c, value=90.0,
+    )
+    hdist_id = ops.add_constraint(
+        ctx, constraint_type="HORIZONTAL_DISTANCE",
+        a_item_id=d, b_item_id=a, value=100.02,
+    )["constraint_id"]
+    a_item = ctx.scene.find_item_by_id(uuid.UUID(a))
+    assert a_item is not None
+    a_pos_before = (a_item.pos().x(), a_item.pos().y())
+
+    # Edit H-dist from 100.02 to 100.00 -> solver must NOT report convergence on a
+    # collapsed 0-length ANGLE ray, and edit_constraint_value must NOT commit a move
+    # that collapses A onto B.
+    res = ops.edit_constraint_value(ctx, constraint_id=hdist_id, value=100.0)
+    assert res["moved_item_ids"] == []
+    assert (a_item.pos().x(), a_item.pos().y()) == a_pos_before
+
+
+def test_angle_tool_accepts_distinct_anchor_types_and_warns_on_infeasible(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#1127 Round 2: AngleConstraintTool distinguishes (item_id, anchor_type, anchor_index)
+    and surfaces a QMessageBox.warning when the shared planner returns not_feasible."""
+    from PyQt6.QtCore import QPointF, Qt
+    from PyQt6.QtWidgets import QDialog, QMessageBox
+
+    from open_garden_planner.core.measure_snapper import AnchorPoint, AnchorType
+    from open_garden_planner.core.tools.constraint_tool import (
+        AngleConstraintTool,
+        AngleInputDialog,
+    )
+
+    rect_id = _rect(ctx, 100.0, 100.0, w=200.0, h=100.0)
+    rect = ctx.scene.find_item_by_id(uuid.UUID(rect_id))
+    assert rect is not None
+
+    # Center (index 0) and Corner 0 (index 0) share item_id and anchor_index but differ in type.
+    anchor_center = AnchorPoint(QPointF(200.0, 150.0), AnchorType.CENTER, rect, 0)
+    anchor_corner0 = AnchorPoint(QPointF(100.0, 100.0), AnchorType.CORNER, rect, 0)
+    anchor_corner1 = AnchorPoint(QPointF(300.0, 100.0), AnchorType.CORNER, rect, 1)
+
+    tool = AngleConstraintTool(ctx.view)
+    picks = iter([anchor_center, anchor_corner0, anchor_corner1])
+    monkeypatch.setattr(tool, "_find_nearest_anchor", lambda _pos: next(picks))
+    monkeypatch.setattr(AngleInputDialog, "exec", lambda _self: QDialog.DialogCode.Accepted)
+    monkeypatch.setattr(AngleInputDialog, "angle_degrees", lambda _self: 60.0)
+
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda _p, title, text: warnings.append(f"{title}: {text}")
+    )
+
+    class _FakeLeftClick:
+        def button(self) -> Qt.MouseButton:
+            return Qt.MouseButton.LeftButton
+
+    # Three clicks: center -> corner 0 (must NOT be rejected as duplicate!) -> corner 1
+    tool.mouse_press(_FakeLeftClick(), anchor_center.point)  # type: ignore[arg-type]
+    assert tool._anchor_a is anchor_center
+    tool.mouse_press(_FakeLeftClick(), anchor_corner0.point)  # type: ignore[arg-type]
+    assert tool._anchor_b is anchor_corner0
+    tool.mouse_press(_FakeLeftClick(), anchor_corner1.point)  # type: ignore[arg-type]
+    # Rigid rectangle cannot satisfy 60° on its own anchors -> user-facing warning shown.
+    assert len(warnings) == 1
+    assert ctx.scene.constraint_graph.constraints == {}

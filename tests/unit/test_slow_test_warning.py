@@ -376,10 +376,10 @@ def test_slow_ok_ceiling_enforces_upper_bound_and_rejects_bad_values() -> None:
     """#1092: slow_ok(reason=..., ceiling=N) still fails when a test exceeds N seconds."""
     from tests.slow_test_warning import CEILING_PROPERTY, OK_PROPERTY, ceiling_problem
 
-    assert ceiling_problem(None) is None
+    assert ceiling_problem(None) is not None
     assert ceiling_problem(60) is None
     assert ceiling_problem(12.5) is None
-    for bad in (0, -5, float("nan"), float("inf"), True, "60"):
+    for bad in (0, -5, float("nan"), float("inf"), True, "60", 10**400):
         assert ceiling_problem(bad) is not None
 
     plugin = SlowTestWarning(180.0, budget=20.0)
@@ -507,12 +507,56 @@ def _impure_warm_hooks_in_tree(tree: object, rel: str) -> list[str]:
     funcs, local_calls = _module_function_graph(tree)
     if "warm_shared_caches" not in funcs:
         return []
-    forbidden_imports = ("PyQt6", "open_garden_planner.config.settings", "open_garden_planner.app.settings")
+    forbidden_imports = (
+        "PyQt6",
+        "open_garden_planner.config.settings",
+        "open_garden_planner.app.settings",
+    )
+    forbidden_call_modules = (
+        *forbidden_imports,
+        "requests",
+        "httpx",
+        "aiohttp",
+        "urllib.request",
+        "urllib3",
+        "http.client",
+        "socket",
+    )
     forbidden_calls = frozenset({
         "QApplication", "QWidget", "QMainWindow", "QGraphicsScene", "QGraphicsView",
         "QPushButton", "QDialog", "QSettings", "get_settings", "AppSettings",
         "urlopen", "create_connection",
     })
+
+    # Resolve module-level import aliases so aliased imports like
+    # `from PyQt6.QtWidgets import QPushButton as Button` or `import requests as req`
+    # are caught when called inside warm_shared_caches() or its local helpers.
+    module_aliases: dict[str, str] = {}
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Import):
+            for alias in stmt.names:
+                local = alias.asname or alias.name.split(".")[0]
+                module_aliases[local] = alias.name
+        elif isinstance(stmt, ast.ImportFrom) and stmt.module:
+            for alias in stmt.names:
+                local = alias.asname or alias.name
+                module_aliases[local] = f"{stmt.module}.{alias.name}"
+
+    def _matches_prefix(dotted: str, prefixes: tuple[str, ...]) -> bool:
+        return any(dotted == f or dotted.startswith(f + ".") for f in prefixes)
+
+    def _resolve_target(node: ast.expr) -> str:
+        parts: list[str] = []
+        cur: ast.expr = node
+        while isinstance(cur, ast.Attribute):
+            parts.append(cur.attr)
+            cur = cur.value
+        if isinstance(cur, ast.Name):
+            parts.append(module_aliases.get(cur.id, cur.id))
+            parts.reverse()
+            return ".".join(parts)
+        return ""
+
     offenders: list[str] = []
     for fn_name in sorted(_reachable_local_functions({"warm_shared_caches"}, local_calls)):
         fn = funcs[fn_name]
@@ -520,16 +564,16 @@ def _impure_warm_hooks_in_tree(tree: object, rel: str) -> list[str]:
         for sub in ast.walk(fn):
             if isinstance(sub, ast.Import):
                 for alias in sub.names:
-                    if any(alias.name == f or alias.name.startswith(f + ".") for f in forbidden_imports):
+                    if _matches_prefix(alias.name, forbidden_imports):
                         offenders.append(f"{rel}:{sub.lineno}: forbidden import {alias.name!r}")
             elif isinstance(sub, ast.ImportFrom) and sub.module:
-                if any(sub.module == f or sub.module.startswith(f + ".") for f in forbidden_imports):
+                if _matches_prefix(sub.module, forbidden_imports):
                     offenders.append(f"{rel}:{sub.lineno}: forbidden import from {sub.module!r}")
             elif isinstance(sub, ast.Call):
-                target = sub.func
-                name = target.attr if isinstance(target, ast.Attribute) else getattr(target, "id", "")
-                if name in forbidden_calls:
-                    offenders.append(f"{rel}:{sub.lineno}: forbidden call {name}()")
+                resolved = _resolve_target(sub.func)
+                leaf = resolved.rsplit(".", 1)[-1] if resolved else ""
+                if leaf in forbidden_calls or _matches_prefix(resolved, forbidden_call_modules):
+                    offenders.append(f"{rel}:{sub.lineno}: forbidden call {resolved or leaf}()")
     return offenders
 
 
@@ -571,3 +615,24 @@ def test_shared_cache_and_purity_guards_follow_local_helpers() -> None:
     )
     impure = _impure_warm_hooks_in_tree(impure_tree, "tests/test_y.py")
     assert len(impure) == 1 and "QPushButton()" in impure[0]
+
+    aliased_tree = ast.parse(
+        "from PyQt6.QtWidgets import QPushButton as Button\n"
+        "import requests as req\n"
+        "def warm_shared_caches():\n"
+        "    Button('x')\n"
+        "    req.get('https://example.invalid')\n"
+    )
+    aliased = _impure_warm_hooks_in_tree(aliased_tree, "tests/test_z.py")
+    assert len(aliased) == 2
+    assert any("QPushButton" in msg for msg in aliased)
+    assert any("requests.get" in msg for msg in aliased)
+
+
+def test_slow_ok_ceiling_handles_none_and_huge_int_without_raising() -> None:
+    """#1092 Round 2: ceiling=None and oversized integers are rejected cleanly."""
+    from tests.slow_test_warning import ceiling_problem
+
+    assert ceiling_problem(None) is not None
+    assert ceiling_problem(10**400) is not None
+    assert ceiling_problem(30) is None

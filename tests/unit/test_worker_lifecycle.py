@@ -52,3 +52,49 @@ def test_deferred_delete_fires_destroyed_before_app_teardown(qtbot: Any) -> None
     win.deleteLater()
     QCoreApplication.sendPostedEvents(win, QEvent.Type.DeferredDelete)
     assert destroyed == [True]
+
+
+def test_closing_main_window_during_thumbnail_fetch_exits_cleanly() -> None:
+    """#1072 Round 2: closing GardenPlannerApp with an active thumbnail worker must not abort."""
+    import os
+    import subprocess
+    import sys
+
+    script = """
+import contextlib, time
+from scripts.script_isolation import isolate
+isolate()
+from PyQt6.QtCore import QEvent
+from PyQt6.QtWidgets import QApplication
+from open_garden_planner.app.application import GardenPlannerApp
+from open_garden_planner.core.worker_lifecycle import drain_retiring_workers
+from open_garden_planner.services.plant_api import thumbnail_loader
+
+def slow_fetch(_url):
+    time.sleep(0.35)
+    return None
+
+thumbnail_loader.fetch_thumbnail = slow_fetch
+app = QApplication([])
+win = GardenPlannerApp()
+win.plant_database_panel._start_thumbnail_fetch("https://example.invalid/thumb.png")
+assert win.plant_database_panel._thumb_worker is not None
+win.close()
+with contextlib.suppress(RuntimeError):
+    win.deleteLater()
+    app.sendPostedEvents(win, QEvent.Type.DeferredDelete)
+app.processEvents()
+del win
+drain_retiring_workers(timeout_ms=5000)
+"""
+    env = dict(os.environ)
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert proc.returncode == 0, f"exit={proc.returncode}\nstderr:\n{proc.stderr}"

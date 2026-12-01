@@ -919,6 +919,10 @@ class DragConstraints:
             deformable_items=deformable_items,
             deformable_vertices=deformable_vertices,
         )
+        if not result.converged:
+            # Never commit moves from a non-converged solve (e.g. an edit that
+            # conflicts with or collapses an ANGLE constraint, #1127).
+            return [], []
 
         moves: list[Any] = []
         for uid, (pdx, pdy) in result.item_deltas.items():

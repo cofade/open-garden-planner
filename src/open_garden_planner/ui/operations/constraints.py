@@ -655,9 +655,9 @@ def find_conflicts(
 ) -> list[uuid.UUID] | None:
     """The existing constraints a trial solve with ``plan`` forces out of tolerance.
 
-    ``None`` when the scan itself fails: the interactive path then proceeds (the
-    GUI's fail-open, known debt); ``fail_closed=True`` (the rectangle size probe)
-    reports a failed scan as ``[uuid.UUID(int=0)]``, a conflict.
+    ``None`` when the scan itself fails: ``commit_plan`` treats ``None`` as a
+    refusal (``conflict_scan_failed``) by default (#1127). ``fail_closed=True``
+    (the rectangle size probe) reports a failed scan as ``[uuid.UUID(int=0)]``.
     """
     from open_garden_planner.core.measure_snapper import anchor_offset_table
     from open_garden_planner.core.reference_points import constraint_pins
@@ -1388,8 +1388,8 @@ def lock_item(
 ) -> dict[str, Any]:
     """Pin ``item`` where it is (a FIXED constraint): the menu entry and the agent.
 
-    ``fail_closed``: the agent's ``lock_object_position`` refuses when the conflict scan
-    raises, as its ``add_constraint(FIXED)`` does; the menu keeps the GUI's fail-open scan.
+    ``fail_closed`` defaults to ``True`` so both the menu and the agent refuse
+    when the conflict scan raises (#1127).
     """
     plan = _plan_fixed(ctx, item)
     result = commit_plan(

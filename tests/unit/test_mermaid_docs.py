@@ -77,3 +77,19 @@ def test_check_mermaid_catches_header_typo_and_unterminated_label(tmp_path: Path
     unterm.write_text("```mermaid\nflowchart TD\n    A[Render\n```\n", encoding="utf-8")
     errors2 = check_mermaid.check_docs(tmp_path)
     assert any("unterminated delimiter" in err.message for err in errors2)
+
+
+def test_check_mermaid_catches_unmatched_closer_dangling_edge_and_tab_header(tmp_path: Path) -> None:
+    closer = tmp_path / "closer.md"
+    closer.write_text("```mermaid\nflowchart TD\n    A[alpha]] --> B\n```\n", encoding="utf-8")
+    assert any("unmatched closing delimiter" in err.message for err in check_mermaid.check_docs(tmp_path))
+
+    closer.unlink()
+    dangling = tmp_path / "dangling.md"
+    dangling.write_text("```mermaid\nflowchart TD\n    A -->\n```\n", encoding="utf-8")
+    assert any("missing a target node" in err.message for err in check_mermaid.check_docs(tmp_path))
+
+    dangling.unlink()
+    tabbed = tmp_path / "tabbed.md"
+    tabbed.write_text("```mermaid\nflowchart\tTD\n    A[Render\n```\n", encoding="utf-8")
+    assert any("unterminated delimiter" in err.message for err in check_mermaid.check_docs(tmp_path))

@@ -90,7 +90,7 @@ def check_block(path: Path, start_line: int, body: list[tuple[int, str]]) -> lis
         return [MermaidError(path, header_line, f"unsupported mermaid diagram header: {header!r}")]
 
     is_sequence = header == "sequenceDiagram"
-    is_flowchart = header.startswith(("flowchart ", "graph "))
+    is_flowchart = re.match(r"^(?:flowchart|graph)\s+", header) is not None
 
     depth = 0
     for ln, stripped in non_empty[1:]:
@@ -126,10 +126,14 @@ def check_block(path: Path, start_line: int, body: list[tuple[int, str]]) -> lis
                     errors.append(MermaidError(path, ln, "unexpected 'end' without matching subgraph"))
                 else:
                     depth -= 1
-            # Check for unterminated quotes or bracket/brace delimiters in flowchart lines.
+            # Check for unterminated/unmatched quotes or bracket/brace delimiters.
             delim_err = _check_flowchart_delimiters(stripped)
             if delim_err is not None:
                 errors.append(MermaidError(path, ln, delim_err))
+            # Check for dangling edge arrows with missing source or target node.
+            edge_err = _check_flowchart_edges(stripped)
+            if edge_err is not None:
+                errors.append(MermaidError(path, ln, edge_err))
             # Check unquoted node labels containing parser-significant characters
             for pattern, kind in (
                 (_UNQUOTED_STADIUM, "stadium ([...])"),
@@ -154,8 +158,16 @@ def check_block(path: Path, start_line: int, body: list[tuple[int, str]]) -> lis
     return errors
 
 
+_DANGLING_EDGE_END = re.compile(
+    r"(?:<-->|o--o|x--x|-\.->|-\.-|==>|===|-->|--[ox]|---)\s*(?:\|[^|]*\|)?\s*$"
+)
+_DANGLING_EDGE_START = re.compile(
+    r"^(?:<-->|o--o|x--x|-\.->|-\.-|==>|===|-->|--[ox]|---)(?:\s|$|\|)"
+)
+
+
 def _check_flowchart_delimiters(line: str) -> str | None:
-    """Return an error message when quotes or node brackets/braces are unterminated."""
+    """Return an error message when quotes or node brackets/braces are unbalanced."""
     in_quote = False
     stack: list[str] = []
     pairs = {"[": "]", "{": "}", "(": ")"}
@@ -168,12 +180,23 @@ def _check_flowchart_delimiters(line: str) -> str | None:
             continue
         if ch in pairs:
             stack.append(ch)
-        elif ch in closers and stack and stack[-1] == closers[ch]:
+        elif ch in closers:
+            if not stack or stack[-1] != closers[ch]:
+                return f"unmatched closing delimiter {ch!r} in flowchart statement"
             stack.pop()
     if in_quote:
         return "unterminated double-quoted label"
     if stack:
         return f"unterminated delimiter {stack[-1]!r} in flowchart statement"
+    return None
+
+
+def _check_flowchart_edges(line: str) -> str | None:
+    """Return an error message when a flowchart edge is missing its source or target."""
+    if _DANGLING_EDGE_START.match(line):
+        return "flowchart edge is missing a source node"
+    if _DANGLING_EDGE_END.search(line):
+        return "flowchart edge is missing a target node"
     return None
 
 

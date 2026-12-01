@@ -194,7 +194,7 @@ def _static_self_residual(
             # Collapsed ray -> undefined angle, never feasible (#1127).
             return 1e6
         cos_val = max(-1.0, min(1.0, (ba_x * bc_x + ba_y * bc_y) / (ba_len * bc_len)))
-        return abs(math.degrees(math.acos(cos_val)) - constraint.target_distance) * 100.0
+        return abs(math.acos(cos_val) - math.radians(constraint.target_distance)) * 100.0
     return None
 
 
@@ -1164,6 +1164,33 @@ class ConstraintGraph:
         # Newton cannot improve (it never receives those constraints).
         skipped_floor = 0.0
 
+        def _current_max_residual() -> float:
+            worst = 0.0
+            for c in self._constraints.values():
+                if c.constraint_type == ConstraintType.FIXED:
+                    continue
+                cid_a = c.anchor_a.item_id
+                cid_b = c.anchor_b.item_id
+                if cid_a not in positions or cid_b not in positions:
+                    continue
+                ka = (cid_a, c.anchor_a.anchor_type, c.anchor_a.anchor_index)
+                kb = (cid_b, c.anchor_b.anchor_type, c.anchor_b.anchor_index)
+                cax, cay = _anchor_pos(cid_a, c.anchor_a, anchor_offsets.get(ka, (0.0, 0.0)))
+                cbx, cby = _anchor_pos(cid_b, c.anchor_b, anchor_offsets.get(kb, (0.0, 0.0)))
+                ccx = ccy = None
+                if c.anchor_c is not None:
+                    cid_c = c.anchor_c.item_id
+                    if cid_c not in positions:
+                        continue
+                    kc = (cid_c, c.anchor_c.anchor_type, c.anchor_c.anchor_index)
+                    ccx, ccy = _anchor_pos(
+                        cid_c, c.anchor_c, anchor_offsets.get(kc, (0.0, 0.0))
+                    )
+                res = _static_self_residual(c, cax, cay, cbx, cby, ccx, ccy)
+                if res is not None and res > worst:
+                    worst = res
+            return worst
+
         for iteration in range(max_iterations):
             max_error = 0.0
 
@@ -1681,7 +1708,12 @@ class ConstraintGraph:
 
             iterations_used = iteration + 1
             if max_error <= tolerance:
-                break
+                # Re-check all constraints on the final positions of this sweep:
+                # a later constraint in the sweep may have disturbed an earlier one
+                # (e.g. a distance edit collapsing an ANGLE ray to zero).
+                max_error = max(max_error, _current_max_residual())
+                if max_error <= tolerance:
+                    break
 
         # ── Newton-Raphson refinement ──────────────────────────────────────
         # Gauss-Seidel resolves constraints by alternating 1D projections; for
@@ -1710,8 +1742,10 @@ class ConstraintGraph:
             )
             max_error = min(max_error, refined_err)
             # Newton refined only the constraints it was given; the skipped
-            # self-constraints are a constant floor that must survive it.
-            max_error = max(max_error, skipped_floor)
+            # self-constraints and final-state residuals must survive it.
+            max_error = max(max_error, _current_max_residual(), skipped_floor)
+        else:
+            max_error = max(max_error, _current_max_residual(), skipped_floor)
 
         item_deltas: dict[UUID, tuple[float, float]] = {}
         for uid, pos in positions.items():
