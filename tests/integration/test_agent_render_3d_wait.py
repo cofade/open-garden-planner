@@ -1,9 +1,9 @@
 """#736: ``render_3d_view``'s provider waits for a view that is warming up — on its own
 worker thread, in short main-thread hops — for at most ``AGENT_BUILD_WAIT_S``.
 
-The provider (``app/agent_host.AgentHost._agent_render_3d``) against a stand-in capture
-coordinator and the real main-thread bridge: a worker thread calls it as the MCP server
-does, the GUI thread keeps running its event loop meanwhile.
+The ``render_3d`` operation through the dispatcher (``AgentHost.dispatch``) against a
+stand-in capture coordinator and the real main-thread bridge: a worker thread calls it
+as the MCP server does, the GUI thread keeps running its event loop meanwhile.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from open_garden_planner.agent_api.bridge import MainThreadBridge
 from open_garden_planner.app import agent_host as agent_host_module
 from open_garden_planner.app.agent_host import AgentHost
 from open_garden_planner.ui.view3d.workspace_capture import CaptureRefused
+from tests.operation_calls import call_op
 
 
 class Coordinator:
@@ -50,7 +51,7 @@ def _call_from_a_worker(qtbot: Any, host: AgentHost) -> dict[str, Any]:
     def run() -> None:
         started = time.monotonic()
         try:
-            outcome["answer"] = host._agent_render_3d(None, (320, 180))
+            outcome["answer"] = call_op(host, "render_3d", camera=None, size=(320, 180))
         except CaptureRefused as refused:
             outcome["refused"] = refused.code
         outcome["seconds"] = time.monotonic() - started

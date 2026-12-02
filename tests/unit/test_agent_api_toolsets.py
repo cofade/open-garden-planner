@@ -7,12 +7,11 @@ write-token check is unchanged) is in ``tests/integration/test_agent_api_toolset
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 from typing import Any
 
 import pytest
 
-from open_garden_planner.agent_api.providers import AgentProviders
+from open_garden_planner.agent_api.providers import stub_dispatcher
 from open_garden_planner.agent_api.server import (
     _bearer_token_middleware,
     _presented_token,
@@ -70,11 +69,8 @@ def test_toolsets_do_not_disturb_the_header_token() -> None:
     assert seen["token"] == "h"
 
 
-def _inert() -> AgentProviders:
-    def _never(*_a: Any, **_k: Any) -> Any:
-        raise AssertionError("no provider runs while the tools are listed")
-
-    return AgentProviders(**{f.name: _never for f in dataclasses.fields(AgentProviders)})
+def _inert() -> Any:
+    return stub_dispatcher()
 
 
 @pytest.fixture(scope="module")

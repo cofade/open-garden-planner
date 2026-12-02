@@ -39,6 +39,7 @@ from open_garden_planner.ui.operations.selection import (
     move_objects,
     ungroup_objects,
 )
+from tests.operation_calls import call_op
 from tests.parity.harness import VOLATILE_KEYS
 
 NAMES = ("delete_objects", "move_objects", "group_objects", "ungroup_objects",
@@ -456,7 +457,7 @@ def _planted_bed(ctx: OpContext) -> tuple[Any, Any]:
 
 
 def _link(window: GardenPlannerApp, bed: Any, plant: Any) -> None:
-    window._do_agent_set_parent_bed(sid(plant), sid(bed))
+    call_op(window, "set_parent_bed", item_id=sid(plant), bed_id=sid(bed))
 
 
 def test_move_carries_the_beds_plants_clamps_one_common_offset_and_is_one_step(

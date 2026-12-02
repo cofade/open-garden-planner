@@ -35,16 +35,9 @@ from typing import Any
 
 import pytest
 
-from open_garden_planner.agent_api import providers as _providers
+from open_garden_planner.agent_api.providers import stub_dispatcher
 from open_garden_planner.agent_api.server import build_server
 from tests.agent_api_helpers import free_port, start_server
-
-
-def _stub_providers() -> _providers.AgentProviders:
-    return _providers.AgentProviders(
-        **dict.fromkeys(_providers.AgentProviders.__dataclass_fields__)
-    )
-
 
 # One copy of `free_port` used to live here; ten files had one and none of them
 # reserved anything. See tests/agent_api_helpers.py.
@@ -54,7 +47,7 @@ def _stub_providers() -> _providers.AgentProviders:
 
 class TestExplicitTransportSecurity:
     def _settings(self, port: int) -> Any:
-        mcp = build_server(_stub_providers(), port=port)
+        mcp = build_server(stub_dispatcher(), port=port)
         return mcp.settings.transport_security
 
     def test_the_bound_port_appears_in_the_allow_lists(self) -> None:
@@ -91,7 +84,7 @@ class TestExplicitTransportSecurity:
 
     def test_a_non_loopback_bind_host_is_carried_through(self) -> None:
         """The list is built from the host actually bound, not hardcoded."""
-        settings = build_server(_stub_providers(), host="localhost", port=9999)
+        settings = build_server(stub_dispatcher(), host="localhost", port=9999)
         assert "localhost:9999" in settings.settings.transport_security.allowed_hosts
 
 
@@ -139,7 +132,7 @@ def live_server(qtbot: Any) -> Any:
     its probe socket before the server binds — the window that made this fixture the
     one measured failure under `-n auto` (#509).
     """
-    server, port = start_server(_stub_providers())
+    server, port = start_server(stub_dispatcher())
     qtbot.waitUntil(lambda: bool(server.is_running), timeout=20000)
     yield server, port
     server.stop()

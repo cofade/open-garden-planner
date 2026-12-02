@@ -82,9 +82,11 @@ from open_garden_planner.ui.canvas.sun_shadow_controller import (
     SunShadowOverlayItem,
     collect_shadow_casters,
 )
+from open_garden_planner.ui.operations.objects import reconcile_bed_membership_command
 from open_garden_planner.ui.view3d import snapshot as snapshot_module
 from open_garden_planner.ui.view3d.snapshot import snapshot_records
 from tests import source_index
+from tests.operation_calls import call_op, op_context
 
 PLANS = Path(__file__).resolve().parents[1] / "fixtures" / "plans"
 JUNE = date(2026, 6, 21)
@@ -1101,7 +1103,7 @@ class TestLinkAndLiftAskTheSamePoint:
         assert plant.parent_bed_id == bed.item_id
         plant.set_antagonist_warning(True)
         # The prediction the agent's move uses to report the link outcome.
-        changed, new_parent, command = window._agent_reconcile_bed_membership_command(plant)
+        changed, new_parent, command = reconcile_bed_membership_command(op_context(window), plant)
         assert (changed, new_parent, command) == (False, None, None)
         assert plant.parent_bed_id == bed.item_id
 
@@ -1111,7 +1113,11 @@ class TestLinkAndLiftAskTheSamePoint:
         bed, plant = self._bed(window), self._probe(window, badge=True)
         window.canvas_scene.addItem(plant)
         assert plant.parent_bed_id is None
-        result = window._do_agent_set_parent_bed(str(plant.item_id), str(bed.item_id))
+        result = call_op(
+            window, "set_parent_bed",
+            item_id=str(plant.item_id),
+            bed_id=str(bed.item_id),
+        )
         assert result["link_is_geometric"] is True
         assert plant.parent_bed_id == bed.item_id
         record = snapshot_records(window.canvas_scene)[str(plant.item_id)]

@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from open_garden_planner.agent_api.providers import AgentProviders
+from open_garden_planner.agent_api.providers import stub_dispatcher
 from open_garden_planner.agent_api.server import (
     WriteAuthError,
     _bearer_token_middleware,
@@ -26,55 +26,22 @@ from open_garden_planner.agent_api.server import (
     _require_write_auth,
     build_server,
 )
-from tests.integration.agent_task_soil_stubs import TASK_SOIL_STUBS
 
 
-def _stub_providers() -> AgentProviders:
-    def _boom(*_a: Any, **_k: Any) -> dict[str, Any]:
-        raise AssertionError("provider must not run in an auth-only test")
-
-    return AgentProviders(
-        snapshot=lambda: {},
-        diagnostics=lambda: [],
-        render=lambda *_a, **_k: {},
-        save_plan=lambda **_k: {},
-        new_plan=_boom,
-        open_plan=_boom,
-        export_pdf=lambda *_a, **_k: {},
-        export_dxf=lambda **_k: {},
-        export_csv=lambda *_a, **_k: {},
-        create_object=_boom,
-        get_geometry=_boom,
-        get_succession_plan=_boom,
-        find_succession_gaps=_boom,
-        suggest_succession=_boom,
-        set_succession_plan=_boom,
-        move_object=_boom,
-        set_object_position=_boom,
-        delete_object=_boom,
-        resize_object=_boom,
-        rotate_object=_boom,
-        set_vertex=_boom,
-        add_vertex=_boom,
-        delete_vertex=_boom,
-        set_species=_boom,
-        set_parent_bed=_boom,
-        arrange_object=_boom,
-        set_object_layer=_boom,
-        create_layer=_boom,
-        rename_layer=_boom,
-        delete_layer=_boom,
-        set_active_layer=_boom,
-        set_layer_property=_boom,
-        undo=_boom,
-        redo=_boom,
-        **TASK_SOIL_STUBS,
-        get_history=_boom,
-        suggest_companions=_boom,
-        find_compatible_sets=_boom,
-        find_sets_for_bed=_boom,
-        check_placement=_boom,
-    )
+def _stub_providers(**answers: Any) -> Any:
+    """The reads answer inertly; every write operation is refused by the stub, so a
+    write that got past the token check would fail loudly. ``answers`` adds or
+    replaces operations a test names."""
+    return stub_dispatcher(**{
+        "snapshot": lambda: {},
+        "diagnostics": lambda: [],
+        "render": lambda *_a, **_k: {},
+        "save_plan": lambda **_k: {},
+        "export_pdf": lambda *_a, **_k: {},
+        "export_dxf": lambda **_k: {},
+        "export_csv": lambda *_a, **_k: {},
+        **answers,
+    })
 
 
 def _tool_names(mcp: Any) -> list[str]:
@@ -377,8 +344,6 @@ def test_file_tool_absent_when_writes_disabled(name: str) -> None:
 @pytest.mark.parametrize("presented", [None, "wrong"])
 def test_file_tool_refused_without_the_token(name: str, presented: str | None) -> None:
     """A call without the right token is refused before the provider runs (#812)."""
-    import dataclasses
-
     from mcp.server.fastmcp.exceptions import ToolError
 
     calls: list[str] = []
@@ -387,7 +352,7 @@ def test_file_tool_refused_without_the_token(name: str, presented: str | None) -
         calls.append(name)
         return {}
 
-    providers = dataclasses.replace(_stub_providers(), **{name: _record})
+    providers = _stub_providers(**{name: _record})
     mcp = build_server(providers, writes_enabled=True, write_token="tok")
 
     async def call() -> None:
@@ -401,15 +366,13 @@ def test_file_tool_refused_without_the_token(name: str, presented: str | None) -
 
 def test_file_tool_runs_with_the_token() -> None:
     """The control for the refusal test: with the token the provider does run."""
-    import dataclasses
-
     calls: list[str | None] = []
 
     def _save(file_path: str | None) -> dict[str, Any]:
         calls.append(file_path)
         return {"file_path": "x.ogp", "format": "ogp"}
 
-    providers = dataclasses.replace(_stub_providers(), save_plan=_save)
+    providers = _stub_providers(save_plan=_save)
     mcp = build_server(providers, writes_enabled=True, write_token="tok")
 
     async def call() -> None:
@@ -590,15 +553,13 @@ def test_plant_lists_resource_default_store(tmp_path: Path) -> None:
 
 def test_plant_lists_resource_custom_provider() -> None:
     """garden://plant-lists resource delegates to providers.get_plant_lists when provided."""
-    import dataclasses
-
     custom_called: list[bool] = []
 
     def custom_provider() -> list[dict[str, Any]]:
         custom_called.append(True)
         return [{"id": "custom-list", "name": "Custom", "description": "", "entries": []}]
 
-    providers = dataclasses.replace(_stub_providers(), get_plant_lists=custom_provider)
+    providers = _stub_providers(get_plant_lists=custom_provider)
 
     mcp = build_server(providers, writes_enabled=False)
     res = asyncio.run(mcp.read_resource("garden://plant-lists"))

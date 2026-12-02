@@ -705,8 +705,8 @@ def main_window_on_plan(clock_zone: Any = None, plan: Path = PLAN, *,
 
     # #1052: the Agent API server stays off, as in the workspace gate hook and the selection
     # driver. Left on, it bound port 8765 1.5 s after the window, and two drivers of a
-    # parallel render run competed for it. The agent scenarios call the window's
-    # ``_agent_render_3d`` directly and need no server. The store is this driver's own
+    # parallel render run competed for it. The agent scenarios run the window's
+    # ``render_3d`` operation through its dispatcher (``call_op``) and need no server. The store is this driver's own
     # (``quick3d_child_site``).
     store = app_settings.create_qsettings()
     store.setValue(app_settings.AppSettings.KEY_AGENT_API_ENABLED, False)
@@ -1099,14 +1099,15 @@ def scenario_daysoak(out: Path) -> dict[str, Any]:
 def scenario_agent(out: Path) -> dict[str, Any]:
     from open_garden_planner.ui.view3d.workspace import WorkspaceMode
     from open_garden_planner.ui.view3d.workspace_capture import CaptureRefused
+    from tests.operation_calls import call_op
 
     window, workspace = main_window_on_plan()
     result: dict[str, Any] = {}
 
-    def ask(*arguments: Any) -> dict[str, Any]:
+    def ask(camera: Any, size: tuple[int, int]) -> dict[str, Any]:
         started = time.perf_counter()
         try:
-            answer = window._agent_render_3d(*arguments)
+            answer = call_op(window, "render_3d", camera=camera, size=size)
         except CaptureRefused as refused:
             return {"refused": refused.code, "text": str(refused),
                     "ms": round((time.perf_counter() - started) * 1000.0, 1)}
@@ -1163,13 +1164,14 @@ def _ask_until_answered(window: Any, camera: Any, size: tuple[int, int],
     200 ms, until it answers with a picture (#736): the refusals it gave first, and how
     long it took."""
     from open_garden_planner.ui.view3d.workspace_capture import CaptureRefused
+    from tests.operation_calls import call_op
 
     refusals: list[str] = []
     answer: list[Any] = []
 
     def ask() -> bool:
         try:
-            answer.append(window._agent_render_3d(camera, size))
+            answer.append(call_op(window, "render_3d", camera=camera, size=size))
         except CaptureRefused as refused:
             refusals.append(refused.code)
             pump(200)

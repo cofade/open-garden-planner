@@ -25,7 +25,7 @@ from typing import Any
 import pytest
 from PyQt6.QtWidgets import QMessageBox
 
-from open_garden_planner.agent_api.providers import AgentProviders
+from open_garden_planner.agent_api.providers import stub_dispatcher
 from open_garden_planner.agent_api.server import build_server
 from open_garden_planner.app.application import GardenPlannerApp
 from open_garden_planner.app.settings import get_settings
@@ -115,12 +115,7 @@ async def _ok(session: Any, name: str, args: dict[str, Any]) -> dict[str, Any]:
 def _idempotent_tools_of(module: str | None) -> set[str]:
     """The idempotent changing tools a module declares (every module's for ``None``),
     from the registrar's record."""
-    def _never(*_a: Any, **_k: Any) -> Any:
-        raise AssertionError("no provider runs while the record is read")
-
-    import dataclasses
-
-    inert = AgentProviders(**{f.name: _never for f in dataclasses.fields(AgentProviders)})
+    inert = stub_dispatcher()
     mcp = build_server(inert, writes_enabled=True, write_token=_TOKEN)
     return {
         x.name

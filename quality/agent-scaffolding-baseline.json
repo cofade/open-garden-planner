@@ -1,0 +1,38 @@
+{
+  "_comment": "Shrink-only counts of the #813 scaffolding (AgentProviders, the _agent_<x> / _do_agent_<x> shims and their forwarders; definitions and exact-name strings included), file by file, issue #826. Checked by tests/unit/test_agent_scaffolding_retired.py; lower it with `python -m tests.unit.test_agent_scaffolding_retired --update-baseline`, which refuses any rise. Never raise a number: call the operation through the dispatcher instead. Transitional: the deletion pull request replaces the check by a hard assert that both sections are empty and deletes this file.",
+  "schema_version": 1,
+  "tests": {
+    "tests/unit/test_agent_api_providers_call.py": 4,
+    "tests/unit/test_agent_host_forwarders.py": 5
+  },
+  "production": {
+    "src/open_garden_planner/agent_api/__init__.py": 2,
+    "src/open_garden_planner/agent_api/providers.py": 4,
+    "src/open_garden_planner/agent_api/server.py": 3,
+    "src/open_garden_planner/agent_api/tools/constraints.py": 2,
+    "src/open_garden_planner/agent_api/tools/editing.py": 2,
+    "src/open_garden_planner/agent_api/tools/files.py": 2,
+    "src/open_garden_planner/agent_api/tools/garden.py": 2,
+    "src/open_garden_planner/agent_api/tools/geometry.py": 2,
+    "src/open_garden_planner/agent_api/tools/guilds.py": 2,
+    "src/open_garden_planner/agent_api/tools/history.py": 2,
+    "src/open_garden_planner/agent_api/tools/layers.py": 2,
+    "src/open_garden_planner/agent_api/tools/libraries.py": 2,
+    "src/open_garden_planner/agent_api/tools/network.py": 2,
+    "src/open_garden_planner/agent_api/tools/objects.py": 2,
+    "src/open_garden_planner/agent_api/tools/plan.py": 2,
+    "src/open_garden_planner/agent_api/tools/plan_data.py": 2,
+    "src/open_garden_planner/agent_api/tools/plan_setup.py": 2,
+    "src/open_garden_planner/agent_api/tools/prompts.py": 2,
+    "src/open_garden_planner/agent_api/tools/properties.py": 2,
+    "src/open_garden_planner/agent_api/tools/render.py": 2,
+    "src/open_garden_planner/agent_api/tools/resources.py": 2,
+    "src/open_garden_planner/agent_api/tools/selection.py": 2,
+    "src/open_garden_planner/agent_api/tools/settings.py": 2,
+    "src/open_garden_planner/agent_api/tools/sun_clock.py": 2,
+    "src/open_garden_planner/agent_api/tools/view3d.py": 2,
+    "src/open_garden_planner/agent_api/tools/view_state.py": 2,
+    "src/open_garden_planner/app/agent_host.py": 181,
+    "src/open_garden_planner/app/application.py": 255
+  }
+}

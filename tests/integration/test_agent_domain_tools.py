@@ -12,7 +12,6 @@ import threading
 from typing import Any
 
 from open_garden_planner.agent_api import (
-    AgentProviders,
     MainThreadBridge,
 )
 from open_garden_planner.agent_api.domain import (
@@ -21,6 +20,7 @@ from open_garden_planner.agent_api.domain import (
     suggest_companions_for_agent,
 )
 from open_garden_planner.agent_api.history import history_from_command_manager
+from open_garden_planner.agent_api.providers import stub_dispatcher
 from open_garden_planner.core import ProjectManager
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.services.companion_planting_service import (
@@ -29,14 +29,13 @@ from open_garden_planner.services.companion_planting_service import (
 from open_garden_planner.services.companion_sets import find_sets_for_bed
 from open_garden_planner.ui.canvas.items import RectangleItem
 from tests.agent_api_helpers import start_server
-from tests.integration.agent_task_soil_stubs import TASK_SOIL_STUBS
 
 
-def _providers(scene: Any, command_manager: Any) -> AgentProviders:
+def _providers(scene: Any, command_manager: Any) -> Any:
     bridge = MainThreadBridge()
     project_manager = ProjectManager()
     companion_service = CompanionPlantingService()
-    return AgentProviders(
+    return stub_dispatcher(
         snapshot=lambda: bridge.run_on_main(
             lambda: project_manager.snapshot_dict(scene)
         ),
@@ -47,39 +46,13 @@ def _providers(scene: Any, command_manager: Any) -> AgentProviders:
             lambda: {}
         ),
         save_plan=lambda **_k: bridge.run_on_main(lambda: {}),
-        new_plan=lambda *_a, **_k: {},
-        open_plan=lambda *_a, **_k: {},
         export_pdf=lambda **_k: bridge.run_on_main(
             lambda: {}
         ),
         export_dxf=lambda **_k: bridge.run_on_main(lambda: {}),
         export_csv=lambda **_k: bridge.run_on_main(lambda: {}),
-        create_object=lambda **_kw: {},
-        get_geometry=lambda **_k: {},
-        get_succession_plan=lambda **_k: {},
-        find_succession_gaps=lambda **_k: [],
-        suggest_succession=lambda *_a, **_k: [],
-        set_succession_plan=lambda *_a, **_k: {},
-        move_object=lambda **_k: {},
-        set_object_position=lambda **_k: {},
-        delete_object=lambda **_k: {},
-        resize_object=lambda **_k: {},
-        rotate_object=lambda **_k: {},
-        set_vertex=lambda **_k: {},
-        add_vertex=lambda **_k: {},
-        delete_vertex=lambda **_k: {},
-        set_species=lambda **_k: {},
-        set_parent_bed=lambda **_k: {},
-        arrange_object=lambda **_k: {},
-        set_object_layer=lambda **_k: {},
-        create_layer=lambda **_k: {},
-        rename_layer=lambda **_k: {},
-        delete_layer=lambda **_k: {},
-        set_active_layer=lambda **_k: {},
-        set_layer_property=lambda **_k: {},
         undo=lambda: bridge.run_on_main(lambda: {}),
         redo=lambda: bridge.run_on_main(lambda: {}),
-        **TASK_SOIL_STUBS,
         get_history=lambda: bridge.run_on_main(
             lambda: history_from_command_manager(command_manager).model_dump()
         ),

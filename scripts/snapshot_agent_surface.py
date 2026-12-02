@@ -44,7 +44,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import dataclasses
 import difflib
 import importlib.metadata
 import json
@@ -57,7 +56,7 @@ import script_isolation  # scripts/ is on sys.path when a script runs
 if __name__ == "__main__":  # run as a script: before the app is imported
     script_isolation.isolate_profile()
 
-from open_garden_planner.agent_api.providers import AgentProviders
+from open_garden_planner.agent_api.providers import stub_dispatcher
 from open_garden_planner.agent_api.server import build_server
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,17 +75,13 @@ CONFIGURATIONS: dict[str, dict[str, Any]] = {
 }
 
 
-def _inert_providers() -> AgentProviders:
-    """Every provider field set to a callable that refuses to run.
+def _inert_providers() -> Any:
+    """A stub dispatcher that answers no operation (#826).
 
-    Listing the surface must never touch plan data; a provider that runs here is a
+    Listing the surface must never touch plan data; an operation that runs here is a
     bug in this script or in ``build_server``.
     """
-
-    def _refuse(*_args: Any, **_kwargs: Any) -> Any:
-        raise AssertionError("a provider ran while the Agent API surface was listed")
-
-    return AgentProviders(**{f.name: _refuse for f in dataclasses.fields(AgentProviders)})
+    return stub_dispatcher()
 
 
 def _dump(model: Any) -> dict[str, Any]:

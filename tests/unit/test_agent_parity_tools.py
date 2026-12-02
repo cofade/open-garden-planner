@@ -14,7 +14,6 @@ Three kinds of test:
 
 from __future__ import annotations
 
-import dataclasses
 import json
 from collections.abc import Iterator
 from pathlib import Path
@@ -64,16 +63,10 @@ def test_the_scan_is_not_blind() -> None:
 
 
 def _live_tools() -> dict[str, Any]:
-    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.providers import stub_dispatcher
     from open_garden_planner.agent_api.server import build_server
 
-    def stub(*_a: Any, **_k: Any) -> Any:
-        raise AssertionError("no tool runs in this test")
-
-    fields = [f.name for f in dataclasses.fields(AgentProviders)]
-    mcp = build_server(
-        AgentProviders(**dict.fromkeys(fields, stub)), writes_enabled=True, write_token="tok"
-    )
+    mcp = build_server(stub_dispatcher(), writes_enabled=True, write_token="tok")
     return {x.name: x for x in mcp.registrations if x.kind == "tool"}
 
 

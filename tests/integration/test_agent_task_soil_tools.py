@@ -5,15 +5,14 @@ of it. That choice is the point of the file: #291 shipped six releases with the
 embedded server never starting in the frozen exe, and the recurring failure mode
 this repo keeps paying for is a tool that is unit-tested, registered, and never
 actually wired to anything. A harness that re-implements the provider body would
-test itself and pass happily while the real ``_do_agent_*`` method raised on
-first call.
+test itself and pass happily while the real operation raised on first call.
 
 Two layers are covered, because they fail differently:
 
 * the READ tools over a real MCP client, so the transport, the ``@mcp.tool()``
   registration and the main-thread hop are all exercised; and
-* the WRITE tools through the app's own provider methods, which is where the
-  one-undo-step and refusal contracts actually live.
+* the WRITE tools through the app's own dispatcher (``tests/operation_calls``),
+  which runs the operation where the one-undo-step and refusal contracts live.
 
 Every write assertion checks the UNDO DEPTH, not merely that undo works — "undo
 does something" passes for a write that pushed three commands.
@@ -33,8 +32,15 @@ from open_garden_planner.app.application import GardenPlannerApp
 from open_garden_planner.app.settings import get_settings
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.ui.canvas.items.rectangle_item import RectangleItem
+from open_garden_planner.ui.operations.garden import build_task_state
+from tests.operation_calls import call_op, op_context
 
 TODAY = "2026-10-03"
+#: record_soil_test's parameters; the tool passes each, None when the agent leaves it out.
+_SOIL_TEST_PARAMS = (
+    "bed_id", "ph", "n_level", "p_level", "k_level", "ca_level", "mg_level", "s_level",
+    "soil_texture", "test_date", "notes",
+)
 LOCATION = {
     "latitude": 52.5,
     "longitude": 13.4,
@@ -67,7 +73,8 @@ def app(qtbot: Any):
     trellis.object_type = ObjectType.TRELLIS
     win.canvas_scene.addItem(trellis)
 
-    win._agent_set_frost_alerts([])
+    # Through the app's own wiring: the planting calendar's signal feeds the alerts.
+    win.calendar_view.frost_alerts_ready.emit([])
     # These tests deliberately dirty the plan, and pytestqt closes the window in
     # its own teardown — where closeEvent raises a MODAL unsaved-changes dialog
     # and hangs the run. Neutralise it on the INSTANCE (not the class, so no
@@ -95,11 +102,11 @@ def trellis_id(app: Any) -> str:
 
 
 def _undo_depth(app: Any) -> int:
-    return app._agent_get_history()["undo_depth"]
+    return call_op(app, "get_history")["undo_depth"]
 
 
 def _redo_depth(app: Any) -> int:
-    return app._agent_get_history()["redo_depth"]
+    return call_op(app, "get_history")["redo_depth"]
 
 
 @pytest.fixture
@@ -347,8 +354,15 @@ class TestTaskReads:
         app._project_manager.set_propagation_override(
             "override fixture", "prick_out", "2026-03-10", "2026-03-10",
         )
-        result = app._agent_get_tasks(
-            source="propagation", from_date="2025-01-01", to_date="2027-12-31", today=TODAY,
+        result = call_op(
+            app, "get_tasks",
+            from_date="2025-01-01",
+            to_date="2027-12-31",
+            source="propagation",
+            bed_id=None,
+            species_key=None,
+            include_dismissed=False,
+            today=TODAY,
         )
         overridden = [t for t in result["tasks"] if t["task_type"] == "prick_out"]
         assert len(overridden) == 1
@@ -357,11 +371,11 @@ class TestTaskReads:
         plans = app.calendar_view._build_propagation_plans(rows, datetime.date(2027, 4, 15), seeds)
         gui_tasks = generate_propagation_tasks(PlanState(
             today=datetime.date(2026, 3, 10), year=2027,
-            plant_rows=app._agent_build_task_state(datetime.date(2026, 3, 10)).plant_rows,
+            plant_rows=build_task_state(op_context(app), datetime.date(2026, 3, 10)).plant_rows,
             prop_plans=plans, actionable_only=False,
         ))
         assert next(t.task_id for t in gui_tasks if t.task_type == "prick_out") == overridden[0]["task_id"]
-        calendar = app._agent_get_task_calendar(year=2026, today=TODAY)
+        calendar = call_op(app, "get_task_calendar", year=2026, today=TODAY)
         march = next(b for b in calendar["months"] if b["month"] == "2026-03")
         assert march["by_source"]["propagation"] == 1
 
@@ -375,14 +389,21 @@ class TestTaskReads:
         plant.metadata["plant_species"] = species
         app.canvas_scene.addItem(plant)
         def read(end: str) -> list[dict]:
-            return app._agent_get_tasks(
-                source="calendar", from_date="2026-01-01", to_date=end, today=TODAY,
+            return call_op(
+                app, "get_tasks",
+                from_date="2026-01-01",
+                to_date=end,
+                source="calendar",
+                bed_id=None,
+                species_key=None,
+                include_dismissed=False,
+                today=TODAY,
             )["tasks"]
         narrow = read("2026-12-31")
         wider = read("2027-12-31")
         autumn = next(t for t in wider if t["task_id"] == "allium sativum:direct_sow:2027")
         assert autumn in narrow
-        calendar = app._agent_get_task_calendar(year=2026, today=TODAY)
+        calendar = call_op(app, "get_task_calendar", year=2026, today=TODAY)
         assert "2026-10" in [b["month"] for b in calendar["months"]]
 
     @pytest.mark.parametrize("year", [2026, 2027])
@@ -405,13 +426,19 @@ class TestTaskReads:
         plans = app.calendar_view._build_propagation_plans(rows, last_frost, seeds)
         expected = generate_propagation_tasks(PlanState(
             today=datetime.date(2026, 10, 3), year=year,
-            plant_rows=app._agent_build_task_state(datetime.date(2026, 10, 3)).plant_rows,
+            plant_rows=build_task_state(op_context(app), datetime.date(2026, 10, 3)).plant_rows,
             prop_plans=plans, actionable_only=False,
         ))
         assert len(expected) == 2
-        result = app._agent_get_tasks(
-            source="propagation", from_date=f"{year}-01-01",
-            to_date=f"{year}-12-31", today=TODAY,
+        result = call_op(
+            app, "get_tasks",
+            from_date=f"{year}-01-01",
+            to_date=f"{year}-12-31",
+            source="propagation",
+            bed_id=None,
+            species_key=None,
+            include_dismissed=False,
+            today=TODAY,
         )
         assert [(t["task_id"], t["start_date"], t["end_date"]) for t in result["tasks"]] == sorted(
             [(t.task_id, t.start_date.isoformat(), t.end_date.isoformat()) for t in expected],
@@ -427,8 +454,15 @@ class TestTaskReads:
             "direct_sow_start": -2, "direct_sow_end": 0,
         }
         app.canvas_scene.addItem(plant)
-        result = app._agent_get_tasks(
-            from_date=f"{year}-04-01", to_date=f"{year}-04-30", today=TODAY,
+        result = call_op(
+            app, "get_tasks",
+            from_date=f"{year}-04-01",
+            to_date=f"{year}-04-30",
+            source=None,
+            bed_id=None,
+            species_key=None,
+            include_dismissed=False,
+            today=TODAY,
         )
         assert result["total"] == 1
         assert result["tasks"][0]["start_date"] == f"{year}-04-01"
@@ -445,12 +479,21 @@ class TestTaskReads:
             "harvest_start": 8, "harvest_end": 12,
         }
         app.canvas_scene.addItem(plant)
-        calendar = app._agent_get_task_calendar(year=year, today=TODAY)
+        calendar = call_op(app, "get_task_calendar", year=year, today=TODAY)
         assert [b["month"] for b in calendar["months"]] == [f"{year}-04", f"{year}-06", f"{year}-07"]
         assert sum(b["by_source"].get("calendar", 0) for b in calendar["months"]) == 3
 
     def test_get_tasks_reports_coverage_and_a_window(self, app: Any) -> None:
-        result = app._agent_get_tasks(today=TODAY)
+        result = call_op(
+            app, "get_tasks",
+            from_date=None,
+            to_date=None,
+            source=None,
+            bed_id=None,
+            species_key=None,
+            include_dismissed=False,
+            today=TODAY,
+        )
         assert result["coverage"] == "full", "the fixture has frost dates"
         assert result["today"] == TODAY
         assert result["from_date"] == "2026-09-03"
@@ -468,44 +511,125 @@ class TestTaskReads:
             severity="red",
             affected_plant_ids=["p1"],
         )
-        app._agent_set_frost_alerts([alert])
-        future = [t["task_id"] for t in app._agent_get_tasks(today="2031-07-01")["tasks"]]
+        app.calendar_view.frost_alerts_ready.emit([alert])
+        future = [t["task_id"] for t in call_op(
+            app, "get_tasks",
+            from_date=None,
+            to_date=None,
+            source=None,
+            bed_id=None,
+            species_key=None,
+            include_dismissed=False,
+            today="2031-07-01",
+        )["tasks"]]
         assert f"frost:{alert.date}:red" not in future
 
-        ids = [t["task_id"] for t in app._agent_get_tasks()["tasks"]]
+        ids = [t["task_id"] for t in call_op(
+            app, "get_tasks",
+            from_date=None,
+            to_date=None,
+            source=None,
+            bed_id=None,
+            species_key=None,
+            include_dismissed=False,
+            today=None,
+        )["tasks"]]
         assert ids.count(f"frost:{alert.date}:red") == 1
 
     def test_get_tasks_is_reproducible(self, app: Any) -> None:
         """Two calls, same reference date, byte-identical answer."""
-        assert app._agent_get_tasks(today=TODAY) == app._agent_get_tasks(today=TODAY)
+        assert call_op(
+            app, "get_tasks",
+            from_date=None,
+            to_date=None,
+            source=None,
+            bed_id=None,
+            species_key=None,
+            include_dismissed=False,
+            today=TODAY,
+        ) == call_op(
+            app, "get_tasks",
+            from_date=None,
+            to_date=None,
+            source=None,
+            bed_id=None,
+            species_key=None,
+            include_dismissed=False,
+            today=TODAY,
+        )
 
     def test_missing_location_degrades_loudly(self, app: Any) -> None:
         """No geo-location ⇒ no frost dates ⇒ the marker, not an empty week."""
         app._project_manager.set_location({})
-        result = app._agent_get_tasks(today=TODAY)
+        result = call_op(
+            app, "get_tasks",
+            from_date=None,
+            to_date=None,
+            source=None,
+            bed_id=None,
+            species_key=None,
+            include_dismissed=False,
+            today=TODAY,
+        )
         assert result["coverage"] == "no_frost_dates"
 
     def test_unknown_source_is_refused_not_ignored(self, app: Any) -> None:
         """A typo must not silently return 'everything'."""
         with pytest.raises(ValueError, match="not a task source"):
-            app._agent_get_tasks(source="calender", today=TODAY)
+            call_op(
+                app, "get_tasks",
+                from_date=None,
+                to_date=None,
+                source="calender",
+                bed_id=None,
+                species_key=None,
+                include_dismissed=False,
+                today=TODAY,
+            )
 
     @pytest.mark.parametrize(
         "source", ["calendar", "propagation", "succession", "frost", "manual"]
     )
     def test_declared_sources_are_accepted(self, app: Any, source: str) -> None:
-        assert app._agent_get_tasks(source=source, today=TODAY)["total"] >= 0
+        assert call_op(
+            app, "get_tasks",
+            from_date=None,
+            to_date=None,
+            source=source,
+            bed_id=None,
+            species_key=None,
+            include_dismissed=False,
+            today=TODAY,
+        )["total"] >= 0
 
     def test_malformed_injected_date_is_refused(self, app: Any) -> None:
         with pytest.raises(ValueError, match="ISO date"):
-            app._agent_get_tasks(today="03/10/2026")
+            call_op(
+                app, "get_tasks",
+                from_date=None,
+                to_date=None,
+                source=None,
+                bed_id=None,
+                species_key=None,
+                include_dismissed=False,
+                today="03/10/2026",
+            )
 
     def test_malformed_window_date_is_refused(self, app: Any) -> None:
         with pytest.raises(ValueError, match="ISO date"):
-            app._agent_get_tasks(from_date="yesterday", today=TODAY)
+            call_op(
+                app, "get_tasks",
+                from_date="yesterday",
+                to_date=None,
+                source=None,
+                bed_id=None,
+                species_key=None,
+                include_dismissed=False,
+                today=TODAY,
+            )
 
     def test_get_task_calendar_buckets_by_month(self, app: Any) -> None:
-        result = app._agent_get_task_calendar(today=TODAY)
+        result = call_op(app, "get_task_calendar", year=None, today=TODAY)
         assert result["year"] == 2026
         assert result["coverage"] == "full"
         for month in result["months"]:
@@ -514,7 +638,7 @@ class TestTaskReads:
 
     def test_calendar_year_out_of_range_is_refused(self, app: Any) -> None:
         with pytest.raises(ValueError, match="out of range"):
-            app._agent_get_task_calendar(year=12, today=TODAY)
+            call_op(app, "get_task_calendar", year=12, today=TODAY)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -525,8 +649,12 @@ class TestTaskReads:
 class TestManualTaskWrites:
     def test_add_then_undo_removes_the_task(self, app: Any) -> None:
         before = _undo_depth(app)
-        result = app._agent_add_manual_task(
-            title="Order seed", date="2026-10-05", notes="tomato", bed_id=None
+        result = call_op(
+            app, "add_manual_task",
+            title="Order seed",
+            date="2026-10-05",
+            notes="tomato",
+            bed_id=None,
         )
         assert _undo_depth(app) == before + 1, "exactly one undo step"
 
@@ -535,50 +663,71 @@ class TestManualTaskWrites:
         # `manual_tasks` holds ManualTask.to_dict() values, not objects.
         assert app._project_manager.manual_tasks[task_id]["title"] == "Order seed"
 
-        app._agent_undo()
+        call_op(app, "undo")
         assert task_id not in app._project_manager.manual_tasks
         assert _undo_depth(app) == before
 
     def test_edit_is_one_undo_step_and_restores(self, app: Any) -> None:
-        created = app._agent_add_manual_task(title="Order seed", date="2026-10-05")
+        created = call_op(app, "add_manual_task", title="Order seed", date="2026-10-05")
         task_id = created["task_id"]
         before_edit = _undo_depth(app)
 
-        app._agent_edit_manual_task(
-            task_id=task_id, title="Order seeds NOW", date="2026-10-06"
+        call_op(
+            app, "edit_manual_task",
+            title="Order seeds NOW",
+            date="2026-10-06",
+            task_id=task_id,
         )
         assert _undo_depth(app) == before_edit + 1
         assert app._project_manager.manual_tasks[task_id]["title"] == "Order seeds NOW"
 
-        app._agent_undo()
+        call_op(app, "undo")
         assert app._project_manager.manual_tasks[task_id]["title"] == "Order seed"
 
     def test_delete_is_one_undo_step_and_restores(self, app: Any) -> None:
-        created = app._agent_add_manual_task(title="Order seed")
+        created = call_op(app, "add_manual_task", title="Order seed")
         task_id = created["task_id"]
         before_delete = _undo_depth(app)
 
-        result = app._agent_delete_manual_task(task_id)
+        result = call_op(app, "delete_manual_task", task_id=task_id)
         assert result["deleted"] is True
         assert _undo_depth(app) == before_delete + 1
         assert task_id not in app._project_manager.manual_tasks
 
-        app._agent_undo()
+        call_op(app, "undo")
         assert task_id in app._project_manager.manual_tasks
 
     def test_added_task_is_visible_to_get_tasks(self, app: Any) -> None:
-        app._agent_add_manual_task(title="Order seed", date=TODAY)
-        tasks = app._agent_get_tasks(source="manual", today=TODAY)
+        call_op(app, "add_manual_task", title="Order seed", date=TODAY)
+        tasks = call_op(
+            app, "get_tasks",
+            from_date=None,
+            to_date=None,
+            source="manual",
+            bed_id=None,
+            species_key=None,
+            include_dismissed=False,
+            today=TODAY,
+        )
         assert [t["title"] for t in tasks["tasks"]] == ["Order seed"]
 
     def test_undated_task_is_visible_in_a_filtered_read(self, app: Any) -> None:
-        app._agent_add_manual_task(title="Undated chore")
-        tasks = app._agent_get_tasks(source="manual", from_date=TODAY, to_date=TODAY)
+        call_op(app, "add_manual_task", title="Undated chore")
+        tasks = call_op(
+            app, "get_tasks",
+            from_date=TODAY,
+            to_date=TODAY,
+            source="manual",
+            bed_id=None,
+            species_key=None,
+            include_dismissed=False,
+            today=None,
+        )
         assert [t["title"] for t in tasks["tasks"]] == ["Undated chore"]
 
     def test_task_ids_are_unique_across_calls(self, app: Any) -> None:
-        a = app._agent_add_manual_task(title="One")
-        b = app._agent_add_manual_task(title="Two")
+        a = call_op(app, "add_manual_task", title="One")
+        b = call_op(app, "add_manual_task", title="Two")
         assert a["task_id"] != b["task_id"]
 
     # -- refusals: scene AND stack must be untouched -----------------------
@@ -586,21 +735,21 @@ class TestManualTaskWrites:
     def test_empty_title_is_refused_inertly(self, app: Any) -> None:
         before, tasks_before = _undo_depth(app), dict(app._project_manager.manual_tasks)
         with pytest.raises(ValueError, match="title is required"):
-            app._agent_add_manual_task(title="   ")
+            call_op(app, "add_manual_task", title="   ")
         assert _undo_depth(app) == before
         assert app._project_manager.manual_tasks == tasks_before
 
     def test_malformed_date_is_refused_inertly(self, app: Any) -> None:
         before = _undo_depth(app)
         with pytest.raises(ValueError, match="ISO date"):
-            app._agent_add_manual_task(title="Order seed", date="soon")
+            call_op(app, "add_manual_task", title="Order seed", date="soon")
         assert _undo_depth(app) == before
         assert app._project_manager.manual_tasks == {}
 
     def test_unknown_bed_is_refused_inertly(self, app: Any) -> None:
         before = _undo_depth(app)
         with pytest.raises(ValueError):
-            app._agent_add_manual_task(title="Order seed", bed_id="not-a-uuid")
+            call_op(app, "add_manual_task", title="Order seed", bed_id="not-a-uuid")
         assert _undo_depth(app) == before
         assert app._project_manager.manual_tasks == {}
 
@@ -608,7 +757,7 @@ class TestManualTaskWrites:
         """A trellis holds no soil; it is still refused for a bed-linked task."""
         before = _undo_depth(app)
         with pytest.raises(ValueError):
-            app._agent_add_manual_task(title="Order seed", bed_id=trellis_id)
+            call_op(app, "add_manual_task", title="Order seed", bed_id=trellis_id)
         assert _undo_depth(app) == before
 
     def test_editing_a_generated_task_is_refused_by_name(self, app: Any) -> None:
@@ -618,7 +767,7 @@ class TestManualTaskWrites:
         generated_id = make_calendar_task_id("solanum_lycopersicum", "direct_sow", 2026)
         before = _undo_depth(app)
         with pytest.raises(ValueError, match="derived from the plan"):
-            app._agent_edit_manual_task(task_id=generated_id, title="Hijacked")
+            call_op(app, "edit_manual_task", title="Hijacked", task_id=generated_id)
         assert _undo_depth(app) == before, "the refusal must not push a command"
 
     def test_deleting_a_generated_task_is_refused_by_name(self, app: Any) -> None:
@@ -627,28 +776,28 @@ class TestManualTaskWrites:
         generated_id = make_calendar_task_id("solanum_lycopersicum", "direct_sow", 2026)
         before = _undo_depth(app)
         with pytest.raises(ValueError, match="derived from the plan"):
-            app._agent_delete_manual_task(generated_id)
+            call_op(app, "delete_manual_task", task_id=generated_id)
         assert _undo_depth(app) == before
 
     def test_deleting_an_unknown_task_is_refused(self, app: Any) -> None:
         before = _undo_depth(app)
         with pytest.raises(ValueError, match="No manual task"):
-            app._agent_delete_manual_task("11111111-1111-1111-1111-111111111111")
+            call_op(app, "delete_manual_task", task_id="11111111-1111-1111-1111-111111111111")
         assert _undo_depth(app) == before
 
     def test_redo_restores_a_deleted_task(self, app: Any) -> None:
         """add -> delete -> undo -> redo walks the stack both ways."""
-        created = app._agent_add_manual_task(title="Order seed")
-        app._agent_delete_manual_task(created["task_id"])
+        created = call_op(app, "add_manual_task", title="Order seed")
+        call_op(app, "delete_manual_task", task_id=created["task_id"])
         assert created["task_id"] not in app._project_manager.manual_tasks
 
-        app._agent_undo()
+        call_op(app, "undo")
         assert created["task_id"] in app._project_manager.manual_tasks, (
             "undoing the delete must bring the task back"
         )
         assert _redo_depth(app) == 1
 
-        app._agent_redo()
+        call_op(app, "redo")
         assert created["task_id"] not in app._project_manager.manual_tasks, (
             "redoing the delete must remove it again"
         )
@@ -662,17 +811,43 @@ class TestManualTaskWrites:
 
 class TestSoilReads:
     def test_global_fallback_uses_global_history_for_staleness(self, app: Any, bed_id: str) -> None:
-        app._agent_record_soil_test(ph=5.0, test_date="2025-01-01")
-        status = app._agent_get_soil_status(bed_id=bed_id, today=TODAY)["beds"][0]
+        call_op(
+            app, "record_soil_test",
+            bed_id=None,
+            ph=5.0,
+            n_level=None,
+            p_level=None,
+            k_level=None,
+            ca_level=None,
+            mg_level=None,
+            s_level=None,
+            soil_texture=None,
+            test_date="2025-01-01",
+            notes=None,
+        )
+        status = call_op(app, "get_soil_status", bed_id=bed_id, today=TODAY)["beds"][0]
         assert status["record_source"] == "global"
         assert status["is_test_overdue"] is True
 
     def test_amendment_names_follow_the_ui_language(self, app: Any, bed_id: str) -> None:
-        app._agent_record_soil_test(bed_id=bed_id, ph=5.0, n_level=0, k_level=1)
+        call_op(
+            app, "record_soil_test",
+            bed_id=bed_id,
+            ph=5.0,
+            n_level=0,
+            p_level=None,
+            k_level=1,
+            ca_level=None,
+            mg_level=None,
+            s_level=None,
+            soil_texture=None,
+            test_date=None,
+            notes=None,
+        )
         get_settings().language = "en"
-        english = app._agent_recommend_amendments(bed_id)["recommendations"]
+        english = call_op(app, "recommend_amendments", bed_id=bed_id, today=None)["recommendations"]
         get_settings().language = "de"
-        german = app._agent_recommend_amendments(bed_id)["recommendations"]
+        german = call_op(app, "recommend_amendments", bed_id=bed_id, today=None)["recommendations"]
         from open_garden_planner.services.soil_service import SoilService
         recs = SoilService.calculate_amendments(
             app._soil_service.get_effective_record(bed_id), bed_area_m2=2.0,
@@ -690,22 +865,49 @@ class TestSoilReads:
         German UI must produce German amendment task titles while the task id
         keeps the English data name (saved done/snooze state is keyed by it).
         """
-        app._agent_record_soil_test(
-            bed_id=bed_id, ph=8.5, n_level=0, p_level=0, k_level=1
+        call_op(
+            app, "record_soil_test",
+            bed_id=bed_id,
+            ph=8.5,
+            n_level=0,
+            p_level=0,
+            k_level=1,
+            ca_level=None,
+            mg_level=None,
+            s_level=None,
+            soil_texture=None,
+            test_date=None,
+            notes=None,
         )
         get_settings().language = "en"
-        en_recs = app._agent_recommend_amendments(bed_id, today=TODAY)["recommendations"]
+        en_recs = call_op(app, "recommend_amendments", bed_id=bed_id, today=TODAY)["recommendations"]
         en_tasks = [
-            t for t in app._agent_get_tasks(source="soil", today=TODAY)["tasks"]
+            t for t in call_op(
+                app, "get_tasks",
+                from_date=None,
+                to_date=None,
+                source="soil",
+                bed_id=None,
+                species_key=None,
+                include_dismissed=False,
+                today=TODAY,
+            )["tasks"]
             if t["task_type"] == "soil_amendment"
         ]
         get_settings().language = "de"
         try:
-            de_recs = app._agent_recommend_amendments(
-                bed_id, today=TODAY
-            )["recommendations"]
+            de_recs = call_op(app, "recommend_amendments", bed_id=bed_id, today=TODAY)["recommendations"]
             de_tasks = [
-                t for t in app._agent_get_tasks(source="soil", today=TODAY)["tasks"]
+                t for t in call_op(
+                    app, "get_tasks",
+                    from_date=None,
+                    to_date=None,
+                    source="soil",
+                    bed_id=None,
+                    species_key=None,
+                    include_dismissed=False,
+                    today=TODAY,
+                )["tasks"]
                 if t["task_type"] == "soil_amendment"
             ]
         finally:
@@ -725,7 +927,7 @@ class TestSoilReads:
             assert task["title"].split(" — ")[0] in en_names
 
     def test_untested_bed_is_never_reported_as_fine(self, app: Any, bed_id: str) -> None:
-        result = app._agent_get_soil_status(bed_id=bed_id, today=TODAY)
+        result = call_op(app, "get_soil_status", bed_id=bed_id, today=TODAY)
         beds = result["beds"]
         assert len(beds) == 1
         assert beds[0]["coverage"] == "no_soil_test"
@@ -735,10 +937,21 @@ class TestSoilReads:
 
     def test_global_default_is_labelled_as_the_default(self, app: Any, bed_id: str) -> None:
         """A plan-wide reading must never look like this bed's own."""
-        app._agent_record_soil_test(
-            bed_id=None, ph=6.5, n_level=3, p_level=3, k_level=3
+        call_op(
+            app, "record_soil_test",
+            bed_id=None,
+            ph=6.5,
+            n_level=3,
+            p_level=3,
+            k_level=3,
+            ca_level=None,
+            mg_level=None,
+            s_level=None,
+            soil_texture=None,
+            test_date=None,
+            notes=None,
         )
-        status = app._agent_get_soil_status(bed_id=bed_id, today=TODAY)["beds"][0]
+        status = call_op(app, "get_soil_status", bed_id=bed_id, today=TODAY)["beds"][0]
         assert status["record_source"] == "global"
         assert status["coverage"] == "ok"
         assert status["ph"] == 6.5
@@ -746,8 +959,21 @@ class TestSoilReads:
     def test_bed_record_reports_its_own_source(
         self, app: Any, bed_id: str
     ) -> None:
-        app._agent_record_soil_test(bed_id=bed_id, ph=6.5, n_level=3)
-        status = app._agent_get_soil_status(bed_id=bed_id, today=TODAY)["beds"][0]
+        call_op(
+            app, "record_soil_test",
+            bed_id=bed_id,
+            ph=6.5,
+            n_level=3,
+            p_level=None,
+            k_level=None,
+            ca_level=None,
+            mg_level=None,
+            s_level=None,
+            soil_texture=None,
+            test_date=None,
+            notes=None,
+        )
+        status = call_op(app, "get_soil_status", bed_id=bed_id, today=TODAY)["beds"][0]
         assert status["record_source"] == "bed"
         assert status["levels"]["n"]["health_level"] == "good"
 
@@ -755,27 +981,53 @@ class TestSoilReads:
         self, app: Any, bed_id: str
     ) -> None:
         """The engine rates pH and N/P/K only; Ca/Mg/S must not borrow a rating."""
-        app._agent_record_soil_test(bed_id=bed_id, ph=6.5, ca_level=0)
-        levels = app._agent_get_soil_status(bed_id=bed_id, today=TODAY)["beds"][0]["levels"]
+        call_op(
+            app, "record_soil_test",
+            bed_id=bed_id,
+            ph=6.5,
+            n_level=None,
+            p_level=None,
+            k_level=None,
+            ca_level=0,
+            mg_level=None,
+            s_level=None,
+            soil_texture=None,
+            test_date=None,
+            notes=None,
+        )
+        levels = call_op(app, "get_soil_status", bed_id=bed_id, today=TODAY)["beds"][0]["levels"]
         assert levels["ca"]["level"] == 0
         assert levels["ca"]["health_level"] is None
 
     def test_trellis_is_refused_for_soil(self, app: Any, trellis_id: str) -> None:
         with pytest.raises(ValueError):
-            app._agent_get_soil_status(bed_id=trellis_id, today=TODAY)
+            call_op(app, "get_soil_status", bed_id=trellis_id, today=TODAY)
 
     def test_recommendations_are_empty_but_labelled_when_untested(
         self, app: Any, bed_id: str
     ) -> None:
-        result = app._agent_recommend_amendments(bed_id=bed_id, today=TODAY)
+        result = call_op(app, "recommend_amendments", bed_id=bed_id, today=TODAY)
         assert result["coverage"] == "no_soil_test"
         assert result["recommendations"] == []
 
     def test_recommendations_appear_once_a_test_exists(
         self, app: Any, bed_id: str
     ) -> None:
-        app._agent_record_soil_test(bed_id=bed_id, ph=5.0, n_level=0, k_level=1)
-        result = app._agent_recommend_amendments(bed_id=bed_id, today=TODAY)
+        call_op(
+            app, "record_soil_test",
+            bed_id=bed_id,
+            ph=5.0,
+            n_level=0,
+            p_level=None,
+            k_level=1,
+            ca_level=None,
+            mg_level=None,
+            s_level=None,
+            soil_texture=None,
+            test_date=None,
+            notes=None,
+        )
+        result = call_op(app, "recommend_amendments", bed_id=bed_id, today=TODAY)
         assert result["coverage"] == "ok"
         assert result["total"] > 0, "acidic, N-depleted soil must produce advice"
         for rec in result["recommendations"]:
@@ -786,8 +1038,21 @@ class TestSoilReads:
         self, app: Any, bed_id: str
     ) -> None:
         """The agent's disagreements and the user's borders must not diverge."""
-        app._agent_record_soil_test(bed_id=bed_id, ph=8.5, n_level=3, k_level=3)
-        result = app._agent_get_soil_mismatches(bed_id=bed_id, today=TODAY)
+        call_op(
+            app, "record_soil_test",
+            bed_id=bed_id,
+            ph=8.5,
+            n_level=3,
+            p_level=None,
+            k_level=3,
+            ca_level=None,
+            mg_level=None,
+            s_level=None,
+            soil_texture=None,
+            test_date=None,
+            notes=None,
+        )
+        result = call_op(app, "get_soil_mismatches", bed_id=bed_id, today=TODAY)
         assert result["beds"][bed_id]["coverage"] == "ok"
         for mismatch in result["beds"][bed_id]["mismatches"]:
             assert len(mismatch["reason_codes"]) == len(mismatch["reasons"])
@@ -799,7 +1064,7 @@ class TestSoilReads:
     def test_untested_bed_mismatches_are_labelled(
         self, app: Any, bed_id: str
     ) -> None:
-        result = app._agent_get_soil_mismatches(bed_id=bed_id, today=TODAY)
+        result = call_op(app, "get_soil_mismatches", bed_id=bed_id, today=TODAY)
         assert result["beds"][bed_id]["coverage"] == "no_soil_test"
 
 
@@ -811,14 +1076,25 @@ class TestSoilReads:
 class TestRecordSoilTest:
     def test_records_and_is_one_undo_step(self, app: Any, bed_id: str) -> None:
         before = _undo_depth(app)
-        app._agent_record_soil_test(
-            bed_id=bed_id, ph=6.5, n_level=2, p_level=3, k_level=3, ca_level=1
+        call_op(
+            app, "record_soil_test",
+            bed_id=bed_id,
+            ph=6.5,
+            n_level=2,
+            p_level=3,
+            k_level=3,
+            ca_level=1,
+            mg_level=None,
+            s_level=None,
+            soil_texture=None,
+            test_date=None,
+            notes=None,
         )
         assert _undo_depth(app) == before + 1
         assert app._project_manager.soil_tests, "the record must be stored"
         assert app._project_manager.is_dirty, "a stored change marks the plan dirty"
 
-        app._agent_undo()
+        call_op(app, "undo")
         assert app._project_manager.soil_tests == {}, (
             "one Ctrl+Z must remove the whole record"
         )
@@ -826,21 +1102,60 @@ class TestRecordSoilTest:
     def test_recorded_test_is_visible_to_the_status_read(
         self, app: Any, bed_id: str
     ) -> None:
-        app._agent_record_soil_test(bed_id=bed_id, ph=7.9, n_level=1, k_level=1)
-        status = app._agent_get_soil_status(bed_id=bed_id, today=TODAY)["beds"][0]
+        call_op(
+            app, "record_soil_test",
+            bed_id=bed_id,
+            ph=7.9,
+            n_level=1,
+            p_level=None,
+            k_level=1,
+            ca_level=None,
+            mg_level=None,
+            s_level=None,
+            soil_texture=None,
+            test_date=None,
+            notes=None,
+        )
+        status = call_op(app, "get_soil_status", bed_id=bed_id, today=TODAY)["beds"][0]
         assert status["coverage"] == "ok"
         assert status["ph"] == 7.9
         assert status["levels"]["n"]["health_level"] == "poor"
 
     def test_global_target_is_the_plan_wide_default(self, app: Any) -> None:
-        app._agent_record_soil_test(bed_id=None, ph=6.8)
+        call_op(
+            app, "record_soil_test",
+            bed_id=None,
+            ph=6.8,
+            n_level=None,
+            p_level=None,
+            k_level=None,
+            ca_level=None,
+            mg_level=None,
+            s_level=None,
+            soil_texture=None,
+            test_date=None,
+            notes=None,
+        )
         assert app._project_manager.soil_tests, "recorded against the global target"
 
     def test_future_test_date_is_refused_inertly(self, app: Any, bed_id: str) -> None:
         before = _undo_depth(app)
         future = (datetime.date.today() + datetime.timedelta(days=5)).isoformat()
         with pytest.raises(ValueError, match="in the future"):
-            app._agent_record_soil_test(bed_id=bed_id, ph=6.5, test_date=future)
+            call_op(
+                app, "record_soil_test",
+                bed_id=bed_id,
+                ph=6.5,
+                n_level=None,
+                p_level=None,
+                k_level=None,
+                ca_level=None,
+                mg_level=None,
+                s_level=None,
+                soil_texture=None,
+                test_date=future,
+                notes=None,
+            )
         assert _undo_depth(app) == before
         assert app._project_manager.soil_tests == {}
 
@@ -858,7 +1173,9 @@ class TestRecordSoilTest:
         """The single highest-risk input in the story."""
         before = _undo_depth(app)
         with pytest.raises(ValueError) as excinfo:
-            app._agent_record_soil_test(bed_id=bed_id, **{field: value})
+            readings: dict[str, Any] = dict.fromkeys(_SOIL_TEST_PARAMS)
+            readings.update(bed_id=bed_id, **{field: value})
+            call_op(app, "record_soil_test", **readings)
         message = str(excinfo.value)
         assert "Rapitest" in message
         assert scale_text in message, "the error must state the accepted range"
@@ -868,22 +1185,61 @@ class TestRecordSoilTest:
     def test_no_readings_is_refused_inertly(self, app: Any, bed_id: str) -> None:
         before = _undo_depth(app)
         with pytest.raises(ValueError, match="no readings"):
-            app._agent_record_soil_test(bed_id=bed_id, notes="just a note")
+            call_op(
+                app, "record_soil_test",
+                bed_id=bed_id,
+                ph=None,
+                n_level=None,
+                p_level=None,
+                k_level=None,
+                ca_level=None,
+                mg_level=None,
+                s_level=None,
+                soil_texture=None,
+                test_date=None,
+                notes="just a note",
+            )
         assert _undo_depth(app) == before
         assert app._project_manager.soil_tests == {}
 
     def test_trellis_is_refused_inertly(self, app: Any, trellis_id: str) -> None:
         before = _undo_depth(app)
         with pytest.raises(ValueError):
-            app._agent_record_soil_test(bed_id=trellis_id, ph=6.5)
+            call_op(
+                app, "record_soil_test",
+                bed_id=trellis_id,
+                ph=6.5,
+                n_level=None,
+                p_level=None,
+                k_level=None,
+                ca_level=None,
+                mg_level=None,
+                s_level=None,
+                soil_texture=None,
+                test_date=None,
+                notes=None,
+            )
         assert _undo_depth(app) == before
         assert app._project_manager.soil_tests == {}
 
     def test_undo_then_redo_round_trips(self, app: Any, bed_id: str) -> None:
-        app._agent_record_soil_test(bed_id=bed_id, ph=6.5, n_level=2)
-        app._agent_undo()
+        call_op(
+            app, "record_soil_test",
+            bed_id=bed_id,
+            ph=6.5,
+            n_level=2,
+            p_level=None,
+            k_level=None,
+            ca_level=None,
+            mg_level=None,
+            s_level=None,
+            soil_texture=None,
+            test_date=None,
+            notes=None,
+        )
+        call_op(app, "undo")
         assert app._project_manager.soil_tests == {}
-        app._agent_redo()
+        call_op(app, "redo")
         assert app._project_manager.soil_tests
 
 
@@ -895,8 +1251,7 @@ class TestRecordSoilTest:
 class TestProviderWiring:
     """Every new provider must be reachable from the bundle the server gets.
 
-    A provider that exists on the class but is missing from the
-    ``AgentProviders(...)`` construction would leave the tool permanently dead
+    A tool that the app's own bundle cannot reach would be permanently dead
     while every other test still passed.
     """
 
@@ -965,9 +1320,18 @@ class TestProviderWiring:
         from open_garden_planner.agent_api.prompts import render_plan_my_week_prompt
         from open_garden_planner.agent_api.schema import TaskCalendarView, TaskListView
 
-        task_list = TaskListView(**app._agent_get_tasks(today=TODAY))
-        calendar = TaskCalendarView(**app._agent_get_task_calendar(today=TODAY))
-        summary = plan_summary_from_snapshot(app._agent_snapshot())
+        task_list = TaskListView(**call_op(
+            app, "get_tasks",
+            from_date=None,
+            to_date=None,
+            source=None,
+            bed_id=None,
+            species_key=None,
+            include_dismissed=False,
+            today=TODAY,
+        ))
+        calendar = TaskCalendarView(**call_op(app, "get_task_calendar", year=None, today=TODAY))
+        summary = plan_summary_from_snapshot(call_op(app, "snapshot"))
         text = render_plan_my_week_prompt(task_list, calendar, summary, [])
         assert TODAY in text
         assert "Produce a prioritised plan" in text
@@ -979,10 +1343,19 @@ class TestProviderWiring:
         from open_garden_planner.agent_api.schema import TaskCalendarView, TaskListView
 
         app._project_manager.set_location({})
-        task_list = TaskListView(**app._agent_get_tasks(today=TODAY))
-        calendar = TaskCalendarView(**app._agent_get_task_calendar(today=TODAY))
+        task_list = TaskListView(**call_op(
+            app, "get_tasks",
+            from_date=None,
+            to_date=None,
+            source=None,
+            bed_id=None,
+            species_key=None,
+            include_dismissed=False,
+            today=TODAY,
+        ))
+        calendar = TaskCalendarView(**call_op(app, "get_task_calendar", year=None, today=TODAY))
         text = render_plan_my_week_prompt(
-            task_list, calendar, plan_summary_from_snapshot(app._agent_snapshot()), []
+            task_list, calendar, plan_summary_from_snapshot(call_op(app, "snapshot")), []
         )
         assert "no geo-location" in text
         assert "Do not tell the user the week is empty" in text
@@ -990,7 +1363,7 @@ class TestProviderWiring:
     @pytest.mark.anyio
     async def test_plan_my_week_prompt_defaults_to_simulated_plan_date(self) -> None:
         """Issue #724: plan-my-week defaults to plan_date when today is not specified."""
-        from open_garden_planner.agent_api.providers import AgentProviders
+        from open_garden_planner.agent_api.providers import stub_dispatcher
         from open_garden_planner.agent_api.server import build_server
 
         sim_date = "2027-04-15"
@@ -1010,13 +1383,13 @@ class TestProviderWiring:
         def fake_get_calendar(**_params):
             return {"coverage": "full", "months": [], "year": 2027, "today": sim_date, "total": 0}
 
-        base = dict.fromkeys(AgentProviders.__dataclass_fields__)
-        base["snapshot"] = lambda: {"summary": {}, "layers": [], "objects": [], "as_of_date": sim_date}
-        base["get_tasks"] = fake_get_tasks
-        base["get_task_calendar"] = fake_get_calendar
-        base["plan_date"] = lambda: sim_date
-        base["diagnostics"] = lambda: []
-        providers = AgentProviders(**base)
+        providers = stub_dispatcher(
+            snapshot=lambda: {"summary": {}, "layers": [], "objects": [], "as_of_date": sim_date},
+            get_tasks=fake_get_tasks,
+            get_task_calendar=fake_get_calendar,
+            plan_date=lambda: sim_date,
+            diagnostics=lambda: [],
+        )
 
         server = build_server(providers)
         await server.get_prompt("plan-my-week", arguments={})
@@ -1026,7 +1399,7 @@ class TestProviderWiring:
     @pytest.mark.anyio
     async def test_plan_my_week_prompt_falls_back_when_plan_date_is_none(self) -> None:
         """Issue #724: plan-my-week falls back to real today when plan_date returns None."""
-        from open_garden_planner.agent_api.providers import AgentProviders
+        from open_garden_planner.agent_api.providers import stub_dispatcher
         from open_garden_planner.agent_api.server import build_server
 
         calls = []
@@ -1045,13 +1418,15 @@ class TestProviderWiring:
         def fake_get_calendar(**_params):
             return {"coverage": "full", "months": [], "year": 2026, "today": "2026-01-01", "total": 0}
 
-        base = dict.fromkeys(AgentProviders.__dataclass_fields__)
-        base["snapshot"] = lambda: {"summary": {}, "layers": [], "objects": [], "as_of_date": "2026-01-01"}
-        base["get_tasks"] = fake_get_tasks
-        base["get_task_calendar"] = fake_get_calendar
-        base["plan_date"] = lambda: None
-        base["diagnostics"] = lambda: []
-        providers = AgentProviders(**base)
+        providers = stub_dispatcher(
+            snapshot=lambda: {
+                "summary": {}, "layers": [], "objects": [], "as_of_date": "2026-01-01",
+            },
+            get_tasks=fake_get_tasks,
+            get_task_calendar=fake_get_calendar,
+            plan_date=lambda: None,
+            diagnostics=lambda: [],
+        )
 
         server = build_server(providers)
         await server.get_prompt("plan-my-week", arguments={})
@@ -1092,24 +1467,6 @@ class TestProviderWiring:
         )
         assert "no soil test" in text
         assert "Do NOT describe the soil as fine" in text
-
-
-# ══════════════════════════════════════════════════════════════════════════════
-# Drift guard for the shared stub module
-# ══════════════════════════════════════════════════════════════════════════════
-
-
-def test_stub_module_covers_exactly_the_new_fields() -> None:
-    """The shared stub set must not drift from the dataclass.
-
-    ``AgentProviders`` has no defaults, so a *missing* field raises TypeError at
-    construction — that direction is covered for free. This catches the other
-    one: a STALE stub name that is no longer a field would otherwise sit in nine
-    suites looking load-bearing while meaning nothing.
-    """
-    from tests.integration.agent_task_soil_stubs import assert_stub_coverage
-
-    assert_stub_coverage()
 
 
 def _bundle(app: Any):

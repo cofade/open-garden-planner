@@ -39,7 +39,6 @@ from PyQt6.QtWidgets import QMessageBox
 
 from open_garden_planner.agent_api import (
     AgentApiServer,
-    AgentProviders,
 )
 from open_garden_planner.app.application import GardenPlannerApp
 from open_garden_planner.app.settings import get_settings
@@ -85,7 +84,7 @@ def canvas(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
         app._stop_agent_api()
 
 
-def _providers(view: CanvasView) -> AgentProviders:
+def _providers(view: CanvasView) -> Any:
     """Return the exact provider graph the production app gives its server."""
     app = _APP_BY_VIEW.get(id(view))
     if app is None:

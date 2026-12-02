@@ -17,6 +17,7 @@ from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.canvas.items.circle_item import CircleItem
 from open_garden_planner.ui.canvas.items.rectangle_item import RectangleItem
+from tests.operation_calls import call_op
 
 
 def _bed_ring(bed: RectangleItem, at: QPointF) -> list[tuple[float, float]]:
@@ -195,7 +196,7 @@ def test_agent_move_object_reparent_into_bed_undoes_as_one_step(qtbot: Any, monk
 
         before = len(view.command_manager._undo_stack)
         # Move plant into the bed: dx = -500, dy = 0
-        res = window._do_agent_move_object(str(plant.item_id), -500.0, 0.0)
+        res = call_op(window, "move_object", item_id=str(plant.item_id), dx=-500.0, dy=0.0)
         assert res["bed_membership_changed"] is True
         assert res["new_parent_bed_id"] == str(bed.item_id)
         assert plant.parent_bed_id == bed.item_id
@@ -237,7 +238,7 @@ def test_agent_move_object_reparent_out_of_bed_undoes_as_one_step(qtbot: Any, mo
 
         before = len(view.command_manager._undo_stack)
         # Move plant out of bed: dx = 500, dy = 0
-        res = window._do_agent_move_object(str(plant.item_id), 500.0, 0.0)
+        res = call_op(window, "move_object", item_id=str(plant.item_id), dx=500.0, dy=0.0)
         assert res["bed_membership_changed"] is True
         assert res["new_parent_bed_id"] is None
         assert plant.parent_bed_id is None
@@ -278,7 +279,7 @@ def test_agent_set_object_position_reparent_undoes_as_one_step(qtbot: Any, monke
 
         before = len(view.command_manager._undo_stack)
         # Set position into bed (center at 400, 400)
-        res = window._do_agent_set_object_position(str(plant.item_id), 400.0, 400.0)
+        res = call_op(window, "set_object_position", item_id=str(plant.item_id), x=400.0, y=400.0)
         assert res["bed_membership_changed"] is True
         assert res["new_parent_bed_id"] == str(bed.item_id)
         assert plant.parent_bed_id == bed.item_id
