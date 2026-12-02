@@ -534,3 +534,59 @@ def test_auto_discovered_pr_from_other_repo_is_ignored(
     assert rc == 0
     assert fetched == []
     assert rr.NO_LINKED_ISSUE_LINE in out
+
+
+def test_same_number_in_two_repos_keeps_distinct_relations(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#1062: when both local #42 (requested) and other/repo#42 (closing) succeed,
+    each keeps its own repository-qualified relation in both text and JSON."""
+    import json
+    import subprocess
+
+    def _fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        payload = {
+            "number": 501,
+            "title": "PR closing foreign issue",
+            "body": "",
+            "isDraft": True,
+            "url": "https://github.com/cofade/open-garden-planner/pull/501",
+            "closingIssuesReferences": [
+                {"number": 42, "url": "https://github.com/other/repo/issues/42"},
+            ],
+        }
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(payload), stderr="")
+
+    monkeypatch.setattr(rr, "_gh_binary", lambda: "gh")
+    monkeypatch.setattr(rr.subprocess, "run", _fake_run)
+    monkeypatch.setattr(rr, "get_git_context", lambda _b, _h: ("1" * 40, "fix/same-num", []))
+
+    def _fake_gh(num: int, repo: str, *, include_comments: bool = True) -> Any:
+        return rr.IssueRecord(
+            number=num,
+            title=f"{repo} #{num}",
+            state="OPEN",
+            labels=[],
+            url=f"https://github.com/{repo}/issues/{num}",
+            body=f"Body for {repo}#{num}",
+            comments=[],
+            is_pr=False,
+            route="gh",
+        )
+
+    monkeypatch.setattr(rr, "fetch_via_gh", _fake_gh)
+
+    rc = rr.main(["--repo", "cofade/open-garden-planner", "--pr", "501", "42"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "=== ISSUE #42 — cofade/open-garden-planner #42 ===\nrelation: requested" in out
+    assert "=== ISSUE other/repo#42 — other/repo #42 ===\nrelation: closing" in out
+
+    rc_json = rr.main(["--repo", "cofade/open-garden-planner", "--pr", "501", "--format", "json", "42"])
+    payload = json.loads(capsys.readouterr().out)
+    assert rc_json == 0
+    by_repo = {(i["repo"], i["number"]): i["relations"] for i in payload["issues"]}
+    assert by_repo == {
+        ("cofade/open-garden-planner", 42): ["requested"],
+        ("other/repo", 42): ["closing"],
+    }

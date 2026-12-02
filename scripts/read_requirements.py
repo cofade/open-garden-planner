@@ -71,6 +71,7 @@ class IssueRecord:
     is_pr: bool
     route: str
     failed_routes: list[tuple[str, str]] = field(default_factory=list)
+    repo: str = ""
 
 
 @dataclass
@@ -460,9 +461,20 @@ def render_text(
         "",
     ]
 
+    def _relations_for(rec: IssueRecord) -> list[str]:
+        rec_repo = rec.repo.lower() if rec.repo else repo.lower()
+        if rec_repo != repo.lower():
+            return ["closing"]
+        return candidates.get(rec.number, [])
+
     for rec in issues:
-        lines.append(f"=== ISSUE #{rec.number} — {rec.title} ===")
-        lines.append(f"relation: {format_relation(candidates.get(rec.number, []))}")
+        header_num = (
+            f"{rec.repo}#{rec.number}"
+            if rec.repo and rec.repo.lower() != repo.lower()
+            else f"#{rec.number}"
+        )
+        lines.append(f"=== ISSUE {header_num} — {rec.title} ===")
+        lines.append(f"relation: {format_relation(_relations_for(rec))}")
         lbl_text = ", ".join(rec.labels) if rec.labels else "(none)"
         lines.append(f"state: {rec.state}   labels: {lbl_text}")
         lines.append(f"url: {rec.url}")
@@ -566,9 +578,14 @@ def render_json(
         ),
         "issues": [
             {
+                "repo": rec.repo or repo,
                 "number": rec.number,
                 "title": rec.title,
-                "relations": candidates.get(rec.number, []),
+                "relations": (
+                    ["closing"]
+                    if rec.repo and rec.repo.lower() != repo.lower()
+                    else candidates.get(rec.number, [])
+                ),
                 "state": rec.state,
                 "labels": rec.labels,
                 "url": rec.url,
@@ -686,9 +703,11 @@ def main(argv: list[str] | None = None) -> int:
         if record is None:
             unread[number] = errors
         elif record.is_pr:
+            record.repo = repo
             record.failed_routes = errors
             referenced_prs.append(record)
         else:
+            record.repo = repo
             record.failed_routes = errors
             issues.append(record)
 
@@ -707,9 +726,11 @@ def main(argv: list[str] | None = None) -> int:
             if record is None:
                 unread[f"{ref_repo}#{ref_num}"] = errors
             elif record.is_pr:
+                record.repo = ref_repo
                 record.failed_routes = errors
                 referenced_prs.append(record)
             else:
+                record.repo = ref_repo
                 record.failed_routes = errors
                 issues.append(record)
 

@@ -3118,6 +3118,10 @@ class GardenPlannerApp(QMainWindow):
 
     def _plan_error_message(self, error: Exception) -> str:
         from open_garden_planner.core.plan_io import PlanValidationError
+        if isinstance(error, OSError):
+            return self.tr(
+                "Could not write to this location. Check that the folder is writable.\n\nDetails: {error}"
+            ).format(error=str(error))
         if not isinstance(error, PlanValidationError):
             return str(error)
         messages = {

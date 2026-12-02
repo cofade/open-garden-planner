@@ -1820,6 +1820,7 @@ class Workspace(QWidget):
             return
         if not self._first_frame_seen and int(getattr(health, "frames_presented", 0)) >= 1:
             self._first_frame_seen = True
+            self._agent_unavailable = False
             self.guard.confirm_first_frame()
             self._set_state(View3DState.RUNNING)
             self._health_timer.setInterval(HEALTH_SLOW_MS)

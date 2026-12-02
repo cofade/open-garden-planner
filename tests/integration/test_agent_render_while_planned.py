@@ -503,6 +503,14 @@ def test_unseen_startup_exception_does_not_fail_owners_first_open(rig: Rig) -> N
     rig.open_3d()
     assert rig.workspace.view3d_state is View3DState.RUNNING
 
+    # Returning to Plan mode after a healthy owner frame allows agent pictures again.
+    rig.workspace.set_mode(WorkspaceMode.PLAN)
+    with pytest.raises(CaptureRefused) as warming:
+        rig.workspace.capture.agent_picture((640, 360))
+    assert warming.value.code == "warming_up"
+    _ready_unseen(rig)
+    assert rig.workspace.capture.agent_picture((640, 360))["image_width_px"] == 640
+
 
 def test_unseen_show_unseen_exception_clears_notice_and_leaves_owners_open_working(
     rig: Rig,

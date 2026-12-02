@@ -199,6 +199,8 @@ class LodSelector:
         force_lod: int | None = None,
         path_eyes: Iterable[Iterable[float]] | None = None,
         agent_eyes: Iterable[Iterable[float]] | None = None,
+        path_min_dist_cm: float | None = None,
+        agent_min_dist_cm: float | None = None,
     ) -> int:
         """Choose the target LOD for *item_id*, updating camera hysteresis memory."""
         if force_lod is not None:
@@ -206,14 +208,21 @@ class LodSelector:
         reach = self.lod0_reach(item_id, blossoms_on_wood=blossoms_on_wood, bloom=bloom)
         camera_lod = select_lod_held(dist_cm, self._camera_lod.get(item_id), lod0_max_cm=reach)
         self._camera_lod[item_id] = camera_lod
-        if path_eyes is not None:
+        if path_min_dist_cm is not None:
+            lod = select_lod(
+                path_min_dist_cm,
+                lod0_max_cm=self.flight_reach(blossoms_on_wood=blossoms_on_wood),
+            )
+        elif path_eyes is not None:
             lod = select_lod(
                 _min_eye_distance(path_eyes, point_xyz),
                 lod0_max_cm=self.flight_reach(blossoms_on_wood=blossoms_on_wood),
             )
         else:
             lod = camera_lod
-        if agent_eyes is not None:
+        if agent_min_dist_cm is not None:
+            lod = min(lod, select_lod(agent_min_dist_cm, lod0_max_cm=reach))
+        elif agent_eyes is not None:
             lod = min(
                 lod,
                 select_lod(_min_eye_distance(agent_eyes, point_xyz), lod0_max_cm=reach),

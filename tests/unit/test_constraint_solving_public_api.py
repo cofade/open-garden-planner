@@ -86,16 +86,17 @@ def test_solver_implementations_do_not_reach_into_private_command_or_view_state(
     drag_path = (
         REPO_ROOT / "src" / "open_garden_planner" / "ui" / "canvas" / "drag_constraints.py"
     )
-    fn = _function_node(drag_path, "compute_edge_length_constraint_moves")
-    bad = [
-        f"{n.value.id}.{n.attr} (line {n.lineno})"
-        for n in ast.walk(fn)
-        if isinstance(n, ast.Attribute)
-        and n.attr.startswith("_")
-        and isinstance(n.value, ast.Name)
-        and n.value.id in {"command", "host"}
-    ]
-    assert bad == [], f"Private accesses in compute_edge_length_constraint_moves: {bad}"
+    for fn_name in ("compute_edge_length_constraint_moves", "solve_with_convergence"):
+        fn = _function_node(drag_path, fn_name)
+        bad = [
+            f"{n.value.id}.{n.attr} (line {n.lineno})"
+            for n in ast.walk(fn)
+            if isinstance(n, ast.Attribute)
+            and n.attr.startswith("_")
+            and isinstance(n.value, ast.Name)
+            and n.value.id in {"command", "host"}
+        ]
+        assert bad == [], f"Private accesses in {fn_name}: {bad}"
 
     tool_path = (
         REPO_ROOT / "src" / "open_garden_planner" / "core" / "tools" / "constraint_tool.py"

@@ -202,6 +202,17 @@ class ForgeWorker:
 
         state = self._phenology.get(record.item_id)
         bloom = 0.0 if state is None else float(state.bloom)
+        pt = np.array((px, py, pz), dtype=np.float64)
+        path_min = (
+            float(np.sqrt(np.min(np.sum((self._path_eyes - pt) ** 2, axis=1))))
+            if self._path_eyes is not None and len(self._path_eyes) > 0
+            else None
+        )
+        agent_min = (
+            float(np.sqrt(np.min(np.sum((self._agent_eyes - pt) ** 2, axis=1))))
+            if self._agent_eyes is not None and len(self._agent_eyes) > 0
+            else None
+        )
         lod = self._lod.select(
             record.item_id,
             dist,
@@ -209,8 +220,8 @@ class ForgeWorker:
             blossoms_on_wood=self._blossoms_on_wood(record),
             bloom=bloom,
             force_lod=self._force_lod,
-            path_eyes=self._path_eyes,
-            agent_eyes=self._agent_eyes,
+            path_min_dist_cm=path_min,
+            agent_min_dist_cm=agent_min,
         )
         return visible, dist, lod
 
