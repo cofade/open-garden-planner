@@ -11871,4 +11871,3 @@ loosen.
 - **Saved plans keep what they were given.** A plan stores the species snapshot with its
   symbol, so a wrong symbol that ships is copied into users' files: verify with `--check`
   against a fresh checklist before a release.
-
