@@ -96,12 +96,16 @@ def bind_action(
 
 def bind_signal(
     signal: pyqtBoundSignal,
-    slot: Callable[..., Any],
+    slot: Callable[..., Any] | pyqtBoundSignal,
     *,
     op: str | None = None,
     view_only: str | None = None,
 ) -> None:
-    """Connect a user-input ``signal`` (``button.clicked``) to ``slot``, declared."""
+    """Connect a user-input ``signal`` (``button.clicked``) to ``slot``, declared.
+
+    ``slot`` may be another signal (``button.clicked`` forwarded to a widget's own
+    signal), exactly as ``signal.connect`` accepts one.
+    """
     check_declaration(op, view_only)
     signal.connect(slot)
 
