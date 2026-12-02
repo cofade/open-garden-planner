@@ -9,9 +9,11 @@ are gone (#826). What stays:
 * ``_start_agent_api`` / ``_stop_agent_api`` on the host, forwarded by the window
   together with ``_maybe_start_agent_api`` (the lifecycle the issue keeps).
 
-A source scan keeps the shims gone: no ``AgentHost`` method but ``call_operation`` is a
-one-line call into ``dispatch`` / ``run_operation`` / an operation, and no
-``GardenPlannerApp`` method forwards to the host except the three lifecycle methods.
+A source scan keeps the shims gone: no ``AgentHost`` method but ``call_operation`` ends,
+after trivial assignments and imports at most, in a call into ``dispatch`` /
+``run_operation`` / ``call_operation`` / an operation (as an attribute or a bare name),
+and no ``GardenPlannerApp`` method forwards to the host except the three lifecycle
+methods. A body that branches or computes before its call is not seen.
 """
 
 from __future__ import annotations
@@ -62,52 +64,73 @@ def _class_methods(
     ]
 
 
-def _single_call(method: ast.FunctionDef | ast.AsyncFunctionDef) -> ast.Call | None:
-    """The call a one-statement body makes (``return f(...)`` or ``f(...)``), seen
-    through a ``cast(..., f(...))``."""
-    body = [
-        node for node in method.body
-        if not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant))
-    ]
-    if len(body) != 1:
+def _is_trivial(node: ast.stmt) -> bool:
+    """A statement a forwarder may make before its call: a docstring, an import, or an
+    assignment of a name, an attribute or a constant (``host = self._host``)."""
+    if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
+        return True
+    if isinstance(node, ast.Import | ast.ImportFrom):
+        return True
+    if isinstance(node, ast.Assign | ast.AnnAssign):
+        return isinstance(node.value, ast.Name | ast.Attribute | ast.Constant)
+    return False
+
+
+def _forwarded_call(method: ast.FunctionDef | ast.AsyncFunctionDef) -> ast.Call | None:
+    """The call a forwarding body ends with (``return f(...)`` or ``f(...)``, seen through
+    a ``cast(..., f(...))``) when every statement before it is trivial; else ``None``."""
+    *head, last = method.body
+    if not all(_is_trivial(node) for node in head):
         return None
-    statement = body[0]
-    value = statement.value if isinstance(statement, ast.Return | ast.Expr) else None
+    value = last.value if isinstance(last, ast.Return | ast.Expr) else None
     if (isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
             and value.func.id == "cast" and len(value.args) == 2):
         value = value.args[1]
     return value if isinstance(value, ast.Call) else None
 
 
+#: The dispatcher's own entry points: a call into one of them forwards to an operation.
+_DISPATCH = ("dispatch", "run_operation", "call_operation")
+
+
+def _callee(call: ast.Call) -> str:
+    func = call.func
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return func.id if isinstance(func, ast.Name) else ""
+
+
 def host_shims(source: str) -> list[str]:
-    """``AgentHost`` methods whose whole body forwards to ``dispatch``,
-    ``run_operation``, ``call_operation`` or a registered operation's body."""
+    """``AgentHost`` methods whose body forwards to ``dispatch``, ``run_operation``,
+    ``call_operation`` or a registered operation's body, as an attribute call
+    (``self.dispatch(...)``) or a bare name (``move_object(ctx, ...)``), after trivial
+    assignments and imports at most."""
     found: list[str] = []
     for method in _class_methods(source, "AgentHost"):
-        call = _single_call(method)
-        if call is None:
-            continue
-        func = call.func
-        name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
-        if name in ("dispatch", "run_operation", "call_operation") or name in OPERATIONS:
+        call = _forwarded_call(method)
+        if call is not None and (_callee(call) in _DISPATCH or _callee(call) in OPERATIONS):
             found.append(method.name)
     return found
 
 
 def window_forwarders(source: str) -> list[str]:
-    """``GardenPlannerApp`` methods whose whole body calls ``self._agent_host.<x>(...)``,
-    ``AgentHost.<x>(...)`` or an operation (``run_operation``/``call_operation``)."""
+    """``GardenPlannerApp`` methods whose body, after trivial assignments and imports at
+    most, ends by calling ``self._agent_host.<x>(...)``, ``AgentHost.<x>(...)`` or the
+    dispatcher's entry points (as an attribute or a bare name). A GUI handler that calls
+    an operation function itself with the app's context is the intended pattern and is
+    not counted."""
     found: list[str] = []
     for method in _class_methods(source, "GardenPlannerApp"):
-        call = _single_call(method)
-        if call is None or not isinstance(call.func, ast.Attribute):
+        call = _forwarded_call(method)
+        if call is None:
             continue
-        owner = call.func.value
+        func = call.func
+        owner = func.value if isinstance(func, ast.Attribute) else None
         to_host = (
             isinstance(owner, ast.Attribute) and owner.attr == "_agent_host"
             and isinstance(owner.value, ast.Name) and owner.value.id == "self"
         ) or (isinstance(owner, ast.Name) and owner.id == "AgentHost")
-        if to_host or call.func.attr in ("run_operation", "call_operation"):
+        if to_host or _callee(call) in _DISPATCH:
             found.append(method.name)
     return found
 
@@ -159,6 +182,42 @@ def test_the_shim_scans_are_not_blind() -> None:
         "        reorder_layers(self._agent_host.op_context, layer_ids=ids)\n"
     )
     assert window_forwarders(planted_window) == ["_stop_agent_api", "renamed_undo", "uuid_of"]
+
+
+def test_the_scans_see_a_multi_statement_forwarder_and_a_bare_name() -> None:
+    """A forwarder dressed up with trivial assignments or an import, or calling a bare
+    name, is still a forwarder; a body that decides or computes something is not."""
+    planted_host = (
+        "class AgentHost:\n"
+        "    def wrapped(self, item_id):\n"
+        "        'Docstring.'\n"
+        "        from x import y\n"
+        "        ctx = self.op_context\n"
+        "        n: int = 3\n"
+        "        return move_object(ctx, item_id=item_id, dx=1.0, dy=0.0)\n"
+        "    def by_name(self, **params):\n"
+        "        return dispatch('undo', params)\n"
+        "    def decides(self, item_id):\n"
+        "        if item_id:\n"
+        "            return self.dispatch('undo', {})\n"
+        "        return None\n"
+        "    def computes(self, item_id):\n"
+        "        ids = [str(item_id)]\n"
+        "        return self.dispatch('delete_objects', {'item_ids': ids})\n"
+    )
+    assert host_shims(planted_host) == ["wrapped", "by_name"]
+    planted_window = (
+        "class GardenPlannerApp:\n"
+        "    def wrapped(self):\n"
+        "        host = self._agent_host\n"
+        "        return self._agent_host.run_operation('undo')\n"
+        "    def by_name(self):\n"
+        "        return run_operation('redo')\n"
+        "    def handler(self):\n"
+        "        ctx = self._agent_host.op_context\n"
+        "        clear_recent_plans(ctx)\n"
+    )
+    assert window_forwarders(planted_window) == ["wrapped", "by_name"]
 
 
 # -- the real dispatcher -------------------------------------------------------------
