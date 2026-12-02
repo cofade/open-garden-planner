@@ -11780,8 +11780,9 @@ and `TestViewportChangesDoNotRender` in `tests/unit/test_minimap_widget.py`.
 
 ## 8.38 Agent parity gates (#814, #815, ADR-084)
 
-Every user action is one operation in `ui/operations/` that the GUI handler and its MCP
-tool both call. Seven gates make the build enforce it; each has planted-violation tests
+The rule: every user action is one operation in `ui/operations/` that the GUI handler and its
+MCP tool both call (not yet true everywhere: the unmigrated GUI sites are TD-043). Seven
+gates make the build enforce it; each has planted-violation tests
 (`tests/unit/test_agent_parity.py`, `tests/unit/test_agent_parity_tools.py`) and none can
 be switched off by a flag, a variable or a marker. They read names, not types: they **catch
 mistakes, not deliberate evasion** (Known holes below).

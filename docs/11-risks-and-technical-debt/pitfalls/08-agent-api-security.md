@@ -268,7 +268,8 @@ dogfood harness found none of them.
   provider methods and prompt renderers directly. Explicit aggregate schemas
   now preserve per-bed coverage; the prompt extracts its requested bed.
   `TestRealMcpTransport` in `tests/integration/test_agent_task_soil_tools.py`
-  calls all nine tools and both prompts using `app._build_agent_providers()`.
+  calls all nine tools and both prompts through the app's own dispatcher
+  (`app._agent_host.build_dispatcher()`).
   Four status/prompt tests and a separate mismatch test were observed failing
   before the fix. Stub registration and direct provider success are evidence
   about different boundaries.

@@ -137,7 +137,7 @@ can then work with the plan that is open on screen.
   objects, geometry, measurements, diagnostics, garden data and pictures of the 2D and 3D
   views. Reads need no token.
 - **With "Allow AI assistants to edit the plan"** switched on in Preferences, 209 tools
-  are registered, and every non-read call must carry the secret token. An edit is one undo
+  are registered, and every non-read call must carry the secret token. A plan edit is one undo
   step on the same history as your own, so Ctrl+Z takes it back.
 - Tools come in toolsets (`core`, `cad`, `garden`, `library`, `files`, `view`,
   `settings`); a client can list only some of them with `?toolsets=` in the connect URL.
@@ -153,8 +153,9 @@ can then work with the plan that is open on screen.
   build their own change instead of the shared operation an assistant uses; the build
   counts them and only lets that number shrink. No action is formally exempted
   (`quality/agent-parity-exemptions.json` is empty), and the final coverage review is
-  still pending. The server is loopback-only with token-gated writes; the token is
-  visible in local request logs.
+  still pending. The server is loopback-only with token-gated writes;
+  it strips the token from each request and keeps no access log, but your AI client stores
+  the connect URL with the token in its own configuration.
 
 ## Installation
 

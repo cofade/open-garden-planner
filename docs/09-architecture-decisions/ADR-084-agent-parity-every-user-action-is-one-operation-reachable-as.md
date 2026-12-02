@@ -39,7 +39,7 @@ checks rather than reviewer memory to keep it that way.
 | Operations layer | Every user action is an **operation**: one plain function that receives ids and values, performs the change as exactly one undo step, and returns a result. It never reads the current selection and never opens a window. The registry of operations is the Qt-free module `core/operations.py`. The bodies live in `ui/operations/<domain>.py`: they need the scene, so they cannot be in `agent_api` (which may not import `ui`), and GUI code must call them, so they cannot be in `app`. A GUI handler collects input from the selection or a dialog and calls the operation; an MCP tool checks its input and calls the same operation. Because `agent_api` may not import `ui`, a tool reaches the operation by its id in the `core/operations.py` registry, and `app/agent_host.py`, shrunk to a dispatcher, runs the registered body on the main thread. Issue #813 builds this path once; no tool gets a private route. |
 | Tool metadata | Every tool has two separate fields: **`effect`** (read / plan write / app data / view / file / network) and **`gate`** (open / write token). They are separate because the effect does not determine the gate: today some tools write files without the token. Every tool also carries MCP `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so a client can ask the user before a risky call. `tests/unit/test_agent_api_sdk_contract.py` pins that the installed SDK accepts them. |
 | Naming | `verb_noun`. A plural noun means the tool takes `item_ids` and is still one undo step. `set_...` tools are idempotent (superseded by the #812 addendum below: idempotency is declared per tool, not read off the name). Parameters are flat and optional; no `oneOf` unions. |
-| Tool budget | About **110 tools** in total (confirmed by the owner, 2026-11-09). One table-driven tool (`set_object_properties`, `set_app_setting`, `set_view_state`) is preferred over many near-identical ones; elsewhere one tool per shape of parameters. (Amended by the close-out addendum (#826): the built surface is 209 tools with writes on; see there for the reason.) |
+| Tool budget | About **110 tools** in total (confirmed by the owner, 2026-11-09). One table-driven tool (`set_object_properties`, `set_app_setting`, `set_view_state`) is preferred over many near-identical ones; elsewhere one tool per shape of parameters. (The built surface is 209 tools with writes on; the close-out addendum (#826) proposes amending this row, owner decision pending, TD-046.) |
 | Toolsets | Tools belong to named groups: **core, cad, garden, library, files, view, settings** (names confirmed by the owner, 2026-11-09). A client may ask for a subset in its connect URL; the default is all tools. This is a convenience for small clients, **not a security boundary**. |
 | Gates | Seven gates, each a test in the required "Test" check, each with a test proving it fails on a planted violation. **G1**: commands are constructed and pushed onto the undo stack only inside `ui/operations/`; old sites are counted and the count may only go down. **G2**: the same for changes that bypass the undo stack (`ProjectManager` setters, `mark_dirty`, writes to app-wide libraries and to settings). **G3**: the generic property command (`ChangePropertyCommand`) is constructed in one module only, the property table's applicator (a path rule since #816; see that addendum). **G4**: every operation has an MCP tool or a listed exemption; every tool's operation exists; unused exemptions fail. **G5**: every tool has a scenario run through a real MCP client; for writes the harness checks one undo step, that undo restores the plan, that redo re-applies it, and which commands really ran. **G6**: operations never reference dialogs or message boxes. **G7**: new menu entries, buttons, widget connections and key handlers declare the operation they trigger, or state that they are view-only and why; old undeclared sites are counted and the count may only go down. |
 | Limits of the gates | G1 to G6 anchor on where data **changes**, a small countable set of places, so they catch the ordinary mistake of shipping a data change without a tool. They **catch mistakes, not deliberate evasion**: the scan reads names, not types, and its known holes are listed in §8.38. An action that only changes the view (zoom, an overlay, the 3D camera) has no such chokepoint: **G7 only forces a declaration, it cannot prove the declaration true.** |
@@ -1614,16 +1614,18 @@ addenda stay as the record of what was built then.
   file under `tests/`, `src/`, `scripts/` or `installer/` references a scaffolding name (the
   shrink-only `quality/agent-scaffolding-baseline.json` of part 1 is deleted), and that
   neither class has a method with a shim prefix. A shim brought back under another name is
-  caught by `tests/unit/test_agent_host_dispatcher.py`, which scans both classes for a
-  one-statement body that calls the dispatcher, an operation or the host: only
-  `call_operation` on `AgentHost` and the three lifecycle methods on the window may.
+  caught by `tests/unit/test_agent_host_dispatcher.py` when its body, after trivial
+  assignments and imports at most, ends in a call to the dispatcher's entry points, an
+  operation (as an attribute or a bare name) or the host: only `call_operation` on
+  `AgentHost` and the three lifecycle methods on the window may. A forwarder that branches or
+  computes before its call is not seen; review catches that.
 - **The context stays on `AgentHost`.** The #813 addendum said #826 would move the one
   `OpContext` to `GardenPlannerApp`. It was **not** moved: `AgentHost` is now a small wiring
   object holding only the context, the dispatcher and the server lifecycle, so the reason for
   the move (the context next to the shims' owner) is gone, and the move would have rewritten
   about forty GUI call sites (`self._agent_host.op_context`) and the tests that read it for no
   change in behaviour. It remains possible as a later rename.
-- **Tool budget, amended.** The "Tool budget" row said about 110 tools. The built surface is
+- **Tool budget: a proposed amendment, owner decision pending (TD-046).** The "Tool budget" row said about 110 tools. The built surface is
   **209 tools, 7 resources and 6 prompts** with writes on (61 tools with writes off), measured
   from `tests/data/agent_api_surface.json`. The epic started from 58 tools; the domain issues
   each brought the GUI's actions over one tool per shape of parameters, as the row's own
@@ -1634,10 +1636,11 @@ addenda stay as the record of what was built then.
   (#823), 15 plan-setup tools (#833), 5 network tools (#834), 9 settings, view-state,
   selection and sun-clock tools (#824) and 11 3D workspace tools (#835). Folding them further
   into table-driven tools would have made parameters depend on each other (the `oneOf`
-  unions the "Naming" row rules out). The budget is therefore the measured count, and the
+  unions the "Naming" row rules out). Proposed: the budget becomes the measured count; the
+  owner has not decided (TD-046), so the row's "about 110" stands until then. The proposed
   mitigation for a client with a tool-list limit is the toolset filter of the connect URL
   (`?toolsets=core,garden`, #812): core 56, cad 35, garden 59, library 20, files 17, view 20,
   settings 2. A toolset is a convenience, never a permission.
-- **The end state** (parity baselines, the empty exemption list, one scenario per tool, the
+- **The measured state** (parity baselines, the empty exemption list, one scenario per tool, the
   allowances) is recorded in §8.38 and in the pull request of #826; the remaining G1, G2 and
   G7 counts are listed there by kind.

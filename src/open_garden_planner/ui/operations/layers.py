@@ -290,8 +290,8 @@ def set_layer_property(
         )
     else:
 
-        # Exactly one property was given and it is neither visible nor locked.
-        new_opacity = float(opacity if opacity is not None else layer.opacity)
+        assert opacity is not None  # exactly one was given, and it is neither visible nor locked
+        new_opacity = float(opacity)
         if not math.isfinite(new_opacity) or not (0.0 <= new_opacity <= 1.0):
             raise ValueError(
                 f"opacity must be a number between 0.0 and 1.0, got "

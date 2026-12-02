@@ -357,7 +357,7 @@
         },
         {
           "path": ".agents/skills/debug-verbose/references/070-case-study-frozen-self-test-kept-the-pre-layer-provider-contract-d2-4-d2-5-fixed-2026.md",
-          "sha256": "cefe8671c3bdeaae8464f3515dff13d39263eb7e0a648fe0d99b9830cf2d3139",
+          "sha256": "cdd0715ccd7acbcd5fba98d9baff5fcb024ddd14accace85c9ad5e7775f9ee4c",
           "current_sha256": "cefe8671c3bdeaae8464f3515dff13d39263eb7e0a648fe0d99b9830cf2d3139"
         },
         {
@@ -1757,7 +1757,7 @@
         },
         {
           "path": ".claude/skills/debug-verbose/references/070-case-study-frozen-self-test-kept-the-pre-layer-provider-contract-d2-4-d2-5-fixed-2026.md",
-          "sha256": "cefe8671c3bdeaae8464f3515dff13d39263eb7e0a648fe0d99b9830cf2d3139",
+          "sha256": "cdd0715ccd7acbcd5fba98d9baff5fcb024ddd14accace85c9ad5e7775f9ee4c",
           "current_sha256": "cefe8671c3bdeaae8464f3515dff13d39263eb7e0a648fe0d99b9830cf2d3139"
         },
         {
