@@ -18,6 +18,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QImage, QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPen
 from PyQt6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
+from open_garden_planner.ui.operations.binding import bind_signal, declare_key
+
 #: Where the divider starts (share of the width).
 START_SPLIT: Final = 0.5
 #: An arrow key moves the divider by this share of the width.
@@ -47,7 +49,11 @@ class BeforeAfterWipe(QWidget):
         self._back = QPushButton(self.tr("Back to 3D View"), self)
         self._back.setToolTip(self.tr("Close the comparison and show the 3D view (Esc)"))
         self._back.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._back.clicked.connect(self.closed)
+        bind_signal(
+            self._back.clicked,
+            self.closed,
+            view_only="Closes the before/after comparison.",
+        )
         row.addWidget(self._back)
         row.addStretch(1)
         layout.addLayout(row)
@@ -157,11 +163,23 @@ class BeforeAfterWipe(QWidget):
         if event is None:
             return
         key = event.key()
-        if key == Qt.Key.Key_Escape:
+        if key == declare_key(
+            "BeforeAfterWipe.keyPressEvent",
+            Qt.Key.Key_Escape,
+            view_only="Closes the before/after comparison.",
+        ):
             self.closed.emit()
-        elif key == Qt.Key.Key_Left:
+        elif key == declare_key(
+            "BeforeAfterWipe.keyPressEvent",
+            Qt.Key.Key_Left,
+            view_only="Moves the comparison's split line.",
+        ):
             self.set_split(self._split - KEY_STEP)
-        elif key == Qt.Key.Key_Right:
+        elif key == declare_key(
+            "BeforeAfterWipe.keyPressEvent",
+            Qt.Key.Key_Right,
+            view_only="Moves the comparison's split line.",
+        ):
             self.set_split(self._split + KEY_STEP)
         else:
             super().keyPressEvent(event)

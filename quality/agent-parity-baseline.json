@@ -133,18 +133,18 @@
     "qaction": 16,
     "qshortcut": 1,
     "add_action_text": 59,
-    "connect:clicked": 107,
+    "connect:clicked": 99,
     "connect:triggered": 30,
-    "connect:toggled": 25,
+    "connect:toggled": 22,
     "connect:activated": 2,
-    "connect:currentIndexChanged": 46,
-    "connect:valueChanged": 44,
+    "connect:currentIndexChanged": 41,
+    "connect:valueChanged": 41,
     "connect:editingFinished": 16,
     "connect:stateChanged": 6,
     "connect:textEdited": 4,
     "connect:currentTextChanged": 1,
-    "connect:dateChanged": 10,
-    "connect:timeChanged": 3,
+    "connect:dateChanged": 8,
+    "connect:timeChanged": 1,
     "connect:sliderReleased": 2,
     "qml_input": 0,
     "key:AngleConstraintTool.key_press": [
@@ -155,11 +155,6 @@
     ],
     "key:ArcTool.key_press": [
       "Key_Escape"
-    ],
-    "key:BeforeAfterWipe.keyPressEvent": [
-      "Key_Escape",
-      "Key_Left",
-      "Key_Right"
     ],
     "key:BezierItem.keyPressEvent": [
       "Key_Delete"
@@ -245,11 +240,6 @@
     "key:OffsetTool.key_press": [
       "Key_Escape"
     ],
-    "key:OrbitInput._key": [
-      "Key_Home",
-      "Key_PageDown",
-      "Key_PageUp"
-    ],
     "key:ParallelConstraintTool.key_press": [
       "Key_Escape"
     ],
@@ -301,31 +291,6 @@
     "key:TrimExtendTool.key_press": [
       "Key_X"
     ],
-    "key:WALKER_KEYS": [
-      "Key_Escape",
-      "Key_Shift"
-    ],
-    "key:WalkMode._key": [
-      "Key_Escape",
-      "Key_Shift"
-    ],
-    "key:Workspace._build_actions": [
-      "Key_Home"
-    ],
-    "key:_AHEAD": [
-      "Key_Up",
-      "Key_W"
-    ],
-    "key:_ARROWS": [
-      "Key_Down",
-      "Key_Left",
-      "Key_Right",
-      "Key_Up"
-    ],
-    "key:_BACK": [
-      "Key_Down",
-      "Key_S"
-    ],
     "key:_CalloutTextChild.keyPressEvent": [
       "Key_Escape"
     ],
@@ -334,23 +299,6 @@
       "Key_Escape",
       "Key_Return",
       "Key_Tab"
-    ],
-    "key:_LEFT": [
-      "Key_A",
-      "Key_Left"
-    ],
-    "key:_RIGHT": [
-      "Key_D",
-      "Key_Right"
-    ],
-    "key:_SWALLOWED": [
-      "Key_Down",
-      "Key_Home",
-      "Key_Left",
-      "Key_PageDown",
-      "Key_PageUp",
-      "Key_Right",
-      "Key_Up"
     ],
     "key:_UnitSpinBox.keyPressEvent": [
       "Key_Enter",

@@ -110,7 +110,7 @@ from open_garden_planner.core.measurement_display import length_text
 from open_garden_planner.core.phenology import plan_latitude, seasonal_ground_tint
 from open_garden_planner.core.plain_text import clip_text, log_text
 from open_garden_planner.core.scene3d.camera import FOV_DEG, OrbitCamera
-from open_garden_planner.ui.operations.binding import bind_action, bind_signal
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal, declare_key
 from open_garden_planner.ui.sim_clock_subscription import connect_qobject
 from open_garden_planner.ui.units_notifier import units_notifier
 
@@ -624,7 +624,11 @@ class Workspace(QWidget):
             self.tr("&Reset 3D View"), op="reset_3d_view", parent=self,
             triggered=lambda _checked=False: self._run_operation("reset_3d_view"))
         self._reset_action.setStatusTip(self.tr("Show the whole garden in the 3D view again"))
-        _home = QKeySequence(Qt.Key.Key_Home).toString(
+        _home = QKeySequence(declare_key(
+            "Workspace._build_actions",
+            Qt.Key.Key_Home,
+            view_only="Only names the Home key in the reset entry's tooltip.",
+        )).toString(
             QKeySequence.SequenceFormat.NativeText)
         self._reset_action.setToolTip(
             self.tr("Show the whole garden again ({key})").format(key=_home))
@@ -997,7 +1001,11 @@ class Workspace(QWidget):
         problems.addWidget(self._problems_label, 1)
         self._problems_button = _command_button(self.tr("Show List"), self._problems_row)
         self._problems_button.setToolTip(self.tr("Show which objects are missing from the 3D view"))
-        self._problems_button.clicked.connect(self.show_problems)
+        bind_signal(
+            self._problems_button.clicked,
+            self.show_problems,
+            view_only="Opens the list of what the 3D view could not show.",
+        )
         problems.addWidget(self._problems_button, 0, Qt.AlignmentFlag.AlignTop)
         self._problems_row.hide()
         notices.addWidget(self._problems_row)
