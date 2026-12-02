@@ -563,3 +563,13 @@ passes changed nothing: 1.10 MB a cycle against 1.20 with no upload at all.
 - **Source:** #831; ADR-072 addendum "the pane's occlusion by picture height"
 - **Status:** standing
 - **Legacy:** none (new entry)
+
+### PF-E3D-41
+
+- **Rule:** Never chain `.bits()` / `.constBits()` onto a temporary `QImage` (`convertToFormat`, `scaled`, `copy`, `toImage`): a `sip.voidptr` does not keep its owner alive, so CPython frees the image before `.asstring()` copies from the pointer. Bind the image to a name for as long as the pointer is read.
+- **Pinned by:** `tests/unit/test_view3d_control_driver.py::test_the_driver_reads_a_1080p_photo_back_in_a_child_without_crashing`
+- **Source:** #835, debug-verbose case study 303
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Symptom: the render-tier driver `view3d_control_driver.py` died with `0xC0000005` after the agent's 1080p photo was saved, and no `result.json` was written. The suspects were the new recording writer and the teardown order; `faulthandler` with a file showed the crash in the driver's own read-back, `np.frombuffer(image.convertToFormat(Format_RGB888).constBits().asstring(n))`, reproducible offscreen with no GPU. Fix: the driver reads through `quick3d.offscreen.image_rgba`, which binds the converted image first. When a render child dies natively, enable `faulthandler` before theorising about the engine.

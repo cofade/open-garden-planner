@@ -53,8 +53,12 @@ Hard rules for using this file:
 
 ## Frontier 1 — Agent-native CAD co-editing (Package D2/D3, epic #237)
 
-Status: **OPEN.** Read surface (D1) and token-gated write tools (D2) shipped; epic #810
-(ADR-084) is extending them to every user action.
+Status: **OPEN, moved.** As of 2026-12-02 the read surface (D1), the token-gated writes
+(D2) and the parity epic #810 (ADR-084) have shipped: every user action is one operation
+the GUI and its MCP tool share (209 tools with editing on, one parity scenario each,
+gates G1-G7, the #813 scaffolding deleted in #826). What is still open is no longer
+"can an agent edit": it is the evaluation of mixed human/agent sessions and the size of
+the surface (209 tools against the budget of about 110, TD-046).
 
 ### (a) Why the state of the art falls short
 
@@ -81,43 +85,34 @@ demonstrate.
   `register_applied()`, both dirty the document — see §11.4 #209/#211 and
   `docs/08-crosscutting-concepts/` §8.2). One agent op → one `execute()` → one
   undo step falls out of existing machinery; no new transaction system needed.
-- `agent_api/providers.py` — the `AgentProviders` dataclass is the documented
-  extension seam for write providers (ADR-034 addendum: "the extension seam
-  for render (D1.3), exports/save (D1.4) and writes (D2)").
+- `core/operations.py` + `ui/operations/` + `agent_api/providers.OperationDispatcher`
+  — every user action is one registered operation; a tool reaches it only by name
+  through the dispatcher (`providers.call("<operation>", ...)`, ADR-084). The parity
+  scenario suite (`tests/parity/`) proves one tool call = one undo step per tool.
 - The Phase 13 Package D row in `docs/roadmap.md` and ADR-036 commit the
   contract: writes are "auto-apply, **fully undoable** — one undo step per
   agent operation."
 
 ### The non-negotiable prerequisite — do not route around it
 
-`docs/roadmap.md` (D2 row) and FR-AGENT-03 (`docs/functional-requirements/agent-api.md`
-~line 12) are explicit: the server is loopback-only with **no auth today**,
-and **token auth must land before ANY write tool**. Any local process can
-reach the port. A write tool without auth is a P0 security regression, full
-stop. If you find yourself prototyping a write tool "just locally first" —
-stop; ship the auth first. See also §8.11 (security scanning) in
+The token gate shipped with D2.0 (ADR-036) and since #812 is declared per tool
+(`gate="write_token"`, checked before the body and before any thread hop). Any local
+process can reach the loopback port, so a new changing tool, a network tool or a read
+that names the owner's files without the gate is a P0 security regression. The
+never-exposed settings (`core/app_settings.NEVER_EXPOSED`: the Agent API's switches,
+its token, every stored API key) stay out of every tool. See §8.11 and §8.19 in
 `docs/08-crosscutting-concepts/README.md`.
 
 ### (c) First three concrete steps in this repo
 
-1. **Design and ship token auth** (its own PR, before any write code): generate
-   a per-session token at server start, expose it to legitimate clients (e.g.
-   a `~/.ogp/agent-token` file with owner-only permissions, or the Settings
-   UI), reject unauthenticated requests at the ASGI layer in
-   `agent_api/server.py`. Write the ADR (auth model, threat model = other
-   local processes) and update FR-AGENT-03.
-2. **First write tool through the command stack**: `create_bed(x, y, width,
-   height, name?)` in `agent_api/` — a Qt-free request validator + a
-   main-thread provider that builds the same `AddItemCommand`-family command
-   the UI uses and routes it through `CommandManager.execute()`. Return the
-   new object's UUID (ADR-034 addressing). Prove one-op-one-undo in a unit
-   test before adding a second tool.
-3. **Concurrent-edit integration test** (`tests/integration/`): human-side
-   scene mutation (simulated via direct command execution) interleaved with
-   MCP-client write calls; assert the undo stack is a clean interleaving,
-   Ctrl+Z reverts exactly one op regardless of author, and no Qt cross-thread
-   violation occurs (the bridge test patterns in
-   `tests/unit/test_agent_api_bridge.py` are the template).
+1. **Mixed-session evaluation**: a scripted human (direct GUI handlers) and a real MCP
+   client editing one plan in turn; assert the undo stack is a clean interleaving and
+   one Ctrl+Z reverts one action regardless of author (the parity harness,
+   `tests/parity/harness.py`, already checks one tool at a time).
+2. **Live-client pass per toolset** against the built exe (`scripts/dogfood_agent_api.py`;
+   #826 part 2 extends it to core, cad, garden, library, files, view, settings).
+3. **Surface size**: measure what listing 209 tools costs a client and decide, with the
+   owner, between merging near-identical tools and leaning on `?toolsets=` (TD-046).
 
 ### (d) You have a result when…
 
@@ -383,7 +378,7 @@ before auth; anything that mutates the plan cannot.
 1. **First read-only domain tool**: expose e.g.
    `suggest_companions(species_key)` / `check_placement(species_key, bed_id)`
    in `agent_api/` as thin Qt-free wrappers over the existing engines,
-   following the D1.2 pattern (Qt-free module + `AgentProviders` callable +
+   following the D1.2 pattern (Qt-free module + an operation the dispatcher runs +
    curated pydantic schema + drift-guard test).
 2. **Golden-plan evaluation set**: 3–5 checked-in `.ogp` benchmark plots
    (small/medium/awkward-shaped) each with a documented species palette and
@@ -417,7 +412,7 @@ no-tools baseline on the same task.
   ("Platform & Community (Future)": plugin system, template sharing,
   "Cross-platform packaging (macOS, Linux)", `docs/roadmap.md`).
   Candidate only; the entire build/verify pipeline (`installer/ogp.spec`,
-  NSIS, the AGENTS.md exe smoke test) is Windows-shaped today. First honest
+  NSIS, the CLAUDE.md exe smoke test) is Windows-shaped today. First honest
   step: a Linux PyInstaller CI job that merely *builds and launches* headless
   (`QT_QPA_PLATFORM=offscreen`). Not a result until a non-Windows user runs a
   release artifact.
@@ -455,7 +450,7 @@ Re-verify the load-bearing asset claims before acting on this file (all
 one-liners from repo root; expected hits noted):
 
 - Bridge write-ready: `grep -n "run_on_main\|abort_pending" src/open_garden_planner/agent_api/bridge.py`
-- Token-auth prerequisite: FR-AGENT-03 and ADR-036; recheck the issue tracker if a token lands, then rewrite Frontier 1(c) step 1
+- Parity end state: `venv/Scripts/python.exe scripts/check_agent_parity.py` passes and `tests/unit/test_agent_scaffolding_retired.py` is green
 - Location dict: `grep -n "latitude, longitude, elevation_m" src/open_garden_planner/core/project.py`
 - Safe evaluator + cap: `grep -n "_MAX_NODES\|without.*eval" src/open_garden_planner/core/parametric_eval.py`
 - Smart Symbols removed (#1009): `! git grep -n "SmartSymbol\|smart_symbol" -- src/ scripts/ tests/` (only the loader's ignore path and its removal test may match)

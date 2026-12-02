@@ -187,3 +187,13 @@ and PyQt still resolves a Python class method on the deleted wrapper, which is w
 `_safe_worker_success` to record calls instead of asserting the count. Retain the worker until
 `finished` at start (not only in `shutdown`) so a holder that dies without `shutdown()` cannot let
 Python collect a running `QThread` (#480 class).
+
+### PF-LIF-14
+
+- **Rule:** Never let `tempfile` create a file in a folder the user or an agent chose: on Windows it takes a `PermissionError` in a folder `os.access` calls writable (any ACL-protected folder, such as `C:/Windows/System32`) for a name clash and retries up to `os.TMP_MAX` (2**31 - 1) names on the calling thread. Write ONE uuid-named file with `open(path, "xb")` and report a `PermissionError` as "cannot write there".
+- **Pinned by:** `tests/unit/test_view3d_operations.py::test_the_probe_tries_once_and_never_uses_tempfile`; `tests/unit/test_view3d_operations.py::test_a_real_folder_that_denies_writing_is_refused_at_once`
+- **Source:** #835 (live dogfood of agent parity P4), #1148, ADR-084 addendum (#835, review r5), CPython #66305
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Symptom: `record_3d_tour` into `C:/Windows/System32` froze the exe (main thread at 100 % CPU, "Not Responding", every MCP call busy). Root cause: CPython's `tempfile._mkstemp_inner` treats `PermissionError` as a clash when the folder exists and `os.access(dir, os.W_OK)` is true, and on Windows `os.access` checks only the read-only attribute. Fix in #835: the write probe in `ui/operations/view3d.py` makes one exclusive create of a uuid-named file. The remaining `mkstemp` callers that write into a chosen folder (`core/plan_io.py`, `ui/view3d/video_writer.py`, `models/plant_lists.py`) are #1148, still open: until it lands, Save As into such a folder can hang the same way.

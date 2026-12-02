@@ -12,3 +12,4 @@
 
 **Lesson**: When extending an injected provider contract, search for every constructor—not only production wiring and tests. Keep the frozen self-test's no-op provider fixture aligned so it remains a whole-contract smoke test.
 
+**Since #826**: the per-field provider bundle is gone; `--selftest` serves `stub_dispatcher()`, which names no operation, so a new tool can no longer break it. The lesson (search every constructor of an injected contract, the frozen self-test included) stands.
