@@ -14,17 +14,19 @@ _CLEAR = "Clear Georeference"
 _CLEAR_TIP = ("Remove the plan's georeference (its GPS anchor and calibration); a "
               "satellite background keeps its own centre coordinates. Undo restores it.")
 _CLEARED = "Georeference cleared"
+_UNCHANGED = "This plan already has a georeference; nothing changed."
 
 
 def _table(
     commands: str, commands_clear: str, replace: str, update: str, clear: str,
-    clear_tip: str, cleared: str,
+    clear_tip: str, cleared: str, unchanged: str,
 ) -> dict[str, dict[str, str]]:
     return {
         "Commands": {_COMMANDS: commands, _COMMANDS_CLEAR: commands_clear},
         "GardenPlannerApp": {
             _REPLACE: replace, _UPDATE: update,
             _CLEAR: clear, _CLEAR_TIP: clear_tip, _CLEARED: cleared,
+            _UNCHANGED: unchanged,
         },
     }
 
@@ -40,6 +42,7 @@ DE = _table(
     "Satellitenhintergrund behält die Koordinaten seiner eigenen Bildmitte. „Rückgängig“ "
     "stellt sie wieder her.",
     "Georeferenz entfernt",
+    "Dieser Plan hat bereits eine Georeferenz; nichts wurde geändert.",
 )
 ES = _table(
     "Establecer la georreferencia del plano",
@@ -51,6 +54,7 @@ ES = _table(
     "Quitar la georreferencia del plano (su ancla GPS y su calibración); un fondo de "
     "satélite conserva las coordenadas de su propio centro. Deshacer la restaura.",
     "Georreferencia quitada",
+    "Este plano ya tiene una georreferencia; no se cambió nada.",
 )
 FR = _table(
     "Définir la géoréférence du plan",
@@ -62,6 +66,7 @@ FR = _table(
     "Supprimer la géoréférence du plan (son ancre GPS et son étalonnage) ; un fond satellite "
     "garde les coordonnées de son propre centre. Annuler la rétablit.",
     "Géoréférence effacée",
+    "Ce plan a déjà une géoréférence ; rien n’a changé.",
 )
 RU = _table(
     "Задать геопривязку плана",
@@ -73,4 +78,5 @@ RU = _table(
     "Удалить геопривязку плана (её GPS-якорь и калибровку); спутниковый фон сохраняет "
     "координаты своего центра. Отмена вернёт её.",
     "Геопривязка удалена",
+    "У этого плана уже есть геопривязка; ничего не изменилось.",
 )
