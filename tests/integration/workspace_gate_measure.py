@@ -944,7 +944,8 @@ def scenario_pan(window: Any, args: dict[str, Any]) -> Iterator[Any]:
     sizes: set[tuple[str, int, int]] = set()
     per_round: list[float] = []
     for _round in range(rounds):
-        split_w, split_h = canvas.width(), canvas.height()
+        vp = canvas.viewport()
+        split_w, split_h = vp.width(), vp.height()
         sizes.add(("split", split_w, split_h))
         _pan_steps(window, 15)     # warm
         in_split = _pan_steps(window, steps)
@@ -952,16 +953,18 @@ def scenario_pan(window: Any, args: dict[str, Any]) -> Iterator[Any]:
         window.resize(orig_w - pane_width, orig_h)   # the canvas keeps its size
         yield 350
         # Narrowing the window can wrap a toolbar row (+40 px, #1068): adjust
-        # the window height/width so the 2D canvas matches the Split size.
-        dw = split_w - canvas.width()
-        dh = split_h - canvas.height()
+        # the window height/width so the 2D viewport matches the Split size.
+        vp_plan = canvas.viewport()
+        dw = split_w - vp_plan.width()
+        dh = split_h - vp_plan.height()
         if dw or dh:
             window.resize(window.width() + dw, window.height() + dh)
             yield 200
-        plan_w, plan_h = canvas.width(), canvas.height()
+        vp_after = canvas.viewport()
+        plan_w, plan_h = vp_after.width(), vp_after.height()
         if (plan_w, plan_h) != (split_w, split_h):
             raise AssertionError(
-                f"Cannot match Plan canvas {(plan_w, plan_h)} to Split {(split_w, split_h)} "
+                f"Cannot match Plan viewport {(plan_w, plan_h)} to Split {(split_w, split_h)} "
                 f"(desktop work area={avail_geom}, requested={(req_w, req_h)})"
             )
         sizes.add(("plan", plan_w, plan_h))

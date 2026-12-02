@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_REPO = "cofade/open-garden-planner"
-_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_REPO_RE = re.compile(r"\A[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\Z")
 _CLOSING_KW_RE = re.compile(
     r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d{1,6})\b",
     re.IGNORECASE,
@@ -101,15 +101,18 @@ def _gh_binary() -> str:
 
 
 def _run_git(args: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    proc = subprocess.run(
         ["git", *args],
         cwd=str(cwd) if cwd else None,
         capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
         timeout=30,
         check=False,
+    )
+    return subprocess.CompletedProcess(
+        proc.args,
+        proc.returncode,
+        stdout=proc.stdout.decode("utf-8", errors="replace"),
+        stderr=proc.stderr.decode("utf-8", errors="replace"),
     )
 
 
@@ -403,7 +406,7 @@ def render_text(
     pr: PrInfo | None,
     candidates: dict[int, list[str]],
     issues: list[IssueRecord],
-    referenced_prs: list[int],
+    referenced_prs: list[IssueRecord],
     unread: dict[int, list[tuple[str, str]]],
     commits: list[CommitEntry],
 ) -> str:
@@ -440,8 +443,13 @@ def render_text(
         lines.append("")
 
     if referenced_prs:
-        pr_list = ", ".join(f"#{n}" for n in sorted(referenced_prs))
+        sorted_prs = sorted(referenced_prs, key=lambda r: r.number)
+        pr_list = ", ".join(f"#{r.number}" for r in sorted_prs)
         lines.append(f"Referenced pull requests (not requirement sources): {pr_list}")
+        for pr_rec in sorted_prs:
+            lines.append(f"  #{pr_rec.number} read through: {pr_rec.route}")
+            for failed_route, failed_err in pr_rec.failed_routes:
+                lines.append(f"    failed route {failed_route}: {failed_err}")
         lines.append("")
 
     for num, errors in unread.items():
@@ -466,7 +474,7 @@ def render_text(
     lines.append(f"--- commit messages {base}..{head} (verbatim, oldest first) ---")
     for c in commits:
         if c.raw_message:
-            lines.append(f"{c.sha7} {c.raw_message.rstrip()}")
+            lines.append(f"{c.sha7} {c.raw_message}")
         else:
             lines.append(f"{c.sha7} {c.subject}")
             if c.body:
@@ -490,7 +498,7 @@ def render_json(
     pr: PrInfo | None,
     candidates: dict[int, list[str]],
     issues: list[IssueRecord],
-    referenced_prs: list[int],
+    referenced_prs: list[IssueRecord],
     unread: dict[int, list[tuple[str, str]]],
     commits: list[CommitEntry],
 ) -> str:
@@ -531,13 +539,30 @@ def render_json(
             }
             for rec in issues
         ],
-        "referenced_pull_requests": sorted(referenced_prs),
+        "referenced_pull_requests": [
+            r.number for r in sorted(referenced_prs, key=lambda r: r.number)
+        ],
+        "referenced_pull_request_routes": [
+            {
+                "number": r.number,
+                "route": r.route,
+                "failed_routes": [{"route": rn, "error": err} for rn, err in r.failed_routes],
+            }
+            for r in sorted(referenced_prs, key=lambda r: r.number)
+        ],
         "unread": {
             str(num): [{"route": r, "error": e} for r, e in errs]
             for num, errs in unread.items()
         },
         "commits": [
-            {"sha7": c.sha7, "subject": c.subject, "body": c.body}
+            {
+                "sha7": c.sha7,
+                "subject": c.subject,
+                "body": c.body,
+                "message": c.raw_message if c.raw_message else (
+                    f"{c.subject}\n\n{c.body}" if c.body else c.subject
+                ),
+            }
             for c in commits
         ],
     }
@@ -574,13 +599,17 @@ def main(argv: list[str] | None = None) -> int:
     requested: list[int] = []
     for raw in args.issues:
         cleaned = raw.lstrip("#")
-        if not cleaned.isdigit():
+        if not cleaned or not cleaned.isascii() or not cleaned.isdigit():
             print(f"error: invalid issue number: {raw!r}", file=sys.stderr)
             return 2
-        requested.append(int(cleaned))
+        try:
+            requested.append(int(cleaned))
+        except ValueError:
+            print(f"error: invalid issue number: {raw!r}", file=sys.stderr)
+            return 2
 
     repo = args.repo if args.repo is not None else detect_repo()
-    if not _REPO_RE.match(repo) or ".." in repo.split("/"):
+    if not _REPO_RE.fullmatch(repo) or ".." in repo.split("/"):
         print(f"error: invalid --repo value: {repo!r}", file=sys.stderr)
         return 2
 
@@ -596,7 +625,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     issues: list[IssueRecord] = []
-    referenced_prs: list[int] = []
+    referenced_prs: list[IssueRecord] = []
     unread: dict[int, list[tuple[str, str]]] = {}
     include_comments = not args.no_comments
 
@@ -612,7 +641,8 @@ def main(argv: list[str] | None = None) -> int:
         if record is None:
             unread[number] = errors
         elif record.is_pr:
-            referenced_prs.append(record.number)
+            record.failed_routes = errors
+            referenced_prs.append(record)
         else:
             record.failed_routes = errors
             issues.append(record)

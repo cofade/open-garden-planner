@@ -3286,6 +3286,9 @@ _PLANT_LISTS_TRANSLATIONS: dict[str, dict[str, str]] = {
             "Liste '{name}' mit {count} Pflanzen importiert.",
         "Import Failed": "Import fehlgeschlagen",
         "Could not import list: {error}": "Liste konnte nicht importiert werden: {error}",
+        "Save Failed": "Speichern fehlgeschlagen",
+        "Could not save plant lists. Check that the folder is writable.":
+            "Pflanzenlisten konnten nicht gespeichert werden. Prüfen Sie, ob der Ordner beschreibbar ist.",
         "Edit Note...": "Notiz bearbeiten...",
         "Move to List": "In Liste verschieben",
         "Update from Plan": "Vom Plan aktualisieren",

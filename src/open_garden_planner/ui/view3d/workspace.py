@@ -1115,6 +1115,8 @@ class Workspace(QWidget):
                 # owner's pane to FAILED or block the owner's first 3D open.
                 self._agent_unavailable = True
                 self._agent_engine = False
+                self._agent_warm_timer.stop()
+                self._set_agent_preparing(False)
                 self._set_state(View3DState.NOT_STARTED)
                 return
             self._set_state(View3DState.FAILED)
@@ -1162,10 +1164,30 @@ class Workspace(QWidget):
         controller.problems_changed.connect(self._update_problems)
         controller.document_shown.connect(self._on_document_shown)
         controller.failed.connect(self._on_sync_failed)
-        if container is not None:
-            pane.show_engine(container)
-        else:
-            host.show_unseen()   # #736: a window nobody sees; the pane keeps its message
+        try:
+            if container is not None:
+                pane.show_engine(container)
+            else:
+                host.show_unseen()   # #736: a window nobody sees; the pane keeps its message
+        except Exception as error:  # noqa: BLE001 - late activation failure (#1061)
+            guard.init_failed()
+            _log_failure("The 3D view could not be started", error)
+            if self._agent_engine:
+                self._agent_engine = False
+                self._agent_unavailable = True
+                self._agent_warm_timer.stop()
+                self._set_agent_preparing(False)
+                self._stop_engine(keep_closed_dialog=True)
+                self._set_state(View3DState.NOT_STARTED)
+                return
+            self._stop_engine()
+            self._set_state(View3DState.FAILED)
+            pane.show_message(
+                self.tr("The 3D view could not be started. The rest of the application "
+                        "is not affected.\n\nDetails: {error}").format(error=clip_text(error)),
+                self.tr("Try Again"))
+            self._update_compat_notice()
+            return
         self._first_frame_seen = False
         self._qml_warnings_seen = 0
         self._graphics_resets_seen = 0

@@ -502,3 +502,39 @@ def test_unseen_startup_exception_does_not_fail_owners_first_open(rig: Rig) -> N
     # Owner's first 3D open still starts normally.
     rig.open_3d()
     assert rig.workspace.view3d_state is View3DState.RUNNING
+
+
+def test_unseen_show_unseen_exception_clears_notice_and_leaves_owners_open_working(
+    rig: Rig,
+) -> None:
+    """#1061: a late failure in host.show_unseen() cleans up, clears the notice, and
+    leaves the owner's first 3D open working."""
+    notices: list[str] = []
+    rig.workspace.agent_notice.connect(notices.append)
+    rig.bed(100.0, 100.0)
+    real_factory = rig.workspace.engine_factory
+    fail_once = [True]
+
+    def _late_fail_factory(*args: Any, **kwargs: Any) -> Any:
+        host, sink = real_factory(*args, **kwargs)
+        if fail_once[0]:
+            fail_once[0] = False
+
+            def _boom() -> None:
+                raise RuntimeError("show_unseen failed")
+
+            host.show_unseen = _boom  # type: ignore[method-assign]
+        return host, sink
+
+    rig.workspace.engine_factory = _late_fail_factory
+    with pytest.raises(CaptureRefused) as refused:
+        rig.workspace.capture.agent_picture((640, 360))
+    assert refused.value.code == "unavailable"
+    assert rig.workspace.view3d_state is View3DState.NOT_STARTED
+    assert not rig.workspace.agent_engine
+    assert rig.workspace._host is None
+    assert notices and notices[-1] == ""
+
+    # Owner's first 3D open still starts cleanly.
+    rig.open_3d()
+    assert rig.workspace.view3d_state is View3DState.RUNNING

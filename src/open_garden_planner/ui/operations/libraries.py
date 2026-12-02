@@ -553,8 +553,12 @@ def import_plant_list(
     try:
         imported = store.import_list_from_json(json_text)
     except OSError as exc:
+        import logging
+
+        logging.getLogger(__name__).warning("Plant list import save failed: %s", exc)
         raise OperationRefused(
-            "write_failed", f"Could not save plant lists: {exc}"
+            "write_failed",
+            "Could not save plant lists. Check that the folder is writable.",
         ) from None
     except Exception as exc:  # untrusted input (invariant 14): any failure is a refusal
         # A failure after the list was inserted must not leave it behind in memory.

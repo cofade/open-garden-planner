@@ -381,3 +381,23 @@ def test_write_plan_valid_roundtrip(tmp_path: Path) -> None:
     write_plan(target, plan)
     loaded = json.loads(target.read_text(encoding="utf-8"))
     assert loaded == plan
+
+
+def test_write_plan_long_basename_uses_short_temp_name(tmp_path: Path) -> None:
+    """#1148: long Save As filenames must not overflow a 255-char path component."""
+    seen_names: list[str] = []
+    real_os_open = os.open
+
+    def _record_excl(path: Any, flags: int, mode: int = 0o777, *args: Any, **kwargs: Any) -> int:
+        if flags & os.O_EXCL:
+            seen_names.append(Path(path).name)
+        return real_os_open(path, flags, mode, *args, **kwargs)
+
+    # Keep total path comfortably under Windows MAX_PATH while basename is long
+    long_name = "g" * 140 + ".ogp"
+    target = tmp_path / long_name
+    with patch.object(os, "open", side_effect=_record_excl):
+        write_plan(target, _minimal_plan())
+    assert target.exists()
+    assert len(seen_names) == 1
+    assert len(seen_names[0]) <= 45

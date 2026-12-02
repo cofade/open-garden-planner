@@ -634,21 +634,26 @@ def _keepalive(ctx: base.Context, name: str, *, leak: bool = False, grab: bool =
             host.ground._retire = kept.append  # noqa: SLF001
         rig = _Rig(host)
         host.set_shot(KEEPALIVE_TOP)
-        # #1083: warm an unmeasured representative ground bake outside the
-        # measured loop so cycle 0 does not pay initial textured-ground shader
-        # and pipeline setup, and verify at least one frame actually presented.
-        rig.sync.apply(keepalive_records(0), sun=HIGH_SUN, ground=KEEPALIVE_PLAN)
-        warmup_frames = present_releases(host, timeout_s=3.0)
-        assert warmup_frames >= 1, (
-            f"WARP warm-up presented {warmup_frames} frames before measured soak"
+        # #1083: warm an unmeasured representative ground bake with a distinct
+        # record outside the measured loop so cycle 0 still uploads all 16
+        # fresh tiles without paying initial shader/pipeline setup.
+        alive_before = _textures_alive()
+        rig.sync.apply(
+            keepalive_records(KEEPALIVE_CYCLES), sun=HIGH_SUN, ground=KEEPALIVE_PLAN
         )
+        warmup_frames = present_releases(host, timeout_s=3.0)
+        api_name = host.graphics_api().lower()
+        if not grab and not leak and ("warp" in api_name or "software" in api_name):
+            assert warmup_frames >= 1, (
+                f"WARP warm-up presented {warmup_frames} frames before measured soak"
+            )
         curve: list[float] = []
         held: list[int] = []
         alive: list[int] = []
         uploads: list[int] = []
         tiles: list[int] = []
         presentations: list[int] = []
-        alive_before, presented_before = _textures_alive(), host.frames_presented
+        presented_before = host.frames_presented
         for cycle in range(KEEPALIVE_CYCLES):
             before = _tile_uploads()
             rig.sync.apply(keepalive_records(cycle), sun=HIGH_SUN, ground=KEEPALIVE_PLAN)

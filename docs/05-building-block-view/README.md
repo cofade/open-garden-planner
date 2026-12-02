@@ -52,6 +52,13 @@ for sun-map contours. See the ADR-076 editing addendum and section 8.9.17.
 | `core/angles.py` | Qt-free 1e-6° zero-angle rule and `[0, 360)` normalizer. The Agent no-op, group-angle persistence, the gesture release and Ungroup all ask it, so an accepted turn can never be dropped by a different threshold. |
 | `core/object_bounds.py` | Qt-free composed bounding box over serialized objects: member primitive boxes (rectangle/circle/ellipse/points), each group's pivot rotation and nested base translation. `core/plan_io.validate_plan_data` checks every transformed part, far edge and union for finiteness before Qt; `agent_api.queries` uses the same box for region reads. |
 
+### Bounded atomic I/O & public constraint-solving boundary (#1148, #1132)
+
+| Block | Responsibility |
+|---|---|
+| `models/atomic_io.py` | Stdlib-only single-attempt exclusive-create (`O_CREAT \| O_EXCL`, mode `0o600`) atomic file write and directory writability probe. Shared by `core/plan_io.py`, `models/plant_lists.py`, and `ui/view3d/video_writer.py` so Windows ACL-protected folders fail immediately without `tempfile.mkstemp`'s `TMP_MAX` retry loop (PF-LIF-14). |
+| `ui/constraint_solving.py` | Public constraint-solving boundary shared by `CanvasView` and `ui/operations/constraints.py`, replacing private `CanvasView._*`, `AddConstraintCommand._*`, and `constraint_tool._*` accesses and allowing `CanvasView.commit_command` to be removed. |
+
 ```mermaid
 flowchart TD
     subgraph Pres["Presentation Layer"]

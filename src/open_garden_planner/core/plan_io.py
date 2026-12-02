@@ -294,7 +294,7 @@ def write_plan(path: Path, data: dict[str, Any]) -> None:
     atomic_write_bytes(
         path,
         encoded,
-        prefix=f".{path.name}.",
+        prefix=".ogp-",
         suffix=".tmp",
         fsync=True,
         preserve_mode=True,

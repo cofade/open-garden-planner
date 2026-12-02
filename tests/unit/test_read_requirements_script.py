@@ -188,6 +188,18 @@ def test_referenced_pull_requests_detected_by_url_and_rest_key(
     assert rc == 0
     assert "=== ISSUE #" not in out
     assert "Referenced pull requests (not requirement sources): #101, #102" in out
+    assert "#102 read through: rest" in out
+    assert "failed route gh: fallback to rest" in out
+
+    import json
+
+    rc_json = rr.main(["--repo", "cofade/open-garden-planner", "--format", "json", "101", "102"])
+    payload = json.loads(capsys.readouterr().out)
+    assert rc_json == 0
+    assert payload["referenced_pull_requests"] == [101, 102]
+    pr102 = [r for r in payload["referenced_pull_request_routes"] if r["number"] == 102][0]
+    assert pr102["route"] == "rest"
+    assert pr102["failed_routes"] == [{"route": "gh", "error": "fallback to rest"}]
 
 
 def test_verbatim_body_unicode_crlf_table_code_and_empty_body(
@@ -265,9 +277,14 @@ def test_script_never_touches_credentials() -> None:
     assert "GITHUB_TOKEN" not in source
 
 
-@pytest.mark.parametrize("bad_repo", ["a/b/c", "x y/z", "../evil", "onlyone"])
+@pytest.mark.parametrize("bad_repo", ["a/b/c", "x y/z", "../evil", "onlyone", "a/b\n"])
 def test_invalid_repo_returns_exit_code_2(bad_repo: str) -> None:
     assert rr.main(["--repo", bad_repo]) == 2
+
+
+@pytest.mark.parametrize("bad_issue", ["abc", "²", "#²", ""])
+def test_invalid_issue_number_returns_exit_code_2(bad_issue: str) -> None:
+    assert rr.main(["--repo", "cofade/open-garden-planner", bad_issue]) == 2
 
 
 def test_reviewer_definition_pins_requirements_first_contract() -> None:
@@ -393,7 +410,11 @@ spec = importlib.util.spec_from_file_location("read_requirements", {str(SCRIPT_P
 mod = importlib.util.module_from_spec(spec)
 sys.modules["read_requirements"] = mod
 spec.loader.exec_module(mod)
-mod.get_git_context = lambda _b, _h: ("1" * 40, "master", [])
+mod.get_git_context = lambda _b, _h: (
+    "1" * 40,
+    "master",
+    [mod.CommitEntry("1111111", "feat: x  ", "body  ", raw_message="feat: x  \\r\\n\\r\\nbody  \\r\\n")],
+)
 mod.fetch_pr_info = lambda _p, _r: None
 mod.fetch_via_gh = lambda n, _r, include_comments=True: mod.IssueRecord(
     number=n, title="CRLF", state="OPEN", labels=[],
@@ -412,3 +433,4 @@ raise SystemExit(mod.main(["--repo", "cofade/open-garden-planner", "1"]))
     assert proc.returncode == 0
     assert b"alpha\r\nbeta\n" in proc.stdout
     assert b"alpha\r\r\nbeta" not in proc.stdout
+    assert b"1111111 feat: x  \r\n\r\nbody  \r\n" in proc.stdout

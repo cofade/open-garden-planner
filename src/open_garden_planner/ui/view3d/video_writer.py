@@ -219,7 +219,7 @@ class Mp4Writer(_Sink):
         self._recorder.errorChanged.connect(self._on_error)
         try:
             self.part_path.unlink(missing_ok=True)
-            probe_directory_writable(self.part_path.parent, prefix=f".{self.path.stem}-probe-")
+            probe_directory_writable(self.part_path.parent, prefix=".ogp-mp4-")
         except OSError as error:   # nothing moved yet: the dialog says it, and nothing is lost
             self._release()
             raise VideoError(_tr("The video file {path} cannot be written: {error}").format(
