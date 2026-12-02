@@ -107,7 +107,7 @@ def test_create_on_an_outline_projects_and_binds_without_a_bed_link(rig: Any) ->
     assert ref.parent_id(point.metadata) == bed.item_id and ref.on_contour(point.metadata)
     assert point.parent_bed_id is None, "a datum is never a bed member (ADR-080)"
     assert ref.size_value(point.metadata) == ref.DEFAULT_SIZE_PX
-    assert point.metadata[ref.COLOR] == "#ffff0000"
+    assert point.metadata[ref.COLOR] == "#ff0000", "stored as the agent gave it"
 
 
 def test_create_lands_on_the_top_open_layer_when_the_active_one_is_locked(rig: Any) -> None:
@@ -168,7 +168,7 @@ def test_edit_changes_only_what_is_given(rig: Any) -> None:
     _one_step(ctx, ops.edit_reference_point, item_id=item_id, name="B", size=10)
     point = _item(ctx, item_id)
     assert (point.name, ref.size_value(point.metadata)) == ("B", 10.0)
-    assert point.metadata[ref.COLOR] == "#ff00ff00", "the colour is kept"
+    assert point.metadata[ref.COLOR] == "#00ff00", "the colour is kept, as it was given"
 
 
 def test_edit_attaches_to_an_outline_moves_onto_it_and_detaches(rig: Any) -> None:

@@ -750,12 +750,13 @@ class TourDialog(QDialog):
         tour = self._draft(name)
         if tour is None or self._recorder is not None or not self._capture.tours_connected:
             return False
-        bound = self._bound
+        # The binding and the pinned views as they are, put back if the save is refused.
+        before = (self._bound, self._orbit_start, self._orbit_pitch, self._held_view)
         self._bound = tour.name   # before the list comes back (``_refresh_tours``)
         self._pin(tour)
         refused = self._capture.save_tour(tour)   # the operation ``save_camera_tour`` (#826)
         if refused is not None:
-            self._bound = bound
+            self._bound, self._orbit_start, self._orbit_pitch, self._held_view = before
             self._note(self.tour_refusal_messages(tour.name).get(
                 refused, self.tr("The tour could not be saved in the plan.")))
             return False

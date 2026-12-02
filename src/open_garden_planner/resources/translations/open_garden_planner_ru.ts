@@ -1541,13 +1541,13 @@
         </message>
         <message>
             <location filename="../../ui/canvas/items/circle_item.py" line="1222" />
-            <location filename="../../ui/reference_points.py" line="389" />
+            <location filename="../../ui/reference_points.py" line="412" />
             <source>Delete</source>
             <translation>Удалить</translation>
         </message>
         <message>
             <location filename="../../ui/canvas/items/common_menu.py" line="22" />
-            <location filename="../../ui/reference_points.py" line="388" />
+            <location filename="../../ui/reference_points.py" line="411" />
             <source>Duplicate</source>
             <translation>Дублировать</translation>
         </message>
@@ -5802,7 +5802,7 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</source>
         </message>
         <message>
             <location filename="../../app/application.py" line="627" />
-            <location filename="../../ui/reference_points.py" line="387" />
+            <location filename="../../ui/reference_points.py" line="410" />
             <source>&amp;Copy</source>
             <translation>&amp;Копировать</translation>
         </message>
@@ -11653,7 +11653,7 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>Ширина</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/garden.py" line="2108" />
+            <location filename="../../ui/operations/garden.py" line="2120" />
             <source>plants</source>
             <translation>растений</translation>
         </message>
@@ -12485,60 +12485,60 @@ to assign species data.</source>
     <context>
         <name>PreferencesDialog</name>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="113" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="418" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="119" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="424" />
             <source>3D View</source>
             <translation>3D-вид</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="156" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="210" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="162" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="216" />
             <source>API Key:</source>
             <translation>API-ключ:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="133" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="139" />
             <source>API Token:</source>
             <translation>Токен API:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="403" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="409" />
             <source>Access token:</source>
             <translation>Токен доступа:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="112" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="331" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="118" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="337" />
             <source>Agent API</source>
             <translation>API агента</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="369" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="375" />
             <source>Allow AI assistants to edit the plan</source>
             <translation>Разрешить ИИ‑ассистентам редактировать план</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="300" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="306" />
             <source>Area:</source>
             <translation>Площадь:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="442" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="448" />
             <source>Atmosphere with clouds</source>
             <translation>Атмосфера с облаками</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="423" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="429" />
             <source>Automatic</source>
             <translation>Автоматически</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="279" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="285" />
             <source>Canada (mixed)</source>
             <translation>Канада (смешанная)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="284" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="290" />
             <source>Canada (mixed) is provisional: lengths and areas in feet and inches, weather and harvest in metric units. Change any row to make it Custom.</source>
             <translation>Канада (смешанная) — предварительно: длины и площади в футах и дюймах, погода и урожай в метрических единицах. Измените любую строку, чтобы сделать профиль пользовательским.</translation>
         </message>
@@ -12547,17 +12547,17 @@ to assign species data.</source>
             <translation type="vanished">Канада (смешанная) — предварительно: длины в футах и дюймах, погода и урожай в метрических единицах. Измените любую строку, чтобы сделать профиль пользовательским.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="474" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="480" />
             <source>Cancel</source>
             <translation>Отмена</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="311" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="317" />
             <source>Canvas</source>
             <translation>Холст</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="117" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="123" />
             <source>Configure API keys for online services below. Keys are stored locally in your user settings and are never included in garden plans or the installer. Environment variables (.env) are used as fallback.</source>
             <translation>Настройте ключи API для онлайн-сервисов ниже. Ключи хранятся локально в ваших пользовательских настройках и никогда не включаются в планы сада или установщик. В качестве резервного варианта используются переменные окружения (.env).</translation>
         </message>
@@ -12566,110 +12566,110 @@ to assign species data.</source>
             <translation type="vanished">Настройте ключи API для баз данных растений ниже. Ключи хранятся локально и никогда не передаются. В качестве резервного варианта используются переменные окружения (.env).</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="360" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="366" />
             <source>Connect AI Assistant…</source>
             <translation>Подключить ИИ‑ассистента…</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="796" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="832" />
             <source>Connection to {api} is working.</source>
             <translation>Соединение с {api} работает.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="392" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="398" />
             <source>Copy</source>
             <translation>Копировать</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="802" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="838" />
             <source>Could not connect to {api}. Please check your credentials.</source>
             <translation>Не удалось подключиться к {api}. Проверьте учётные данные.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="280" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="286" />
             <source>Custom</source>
             <translation>Пользовательский</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="660" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="666" />
             <source>Enable AI editing to generate a token</source>
             <translation>Включите редактирование ИИ, чтобы сгенерировать токен</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="335" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="341" />
             <source>Enable Agent API (local MCP server)</source>
             <translation>Включить API агента (локальный сервер MCP)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="315" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="321" />
             <source>Enable touch gestures (pinch to zoom, two-finger pan)</source>
             <translation>Включить сенсорные жесты (масштабирование щипком, перемещение двумя пальцами)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="208" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="214" />
             <source>Enter Google Maps API key...</source>
             <translation>Введите ключ API Google Maps…</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="178" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="184" />
             <source>Enter Key ID...</source>
             <translation>Введите ID ключа...</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="182" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="188" />
             <source>Enter Key Secret...</source>
             <translation>Введите секретный ключ...</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="155" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="161" />
             <source>Enter Perenual API key...</source>
             <translation>Введите API-ключ Perenual...</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="132" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="138" />
             <source>Enter Trefle API token...</source>
             <translation>Введите токен API Trefle...</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="813" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="849" />
             <source>Error testing {api}: {error}</source>
             <translation>Ошибка при проверке {api}: {error}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="109" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="115" />
             <source>General</source>
             <translation>Общие</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="136" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="159" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="186" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="142" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="165" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="192" />
             <source>Get API Key</source>
             <translation>Получить API ключ</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="203" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="209" />
             <source>Google Maps</source>
             <translation>Google Maps</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="304" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="310" />
             <source>Harvest mass:</source>
             <translation>Масса урожая:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="426" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="432" />
             <source>High</source>
             <translation>Высокое</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="431" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="437" />
             <source>How detailed the 3D view is drawn. Automatic picks a level from the frame rate it measures on this computer.</source>
             <translation>Детализация отрисовки 3D-вида. «Автоматически» выбирает уровень на основе измеренной частоты кадров на этом компьютере.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="272" />
             <location filename="../../ui/dialogs/preferences_dialog.py" line="278" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="284" />
             <source>Imperial (US)</source>
             <translation>Имперская (США)</translation>
         </message>
@@ -12678,27 +12678,27 @@ to assign species data.</source>
             <translation type="vanished">Листья и трава остаются неподвижными вместо колыхания на ветру.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="458" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="464" />
             <source>Keep leaves and grass still instead of swaying in the wind. The operating system's animation-effects setting also stops the wind.</source>
             <translation>Листья и трава остаются неподвижными вместо колыхания на ветру. Настройка эффектов анимации операционной системы также останавливает ветер.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="179" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="185" />
             <source>Key ID:</source>
             <translation>ID ключа:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="183" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="189" />
             <source>Key Secret:</source>
             <translation>Секретный ключ:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="299" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="305" />
             <source>Length:</source>
             <translation>Длина:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="372" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="378" />
             <source>Let connected assistants edit the plan (move, add and delete objects), save the project and write export files (PDF, DXF, CSV). Each plan edit is a single undo step. Requires the token below; off by default.</source>
             <translation>Разрешить подключённым ассистентам редактировать план (перемещать, добавлять и удалять объекты), сохранять проект и записывать файлы экспорта (PDF, DXF, CSV). Каждое изменение плана — один шаг отмены. Требуется токен ниже; по умолчанию отключено.</translation>
         </message>
@@ -12707,244 +12707,244 @@ to assign species data.</source>
             <translation type="vanished">Разрешить подключённым ассистентам перемещать и удалять объекты. Каждое изменение — один шаг отмены. Требуется токен ниже; по умолчанию отключено.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="424" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="430" />
             <source>Low</source>
             <translation>Низкое</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="425" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="431" />
             <source>Medium</source>
             <translation>Среднее</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="271" />
             <location filename="../../ui/dialogs/preferences_dialog.py" line="277" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="283" />
             <source>Metric</source>
             <translation>Метрическая</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="255" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="261" />
             <source>Notify about overdue tasks on startup</source>
             <translation>Уведомлять о просроченных задачах при запуске</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="318" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="324" />
             <source>On a touch screen, pinch with two fingers to zoom the plan and drag two fingers to move it. A single finger still selects and moves objects as a mouse does.</source>
             <translation>На сенсорном экране сведите два пальца для масштабирования плана и ведите двумя пальцами для его перемещения. Один палец по-прежнему выбирает и перемещает объекты как мышь.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="111" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="117" />
             <source>Online services</source>
             <translation>Онлайн-сервисы</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="236" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="242" />
             <source>Orange warning threshold:</source>
             <translation>Оранжевый порог предупреждения:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="441" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="447" />
             <source>Painted</source>
             <translation>Рисованное</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="446" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="452" />
             <source>Painted: the soft painted sky. Atmosphere with clouds: a physically based sky with volumetric clouds by day, which costs more on the graphics card. The sun, the shadows and the night are the same in both.</source>
             <translation>Рисованное: мягкое художественное небо. Атмосфера с облаками: физически рассчитанное небо с объёмными дневными облаками, создающее более высокую нагрузку на видеокарту. Солнце, тени и ночь одинаковы в обоих стилях.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="151" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="157" />
             <source>Perenual (perenual.com)</source>
             <translation>Perenual (perenual.com)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="174" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="180" />
             <source>Permapeople (permapeople.org)</source>
             <translation>Permapeople (permapeople.org)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="770" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="806" />
             <source>Please enter a Perenual API key first.</source>
             <translation>Сначала введите API ключ Perenual.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="762" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="798" />
             <source>Please enter a Trefle API token first.</source>
             <translation>Сначала введите токен API Trefle.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="781" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="817" />
             <source>Please enter both Permapeople Key ID and Key Secret.</source>
             <translation>Введите и ID ключа, и секретный ключ для Permapeople</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="352" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="358" />
             <source>Port:</source>
             <translation>Порт:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="303" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="309" />
             <source>Precipitation:</source>
             <translation>Осадки:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="79" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="85" />
             <source>Preferences</source>
             <translation>Настройки</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="290" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="296" />
             <source>Preset:</source>
             <translation>Профиль:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="436" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="442" />
             <source>Quality:</source>
             <translation>Качество:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="246" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="252" />
             <source>Red alert threshold:</source>
             <translation>Красный порог тревоги:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="455" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="461" />
             <source>Reduce motion in the 3D view</source>
             <translation>Уменьшить анимацию в 3D-виде</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="395" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="401" />
             <source>Regenerate</source>
             <translation>Сгенерировать заново</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="397" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="403" />
             <source>Replace the token; assistants using the old one must reconnect.</source>
             <translation>Замените токен; ассистенты, использующие старый, должны будут переподключиться.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="338" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="344" />
             <source>Run a local MCP server so AI assistants can read this garden plan. Binds to 127.0.0.1 (this computer) only. Editing stays off unless you enable it below.</source>
             <translation>Запустите локальный сервер MCP, чтобы ИИ‑ассистенты могли читать этот план сада. Сервер доступен только на этом компьютере (127.0.0.1). Редактирование остаётся отключённым, пока вы не включите его ниже.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="478" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="484" />
             <source>Save</source>
             <translation>Сохранить</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="358" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="364" />
             <source>Server URL:</source>
             <translation>URL сервера:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="258" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="264" />
             <source>Show a reminder on startup when the open project has overdue tasks</source>
             <translation>Показывать напоминание при запуске, если в открытом проекте есть просроченные задачи</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="362" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="368" />
             <source>Show this URL and help register it with an AI assistant</source>
             <translation>Показать этот URL и помочь зарегистрировать его в ИИ-ассистенте</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="452" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="458" />
             <source>Sky:</source>
             <translation>Небо:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="251" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="257" />
             <source>Tasks</source>
             <translation>Задачи</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="234" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="240" />
             <source>Temperature at or below which half-hardy plants are at risk</source>
             <translation>Температура, при которой или ниже которой полузимостойкие растения находятся в зоне риска</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="244" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="250" />
             <source>Temperature at or below which tender plants are at risk</source>
             <translation>Температура, при которой или ниже которой теплолюбивые растения находятся в зоне риска</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="302" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="308" />
             <source>Temperature:</source>
             <translation>Температура:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="141" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="164" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="193" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="762" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="770" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="780" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="147" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="170" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="199" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="798" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="806" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="816" />
             <source>Test</source>
             <translation>Проверить</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="812" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="848" />
             <source>Test Error</source>
             <translation>Ошибка проверки</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="801" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="837" />
             <source>Test Failed</source>
             <translation>Проверка не пройдена</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="795" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="831" />
             <source>Test Successful</source>
             <translation>Проверка успешна</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="385" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="391" />
             <source>The access token an assistant must present to edit the plan. "Connect AI Assistant…" hands it to the client for you.</source>
             <translation>Токен доступа, который ассистент должен предоставить для редактирования плана. Кнопка «Подключить ИИ-ассистента…» передаёт его клиенту автоматически.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="406" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="412" />
             <source>The running server still uses the previous token until you click Save — copying now won't work for a client yet.</source>
             <translation>Запущенный сервер продолжает использовать предыдущий токен, пока вы не нажмёте «Сохранить» — копирование токена сейчас не поможет клиенту подключиться.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="569" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="575" />
             <source>The system used for lengths and the canvas.</source>
             <translation>Система для длин и холста.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="128" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="134" />
             <source>Trefle (trefle.io)</source>
             <translation>Trefle (trefle.io)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="427" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="433" />
             <source>Ultra</source>
             <translation>Ультра</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="266" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="272" />
             <source>Units</source>
             <translation>Единицы измерения</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="213" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="219" />
             <source>Used for Load Satellite Background. The key is stored only in your local user settings and is never included in plans or the installer.</source>
             <translation>Используется для загрузки спутникового фона. Ключ хранится только в ваших локальных пользовательских настройках и никогда не включается в планы или установщик.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="597" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="603" />
             <source>Using OGP_GOOGLE_MAPS_KEY from environment</source>
             <translation>Используется OGP_GOOGLE_MAPS_KEY из переменных окружения</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="301" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="307" />
             <source>Volume:</source>
             <translation>Объём:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="110" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="225" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="116" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="231" />
             <source>Weather</source>
             <translation>Погода</translation>
         </message>
@@ -13983,6 +13983,7 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
         </message>
         <message>
             <location filename="../../ui/reference_points.py" line="267" />
+            <location filename="../../ui/reference_points.py" line="310" />
             <source>Choose a visible, unlocked layer to place a reference point.</source>
             <translation>Выберите видимый незаблокированный слой, чтобы поставить реперную точку.</translation>
         </message>
@@ -13998,7 +13999,7 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="788" />
-            <location filename="../../ui/reference_points.py" line="369" />
+            <location filename="../../ui/reference_points.py" line="392" />
             <source>Edit reference point…</source>
             <translation>Изменить реперную точку…</translation>
         </message>
@@ -14059,12 +14060,25 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Размер символа</translation>
         </message>
         <message>
+            <location filename="../../ui/reference_points.py" line="275" />
+            <location filename="../../ui/reference_points.py" line="306" />
+            <source>The position is too far outside the plan.</source>
+            <translation>Позиция слишком далеко за пределами плана.</translation>
+        </message>
+        <message>
             <location filename="../../ui/reference_points.py" line="264" />
             <source>The reference point could not be changed.</source>
             <translation>Не удалось изменить реперную точку.</translation>
         </message>
         <message>
+            <location filename="../../ui/reference_points.py" line="272" />
+            <location filename="../../ui/reference_points.py" line="354" />
+            <source>This reference point is in a scaled group; edit the group instead.</source>
+            <translation>Эта реперная точка находится в масштабированной группе; измените группу.</translation>
+        </message>
+        <message>
             <location filename="../../ui/reference_points.py" line="269" />
+            <location filename="../../ui/reference_points.py" line="348" />
             <source>Unlock the layer to edit this reference point.</source>
             <translation>Разблокируйте слой, чтобы изменить эту реперную точку.</translation>
         </message>
@@ -16532,7 +16546,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation> °</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="996" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="997" />
             <source>3D is not available on this computer.</source>
             <translation>3D недоступно на этом компьютере.</translation>
         </message>
@@ -16542,24 +16556,24 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Не удалось сохранить кадр. Диск заполнен?</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="776" />
-            <location filename="../../ui/view3d/tour_dialog.py" line="799" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="777" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="800" />
             <source>A plan keeps at most {count} tours. Delete one first.</source>
             <translation>В плане может быть не более {count} облётов. Сначала удалите один.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="995" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="996" />
             <source>A recording is already running.</source>
             <translation>Запись уже идёт.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="775" />
-            <location filename="../../ui/view3d/tour_dialog.py" line="815" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="776" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="816" />
             <source>A tour named '{name}' already exists.</source>
             <translation>Облёт с названием "{name}" уже существует.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="803" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="804" />
             <source>A tour named '{name}' already exists. Replace it?</source>
             <translation>Облёт с названием "{name}" уже существует. Заменить его?</translation>
         </message>
@@ -16585,9 +16599,9 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Камера</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="1088" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="1089" />
             <location filename="../../ui/view3d/tour_dialog.py" line="170" />
-            <location filename="../../ui/view3d/tour_dialog.py" line="855" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="856" />
             <source>Camera Tour</source>
             <translation>Облёт камеры</translation>
         </message>
@@ -16602,7 +16616,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Отмена</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="1051" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="1052" />
             <source>Cancelled.</source>
             <translation>Отменено.</translation>
         </message>
@@ -16622,7 +16636,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Удалить</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="837" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="838" />
             <source>Deleted the tour '{name}'. Undo brings it back.</source>
             <translation>Облёт "{name}" удалён. Команда «Отменить» вернёт его.</translation>
         </message>
@@ -16642,7 +16656,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Длительность:</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="1006" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="1007" />
             <source>Finishing the file…</source>
             <translation>Завершение файла…</translation>
         </message>
@@ -16657,7 +16671,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Вернуться к началу</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="903" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="904" />
             <source>Folder for the frames (*)</source>
             <translation>Папка для кадров (*)</translation>
         </message>
@@ -16667,7 +16681,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Частота кадров:</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="968" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="969" />
             <source>Frame {done} of {total}</source>
             <translation>Кадр {done} из {total}</translation>
         </message>
@@ -16703,18 +16717,18 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Оставить текущий вид</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="896" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="897" />
             <source>MP4 video (*.mp4)</source>
             <translation>Видео MP4 (*.mp4)</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="842" />
-            <location filename="../../ui/view3d/tour_dialog.py" line="848" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="843" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="849" />
             <source>Name of the tour:</source>
             <translation>Название облёта:</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="994" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="995" />
             <source>Open the 3D view first: switch to 3D or Split.</source>
             <translation>Сначала откройте 3D-вид: переключитесь на 3D или Разделение.</translation>
         </message>
@@ -16739,7 +16753,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Удалить</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="848" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="849" />
             <source>Rename Tour</source>
             <translation>Переименовать облёт</translation>
         </message>
@@ -16749,13 +16763,13 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Переименовать...</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="1017" />
-            <location filename="../../ui/view3d/tour_dialog.py" line="947" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="1018" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="948" />
             <source>Rendering…</source>
             <translation>Рендеринг…</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="902" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="903" />
             <source>Save PNG Sequence</source>
             <translation>Сохранить последовательность PNG</translation>
         </message>
@@ -16770,7 +16784,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Сохранить облёт</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="842" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="843" />
             <source>Save Tour As</source>
             <translation>Сохранить облёт как</translation>
         </message>
@@ -16780,7 +16794,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Сохранить облёт как...</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="895" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="896" />
             <source>Save Video</source>
             <translation>Сохранить видео</translation>
         </message>
@@ -16790,13 +16804,13 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Сохранить видео...</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="762" />
-            <location filename="../../ui/view3d/tour_dialog.py" line="774" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="763" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="775" />
             <source>Saved the tour '{name}' in the plan.</source>
             <translation>Облёт "{name}" сохранён в плане.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="1057" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="1058" />
             <source>Saved {frames} frames to {path}.</source>
             <translation>Сохранено кадров: {frames}, в {path}.</translation>
         </message>
@@ -16840,22 +16854,22 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Оставить дату и время плана</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="1083" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="1084" />
             <source>Stop the recording? It has been running for {seconds:.0f} s, and the video is not saved yet.</source>
             <translation>Остановить запись? Она идёт уже {seconds:.0f} с, а видео ещё не сохранено.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="1078" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="1079" />
             <source>Stop the render? The frames already written to {path} stay.</source>
             <translation>Остановить рендеринг? Уже записанные в {path} кадры останутся.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="1022" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="1023" />
             <source>Stopping…</source>
             <translation>Остановка…</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="1000" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="1001" />
             <source>The 3D view is still building. Try again in a moment.</source>
             <translation>3D-вид ещё строится. Повторите попытку через мгновение.</translation>
         </message>
@@ -16880,15 +16894,15 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Запись не удалась: {message}</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="760" />
-            <location filename="../../ui/view3d/tour_dialog.py" line="770" />
-            <location filename="../../ui/view3d/tour_dialog.py" line="822" />
-            <location filename="../../ui/view3d/tour_dialog.py" line="835" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="761" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="771" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="823" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="836" />
             <source>The tour could not be saved in the plan.</source>
             <translation>Не удалось сохранить облёт в плане.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="778" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="779" />
             <source>The tour is no longer in the plan.</source>
             <translation>Облёта больше нет в плане.</translation>
         </message>
@@ -16913,7 +16927,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Видеофайл {path} не может быть записан: {error}</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="997" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="998" />
             <source>There is not enough graphics memory for a video of this size right now. Choose a smaller size, or close other programs that use the graphics card.</source>
             <translation>Сейчас недостаточно видеопамяти для видео такого размера. Выберите меньший размер или закройте другие программы, использующие видеокарту.</translation>
         </message>
@@ -16994,12 +17008,12 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Вид {number}: из {east} / {north}, высота {height}</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="1010" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="1011" />
             <source>Waiting: the 3D view is not visible. The recording goes on when it is back.</source>
             <translation>Ожидание: 3D-вид не виден. Запись продолжится, когда он вернётся.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/tour_dialog.py" line="1060" />
+            <location filename="../../ui/view3d/tour_dialog.py" line="1061" />
             <source>{count} frames were rendered before the 3D view had caught up with their date.</source>
             <translation>Кадров, отрисованных до того, как 3D-вид дошёл до их даты: {count}.</translation>
         </message>
@@ -18796,13 +18810,13 @@ Details: {error}</source>
     <context>
         <name>_PasswordLineEdit</name>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="57" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="58" />
             <source>Hide</source>
             <translation>Скрыть</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="48" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="60" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="49" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="61" />
             <source>Show</source>
             <translation>Показать</translation>
         </message>

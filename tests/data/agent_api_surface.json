@@ -4489,7 +4489,7 @@
                   },
                   "fov_deg": {
                     "default": 40.0,
-                    "description": "Vertical field of view in degrees.",
+                    "description": "Vertical field of view in degrees, 5 to 120.",
                     "title": "Fov Deg",
                     "type": "number"
                   },
@@ -15613,7 +15613,7 @@
                   },
                   "fov_deg": {
                     "default": 40.0,
-                    "description": "Vertical field of view in degrees.",
+                    "description": "Vertical field of view in degrees, 5 to 120.",
                     "title": "Fov Deg",
                     "type": "number"
                   },
@@ -24648,7 +24648,7 @@
                   },
                   "fov_deg": {
                     "default": 40.0,
-                    "description": "Vertical field of view in degrees.",
+                    "description": "Vertical field of view in degrees, 5 to 120.",
                     "title": "Fov Deg",
                     "type": "number"
                   },
@@ -32033,7 +32033,7 @@
                   },
                   "fov_deg": {
                     "default": 40.0,
-                    "description": "Vertical field of view in degrees.",
+                    "description": "Vertical field of view in degrees, 5 to 120.",
                     "title": "Fov Deg",
                     "type": "number"
                   },
@@ -34272,7 +34272,7 @@
                   },
                   "fov_deg": {
                     "default": 40.0,
-                    "description": "Vertical field of view in degrees.",
+                    "description": "Vertical field of view in degrees, 5 to 120.",
                     "title": "Fov Deg",
                     "type": "number"
                   },
@@ -34625,7 +34625,7 @@
                   },
                   "fov_deg": {
                     "default": 40.0,
-                    "description": "Vertical field of view in degrees.",
+                    "description": "Vertical field of view in degrees, 5 to 120.",
                     "title": "Fov Deg",
                     "type": "number"
                   },
@@ -49956,7 +49956,7 @@
                   },
                   "fov_deg": {
                     "default": 40.0,
-                    "description": "Vertical field of view in degrees.",
+                    "description": "Vertical field of view in degrees, 5 to 120.",
                     "title": "Fov Deg",
                     "type": "number"
                   },

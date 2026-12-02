@@ -357,7 +357,7 @@ def test_one_quantity_makes_the_preset_custom_and_custom_is_not_a_choice(
 def test_the_preferences_dialog_saves_units_through_the_operation(
     window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from open_garden_planner.core.unit_preference import UnitPreset
+    from open_garden_planner.core.unit_preference import UnitPreset, get_unit_preference
     from open_garden_planner.core.units import UnitSystem
     from open_garden_planner.ui.dialogs.preferences_dialog import PreferencesDialog
     from open_garden_planner.ui.operations import settings as settings_ops
@@ -370,14 +370,30 @@ def test_the_preferences_dialog_saves_units_through_the_operation(
         return real(context, key=key, value=value)
 
     monkeypatch.setattr(settings_ops, "set_app_setting", spy)
+    heard: list[Any] = []
+    get_unit_preference().profile_changed.connect(heard.append)
+
+    # A preset: the operation an agent's set_app_setting runs.
     dialog = PreferencesDialog(window, operation_context=window._agent_host.op_context)
     dialog._unit_preset_combo.setCurrentIndex(
         dialog._unit_preset_combo.findData(UnitPreset.IMPERIAL.value))
+    dialog._save_and_accept()
+    assert calls == [("unit_preset", "imperial")]
+    dialog.deleteLater()
+
+    # A mix: one write, applied once (the dialog applies the stored profile once more,
+    # which changes nothing and tells nobody).
+    calls.clear()
+    heard.clear()
+    dialog = PreferencesDialog(window, operation_context=window._agent_host.op_context)
     dialog._unit_temperature_combo.setCurrentIndex(
         dialog._unit_temperature_combo.findData(UnitSystem.METRIC.value))
+    dialog._unit_mass_combo.setCurrentIndex(
+        dialog._unit_mass_combo.findData(UnitSystem.METRIC.value))
     dialog._save_and_accept()
-    assert ("unit_preset", "imperial") not in calls, "a mix is no preset"
-    assert ("unit_length", "imperial") in calls and ("unit_temperature", "metric") not in calls
+    assert calls == [], "a mix is stored by store_unit_profile, not six set_app_setting calls"
+    assert len(heard) == 1, "applied once"
     assert get_settings().unit_profile.length == UnitSystem.IMPERIAL
+    assert get_settings().unit_temperature == "metric" and get_settings().unit_mass == "metric"
     assert get_settings().unit_preset == "custom"
     dialog.deleteLater()

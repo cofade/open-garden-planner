@@ -130,7 +130,8 @@ def test_plants_in_a_bed_are_linked_to_it(ctx: OpContext) -> None:
 def test_a_species_record_from_the_search_dialog_is_used_as_it_is(ctx: OpContext) -> None:
     record = {"common_name": "Online Bean", "scientific_name": "Phaseolus online",
               "max_height_cm": 50}
-    result = ops.create_plant_grid(ctx, **{**GRID, "species": record}, diameter_cm=40.0)
+    grid = {key: value for key, value in GRID.items() if key != "species"}
+    result = ops.create_plant_grid(ctx, **grid, species_record=record, diameter_cm=40.0)
     plant = ctx.scene.find_item_by_id(UUID(result["item_ids"][0]))
     assert plant.metadata["plant_species"]["scientific_name"] == "Phaseolus online"
     assert plant.rect().width() == pytest.approx(40.0)
@@ -140,7 +141,9 @@ def test_a_species_record_from_the_search_dialog_is_used_as_it_is(ctx: OpContext
     ("changes", "code"),
     [
         ({"species": "Not A Plant"}, "unknown_species"),
-        ({"species": {"max_height_cm": 5}}, "invalid_species"),
+        ({"species": None, "species_record": {"max_height_cm": 5}}, "invalid_species"),
+        ({"species_record": {"common_name": "Bean"}}, "invalid_species"),   # both given
+        ({"species": None}, "invalid_species"),                              # neither
         ({"rows": 0}, "invalid_count"),
         ({"columns": 21}, "invalid_count"),
         ({"rows": 2.0}, "invalid_count"),

@@ -652,7 +652,7 @@ class PlantGridTool(BaseTool):
             return
         rows, columns = self._dimensions
         request: dict[str, Any] = {
-            "species": self._species, "x": self._center.x(), "y": self._center.y(),
+            "species_record": self._species, "x": self._center.x(), "y": self._center.y(),
             "rows": rows, "columns": columns, "width_cm": self._width,
             "height_cm": self._height, "rotation_deg": self._angle,
             "diameter_cm": self._diameter if self._size_edited else None,

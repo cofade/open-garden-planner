@@ -212,7 +212,7 @@ class TourOrbit(BaseModel):
         "(0 = looking north, +y; 90 = looking east)."
     )
     pitch_deg: float = Field(description="How far the camera looks down, degrees.")
-    fov_deg: float = Field(default=40.0, description="Vertical field of view in degrees.")
+    fov_deg: float = Field(default=40.0, description="Vertical field of view in degrees, 5 to 120.")
     turns: float = Field(default=1.0, description="Turns, 0.25 to 4, at most two decimals.")
     clockwise: bool = Field(default=True, description="Orbit direction seen from above.")
     ease: bool = Field(

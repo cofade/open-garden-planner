@@ -13,6 +13,9 @@ DE = {
             "Die Ebene der Pflanzen ist gesperrt; entsperren Sie sie zuerst",
     },
     "ReferencePoints": {
+        "This reference point is in a scaled group; edit the group instead.":
+            "Dieser Referenzpunkt liegt in einer skalierten Gruppe; bearbeite die Gruppe.",
+        "The position is too far outside the plan.": "Die Position liegt zu weit außerhalb des Plans.",
         "The reference point could not be changed.": "Der Referenzpunkt konnte nicht geändert werden.",
     },
     "TourDialog": {
@@ -29,6 +32,9 @@ ES = {
             "La capa de las plantas está bloqueada; desbloquéala primero",
     },
     "ReferencePoints": {
+        "This reference point is in a scaled group; edit the group instead.":
+            "Este punto de referencia está en un grupo escalado; edita el grupo.",
+        "The position is too far outside the plan.": "La posición está demasiado lejos del plano.",
         "The reference point could not be changed.": "No se pudo cambiar el punto de referencia.",
     },
     "TourDialog": {
@@ -45,6 +51,9 @@ FR = {
             "Le calque des plantes est verrouillé ; déverrouillez-le d'abord",
     },
     "ReferencePoints": {
+        "This reference point is in a scaled group; edit the group instead.":
+            "Ce point de référence est dans un groupe mis à l'échelle ; modifiez le groupe.",
+        "The position is too far outside the plan.": "La position est trop loin en dehors du plan.",
         "The reference point could not be changed.": "Le point de référence n'a pas pu être modifié.",
     },
     "TourDialog": {
@@ -61,6 +70,9 @@ RU = {
             "Слой растений заблокирован; сначала разблокируйте его",
     },
     "ReferencePoints": {
+        "This reference point is in a scaled group; edit the group instead.":
+            "Эта реперная точка находится в масштабированной группе; измените группу.",
+        "The position is too far outside the plan.": "Позиция слишком далеко за пределами плана.",
         "The reference point could not be changed.": "Не удалось изменить реперную точку.",
     },
     "TourDialog": {

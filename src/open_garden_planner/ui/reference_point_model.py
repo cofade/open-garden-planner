@@ -169,7 +169,7 @@ def point_edit_command(
     The undo restores the editor's keys as they were STORED (a minimal record keeps
     its defaults absent), not as ``PointProperties`` would write them.
     """
-    old_position = item.mapToScene(item.rect().center())
+    old_position = item.scenePos()   # pos() is the point's one anchor (ADR-080)
     previous = PointProperties.from_item(item)
     if (previous, old_position) == (options, new_position):
         return None

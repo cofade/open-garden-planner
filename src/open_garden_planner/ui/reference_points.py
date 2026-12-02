@@ -269,6 +269,11 @@ def refusal_text(code: str) -> str:
         "locked_layer": QCoreApplication.translate(
             "ReferencePoints", "Unlock the layer to edit this reference point."),
         "constrained_attachment": attachment_constraint_message(),
+        "group_member": QCoreApplication.translate(
+            "ReferencePoints",
+            "This reference point is in a scaled group; edit the group instead."),
+        "invalid_value": QCoreApplication.translate(
+            "ReferencePoints", "The position is too far outside the plan."),
     }
     return texts.get(code, failed)
 
@@ -288,10 +293,19 @@ def _dialog_answer(options: PointProperties) -> dict[str, Any]:
 def place_reference_point(view: CanvasView, position: QPointF) -> bool:
     """Create a point at *position* through the dialog, as one undo step: the operation
     ``create_reference_point`` the agent's tool runs (#826)."""
+    from open_garden_planner.core.agent import cad_edits
     from open_garden_planner.core.operations import OperationRefused
     from open_garden_planner.ui.operations.geometry import create_reference_point
 
     scene = view._canvas_scene
+    canvas = scene.canvas_rect
+    try:   # the operation's reach rule, asked before the dialog
+        cad_edits.point(position.x(), position.y(), fields=("x", "y"),
+                        canvas_width_cm=canvas.width(), canvas_height_cm=canvas.height())
+    except ValueError:
+        view.set_status_message(QCoreApplication.translate(
+            "ReferencePoints", "The position is too far outside the plan."))
+        return False
     if usable_layer(scene, None) is None:   # refused before the dialog asks anything
         view.set_status_message(QCoreApplication.translate(
             "ReferencePoints", "Choose a visible, unlocked layer to place a reference point."))
@@ -333,6 +347,13 @@ def edit_reference_point(item: ReferencePointItem) -> None:
     if layer is not None and layer.locked:
         view.set_status_message(QCoreApplication.translate(
             "ReferencePoints", "Unlock the layer to edit this reference point."))
+        return
+    from open_garden_planner.ui.operations.resolve import group_pose_is_saved
+
+    if not group_pose_is_saved(item):   # the operation refuses it: say so before asking
+        view.set_status_message(QCoreApplication.translate(
+            "ReferencePoints",
+            "This reference point is in a scaled group; edit the group instead."))
         return
     options = point_dialog(view, item)
     if options is None:

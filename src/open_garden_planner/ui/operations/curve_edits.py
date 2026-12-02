@@ -596,7 +596,7 @@ def _point_look(
             raise OperationRefused(
                 "invalid_color", f"color must be '#rrggbb' or '#aarrggbb', not {color!r}.")
         if parsed != QColor(current.color):
-            colour = parsed.name(QColor.NameFormat.HexArgb)
+            colour = color   # stored as given (#rrggbb stays #rrggbb)
     width = current.stroke_width
     if stroke_width is not None:
         if (isinstance(stroke_width, bool) or not isinstance(stroke_width, (int, float))
@@ -668,7 +668,7 @@ def create_reference_point(
 def _point_result(action: str, command: Any, item: Any) -> dict[str, Any]:
     from open_garden_planner.core import reference_points as ref
 
-    centre = item.mapToScene(item.rect().center())
+    centre = item.scenePos()   # pos() is the point's one anchor (ADR-080)
     parent = ref.parent_id(item.metadata)
     return {
         "action": action,
@@ -747,7 +747,7 @@ def edit_reference_point(
         name=text, parent_id=parent_uuid, on_contour=contour, size_mode=mode, size=value,
         color=colour, stroke_width=width,
     )
-    position = item.mapToScene(item.rect().center())
+    position = item.scenePos()   # pos() is the point's one anchor (ADR-080)
     if contour and parent_uuid is not None and (
         parent_uuid != previous.parent_id or not previous.on_contour
     ):

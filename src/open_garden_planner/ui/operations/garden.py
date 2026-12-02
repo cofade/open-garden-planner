@@ -1936,19 +1936,24 @@ def grid_plant_diameter(species: dict[str, Any]) -> tuple[float, bool]:
     return used, used != diameter
 
 
-def _grid_species(ctx: OpContext, species: Any) -> dict[str, Any]:
-    """A species record: the GUI's own (a search result, online ones too) or a catalogue
-    key, common name or alias, merged with the planting calendar as the tool's search does."""
+def _grid_species(ctx: OpContext, species: Any, species_record_: Any) -> dict[str, Any]:
+    """The grid's species record: ``species``, a catalogue key, common name or alias (the
+    agent's way, merged with the planting calendar), or ``species_record_``, the record the
+    GUI's search dialog chose (online ones too), used as it is. Exactly one is given."""
     from open_garden_planner.core.operations import OperationRefused
     from open_garden_planner.services.bundled_species_db import merge_calendar_data
     from open_garden_planner.ui.operations.libraries import species_record
 
-    if isinstance(species, dict):
-        if not (str(species.get("scientific_name") or "").strip()
-                or str(species.get("common_name") or "").strip()):
+    if (species is None) == (species_record_ is None):
+        raise OperationRefused(
+            "invalid_species", "Pass the species as a catalogue key or name (species).")
+    if species_record_ is not None:
+        if not isinstance(species_record_, dict) or not (
+                str(species_record_.get("scientific_name") or "").strip()
+                or str(species_record_.get("common_name") or "").strip()):
             raise OperationRefused(
-                "invalid_species", "species must be a record with a scientific or common name.")
-        return dict(species)
+                "invalid_species", "species_record must have a scientific or common name.")
+        return dict(species_record_)
     record = species_record(ctx, species) if isinstance(species, str) else None
     if record is None:
         raise OperationRefused(
@@ -1974,7 +1979,8 @@ def _grid_number(value: Any, name: str, low: float, high: float, code: str) -> f
 def prepare_plant_grid(
     ctx: OpContext,
     *,
-    species: Any,
+    species: str | None = None,
+    species_record: dict[str, Any] | None = None,
     x: Any,
     y: Any,
     rows: Any,
@@ -2002,7 +2008,7 @@ def prepare_plant_grid(
         cell_centers,
     )
 
-    record = _grid_species(ctx, species)
+    record = _grid_species(ctx, species, species_record)
     counts = []
     for name, value in (("rows", rows), ("columns", columns)):
         if (isinstance(value, bool) or not isinstance(value, int)
@@ -2067,7 +2073,8 @@ def prepare_plant_grid(
 def create_plant_grid(
     ctx: OpContext,
     *,
-    species: Any,
+    species: str | None = None,
+    species_record: dict[str, Any] | None = None,
     x: float,
     y: float,
     rows: int,
@@ -2083,7 +2090,8 @@ def create_plant_grid(
     ``rows`` x ``columns`` plants at the centres of the cells of a ``width_cm`` x
     ``height_cm`` rectangle centred on (``x``, ``y``) and turned ``rotation_deg``
     counter-clockwise (``core/plant_grid.py`` owns the cells). ``species`` is a catalogue
-    key or name, or (from the GUI's search dialog) a whole species record. One
+    key or name (the tool's only way); the Plant Grid tool passes the record its search
+    dialog chose as ``species_record`` instead (an online one too). One
     ``CreateItemsCommand``, whose bed-membership reconcile links each plant to the bed it
     stands in (``CanvasScene.decide_plant_link``); with ``group`` a ``GroupCommand`` joins
     them in the same step (a ``CompoundCommand``).
@@ -2097,7 +2105,8 @@ def create_plant_grid(
     from open_garden_planner.ui.plant_creation import build_species_plant
 
     plan = prepare_plant_grid(
-        ctx, species=species, x=x, y=y, rows=rows, columns=columns, width_cm=width_cm,
+        ctx, species=species, species_record=species_record, x=x, y=y, rows=rows,
+        columns=columns, width_cm=width_cm,
         height_cm=height_cm, rotation_deg=rotation_deg, diameter_cm=diameter_cm, group=group,
     )
     # the view asks the plan, as a single drop does (False for a bare view)

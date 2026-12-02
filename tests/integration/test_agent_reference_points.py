@@ -134,3 +134,38 @@ def test_the_tool_and_the_editor_run_the_operations(
         layer.locked = True
     assert not reference_points.place_reference_point(view, QPointF(50, 50))
     assert manager.undo_depth == depth + 2
+
+
+def test_the_tool_and_the_editor_refuse_before_their_dialog(
+    window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#826 review: a place too far outside the plan and a point in a scaled group are
+    refused before the dialog opens, each with its own status text."""
+    from open_garden_planner.ui.canvas.items import GroupItem, ReferencePointItem
+
+    view = window.canvas_view
+    messages: list[str] = []
+    monkeypatch.setattr(view, "set_status_message", lambda text, *_a: messages.append(text))
+
+    def no_dialog(*_args: Any) -> None:
+        raise AssertionError("the dialog must not open")
+
+    monkeypatch.setattr(reference_points, "point_dialog", no_dialog)
+    far = window.canvas_scene.canvas_rect.width() * 3
+    assert not reference_points.place_reference_point(view, QPointF(far, 10))
+    assert messages[-1] == "The position is too far outside the plan."
+
+    point = ReferencePointItem(50, 50, 3, name="In group",
+                                metadata=ref.build_metadata())
+    other = RectangleItem(80, 80, 40, 40, object_type=ObjectType.GENERIC_RECTANGLE)
+    for item in (point, other):
+        window.canvas_scene.addItem(item)
+    group = GroupItem()
+    window.canvas_scene.addItem(group)
+    for item in (point, other):
+        group.addToGroup(item)
+    group.setScale(2.0)
+    depth = view.command_manager.undo_depth
+    reference_points.edit_reference_point(point)
+    assert messages[-1] == "This reference point is in a scaled group; edit the group instead."
+    assert view.command_manager.undo_depth == depth

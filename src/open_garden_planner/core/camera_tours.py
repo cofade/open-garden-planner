@@ -399,7 +399,19 @@ def _request_flag(raw: dict[str, Any], key: str, what: str, default: bool) -> bo
     return value
 
 
+#: The field of view a REQUEST may ask for, in degrees: ``record_3d_tour``'s limits and the
+#: published ``TourCameraKey`` description. The file reader stays wider (0 to 180), so an
+#: older plan still opens.
+REQUEST_FOV_DEG: Final = (5.0, 120.0)
+
+
+def _request_fov(value: Any, what: str) -> None:
+    _request_number(value, what, *REQUEST_FOV_DEG)
+
+
 def _request_key(raw: Any, what: str) -> CameraKey:
+    if isinstance(raw, dict):
+        _request_fov(raw.get("fov_deg", FOV_DEG), f"{what}.fov_deg")
     try:
         return _key_from(raw, what)
     except ValueError as error:
@@ -420,7 +432,7 @@ def _request_orbit(raw: Any) -> DroneOrbit:
     _request_flag(raw, "ease", "orbit.ease", False)
     _request_number(raw.get("distance_cm"), "orbit.distance_cm", 0.0, MAX_REACH_CM)
     _request_number(raw.get("pitch_deg"), "orbit.pitch_deg", -90.0, 90.0)
-    _request_number(raw.get("fov_deg", FOV_DEG), "orbit.fov_deg", 0.0, 180.0)
+    _request_fov(raw.get("fov_deg", FOV_DEG), "orbit.fov_deg")
     try:
         orbit = _orbit_from(raw)
         orbit.at(0.0)
