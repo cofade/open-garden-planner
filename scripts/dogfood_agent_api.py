@@ -25,7 +25,7 @@ It first checks that ``?toolsets=<name>`` lists, for each toolset, exactly the
 tools this checkout's registry declares, which also proves the exe is current.
 
     venv/Scripts/python.exe scripts/dogfood_agent_api.py            # drive the tools
-    venv/Scripts/python.exe scripts/dogfood_agent_api.py --repair   # restore defaults
+    venv/Scripts/python.exe scripts/dogfood_agent_api.py --repair   # undo a killed run
 
 It requires no credentials and no network: the token is generated locally and
 the server is loopback-only.
@@ -48,30 +48,43 @@ To mutation-test it, rebuild between mutations:
 SAFETY
 ------
 It temporarily enables Agent API writes and points the app at a scratch
-``.ogp`` in a temp directory, then **restores every setting it touched** in an
-outermost ``finally``. ``restore()`` is deliberately defensive: an earlier
-version raised *inside* restore (the token is a read-only property, so it has no
-setter), which left ``writes_enabled`` on and the port pointing at a scratch
-value. A harness that damages the developer's configuration is worse than no
-harness, so the baseline is captured before seeding and restore never raises.
+``.ogp`` in a temp directory, and the passes change a few more things of the
+owner's. What it changes, and how each is put back:
 
-The toolset passes add three things to restore, all handled the same way: the
-recent-plans list the files pass empties (snapshotted with the rest), the raw
-registry value of the setting the settings pass flips (removed again if it was
-absent), and the library files (``plant_lists.json``, ``custom_plants.json``),
-whose bytes are backed up before the app starts, compared after it stops and
-put back. It refuses to start while another Open Garden Planner is running.
+* **Settings keys** (``raw_setting_keys()``): the Agent API enabled/writes/port
+  switches, the recent-plans list (the files pass empties it), the setting the
+  settings pass flips (``show_scale_bar``) and the workspace splitter key. The
+  view pass never enters Split, so the app has no reason to write the splitter;
+  the key is backed up anyway. Each is captured in its STORED form (present or
+  absent) and written back that way, so the registry key hashes the same.
+* **The Agent API token**: regenerated for the run, put back from memory.
+* **Library files** (``plant_lists.json``, ``custom_plants.json``): the library
+  pass deletes what it creates (``DOGFOOD-`` names); the bytes are put back too.
+
+Before the exe starts, everything except the token is written to an on-disk
+backup (``%TEMP%/ogp-dogfood/backup``); a run removes it only after it has
+read the settings and files back and found them restored. ``restore_settings()``
+never raises: an earlier version raised *inside* restore (the token is a
+read-only property), which left ``writes_enabled`` on and a scratch port.
+
+It refuses to start (and ``--repair`` refuses to run) while Open Garden Planner
+is running, whether as the exe or as ``python -m open_garden_planner``, and when
+the running processes cannot be listed (fail closed): a running app could write
+the same settings and files. It also refuses while a backup exists, so a second
+run never backs up a damaged state over the owner's.
+
+A hard kill (Ctrl-C at the wrong moment, machine shutdown) skips the restore
+and leaves the backup. Run this with ``--repair``: it puts back every backed-up
+settings key and library file and removes the backup. **The one exception is
+the token**: it is a secret and is never written to disk, so after a hard kill
+the app keeps the run's scratch token; regenerate it in Preferences (and give
+the new one to your MCP clients).
+
 Every line it prints goes through ``redact()``: the write token rides the
-connect URL, so neither it nor the owner's own token may reach the output.
-
-The recent-plans list is also written to ``recent-backup.json`` in the run's
-temp folder (``%TEMP%/ogp-dogfood``) before the app starts, because the files
-pass empties it; the file is deleted after a verified restore.
-
-The one residual risk: a hard kill (Ctrl-C at the wrong moment, machine
-shutdown) skips the ``finally`` and leaves ``writes_enabled=True`` on a scratch
-port, and the recent-plans list empty if the files pass had run. To undo by
-hand, run this with ``--repair``: it also puts back ``recent-backup.json``.
+connect URL, so neither it nor the owner's own token may reach the output. The
+app itself is launched with this script's own handles (the windowed-exe stdout
+condition of #291 is part of what runs), so whatever the exe writes to them is
+NOT redacted; today it writes nothing there.
 """
 from __future__ import annotations
 
@@ -111,13 +124,127 @@ os.environ.setdefault("OGP_ALLOW_PRODUCTION_SETTINGS", "1")
 # settings snapshot / restore
 # --------------------------------------------------------------------------- #
 
-def _app_settings():
+def _app_settings() -> tuple[Any, Any]:
     from PyQt6.QtWidgets import QApplication
 
     from open_garden_planner.app.settings import AppSettings
 
     app = QApplication.instance() or QApplication([])
     return AppSettings(), app
+
+
+def raw_setting_keys() -> tuple[str, ...]:
+    """Every non-secret settings key a run changes, read and restored in its stored form.
+
+    The Agent API switches and port (the run turns writes on and points the app at a
+    scratch port), the recent-plans list (opening the scratch plan adds to it; the
+    files pass empties it), the setting the settings pass flips, and the workspace
+    splitter (the app keeps the Split position when Split is left). The token is NOT
+    here: it is a secret and never goes to disk (see SAFETY).
+    """
+    from open_garden_planner.app.settings import AppSettings
+
+    return (
+        AppSettings.KEY_AGENT_API_ENABLED,
+        AppSettings.KEY_AGENT_API_WRITES_ENABLED,
+        AppSettings.KEY_AGENT_API_PORT,
+        AppSettings.KEY_RECENT_FILES,
+        AppSettings.KEY_SHOW_SCALE_BAR,
+        SPLITTER_SETTINGS_KEY,
+    )
+
+
+#: ``UiStateStore.save_splitter("workspace", ...)`` (``ui/view3d/workspace.py``).
+SPLITTER_SETTINGS_KEY = "UiState/splitter_workspace"
+
+
+def capture_raw(store: Any, keys: Iterable[str]) -> dict[str, Any]:
+    """``{key: stored value}`` for every key; ``MISSING`` when the key is absent."""
+    return {k: (store.value(k) if store.contains(k) else MISSING) for k in keys}
+
+
+def apply_raw(store: Any, captured: dict[str, Any]) -> None:
+    """Write each captured value back as it was stored; remove a key that was absent."""
+    for key, value in captured.items():
+        if value is MISSING:
+            store.remove(key)
+        else:
+            store.setValue(key, value)
+
+
+class _Missing:
+    def __repr__(self) -> str:
+        return "MISSING"
+
+
+#: A key that did not exist (distinct from a stored ``None``/empty value).
+MISSING: Any = _Missing()
+
+
+def encode_raw(value: Any) -> dict[str, Any]:
+    """A JSON form of one stored settings value; raises ``TypeError`` for any other type."""
+    if value is MISSING:
+        return {"t": "missing"}
+    if value is None:
+        return {"t": "none"}
+    if isinstance(value, bool):
+        return {"t": "bool", "v": value}
+    if isinstance(value, (int, float, str)):
+        return {"t": type(value).__name__, "v": value}
+    if isinstance(value, list) and all(isinstance(x, str) for x in value):
+        return {"t": "list", "v": list(value)}
+    if type(value).__name__ == "QByteArray":
+        import base64
+
+        return {"t": "bytes", "v": base64.b64encode(bytes(value.data())).decode("ascii")}
+    raise TypeError(f"cannot back up a stored {type(value).__name__}")
+
+
+def decode_raw(data: dict[str, Any]) -> Any:
+    """The inverse of :func:`encode_raw`."""
+    kind = data.get("t")
+    if kind == "missing":
+        return MISSING
+    if kind == "none":
+        return None
+    if kind in ("bool", "int", "float", "str", "list"):
+        return data["v"]
+    if kind == "bytes":
+        import base64
+
+        from PyQt6.QtCore import QByteArray
+
+        return QByteArray(base64.b64decode(data["v"]))
+    raise ValueError(f"unknown backed-up value kind {kind!r}")
+
+
+class _SettingsStore:
+    """The ``QSettings`` behind an ``AppSettings``, kept alive with its owner (a bare
+    ``s._settings`` is deleted with ``s``) and its ``QApplication``."""
+
+    def __init__(self) -> None:
+        self._owner, self._app = _app_settings()
+        self._qs = self._owner._settings
+
+    def contains(self, key: str) -> bool:
+        return bool(self._qs.contains(key))
+
+    def value(self, key: str) -> Any:
+        return self._qs.value(key)
+
+    def setValue(self, key: str, value: Any) -> None:
+        self._qs.setValue(key, value)
+
+    def remove(self, key: str) -> None:
+        self._qs.remove(key)
+
+    def sync(self) -> None:
+        self._qs.sync()
+
+
+def _settings_store() -> Any:
+    """The app's own settings store (the ``QSettings`` behind ``AppSettings``)."""
+    return _SettingsStore()
 
 
 def snapshot_settings() -> dict:
@@ -129,20 +256,12 @@ def snapshot_settings() -> dict:
         "token": s._settings.value(s.KEY_AGENT_API_TOKEN, "", type=str),
         # Opening the scratch plan goes through add_recent_file, which persists
         # to QSettings. Un-snapshotted, every run pushes a real plan out of the
-        # developer's 10-slot MRU list -- the SAFETY note claimed otherwise.
-        # Read it through the PROPERTY, which is already list[str]: reading the
-        # raw key with type=str happens to work only because Qt stores a
-        # QStringList, and a plain string there would explode into one char per
-        # entry on restore.
+        # developer's 10-slot MRU list. Kept as list[str] for the restore check.
         "recent": list(s.recent_files),
-        # The settings pass flips one adjustable setting through the agent and
-        # sets it back. Setting the old value back writes an explicit value
-        # where there may have been none, so the raw key is snapshotted here
-        # (present or not, and its stored form) and restored after the app stops.
-        "raw": {
-            key: (s._settings.contains(key), s._settings.value(key))
-            for key in (s.KEY_SHOW_SCALE_BAR,)
-        },
+        # Every changed key in its STORED form (present or not): writing a
+        # value back through a property can leave an explicit value where there
+        # was none, which a registry hash sees.
+        "raw": capture_raw(s._settings, raw_setting_keys()),
     }
 
 
@@ -161,9 +280,6 @@ def restore_settings(before: dict) -> list[str]:
     problems: list[str] = []
     try:
         s, _app = _app_settings()
-        s.agent_api_enabled = before["enabled"]
-        s.agent_api_writes_enabled = before["writes"]
-        s.agent_api_port = before["port"]
         # `agent_api_token` is a READ-ONLY property (no setter). Write the key
         # directly, and REMOVE it when there was none, so the first-run
         # auto-generation is restored rather than pinned to a scratch token.
@@ -171,12 +287,7 @@ def restore_settings(before: dict) -> list[str]:
             s._settings.setValue(s.KEY_AGENT_API_TOKEN, before["token"])
         else:
             s._settings.remove(s.KEY_AGENT_API_TOKEN)
-        s.recent_files = list(before.get("recent") or [])
-        for key, (present, value) in (before.get("raw") or {}).items():
-            if present:
-                s._settings.setValue(key, value)
-            else:
-                s._settings.remove(key)
+        apply_raw(s._settings, before.get("raw") or {})
         s.sync()
         problems.append(
             f"enabled={s.agent_api_enabled} writes={s.agent_api_writes_enabled} "
@@ -233,22 +344,85 @@ class RedactingStream(io.TextIOBase):
         self._target.flush()
 
 
-def other_app_running(exe_name: str = "OpenGardenPlanner.exe") -> bool:
-    """Whether an Open Garden Planner process is already running (Windows only).
+class InstanceCheckError(RuntimeError):
+    """The running processes could not be listed; the run must not go on (fail closed)."""
 
-    The run restores the owner's library files and settings after it stops its
-    own app; an app the owner has open could write them meanwhile.
-    """
-    if sys.platform != "win32":
-        return False
+
+#: A source run (``python -m open_garden_planner``) or its ``__main__.py`` started directly.
+_SOURCE_RUN = re.compile(
+    r"(^|\s)-m\s+[\"']?open_garden_planner([\s\"'.]|$)"
+    r"|open_garden_planner[\\/]__main__\.py",
+    re.IGNORECASE,
+)
+EXE_NAME = "OpenGardenPlanner.exe"
+
+
+def ogp_processes(processes: Iterable[dict[str, Any]], own_pid: int) -> list[int]:
+    """PIDs of Open Garden Planner processes: the built exe by image name or path,
+    or a source run by its command line. ``own_pid`` (this script) is never one."""
+    found: list[int] = []
+    for proc in processes:
+        pid = proc.get("ProcessId")
+        if pid == own_pid:
+            continue
+        name = str(proc.get("Name") or "")
+        cmd = str(proc.get("CommandLine") or "")
+        if (name.lower() == EXE_NAME.lower() or EXE_NAME.lower() in cmd.lower()
+                or _SOURCE_RUN.search(cmd)):
+            found.append(int(pid) if isinstance(pid, int) else -1)
+    return found
+
+
+def list_processes() -> list[dict[str, Any]]:
+    """Every process with its name and command line; raises InstanceCheckError if the
+    list cannot be read or is implausible (empty)."""
     try:
-        listing = subprocess.run(  # nosec B603 B607
-            ["tasklist", "/FI", f"IMAGENAME eq {exe_name}", "/FO", "CSV", "/NH"],
-            capture_output=True, text=True, errors="replace", timeout=30, check=False,
-        ).stdout
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return exe_name.lower() in listing.lower()
+        if sys.platform == "win32":
+            run = subprocess.run(  # nosec B603 B607
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                 "Get-CimInstance Win32_Process | "
+                 "Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress"],
+                capture_output=True, text=True, errors="replace", timeout=60, check=False,
+            )
+            if run.returncode != 0:
+                raise InstanceCheckError(f"process query exited {run.returncode}")
+            data = json.loads(run.stdout or "null")
+            procs = [data] if isinstance(data, dict) else data
+        else:
+            run = subprocess.run(  # nosec B603 B607
+                ["ps", "-eo", "pid=,comm=,args="],
+                capture_output=True, text=True, errors="replace", timeout=60, check=False,
+            )
+            if run.returncode != 0:
+                raise InstanceCheckError(f"ps exited {run.returncode}")
+            procs = []
+            for line in run.stdout.splitlines():
+                parts = line.split(None, 2)
+                if len(parts) >= 2 and parts[0].isdigit():
+                    procs.append({"ProcessId": int(parts[0]), "Name": parts[1],
+                                  "CommandLine": parts[2] if len(parts) > 2 else ""})
+    except InstanceCheckError:
+        raise
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        raise InstanceCheckError(f"{type(exc).__name__}") from exc
+    if not isinstance(procs, list) or not procs or not all(isinstance(p, dict) for p in procs):
+        raise InstanceCheckError("the process list was empty or unreadable")
+    return procs
+
+
+def instance_refusal() -> str | None:
+    """Why this run must not start, or None. Fails CLOSED: a process list that cannot
+    be read is a refusal, never a silent go-ahead."""
+    try:
+        running = ogp_processes(list_processes(), os.getpid())
+    except InstanceCheckError as exc:
+        return (f"cannot tell whether Open Garden Planner is running ({exc}); refusing "
+                "rather than risk overwriting a running app's settings or library")
+    if running:
+        return (f"Open Garden Planner is running ({len(running)} process(es), the exe or "
+                "`python -m open_garden_planner`). Close it first: this run restores the "
+                "library files and settings after it stops its own app.")
+    return None
 
 
 def free_port() -> int:
@@ -539,8 +713,12 @@ def other_zoom(current: object) -> float:
 
 
 def other_mode(current: object) -> str:
-    """The workspace mode the view pass switches to: ``3d``, or ``split`` if already 3D."""
-    return "split" if current == "3d" else "3d"
+    """The workspace mode the view pass switches to: ``3d``, or ``plan`` if already 3D.
+
+    Never ``split``: leaving Split makes the app keep its splitter position in the
+    settings (``UiStateStore.save_splitter``), which the pass has no reason to touch.
+    """
+    return "plan" if current == "3d" else "3d"
 
 
 def summarise_toolsets(reports: dict[str, list[tuple[str, bool, str]]]) -> tuple[list[str], bool]:
@@ -900,6 +1078,23 @@ async def _wait_3d_ready(a: Agent, timeout: float) -> dict[str, Any]:
     return state
 
 
+async def _photo(a: Agent, r: PassReport, ctx: PassContext, st: dict[str, Any]) -> None:
+    """One window-size ``save_3d_photo`` into the temp folder, read back from disk."""
+    if not r.check("the 3D engine runs and a picture is ready",
+                   st.get("engine_state") == "running" and st.get("picture_ready"),
+                   f"engine_state={st.get('engine_state')} blocker={st.get('blocker')}"):
+        return
+    photo = ctx.tmp / "view" / "dogfood-photo.png"
+    photo.parent.mkdir(parents=True, exist_ok=True)
+    c = await a.call("save_3d_photo", {"file_path": str(photo), "size": "window"})
+    r.check("save_3d_photo accepted", not c.error, c.where())
+    data = photo.read_bytes() if photo.is_file() else b""
+    r.check("the photo is a PNG on disk", data[:8] == b"\x89PNG\r\n\x1a\n", f"{len(data)} bytes")
+    d = c.data if isinstance(c.data, dict) else {}
+    r.check("the photo has a size", (d.get("width_px") or 0) > 0 and (d.get("height_px") or 0) > 0,
+            f"{d.get('width_px')} x {d.get('height_px')}")
+
+
 async def pass_view(a: Agent, r: PassReport, ctx: PassContext) -> None:
     """Zoom, switch to 3D, save one small photo, switch back, restore the zoom."""
     _check_listed(r, ctx, "view", ("get_view_state", "set_view_state", "set_workspace_mode",
@@ -919,27 +1114,19 @@ async def pass_view(a: Agent, r: PassReport, ctx: PassContext) -> None:
     try:
         c = await a.call("set_workspace_mode", {"mode": m1})
         r.check(f"set_workspace_mode {m1} accepted", not c.error, c.where())
-        st = await _wait_3d_ready(a, VIEW3D_READY_TIMEOUT)
+        st = (await _wait_3d_ready(a, VIEW3D_READY_TIMEOUT) if m1 == "3d"
+              else (await a.call("get_3d_state")).data or {})
         r.check("the mode reads back", st.get("mode") == m1, str(st.get("mode")))
-        if r.check("the 3D engine runs and a picture is ready",
-                   st.get("engine_state") == "running" and st.get("picture_ready"),
-                   f"engine_state={st.get('engine_state')} blocker={st.get('blocker')}"):
-            photo = ctx.tmp / "view" / "dogfood-photo.png"
-            photo.parent.mkdir(parents=True, exist_ok=True)
-            c = await a.call("save_3d_photo", {"file_path": str(photo), "size": "window"})
-            r.check("save_3d_photo accepted", not c.error, c.where())
-            data = photo.read_bytes() if photo.is_file() else b""
-            r.check("the photo is a PNG on disk", data[:8] == b"\x89PNG\r\n\x1a\n",
-                    f"{len(data)} bytes")
-            d = c.data if isinstance(c.data, dict) else {}
-            r.check("the photo has a size", (d.get("width_px") or 0) > 0
-                    and (d.get("height_px") or 0) > 0,
-                    f"{d.get('width_px')} x {d.get('height_px')}")
+        if m1 == "3d":
+            await _photo(a, r, ctx, st)
     finally:
         c = await a.call("set_workspace_mode", {"mode": m0 or "plan"})
         r.check(f"set_workspace_mode back to {m0} accepted", not c.error, c.where())
-        r.check("the old mode reads back",
-                ((await a.call("get_3d_state")).data or {}).get("mode") == m0)
+        st = (await _wait_3d_ready(a, VIEW3D_READY_TIMEOUT) if m0 == "3d"
+              else (await a.call("get_3d_state")).data or {})
+        r.check("the old mode reads back", st.get("mode") == m0, str(st.get("mode")))
+        if m0 == "3d":
+            await _photo(a, r, ctx, st)
         restore: dict[str, Any] = {"zoom": z0}
         if "x" in centre0 and "y" in centre0:
             restore.update(center_x=centre0["x"], center_y=centre0["y"])
@@ -1114,27 +1301,72 @@ def report_toolsets(out: dict[str, Any], expected: dict[str, set[str]] | None) -
 
 LIBRARY_FILES: tuple[str, ...] = ("plant_lists.json", "custom_plants.json")
 
-#: The recent-plans list, on disk while a run may empty it (``--repair`` reads it).
-RECENT_BACKUP = "recent-backup.json"
+#: The run's on-disk backup: ``manifest.json`` (the raw settings keys and which
+#: library files existed) and ``library/<file>`` (their bytes). It exists from
+#: before the app starts until a verified restore, so a hard kill leaves it for
+#: ``--repair``, and its presence stops the next run from starting.
+BACKUP_MANIFEST = "manifest.json"
 
 
-def write_recent_backup(folder: Path, recent: list[str]) -> Path:
-    """Write the owner's recent-plans list to ``folder / RECENT_BACKUP``."""
-    path = folder / RECENT_BACKUP
-    path.write_text(json.dumps({"recent": list(recent)}), encoding="utf-8")
-    return path
+def backup_dir() -> Path:
+    return Path(os.environ.get("TEMP", ".")) / "ogp-dogfood" / "backup"
 
 
-def read_recent_backup(folder: Path) -> list[str] | None:
-    """The list a run backed up, or None when there is no readable backup."""
+def backup_exists(folder: Path) -> bool:
+    return folder.exists()
+
+
+def write_backup(folder: Path, raw: dict[str, Any], library: dict[str, bytes | None]) -> None:
+    """Write the backup; the manifest goes last, so a manifest means a whole backup.
+
+    Raises (``TypeError`` for a value it cannot store, ``OSError``) rather than
+    start a run it could not undo.
+    """
+    settings = {k: encode_raw(v) for k, v in raw.items()}  # before anything is written
+    (folder / "library").mkdir(parents=True, exist_ok=True)
+    for name, data in library.items():
+        if data is not None:
+            (folder / "library" / name).write_bytes(data)
+    manifest = {"settings": settings,
+                "library": {name: data is not None for name, data in library.items()}}
+    tmp = folder / (BACKUP_MANIFEST + ".tmp")
+    tmp.write_text(json.dumps(manifest), encoding="utf-8")
+    tmp.replace(folder / BACKUP_MANIFEST)
+
+
+def restore_backup(folder: Path, store: Any, library_dir: Path) -> tuple[list[str], bool]:
+    """Put back every backed-up settings key and library file, then delete the backup.
+
+    A backup without a manifest was cut off while it was written, which happens
+    before the app starts and before any setting changes: it is only removed.
+    The backup is kept when anything fails. NEVER raises.
+    """
+    lines: list[str] = []
     try:
-        data = json.loads((folder / RECENT_BACKUP).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    recent = data.get("recent") if isinstance(data, dict) else None
-    if not isinstance(recent, list) or not all(isinstance(x, str) for x in recent):
-        return None
-    return list(recent)
+        manifest_path = folder / BACKUP_MANIFEST
+        if not manifest_path.is_file():
+            shutil.rmtree(folder)
+            return ["incomplete backup (written before anything changed): removed"], True
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        raw = {k: decode_raw(v) for k, v in (manifest.get("settings") or {}).items()}
+        apply_raw(store, raw)
+        store.sync()
+        lines.append(f"settings: {len(raw)} keys put back")
+        for name, existed in (manifest.get("library") or {}).items():
+            if Path(name).name != name:
+                raise ValueError("a library entry is not a plain file name")
+            target = library_dir / name
+            if existed:
+                target.write_bytes((folder / "library" / name).read_bytes())
+            else:
+                target.unlink(missing_ok=True)
+            lines.append(f"library: {name} put back")
+        shutil.rmtree(folder)
+        lines.append("backup removed")
+        return lines, True
+    except Exception as exc:
+        lines.append(f"restore FAILED ({type(exc).__name__}); the backup is kept in {folder}")
+        return lines, False
 
 
 def backup_library_files(folder: Path) -> dict[str, bytes | None]:
@@ -1411,39 +1643,13 @@ def main() -> int:
     ap.add_argument(
         "--repair",
         action="store_true",
-        help="Restore the documented defaults and exit. Use if a previous run was "
-             "hard-killed before it could restore settings.",
+        help="Put back the backup a hard-killed run left (settings keys and library "
+             "files; not the token), or reset the documented defaults when there is none.",
     )
     args = ap.parse_args()
 
     if args.repair:
-        before = snapshot_settings()
-        print(f"before: writes={before['writes']} port={before['port']}")
-        s, _app = _app_settings()
-        s.agent_api_writes_enabled = False
-        s.agent_api_port = 8765
-
-        # Also drop scratch paths an earlier, less careful run left in the MRU
-        # list. Only ever this harness's own temp dirs -- never a real plan.
-        def _is_scratch(path: object) -> bool:
-            low = str(path).lower()
-            return "ogp-dogfood" in low or "ogp-verify" in low
-
-        tmp_dir = Path(os.environ.get("TEMP", ".")) / "ogp-dogfood"
-        backed_up = read_recent_backup(tmp_dir)
-        if backed_up is not None:
-            # A run was killed after it backed the list up: put the owner's list back.
-            s.recent_files = backed_up
-            (tmp_dir / RECENT_BACKUP).unlink(missing_ok=True)
-            print(f"recent_files: restored {len(backed_up)} entries from the run's backup")
-        kept = [f for f in s.recent_files if not _is_scratch(f)]
-        if len(kept) != len(s.recent_files):
-            print(f"recent_files: removed {len(s.recent_files) - len(kept)} scratch entries")
-            s.recent_files = kept
-        s.sync()
-        print(f"repaired: writes={s.agent_api_writes_enabled} port={s.agent_api_port} "
-              f"(token left as-is)")
-        return 0
+        return repair()
 
     if args.emit_sample:
         import tempfile
@@ -1469,6 +1675,49 @@ def main() -> int:
         return _live_run(exe, [stdout, stderr])
 
 
+def _library_dir() -> Path:
+    from open_garden_planner.models.storage_paths import get_app_data_dir
+
+    return get_app_data_dir()
+
+
+def repair() -> int:
+    """Undo a hard-killed run: put the on-disk backup back, or reset the documented
+    defaults when there is none. Refuses while Open Garden Planner runs."""
+    refusal = instance_refusal()
+    if refusal:
+        print("REPAIR REFUSED: " + refusal)
+        return 2
+    folder = backup_dir()
+    if backup_exists(folder):
+        lines, ok = restore_backup(folder, _settings_store(), _library_dir())
+        for line in lines:
+            print("repair: " + line)
+        print("repair: the Agent API token is not backed up (a secret never goes to "
+              "disk); if a killed run left its scratch token, regenerate it in Preferences")
+        return 0 if ok else 1
+
+    s, _app = _app_settings()
+    print(f"no backup; resetting defaults (writes was {s.agent_api_writes_enabled})")
+    s.agent_api_writes_enabled = False
+    s.agent_api_port = 8765
+
+    # Also drop scratch paths an earlier, less careful run left in the MRU
+    # list. Only ever this harness's own temp dirs -- never a real plan.
+    def _is_scratch(path: object) -> bool:
+        low = str(path).lower()
+        return "ogp-dogfood" in low or "ogp-verify" in low
+
+    kept = [f for f in s.recent_files if not _is_scratch(f)]
+    if len(kept) != len(s.recent_files):
+        print(f"recent_files: removed {len(s.recent_files) - len(kept)} scratch entries")
+        s.recent_files = kept
+    s.sync()
+    print(f"repaired: writes={s.agent_api_writes_enabled} port={s.agent_api_port} "
+          f"(token left as-is)")
+    return 0
+
+
 async def drive_all(port: int, token: str, ctx: PassContext) -> dict[str, Any]:
     """The succession pass, then one pass per toolset; neither hides the other."""
     try:
@@ -1480,12 +1729,16 @@ async def drive_all(port: int, token: str, ctx: PassContext) -> dict[str, Any]:
 
 
 def _live_run(exe: Path, streams: list[RedactingStream]) -> int:
-    if other_app_running():
-        print("FAIL: Open Garden Planner is already running. Close it first: this run "
-              "restores the library files and settings after it stops its own app.")
+    refusal = instance_refusal()
+    if refusal:
+        print("FAIL: " + refusal)
         return 2
-
-    from open_garden_planner.models.storage_paths import get_app_data_dir
+    backups = backup_dir()
+    if backup_exists(backups):
+        print(f"FAIL: a backup from an earlier run is still in {backups}: that run did not "
+              "finish its restore. Run this script with --repair first; a new run would "
+              "back up the damaged state over the owner's.")
+        return 2
 
     tmp = Path(os.environ.get("TEMP", ".")) / "ogp-dogfood"
     tmp.mkdir(parents=True, exist_ok=True)
@@ -1502,10 +1755,15 @@ def _live_run(exe: Path, streams: list[RedactingStream]) -> int:
     except Exception as exc:
         print(f"  ERROR could not build this checkout's registry: {type(exc).__name__}")
 
-    library_dir = get_app_data_dir()
+    library_dir = _library_dir()
     library_backup = backup_library_files(library_dir)
     before = snapshot_settings()
-    write_recent_backup(tmp, before["recent"])
+    try:
+        write_backup(backups, before["raw"], library_backup)
+    except Exception as exc:
+        shutil.rmtree(backups, ignore_errors=True)  # nothing has changed yet
+        print(f"FAIL: could not write the backup ({type(exc).__name__}); nothing was changed")
+        return 2
     for st in streams:
         st.secrets.add(str(before.get("token") or ""))
     proc = None
@@ -1542,18 +1800,18 @@ def _live_run(exe: Path, streams: list[RedactingStream]) -> int:
         again = snapshot_settings()
         for key, label in (("enabled", "enabled"), ("writes", "writes"), ("port", "port"),
                            ("token", "token"), ("recent", "recent plans"),
-                           ("raw", SETTINGS_PASS_KEY)):
+                           ("raw", "every changed settings key, as stored")):
             same = again.get(key) == before.get(key)
             restore_ok = restore_ok and same
             print(f"restore check: {label} {'restored' if same else 'DIFFERS'}")
-        if again.get("recent") == before.get("recent"):
-            (tmp / RECENT_BACKUP).unlink(missing_ok=True)
-        else:
-            print(f"restore check: the recent list stays backed up in {RECENT_BACKUP}; "
-                  "run with --repair")
     except Exception as exc:
         restore_ok = False
         print(f"restore check FAILED: {type(exc).__name__}")
+    library_back = backup_library_files(library_dir) == library_backup
+    if restore_ok and library_back:
+        shutil.rmtree(backups, ignore_errors=True)
+    else:
+        print(f"restore check: the backup stays in {backups}; run with --repair")
 
     # Run the checks even when the harness errored: a partial result is more
     # informative than "FAIL" with no detail.
