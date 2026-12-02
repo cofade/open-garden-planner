@@ -85,7 +85,7 @@
     "SetSuccessionPlanCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 44,
+    "execute": 42,
     "register_applied": 8,
     "register_applied_with_membership": 7
   },
@@ -133,7 +133,7 @@
     "qaction": 1,
     "qshortcut": 1,
     "add_action_text": 14,
-    "connect:clicked": 40,
+    "connect:clicked": 35,
     "connect:triggered": 4,
     "connect:toggled": 10,
     "connect:activated": 0,
