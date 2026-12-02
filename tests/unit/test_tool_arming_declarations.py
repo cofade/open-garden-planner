@@ -14,7 +14,12 @@ import ast
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from open_garden_planner.core.tools import ToolType
+
+# It reads the tools' source from the repository.
+pytestmark = pytest.mark.guard
 
 TOOLS_DIR = Path(__file__).resolve().parents[2] / "src/open_garden_planner/core/tools"
 
