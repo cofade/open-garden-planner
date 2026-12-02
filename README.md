@@ -147,13 +147,14 @@ can then work with the plan that is open on screen.
 - The network tools (satellite background, online plant search, companion data) send
   requests to those services with your keys and may count against your quota; Google Maps
   requests can be billed to your account.
-- Gaps, stated plainly: no GUI action is exempted from having a tool
-  (`quality/agent-parity-exemptions.json` is empty, and a final coverage audit is still
-  pending), but measurement units have no tool
-  yet, drags preview live and register the same command a tool pushes, and a few GUI
-  paths still build their command outside the shared operations layer (counted, and only
-  allowed to shrink, in `quality/agent-parity-baseline.json`). The server is loopback-only
-  with token-gated writes; the token is visible in local request logs.
+- **Not every action has a tool yet.** An assistant cannot set the plan's north
+  orientation, save, rename or delete a saved camera tour, use the Plant Grid tool, place
+  or edit a reference point, or change the measurement units. Some other GUI paths still
+  build their own change instead of the shared operation an assistant uses; the build
+  counts them and only lets that number shrink. No action is formally exempted
+  (`quality/agent-parity-exemptions.json` is empty), and the final coverage review is
+  still pending. The server is loopback-only with token-gated writes; the token is
+  visible in local request logs.
 
 ## Installation
 

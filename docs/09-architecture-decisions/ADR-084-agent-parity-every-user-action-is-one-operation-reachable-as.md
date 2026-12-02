@@ -1,13 +1,13 @@
 ---
 id: ADR-084
 title: "Agent parity: every user action is one operation, reachable as an MCP tool"
-status: "Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); #826 closes it out (pending merge; see the close-out addendum)."
+status: "Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out is in progress: the scaffolding is removed, the G1/G2/G7 baselines are not yet zero (see the close-out addendum)."
 refs: ["#810", "#811"]
 ---
 
 # ADR-084: Agent parity: every user action is one operation, reachable as an MCP tool
 
-**Status**: Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); #826 closes it out (pending merge; see the close-out addendum).
+**Status**: Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out is in progress: the scaffolding is removed, the G1/G2/G7 baselines are not yet zero (see the close-out addendum).
 
 **Context**: The Agent API (ADR-033, ADR-034, ADR-036) is a local MCP server through which an
 AI assistant ("agent") reads and edits the plan open in the app. On 2026-11-09 it had 58 tools
@@ -1578,8 +1578,10 @@ operations layer:
 
 ## ADR-084 addendum: the close-out (#826)
 
-Issue #826 removes the scaffolding #813 kept, proves the end state and amends the tool
-budget. It supersedes the statements of the #813 addendum that describe the adapter
+Issue #826 removes the scaffolding #813 kept, records the measured state and amends the
+tool budget. The close-out is in progress: its acceptance row "every G1, G2 and G7 count is
+zero" is not met (G1 60 constructions and 66 pushes, G2 48 writes, G7 378 connections and 57
+key tables; TD-043). It supersedes the statements of the #813 addendum that describe the adapter
 (`AgentProviders`, `STATIC_READS`, "#826 removes the adapter") and the shims; those
 addenda stay as the record of what was built then.
 

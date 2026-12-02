@@ -4798,8 +4798,8 @@ record):
 `NEVER_EXPOSED_METHODS` (`regenerate_agent_api_token`); a refusal says only that the key "is not
 an adjustable setting". Group C (`NOT_A_CHOICE`) is stored state no tool changes, each with its
 reason; among them `unit_system` and `unit_profile`, which no tool changes yet (ADR-078/081).
-The `quality/agent-parity-exemptions.json` list is empty: every GUI action that changes data has
-its tool, except the live-preview drags listed in the baseline (§8.38).
+The `quality/agent-parity-exemptions.json` list is empty: no GUI action is exempted. That does
+NOT mean every GUI action has a tool: the gates still count unmigrated GUI sites (§8.38, TD-043).
 
 **Copy, repeat, mirror, boolean, find and replace (#832, ADR-084 addendum).** `ui/operations/editing.py` holds each action as a shared body that takes live items (the window's selection, the array dialogs, the Mirror tool, the Boolean preview) and an operation that takes ids; the in-app clipboard is the view's, shared by Ctrl+C/V and the tools. The array arithmetic is `core/array_layout.py` (directions in compass words, ranges pinned to the dialogs), a boolean is `plan_boolean` then `apply_boolean` with a sentence per refusal, and `find_objects` is a query over the snapshot with the matching rules of `core/item_search.py`.
 
@@ -11849,14 +11849,19 @@ tests, the harness self-tests and the guards) took 53 s under `-n 0` on 2026-11-
 package 2 (#817-#820, #832; 127 tools). Before it, 18 tests with 9 domain tests (64 tools) took
 10 s under `-n 6`; with 8 domains before #816 it took 10-18 s.
 
-**The end state at the epic's close-out (#826, 2026-12-02).** `check_agent_parity.py` passes;
+**The state during the close-out (#826 in progress, measured 2026-12-02).** `check_agent_parity.py` passes;
 `tests/parity` has one scenario per registered tool (209, pinned by
 `test_every_registered_tool_has_exactly_one_scenario`); the exemption list is empty; G3's
-baseline is zero. The other baselines are not zero, and the epic did not promise they would be
-in one step: G1 counts 60 constructions of 36 command classes and 66 pushes, G2 48 writes of 38
+baseline is zero. The other baselines are NOT zero; #826's acceptance row asks for zero (apart
+from the live-preview entries), so that row is unmet (TD-043) and burns down in follow-up pull
+requests: G1 counts 60 constructions of 36 command classes and 66 pushes, G2 48 writes of 38
 kinds, G7 378 undeclared signal connections and 57 key tables. What they are, by kind:
 
-- *A GUI handler older than its operation that builds the same command* (the Layers panel's
+- *A data-changing GUI action with NO operation* (16 of the 174 G1/G2 sites): Set North
+  Orientation, the saved camera tours (save, rename, delete), the Plant Grid tool's commit,
+  placing and editing a reference point, and the unit profile in Preferences. An agent cannot
+  do these today; each needs an operation and a tool.
+- *A GUI handler older than its operation that builds the same command* (85 sites: the Layers panel's
   add, rename, delete, visibility, lock and opacity; the Tasks view; Properties-panel rows;
   canvas creation tools). The operation exists and the agent uses it; the GUI's copy is a
   migration still to do, one site at a time, without raising a number. Where the GUI and the

@@ -86,7 +86,7 @@ demonstrate.
   `docs/08-crosscutting-concepts/` §8.2). One agent op → one `execute()` → one
   undo step falls out of existing machinery; no new transaction system needed.
 - `core/operations.py` + `ui/operations/` + `agent_api/providers.OperationDispatcher`
-  — every user action is one registered operation; a tool reaches it only by name
+  — every tool's action is one registered operation; a tool reaches it only by name
   through the dispatcher (`providers.call("<operation>", ...)`, ADR-084). The parity
   scenario suite (`tests/parity/`) proves one tool call = one undo step per tool.
 - The Phase 13 Package D row in `docs/roadmap.md` and ADR-036 commit the
@@ -450,7 +450,7 @@ Re-verify the load-bearing asset claims before acting on this file (all
 one-liners from repo root; expected hits noted):
 
 - Bridge write-ready: `grep -n "run_on_main\|abort_pending" src/open_garden_planner/agent_api/bridge.py`
-- Parity end state: `venv/Scripts/python.exe scripts/check_agent_parity.py` passes and `tests/unit/test_agent_scaffolding_retired.py` is green
+- Parity gate: `venv/Scripts/python.exe scripts/check_agent_parity.py` passes and `tests/unit/test_agent_scaffolding_retired.py` is green
 - Location dict: `grep -n "latitude, longitude, elevation_m" src/open_garden_planner/core/project.py`
 - Safe evaluator + cap: `grep -n "_MAX_NODES\|without.*eval" src/open_garden_planner/core/parametric_eval.py`
 - Smart Symbols removed (#1009): `! git grep -n "SmartSymbol\|smart_symbol" -- src/ scripts/ tests/` (only the loader's ignore path and its removal test may match)

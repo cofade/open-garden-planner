@@ -58,7 +58,7 @@ read, not run, and is labeled). Paths are repo-relative from
 | "Does the frozen build even start?" | exe smoke (`timeout 8`, exit 124) | §8 |
 | "Is this code pattern insecure?" | bandit | §2 |
 | "Is this annotation/type claim true?" | mypy strict | §2 |
-| "Does every user action still have its tool, and one undo step?" | agent parity gates G1-G7 | §5.1 |
+| "Does a new or changed user action have its tool, and one undo step?" | agent parity gates G1-G7 | §5.1 |
 
 ## 1. The test suite as an instrument
 
