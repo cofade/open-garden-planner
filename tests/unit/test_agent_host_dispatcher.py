@@ -9,11 +9,18 @@ are gone (#826). What stays:
 * ``_start_agent_api`` / ``_stop_agent_api`` on the host, forwarded by the window
   together with ``_maybe_start_agent_api`` (the lifecycle the issue keeps).
 
-A source scan keeps the shims gone: no ``AgentHost`` method but ``call_operation`` ends,
-after trivial assignments and imports at most, in a call into ``dispatch`` /
-``run_operation`` / ``call_operation`` / an operation (as an attribute or a bare name),
-and no ``GardenPlannerApp`` method forwards to the host except the three lifecycle
-methods. A body that branches or computes before its call is not seen.
+A source scan keeps the shims gone: no ``AgentHost`` method but the dispatcher's own
+``call_operation`` and ``run_operation`` ends, after trivial assignments and imports at
+most, in a call into ``dispatch`` / ``run_operation`` / ``call_operation`` /
+``OPERATIONS[...].fn`` / an operation (as an attribute or a bare name, through one local
+alias), and no ``GardenPlannerApp`` method forwards to the host except the three
+lifecycle methods.
+
+The scan's limits, stated plainly: it does not follow a body that branches, loops or
+computes before its call, an alias of an alias, a call through ``getattr`` or a helper
+function, or a forwarder defined outside these two classes. It is a second net; the
+guarantee is the exact-name gate ``tests/unit/test_agent_scaffolding_retired.py``, which
+refuses every retired name anywhere in the source tree.
 """
 
 from __future__ import annotations
@@ -76,61 +83,92 @@ def _is_trivial(node: ast.stmt) -> bool:
     return False
 
 
-def _forwarded_call(method: ast.FunctionDef | ast.AsyncFunctionDef) -> ast.Call | None:
+def _forwarded_call(
+    method: ast.FunctionDef | ast.AsyncFunctionDef,
+) -> tuple[ast.Call, dict[str, ast.expr]] | None:
     """The call a forwarding body ends with (``return f(...)`` or ``f(...)``, seen through
-    a ``cast(..., f(...))``) when every statement before it is trivial; else ``None``."""
+    a ``cast(..., f(...))``) when every statement before it is trivial, with the body's
+    one-level local aliases (``f = undo``, ``h = self._agent_host``); else ``None``."""
     *head, last = method.body
     if not all(_is_trivial(node) for node in head):
         return None
+    aliases: dict[str, ast.expr] = {}
+    for node in head:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            target = node.targets[0]
+            if isinstance(target, ast.Name):
+                aliases[target.id] = node.value
     value = last.value if isinstance(last, ast.Return | ast.Expr) else None
     if (isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
             and value.func.id == "cast" and len(value.args) == 2):
         value = value.args[1]
-    return value if isinstance(value, ast.Call) else None
+    return (value, aliases) if isinstance(value, ast.Call) else None
 
 
 #: The dispatcher's own entry points: a call into one of them forwards to an operation.
 _DISPATCH = ("dispatch", "run_operation", "call_operation")
 
 
-def _callee(call: ast.Call) -> str:
-    func = call.func
+def _resolve(node: ast.expr, aliases: dict[str, ast.expr]) -> ast.expr:
+    """One level of local alias: ``f`` -> what ``f = ...`` assigned."""
+    if isinstance(node, ast.Name) and node.id in aliases:
+        return aliases[node.id]
+    return node
+
+
+def _callee(call: ast.Call, aliases: dict[str, ast.expr]) -> str:
+    """The called name: an attribute's name, a bare name (through one alias), or
+    ``dispatch`` for ``OPERATIONS[...].fn(...)``, the registry's own body call."""
+    func = _resolve(call.func, aliases)
     if isinstance(func, ast.Attribute):
+        owner = func.value
+        if (func.attr == "fn" and isinstance(owner, ast.Subscript)
+                and isinstance(owner.value, ast.Name) and owner.value.id == "OPERATIONS"):
+            return "dispatch"
         return func.attr
     return func.id if isinstance(func, ast.Name) else ""
 
 
+def _is_agent_host(node: ast.expr, aliases: dict[str, ast.expr]) -> bool:
+    node = _resolve(node, aliases)
+    return (
+        isinstance(node, ast.Attribute) and node.attr == "_agent_host"
+        and isinstance(node.value, ast.Name) and node.value.id == "self"
+    ) or (isinstance(node, ast.Name) and node.id == "AgentHost")
+
+
 def host_shims(source: str) -> list[str]:
     """``AgentHost`` methods whose body forwards to ``dispatch``, ``run_operation``,
-    ``call_operation`` or a registered operation's body, as an attribute call
-    (``self.dispatch(...)``) or a bare name (``move_object(ctx, ...)``), after trivial
-    assignments and imports at most."""
+    ``call_operation``, ``OPERATIONS[...].fn`` or a registered operation's body, as an
+    attribute call or a bare name (through one local alias), after trivial assignments
+    and imports at most."""
     found: list[str] = []
     for method in _class_methods(source, "AgentHost"):
-        call = _forwarded_call(method)
-        if call is not None and (_callee(call) in _DISPATCH or _callee(call) in OPERATIONS):
+        forwarded = _forwarded_call(method)
+        if forwarded is None:
+            continue
+        call, aliases = forwarded
+        name = _callee(call, aliases)
+        if name in _DISPATCH or name in OPERATIONS:
             found.append(method.name)
     return found
 
 
 def window_forwarders(source: str) -> list[str]:
     """``GardenPlannerApp`` methods whose body, after trivial assignments and imports at
-    most, ends by calling ``self._agent_host.<x>(...)``, ``AgentHost.<x>(...)`` or the
-    dispatcher's entry points (as an attribute or a bare name). A GUI handler that calls
-    an operation function itself with the app's context is the intended pattern and is
-    not counted."""
+    most, ends by calling ``self._agent_host.<x>(...)`` (also through a local alias of
+    ``self._agent_host``), ``AgentHost.<x>(...)`` or the dispatcher's entry points (as an
+    attribute or a bare name). A GUI handler that calls an operation function itself with
+    the app's context is the intended pattern and is not counted."""
     found: list[str] = []
     for method in _class_methods(source, "GardenPlannerApp"):
-        call = _forwarded_call(method)
-        if call is None:
+        forwarded = _forwarded_call(method)
+        if forwarded is None:
             continue
-        func = call.func
-        owner = func.value if isinstance(func, ast.Attribute) else None
-        to_host = (
-            isinstance(owner, ast.Attribute) and owner.attr == "_agent_host"
-            and isinstance(owner.value, ast.Name) and owner.value.id == "self"
-        ) or (isinstance(owner, ast.Name) and owner.id == "AgentHost")
-        if to_host or _callee(call) in _DISPATCH:
+        call, aliases = forwarded
+        func = _resolve(call.func, aliases)
+        to_host = isinstance(func, ast.Attribute) and _is_agent_host(func.value, aliases)
+        if to_host or _callee(call, aliases) in _DISPATCH:
             found.append(method.name)
     return found
 
@@ -140,9 +178,10 @@ def window_forwarders(source: str) -> list[str]:
 
 @pytest.mark.guard
 def test_no_shim_is_left_on_the_agent_host() -> None:
-    """The dispatcher's own entry point is not a shim: ``call_operation`` checks the
-    arguments and calls ``dispatch``, which does the hop."""
-    assert host_shims(inspect.getsource(agent_host_module)) == ["call_operation"]
+    """The dispatcher's own entry points are not shims: ``call_operation`` checks the
+    arguments and calls ``dispatch``, which does the hop; ``run_operation`` runs a body
+    inline for a GUI handler on the main thread."""
+    assert host_shims(inspect.getsource(agent_host_module)) == ["call_operation", "run_operation"]
 
 
 @pytest.mark.guard
@@ -218,6 +257,32 @@ def test_the_scans_see_a_multi_statement_forwarder_and_a_bare_name() -> None:
         "        clear_recent_plans(ctx)\n"
     )
     assert window_forwarders(planted_window) == ["wrapped", "by_name"]
+
+
+def test_the_scans_see_the_registry_call_and_one_level_of_alias() -> None:
+    """``OPERATIONS[...].fn(...)`` is a dispatch; ``f = undo; return f(ctx)`` and
+    ``h = self._agent_host; return h.x()`` are seen through their alias."""
+    planted_host = (
+        "class AgentHost:\n"
+        "    def by_registry(self, **params):\n"
+        "        return OPERATIONS['undo'].fn(self.op_context, **params)\n"
+        "    def by_alias(self):\n"
+        "        f = undo\n"
+        "        return f(self.op_context)\n"
+        "    def other_registry(self):\n"
+        "        return SPECS['undo'].fn(self.op_context)\n"
+    )
+    assert host_shims(planted_host) == ["by_registry", "by_alias"]
+    planted_window = (
+        "class GardenPlannerApp:\n"
+        "    def by_alias(self):\n"
+        "        h = self._agent_host\n"
+        "        return h.build_dispatcher()\n"
+        "    def other_alias(self):\n"
+        "        h = self._view\n"
+        "        return h.refresh()\n"
+    )
+    assert window_forwarders(planted_window) == ["by_alias"]
 
 
 # -- the real dispatcher -------------------------------------------------------------
