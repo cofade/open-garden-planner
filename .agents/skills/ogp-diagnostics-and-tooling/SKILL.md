@@ -255,6 +255,10 @@ checkout's `src/` in a worktree):
   the #813 scaffolding (per-tool provider fields, `_agent_<x>` shims, window forwarders) stays
   deleted (the exact-name gate); a renamed forwarder whose body is a call after trivial
   assignments is caught too (a second net with stated limits).
+- `venv/Scripts/python.exe scripts/dogfood_agent_api.py --repair [--force] [--remove-dogfood-lists]`
+  — the recovery path after a killed dogfood run: it restores the backed-up settings and
+  libraries (`--force` overrides newer owner work; `--remove-dogfood-lists` drops leftover
+  `DOGFOOD-` lists).
 
 What it cannot see: an action whose GUI code calls an existing operation with different
 arguments than the agent can pass, and a dynamic or computed call name. The live check of the

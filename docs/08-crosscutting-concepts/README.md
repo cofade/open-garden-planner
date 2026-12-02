@@ -11856,7 +11856,7 @@ package 2 (#817-#820, #832; 127 tools). Before it, 18 tests with 9 domain tests 
 baseline is zero. The other baselines are NOT zero; #826's acceptance row asks for zero (apart
 from the live-preview entries), so that row is unmet (TD-043) and burns down in follow-up pull
 requests: G1 counts 60 constructions of 36 command classes and 66 pushes, G2 48 writes of 38
-kinds, G7 378 undeclared signal connections and 57 key tables. What they are, by kind:
+kinds, G7 378 actions and connections, plus 57 key tables (95 key codes). What they are, by kind:
 
 - *A data-changing GUI action with NO operation* (16 of the 174 G1/G2 sites): Set North
   Orientation, the saved camera tours (save, rename, delete), the Plant Grid tool's commit,
