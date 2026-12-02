@@ -434,6 +434,49 @@ class TestExcludedItems:
                     if i.category is ShoppingListCategory.PLANTS and i.id != excluded_item.id)
         assert (ShoppingListCategory.PLANTS.value, kept.name) in plant_rows
 
+    def test_the_export_button_runs_export_csv_and_leaves_owned_rows_out(
+        self, tmp_path: Path, qtbot, monkeypatch
+    ) -> None:
+        """#826 group B: Export CSV runs the agent's ``export_csv``; the button's file and
+        the tool's file are the same, and neither holds a row ticked "Have" (before, the
+        tool wrote the owned rows too, against ``set_shopping_item``'s own description)."""
+        from PyQt6.QtCore import Qt as _Qt
+        from PyQt6.QtWidgets import QFileDialog
+
+        from open_garden_planner.ui.operations.files import export_csv
+
+        scene = CanvasScene(width_cm=5000, height_cm=3000)
+        _add_plant(scene, "Tomato", "solanum_lycopersicum")
+        _add_plant(scene, "Basil", "ocimum_basilicum")
+        pm = ProjectManager()
+        svc = ShoppingListService(scene, MagicMock(), pm)
+        context = _context(svc)
+        dialog = ShoppingListDialog(service=svc, operation_context=context)
+        qtbot.addWidget(dialog)
+        excluded_item = dialog._row_items[1]
+        assert excluded_item is not None
+        have_cell = dialog._table.item(1, _COL_HAVE)
+        assert have_cell is not None
+        have_cell.setCheckState(_Qt.CheckState.Checked)
+
+        by_button = tmp_path / "button.csv"
+        monkeypatch.setattr(
+            QFileDialog, "getSaveFileName", lambda *_a, **_k: (str(by_button), "")
+        )
+        dialog._csv_button.click()
+        by_tool = tmp_path / "tool.csv"
+        written = export_csv(context, kind="shopping_list", file_path=str(by_tool))
+
+        button_rows = by_button.read_text(encoding="utf-8-sig")
+        assert button_rows == by_tool.read_text(encoding="utf-8-sig")
+        rows = list(csv.DictReader(button_rows.splitlines()))
+        assert written["row_count"] == len(rows) == len(dialog._exportable_items())
+        assert excluded_item.id not in {i.id for i in dialog._exportable_items()}
+        assert (ShoppingListCategory.PLANTS.value, excluded_item.name) not in {
+            (r["category"], r["name"]) for r in rows
+        }
+        assert dialog._status_label.text().endswith("button.csv")
+
     def test_grand_total_excludes_owned_items(self, qtbot) -> None:
         from PyQt6.QtCore import Qt as _Qt
         QApplication.instance() or QApplication([])

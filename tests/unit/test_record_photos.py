@@ -35,7 +35,9 @@ def test_every_dialog_offers_exactly_the_extensions_the_tools_accept(dialog: str
 def test_no_dialog_keeps_its_own_copy_of_the_copy(dialog: str) -> None:
     text = (DIALOGS / dialog).read_text(encoding="utf-8")
     assert "shutil" not in text and "copy2" not in text
-    assert "copy_photo_into_project" in text
+    # The copy is the operations' own photo half (records.attach_photo, which calls
+    # copy_photo_into_project), not a copy of the dialog's own (#826 group B).
+    assert "attach_photo(" in text and "copy_photo_into_project" not in text
 
 
 def test_the_copy_is_unique_relative_and_posix(tmp_path: Path) -> None:
@@ -101,3 +103,37 @@ def test_a_mixed_case_extension_is_accepted_by_the_tools(qtbot: Any, tmp_path: P
     folder.mkdir()
     image = write_image(tmp_path / "Photo.PNG")
     assert check_photo_file(ctx, str(image)) == image
+
+
+@pytest.mark.parametrize("dialog_name", ["pest", "harvest", "journal"])
+def test_attach_photo_refuses_a_file_that_is_not_an_image(
+    dialog_name: str, tmp_path: Path, qtbot: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#826 group B: Attach Photo runs the operations' check, so a file named .png that
+    is no image is refused in the user's language and nothing is copied."""
+    from types import SimpleNamespace
+
+    from PyQt6.QtWidgets import QFileDialog, QMessageBox
+
+    from open_garden_planner.core.tools.refusal_messages import photo_messages
+    from open_garden_planner.ui.dialogs.harvest_log_dialog import HarvestLogDialog
+    from open_garden_planner.ui.dialogs.journal_note_dialog import JournalNoteDialog
+    from open_garden_planner.ui.dialogs.pest_log_dialog import PestLogDialog
+
+    fake = tmp_path / "leaf.png"
+    fake.write_bytes(b"not a picture")
+    manager = SimpleNamespace(current_file=tmp_path / "plan.ogp")
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_a, **_k: (str(fake), ""))
+    warned: list[str] = []
+    monkeypatch.setattr(QMessageBox, "warning",
+                        lambda _parent, _title, text, *_a, **_k: warned.append(text))
+    if dialog_name == "journal":
+        dialog = JournalNoteDialog(project_manager=manager)
+    else:
+        cls = PestLogDialog if dialog_name == "pest" else HarvestLogDialog
+        dialog = cls(target_id="t", target_name="T", project_manager=manager)
+    qtbot.addWidget(dialog)  # type: ignore[attr-defined]
+    dialog._on_attach_photo()
+    assert warned == [photo_messages()["not_an_image"]]
+    assert dialog._photo_path is None
+    assert [p for p in tmp_path.iterdir() if p.is_dir()] == []

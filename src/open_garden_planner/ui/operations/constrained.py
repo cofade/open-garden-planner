@@ -100,8 +100,9 @@ def require_outside_groups(ctx: OpContext, scope: set[UUID], tool: str) -> None:
     """Refuse (``constrained_group_member``) a constraint that reaches into a group.
 
     The solver places objects by ``pos()``, which for a group member is in the group's
-    frame, not the scene's; the GUI's nudge moves such a partner to the wrong place
-    (pinned in the GUI matrix). An agent is refused instead of copying the defect.
+    frame, not the scene's; the GUI's own nudge solver moved such a partner to the wrong
+    place. Since #826 group B the arrow-key nudge is ``move_objects`` and is refused too
+    (pinned in the GUI matrix); the drag and the Properties panel still solve as before.
     """
     from open_garden_planner.ui.canvas.items.group_item import GroupItem
 

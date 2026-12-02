@@ -2026,6 +2026,7 @@ class GardenPlannerApp(QMainWindow):
         # Tab: Harvest (US-C1, #188) — appended last (keeps existing tab indices
         # and the frost-badge setCurrentIndex(1) valid).
         self.harvest_view = HarvestView(self.canvas_scene, self._project_manager)
+        self.harvest_view.set_operation_context(self._agent_host.op_context)
         self._tab_widget.addTab(self.harvest_view, self.tr("Harvest"))
         self._set_tab_icon(self.harvest_view, "tab_harvest")
 
