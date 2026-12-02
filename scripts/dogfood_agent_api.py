@@ -348,27 +348,65 @@ class InstanceCheckError(RuntimeError):
     """The running processes could not be listed; the run must not go on (fail closed)."""
 
 
-#: A source run (``python -m open_garden_planner``) or its ``__main__.py`` started directly.
-_SOURCE_RUN = re.compile(
-    r"(^|\s)-m\s+[\"']?open_garden_planner([\s\"'.]|$)"
-    r"|open_garden_planner[\\/]__main__\.py",
-    re.IGNORECASE,
-)
 EXE_NAME = "OpenGardenPlanner.exe"
+_PYTHON = re.compile(r"^(python[\d.]*w?|pyw?)(\.exe)?$", re.IGNORECASE)
+_TOKEN = re.compile(r'"([^"]*)"|(\S+)')
+#: Interpreter options that take the next token as their value.
+_PYTHON_OPTION_WITH_VALUE = frozenset({"-W", "-X", "--check-hash-based-pycs"})
+
+
+def command_tokens(cmd: str) -> list[str]:
+    """A Windows command line split into tokens; a "quoted path with spaces" is one."""
+    return [m.group(1) if m.group(1) is not None else m.group(2) for m in _TOKEN.finditer(cmd)]
+
+
+def _basename(path: str) -> str:
+    return re.split(r"[\\/]", path)[-1]
+
+
+def is_source_run(tokens: list[str]) -> bool:
+    """A Python interpreter whose PROGRAM is the app: ``-m open_garden_planner[.x]``, or
+    ``open_garden_planner/__main__.py`` as the script. Only the interpreter's own
+    options are read; anything after the module or script is an argument of it
+    (``python scripts/x.py -m open_garden_planner`` is not a source run)."""
+    if not tokens or not _PYTHON.match(_basename(tokens[0])):
+        return False
+    i = 1
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok == "-m":
+            module = tokens[i + 1] if i + 1 < len(tokens) else ""
+            return module == "open_garden_planner" or module.startswith("open_garden_planner.")
+        if tok.startswith("-m") and len(tok) > 2:  # -mopen_garden_planner
+            module = tok[2:]
+            return module == "open_garden_planner" or module.startswith("open_garden_planner.")
+        if tok == "-c" or tok.startswith("-c"):
+            return False  # a command string is the program
+        if tok in _PYTHON_OPTION_WITH_VALUE:
+            i += 2
+            continue
+        if tok.startswith("-"):
+            i += 1
+            continue
+        # the first non-option is the script: the program
+        return bool(re.search(r"open_garden_planner[\\/]__main__\.py$", tok, re.IGNORECASE))
+    return False
 
 
 def ogp_processes(processes: Iterable[dict[str, Any]], own_pid: int) -> list[int]:
-    """PIDs of Open Garden Planner processes: the built exe by image name or path,
-    or a source run by its command line. ``own_pid`` (this script) is never one."""
+    """PIDs of Open Garden Planner processes, judged by the PROGRAM being run, never by
+    an argument: the built exe by image name or as the command line's first token,
+    or a source run (:func:`is_source_run`). ``own_pid`` (this script) is never one."""
     found: list[int] = []
     for proc in processes:
         pid = proc.get("ProcessId")
         if pid == own_pid:
             continue
         name = str(proc.get("Name") or "")
-        cmd = str(proc.get("CommandLine") or "")
-        if (name.lower() == EXE_NAME.lower() or EXE_NAME.lower() in cmd.lower()
-                or _SOURCE_RUN.search(cmd)):
+        tokens = command_tokens(str(proc.get("CommandLine") or ""))
+        program = _basename(tokens[0]) if tokens else ""
+        if (name.lower() == EXE_NAME.lower() or program.lower() == EXE_NAME.lower()
+                or is_source_run(tokens)):
             found.append(int(pid) if isinstance(pid, int) else -1)
     return found
 
