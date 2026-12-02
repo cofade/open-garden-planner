@@ -273,7 +273,7 @@ def test_an_import_that_cannot_be_written_leaves_no_list_behind(
     monkeypatch.setattr(libs.plant_lists, "_atomic_write", failing)
     with pytest.raises(OperationRefused) as caught:
         ops.import_plant_list(ctx, json_text=good)
-    assert caught.value.code == "invalid_import"
+    assert caught.value.code == "write_failed"
     assert [pl.id for pl in libs.plant_lists.all_lists()] == ["favorites"]
 
 

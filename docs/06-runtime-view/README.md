@@ -15,7 +15,7 @@ sequenceDiagram
         W->>H: Tear down unseen host/controller/timers
         W->>W: Clear notice, mark agent_unavailable, keep NOT_STARTED
         W-->>A: OperationRefused(unavailable)
-        Note over U: Owner pane untouched; first 3D open still starts normally
+        Note over U: Owner pane untouched, first 3D open still starts normally
     end
 ```
 

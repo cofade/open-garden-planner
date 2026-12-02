@@ -261,7 +261,7 @@ def create_plant_list(ctx: OpContext, *, name: str, description: str = "") -> di
         logging.getLogger(__name__).warning("Plant list save failed: %s", error)
         raise OperationRefused(
             "write_failed",
-            "Could not save plant lists. Check that the folder is writable.",
+            f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
         ) from None
     return {"action": "create_plant_list", "list_id": created.id, "detail": ""}
 
@@ -291,7 +291,7 @@ def rename_plant_list(ctx: OpContext, *, list_id: str, name: str) -> dict[str, A
         logging.getLogger(__name__).warning("Plant list save failed: %s", error)
         raise OperationRefused(
             "write_failed",
-            "Could not save plant lists. Check that the folder is writable.",
+            f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
         ) from None
     return {"action": "rename_plant_list", "list_id": found.id, "detail": ""}
 
@@ -316,7 +316,7 @@ def delete_plant_list(ctx: OpContext, *, list_id: str) -> dict[str, Any]:
         logging.getLogger(__name__).warning("Plant list save failed: %s", error)
         raise OperationRefused(
             "write_failed",
-            "Could not save plant lists. Check that the folder is writable.",
+            f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
         ) from None
     return {"action": "delete_plant_list", "list_id": found.id, "detail": ""}
 
@@ -379,7 +379,7 @@ def add_plant_list_entry(
         logging.getLogger(__name__).warning("Plant list save failed: %s", error)
         raise OperationRefused(
             "write_failed",
-            "Could not save plant lists. Check that the folder is writable.",
+            f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
         ) from None
     if entry is None:  # pragma: no cover - the list was checked above
         raise OperationRefused("unknown_list", f"No plant list has the id {list_id!r}.")
@@ -461,7 +461,7 @@ def update_plant_list_entry(
         logging.getLogger(__name__).warning("Plant list save failed: %s", error)
         raise OperationRefused(
             "write_failed",
-            "Could not save plant lists. Check that the folder is writable.",
+            f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
         ) from None
     final_list = target.id if target is not None else found.id
     return {
@@ -486,7 +486,7 @@ def remove_plant_list_entry(ctx: OpContext, *, list_id: str, entry_id: str) -> d
         logging.getLogger(__name__).warning("Plant list save failed: %s", error)
         raise OperationRefused(
             "write_failed",
-            "Could not save plant lists. Check that the folder is writable.",
+            f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
         ) from None
     return {"action": "remove_plant_list_entry", "list_id": found.id, "entry_id": entry.id,
             "detail": ""}
@@ -551,7 +551,7 @@ def set_favorite(
         logging.getLogger(__name__).warning("Plant list save failed: %s", error)
         raise OperationRefused(
             "write_failed",
-            "Could not save plant lists. Check that the folder is writable.",
+            f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
         ) from None
     return {"action": "set_favorite", "list_id": store.FAVORITES_ID,
             "detail": "favourite" if result else "not a favourite"}
@@ -590,7 +590,7 @@ def import_plant_list(
         logging.getLogger(__name__).warning("Plant list import save failed: %s", exc)
         raise OperationRefused(
             "write_failed",
-            "Could not save plant lists. Check that the folder is writable.",
+            f"Could not save plant lists. Check that the folder is writable ({type(exc).__name__}).",
         ) from None
     except Exception as exc:  # untrusted input (invariant 14): any failure is a refusal
         # A failure after the list was inserted must not leave it behind in memory.
