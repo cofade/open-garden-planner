@@ -275,6 +275,11 @@ async def _plan_state(session: Any, ids: list[str]) -> tuple[Any, ...]:
         listed = await session.call_tool(records_read, {})
         assert not listed.isError, listed.content
         parts.append(listed.structuredContent)
+    # #826 group A: the plan's north and its saved camera tours
+    for group_a_read in ("get_north_orientation", "list_camera_tours"):
+        answer = await session.call_tool(group_a_read, {})
+        assert not answer.isError, answer.content
+        parts.append(answer.structuredContent)
     return tuple(parts)
 
 
@@ -359,6 +364,39 @@ async def _case_delete_soil_test(session: Any, _tmp: Path, _gui: Gui) -> Case:
 async def _case_delete_journal_note(session: Any, _tmp: Path, _gui: Gui) -> Case:
     note = await _ok(session, "add_journal_note", {"x": 500.0, "y": 400.0, "text": "Frogs"})
     return "delete_journal_note", {"note_id": note["record_id"]}, [], []
+
+
+# -- #826 group A --------------------------------------------------------------------
+
+_TOUR_KEYS = [
+    {"eye": [0.0, -500.0, 300.0], "target": [500.0, 500.0, 0.0], "fov_deg": 40.0},
+    {"eye": [1000.0, -500.0, 300.0], "target": [500.0, 500.0, 0.0], "fov_deg": 40.0},
+]
+_TOUR = {"name": "Idempotent Flight", "motion": "path", "keys": _TOUR_KEYS, "duration_s": 12.0}
+
+
+async def _case_set_north_orientation(_session: Any, _tmp: Path, _gui: Gui) -> Case:
+    return "set_north_orientation", {"angle_deg": 30.0}, [], []
+
+
+async def _case_save_camera_tour(_session: Any, _tmp: Path, _gui: Gui) -> Case:
+    return "save_camera_tour", {**_TOUR, "replace": True}, [], []
+
+
+async def _case_rename_camera_tour(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    await _ok(session, "save_camera_tour", _TOUR)
+    return "rename_camera_tour", {"name": "Idempotent Flight", "new_name": "Renamed"}, [], []
+
+
+async def _case_delete_camera_tour(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    await _ok(session, "save_camera_tour", _TOUR)
+    return "delete_camera_tour", {"name": "Idempotent Flight"}, [], []
+
+
+async def _case_edit_reference_point(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    point = await _ok(session, "create_reference_point", {"x": 500.0, "y": 400.0, "name": "A"})
+    item = str(point["item_id"])
+    return "edit_reference_point", {"item_id": item, "name": "B", "size": 10.0}, [item], []
 
 
 async def _file_case(session: Any, tmp: Path, tool: str, name: str, **extra: Any) -> Case:
@@ -661,6 +699,12 @@ _REST: dict[str, Setup] = {
     "set_guides": _case_set_guides,
     "set_background_image": _case_set_background_image,
     "remove_background_image": _case_remove_background_image,
+    # #826 group A
+    "set_north_orientation": _case_set_north_orientation,
+    "save_camera_tour": _case_save_camera_tour,
+    "rename_camera_tour": _case_rename_camera_tour,
+    "delete_camera_tour": _case_delete_camera_tour,
+    "edit_reference_point": _case_edit_reference_point,
 }
 #: The property tools refuse a repeat as ``unchanged`` (ADR-084 addendum, #816).
 _REFUSES_REPEAT = {
@@ -671,6 +715,8 @@ _REFUSES_REPEAT = {
     "set_planting_records", "set_amendment_preferences", "set_shopping_item",
     # #833: the repeat is refused ("already exactly that", "already ... that opacity")
     "set_garden_location", "set_canvas_size", "set_guides", "set_background_image",
+    # #826 group A: "already lies at", "already keeps exactly", "already looks and sits"
+    "set_north_orientation", "save_camera_tour", "edit_reference_point",
 }
 
 
