@@ -18,6 +18,16 @@ from open_garden_planner.ui.dialogs.preferences_dialog import PreferencesDialog
 from open_garden_planner.ui.theme import ThemeMode, generate_stylesheet
 
 
+def _bare_context() -> object:
+    """A context over no window: Save stores the settings through ``set_app_setting``,
+    which a dialog without the app's context drops (#826 group B1)."""
+    from types import SimpleNamespace
+
+    from open_garden_planner.ui.operations.context import OpContext
+
+    return OpContext(SimpleNamespace())
+
+
 def _visible_controls(dialog: PreferencesDialog) -> list:
     return [
         control
@@ -143,7 +153,7 @@ def test_preferences_controls_scroll_without_compression(
 ) -> None:
     settings = get_settings()
     original = settings.view3d_reduced_motion
-    dialog = PreferencesDialog()
+    dialog = PreferencesDialog(operation_context=_bare_context())
     qtbot.addWidget(dialog)
     dialog.setStyleSheet(generate_stylesheet(theme))
     font = dialog.font()

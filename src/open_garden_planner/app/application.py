@@ -1601,7 +1601,9 @@ class GardenPlannerApp(QMainWindow):
         self.canvas_view = CanvasView(self.canvas_scene)
         # The view wraps note pruning and item deletion in one compound step;
         # it needs the ProjectData-linked commands, not a signal that executes
-        # them separately (round-8 review P1).
+        # them separately (round-8 review P1). The view's fallback signal
+        # (journal_notes_batch_delete_requested) is for a bare view only: the app
+        # always sets the factory, so it connects no slot to it (#826 group B).
         self.canvas_view.journal_note_command_factory = self._journal_note_commands_for
         # The ONE operation context (#813): the view's operations run with it.
         self.canvas_view.op_context = self._agent_host.op_context
@@ -1666,10 +1668,10 @@ class GardenPlannerApp(QMainWindow):
         from open_garden_planner.ui.view3d.workspace import Workspace
 
         self._workspace = Workspace(self.canvas_view, parent=self)
-        # #944: choosing a concrete weather stores it in the plan; opening a plan applies
-        # the stored choice without writing it back (the flag breaks the round trip).
-        self._applying_plan_weather = False
-        self._workspace.living.weather_chosen.connect(self._store_plan_weather)
+        # #944: choosing a concrete weather stores it in the plan: the set_3d_weather
+        # operation the Weather menu runs does it (#826 group B); opening a plan applies
+        # the stored choice without writing it back.
+        self._save_ended_showcase = False
         self._main_splitter = QSplitter(Qt.Orientation.Horizontal)
         self._main_splitter.addWidget(self._workspace)
         # Route CanvasView's status messages to the window's status bar. This is
@@ -1734,9 +1736,6 @@ class GardenPlannerApp(QMainWindow):
         )
         self.canvas_view.journal_note_delete_requested.connect(
             self._on_journal_note_delete
-        )
-        self.canvas_view.journal_notes_batch_delete_requested.connect(
-            self._on_journal_notes_batch_delete
         )
         self._project_manager.garden_journal_notes_changed.connect(
             self._on_garden_journal_notes_changed
@@ -2018,9 +2017,7 @@ class GardenPlannerApp(QMainWindow):
 
         # Tab: Tasks (US-C2, #188) — appended last (keeps existing tab indices,
         # the frost-badge setCurrentIndex(1), and Ctrl+1..4 valid).
-        self.tasks_view = TasksView(
-            self.canvas_scene, self._project_manager, cmd_mgr
-        )
+        self.tasks_view = TasksView(self.canvas_scene, self._project_manager)
         self.tasks_view.set_soil_service(self._soil_service)
         self.tasks_view.set_operation_context(self._agent_host.op_context)
         self._tab_widget.addTab(self.tasks_view, self.tr("Tasks"))
@@ -2546,7 +2543,7 @@ class GardenPlannerApp(QMainWindow):
         if not get_settings().show_welcome_on_startup:
             return
 
-        dialog = WelcomeDialog(self)
+        dialog = WelcomeDialog(self, operation_context=self._agent_host.op_context)
 
         # Connect signals
         dialog.new_project_requested.connect(self._on_new_project)
@@ -2584,10 +2581,16 @@ class GardenPlannerApp(QMainWindow):
         self._update_bar.show_update(release)
 
     def _on_skip_version(self, tag_name: str) -> None:
-        """Persist the skipped version to settings."""
-        from open_garden_planner.app.settings import get_settings
+        """Persist the skipped version through ``set_app_setting`` (the agent's tool runs
+        the same operation, #826 group B). A tag already skipped is silent."""
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.settings import set_app_setting
 
-        get_settings().skipped_version = tag_name
+        try:
+            set_app_setting(self._agent_host.op_context, key="skipped_version", value=tag_name)
+        except OperationRefused as refused:
+            if refused.code != "unchanged":
+                logger.warning("Skipping the version was refused: %s", refused.code)
 
     def _setup_autosave(self) -> None:
         """Set up the auto-save manager."""
@@ -3100,13 +3103,23 @@ class GardenPlannerApp(QMainWindow):
         Args:
             file_path: Path to the project file to open
         """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.files import open_plan
+
         try:
             from open_garden_planner.services import AutoSaveManager
 
             recovery = AutoSaveManager.find_recovery_for_project(Path(file_path))
             if recovery is not None and self._offer_recovery(*recovery):
                 return
-            self._load_project_file(file_path)
+            # The operation the agent's open_plan runs (#826 group B). Every caller
+            # asked about unsaved changes first (or opened from a clean start), so the
+            # answer is force; the dialog offered All Files, so any suffix opens.
+            open_plan(self._agent_host.op_context, file_path=file_path, force=True,
+                      any_suffix=True)
+        except OperationRefused as refused:
+            QMessageBox.critical(self, self.tr("Error"), self.tr("Failed to open file:\n{error}").format(
+                error=self._file_refusal_text(refused)))
         except Exception as e:
             QMessageBox.critical(self, self.tr("Error"), self.tr("Failed to open file:\n{error}").format(error=self._plan_error_message(e)))
 
@@ -3218,17 +3231,6 @@ class GardenPlannerApp(QMainWindow):
         self._showcase_moment.document_opened(moment)
         self._apply_plan_weather()
 
-    def _store_plan_weather(self, weather: str) -> None:
-        """The user's concrete weather becomes the plan's own (#944).
-
-        Today's Weather is a live forecast choice, not a plan fact: it is not stored.
-        """
-        from open_garden_planner.core.scene3d.weather import TODAY, WEATHERS
-
-        if self._applying_plan_weather or weather == TODAY or weather not in WEATHERS:
-            return
-        self._project_manager.set_plan_weather(weather)
-
     def _apply_plan_weather(self, *, reset_session: bool = True) -> None:
         """Open the window in the weather the document carries (#944), clear included.
 
@@ -3248,11 +3250,8 @@ class GardenPlannerApp(QMainWindow):
             and self._workspace.living.weather_choice == TODAY
         ):
             return
-        self._applying_plan_weather = True
-        try:
-            self._workspace.living.set_weather(weather)
-        finally:
-            self._applying_plan_weather = False
+        # Not through set_3d_weather: the document's own weather is shown, not chosen.
+        self._workspace.living.set_weather(weather)
 
     def _reset_compare_overlay_after_failed_load(self) -> None:
         """#337: a failed load can leave the compare-overlay action state
@@ -3447,26 +3446,25 @@ class GardenPlannerApp(QMainWindow):
             self._save_to_file(Path(file_path))
 
     def _save_to_file(self, file_path: Path) -> None:
-        """Save the project to a specific file."""
+        """Save the project to a specific file: ``save_plan``, the operation the agent's
+        tool runs (#826 group B). It prunes orphan shopping-list prices first (#178) and
+        ends a bundled example's showcase."""
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.files import save_plan
+
+        self._save_ended_showcase = False
         try:
-            # Prune orphan shopping-list price entries before writing (issue #178)
-            from open_garden_planner.services.shopping_list_service import (
-                ShoppingListService,
-            )
-            ShoppingListService(
-                scene=self.canvas_scene,
-                soil_service=self._soil_service,
-                project_manager=self._project_manager,
-            ).prune_stale_prices()
-            self._project_manager.save(self.canvas_scene, file_path)
-            # Clear the auto-save file since we've saved manually
-            self._autosave_manager.clear_autosave()
+            save_plan(self._agent_host.op_context, file_path=str(file_path))
+        except OperationRefused as refused:
+            QMessageBox.critical(self, self.tr("Error"), self.tr("Failed to save file:\n{error}").format(
+                error=self._file_refusal_text(refused)))
+            return
         except Exception as e:
             QMessageBox.critical(self, self.tr("Error"), self.tr("Failed to save file:\n{error}").format(error=self._plan_error_message(e)))
             return
-        # Outside the try: the file is written, and a clock listener's error is
-        # not a failed save.
-        if not self._end_showcase_after_save(file_path):
+        # Clear the auto-save file since we've saved manually
+        self._autosave_manager.clear_autosave()
+        if not self._save_ended_showcase:
             self.statusBar().showMessage(self.tr("Saved: {path}").format(path=file_path))
 
     def _end_showcase_after_save(self, file_path: Path) -> bool:
@@ -3480,8 +3478,12 @@ class GardenPlannerApp(QMainWindow):
         showcase ended. An autosave and a template export do not come here:
         neither makes the open document the user's file.
         """
+        # Read by _save_to_file: the operation calls this, and its "Saved" text
+        # would otherwise replace the one below.
+        self._save_ended_showcase = False
         if not self._showcase_moment.copy_saved():
             return False
+        self._save_ended_showcase = True
         self._show_status_message(self.tr(
             "Saved: {path}. The plan now follows your own date and time, "
             "no longer the example's.").format(path=file_path))
@@ -5290,23 +5292,60 @@ class GardenPlannerApp(QMainWindow):
 
         self._run_plan_setup(set_permaculture_auto_assign, enabled=enabled)
 
+    @staticmethod
+    def layer_refusal_messages() -> dict[str, str]:
+        """The status text the Layers panel's writes show for each refusal code
+        (``layers.LAYER_PANEL_CODES``; ``unchanged`` is never shown)."""
+        from PyQt6.QtCore import QCoreApplication
+
+        from open_garden_planner.core.tools.refusal_messages import common_messages
+
+        gone = QCoreApplication.translate("GardenPlannerApp", "The layer is no longer in the plan")
+        return {
+            **common_messages(),
+            "invalid_layer_id": gone,
+            "unknown_layer": gone,
+            "empty_name": QCoreApplication.translate(
+                "GardenPlannerApp", "A layer name must contain at least one character"),
+            "unchanged": QCoreApplication.translate(
+                "GardenPlannerApp", "The layer already looks like that"),
+            "locked_layer": QCoreApplication.translate(
+                "GardenPlannerApp", "The layer is locked; unlock it before deleting it"),
+            "last_layer": QCoreApplication.translate(
+                "GardenPlannerApp", "A plan always keeps at least one layer"),
+        }
+
+    def _run_layer_operation(self, operation: Any, **params: Any) -> bool:
+        """Run a Layers-panel write through its operation, as the agent's tool does
+        (#826 group B); ``True`` when it ran.
+
+        A request that changes nothing is silent, as the panel always was; any other
+        refusal shows its translated text in the status bar. Never raises out of a slot.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+
+        try:
+            operation(self._agent_host.op_context, **params)
+        except OperationRefused as refused:
+            if refused.code != "unchanged":
+                self._show_status_message(
+                    message_for(self.layer_refusal_messages(), refused), 5000)
+            return False
+        except RuntimeError:
+            # Scene has been deleted, ignore
+            return False
+        return True
+
     def _on_layer_add_requested(self, name: str) -> None:
-        """Create a new layer at the top of the order (undoable).
+        """Create a new layer at the top of the order (undoable): ``create_layer``.
 
         Args:
             name: Unique name computed by the layers panel
         """
-        from open_garden_planner.core.commands import AddLayerCommand
-        from open_garden_planner.models.layer import Layer
+        from open_garden_planner.ui.operations.layers import create_layer
 
-        try:
-            layer = Layer(name=name)
-            self.canvas_view.command_manager.execute(
-                AddLayerCommand(self.canvas_scene, layer)
-            )
-        except RuntimeError:
-            # Scene has been deleted, ignore
-            pass
+        self._run_layer_operation(create_layer, name=name)
 
     def _on_layers_reordered(self, new_order) -> None:
         """Handle layer reordering from layers panel (undoable).
@@ -5335,119 +5374,87 @@ class GardenPlannerApp(QMainWindow):
             pass
 
     def _on_layer_renamed(self, layer_id, new_name: str) -> None:
-        """Handle layer rename from layers panel (undoable).
+        """Handle layer rename from layers panel (undoable): ``rename_layer``.
+
+        An unchanged name does nothing, silently.
 
         Args:
             layer_id: UUID of the layer to rename
             new_name: Requested new name
         """
-        from open_garden_planner.core.commands import RenameLayerCommand
+        from open_garden_planner.ui.operations.layers import rename_layer
 
-        try:
-            layer = self.canvas_scene.get_layer_by_id(layer_id)
-            if layer is None or layer.name == new_name:
-                return
-            self.canvas_view.command_manager.execute(
-                RenameLayerCommand(self.canvas_scene, layer, new_name)
-            )
-        except RuntimeError:
-            # Scene has been deleted, ignore
-            pass
+        self._run_layer_operation(rename_layer, layer_id=str(layer_id), name=new_name)
 
     def _on_layer_deleted(self, layer_id) -> None:
-        """Handle layer deletion from layers panel (undoable).
+        """Handle layer deletion from layers panel (undoable): ``delete_layer``.
+
+        A locked layer is refused, as it is for the agent (#826 group B, the
+        coordinator's policy): deleting a layer moves its objects, which the lock
+        protects. The user unlocks it first.
 
         Args:
             layer_id: UUID of the layer to delete
         """
-        from open_garden_planner.core.commands import DeleteLayerCommand
+        from open_garden_planner.ui.operations.layers import delete_layer
 
         try:
-            if len(self.canvas_scene.layers) <= 1:
-                return  # Must keep at least one layer
             layer = self.canvas_scene.get_layer_by_id(layer_id)
-            if layer is None:
-                return
+            if layer is None or len(self.canvas_scene.layers) <= 1:
+                return  # Must keep at least one layer (the panel's silent rule)
             replacement = self.canvas_scene.get_layer_replacement(layer_id)
-            if replacement is not None and replacement.locked:
-                self.statusBar().showMessage(
-                    self.tr(
-                        "Cannot delete the layer because its replacement layer is locked."
-                    ),
-                    5000,
-                )
-                return
-            self.canvas_view.command_manager.execute(
-                DeleteLayerCommand(self.canvas_scene, layer_id)
-            )
         except RuntimeError:
-            # Scene has been deleted, ignore
-            pass
+            return  # Scene has been deleted, ignore
+        if not layer.locked and replacement is not None and replacement.locked:
+            # The GUI's own check (the operation does not make it): the objects
+            # would land on a locked layer.
+            self.statusBar().showMessage(
+                self.tr(
+                    "Cannot delete the layer because its replacement layer is locked."
+                ),
+                5000,
+            )
+            return
+        self._run_layer_operation(delete_layer, layer_id=str(layer_id))
 
     def _on_layer_visibility_change_requested(self, layer_id, visible: bool) -> None:
-        """Toggle a layer's visibility (undoable).
+        """Toggle a layer's visibility (undoable): ``set_layer_property``.
 
         Args:
             layer_id: UUID of the layer
             visible: New visibility state
         """
-        from open_garden_planner.core.commands import SetLayerPropertyCommand
+        from open_garden_planner.ui.operations.layers import set_layer_property
 
-        try:
-            layer = self.canvas_scene.get_layer_by_id(layer_id)
-            if layer is None or layer.visible == visible:
-                return
-            self.canvas_view.command_manager.execute(
-                SetLayerPropertyCommand(
-                    self.canvas_scene, layer, "visible", layer.visible, visible
-                )
-            )
-        except RuntimeError:
-            # Scene has been deleted, ignore
-            pass
+        self._run_layer_operation(set_layer_property, layer_id=str(layer_id), visible=visible)
 
     def _on_layer_lock_change_requested(self, layer_id, locked: bool) -> None:
-        """Toggle a layer's lock state (undoable).
+        """Toggle a layer's lock state (undoable): ``set_layer_property``.
 
         Args:
             layer_id: UUID of the layer
             locked: New lock state
         """
-        from open_garden_planner.core.commands import SetLayerPropertyCommand
+        from open_garden_planner.ui.operations.layers import set_layer_property
 
-        try:
-            layer = self.canvas_scene.get_layer_by_id(layer_id)
-            if layer is None or layer.locked == locked:
-                return
-            self.canvas_view.command_manager.execute(
-                SetLayerPropertyCommand(
-                    self.canvas_scene, layer, "locked", layer.locked, locked
-                )
-            )
-        except RuntimeError:
-            # Scene has been deleted, ignore
-            pass
+        self._run_layer_operation(set_layer_property, layer_id=str(layer_id), locked=locked)
 
     def _on_layer_opacity_committed(self, layer_id, old: float, new: float) -> None:
-        """Commit an opacity change as one undoable step.
+        """Commit an opacity change as one undoable step: ``set_layer_property``.
+
+        The slider has already previewed ``new`` on the layer; the operation takes the
+        value snapshotted at the drag's start as ``previous_opacity`` (GUI-only), which
+        one undo restores.
 
         Args:
             layer_id: UUID of the layer
             old: Opacity before the change (snapshotted at drag start)
             new: Final opacity
         """
-        from open_garden_planner.core.commands import SetLayerPropertyCommand
+        from open_garden_planner.ui.operations.layers import set_layer_property
 
-        try:
-            layer = self.canvas_scene.get_layer_by_id(layer_id)
-            if layer is None or abs(old - new) < 1e-9:
-                return
-            self.canvas_view.command_manager.execute(
-                SetLayerPropertyCommand(self.canvas_scene, layer, "opacity", old, new)
-            )
-        except RuntimeError:
-            # Scene has been deleted, ignore
-            pass
+        self._run_layer_operation(
+            set_layer_property, layer_id=str(layer_id), opacity=new, previous_opacity=old)
 
     def _on_scene_active_layer_changed(self, layer) -> None:
         """Sync the layers panel selection with the scene's active layer.
@@ -6403,10 +6410,9 @@ class GardenPlannerApp(QMainWindow):
         self._refresh_succession_indicators()
 
     def _open_succession_plan_dialog(self, bed_id: str, display_name: str) -> None:
-        """Open the succession plan dialog and execute SetSuccessionPlanCommand on accept."""
+        """Open the succession plan dialog and run ``set_succession_plan`` on accept."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core.commands import SetSuccessionPlanCommand
         from open_garden_planner.models.succession import SuccessionPlan
         from open_garden_planner.ui.dialogs.succession_plan_dialog import (
             SuccessionPlanDialog,
@@ -6430,9 +6436,20 @@ class GardenPlannerApp(QMainWindow):
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
 
-        plan = dialog.result_plan()
-        cmd = SetSuccessionPlanCommand(self._project_manager, bed_id, plan)
-        self.canvas_view.command_manager.execute(cmd)
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.garden import set_succession_plan
+
+        try:
+            # The operation the agent's tool runs; the dialog's plan is passed as it is.
+            set_succession_plan(self._agent_host.op_context, bed_id=bed_id, entries=None,
+                                year=None, plan=dialog.result_plan())
+        except OperationRefused as refused:
+            # The bed was removed while the dialog was open (an agent's edit).
+            gone = self.tr("The bed is no longer in the plan")
+            self._show_status_message(message_for(
+                {"invalid_bed_id": gone, "unknown_bed": gone, "not_a_bed": gone}, refused), 5000)
+            return
         self._refresh_succession_indicators()
         self.statusBar().showMessage(self.tr("Succession plan saved"), 3000)
 
@@ -6616,15 +6633,6 @@ class GardenPlannerApp(QMainWindow):
         from open_garden_planner.ui.operations.records import journal_delete_commands
 
         return journal_delete_commands(self._agent_host.op_context, note_ids)
-
-    def _on_journal_notes_batch_delete(self, note_ids: list[str]) -> None:
-        """Fallback for a view with no command factory: execute note commands.
-
-        The app's real path is ``_journal_note_commands_for`` through the view's
-        compound; this keeps a bare/older view coherent.
-        """
-        for command in self._journal_note_commands_for(note_ids):
-            self.canvas_view.command_manager.execute(command)
 
     def _on_journal_note_activated(self, note_id: str) -> None:
         """Sidebar double-click → centre viewport on pin + open editor."""

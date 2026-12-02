@@ -6,6 +6,16 @@ import pytest
 from open_garden_planner.ui.dialogs.preferences_dialog import PreferencesDialog
 
 
+def _bare_context() -> object:
+    """A context over no window: Save stores the settings through ``set_app_setting``,
+    which a dialog without the app's context drops (#826 group B1)."""
+    from types import SimpleNamespace
+
+    from open_garden_planner.ui.operations.context import OpContext
+
+    return OpContext(SimpleNamespace())
+
+
 class TestPreferencesDialog:
     """Tests for PreferencesDialog widget state."""
 
@@ -78,7 +88,7 @@ class TestPreferencesDialog:
         original = settings.touch_gestures_enabled
         try:
             settings.touch_gestures_enabled = False
-            dlg = PreferencesDialog()
+            dlg = PreferencesDialog(operation_context=_bare_context())
             qtbot.addWidget(dlg)
             assert dlg._touch_gestures_check.isChecked() is False
 

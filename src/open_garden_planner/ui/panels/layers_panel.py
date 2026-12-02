@@ -90,7 +90,8 @@ class LayerListItem(QWidget):
         self.visibility_btn.setIconSize(QSize(16, 16))
         self.visibility_btn.setToolTip(self.tr("Toggle visibility"))
         self.visibility_btn.setFixedSize(24, 24)
-        self.visibility_btn.toggled.connect(self._on_visibility_toggled)
+        bind_signal(self.visibility_btn.toggled, self._on_visibility_toggled,
+                    op="set_layer_property")
         layout.addWidget(self.visibility_btn)
 
         # Lock toggle button
@@ -103,7 +104,7 @@ class LayerListItem(QWidget):
         self.lock_btn.setIconSize(QSize(16, 16))
         self.lock_btn.setToolTip(self.tr("Toggle lock"))
         self.lock_btn.setFixedSize(24, 24)
-        self.lock_btn.toggled.connect(self._on_lock_toggled)
+        bind_signal(self.lock_btn.toggled, self._on_lock_toggled, op="set_layer_property")
         layout.addWidget(self.lock_btn)
 
         # Layer name label — use palette-safe color so it stays readable
@@ -120,8 +121,8 @@ class LayerListItem(QWidget):
         self.name_edit = QLineEdit(self.layer.name)
         self.name_edit.setStyleSheet("padding-left: 4px;")
         self.name_edit.hide()
-        self.name_edit.editingFinished.connect(self._finish_editing)
-        self.name_edit.returnPressed.connect(self._finish_editing)
+        bind_signal(self.name_edit.editingFinished, self._finish_editing, op="rename_layer")
+        bind_signal(self.name_edit.returnPressed, self._finish_editing, op="rename_layer")
         layout.addWidget(self.name_edit, 1)
 
         # Update styling based on layer state
@@ -159,7 +160,8 @@ class LayerListItem(QWidget):
             view_only="Starts editing the layer's name; the edit's end is its own entry.",
         )
         menu.addAction(rename_action)
-        delete_action = menu.addAction(self.tr("Delete Layer"))
+        delete_action = bind_action(self.tr("Delete Layer"), op="delete_layer", parent=menu)
+        menu.addAction(delete_action)
         action = menu.exec(event.globalPos())
         if action == rename_action:
             self._start_editing()
@@ -292,9 +294,12 @@ class LayersPanel(QWidget):
         self.opacity_slider.setMaximum(100)
         self.opacity_slider.setValue(100)
         self.opacity_slider.setToolTip(self.tr("Layer opacity"))
-        self.opacity_slider.valueChanged.connect(self._on_opacity_changed)
+        # A drag previews live and commits on release; a key or groove click commits.
+        bind_signal(self.opacity_slider.valueChanged, self._on_opacity_changed,
+                    op="set_layer_property")
         self.opacity_slider.sliderPressed.connect(self._on_opacity_drag_started)
-        self.opacity_slider.sliderReleased.connect(self._on_opacity_drag_finished)
+        bind_signal(self.opacity_slider.sliderReleased, self._on_opacity_drag_finished,
+                    op="set_layer_property")
         opacity_layout.addWidget(self.opacity_slider)
 
         self.opacity_value_label = QLabel("100%")
@@ -305,7 +310,7 @@ class LayersPanel(QWidget):
 
         # Add layer button
         add_btn = QPushButton(self.tr("Add Layer"))
-        add_btn.clicked.connect(self._on_add_layer)
+        bind_signal(add_btn.clicked, self._on_add_layer, op="create_layer")
         layout.addWidget(add_btn)
         self.food_forest_button = QPushButton(self.tr("Create food-forest layer set"))
         bind_signal(

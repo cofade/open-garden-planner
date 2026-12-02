@@ -58,7 +58,6 @@ MANAGER_RECEIVERS: dict[str, str] = {
     "cmd_mgr": "a local CommandManager (find/replace panel, species assignment)",
     "manager": "a local CommandManager (agent host, garden items, sun toolbar, lifetime)",
     "mgr": "a local CommandManager (plant database panel)",
-    "_cmd": "TasksView keeps its CommandManager as self._cmd",
 }
 #: Receivers of a one-argument ``execute(x)`` / ``register_applied(x)`` that are
 #: NOT the command manager, each with the reason. Empty today: every such call in

@@ -38,6 +38,17 @@ from open_garden_planner.ui.view3d.sync_controller import NO_LOCATION_SUN
 from open_garden_planner.ui.view3d.workspace import Workspace, WorkspaceMode
 from tests.integration.test_view3d_workspace_widget import FakeHost
 
+
+def _bare_context() -> object:
+    """A context over no window: Save stores the settings through ``set_app_setting``,
+    which a dialog without the app's context drops (#826 group B1)."""
+    from types import SimpleNamespace
+
+    from open_garden_planner.ui.operations.context import OpContext
+
+    return OpContext(SimpleNamespace())
+
+
 BERLIN = {"latitude": 52.52, "longitude": 13.405}
 JUNE = date(2026, 6, 21)
 DECEMBER = date(2026, 12, 21)
@@ -349,7 +360,7 @@ def test_the_3d_settings_are_always_offered_and_saved(qtbot, look_settings) -> N
     store)."""
     look_settings.view3d_quality = "medium"
     look_settings.view3d_reduced_motion = True
-    shown = PreferencesDialog()
+    shown = PreferencesDialog(operation_context=_bare_context())
     qtbot.addWidget(shown)
     assert not shown._view3d_quality_combo.parentWidget().isHidden()
     assert shown._view3d_quality_combo.currentData() == "medium"

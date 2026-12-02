@@ -275,6 +275,37 @@ def test_the_file_menus_codes_have_a_text(qtbot: Any) -> None:
     assert NO_CODE in messages
 
 
+def test_the_layers_panel_has_a_text_for_every_code(qtbot: Any) -> None:
+    """#826 group B: the Layers panel's add, rename, delete, visibility, lock and opacity
+    run the layer operations; every code they raise is declared and has a text."""
+    from open_garden_planner.app.application import GardenPlannerApp
+    from open_garden_planner.ui.operations import layers
+
+    raised = literal_codes(
+        layers.create_layer, layers.rename_layer, layers.delete_layer,
+        layers.set_layer_property, resolve.resolve_layer, resolve.require_layer_name,
+    )
+    assert raised - layers.LAYER_PANEL_CODES == set(), "a layer operation raises an undeclared code"
+    messages = GardenPlannerApp.layer_refusal_messages()
+    assert layers.LAYER_PANEL_CODES - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())
+
+
+def test_the_tasks_tab_has_a_text_for_every_manual_task_code(qtbot: Any) -> None:
+    """#826 group B: the Tasks tab's add, edit and delete run the manual-task operations."""
+    from open_garden_planner.ui.operations import garden
+    from open_garden_planner.ui.views.tasks_view import TasksView
+
+    raised = literal_codes(
+        garden.manual_task, garden.delete_manual_task, garden.refuse_generated_task,
+        garden.resolve_soil_bed,
+    )
+    assert raised - garden.MANUAL_TASK_CODES == set(), "raised but not declared"
+    messages = TasksView.manual_task_refusal_messages(cast(Any, _Translator()))
+    assert garden.MANUAL_TASK_CODES - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())
+
+
 # The convention, enforced. A GUI module (``app/``, ``ui/`` outside
 # ``ui/operations/``) never shows a refusal's agent text:
 #
