@@ -377,9 +377,9 @@ def test_get_git_context_resolves_checked_out_branch_for_full_sha(
     def _fake_git(args: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
         if args == ["rev-parse", "--is-inside-work-tree"]:
             return _ok("true\n")
-        if args == ["rev-parse", "--verify", full_sha]:
+        if args == ["rev-parse", "--verify", f"{full_sha}^{{commit}}"]:
             return _ok(full_sha + "\n")
-        if args == ["rev-parse", "--verify", "origin/master"]:
+        if args == ["rev-parse", "--verify", "origin/master^{commit}"]:
             return _ok("b" * 40 + "\n")
         if args == ["rev-parse", "--abbrev-ref", full_sha]:
             return _ok("HEAD\n")
@@ -590,3 +590,9 @@ def test_same_number_in_two_repos_keeps_distinct_relations(
         ("cofade/open-garden-planner", 42): ["requested"],
         ("other/repo", 42): ["closing"],
     }
+
+
+def test_non_commit_blob_endpoints_return_exit_code_2() -> None:
+    """#1062: blobs/trees at --base or --head must fail with exit code 2, never exit 0."""
+    assert rr.main(["--repo", "cofade/open-garden-planner", "--base", "HEAD:AGENTS.md", "--head", "HEAD"]) == 2
+    assert rr.main(["--repo", "cofade/open-garden-planner", "--base", "HEAD", "--head", "HEAD:AGENTS.md"]) == 2

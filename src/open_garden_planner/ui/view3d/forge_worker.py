@@ -200,17 +200,21 @@ class ForgeWorker:
                 # Treat items inside ~100 deg half-angle cone as visible in front
                 visible = cos_angle >= -0.15
 
+        if self._force_lod is not None:
+            return visible, dist, self._force_lod
         state = self._phenology.get(record.item_id)
         bloom = 0.0 if state is None else float(state.bloom)
-        pt = np.array((px, py, pz), dtype=np.float64)
+        has_path = self._path_eyes is not None and len(self._path_eyes) > 0
+        has_agent = self._agent_eyes is not None and len(self._agent_eyes) > 0
+        pt = np.array((px, py, pz), dtype=np.float64) if (has_path or has_agent) else None
         path_min = (
             float(np.sqrt(np.min(np.sum((self._path_eyes - pt) ** 2, axis=1))))
-            if self._path_eyes is not None and len(self._path_eyes) > 0
+            if has_path and self._path_eyes is not None and pt is not None
             else None
         )
         agent_min = (
             float(np.sqrt(np.min(np.sum((self._agent_eyes - pt) ** 2, axis=1))))
-            if self._agent_eyes is not None and len(self._agent_eyes) > 0
+            if has_agent and self._agent_eyes is not None and pt is not None
             else None
         )
         lod = self._lod.select(
@@ -219,7 +223,7 @@ class ForgeWorker:
             (px, py, pz),
             blossoms_on_wood=self._blossoms_on_wood(record),
             bloom=bloom,
-            force_lod=self._force_lod,
+            force_lod=None,
             path_min_dist_cm=path_min,
             agent_min_dist_cm=agent_min,
         )

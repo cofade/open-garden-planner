@@ -136,12 +136,12 @@ def get_git_context(
     top = _run_git(["rev-parse", "--is-inside-work-tree"], cwd=cwd)
     if top.returncode != 0 or top.stdout.strip() != "true":
         raise ValueError("not a git repository")
-    head_proc = _run_git(["rev-parse", "--verify", head], cwd=cwd)
+    head_proc = _run_git(["rev-parse", "--verify", f"{head}^{{commit}}"], cwd=cwd)
     if head_proc.returncode != 0:
-        raise ValueError(f"unknown head ref: {head}")
-    base_proc = _run_git(["rev-parse", "--verify", base], cwd=cwd)
+        raise ValueError(f"unknown or non-commit head ref: {head}")
+    base_proc = _run_git(["rev-parse", "--verify", f"{base}^{{commit}}"], cwd=cwd)
     if base_proc.returncode != 0:
-        raise ValueError(f"unknown base ref: {base}")
+        raise ValueError(f"unknown or non-commit base ref: {base}")
     branch_proc = _run_git(["rev-parse", "--abbrev-ref", head], cwd=cwd)
     branch = branch_proc.stdout.strip() if branch_proc.returncode == 0 else "HEAD"
     # When --head is a full SHA matching the checked-out HEAD, preserve the branch name.

@@ -434,3 +434,20 @@ def test_video_writer_deliver_long_stem_uses_short_temp_name(
     assert long_target.read_bytes() == b"tagged"
     assert len(seen_names) == 1
     assert len(seen_names[0]) <= 50
+
+
+def test_plan_error_message_distinguishes_save_from_open(qtbot: Any) -> None:
+    """#1148: writability guidance appears on save errors only, never on open errors."""
+    from open_garden_planner.app.application import GardenPlannerApp
+
+    app = GardenPlannerApp()
+    qtbot.addWidget(app)
+    err = PermissionError(13, "Access is denied")
+
+    save_msg = app._plan_error_message(err, for_save=True)
+    open_msg = app._plan_error_message(err, for_save=False)
+
+    assert "writable" in save_msg.lower()
+    assert "Access is denied" in save_msg
+    assert "writable" not in open_msg.lower()
+    assert "Access is denied" in open_msg

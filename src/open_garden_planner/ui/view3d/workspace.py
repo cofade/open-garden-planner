@@ -1690,7 +1690,10 @@ class Workspace(QWidget):
         except Exception as error:  # noqa: BLE001 - memory hygiene must never take the view down
             _log_failure("The 3D view could not release its cached graphics state", error)
 
-    def _on_sync_failed(self, _message: str) -> None:
+    def _on_sync_failed(self, message: str) -> None:
+        if self._agent_engine:
+            self._fail_unseen_engine("scene sync failed", message)
+            return
         self._say(_NOTICE_SYNC, self.tr(
             "The 3D view could not be updated. It will try again with the next change."))
 

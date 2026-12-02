@@ -656,3 +656,27 @@ def test_unseen_activation_exception_in_on_pane_showing_tears_down_cleanly(
 
     rig.open_3d()
     assert rig.workspace.view3d_state is View3DState.RUNNING
+
+
+def test_unseen_terminal_sync_failure_tears_down_and_recovers(rig: Rig) -> None:
+    """#1061: terminal Scene3DController.failed on an unseen engine tears it down,
+    refuses the agent with unavailable, and still lets the owner open 3D and recover."""
+    notices: list[str] = []
+    rig.workspace.agent_notice.connect(notices.append)
+    rig.bed(100.0, 100.0)
+    with pytest.raises(CaptureRefused):
+        rig.workspace.capture.agent_picture((640, 360))
+    assert rig.workspace.agent_engine and rig.workspace._host is not None
+
+    rig.workspace._on_sync_failed("fatal scene sync error")
+    assert not rig.workspace.agent_engine
+    assert rig.workspace._host is None
+    assert rig.workspace.view3d_state is View3DState.NOT_STARTED
+    assert notices and notices[-1] == ""
+
+    with pytest.raises(CaptureRefused) as refused:
+        rig.workspace.capture.agent_picture((640, 360))
+    assert refused.value.code == "unavailable"
+
+    rig.open_3d()
+    assert rig.workspace.view3d_state is View3DState.RUNNING

@@ -159,6 +159,11 @@
     "state": "MERGED",
     "title": "feat(#110,#111): Hedge tiled texture polygon + roof ridge with mirrored tiles"
   },
+  "1148": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Saving into an ACL-protected folder hangs the app on Windows (tempfile TMP_MAX retry loop): plan save, tour video, plant lists"
+  },
   "1160": {
     "is_pr": true,
     "state": "MERGED",

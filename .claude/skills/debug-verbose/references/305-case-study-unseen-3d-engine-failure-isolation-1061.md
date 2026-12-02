@@ -1,0 +1,8 @@
+# Case study: unseen 3D engine failures leaked into owner state (#1061)
+
+- **Symptom:** When an unseen agent-only 3D engine failed during startup, activation (`show_unseen()` / `_on_pane_showing`), health polling, or terminal scene sync, the owner's 3D pane flipped to `FAILED`/`UNAVAILABLE`, left the preparing notice stuck in the status bar, or permanently disabled future Plan-mode pictures even after the owner opened 3D cleanly.
+- **Wrong theories:** Assumed isolating `_graphics_failed` alone was sufficient because early factory errors and late host activation errors were treated as owner-pane failures.
+- **Key evidence:** Injecting exceptions at `engine_factory`, `host.show_unseen()`, `_on_pane_showing()`, `host.health()`, and `_on_sync_failed()` showed each path either left `_host` installed, left `agent_notice` non-empty, or left `_agent_unavailable = True` permanently.
+- **Root cause:** Unseen-engine failure cleanup was split across ad-hoc branches instead of one unified teardown boundary covering construction through activation, health polling, and terminal sync failure.
+- **Fix:** Unified unseen teardown in `Workspace._fail_unseen_engine(...)` (tears down host/controller/timers, clears preparing notice, restores `View3DState.NOT_STARTED`), cleared `_agent_unavailable` when a healthy owner frame presents, and pinned every failure site in `tests/integration/test_agent_render_while_planned.py`.
+- **Lesson:** Every failure path of an unseen agent engine must route through one shared teardown helper and be verified by fault injection at construction, activation, health polling, and terminal sync.
