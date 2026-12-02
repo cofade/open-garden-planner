@@ -123,7 +123,7 @@ def _lens(value: Any, what: str) -> float:
     camera has) is put back into ``REQUEST_FOV_DEG`` like any other setting."""
     fov = _number(value, what, 0.0, 180.0)
     if 0.0 < fov < 180.0:
-        low, high = _REQUEST_FOV
+        low, high = REQUEST_FOV_DEG
         return min(max(fov, low), high)
     return fov   # 0 or 180: the CameraKey refuses it and the entry is skipped
 
@@ -197,8 +197,11 @@ def _duration(value: Any) -> float:
     return min(max(seconds, MIN_DURATION_S), MAX_DURATION_S)
 
 
-#: The field of view a request may ask for, and a loaded lens is put back into (#826).
-_REQUEST_FOV: Final = (5.0, 120.0)
+#: The field of view a REQUEST may ask for, in degrees: ``record_3d_tour``'s limits and the
+#: published ``TourCameraKey`` description (#826). The file reader accepts 0 to 180 and puts
+#: a lens between those ends back into this range (``_lens``), so every loaded tour can be
+#: saved again.
+REQUEST_FOV_DEG: Final = (5.0, 120.0)
 
 #: Stands for a tour's motion while only its settings are checked.
 _STILL: Final = HeldCamera(CameraKey((0.0, 0.0, 100.0), (0.0, 100.0, 0.0)))
@@ -414,10 +417,6 @@ def _request_flag(raw: dict[str, Any], key: str, what: str, default: bool) -> bo
     return value
 
 
-#: The field of view a REQUEST may ask for, in degrees: ``record_3d_tour``'s limits and the
-#: published ``TourCameraKey`` description. The file reader stays wider (0 to 180), so an
-#: older plan still opens.
-REQUEST_FOV_DEG: Final = _REQUEST_FOV
 
 
 def _request_fov(value: Any, what: str) -> None:

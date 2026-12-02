@@ -257,6 +257,12 @@ def point_dialog(
     )
 
 
+def outside_plan_text() -> str:
+    """The text of the ``outside_plan`` refusal; the tool says it before its dialog too."""
+    return QCoreApplication.translate(
+        "ReferencePoints", "The position is too far outside the plan.")
+
+
 def refusal_text(code: str) -> str:
     """The status text for a refusal of ``create_reference_point`` or
     ``edit_reference_point`` (``curve_edits.REFERENCE_POINT_CODES``), in the user's
@@ -272,8 +278,7 @@ def refusal_text(code: str) -> str:
         "group_member": QCoreApplication.translate(
             "ReferencePoints",
             "This reference point is in a scaled or sheared group; edit the group instead."),
-        "outside_plan": QCoreApplication.translate(
-            "ReferencePoints", "The position is too far outside the plan."),
+        "outside_plan": outside_plan_text(),
         "invalid_value": QCoreApplication.translate(
             "ReferencePoints", "The values of the reference point cannot be used."),
     }
@@ -305,8 +310,7 @@ def place_reference_point(view: CanvasView, position: QPointF) -> bool:
         cad_edits.point(position.x(), position.y(), fields=("x", "y"),
                         canvas_width_cm=canvas.width(), canvas_height_cm=canvas.height())
     except ValueError:
-        view.set_status_message(QCoreApplication.translate(
-            "ReferencePoints", "The position is too far outside the plan."))
+        view.set_status_message(outside_plan_text())
         return False
     if usable_layer(scene, None) is None:   # refused before the dialog asks anything
         view.set_status_message(QCoreApplication.translate(
