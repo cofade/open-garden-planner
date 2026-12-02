@@ -24,6 +24,7 @@ import sys
 import tarfile
 from datetime import date, time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -43,6 +44,7 @@ from open_garden_planner.core.plan_io import PlanValidationError, validate_plan_
 from open_garden_planner.core.project import FILE_VERSION, ProjectData, ProjectManager
 from open_garden_planner.core.scene3d.camera import CameraPose
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
+from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.view3d.tour_dialog import TourDialog
 from tests.integration.test_directors_cut import Rig
 from tests.integration.test_view3d_workspace import build_app3d, first_pass
@@ -63,7 +65,9 @@ class TourRig(Rig):
         super().__init__(view, qtbot, folder)
         self.plan = ProjectManager()
         self.commands.stack_changed.connect(self.plan.mark_dirty)
-        self.workspace.capture.connect_tours(self.plan, self.commands)
+        # the app's one context: its plan and its undo stack (``AgentHost.op_context``)
+        self.workspace.capture.connect_tours(OpContext(SimpleNamespace(
+            canvas_scene=self.scene, canvas_view=view, _project_manager=self.plan)))
 
     def dialog(self) -> TourDialog:
         self.open_3d()
@@ -613,6 +617,7 @@ def _previous_release(folder: Path) -> Path | None:
 _OLD_RELEASE_OPENS_IT = """
 import json, sys
 from pathlib import Path
+from types import SimpleNamespace
 sys.path.insert(0, sys.argv[1])
 import script_isolation
 script_isolation.isolate_profile()

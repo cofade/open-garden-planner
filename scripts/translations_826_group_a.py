@@ -1,0 +1,38 @@
+"""German, Spanish, French and Russian targets for the #826 group A strings.
+
+The GUI's texts for the refusals of the operations that group A of the agent-parity
+baseline added (the saved camera tours, the Plant Grid, the reference points). ``RU`` is
+entered in ``open_garden_planner_ru.ts`` (Russian has no fill script); it is kept here as
+the reviewed source of those entries.
+"""
+
+DE = {
+    "TourDialog": {
+        "The tour could not be saved in the plan.":
+            "Die Fahrt konnte nicht im Plan gespeichert werden.",
+        "The tour is no longer in the plan.": "Die Fahrt ist nicht mehr im Plan.",
+    },
+}
+
+ES = {
+    "TourDialog": {
+        "The tour could not be saved in the plan.":
+            "No se pudo guardar el recorrido en el plano.",
+        "The tour is no longer in the plan.": "El recorrido ya no está en el plano.",
+    },
+}
+
+FR = {
+    "TourDialog": {
+        "The tour could not be saved in the plan.":
+            "La visite n'a pas pu être enregistrée dans le plan.",
+        "The tour is no longer in the plan.": "La visite n'est plus dans le plan.",
+    },
+}
+
+RU = {
+    "TourDialog": {
+        "The tour could not be saved in the plan.": "Не удалось сохранить облёт в плане.",
+        "The tour is no longer in the plan.": "Облёта больше нет в плане.",
+    },
+}

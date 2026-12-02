@@ -1864,8 +1864,7 @@ class GardenPlannerApp(QMainWindow):
         self._workspace.date_wanted.connect(self._stop_year_animation)
         self._workspace.default_save_path = self._default_save_path
         # #737: named tours live in the plan, and every edit of them is one undo step
-        self._workspace.capture.connect_tours(
-            self._project_manager, self.canvas_view.command_manager)
+        self._workspace.capture.connect_tours(self._agent_host.op_context)
         workspace_menu = self._workspace.create_menu(self._view_menu)
         # every menu action carries an icon (#310) — the workspace's too, now that it is
         # in every window (L1.9); its own buttons keep their words (ToolButtonTextOnly)

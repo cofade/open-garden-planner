@@ -1647,3 +1647,30 @@ addenda stay as the record of what was built then.
   allowances) is recorded in §8.38 and in the dated snapshot
   [agent-parity-baseline-2026-12.md](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md);
   the remaining G1, G2 and G7 sites are listed there, site by site and by group.
+
+## ADR-084 addendum: group A of the close-out baseline (#826)
+
+Group A of the dated baseline snapshot is the user actions that changed data with no
+operation and no tool. Each now has one operation that the GUI calls, an MCP tool and a
+parity scenario; the G1, G2 and G7 counts went down with each.
+
+- **The saved camera tours are offered (reverses "Not offered: ... the plan's saved tours"
+  in the #835 addendum).** The reason is parity (#826): the Camera Tour dialog's Save Tour,
+  Save Tour As, Rename and Delete change the plan as one undo step each, so an assistant gets
+  the same four actions. `list_camera_tours` (open read), `save_camera_tour`,
+  `rename_camera_tour` and `delete_camera_tour` (toolset `view`, `plan_write`, one step each)
+  run the operations in `ui/operations/view3d.py`. They are plan data and need no 3D engine,
+  so `_engine` is not asked and a recording does not refuse them. The parameters are the
+  plan file's own fields (`SavedTour.to_dict`): the dialog saves with `**tour.to_dict()` and
+  an agent writes what `list_camera_tours` reads. A request is read by
+  `camera_tours.tour_from_request`, the strict twin of the file reader: the file reader
+  (`SavedTour.from_dict`) puts a setting back into its range, while a request outside it is
+  refused. Every tour `to_dict` writes comes back equal (pinned for every kind of tour). The
+  dialog's "Replace it?" question becomes `replace`; the dialog passes `replace=true` after
+  asking. The coordinator takes the app's operation context (`connect_tours(context)`) instead
+  of a plan and an undo stack, and the dialog maps each refusal code to its own text
+  (`TourDialog.tour_refusal_messages`). `record_3d_tour` is unchanged and does not play a
+  saved tour by name. An agent passes the saved camera instead: the keys of a `path`, the
+  `held` key (its motion `held`, the file's `hold`), and for an orbit one key whose eye it
+  computes from the pose. Neither a time-lapse range nor a saved tour's duration default is
+  taken by `record_3d_tour`; that would change an existing tool and needs an issue that names it.

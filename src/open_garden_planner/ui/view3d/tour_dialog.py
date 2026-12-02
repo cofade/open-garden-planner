@@ -93,6 +93,7 @@ from open_garden_planner.core.scene3d.camera import (
     CameraPose,
 )
 from open_garden_planner.ui.date_fields import as_date_field, as_time_field
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.units_notifier import units_notifier
 
 from .tour_recorder import TourRecorder, TourResult, translated_failure
@@ -206,13 +207,13 @@ class TourDialog(QDialog):
         layout.addWidget(self.tour_combo)
         row = QHBoxLayout()
         self.save_tour_button = QPushButton(self.tr("Save Tour"), group)
-        self.save_tour_button.clicked.connect(self.save_tour)
+        bind_signal(self.save_tour_button.clicked, self.save_tour, op="save_camera_tour")
         self.save_tour_as_button = QPushButton(self.tr("Save Tour As..."), group)
-        self.save_tour_as_button.clicked.connect(self._ask_save_as)
+        bind_signal(self.save_tour_as_button.clicked, self._ask_save_as, op="save_camera_tour")
         self.rename_tour_button = QPushButton(self.tr("Rename..."), group)
-        self.rename_tour_button.clicked.connect(self._ask_rename)
+        bind_signal(self.rename_tour_button.clicked, self._ask_rename, op="rename_camera_tour")
         self.delete_tour_button = QPushButton(self.tr("Delete"), group)
-        self.delete_tour_button.clicked.connect(self.delete_tour)
+        bind_signal(self.delete_tour_button.clicked, self.delete_tour, op="delete_camera_tour")
         for button in (self.save_tour_button, self.save_tour_as_button,
                        self.rename_tour_button, self.delete_tour_button):
             button.setAutoDefault(False)   # Enter in a field must not save or delete a tour
@@ -749,11 +750,33 @@ class TourDialog(QDialog):
         tour = self._draft(name)
         if tour is None or self._recorder is not None or not self._capture.tours_connected:
             return False
+        bound = self._bound
         self._bound = tour.name   # before the list comes back (``_refresh_tours``)
         self._pin(tour)
-        self._capture.save_tour(tour)
+        refused = self._capture.save_tour(tour)   # the operation ``save_camera_tour`` (#826)
+        if refused is not None:
+            self._bound = bound
+            self._note(self.tour_refusal_messages(tour.name).get(
+                refused, self.tr("The tour could not be saved in the plan.")))
+            return False
         self._note(self.tr("Saved the tour '{name}' in the plan.").format(name=tour.name))
         return True
+
+    def tour_refusal_messages(self, name: str) -> dict[str, str]:
+        """The text for each refusal code of the tour operations (``view3d.TOUR_CODES``),
+        in the user's language; ``name`` is the tour the request names."""
+        from open_garden_planner.core.camera_tours import MAX_TOURS
+
+        failed = self.tr("The tour could not be saved in the plan.")
+        return {
+            "invalid_tour": failed,
+            "invalid_name": failed,
+            "unchanged": self.tr("Saved the tour '{name}' in the plan.").format(name=name),
+            "name_taken": self.tr("A tour named '{name}' already exists.").format(name=name),
+            "too_many_tours": self.tr(
+                "A plan keeps at most {count} tours. Delete one first.").format(count=MAX_TOURS),
+            "unknown_tour": self.tr("The tour is no longer in the plan."),
+        }
 
     def _note(self, text: str) -> None:
         self._tour_note = text
@@ -792,7 +815,12 @@ class TourDialog(QDialog):
             self._note(self.tr("A tour named '{name}' already exists.").format(name=other.name))
             return False
         old, self._bound = self._bound, name
-        self._capture.rename_tour(old, name)
+        refused = self._capture.rename_tour(old, name)   # ``rename_camera_tour`` (#826)
+        if refused is not None:
+            self._bound = old
+            self._note(self.tour_refusal_messages(name).get(
+                refused, self.tr("The tour could not be saved in the plan.")))
+            return False
         self._status.setText("")
         return True
 
@@ -801,7 +829,11 @@ class TourDialog(QDialog):
         if self._bound is None or self._recorder is not None:
             return False
         name, self._bound = self._bound, None
-        self._capture.delete_tour(name)
+        refused = self._capture.delete_tour(name)   # ``delete_camera_tour`` (#826)
+        if refused is not None:
+            self._note(self.tour_refusal_messages(name).get(
+                refused, self.tr("The tour could not be saved in the plan.")))
+            return False
         self._note(self.tr("Deleted the tour '{name}'. Undo brings it back.").format(name=name))
         return True
 

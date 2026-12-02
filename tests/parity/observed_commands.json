@@ -100,6 +100,9 @@
   "cut_objects": [
     "DeleteItemsCommand"
   ],
+  "delete_camera_tour": [
+    "DeleteCameraTourCommand"
+  ],
   "delete_custom_plant": [],
   "delete_harvest_record": [
     "DeleteHarvestRecordCommand"
@@ -215,6 +218,7 @@
   ],
   "list_anchors": [],
   "list_background_images": [],
+  "list_camera_tours": [],
   "list_constraints": [],
   "list_creatable_types": [],
   "list_custom_plants": [],
@@ -299,6 +303,9 @@
     "GuildMembershipCommand"
   ],
   "remove_plant_list_entry": [],
+  "rename_camera_tour": [
+    "RenameCameraTourCommand"
+  ],
   "rename_layer": [
     "RenameLayerCommand"
   ],
@@ -325,6 +332,9 @@
     "RotateItemCommand"
   ],
   "save_3d_photo": [],
+  "save_camera_tour": [
+    "SaveCameraTourCommand"
+  ],
   "save_custom_plant": [],
   "save_guild_template": [],
   "save_plan": [],

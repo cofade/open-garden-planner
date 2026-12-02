@@ -43,7 +43,7 @@ from .scene3d.camera import DEFAULT_PITCH_DEG, FOV_DEG, CameraPose
 __all__ = ["DEFAULT_DURATION_S", "DEFAULT_ORBIT_PITCH_DEG", "DEFAULT_SIZE", "MAX_NAME_LENGTH",
            "MAX_REACH_CM", "MAX_TOURS", "MAX_TOUR_KEYS", "MOTIONS", "ORBIT_SECONDS_PER_TURN",
            "ORBIT_TURNS", "PLAN_KEY", "TOUR_SIZES", "SavedTour", "checked_tours", "clean_tour_name",
-           "default_duration_s", "dump_tours", "find_tour", "load_tours"]
+           "default_duration_s", "dump_tours", "find_tour", "load_tours", "tour_from_request"]
 
 _LOG: Final = logging.getLogger(__name__)
 
@@ -383,3 +383,110 @@ def load_tours(raw: Any) -> tuple[tuple[SavedTour, ...], int]:
 def dump_tours(tours: Iterable[SavedTour]) -> list[dict[str, Any]]:
     """The tours as the plan file holds them."""
     return [tour.to_dict() for tour in tours]
+
+
+def _request_number(value: Any, what: str, low: float, high: float) -> float:
+    try:
+        return _number(value, what, low, high)
+    except ValueError:
+        raise ValueError(f"{what} must be a number from {low:g} to {high:g}") from None
+
+
+def _request_flag(raw: dict[str, Any], key: str, what: str, default: bool) -> bool:
+    value = raw.get(key, default)
+    if not isinstance(value, bool):
+        raise ValueError(f"{what} must be true or false")
+    return value
+
+
+def _request_key(raw: Any, what: str) -> CameraKey:
+    try:
+        return _key_from(raw, what)
+    except ValueError as error:
+        raise ValueError(
+            f"{what} must be {{eye: [east, north, height], target: [east, north, height], "
+            f"fov_deg}} in scene centimetres within {MAX_REACH_CM:.0f} cm of the origin, "
+            f"with the eye and the target apart ({error})") from None
+
+
+def _request_orbit(raw: Any) -> DroneOrbit:
+    if not isinstance(raw, dict):
+        raise ValueError("orbit must be an object {target, distance_cm, yaw_deg, pitch_deg, "
+                         "fov_deg, turns, clockwise}")
+    turns = _request_number(raw.get("turns", 1), "orbit.turns", *ORBIT_TURNS)
+    if round(turns, 2) != turns:
+        raise ValueError("orbit.turns takes at most two decimals")
+    _request_flag(raw, "clockwise", "orbit.clockwise", True)
+    _request_flag(raw, "ease", "orbit.ease", False)
+    _request_number(raw.get("distance_cm"), "orbit.distance_cm", 0.0, MAX_REACH_CM)
+    _request_number(raw.get("pitch_deg"), "orbit.pitch_deg", -90.0, 90.0)
+    _request_number(raw.get("fov_deg", FOV_DEG), "orbit.fov_deg", 0.0, 180.0)
+    try:
+        orbit = _orbit_from(raw)
+        orbit.at(0.0)
+    except ValueError as error:
+        raise ValueError(f"The orbit cannot be flown: {error}") from None
+    return orbit
+
+
+def _request_span(raw: Any, what: str, parse: Any, form: str) -> tuple[Any, Any]:
+    try:
+        return _span(raw, what, parse)
+    except ValueError:
+        raise ValueError(f"{what} must be two texts {form}") from None
+
+
+def tour_from_request(raw: dict[str, Any]) -> SavedTour:
+    """A tour from a REQUEST (a tool's or the dialog's), in the plan file's shape.
+
+    The strict twin of :meth:`SavedTour.from_dict`: where the file reader puts a setting
+    back into its range, a request outside it is refused, so what is saved is what was
+    asked. ``ValueError`` with a sentence naming the field; nothing is repaired. A tour
+    ``to_dict`` wrote comes back equal (the dialog's save goes through here, #826)."""
+    cleaned = clean_tour_name(raw.get("name"))
+    if not cleaned:
+        raise ValueError(f"name must be a non-empty text of at most {MAX_NAME_LENGTH} "
+                         "characters")
+    motion = raw.get("motion")
+    if not isinstance(motion, str) or motion not in MOTIONS:
+        raise ValueError(f"motion must be one of {', '.join(repr(m) for m in MOTIONS)}")
+    keys_raw = raw.get("keys") or []
+    if not isinstance(keys_raw, list) or len(keys_raw) > MAX_TOUR_KEYS:
+        raise ValueError(f"keys must be a list of at most {MAX_TOUR_KEYS} camera keys")
+    keys = tuple(_request_key(key, f"keys[{index}]") for index, key in enumerate(keys_raw))
+    for field, wanted in (("orbit", "orbit"), ("held", "hold")):
+        if raw.get(field) is not None and motion != wanted:
+            raise ValueError(f"{field} belongs to motion {wanted!r} only")
+    orbit = held = None
+    if motion == "orbit":
+        if raw.get("orbit") is None:
+            raise ValueError("motion 'orbit' needs its orbit")
+        orbit = _request_orbit(raw["orbit"])
+    if motion == "hold":
+        if raw.get("held") is None:
+            raise ValueError("motion 'hold' needs its held camera key")
+        held = _request_key(raw["held"], "held")
+    date_range = time_range = None
+    if raw.get("date_range") is not None:
+        date_range = _request_span(raw["date_range"], "date_range", date.fromisoformat,
+                                   "'YYYY-MM-DD'")
+    if raw.get("time_range") is not None:
+        time_range = _request_span(raw["time_range"], "time_range", _minute, "'HH:MM'")
+    duration = _request_number(raw.get("duration_s", DEFAULT_DURATION_S), "duration_s",
+                               MIN_DURATION_S, MAX_DURATION_S)
+    fps = raw.get("fps", DEFAULT_FPS)
+    if type(fps) is not int or fps not in FRAME_RATES:
+        raise ValueError(f"fps must be one of {', '.join(str(f) for f in FRAME_RATES)}")
+    size_raw = raw.get("size", list(DEFAULT_SIZE))
+    size = tuple(size_raw) if isinstance(size_raw, (list, tuple)) else ()
+    if size not in TOUR_SIZES or not all(type(side) is int for side in size):
+        raise ValueError("size must be one of "
+                         + ", ".join(f"[{w}, {h}]" for w, h in TOUR_SIZES))
+    try:
+        return SavedTour(name=cleaned, motion=motion, keys=keys,
+                         closed=_request_flag(raw, "closed", "closed", False),
+                         orbit=orbit, held=held, date_range=date_range,
+                         time_range=time_range, duration_s=duration, fps=fps,
+                         size=(int(size[0]), int(size[1])))
+    except ValueError as error:
+        raise ValueError(f"The tour cannot be kept: {error}") from None

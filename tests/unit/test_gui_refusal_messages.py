@@ -16,7 +16,7 @@ import ast
 import inspect
 import textwrap
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -207,6 +207,27 @@ def test_the_3d_panes_save_photo_and_cancel_have_a_text_for_every_code(qtbot: An
     cancel = literal_codes(view3d.cancel_3d_recording, view3d._workspace)
     assert cancel - view3d.CANCEL_RECORDING_CODES == set(), "cancel: raised but not declared"
     assert view3d.CANCEL_RECORDING_CODES - set(RecordingNotice.refusal_messages()) == set()
+
+
+def test_the_tour_dialog_has_a_text_for_every_tour_code(qtbot: Any) -> None:
+    """#826: the Camera Tour dialog's save, rename and delete run the tour operations and
+    show each refusal code in the user's language."""
+    from open_garden_planner.ui.operations import view3d
+    from open_garden_planner.ui.view3d.tour_dialog import TourDialog
+
+    raised = literal_codes(view3d.save_camera_tour, view3d.rename_camera_tour,
+                           view3d.delete_camera_tour, view3d._tour_named)
+    assert raised - view3d.TOUR_CODES == set(), "a tour operation raises an undeclared code"
+    messages = TourDialog.tour_refusal_messages(cast(Any, _Translator()), "Tour")
+    assert view3d.TOUR_CODES - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())
+
+
+class _Translator:
+    """Stands in for the dialog: ``tour_refusal_messages`` only needs ``tr``."""
+
+    def tr(self, text: str) -> str:
+        return text
 
 
 def test_the_file_menus_codes_have_a_text(qtbot: Any) -> None:

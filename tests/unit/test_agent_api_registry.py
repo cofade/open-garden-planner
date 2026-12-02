@@ -432,6 +432,10 @@ IDEMPOTENT_WRITES = frozenset(
         "cancel_3d_recording",
         # #826: the same angle again is refused ("already lies at"), plan untouched
         "set_north_orientation",
+        # #826: a repeat is refused (already kept, already named, no such tour), plan untouched
+        "save_camera_tour",
+        "rename_camera_tour",
+        "delete_camera_tour",
     }
 )
 
@@ -443,7 +447,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 211  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools, two #826 north tools
+    assert len(tools) == 215  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools, two #826 north tools, four #826 camera-tour tools
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x
