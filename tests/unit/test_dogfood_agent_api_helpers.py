@@ -118,3 +118,27 @@ def test_restore_library_files_puts_the_owner_bytes_back(tmp_path: Path) -> None
 
     lines, ok = harness.restore_library_files(tmp_path, backup)
     assert ok and all("identical" in line for line in lines)
+
+
+def test_recent_backup_round_trip_and_refuses_a_damaged_file(tmp_path: Path) -> None:
+    assert harness.read_recent_backup(tmp_path) is None
+    harness.write_recent_backup(tmp_path, ["C:/a.ogp", "C:/b.ogp"])
+    assert harness.read_recent_backup(tmp_path) == ["C:/a.ogp", "C:/b.ogp"]
+    (tmp_path / harness.RECENT_BACKUP).write_text('{"recent": [1]}', encoding="utf-8")
+    assert harness.read_recent_backup(tmp_path) is None
+    (tmp_path / harness.RECENT_BACKUP).write_text("{", encoding="utf-8")
+    assert harness.read_recent_backup(tmp_path) is None
+
+
+def test_expected_toolsets_cover_the_whole_surface_snapshot() -> None:
+    """Every tool of the golden surface (writes on) is in exactly one toolset, so the
+    live run's per-toolset listing check covers the whole surface."""
+    snapshot = json.loads(
+        (Path(__file__).resolve().parents[1] / "data" / "agent_api_surface.json")
+        .read_text(encoding="utf-8"))
+    names = {t["name"] for t in snapshot["configurations"]["writes_on"]["tools"]}
+    per_set = harness.expected_toolsets()
+    assert set(per_set) == set(TOOLSETS)
+    union = set().union(*per_set.values())
+    assert union == names
+    assert sum(len(v) for v in per_set.values()) == len(names)  # no tool in two sets

@@ -64,9 +64,14 @@ put back. It refuses to start while another Open Garden Planner is running.
 Every line it prints goes through ``redact()``: the write token rides the
 connect URL, so neither it nor the owner's own token may reach the output.
 
+The recent-plans list is also written to ``recent-backup.json`` in the run's
+temp folder (``%TEMP%/ogp-dogfood``) before the app starts, because the files
+pass empties it; the file is deleted after a verified restore.
+
 The one residual risk: a hard kill (Ctrl-C at the wrong moment, machine
 shutdown) skips the ``finally`` and leaves ``writes_enabled=True`` on a scratch
-port. To undo by hand, run this with ``--repair``.
+port, and the recent-plans list empty if the files pass had run. To undo by
+hand, run this with ``--repair``: it also puts back ``recent-backup.json``.
 """
 from __future__ import annotations
 
@@ -687,9 +692,12 @@ async def pass_cad(a: Agent, r: PassReport, ctx: PassContext) -> None:
         h1 = await a.history()
         _check_one_step(r, "create_construction_line", h0, h1)
         gl = (await a.call("get_geometry", {"item_id": line})).data or {}
-        r.check("the line reads back 300 cm long",
+        r.check("create_construction_line reports 300 cm",
                 near(c.data.get("length_cm"), 300, 1e-3), str(c.data.get("length_cm")))
-        r.check("get_geometry reads the line", bool(gl), str(gl)[:160])
+        ends = sorted((round(float(e.get("x_cm", 0)), 3), round(float(e.get("y_cm", 0)), 3))
+                      for e in gl.get("endpoints") or [])
+        r.check("get_geometry reads the line's endpoints back",
+                ends == [(0.0, 300.0), (300.0, 300.0)], str(ends))
         c = await a.call("undo")
         r.check("undo (line) accepted", not c.error, c.where())
         gone = await a.call("get_object", {"item_id": line})
@@ -1106,6 +1114,28 @@ def report_toolsets(out: dict[str, Any], expected: dict[str, set[str]] | None) -
 
 LIBRARY_FILES: tuple[str, ...] = ("plant_lists.json", "custom_plants.json")
 
+#: The recent-plans list, on disk while a run may empty it (``--repair`` reads it).
+RECENT_BACKUP = "recent-backup.json"
+
+
+def write_recent_backup(folder: Path, recent: list[str]) -> Path:
+    """Write the owner's recent-plans list to ``folder / RECENT_BACKUP``."""
+    path = folder / RECENT_BACKUP
+    path.write_text(json.dumps({"recent": list(recent)}), encoding="utf-8")
+    return path
+
+
+def read_recent_backup(folder: Path) -> list[str] | None:
+    """The list a run backed up, or None when there is no readable backup."""
+    try:
+        data = json.loads((folder / RECENT_BACKUP).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    recent = data.get("recent") if isinstance(data, dict) else None
+    if not isinstance(recent, list) or not all(isinstance(x, str) for x in recent):
+        return None
+    return list(recent)
+
 
 def backup_library_files(folder: Path) -> dict[str, bytes | None]:
     """The bytes of each library file (None when it does not exist)."""
@@ -1399,6 +1429,13 @@ def main() -> int:
             low = str(path).lower()
             return "ogp-dogfood" in low or "ogp-verify" in low
 
+        tmp_dir = Path(os.environ.get("TEMP", ".")) / "ogp-dogfood"
+        backed_up = read_recent_backup(tmp_dir)
+        if backed_up is not None:
+            # A run was killed after it backed the list up: put the owner's list back.
+            s.recent_files = backed_up
+            (tmp_dir / RECENT_BACKUP).unlink(missing_ok=True)
+            print(f"recent_files: restored {len(backed_up)} entries from the run's backup")
         kept = [f for f in s.recent_files if not _is_scratch(f)]
         if len(kept) != len(s.recent_files):
             print(f"recent_files: removed {len(s.recent_files) - len(kept)} scratch entries")
@@ -1468,6 +1505,7 @@ def _live_run(exe: Path, streams: list[RedactingStream]) -> int:
     library_dir = get_app_data_dir()
     library_backup = backup_library_files(library_dir)
     before = snapshot_settings()
+    write_recent_backup(tmp, before["recent"])
     for st in streams:
         st.secrets.add(str(before.get("token") or ""))
     proc = None
@@ -1476,9 +1514,9 @@ def _live_run(exe: Path, streams: list[RedactingStream]) -> int:
         token = apply_settings(port)
         for st in streams:
             st.secrets.add(token)
-        # The app's own output never reaches this script's (unredacted) handles.
-        proc = subprocess.Popen(  # nosec B603
-            [str(exe), str(plan)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # No redirection: the exe inherits this script's handles as it always
+        # has (the windowed-exe stdout condition of #291 is part of what runs).
+        proc = subprocess.Popen([str(exe), str(plan)])  # nosec B603
         wait_for_port(port, proc)
         out = asyncio.run(drive_all(port, token, ctx))
     except Exception as exc:
@@ -1508,6 +1546,11 @@ def _live_run(exe: Path, streams: list[RedactingStream]) -> int:
             same = again.get(key) == before.get(key)
             restore_ok = restore_ok and same
             print(f"restore check: {label} {'restored' if same else 'DIFFERS'}")
+        if again.get("recent") == before.get("recent"):
+            (tmp / RECENT_BACKUP).unlink(missing_ok=True)
+        else:
+            print(f"restore check: the recent list stays backed up in {RECENT_BACKUP}; "
+                  "run with --repair")
     except Exception as exc:
         restore_ok = False
         print(f"restore check FAILED: {type(exc).__name__}")
