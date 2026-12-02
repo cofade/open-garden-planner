@@ -140,6 +140,12 @@ def _species_map() -> dict[str, str]:
     return GardenPlannerApp.species_refusal_messages()
 
 
+def _panel_species_map() -> dict[str, str]:
+    from open_garden_planner.ui.panels.plant_database_panel import PlantDatabasePanel
+
+    return PlantDatabasePanel.species_refusal_messages()
+
+
 def _satellite_map() -> dict[str, str]:
     from open_garden_planner.app.application import GardenPlannerApp
 
@@ -167,6 +173,11 @@ def _p3_cases() -> list[tuple[str, frozenset[str], tuple[Callable[..., Any], ...
          (network.apply_species_record, network.require_species_target, resolve.resolve_plant,
           resolve.resolve_item, resolve.require_unconstrained),
          _species_map),
+        # #826 group B2: Load and Create Custom Plant run the same apply
+        ("apply_species_panel", network.APPLY_SPECIES_CODES,
+         (network.apply_species_record, network.require_species_target, resolve.resolve_plant,
+          resolve.resolve_item, resolve.require_unconstrained),
+         _panel_species_map),
         ("satellite", network.SATELLITE_CODES, (network.apply_satellite_background,),
          _satellite_map),
         ("guild_template", guilds.SAVE_TEMPLATE_CODES, (guilds.save_guild_template,),
@@ -177,7 +188,7 @@ def _p3_cases() -> list[tuple[str, frozenset[str], tuple[Callable[..., Any], ...
     ]
 
 
-P3_IDS = ["apply_species", "satellite", "guild_template", "plant_list_file"]
+P3_IDS = ["apply_species", "apply_species_panel", "satellite", "guild_template", "plant_list_file"]
 
 
 @pytest.mark.parametrize("index", range(len(P3_IDS)), ids=P3_IDS)

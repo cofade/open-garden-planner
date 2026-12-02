@@ -274,7 +274,10 @@ class EllipseItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGra
         change_type_menu = self._build_change_type_menu(menu, get_valid_types_for_shape("ellipse"))
 
         # Show Area toggle
-        show_area_action = menu.addAction(_("EllipseItem", "Show Area"))
+        show_area_action = bind_action(
+            _("EllipseItem", "Show Area"), op="set_object_properties", parent=menu
+        )
+        menu.addAction(show_area_action)
         show_area_action.setCheckable(True)
         show_area_action.setChecked(self._area_label_visible)
 

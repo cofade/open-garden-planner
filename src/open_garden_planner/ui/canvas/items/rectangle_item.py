@@ -60,30 +60,15 @@ def _show_properties_dialog(item: QGraphicsRectItem) -> None:
             if hasattr(item, '_update_label'):
                 item._update_label()
 
-        # Apply layer change — consolidated onto MoveToLayerCommand (issue
-        # #338); z is derived from the scene's normalized stacking order,
-        # not set directly here.
+        # Apply layer change — one MoveToLayerCommand step (issue #338, #826);
+        # z is derived from the scene's normalized stacking order, not set here.
         if hasattr(item, 'layer_id'):
             new_layer_id = dialog.get_layer_id()
             if new_layer_id is not None and new_layer_id != item.layer_id:
-                from open_garden_planner.core.commands import MoveToLayerCommand
+                # The agent's set_objects_layer (#826): one undoable step.
+                from open_garden_planner.ui.operations.layers import move_items_to_layer
 
-                scene = item.scene()
-                if scene is not None:
-                    target_layer = (
-                        scene.get_layer_by_id(new_layer_id)
-                        if hasattr(scene, 'get_layer_by_id')
-                        else None
-                    )
-                    layer_name = target_layer.name if target_layer else str(new_layer_id)
-                    cmd = MoveToLayerCommand([item], new_layer_id, scene, layer_name)
-                    command_manager = getattr(scene, '_command_manager', None)
-                    if command_manager:
-                        command_manager.execute(cmd)
-                    else:
-                        cmd.execute()
-                else:
-                    item.layer_id = new_layer_id
+                move_items_to_layer(None, [item], new_layer_id)
 
         # Apply object type change (updates styling)
         new_object_type = dialog.get_object_type()
@@ -661,7 +646,10 @@ class RectangleItem(RectVertexEditMixin, RotationHandleMixin, ResizeHandlesMixin
         change_type_menu = self._build_change_type_menu(menu, get_valid_types_for_shape("rectangle"))
 
         # Show Area toggle
-        show_area_action = menu.addAction(_("RectangleItem", "Show Area"))
+        show_area_action = bind_action(
+            _("RectangleItem", "Show Area"), op="set_object_properties", parent=menu
+        )
+        menu.addAction(show_area_action)
         show_area_action.setCheckable(True)
         show_area_action.setChecked(self._area_label_visible)
 

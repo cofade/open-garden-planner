@@ -5373,9 +5373,9 @@ load-bearing for anyone extending them:
   angle, which cannot detect an inverted convention. This is the #267 lesson
   applied prospectively.
 
-`set_species` delegates to `ui/plant_species_assignment.apply_species_to_item`
-(the #213 helper the plant panel and species search already share) rather than
-building `ApplySpeciesCommand` itself; its `apply_database_size` flag answers
+`set_species` builds its command with `ui/plant_species_assignment.build_species_command`
+(the #213 builder the plant panel and species search share; since #826 both run
+`apply_species_record` on it) rather than building `ApplySpeciesCommand` itself; its `apply_database_size` flag answers
 the GUI's conflicting-override dialog and is **not** a general "skip the resize"
 switch. `set_parent_bed` changes the link only — the plant does not move — and
 deliberately does not require geometric containment, reporting

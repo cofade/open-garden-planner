@@ -1,6 +1,7 @@
 """Properties panel for live editing of selected objects."""
 
 import contextlib
+import logging
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -31,7 +32,6 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.canvas_bounds import clamp_delta_within_canvas
 from open_garden_planner.core.commands import (
-    Command,
     CommandManager,
 )
 from open_garden_planner.core.fill_patterns import (
@@ -132,6 +132,8 @@ if TYPE_CHECKING:
         ReferencePointItem,
     )
 
+_logger = logging.getLogger(__name__)
+
 
 def _style_numeric_field(field: QAbstractSpinBox) -> None:
     """Give a single-row numeric field the shared width and right alignment.
@@ -209,7 +211,14 @@ class ColorButton(QPushButton):
         # here on: the size hint says the rest.
         set_compact(self)
         self._update_style()
-        self.clicked.connect(self._pick_color)
+        bind_signal(
+            self.clicked,
+            self._pick_color,
+            view_only=(
+                "opens the colour dialog; the field's owner writes the chosen colour on "
+                "its own clicked connection"
+            ),
+        )
 
     def sizeHint(self) -> QSize:
         return QSize(FIELD_WIDTH, 30)
@@ -682,23 +691,34 @@ class PropertiesPanel(QWidget):
         item.update()
         note_plan_changed(item.scene())
 
-    def _commit_edit(self, item: QGraphicsItem, cmd: Command) -> None:
+    def _commit_edit(self, item: QGraphicsItem, values: dict[str, Any]) -> bool:
         """Run one undoable property edit and announce it (#530).
 
         The command carries the edit to the undo stack, which is what marks the
         plan modified — a direct write marked nothing, so closing the app asked
         nothing and the edit was lost. The two notices the edit still needs are
-        made by ``_announce_edit``.
+        made by ``_announce_edit``. Returns ``False`` (nothing announced) when the
+        value is already set.
 
-        The command is built by the caller from the property table
-        (``ui/object_property_apply.property_command``, #816): the table's undo
-        label is the entry's text, and it is what the i18n gate reads.
+        The edit is the agent's ``set_object_properties`` (#826): the property
+        table's command (``ui/object_property_apply``, #816), whose undo label is
+        the entry's text.
         """
-        if self._command_manager is not None:
-            self._command_manager.execute(cmd)
-        else:
-            cmd.execute()
+        if not self._run_properties(item, values):
+            return False
         self._announce_edit(item)
+        return True
+
+    def _run_properties(self, item: Any, values: dict[str, Any]) -> bool:
+        """Set table properties of ``item`` as ONE undo step: ``set_object_properties``.
+
+        The operation the agent's tool runs (#826, ADR-084), through
+        ``edit_item_properties``. Returns ``False`` when nothing was changed (the value
+        already set pushes no step and shows nothing, as before).
+        """
+        from open_garden_planner.ui.operations.properties import edit_item_properties
+
+        return edit_item_properties(self, item, values, self._command_manager)
 
     def _refresh_field_values(self) -> None:
         """Re-read the model and push fresh values into the live form widgets.
@@ -760,8 +780,10 @@ class PropertiesPanel(QWidget):
                     layer_combo.setToolTip(
                         self.tr("A group member stays on its group's layer")
                     )
-                layer_combo.currentIndexChanged.connect(
-                    lambda: self._on_property_changed(item, 'layer_id', layer_combo.currentData())
+                bind_signal(
+                    layer_combo.currentIndexChanged,
+                    lambda: self._on_property_changed(item, 'layer_id', layer_combo.currentData()),
+                    op="set_objects_layer",
                 )
                 self._form_layout.addRow(self.tr("Layer:"), layer_combo)
                 self._register_refresh(
@@ -813,7 +835,7 @@ class PropertiesPanel(QWidget):
                 ) -> None:
                     self._on_property_changed(target, "layer_id", combo.currentData())
 
-                layer_combo.currentIndexChanged.connect(_change_layer)
+                bind_signal(layer_combo.currentIndexChanged, _change_layer, op="set_objects_layer")
                 self._form_layout.addRow(self.tr("Layer:"), layer_combo)
 
                 def _refresh_layer(
@@ -848,8 +870,10 @@ class PropertiesPanel(QWidget):
             type_combo = QComboBox()
             _style_combo(type_combo)
             self._populate_object_type_combo(type_combo, item)
-            type_combo.currentIndexChanged.connect(
-                lambda: self._on_property_changed(item, 'object_type', type_combo.currentData())
+            bind_signal(
+                type_combo.currentIndexChanged,
+                lambda: self._on_property_changed(item, 'object_type', type_combo.currentData()),
+                op="change_object_type",
             )
             self._form_layout.addRow(self.tr("Type:"), type_combo)
             self._register_refresh(
@@ -891,8 +915,10 @@ class PropertiesPanel(QWidget):
         if hasattr(item, 'label_visible') and BY_KEY["label_visible"].applies(item_facts(item)):
             label_check = QCheckBox(self.tr("Show label on canvas"))
             label_check.setChecked(item.label_visible)
-            label_check.toggled.connect(
-                lambda checked: self._on_property_changed(item, 'label_visible', checked)
+            bind_signal(
+                label_check.toggled,
+                lambda checked: self._on_property_changed(item, 'label_visible', checked),
+                op="set_object_properties",
             )
             self._form_layout.addRow(self.tr("Label:"), label_check)
             self._register_refresh(
@@ -909,8 +935,10 @@ class PropertiesPanel(QWidget):
                 layer_combo.setToolTip(
                     self.tr("A group member stays on its group's layer")
                 )
-            layer_combo.currentIndexChanged.connect(
-                lambda: self._on_property_changed(item, 'layer_id', layer_combo.currentData())
+            bind_signal(
+                layer_combo.currentIndexChanged,
+                lambda: self._on_property_changed(item, 'layer_id', layer_combo.currentData()),
+                op="set_objects_layer",
             )
             self._form_layout.addRow(self.tr("Layer:"), layer_combo)
             self._register_refresh(
@@ -1152,15 +1180,26 @@ class PropertiesPanel(QWidget):
         unlink_btn.setFixedWidth(60)
 
         def _do_unlink() -> None:
-            from open_garden_planner.core.commands import SetParentBedCommand
-            cmd = SetParentBedCommand(
-                scene, item, item.parent_bed_id, None,
-            )
-            self._command_manager.execute(cmd)
+            # The agent's set_parent_bed with no bed (#826): one SetParentBedCommand.
+            from open_garden_planner.core.operations import OperationRefused
+            from open_garden_planner.ui.operations.context import item_context
+            from open_garden_planner.ui.operations.garden import set_parent_bed
+
+            context = item_context(self, item, self._command_manager)
+            if context is None:
+                return
+            try:
+                set_parent_bed(
+                    context, item_id=str(item.item_id), bed_id=None, allow_group_member=True
+                )
+            except OperationRefused as refused:
+                # The button is shown only for a linked plant; a refusal (already
+                # unlinked by another edit) changes nothing and needs no message.
+                _logger.warning("Unlink refused: %s", refused)
             # Refresh panel
             self.set_selected_items([item])
 
-        unlink_btn.clicked.connect(_do_unlink)
+        bind_signal(unlink_btn.clicked, _do_unlink, op="set_parent_bed")
         row.addWidget(unlink_btn)
 
         header = QLabel(self.tr("Parent Bed"))
@@ -1186,7 +1225,6 @@ class PropertiesPanel(QWidget):
         command directly and refresh the panel the way ``_do_unlink`` does.
         """
         from open_garden_planner.core.stacking import ArrangeMode
-        from open_garden_planner.ui.canvas.arrange import build_arrange_command
         from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem
         from open_garden_planner.ui.icons import get_icon
 
@@ -1206,13 +1244,15 @@ class PropertiesPanel(QWidget):
                         view.arrange_selected(mode)
                         return
 
-                cmd, _outcome = build_arrange_command(scene, items, mode)
-                if cmd is None:
+                # The body arrange_objects and every arrange surface share (#817, #826).
+                from open_garden_planner.ui.operations.context import item_context
+                from open_garden_planner.ui.operations.selection import arrange_items
+
+                context = item_context(self, items[0], self._command_manager)
+                if context is None:
                     return
-                if self._command_manager is not None:
-                    self._command_manager.execute(cmd)
-                else:
-                    cmd.execute()
+                if arrange_items(context, list(items), mode).command is None:
+                    return
                 # Refresh panel
                 self.set_selected_items(list(items))
 
@@ -1263,7 +1303,7 @@ class PropertiesPanel(QWidget):
             # and the form has no horizontal scroll bar: the row and every
             # field above it were cut at the right edge (#796).
             set_compact(btn)
-            btn.clicked.connect(_make_handler(mode))
+            bind_signal(btn.clicked, _make_handler(mode), op="arrange_objects")
             row.addWidget(btn)
 
         self._form_layout.addRow(row)
@@ -1487,25 +1527,21 @@ class PropertiesPanel(QWidget):
         def on_grid_check(checked: bool) -> None:
             if self._updating:
                 return
-            cmd = property_command(item, "grid_enabled", checked)
-            if cmd is None:
+            if not self._commit_edit(item, {"grid_enabled": checked}):
                 return
-            self._commit_edit(item, cmd)
             if cell_count_label is not None:
                 cell_count_label.setText(str(item.grid_cell_count()))
 
         def on_spacing_changed(val: float) -> None:
             if self._updating:
                 return
-            cmd = property_command(item, "grid_spacing_cm", val)
-            if cmd is None:
+            if not self._commit_edit(item, {"grid_spacing_cm": val}):
                 return
-            self._commit_edit(item, cmd)
             if cell_count_label is not None:
                 cell_count_label.setText(str(item.grid_cell_count()))
 
-        grid_check.toggled.connect(on_grid_check)
-        spacing_spin.valueChanged.connect(on_spacing_changed)
+        bind_signal(grid_check.toggled, on_grid_check, op="set_object_properties")
+        bind_signal(spacing_spin.valueChanged, on_spacing_changed, op="set_object_properties")
 
         self._form_layout.addRow(self.tr("Grid:"), grid_check)
         self._form_layout.addRow(self.tr("Spacing:"), spacing_spin)
@@ -1555,12 +1591,10 @@ class PropertiesPanel(QWidget):
         def on_depth_changed(val: float) -> None:
             if self._updating:
                 return
-            cmd = property_command(item, "soil_depth_cm", val)
-            if cmd is None:
+            if not self._commit_edit(item, {"soil_depth_cm": val}):
                 return
-            self._commit_edit(item, cmd)
 
-        depth_spin.valueChanged.connect(on_depth_changed)
+        bind_signal(depth_spin.valueChanged, on_depth_changed, op="set_object_properties")
         self._form_layout.addRow(self.tr("Soil depth:"), depth_spin)
         self._register_refresh(
             depth_spin,
@@ -1673,10 +1707,8 @@ class PropertiesPanel(QWidget):
         def commit(key: str, value: Any) -> None:
             if self._updating:
                 return
-            cmd = property_command(item, key, value)
-            if cmd is None:
+            if not self._commit_edit(item, {key: value}):
                 return
-            self._commit_edit(item, cmd)
             update_feedback()
 
         def on_material_changed(_index: int) -> None:
@@ -1692,10 +1724,14 @@ class PropertiesPanel(QWidget):
             # 0 is the spin's "Auto": no override
             commit("container_soil_volume_l", None if val <= 0 else float(val))
 
-        material_combo.currentIndexChanged.connect(on_material_changed)
-        drainage_check.toggled.connect(on_drainage_changed)
-        height_spin.valueChanged.connect(on_height_changed)
-        volume_spin.valueChanged.connect(on_volume_changed)
+        bind_signal(
+            material_combo.currentIndexChanged,
+            on_material_changed,
+            op="set_object_properties",
+        )
+        bind_signal(drainage_check.toggled, on_drainage_changed, op="set_object_properties")
+        bind_signal(height_spin.valueChanged, on_height_changed, op="set_object_properties")
+        bind_signal(volume_spin.valueChanged, on_volume_changed, op="set_object_properties")
         update_feedback()
 
         # Incremental-refresh registration (#206): push fresh model values back
@@ -1788,7 +1824,7 @@ class PropertiesPanel(QWidget):
             update_height_source()
 
         refresh_height()
-        height_spin.valueChanged.connect(on_height_changed)
+        bind_signal(height_spin.valueChanged, on_height_changed, op="set_object_properties")
         self._form_layout.addRow(self.tr("Object height:"), height_spin)
         self._register_refresh(height_spin, refresh_height)
 
@@ -1797,10 +1833,12 @@ class PropertiesPanel(QWidget):
         if self._updating:
             return
 
-        # 0 means "no override" → clear the key (reverts to the resolver chain)
-        cmd = property_command(item, "object_height_cm", float(value) if value > 0.0 else None)
-        if cmd is not None and self._command_manager:
-            self._command_manager.execute(cmd)
+        # 0 means "no override" → clear the key (reverts to the resolver chain).
+        # The table's ``object_height_cm`` row, the write ``set_object_height`` makes
+        # too; ``set_object_properties`` takes the panel's 0 as "Auto" (None).
+        self._run_properties(
+            item, {"object_height_cm": float(value) if value > 0.0 else None}
+        )
 
     def _add_roof_properties(self, item: QGraphicsItem) -> None:
         """Add a building's roof style, pitch and overhang (Phase 17 L4.1, #388).
@@ -1833,8 +1871,10 @@ class PropertiesPanel(QWidget):
             c.setCurrentIndex(index if index >= 0 else 0)
 
         refresh_style()
-        style_combo.currentIndexChanged.connect(
-            lambda _index, it=item, c=style_combo: self._on_roof_style_changed(it, c.currentData())
+        bind_signal(
+            style_combo.currentIndexChanged,
+            lambda _index, it=item, c=style_combo: self._on_roof_style_changed(it, c.currentData()),
+            op="set_object_properties",
         )
         self._form_layout.addRow(self.tr("Roof style:"), style_combo)
         self._explain_row(style_combo, hint)
@@ -1856,7 +1896,12 @@ class PropertiesPanel(QWidget):
             s.setValue(rs.roof_pitch_deg(it.metadata) or s.minimum())
 
         refresh_pitch()
-        pitch_spin.valueChanged.connect(lambda value, it=item: self._on_roof_pitch_changed(it, value))
+        bind_signal(
+            pitch_spin.valueChanged,
+            lambda value,
+            it=item: self._on_roof_pitch_changed(it, value),
+            op="set_object_properties",
+        )
         self._form_layout.addRow(self.tr("Roof pitch:"), pitch_spin)
         self._explain_row(pitch_spin, hint)
         self._register_refresh(pitch_spin, refresh_pitch)
@@ -1875,7 +1920,12 @@ class PropertiesPanel(QWidget):
             s.setValue(-1.0 if overhang is None else overhang)
 
         refresh_overhang()
-        overhang_spin.valueChanged.connect(lambda value, it=item: self._on_roof_overhang_changed(it, value))
+        bind_signal(
+            overhang_spin.valueChanged,
+            lambda value,
+            it=item: self._on_roof_overhang_changed(it, value),
+            op="set_object_properties",
+        )
         self._form_layout.addRow(self.tr("Roof overhang:"), overhang_spin)
         self._explain_row(overhang_spin, hint)
         self._register_refresh(overhang_spin, refresh_overhang)
@@ -1894,7 +1944,12 @@ class PropertiesPanel(QWidget):
             c.setChecked(windows_lit(it.metadata))
 
         refresh_lit()
-        lit_check.toggled.connect(lambda checked, it=item: self._on_windows_lit_changed(it, checked))
+        bind_signal(
+            lit_check.toggled,
+            lambda checked,
+            it=item: self._on_windows_lit_changed(it, checked),
+            op="set_object_properties",
+        )
         self._form_layout.addRow(self.tr("Windows:"), lit_check)
         self._explain_row(lit_check, lit_hint)
         self._register_refresh(lit_check, refresh_lit)
@@ -1912,9 +1967,7 @@ class PropertiesPanel(QWidget):
         """One table property edit (#816) as one undoable, announced step."""
         if self._updating:
             return
-        cmd = property_command(item, key, value)
-        if cmd is not None:
-            self._commit_edit(item, cmd)
+        self._commit_edit(item, {key: value})
 
     def _on_windows_lit_changed(self, item: Any, checked: bool) -> None:
         self._commit_property(item, "windows_lit", bool(checked))
@@ -1952,8 +2005,10 @@ class PropertiesPanel(QWidget):
         effective = item.effective_spacing_radius()
         spacing_spin.setValue(effective if effective is not None else 0.0)
         spacing_spin.setToolTip(self.tr("Recommended spacing radius (half of plant spread)"))
-        spacing_spin.valueChanged.connect(
-            lambda val, it=item: self._on_spacing_changed(it, val)
+        bind_signal(
+            spacing_spin.valueChanged,
+            lambda val, it=item: self._on_spacing_changed(it, val),
+            op="set_object_properties",
         )
         self._form_layout.addRow(self.tr("Spacing radius:"), spacing_spin)
         self._register_refresh(
@@ -1984,8 +2039,10 @@ class PropertiesPanel(QWidget):
                 "indeterminate = use the plant database default"
             )
         )
-        frost_check.checkStateChanged.connect(
-            lambda state, it=item: self._on_frost_protection_changed(it, state)
+        bind_signal(
+            frost_check.checkStateChanged,
+            lambda state, it=item: self._on_frost_protection_changed(it, state),
+            op="set_object_properties",
         )
         self._form_layout.addRow(self.tr("Frost protection:"), frost_check)
         self._register_refresh(
@@ -2004,18 +2061,14 @@ class PropertiesPanel(QWidget):
             Qt.CheckState.Unchecked: False,
             Qt.CheckState.PartiallyChecked: None,
         }
-        cmd = property_command(item, "frost_protection_needed", value_map.get(state))
-        if cmd is not None and self._command_manager:
-            self._command_manager.execute(cmd)
+        self._run_properties(item, {"frost_protection_needed": value_map.get(state)})
 
     def _on_spacing_changed(self, item: QGraphicsItem, value: float) -> None:
         """Handle spacing radius change with undo support."""
         if self._updating:
             return
         # 0.0 means "no override" → clear to None (reverts to database value)
-        cmd = property_command(item, "spacing_radius_cm", value if value > 0.0 else None)
-        if cmd is not None and self._command_manager:
-            self._command_manager.execute(cmd)
+        self._run_properties(item, {"spacing_radius_cm": value if value > 0.0 else None})
 
     def _add_text_properties(self, item: "TextItem") -> None:
         """Add text annotation property fields.
@@ -2058,8 +2111,10 @@ class PropertiesPanel(QWidget):
         font_combo = QFontComboBox()
         _style_combo(font_combo)
         font_combo.setCurrentFont(item.font())
-        font_combo.currentFontChanged.connect(
-            lambda f: self._on_text_property_changed(item, "font_family", f.family())
+        bind_signal(
+            font_combo.currentFontChanged,
+            lambda f: self._on_text_property_changed(item, "font_family", f.family()),
+            op="set_object_properties",
         )
         self._form_layout.addRow(self.tr("Font:"), font_combo)
         self._register_refresh(
@@ -2086,8 +2141,10 @@ class PropertiesPanel(QWidget):
         _style_numeric_field(size_spin)
         size_spin._ogp_text_size = True  # type: ignore[attr-defined]
         size_spin.setValue(item.em_height_cm)
-        size_spin.valueChanged.connect(
-            lambda v: self._on_text_property_changed(item, "font_size_cm", v)
+        bind_signal(
+            size_spin.valueChanged,
+            lambda v: self._on_text_property_changed(item, "font_size_cm", v),
+            op="set_object_properties",
         )
         self._form_layout.addRow(self.tr("Size:"), size_spin)
         self._register_refresh(
@@ -2098,13 +2155,17 @@ class PropertiesPanel(QWidget):
         style_row = QHBoxLayout()
         bold_check = QCheckBox(self.tr("Bold"))
         bold_check.setChecked(item.bold)
-        bold_check.toggled.connect(
-            lambda v: self._on_text_property_changed(item, "bold", v)
+        bind_signal(
+            bold_check.toggled,
+            lambda v: self._on_text_property_changed(item, "bold", v),
+            op="set_object_properties",
         )
         italic_check = QCheckBox(self.tr("Italic"))
         italic_check.setChecked(item.italic)
-        italic_check.toggled.connect(
-            lambda v: self._on_text_property_changed(item, "italic", v)
+        bind_signal(
+            italic_check.toggled,
+            lambda v: self._on_text_property_changed(item, "italic", v),
+            op="set_object_properties",
         )
         style_row.addWidget(bold_check)
         style_row.addWidget(italic_check)
@@ -2115,8 +2176,10 @@ class PropertiesPanel(QWidget):
 
         # Text color
         color_btn = ColorButton(item.text_color)
-        color_btn.clicked.connect(
-            lambda: self._on_text_color_changed(item, color_btn)
+        bind_signal(
+            color_btn.clicked,
+            lambda: self._on_text_color_changed(item, color_btn),
+            op="set_object_properties",
         )
         self._form_layout.addRow(self.tr("Color:"), color_btn)
         self._register_refresh(
@@ -2207,21 +2270,17 @@ class PropertiesPanel(QWidget):
         """
         if self._updating:
             return
-        self._run_text_edit(item, property_command(item, key, value))
+        self._run_text_edit(item, {key: value})
 
     def _on_text_color_changed(self, item: "TextItem", btn: "ColorButton") -> None:
         """Handle text color change from the color button (a cancelled dialog: no step)."""
         if self._updating:
             return
-        self._run_text_edit(item, property_command(item, "text_color", btn.color))
+        self._run_text_edit(item, {"text_color": btn.color})
 
-    def _run_text_edit(self, item: "TextItem", cmd: Command | None) -> None:
-        if cmd is None:
+    def _run_text_edit(self, item: "TextItem", values: dict[str, Any]) -> None:
+        if not self._run_properties(item, values):
             return
-        if self._command_manager:
-            self._command_manager.execute(cmd)
-        else:
-            cmd.execute()
         scene = item.scene()
         if scene:
             scene.update()
@@ -2266,9 +2325,11 @@ class PropertiesPanel(QWidget):
                     style_combo.setCurrentIndex(i)
                     break
 
-            style_combo.currentIndexChanged.connect(
+            bind_signal(
+                style_combo.currentIndexChanged,
                 lambda: self._on_property_changed(item, 'path_fence_style', style_combo.currentData())
-                if style_combo.currentData() is not None else None
+                if style_combo.currentData() is not None else None,
+                op="set_object_properties",
             )
             self._form_layout.addRow(self.tr("Style:"), style_combo)
             self._register_refresh(
@@ -2294,8 +2355,10 @@ class PropertiesPanel(QWidget):
                 return it.fill_color if getattr(it, 'fill_color', None) else it.brush().color()
 
             fill_btn = ColorButton(_read_fill())
-            fill_btn.clicked.connect(
-                lambda: self._on_color_changed(item, 'fill_color', fill_btn)
+            bind_signal(
+                fill_btn.clicked,
+                lambda: self._on_color_changed(item, 'fill_color', fill_btn),
+                op="set_object_properties",
             )
             self._form_layout.addRow(self.tr("Fill Color:"), fill_btn)
             self._register_refresh(fill_btn, lambda b=fill_btn: b.set_color(_read_fill()))
@@ -2340,8 +2403,10 @@ class PropertiesPanel(QWidget):
                     pattern_combo.setCurrentIndex(i)
                     break
 
-            pattern_combo.currentIndexChanged.connect(
-                lambda: self._on_property_changed(item, 'fill_pattern', pattern_combo.currentData())
+            bind_signal(
+                pattern_combo.currentIndexChanged,
+                lambda: self._on_property_changed(item, 'fill_pattern', pattern_combo.currentData()),
+                op="set_object_properties",
             )
             self._form_layout.addRow(self.tr("Fill Pattern:"), pattern_combo)
             self._add_gravel_color_row(item, fill_btn, pattern_combo)
@@ -2363,8 +2428,10 @@ class PropertiesPanel(QWidget):
             return it.stroke_color if getattr(it, 'stroke_color', None) else it.pen().color()
 
         stroke_btn = ColorButton(_read_stroke())
-        stroke_btn.clicked.connect(
-            lambda: self._on_color_changed(item, 'stroke_color', stroke_btn)
+        bind_signal(
+            stroke_btn.clicked,
+            lambda: self._on_color_changed(item, 'stroke_color', stroke_btn),
+            op="set_object_properties",
         )
         self._form_layout.addRow(self.tr("Stroke Color:"), stroke_btn)
         self._register_refresh(stroke_btn, lambda b=stroke_btn: b.set_color(_read_stroke()))
@@ -2391,8 +2458,10 @@ class PropertiesPanel(QWidget):
         width_spin.setValue(
             item.stroke_width if hasattr(item, 'stroke_width') and item.stroke_width else item.pen().widthF()
         )
-        width_spin.valueChanged.connect(
-            lambda val: self._on_property_changed(item, 'stroke_width', val)
+        bind_signal(
+            width_spin.valueChanged,
+            lambda val: self._on_property_changed(item, 'stroke_width', val),
+            op="set_object_properties",
         )
         self._form_layout.addRow(self.tr("Stroke Width:"), width_spin)
         self._register_refresh(
@@ -2420,8 +2489,10 @@ class PropertiesPanel(QWidget):
                 stroke_style_combo.setCurrentIndex(i)
                 break
 
-        stroke_style_combo.currentIndexChanged.connect(
-            lambda: self._on_property_changed(item, 'stroke_style', stroke_style_combo.currentData())
+        bind_signal(
+            stroke_style_combo.currentIndexChanged,
+            lambda: self._on_property_changed(item, 'stroke_style', stroke_style_combo.currentData()),
+            op="set_object_properties",
         )
         self._form_layout.addRow(self.tr("Stroke Style:"), stroke_style_combo)
         self._register_refresh(
@@ -2496,7 +2567,11 @@ class PropertiesPanel(QWidget):
             self._on_property_changed(item, 'fill_transform', _read_transform())
 
         for spin in (angle_spin, scale_spin, x_spin, y_spin):
-            spin.valueChanged.connect(lambda *_args: _commit_transform())
+            bind_signal(
+                spin.valueChanged,
+                lambda *_args: _commit_transform(),
+                op="set_object_properties",
+            )
 
         reset_btn = QPushButton(self.tr("Reset Pattern"))
         reset_btn.setToolTip(
@@ -2516,7 +2591,7 @@ class PropertiesPanel(QWidget):
                 spin.blockSignals(False)
             self._on_property_changed(item, 'fill_transform', default)
 
-        reset_btn.clicked.connect(_reset_transform)
+        bind_signal(reset_btn.clicked, _reset_transform, op="set_object_properties")
         self._form_layout.addRow("", reset_btn)
 
         def _refresh_transform(

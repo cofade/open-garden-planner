@@ -1174,11 +1174,12 @@ def set_species(
 ) -> dict[str, Any]:
     """Main-thread body of ``set_species`` — one undoable step (US-D2.3).
 
-    Delegates to ``ui.plant_species_assignment.apply_species_to_item``, the
-    helper issue #213 already extracted so the plant-database panel and the
-    Plants-menu species search behave identically. The agent is simply a
-    third caller of it — building an ``ApplySpeciesCommand`` here would
-    have been a fourth definition of "assign a species".
+    Builds the command with ``ui.plant_species_assignment.build_species_command``,
+    the builder issue #213 extracted so the plant-database panel and the
+    Plants-menu species search behave identically (both run
+    ``apply_species_record`` on it since #834/#826) — building an
+    ``ApplySpeciesCommand`` here would have been another definition of "assign a
+    species".
 
     That helper resizes the drawn footprint so its diameter equals the
     species' ``max_spread_cm``, silently, unless a manual
@@ -1218,10 +1219,7 @@ def set_species(
         require_resizable,
         solve_constrained_edit,
     )
-    from open_garden_planner.ui.plant_species_assignment import (
-        apply_species_to_item,
-        build_species_command,
-    )
+    from open_garden_planner.ui.plant_species_assignment import build_species_command
 
     item = resolve_plant(ctx, item_id, "set_species", allow_group_member=True)
     # Assigning a species RESIZES the footprint (to max_spread_cm), so this
@@ -1304,15 +1302,13 @@ def set_species(
             refresh_soil_mismatches(ctx)
         else:
             before = centres(ctx, [item])
-            apply_species_to_item(
-                item, species_dict, confirm=lambda: apply_database_size
+            ctx.command_manager.execute(
+                build_species_command(item, species_dict, confirm=lambda: apply_database_size)
             )
+            refresh_soil_mismatches(ctx)
         resulting_key = species_dict.get("scientific_name") or species
         # The command's label is a constant; name it directly rather than
-        # reading the undo stack's top (apply_species_to_item applies
-        # without pushing when there is no command manager, and the stack
-        # top would then be an unrelated command the agent would be told
-        # Ctrl+Z reverses) or constructing a throwaway command to ask it.
+        # reading the undo stack's top or constructing a throwaway command.
         # INVARIANT: this string must equal ApplySpeciesCommand.description;
         # it is the same label the real command would have produced.
         undo_description = QCoreApplication.translate(
@@ -1332,8 +1328,14 @@ def set_species(
 
 
 @operation(domain="garden", effect="plan_write", gate="write_token")
-def set_parent_bed(ctx: OpContext, *, item_id: str, bed_id: str | None) -> dict[str, Any]:
+def set_parent_bed(
+    ctx: OpContext, *, item_id: str, bed_id: str | None, allow_group_member: bool = False
+) -> dict[str, Any]:
     """Main-thread body of ``set_parent_bed`` — one undoable step (US-D2.3).
+
+    ``allow_group_member`` is the Properties panel's alone (the agent's tool never
+    passes it): the panel's Unlink button is shown for a plant drilled into in its
+    group too (FR-DRILL-02), and unlinks it as it always did (#826).
 
     A **link change only** — the plant does not move. ``move_object`` is
     the implicit path (crossing a boundary reparents); this is the explicit
@@ -1357,9 +1359,12 @@ def set_parent_bed(ctx: OpContext, *, item_id: str, bed_id: str | None) -> dict[
 
     from open_garden_planner.core.agent import edits
     from open_garden_planner.core.commands import SetParentBedCommand
+    from open_garden_planner.core.operations import OperationRefused
     from open_garden_planner.ui.canvas.footprints import centre_is_inside
 
-    plant = resolve_plant(ctx, item_id, "set_parent_bed")
+    plant = resolve_plant(
+        ctx, item_id, "set_parent_bed", allow_group_member=allow_group_member
+    )
     old_parent_id = plant.parent_bed_id
 
     new_parent_id: UUID | None = None
@@ -1380,7 +1385,7 @@ def set_parent_bed(ctx: OpContext, *, item_id: str, bed_id: str | None) -> dict[
 
     if new_parent_id == old_parent_id:
         where = "already unlinked" if bed_id is None else f"already linked to {bed_id}"
-        raise ValueError(f"{item_id} is {where}; nothing to change.")
+        raise OperationRefused("unchanged", f"{item_id} is {where}; nothing to change.")
 
     cmd = SetParentBedCommand(
         ctx.scene, plant, old_parent_id, new_parent_id
