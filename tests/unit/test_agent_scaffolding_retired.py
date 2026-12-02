@@ -10,7 +10,8 @@ shim on ``GardenPlannerApp``. #826 deleted all of it: a tool calls
 This gate fails when any of it comes back: every reference (a definition, an
 attribute, a name, an imported name, or a string constant such as a
 ``getattr``/``setattr`` name) to a scaffolding name anywhere under ``tests/``,
-``src/``, ``scripts/`` and ``installer/``. Names are matched exactly against the
+``src/``, ``scripts/`` and ``installer/`` (only files whose text spells a name out
+in full are parsed; see the limit noted at ``_ANY_NAME``). Names are matched exactly against the
 operation registry and the frozen list of the retired helper shims, so
 ``_agent_frost_alerts``, the ``_agent_api_*`` widgets or ``_agent_engine``, which were
 never scaffolding, are not counted. A shim brought back under ANOTHER name is caught by
@@ -24,6 +25,7 @@ issue #826 (the adapter class, the ``_do``-prefixed shims) finds no hit in this 
 from __future__ import annotations
 
 import ast
+import re
 from pathlib import Path
 
 import pytest
@@ -104,16 +106,74 @@ def _references(source: str) -> int:
     return count
 
 
+#: A text pre-filter: only files whose text contains a scaffolding name spelled out in
+#: full are parsed (the scan's cost is the parse; this keeps the gate inside the 20 s
+#: duration budget on CI). Known limit, pinned by
+#: ``test_the_text_filter_does_not_see_a_name_assembled_in_the_source``: a name the
+#: parser assembles (adjacent string literals, a backslash continuation or an escape
+#: inside a literal, an NFKC look-alike identifier) is not seen. Writing a shim back
+#: that way is a deliberate dodge, which review catches; the gate guards against
+#: drift, not against an adversary.
+_ANY_NAME = re.compile(
+    "|".join(re.escape(name) for name in sorted(SCAFFOLDING, key=len, reverse=True))
+)
+
+
 def _counts() -> dict[str, int]:
     table: dict[str, int] = {}
     for folder in FOLDERS:
         for path in sorted((ROOT / folder).rglob("*.py")):
             if path == _THIS_FILE:   # the gate's own name lists are data, not references
                 continue
-            found = _references(path.read_text(encoding="utf-8"))
+            text = path.read_text(encoding="utf-8")
+            if _ANY_NAME.search(text) is None:
+                continue
+            found = _references(text)
             if found:
                 table[path.relative_to(ROOT).as_posix()] = found
     return table
+
+
+def test_the_text_filter_keeps_every_file_the_scan_would_count() -> None:
+    """The text pre-filter in ``_counts`` must never skip a file the parse would count:
+    every planted reference form passes the filter, and a file without a name does not."""
+    for source in (
+        f"from x import {ADAPTER}\n",
+        f"def {_INLINE}move_object(self): pass\n",
+        f"app.{_HOP}undo()\n",
+        f"getattr(app, '{_HOP}undo')\n",
+        "_clamp_agent_items_to_canvas = 1\n",
+    ):
+        assert _references(source) and _ANY_NAME.search(source)
+    assert _ANY_NAME.search("host._agent_host.dispatch('undo')\n") is None
+
+
+def test_the_text_filter_does_not_see_a_name_assembled_in_the_source() -> None:
+    """The documented limit of the pre-filter: the parse would count a name built from
+    adjacent literals, the text filter skips the file. If this starts failing, the
+    filter became exact; update the comment on ``_ANY_NAME``."""
+    source = f"getattr(app, ('{_HOP}'\n  'undo'))\n"
+    assert _references(source) == 1
+    assert _ANY_NAME.search(source) is None
+
+
+def test_the_filter_sits_in_front_of_the_parse(tmp_path, monkeypatch) -> None:
+    """``_counts`` parses a planted file that names scaffolding and skips one that
+    does not (the filter is wired in, not only defined)."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "hit.py").write_text(f"def {_INLINE}undo(self): pass\n")
+    (tmp_path / "src" / "miss.py").write_text("x = 1\n")
+    parsed: list[str] = []
+    real = _references
+
+    def spy(source: str) -> int:
+        parsed.append(source)
+        return real(source)
+
+    monkeypatch.setitem(globals(), "_references", spy)
+    monkeypatch.setitem(globals(), "ROOT", tmp_path)
+    assert _counts() == {"src/hit.py": 1}
+    assert len(parsed) == 1
 
 
 def test_no_scaffolding_is_left() -> None:
