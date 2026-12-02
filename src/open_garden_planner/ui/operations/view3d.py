@@ -459,8 +459,14 @@ def set_3d_years_ahead(ctx: OpContext, *, years: int) -> dict[str, Any]:
 def set_3d_weather(
     ctx: OpContext, *, weather: str | None = None, wildlife: bool | None = None
 ) -> dict[str, Any]:
-    """Choose the weather (the Weather menu) and whether wildlife and leaves show."""
-    from open_garden_planner.core.scene3d.weather import WEATHER_CHOICES
+    """Choose the weather (the Weather menu) and whether wildlife and leaves show.
+
+    A concrete weather becomes the plan's own (#944): it is stored in the plan, which
+    then counts as changed. Today's Weather is a live forecast choice, not a plan fact,
+    and is not stored. The store was a listener of the window's; it is this body's own
+    since #826 group B, so a choice that does not come through here is not stored.
+    """
+    from open_garden_planner.core.scene3d.weather import WEATHER_CHOICES, WEATHERS
 
     if weather is None and wildlife is None:
         raise OperationRefused(
@@ -482,10 +488,23 @@ def set_3d_weather(
             "unchanged", "The weather and the wildlife are already as asked. Nothing was changed.")
     if weather is not None and weather != living.weather_choice:
         living.set_weather(weather)
+        manager = _plan_manager(ctx)
+        if manager is not None and weather in WEATHERS:
+            manager.set_plan_weather(weather)
     if wildlife is not None and wildlife != living.life_enabled:
         living.set_life_enabled(wildlife)
     return {"action": "set_3d_weather", "weather": living.weather_choice,
             "wildlife": bool(living.life_enabled)}
+
+
+def _plan_manager(ctx: OpContext) -> Any:
+    """The open document's manager, or ``None`` for a workspace built on its own (or a
+    stand-in source without a document)."""
+    try:
+        manager = ctx.project_manager
+    except AttributeError:
+        return None
+    return manager if callable(getattr(manager, "set_plan_weather", None)) else None
 
 
 def _photo_settings(current: Any, **given: Any) -> Any:
@@ -622,6 +641,9 @@ def save_3d_photo(
     pipeline is busy (``warming_up``: the date or season animates, plants are still forged)
     or a tour is only previewed. An agent's photo waits for an idle pipeline, as
     ``render_3d`` does, so its picture is the settled view.
+
+    ``while_busy`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4 fails
+    a tool that passes one.
     """
     from PyQt6.QtGui import QImageReader
 

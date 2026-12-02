@@ -312,6 +312,40 @@ class TestHarvestView:
         view._on_row_double_clicked(view._table.item(0, 0))
         assert captured == ["tomato"]
 
+    def test_export_csv_runs_the_agents_export_csv(
+        self, qtbot: object, project_manager: ProjectManager, scene: CanvasScene,
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """#826 group B: the dashboard's Export CSV is ``export_csv(kind="harvest")``, run
+        with the app's context; without one the write is dropped and logged."""
+        from PyQt6.QtWidgets import QFileDialog
+
+        from open_garden_planner.ui.operations.files import export_csv
+        from tests.op_context import standalone_context
+
+        AddHarvestRecordCommand(
+            project_manager, "p1",
+            HarvestRecord(date="2026-06-24", quantity=2.5, unit="kg"),
+            species_key="tomato", species_name="Tomato",
+        ).execute()
+        view = HarvestView(scene, project_manager)
+        qtbot.addWidget(view)  # type: ignore[attr-defined]
+        by_button = tmp_path / "button.csv"
+        monkeypatch.setattr(
+            QFileDialog, "getSaveFileName", lambda *_a, **_k: (str(by_button), "")
+        )
+        view._export_btn.click()
+        assert not by_button.exists(), "no context: nothing written"
+
+        context = standalone_context(scene=scene, project_manager=project_manager)
+        view.set_operation_context(context)
+        view._export_btn.click()
+        by_tool = tmp_path / "tool.csv"
+        written = export_csv(context, kind="harvest", file_path=str(by_tool))
+        assert by_button.read_bytes() == by_tool.read_bytes()
+        assert written["row_count"] == 1
+        assert view._status_label.text().endswith("button.csv")
+
     def test_view_empty_state(
         self, qtbot: object, project_manager: ProjectManager, scene: CanvasScene
     ) -> None:

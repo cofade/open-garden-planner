@@ -432,6 +432,18 @@ def require_rotatable(ctx: OpContext, item: Any, item_id: str) -> None:
     )
 
 
+#: The refusal codes the vertex handles' menu entries can meet (Insert Before/After,
+#: Delete Vertex, Add Vertex Here run ``add_vertex`` / ``delete_vertex``, #826 group B);
+#: ``vertex_handles.vertex_menu_refusal_messages`` maps each to a translated text.
+VERTEX_MENU_CODES = frozenset({
+    "invalid_id", "unknown_object", "group_member", "journal_pin", "locked_layer",
+    "duplicate_uuid", "constrained_group_member", "fixed", "not_vertex_editable",
+    "vertex_limit", "invalid_index", "invalid_vertex_count", "unknown_vertex_operation",
+    "index_out_of_range", "too_few_vertices", "invalid_point", "constraint_broken",
+    "constraints_unsatisfiable", "constraint_unverifiable",
+})
+
+
 def resolve_vertex_item(ctx: OpContext, item_id: str, tool_name: str) -> Any:
     """Resolve a writable vertex-backed item; refuse a locked (FIXED) one (#825).
 
@@ -445,7 +457,8 @@ def resolve_vertex_item(ctx: OpContext, item_id: str, tool_name: str) -> Any:
     require_unique_items(ctx, [item], action=tool_name)
     require_constrained_edit(ctx, item, item_id, tool_name)
     if not is_vertex_editable(item):
-        raise ValueError(
+        raise OperationRefused(
+            "not_vertex_editable",
             f"{item_id} is a {object_type_name(item)}, which is not "
             "a vertex-backed shape. set_vertex/add_vertex/delete_vertex only "
             "edit polygon and polyline items; use resize_object for "
@@ -455,15 +468,21 @@ def resolve_vertex_item(ctx: OpContext, item_id: str, tool_name: str) -> Any:
 
 
 def validate_vertex_point(ctx: OpContext, x: float, y: float) -> tuple[float, float]:
+    """A vertex target in the scene; a bad one is ``invalid_point`` (the agent's text)."""
     from open_garden_planner.core.agent import edits
 
     canvas = ctx.scene.canvas_rect
-    return edits.validate_scene_point(
-        x,
-        y,
-        canvas_width_cm=canvas.width(),
-        canvas_height_cm=canvas.height(),
-    )
+    try:
+        return edits.validate_scene_point(
+            x,
+            y,
+            canvas_width_cm=canvas.width(),
+            canvas_height_cm=canvas.height(),
+        )
+    except OperationRefused:
+        raise
+    except ValueError as error:  # the shared creation checks carry no code
+        raise OperationRefused("invalid_point", str(error)) from None
 
 
 @operation(domain="geometry", effect="plan_write", gate="write_token")
@@ -483,7 +502,8 @@ def set_vertex(ctx: OpContext, *, item_id: str, index: int, x: float, y: float) 
     old_local = QPointF(item._get_vertex_position(index))
     new_local = local_vertex_for_scene(item, index, target_x, target_y)
     if new_local == old_local:
-        raise ValueError(
+        raise OperationRefused(
+            "unchanged",
             f"vertex {index} of {item_id} is already at "
             f"({target_x:g}, {target_y:g}); nothing to change."
         )
@@ -646,7 +666,8 @@ def add_vertex(ctx: OpContext, *, item_id: str, index: int, x: float, y: float) 
     from open_garden_planner.ui.canvas.items.polygon_item import MAX_POLYGON_VERTICES
 
     if count >= MAX_POLYGON_VERTICES:
-        raise ValueError(
+        raise OperationRefused(
+            "vertex_limit",
             f"Cannot add vertex to {item_id}: item already has {count} vertices (limit is {MAX_POLYGON_VERTICES})."
         )
     edits.validate_vertex_index(index, vertex_count=count, operation="add")

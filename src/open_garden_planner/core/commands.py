@@ -247,6 +247,16 @@ class CommandManager(QObject):
         gesture survives a discard unchanged (the #827 placement flow finds
         it already empty, because that placement's ``execute()`` cleared it).
 
+        The second sanctioned use is a FOLD (#826 group B): a gesture that runs an
+        operation per tick (a Plant Details spin drag runs ``set_plant_details`` per
+        value) keeps one undo step by folding each tick's step into the gesture's
+        first (``PlantInstanceEditCommand.absorb_applied``, which takes over the
+        tick's applied result and writes nothing) and then discarding the tick's
+        step here. The effect stays applied, on purpose: the gesture's first step now
+        carries it, so its undo restores the gesture's start and its redo the last
+        value. The preconditions below hold for a fold too: the tick's step is on top,
+        and the caller's "reversing" half is the fold itself, done before the discard.
+
         Preconditions on the caller:
         - The command was executed (or registered) and is still on the undo
           stack; a command that was undone first lives on the redo stack and
@@ -2614,9 +2624,18 @@ class PlantInstanceEditCommand(Command):
 
     def merge_from(self, edit: "PlantInstanceEditCommand") -> None:
         """Apply a tick without replacing the gesture's original snapshot."""
+        self.absorb_applied(edit)
+        edit.execute()
+
+    def absorb_applied(self, edit: "PlantInstanceEditCommand") -> None:
+        """Take over ``edit``'s result, already applied: one undo step for a gesture.
+
+        ``edit`` was executed (by ``set_plant_details``, #826) right after this
+        command; the caller then takes ``edit`` off the stack (``discard``). Writes
+        nothing: an undo of this command still restores the gesture's start.
+        """
         if edit._item is not self._item:
             raise ValueError("Cannot merge edits to different plants")
-        edit.execute()
         self._new_instance = deepcopy(edit._new_instance)
 
 

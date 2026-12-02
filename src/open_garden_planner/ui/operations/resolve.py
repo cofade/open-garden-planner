@@ -542,7 +542,7 @@ def linked_roof_ridge(item: Any) -> list[Any]:
 def refresh_soil_mismatches(ctx: OpContext) -> None:
     """Recompute soil-mismatch borders after a species change.
 
-    ``apply_species_to_item`` does this itself; the clear-species branch
+    ``apply_species_record`` does this itself; the clear-species branch
     builds its command directly and so must do it explicitly, or the
     FR-SOIL warning border outlives the species that caused it.
     """

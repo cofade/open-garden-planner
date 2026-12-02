@@ -162,7 +162,7 @@ def build_species_command(
 ) -> ApplySpeciesCommand:
     """The command that assigns ``species_dict`` to ``plant_item``, built but NOT run.
 
-    The first half of :func:`apply_species_to_item`: it reads the plant's current state
+    The builder ``apply_species_record`` and ``set_species`` run: it reads the plant's current state
     and decides the footprint, and hands back the ``ApplySpeciesCommand`` so a caller that
     changes many plants (``replace_species``, Find & Replace) can join the commands into
     ONE undo step. The command copies the plant's state when it is built, so build it
@@ -253,44 +253,3 @@ def build_species_command(
         ),
         apply_geometry=apply_rect_like_geometry,
     )
-
-
-def apply_species_to_item(
-    plant_item: QGraphicsItem,
-    species_dict: dict[str, Any],
-    *,
-    confirm: Callable[[], bool] | None = None,
-) -> None:
-    """Assign ``species_dict`` to ``plant_item`` (undoable + repaints canvas).
-
-    Args:
-        plant_item: The plant item to update (CircleItem).
-        species_dict: The species record to assign (already merged via
-            ``merge_calendar_data``).
-        confirm: Callable returning True to apply database values when a manual
-            ``spacing_radius_cm`` override conflicts with the database. Required
-            for the prompt to fire; when None a conflicting override is preserved.
-
-    One undo step. :func:`build_species_command` decides what changes (the footprint,
-    the override, the species string); this runs the command.
-    """
-    command = build_species_command(plant_item, species_dict, confirm=confirm)
-
-    scene = plant_item.scene()
-    cmd_mgr = (
-        scene.get_command_manager()
-        if scene is not None and hasattr(scene, "get_command_manager")
-        else None
-    )
-    if cmd_mgr is not None:
-        # Dirties the document via the stack_changed → mark_dirty wiring (#209).
-        cmd_mgr.execute(command)
-    else:
-        # No command manager (e.g. a detached item in a test) — apply directly.
-        command.execute()
-
-    # Refresh soil-mismatch borders (US-12.10d) now that species data changed.
-    if scene is not None and hasattr(scene, "views"):
-        for view in scene.views():
-            if hasattr(view, "refresh_soil_mismatches"):
-                view.refresh_soil_mismatches()

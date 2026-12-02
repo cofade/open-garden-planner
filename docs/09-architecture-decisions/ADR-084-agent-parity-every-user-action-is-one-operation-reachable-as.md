@@ -1725,7 +1725,106 @@ was classified by reading its handler.
   forward to a widget's own signal).
 - **Arming a tool is view-only only for a tool that does not prompt on activation.** Fillet
   and Chamfer open a prompt that writes the tool's memory; their toolbar buttons stay counted,
-  and `tests/unit/test_tool_arming_declarations.py` activates every tool the canvas registers with prompts allowed and counts one that opens a dialog or writes a setting as prompting; builds the constraint toolbar with `bind_signal` replaced by a recorder that does not connect and clicks each button, so a prompting tool's button must still arm (connected undeclared) and every other button must not (declared); checks that no main-toolbar button or gallery item arms a prompting tool; and resolves, from the source, the tools armed by every `view_only=` action or connection whose handler names one.
+  and `tests/unit/test_tool_arming_declarations.py` checks the wiring (what it covers and
+  what it does not see: [§8.9.23](../08-crosscutting-concepts/README.md#8923-a-gui-entry-point-declares-its-operation-gate-g7-815-adr-084)).
 - **Result:** G1 and G2 unchanged; the counts, the blind-scan floors and the per-site list of
   what stays are in the group C section of
   [the baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).
+
+## ADR-084 addendum: group B of the close-out baseline (#826)
+
+Group B is the GUI handlers that built their own write although an operation existed (85
+G1/G2 sites). Three areas did it, merged into one branch: B1 (the window's File, layer,
+succession, weather and update handlers, the Layers panel, the Tasks tab, the Welcome and
+Preferences dialogs, the sun toolbar's hidden-plant menu), B2 (the Properties panel, Plant
+Details, the canvas items' menus and the species helpers) and B3 (the arrow-key nudge, the
+CSV exports, Attach Photo). Each handler runs its operation through the app's `OpContext`
+and maps the refusal codes to translated text (`message_for`, never `str(refused)`).
+
+**The coordinator's policy calls.** They were made under the owner's authorisation of the
+autonomous #826 run; the owner may overrule each.
+
+- **A locked layer is not deleted, in the GUI or by the agent.** Deleting a layer moves its
+  objects, which the lock protects; `delete_layer` already refused it, and the Layers panel
+  now shows "The layer is locked; unlock it before deleting it". This changes the GUI. The
+  panel's own check that the REPLACEMENT layer is locked stays in the window's handler:
+  `delete_layer` does not make it, so an agent can still move a layer's objects onto a
+  locked replacement (a gap, recorded, not changed: it would change an existing tool).
+- **An unchanged request is silent in the GUI.** `rename_layer`, `set_layer_property` and
+  `delete_layer` raise `OperationRefused` with the codes `unchanged`, `locked_layer` and
+  `last_layer` instead of code-less `ValueError`s, and `set_object_layer` and
+  `set_parent_bed` raise coded refusals; the agent's text is byte-identical. The GUI maps
+  `unchanged` to no message (the Layers panel, the Properties panel, Find & Replace).
+- **A live slider commits with the snapshotted old value.** The layer opacity slider
+  previews live; its commit runs `set_layer_property(previous_opacity=)` with the drag's
+  start, so one undo step restores it.
+- **Keystroke merging is fold-and-discard.** Plant Details' spin drags stay one undo step:
+  each tick runs `set_plant_details`, its step is folded into the gesture's first
+  (`PlantInstanceEditCommand.absorb_applied`) and taken off with `CommandManager.discard`,
+  which writes nothing. No second write path exists.
+- **GUI-only keyword arguments keep the GUI's reach; no tool passes them** (the `while_busy`
+  rule, so no tool changed): `set_layer_property(previous_opacity=)`;
+  `add_manual_task`/`edit_manual_task(allow_untitled=)` (the Tasks dialog has always saved a
+  task without a title); `set_succession_plan(plan=)` (the dialog's plan may name species
+  outside the roster the agent's entry builder accepts); `open_plan(any_suffix=)` (File >
+  Open offers All Files); `set_objects_layer(onto_locked=, allow_journal_pin=)` (the layer
+  menus list a locked layer too, and a selected journal pin moves with the selection);
+  `set_parent_bed(allow_group_member=)` and `apply_species_record(allow_group_member=,
+  allow_constrained=)` (the drilled-down member and the constrained plant the panels reach);
+  `move_objects(allow_journal_pins=, riders=)` (the nudge moves a selected pin and a
+  background image by the same clamped offset). The two spellings `allow_journal_pin` and
+  `allow_journal_pins` are both internal; they were left as their areas named them.
+
+**What else changed.**
+
+- **A new operation and tool, `set_objects_layer`** (FR-AGENT-99, toolset `core`): several
+  objects onto one layer as ONE `MoveToLayerCommand` step, the capability the selection's
+  Move to Layer, the Properties panel's Layer field, the item Properties dialog and Find &
+  Replace's Apply need. The surface is 219 tools with writes on, 63 without.
+- **Find & Replace's Apply** runs `set_objects_layer` with the two GUI-only keywords. A match
+  inside a group or on a locked layer is skipped and counted in the status bar, as Replace
+  species in the same panel skips one (the old command moved it); when every match is
+  already there, no undo step is added (before: an empty one).
+- **`export_csv(kind="shopping_list")` leaves out the rows ticked "Have"**, as the dialog's
+  export did and as `set_shopping_item`'s description ("left out of the grand total and the
+  exports") already promised. Read as a bug fix of the tool's output against its own
+  contract; the tool's name, parameters and description are unchanged.
+- **Attach Photo** in the pest, harvest and journal dialogs runs `records.attach_photo`, the
+  check and copy the record operations run: a file that is no readable image is refused.
+- **The arrow-key nudge** of a top-level selection is `move_objects`; the nudge defects pinned
+  in #825's matrix are fixed (a constraint into a group is refused; a deformable partner keeps
+  its vertex corrections).
+- **The File menu runs its operations (part of #1162).** Open, Open Recent, Save and Save As
+  run `open_plan` and `save_plan` (`force=True` after the unsaved-changes question,
+  `any_suffix=True` for All Files); New and the template entries already ran theirs. Each
+  entry's end state equals the tool's (`tests/integration/test_file_menu_equivalence.py`,
+  `tests/integration/test_agent_file_actions.py`). `save_plan` ends a showcase after the file
+  is written; an error there is logged and the save still counts.
+- **One list of GUI-only keywords.** `core/operations.py`'s `GUI_ONLY_KWARGS` names every
+  keyword an operation keeps for the GUI (this group's and the older `trusted`, `overwrite`,
+  `project_name`, `progress_callback`, `bounded`, `refresh_species`, `species_record`,
+  `while_busy`, `prompts`, `hide_recording`, `zoom_at_cursor`); gate G4 fails a tool call
+  that passes one, or that spreads arguments into an operation taking one.
+- **The vertex menus** (Insert Before/After, Delete Vertex, Add Vertex Here) run
+  `add_vertex` / `delete_vertex`; the vertex bodies' refusals carry codes
+  (`geometry.VERTEX_MENU_CODES`, the agent's text unchanged) and each has its own text. A
+  shape locked in place is now refused there.
+- **The plan's weather is stored by `set_3d_weather`**; the window's `weather_chosen`
+  listener is gone.
+- **Smaller GUI changes.** A layer, task or bed removed while its control or dialog was open
+  is said in words; File > Open refuses a path it cannot find before the load; Preferences
+  stores its settings at Save; the Welcome and Preferences dialogs and the hidden-plant menu
+  drop their write, logged, when they have no app context; Save ends a showcase inside the
+  operation, after the file is written: an error there is logged, never a failed save.
+  The CSV exports now write through `export_csv`, which gives the file the `.csv` suffix.
+- **Moved to group D** (21 sites; owner decision items but the shared builder): the
+  document path's `ProjectManager` calls and `main.py`'s `--benchmark-startup` switch (B1);
+  the Properties panel's Position fields, Plant Details' species fields and the shared
+  builder `build_species_command` (B2); the drawing tools' handover, the plant drop and the polyline
+  auto-constraints (B3). Left counted: the drill-down nudge of one group member and the
+  Camera Tour dialog's recording buttons (#1158). Each reason is in
+  [the baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md),
+  whose "Owner decisions (group B)" list collects them.
+- **Result:** G1 52 → 34 constructions (21 command classes) and 59 → 26 pushes; G2 47 → 34
+  writes (27 kinds); G7 134 → 42 actions and connections and 12 → 11 key tables (15 key
+  codes), with 92 declarations added.

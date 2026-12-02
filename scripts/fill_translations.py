@@ -21,6 +21,7 @@ from scripts.permaculture_translations import TRANSLATIONS as _F1_F2_TRANSLATION
 from scripts.translation_gate_translations import TRANSLATIONS as _GATE_TRANSLATIONS
 from scripts.translations_3d_backlog import DE as _BACKLOG_3D_TRANSLATIONS
 from scripts.translations_826_group_a import DE as _GROUP_A_TRANSLATIONS
+from scripts.translations_826_group_b1 import DE as _GROUP_B1_TRANSLATIONS
 from scripts.translations_examples import DE as _EXAMPLES_TRANSLATIONS
 from scripts.translations_exports import DE as _EXPORTS_TRANSLATIONS
 from scripts.translations_f4 import DE as _F4_TRANSLATIONS
@@ -3665,6 +3666,10 @@ for _ctx, _strings in _PLAN_SETUP_TRANSLATIONS.items():
 
 # ── The GUI's refusal texts of #826 group A (tours, Plant Grid, reference points) ──
 for _ctx, _strings in _GROUP_A_TRANSLATIONS.items():
+    TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
+
+# ── The GUI's refusal texts of #826 group B1 (layers, tasks, files) ──
+for _ctx, _strings in _GROUP_B1_TRANSLATIONS.items():
     TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
 
 # ── The GUI's refusal texts of the agent-parity operations (#821-#834) ──

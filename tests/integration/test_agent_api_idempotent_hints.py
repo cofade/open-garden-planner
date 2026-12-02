@@ -147,6 +147,9 @@ def test_each_idempotent_layer_and_object_tool_changes_nothing_on_a_repeat(
 
         repeats: list[tuple[str, dict[str, Any]]] = [
             ("set_object_layer", {"item_id": item, "layer_id": base_layer}),
+            # #826: the selection's Move to Layer; then back, before the layer goes
+            ("set_objects_layer", {"item_ids": [item], "layer_id": layer}),
+            ("set_object_layer", {"item_id": item, "layer_id": base_layer}),
             ("rename_layer", {"layer_id": layer, "name": "Renamed"}),
             ("set_layer_property", {"layer_id": layer, "opacity": 0.5}),
             ("set_active_layer", {"layer_id": base_layer}),
@@ -920,7 +923,8 @@ def test_the_parametrised_cases_cover_every_remaining_idempotent_tool() -> None:
     The modules are not listed: a new one is covered the day it registers a tool."""
     declared = _idempotent_tools_of(None)
     layer_and_object = {
-        "set_object_layer", "rename_layer", "set_layer_property", "set_active_layer",
-        "reorder_layers", "set_object_position", "delete_layer", "delete_object",
+        "set_object_layer", "set_objects_layer", "rename_layer", "set_layer_property",
+        "set_active_layer", "reorder_layers", "set_object_position", "delete_layer",
+        "delete_object",
     }
     assert declared - layer_and_object - _OWN_TESTS == {_tool(case) for case in _REST}

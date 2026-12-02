@@ -126,7 +126,7 @@ class TestFailedLoadClearsCompareOverlay:
         assert not win._compare_overlay_action.isChecked()
 
     def test_the_gui_wrapper_shows_a_box_and_still_resets(
-        self, qtbot, monkeypatch
+        self, qtbot, monkeypatch, tmp_path
     ) -> None:
         """The GUI must not propagate the exception — it reports it — but it
         must not be the thing that does the cleanup either."""
@@ -145,7 +145,10 @@ class TestFailedLoadClearsCompareOverlay:
             lambda *a, **k: (_ for _ in ()).throw(ValueError("corrupt plan file")),
         )
 
-        win._open_project_file("does-not-matter.ogp")  # must not raise
+        # A file that exists, so open_plan's path check passes and the load runs (#826).
+        plan = tmp_path / "does-not-matter.ogp"
+        plan.write_text("{}", encoding="utf-8")
+        win._open_project_file(str(plan))  # must not raise
 
         assert shown, "the GUI wrapper should have reported the failure"
         assert win.canvas_scene._compare_items == []

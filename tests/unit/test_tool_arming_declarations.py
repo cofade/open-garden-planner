@@ -89,6 +89,27 @@ def test_fillet_and_chamfer_prompt_on_activation(prompting_tools: set[ToolType])
     assert ToolType.PLANT_GRID not in prompting_tools   # it asks only when a grid is drawn
 
 
+def test_no_prompting_tool_has_a_single_letter_shortcut(
+    qtbot: Any, prompting_tools: set[ToolType]
+) -> None:
+    """``CanvasView.keyPressEvent`` arms a tool by its bare-letter shortcut, compared with
+    the key's typed text, which gate G7 neither counts nor sees declared (section 8.38's
+    known holes). A prompting tool armed that way would write the settings unseen, so none
+    may have a one-character shortcut (Fillet's is Shift+F, Chamfer's Shift+C)."""
+    from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+    from open_garden_planner.ui.canvas.canvas_view import CanvasView
+
+    view = CanvasView(scene=CanvasScene())
+    qtbot.addWidget(view)
+    tools = view._tool_manager._tools
+    assert prompting_tools and prompting_tools <= set(tools)
+    single = {
+        tool_type.name for tool_type in prompting_tools
+        if len((tools[tool_type].shortcut or "").strip()) == 1
+    }
+    assert not single, f"a prompting tool has a bare-letter shortcut: {sorted(single)}"
+
+
 def test_constraint_toolbar_wiring(
     qtbot: Any, monkeypatch: pytest.MonkeyPatch, prompting_tools: set[ToolType]
 ) -> None:
@@ -97,7 +118,9 @@ def test_constraint_toolbar_wiring(
     from open_garden_planner.ui.canvas.canvas_view import CanvasView
     from open_garden_planner.ui.widgets import constraint_toolbar
 
-    registered = CanvasView(scene=CanvasScene())._tool_manager.registered_types
+    view = CanvasView(scene=CanvasScene())
+    qtbot.addWidget(view)
+    registered = view._tool_manager.registered_types
     declared_reasons: list[str | None] = []
 
     def recorder(_signal: Any, _slot: Any, *, op: str | None = None,
@@ -125,7 +148,8 @@ def test_constraint_toolbar_wiring(
 def test_main_toolbar_and_gallery_arm_no_prompting_tool(
     qtbot: Any, prompting_tools: set[ToolType]
 ) -> None:
-    """Every main-toolbar button and gallery item (dropdowns, search) is declared view_only."""
+    """No main-toolbar button or gallery item (dropdowns, search) arms a prompting tool, so
+    their ``view_only=`` declarations hold."""
     from open_garden_planner.ui.widgets import MainToolbar
     from open_garden_planner.ui.widgets.gallery_data import all_items, build_toolbar_categories
 

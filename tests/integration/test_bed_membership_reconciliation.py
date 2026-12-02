@@ -1361,10 +1361,16 @@ def test_implicit_bed_move_preserves_constrained_child(
     assert plant.pos() == plant_before
 
 
-def test_the_arrow_constraint_path_keeps_a_group_child_s_local_delta(
-    canvas: CanvasView, monkeypatch
+def test_the_arrow_key_refuses_a_group_whose_member_is_constrained(
+    canvas: CanvasView,
 ) -> None:
-    """A constrained correction is parent-local; the nudge command must say so."""
+    """A constraint on a group member: the nudge refuses the group, nothing moves.
+
+    Until #826 group B the nudge ran its own constraint propagation and gave a member's
+    correction a parent-local delta (this test pinned that frame). The nudge is now the
+    agent's ``move_objects``, whose solve cannot place a group member in its group's
+    frame, so it refuses a constraint that reaches into a group (``constrained_group_member``).
+    """
     from PyQt6.QtCore import QEvent
     from PyQt6.QtGui import QKeyEvent
 
@@ -1380,19 +1386,14 @@ def test_the_arrow_constraint_path_keeps_a_group_child_s_local_delta(
                  if isinstance(item, GroupItem))
     before_group = QPointF(group.scenePos())
     before_plant = QPointF(plants[0].scenePos())
-
-    # The nudge path only enters its constraint branch when the graph has a
-    # constraint; the solver itself is replaced by the local correction this
-    # test needs (a real solver-driven frame would be another scenario).
     ref = AnchorRef(plants[0].item_id, AnchorType.CENTER)
     canvas._canvas_scene.constraint_graph.add_constraint(
         ref, ref, 0.0, constraint_type=ConstraintType.FIXED,
         target_x=plants[0].pos().x(), target_y=plants[0].pos().y(),
     )
-    monkeypatch.setattr(
-        canvas, "_compute_constraint_propagation",
-        lambda _items, _delta: [(plants[0], QPointF(20.0, 0.0))],
-    )
+    depth = canvas.command_manager.undo_depth
+    said: list[str] = []
+    canvas.status_message.connect(said.append)
     canvas.scene().clearSelection()
     group.setSelected(True)
     event = QKeyEvent(
@@ -1400,12 +1401,10 @@ def test_the_arrow_constraint_path_keeps_a_group_child_s_local_delta(
     )
     canvas._move_selected_items(event)
 
-    assert (group.scenePos().x(), group.scenePos().y()) == pytest.approx(
-        (before_group.x() + 50.0, before_group.y())
-    )
-    assert (plants[0].scenePos().x(), plants[0].scenePos().y()) == pytest.approx(
-        (before_plant.x() + 70.0, before_plant.y())
-    )
+    assert group.scenePos() == before_group
+    assert plants[0].scenePos() == before_plant
+    assert canvas.command_manager.undo_depth == depth
+    assert said == [canvas.nudge_refusal_messages()["constrained_group_member"]]
 
 
 def test_a_mouse_drag_of_a_group_with_its_bed_moves_and_undoes_once(

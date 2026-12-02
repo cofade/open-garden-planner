@@ -549,12 +549,12 @@ def test_the_window_keeps_its_one_sentence_for_the_linked_causes(
 
 def _lettuce(window: Any, x: float) -> CircleItem:
     from open_garden_planner.services.bundled_species_db import lookup_species, merge_calendar_data
-    from open_garden_planner.ui.plant_species_assignment import apply_species_to_item
+    from tests.species_helpers import assign_species
 
     plant = CircleItem(center_x=x, center_y=x, radius=15.0, object_type=ObjectType.PERENNIAL,
                        name="Lettuce row")
     window.canvas_scene.addItem(plant)
-    apply_species_to_item(plant, merge_calendar_data(dict(lookup_species("Lettuce"))))
+    assign_species(plant, merge_calendar_data(dict(lookup_species("Lettuce"))))
     window.canvas_view.command_manager.clear()
     return plant
 

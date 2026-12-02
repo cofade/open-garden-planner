@@ -530,7 +530,9 @@ class PreferencesDialog(QDialog):
 
         save_btn = QPushButton(self.tr("Save"))
         save_btn.setDefault(True)
-        save_btn.clicked.connect(self._save_and_accept)
+        # The adjustable settings go through set_app_setting; the keys and the Agent
+        # API switches, never offered to an agent, are written directly (group D).
+        bind_signal(save_btn.clicked, self._save_and_accept, op="set_app_setting")
         btn_layout.addWidget(save_btn)
 
         outer_layout.addLayout(btn_layout)
@@ -799,6 +801,28 @@ class PreferencesDialog(QDialog):
                 # The combos offer only valid systems; a refusal is logged, never shown.
                 logger.warning("Unit setting %s refused: %s", key, refused.code)
 
+    def _save_adjustable_settings(self, changes: list[tuple[str, Any]]) -> None:
+        """Store each changed setting through ``set_app_setting``, the operation the
+        agent's tool runs (#826 group B); an unchanged value is skipped. The fields
+        offer only values inside each setting's limits, so a refusal is logged."""
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.context import (
+            app_operation_context,
+            required_context,
+        )
+        from open_garden_planner.ui.operations.settings import set_app_setting
+
+        context = required_context(
+            self._operation_context or app_operation_context(self), "PreferencesDialog")
+        if context is None:
+            return
+        for key, value in changes:
+            try:
+                set_app_setting(context, key=key, value=value)
+            except OperationRefused as refused:
+                if refused.code != "unchanged":
+                    logger.warning("Setting %s refused: %s", key, refused.code)
+
     def _save_and_accept(self) -> None:
         from open_garden_planner.app.settings import get_settings
 
@@ -823,16 +847,20 @@ class PreferencesDialog(QDialog):
         settings.permapeople_key_id = self._permapeople_key_id.text().strip()
         settings.permapeople_key_secret = self._permapeople_key_secret.text().strip()
         settings.google_maps_api_key = self._google_maps_key.text().strip()
-        settings.frost_warning_orange_c = frost_orange_c
-        settings.frost_warning_red_c = frost_red_c
-        settings.notify_overdue_tasks_on_startup = self._notify_overdue_check.isChecked()
-        settings.touch_gestures_enabled = self._touch_gestures_check.isChecked()
+        # The keys and the Agent API's own switches are never offered to an agent
+        # (section 8.19): written here, and only here.
         settings.agent_api_enabled = self._agent_api_check.isChecked()
         settings.agent_api_port = self._agent_api_port_spin.value()
         settings.agent_api_writes_enabled = self._agent_api_writes_check.isChecked()
-        settings.view3d_quality = str(self._view3d_quality_combo.currentData())
-        settings.view3d_reduced_motion = self._view3d_reduced_motion_check.isChecked()
-        settings.view3d_sky_model = str(self._view3d_sky_combo.currentData())
+        self._save_adjustable_settings([
+            ("frost_warning_orange_c", frost_orange_c),
+            ("frost_warning_red_c", frost_red_c),
+            ("notify_overdue_tasks_on_startup", self._notify_overdue_check.isChecked()),
+            ("touch_gestures_enabled", self._touch_gestures_check.isChecked()),
+            ("view3d_quality", str(self._view3d_quality_combo.currentData())),
+            ("view3d_reduced_motion", self._view3d_reduced_motion_check.isChecked()),
+            ("view3d_sky_model", str(self._view3d_sky_combo.currentData())),
+        ])
         settings.sync()
         self.accept()
 

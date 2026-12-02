@@ -1,6 +1,6 @@
 # Open Garden Planner
 
-<a href="https://github.com/cofade/open-garden-planner/releases/download/v1.49.2/OpenGardenPlanner-v1.49.2-Setup.exe"><img src="docs/images/readme/download-windows.svg" alt="Download the latest Windows installer" height="56"></a>
+<a href="https://github.com/cofade/open-garden-planner/releases/download/v1.50.0/OpenGardenPlanner-v1.50.0-Setup.exe"><img src="docs/images/readme/download-windows.svg" alt="Download the latest Windows installer" height="56"></a>
 
 Windows may warn about the download, because the installer is not code-signed: [verify your download](#verify-your-download) with its checksum or its build attestation.
 
@@ -136,7 +136,7 @@ can then work with the plan that is open on screen.
 - **Without editing** (the default), an assistant gets 63 tools that read: the plan,
   objects, geometry, measurements, diagnostics, garden data and pictures of the 2D and 3D
   views. Reads need no token.
-- **With "Allow AI assistants to edit the plan"** switched on in Preferences, 218 tools
+- **With "Allow AI assistants to edit the plan"** switched on in Preferences, 219 tools
   are registered, and every non-read call must carry the secret token. A plan edit is one undo
   step on the same history as your own, so Ctrl+Z takes it back.
 - Tools come in toolsets (`core`, `cad`, `garden`, `library`, `files`, `view`,

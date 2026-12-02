@@ -40,21 +40,27 @@ def test_the_window_stores_a_concrete_weather_and_opens_in_it(
     monkeypatch.setattr(window, "_confirm_discard_changes", lambda: True)
     living = window._workspace.living
     manager = window._project_manager
+
+    def choose(weather: str) -> None:
+        """The Weather menu's choice: the set_3d_weather operation (#826 group B)."""
+        from open_garden_planner.ui.operations.view3d import set_3d_weather
+
+        set_3d_weather(window._agent_host.op_context, weather=weather)
     assert living.weather_choice == "clear" and manager.plan_weather == "clear"
 
-    living.set_weather("snow")
+    choose("snow")
     assert manager.plan_weather == "snow" and manager.is_dirty
 
     path = tmp_path / "winter-garden.ogp"
     manager.save(window.canvas_scene, path)
-    living.set_weather("clear")
+    choose("clear")
     assert manager.plan_weather == "clear" and manager.is_dirty
 
     window._open_project_file(str(path))
     assert living.weather_choice == "snow", "the plan's own sky, not the old session's"
     assert manager.plan_weather == "snow" and not manager.is_dirty
 
-    living.set_weather("today")
+    choose("today")
     assert manager.plan_weather == "snow", "a forecast choice is not a plan fact"
 
     # File -> New while on Today keeps Today (session-only forecast, plan stays clear).
