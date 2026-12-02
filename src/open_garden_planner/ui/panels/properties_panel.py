@@ -154,7 +154,11 @@ def _style_combo(combo: QComboBox) -> None:
     """
     combo.setFixedWidth(FIELD_WIDTH)
     combo.setToolTip(combo.currentText())
-    combo.currentTextChanged.connect(combo.setToolTip)
+    bind_signal(
+        combo.currentTextChanged,
+        combo.setToolTip,
+        view_only="Shows the combo's text as its tooltip.",
+    )
 
 
 
@@ -787,7 +791,11 @@ class PropertiesPanel(QWidget):
             edit_button = QPushButton(
                 QCoreApplication.translate("ReferencePoints", "Edit reference point…")
             )
-            edit_button.clicked.connect(lambda: edit_reference_point(reference))
+            bind_signal(
+                edit_button.clicked,
+                lambda: edit_reference_point(reference),
+                op="edit_reference_point",
+            )
             self._form_layout.addRow(edit_button)
             if hasattr(item, "layer_id"):
                 layer_combo = QComboBox()
@@ -2129,7 +2137,11 @@ class PropertiesPanel(QWidget):
             replace.hide()
             edit.setFocus()
 
-        replace.clicked.connect(start_replacement)
+        bind_signal(
+            replace.clicked,
+            start_replacement,
+            view_only="Unlocks the field for a new value; the field's own commit writes.",
+        )
 
     @staticmethod
     def _editor_value(edit: QLineEdit | QTextEdit, value: str) -> str:

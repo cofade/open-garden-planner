@@ -58,6 +58,7 @@ from open_garden_planner.ui.canvas.items.garden_item import note_plan_changed
 from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.edible_parts import display_edible_parts, parse_edible_parts
 from open_garden_planner.ui.library_actions import toggle_favorite
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.operations.context import library_context
 from open_garden_planner.ui.operations.libraries import save_custom_plant
 from open_garden_planner.ui.plant_species_assignment import (
@@ -348,7 +349,11 @@ class PlantDatabasePanel(QWidget):
 
         self._setup_ui()
         for spin in self.findChildren(QDoubleSpinBox):
-            spin.editingFinished.connect(self._end_spin_gesture)
+            bind_signal(
+                spin.editingFinished,
+                self._end_spin_gesture,
+                view_only="Ends merging the spin's steps into one undo step; the spin's valueChanged writes.",
+            )
 
     def set_command_manager(self, command_manager: Any) -> None:
         """Attach the shared undo stack; previous stack signals are detached."""
@@ -446,7 +451,7 @@ class PlantDatabasePanel(QWidget):
             "font-size: 16px; border: none; background: transparent; padding: 2px;"
         )
         self._favorite_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._favorite_btn.clicked.connect(self._on_toggle_favorite)
+        bind_signal(self._favorite_btn.clicked, self._on_toggle_favorite, op="set_favorite")
         name_row.addWidget(self._favorite_btn)
 
         profile_text.addLayout(name_row)
@@ -907,7 +912,11 @@ class PlantDatabasePanel(QWidget):
         # Add custom field button
         add_field_btn = QPushButton(self.tr("+ Add Field"))
         add_field_btn.setToolTip(self.tr("Add a custom metadata field"))
-        add_field_btn.clicked.connect(self._on_add_custom_field)
+        bind_signal(
+            add_field_btn.clicked,
+            self._on_add_custom_field,
+            view_only="Adds an empty custom-field row; the row's own edits write.",
+        )
         self.custom_fields_layout.addWidget(add_field_btn)
 
         self.details_form.addRow(self.tr("Custom:"), self.custom_fields_widget)
