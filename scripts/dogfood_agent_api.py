@@ -62,20 +62,37 @@ owner's. What it changes, and how each is put back:
   pass deletes what it creates (``DOGFOOD-`` names); the bytes are put back too.
 
 Before the exe starts, everything except the token is written to an on-disk
-backup (``%TEMP%/ogp-dogfood/backup``); a run removes it only after it has
-read the settings and files back and found them restored. ``restore_settings()``
+backup in the script's own per-user folder, ``%LOCALAPPDATA%/ogp-dogfood/backup``
+(not ``%TEMP%``, which Storage Sense may empty; ``--repair`` still reads a backup
+an earlier version left in ``%TEMP%/ogp-dogfood/backup``). As the run goes, it
+journals the values it stores itself (``run_values.json``). A run removes the
+backup only after it has read the settings and files back and found them
+restored. ``restore_settings()``
 never raises: an earlier version raised *inside* restore (the token is a
 read-only property), which left ``writes_enabled`` on and a scratch port.
 
 It refuses to start (and ``--repair`` refuses to run) while Open Garden Planner
-is running, whether as the exe or as ``python -m open_garden_planner``, and when
-the running processes cannot be listed (fail closed): a running app could write
-the same settings and files. It also refuses while a backup exists, so a second
+is running, and when the running processes cannot be listed (fail closed): a
+running app could write the same settings and files. A process counts by the
+PROGRAM it runs, never by an argument: the exe (image name or first token), an
+installed ``open-garden-planner`` script, or Python running the app's entry module
+(``-m open_garden_planner``, also with combined flags such as ``-um`` or under a
+debugpy launcher) or its ``__main__.py``. The gap: Windows gives no command line
+for a process this user cannot read, such as an elevated one, so an elevated
+SOURCE run is not seen (an elevated exe still is, by its image name). It also refuses while a backup exists, so a second
 run never backs up a damaged state over the owner's.
 
 A hard kill (Ctrl-C at the wrong moment, machine shutdown) skips the restore
 and leaves the backup. Run this with ``--repair``: it puts back every backed-up
-settings key and library file and removes the backup. **The one exception is
+settings key and library file and removes the backup. A backup can be old by
+then, so ``--repair`` first compares: a library file or key that differs from the
+backup in a way the run cannot explain (the run's journalled values, its scratch
+plans in the recent list, its ``DOGFOOD-`` lists) is the owner's newer work, and
+``--repair`` names it and refuses unless ``--force``. Before it overwrites
+anything it copies the live keys and files to ``ogp-dogfood/replaced-<time>/``
+and prints where. Without a backup, ``--repair`` resets the documented defaults
+and reports ``DOGFOOD-`` lists an older run left; ``--remove-dogfood-lists``
+deletes them (the file is copied aside first). **The one exception is
 the token**: it is a secret and is never written to disk, so after a hard kill
 the app keeps the run's scratch token; regenerate it in Preferences (and give
 the new one to your MCP clients).
@@ -349,10 +366,18 @@ class InstanceCheckError(RuntimeError):
 
 
 EXE_NAME = "OpenGardenPlanner.exe"
+#: The installed console/GUI scripts of a pip install (``[project.scripts]``).
+_ENTRY_SCRIPTS = frozenset({"open-garden-planner", "open-garden-planner-gui"})
+#: The modules that START the app; any other ``open_garden_planner.<x>`` (a dev tool,
+#: a probe) is not the app.
+APP_MODULES = frozenset({"open_garden_planner", "open_garden_planner.__main__",
+                         "open_garden_planner.main"})
 _PYTHON = re.compile(r"^(python[\d.]*w?|pyw?)(\.exe)?$", re.IGNORECASE)
 _TOKEN = re.compile(r'"([^"]*)"|(\S+)')
-#: Interpreter options that take the next token as their value.
-_PYTHON_OPTION_WITH_VALUE = frozenset({"-W", "-X", "--check-hash-based-pycs"})
+#: Interpreter short options that take a value (``-W ignore``, ``-Xutf8``).
+_SHORT_WITH_VALUE = frozenset("WX")
+#: Interpreter long options that take the next token as their value.
+_LONG_WITH_VALUE = frozenset({"--check-hash-based-pycs"})
 
 
 def command_tokens(cmd: str) -> list[str]:
@@ -364,39 +389,93 @@ def _basename(path: str) -> str:
     return re.split(r"[\\/]", path)[-1]
 
 
-def is_source_run(tokens: list[str]) -> bool:
-    """A Python interpreter whose PROGRAM is the app: ``-m open_garden_planner[.x]``, or
-    ``open_garden_planner/__main__.py`` as the script. Only the interpreter's own
-    options are read; anything after the module or script is an argument of it
-    (``python scripts/x.py -m open_garden_planner`` is not a source run)."""
-    if not tokens or not _PYTHON.match(_basename(tokens[0])):
-        return False
+def _stem(path: str) -> str:
+    name = _basename(path).lower()
+    return name[:-4] if name.endswith(".exe") else name
+
+
+def _interpreter_program(tokens: list[str]) -> tuple[str, str, int] | None:
+    """What a Python interpreter runs: ``("module", name, next_index)``,
+    ``("script", path, next_index)``, ``("command", "", 0)``, or None when nothing.
+
+    Reads only the interpreter's own options, including combined short flags
+    (``-um``, ``-Bm``, ``-umopen_garden_planner``) and options with a value.
+    """
     i = 1
     while i < len(tokens):
         tok = tokens[i]
-        if tok == "-m":
-            module = tokens[i + 1] if i + 1 < len(tokens) else ""
-            return module == "open_garden_planner" or module.startswith("open_garden_planner.")
-        if tok.startswith("-m") and len(tok) > 2:  # -mopen_garden_planner
-            module = tok[2:]
-            return module == "open_garden_planner" or module.startswith("open_garden_planner.")
-        if tok == "-c" or tok.startswith("-c"):
-            return False  # a command string is the program
-        if tok in _PYTHON_OPTION_WITH_VALUE:
-            i += 2
+        if tok == "--":
+            i += 1
+            break
+        if tok.startswith("--"):
+            i += 2 if tok in _LONG_WITH_VALUE else 1
             continue
-        if tok.startswith("-"):
+        if tok.startswith("-") and len(tok) > 1:
+            cluster = tok[1:]
+            for j, ch in enumerate(cluster):
+                rest = cluster[j + 1:]
+                if ch == "m":
+                    if rest:
+                        return ("module", rest, i + 1)
+                    return ("module", tokens[i + 1] if i + 1 < len(tokens) else "", i + 2)
+                if ch == "c":
+                    return ("command", "", 0)
+                if ch in _SHORT_WITH_VALUE:
+                    i += 0 if rest else 1  # the value is the rest, or the next token
+                    break
             i += 1
             continue
-        # the first non-option is the script: the program
-        return bool(re.search(r"open_garden_planner[\\/]__main__\.py$", tok, re.IGNORECASE))
+        return ("script", tok, i + 1)
+    if i < len(tokens):
+        return ("script", tokens[i], i + 1)
+    return None
+
+
+def _debugger_target(tokens: list[str], start: int) -> str | None:
+    """The module a debugpy launcher starts (``... -m open_garden_planner`` later in
+    its arguments), or None."""
+    for k in range(start, len(tokens) - 1):
+        if tokens[k] in ("-m", "--module"):
+            return tokens[k + 1]
+    return None
+
+
+def is_source_run(tokens: list[str]) -> bool:
+    """A Python interpreter whose PROGRAM is the app: one of :data:`APP_MODULES` run
+    with ``-m``, or ``open_garden_planner/__main__.py`` as the script, also when a
+    debugpy launcher (``-m debugpy`` or a ``debugpy`` script) starts it. Anything
+    after the module or script is an argument of it and does not count
+    (``python -m pytest ... -m open_garden_planner`` is not the app)."""
+    if not tokens or not _PYTHON.match(_basename(tokens[0])):
+        return False
+    program = _interpreter_program(tokens)
+    if program is None:
+        return False
+    kind, target, nxt = program
+    if kind == "module":
+        if target in APP_MODULES:
+            return True
+        if target == "debugpy" or target.startswith("debugpy."):
+            return (_debugger_target(tokens, nxt) or "") in APP_MODULES
+        return False
+    if kind == "script":
+        if re.search(r"open_garden_planner[\\/]__main__\.py$", target, re.IGNORECASE):
+            return True
+        if "debugpy" in target.replace("\\", "/").lower().split("/"):
+            return (_debugger_target(tokens, nxt) or "") in APP_MODULES
     return False
 
 
 def ogp_processes(processes: Iterable[dict[str, Any]], own_pid: int) -> list[int]:
     """PIDs of Open Garden Planner processes, judged by the PROGRAM being run, never by
     an argument: the built exe by image name or as the command line's first token,
-    or a source run (:func:`is_source_run`). ``own_pid`` (this script) is never one."""
+    an installed ``open-garden-planner`` script, or a source run (:func:`is_source_run`).
+    ``own_pid`` (this script) is never one.
+
+    The gap: Windows reports no command line for a process this user cannot read,
+    such as one started elevated. The exe is still seen by its image name; an
+    elevated SOURCE run (a ``python.exe`` like any other) is not.
+    """
     found: list[int] = []
     for proc in processes:
         pid = proc.get("ProcessId")
@@ -406,6 +485,7 @@ def ogp_processes(processes: Iterable[dict[str, Any]], own_pid: int) -> list[int
         tokens = command_tokens(str(proc.get("CommandLine") or ""))
         program = _basename(tokens[0]) if tokens else ""
         if (name.lower() == EXE_NAME.lower() or program.lower() == EXE_NAME.lower()
+                or _stem(name) in _ENTRY_SCRIPTS or (tokens and _stem(program) in _ENTRY_SCRIPTS)
                 or is_source_run(tokens)):
             found.append(int(pid) if isinstance(pid, int) else -1)
     return found
@@ -822,6 +902,9 @@ class PassContext:
     tmp: Path
     run_id: str
     listed: dict[str, set[str]]  # toolset -> tool names listed with ?toolsets=<name>
+    #: Records a value the run is about to store under a settings key, in the
+    #: backup's journal, so ``--repair`` can tell the run's values from the owner's.
+    note: Callable[[str, Any], None] = lambda _key, _value: None
 
 
 def _check_one_step(r: PassReport, label: str, before: Any, after: Any) -> None:
@@ -1017,7 +1100,10 @@ async def pass_library(a: Agent, r: PassReport, ctx: PassContext) -> None:
                                       "rename_plant_list", "list_plant_lists",
                                       "delete_plant_list"))
     swept = await _sweep_dogfood_lists(a)
-    r.check("no DOGFOOD- list was left by an earlier run", swept == 0, f"{swept} swept")
+    r.check("no DOGFOOD- list was left by an earlier run", swept == 0,
+            f"{swept} swept now. An earlier run left them: if one is still there, delete "
+            f"the {DOGFOOD_PREFIX}... list in Plant Lists, or close the app and run "
+            f"--repair --remove-dogfood-lists")
     lists0 = (await a.call("list_plant_lists")).data
     h0 = await a.history()
     name1 = DOGFOOD_PREFIX + ctx.run_id
@@ -1084,6 +1170,10 @@ async def pass_settings(a: Agent, r: PassReport, ctx: PassContext) -> None:
     h0 = await a.history()
     restored = False
     try:
+        from open_garden_planner.app.settings import AppSettings
+
+        for value in ("true", "false"):  # flipped, then set back: both may be left
+            ctx.note(AppSettings.KEY_SHOW_SCALE_BAR, value)
         c = await a.call("set_app_setting", {"key": SETTINGS_PASS_KEY, "value": not v0})
         r.check("set_app_setting accepted", not c.error, c.where())
         r.check("the result names the previous value",
@@ -1232,6 +1322,9 @@ async def pass_files(a: Agent, r: PassReport, ctx: PassContext) -> None:
     plans = ((await a.call("list_recent_plans")).data or {}).get("plans") or []
     r.check("the saved plan heads the recent list",
             bool(plans) and Path(str(plans[0].get("file_path"))).name == saved.name)
+    from open_garden_planner.app.settings import AppSettings
+
+    ctx.note(AppSettings.KEY_RECENT_FILES, [])
     c = await a.call("clear_recent_plans")
     r.check("clear_recent_plans accepted", not c.error, c.where())
     r.check("clear_recent_plans reports what it cleared",
@@ -1339,15 +1432,32 @@ def report_toolsets(out: dict[str, Any], expected: dict[str, set[str]] | None) -
 
 LIBRARY_FILES: tuple[str, ...] = ("plant_lists.json", "custom_plants.json")
 
-#: The run's on-disk backup: ``manifest.json`` (the raw settings keys and which
-#: library files existed) and ``library/<file>`` (their bytes). It exists from
-#: before the app starts until a verified restore, so a hard kill leaves it for
-#: ``--repair``, and its presence stops the next run from starting.
+#: The run's on-disk backup: ``manifest.json`` (the raw settings keys, which
+#: library files existed and when it was written), ``library/<file>`` (their
+#: bytes) and ``run_values.json`` (the values the run itself stored, appended as it
+#: goes). It exists from before the app starts until a verified restore, so a hard
+#: kill leaves it for ``--repair``, and its presence stops the next run from starting.
 BACKUP_MANIFEST = "manifest.json"
+RUN_VALUES = "run_values.json"
+
+
+def dogfood_root() -> Path:
+    """The script's own per-user folder; not ``%TEMP%``, which Storage Sense may empty."""
+    base = os.environ.get("LOCALAPPDATA")
+    return (Path(base) if base else Path.home() / ".local" / "state") / "ogp-dogfood"
 
 
 def backup_dir() -> Path:
+    return dogfood_root() / "backup"
+
+
+def legacy_backup_dir() -> Path:
+    """Where an earlier version of this script kept its backup (read by ``--repair``)."""
     return Path(os.environ.get("TEMP", ".")) / "ogp-dogfood" / "backup"
+
+
+def existing_backups() -> list[Path]:
+    return [d for d in (backup_dir(), legacy_backup_dir()) if d.exists()]
 
 
 def backup_exists(folder: Path) -> bool:
@@ -1365,19 +1475,124 @@ def write_backup(folder: Path, raw: dict[str, Any], library: dict[str, bytes | N
     for name, data in library.items():
         if data is not None:
             (folder / "library" / name).write_bytes(data)
-    manifest = {"settings": settings,
+    manifest = {"settings": settings, "written_at": time.time(),
                 "library": {name: data is not None for name, data in library.items()}}
     tmp = folder / (BACKUP_MANIFEST + ".tmp")
     tmp.write_text(json.dumps(manifest), encoding="utf-8")
     tmp.replace(folder / BACKUP_MANIFEST)
 
 
-def restore_backup(folder: Path, store: Any, library_dir: Path) -> tuple[list[str], bool]:
+def note_run_value(folder: Path, key: str, value: Any) -> None:
+    """Append a value the run stores under ``key`` to the backup's journal."""
+    path = folder / RUN_VALUES
+    try:
+        journal = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        journal = {}
+    journal.setdefault(key, []).append(encode_raw(value))
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(journal), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _is_scratch_path(path: object) -> bool:
+    low = str(path).lower()
+    return "ogp-dogfood" in low or "ogp-verify" in low
+
+
+def run_explains_key(key: str, live: Any, backed_up: Any, run_values: list[Any]) -> bool:
+    """Whether a key's live value is the owner's backed-up value or one the run left.
+
+    The recent-plans list is explained when every entry is either the owner's or one
+    of the run's scratch plans (the run only adds scratch plans, reorders and empties).
+    """
+    if live == backed_up or any(live == v for v in run_values):
+        return True
+    if key.endswith("recent_files") and isinstance(live, list):
+        owner = set(backed_up) if isinstance(backed_up, list) else set()
+        return all(x in owner or _is_scratch_path(x) for x in live)
+    return False
+
+
+def _strip_dogfood_lists(data: Any) -> Any:
+    if isinstance(data, dict) and isinstance(data.get("lists"), list):
+        data = dict(data)
+        data["lists"] = [pl for pl in data["lists"] if not (
+            isinstance(pl, dict) and str(pl.get("name", "")).startswith(DOGFOOD_PREFIX))]
+    return data
+
+
+def run_explains_file(name: str, live: bytes | None, backed_up: bytes | None) -> bool:
+    """Whether a library file is the owner's backed-up content, give or take the
+    ``DOGFOOD-`` lists the library pass creates (in any formatting)."""
+    if live == backed_up:
+        return True
+    if live is None or backed_up is None:
+        return False
+    try:
+        a, b = json.loads(live), json.loads(backed_up)
+    except ValueError:
+        return False
+    if name == "plant_lists.json":
+        a, b = _strip_dogfood_lists(a), _strip_dogfood_lists(b)
+    return bool(a == b)
+
+
+def backup_conflicts(folder: Path, store: Any, library_dir: Path) -> list[str]:
+    """What changed since the backup that the run cannot explain: the owner's newer
+    work, which a restore would overwrite. Names only, never values."""
+    manifest = json.loads((folder / BACKUP_MANIFEST).read_text(encoding="utf-8"))
+    try:
+        journal = json.loads((folder / RUN_VALUES).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        journal = {}
+    written_at = float(manifest.get("written_at") or 0)
+    out: list[str] = []
+    for key, enc in (manifest.get("settings") or {}).items():
+        live = store.value(key) if store.contains(key) else MISSING
+        run_values = [decode_raw(v) for v in journal.get(key) or []]
+        if not run_explains_key(key, live, decode_raw(enc), run_values):
+            out.append(f"settings key {key} differs from the backup and from what the run set")
+    for name, existed in (manifest.get("library") or {}).items():
+        path = library_dir / name
+        live = path.read_bytes() if path.is_file() else None
+        old = (folder / "library" / name).read_bytes() if existed else None
+        newer = path.is_file() and path.stat().st_mtime > written_at
+        if not run_explains_file(name, live, old):
+            out.append(f"library file {name} changed since the backup"
+                       + (" (modified after it was written)" if newer else ""))
+    return out
+
+
+def save_replaced(root: Path, store: Any, keys: Iterable[str], library_dir: Path,
+                  names: Iterable[str]) -> Path:
+    """Copy what a restore is about to overwrite (live keys, live library files) to
+    ``root/replaced-<timestamp>/`` and return that folder. The token is never copied."""
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    folder = root / f"replaced-{stamp}"
+    n = 1
+    while folder.exists():
+        n += 1
+        folder = root / f"replaced-{stamp}-{n}"
+    (folder / "library").mkdir(parents=True)
+    raw = {k: encode_raw(store.value(k) if store.contains(k) else MISSING) for k in keys}
+    (folder / "settings.json").write_text(json.dumps(raw), encoding="utf-8")
+    for name in names:
+        if Path(name).name == name and (library_dir / name).is_file():
+            shutil.copy2(library_dir / name, folder / "library" / name)
+    return folder
+
+
+def restore_backup(folder: Path, store: Any, library_dir: Path,
+                   force: bool = False) -> tuple[list[str], bool]:
     """Put back every backed-up settings key and library file, then delete the backup.
 
-    A backup without a manifest was cut off while it was written, which happens
-    before the app starts and before any setting changes: it is only removed.
-    The backup is kept when anything fails. NEVER raises.
+    Refuses (changing nothing) when something changed since the backup that the run
+    cannot explain, which is the owner's later work, unless ``force``. Before it
+    overwrites anything it copies the live keys and files to a ``replaced-*`` folder
+    next to the backup. A backup without a manifest was cut off while it was
+    written, before any setting changed: it is only removed. The backup is kept when
+    anything fails. NEVER raises.
     """
     lines: list[str] = []
     try:
@@ -1386,13 +1601,26 @@ def restore_backup(folder: Path, store: Any, library_dir: Path) -> tuple[list[st
             shutil.rmtree(folder)
             return ["incomplete backup (written before anything changed): removed"], True
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        raw = {k: decode_raw(v) for k, v in (manifest.get("settings") or {}).items()}
+        conflicts = backup_conflicts(folder, store, library_dir)
+        for c in conflicts:
+            lines.append(("overwriting: " if force else "newer than the backup: ") + c)
+        if conflicts and not force:
+            lines.append("REFUSED: the backup is older than the owner's work above, and "
+                         "restoring it would overwrite that work. Check it, then run "
+                         "--repair --force to restore the backup anyway (the current "
+                         "state is copied aside first).")
+            return lines, False
+        settings = manifest.get("settings") or {}
+        names = list((manifest.get("library") or {}).keys())
+        if any(Path(n).name != n for n in names):
+            raise ValueError("a library entry is not a plain file name")
+        kept = save_replaced(folder.parent, store, settings.keys(), library_dir, names)
+        lines.append(f"the state it replaces is copied to {kept}")
+        raw = {k: decode_raw(v) for k, v in settings.items()}
         apply_raw(store, raw)
         store.sync()
         lines.append(f"settings: {len(raw)} keys put back")
         for name, existed in (manifest.get("library") or {}).items():
-            if Path(name).name != name:
-                raise ValueError("a library entry is not a plain file name")
             target = library_dir / name
             if existed:
                 target.write_bytes((folder / "library" / name).read_bytes())
@@ -1405,6 +1633,28 @@ def restore_backup(folder: Path, store: Any, library_dir: Path) -> tuple[list[st
     except Exception as exc:
         lines.append(f"restore FAILED ({type(exc).__name__}); the backup is kept in {folder}")
         return lines, False
+
+
+def remove_dogfood_lists(library_dir: Path, root: Path) -> tuple[list[str], int]:
+    """Delete every ``DOGFOOD-`` plant list from ``plant_lists.json`` (app closed),
+    after copying the file to a ``replaced-*`` folder. Returns (lines, removed)."""
+    path = library_dir / "plant_lists.json"
+    if not path.is_file():
+        return ["plant_lists.json: none"], 0
+    data = json.loads(path.read_text(encoding="utf-8"))
+    kept = _strip_dogfood_lists(data)
+    removed = len(data.get("lists") or []) - len(kept.get("lists") or [])
+    if not removed:
+        return [f"plant_lists.json: no {DOGFOOD_PREFIX} list"], 0
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    copy = root / f"replaced-{stamp}-lists"
+    copy.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(path, copy / path.name)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(kept, indent=2), encoding="utf-8")
+    tmp.replace(path)
+    return [f"plant_lists.json: removed {removed} {DOGFOOD_PREFIX} list(s); "
+            f"the old file is copied to {copy}"], removed
 
 
 def backup_library_files(folder: Path) -> dict[str, bytes | None]:
@@ -1682,12 +1932,24 @@ def main() -> int:
         "--repair",
         action="store_true",
         help="Put back the backup a hard-killed run left (settings keys and library "
-             "files; not the token), or reset the documented defaults when there is none.",
+             "files; not the token), or reset the documented defaults when there is none. "
+             "Refuses when the owner's work is newer than the backup (see --force).",
+    )
+    ap.add_argument(
+        "--force",
+        action="store_true",
+        help="With --repair: restore the backup even over newer work (copied aside first).",
+    )
+    ap.add_argument(
+        "--remove-dogfood-lists",
+        action="store_true",
+        help="With --repair and no backup: delete DOGFOOD- plant lists an earlier run "
+             "left (the file is copied aside first). The app must be closed.",
     )
     args = ap.parse_args()
 
     if args.repair:
-        return repair()
+        return repair(force=args.force, remove_lists=args.remove_dogfood_lists)
 
     if args.emit_sample:
         import tempfile
@@ -1719,20 +1981,25 @@ def _library_dir() -> Path:
     return get_app_data_dir()
 
 
-def repair() -> int:
+def repair(force: bool = False, remove_lists: bool = False) -> int:
     """Undo a hard-killed run: put the on-disk backup back, or reset the documented
     defaults when there is none. Refuses while Open Garden Planner runs."""
     refusal = instance_refusal()
     if refusal:
         print("REPAIR REFUSED: " + refusal)
         return 2
-    folder = backup_dir()
-    if backup_exists(folder):
-        lines, ok = restore_backup(folder, _settings_store(), _library_dir())
+    backups = existing_backups()
+    if backups:
+        folder = backups[0]
+        lines, ok = restore_backup(folder, _settings_store(), _library_dir(), force=force)
         for line in lines:
             print("repair: " + line)
-        print("repair: the Agent API token is not backed up (a secret never goes to "
-              "disk); if a killed run left its scratch token, regenerate it in Preferences")
+        if ok:
+            print("repair: the Agent API token is not backed up (a secret never goes to "
+                  "disk); if a killed run left its scratch token, regenerate it in "
+                  "Preferences")
+        if ok and len(backups) > 1:
+            print(f"repair: another backup remains in {backups[1]}; run --repair again")
         return 0 if ok else 1
 
     s, _app = _app_settings()
@@ -1742,18 +2009,30 @@ def repair() -> int:
 
     # Also drop scratch paths an earlier, less careful run left in the MRU
     # list. Only ever this harness's own temp dirs -- never a real plan.
-    def _is_scratch(path: object) -> bool:
-        low = str(path).lower()
-        return "ogp-dogfood" in low or "ogp-verify" in low
-
-    kept = [f for f in s.recent_files if not _is_scratch(f)]
+    kept = [f for f in s.recent_files if not _is_scratch_path(f)]
     if len(kept) != len(s.recent_files):
         print(f"recent_files: removed {len(s.recent_files) - len(kept)} scratch entries")
         s.recent_files = kept
     s.sync()
     print(f"repaired: writes={s.agent_api_writes_enabled} port={s.agent_api_port} "
           f"(token left as-is)")
+    lines, _n = (remove_dogfood_lists(_library_dir(), dogfood_root()) if remove_lists
+                 else _count_dogfood_lists(_library_dir()))
+    for line in lines:
+        print("repair: " + line)
     return 0
+
+
+def _count_dogfood_lists(library_dir: Path) -> tuple[list[str], int]:
+    try:
+        data = json.loads((library_dir / "plant_lists.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return [], 0
+    n = len(data.get("lists") or []) - len(_strip_dogfood_lists(data).get("lists") or [])
+    if not n:
+        return [], 0
+    return [f"plant_lists.json holds {n} {DOGFOOD_PREFIX} list(s) an earlier run left; "
+            "run --repair --remove-dogfood-lists to delete them (copied aside first)"], n
 
 
 async def drive_all(port: int, token: str, ctx: PassContext) -> dict[str, Any]:
@@ -1771,19 +2050,21 @@ def _live_run(exe: Path, streams: list[RedactingStream]) -> int:
     if refusal:
         print("FAIL: " + refusal)
         return 2
-    backups = backup_dir()
-    if backup_exists(backups):
-        print(f"FAIL: a backup from an earlier run is still in {backups}: that run did not "
+    left = existing_backups()
+    if left:
+        print(f"FAIL: a backup from an earlier run is still in {left[0]}: that run did not "
               "finish its restore. Run this script with --repair first; a new run would "
               "back up the damaged state over the owner's.")
         return 2
+    backups = backup_dir()
 
     tmp = Path(os.environ.get("TEMP", ".")) / "ogp-dogfood"
     tmp.mkdir(parents=True, exist_ok=True)
     plan = tmp / "dogfood.ogp"
     empty_plan(plan)
     run_id = uuid.uuid4().hex[:8]
-    ctx = PassContext(tmp=tmp / f"run-{run_id}", run_id=run_id, listed={})
+    ctx = PassContext(tmp=tmp / f"run-{run_id}", run_id=run_id, listed={},
+                      note=lambda key, value: note_run_value(backups, key, value))
     ctx.tmp.mkdir(parents=True, exist_ok=True)
     port = free_port()
 
@@ -1807,7 +2088,14 @@ def _live_run(exe: Path, streams: list[RedactingStream]) -> int:
     proc = None
     out: dict[str, Any] = {"errors": []}
     try:
+        for key, value in (("agent_api/enabled", "true"), ("agent_api/writes_enabled", "true"),
+                           ("agent_api/port", port)):
+            note_run_value(backups, key, value)
         token = apply_settings(port)
+        for key, value in capture_raw(_settings_store(), ("agent_api/enabled",
+                                                          "agent_api/writes_enabled",
+                                                          "agent_api/port")).items():
+            note_run_value(backups, key, value)  # the stored form, whatever it is
         for st in streams:
             st.secrets.add(token)
         # No redirection: the exe inherits this script's handles as it always
