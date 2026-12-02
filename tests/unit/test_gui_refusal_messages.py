@@ -238,8 +238,11 @@ def test_the_reference_point_tool_has_a_text_for_every_code(qtbot: Any) -> None:
     texts = {code: reference_points.refusal_text(code) for code in curve_edits.REFERENCE_POINT_CODES}
     assert all(isinstance(text, str) and text for text in texts.values())
     generic = reference_points.refusal_text("brand_new")
-    for code in ("no_layer", "locked_layer", "constrained_attachment"):
+    for code in ("no_layer", "locked_layer", "constrained_attachment", "group_member",
+                 "outside_plan"):
         assert texts[code] != generic, code
+    # only the beyond-plan case says "too far outside the plan" (#826 review)
+    assert texts["outside_plan"] != texts["invalid_value"]
 
 
 def test_the_plant_grid_tool_has_a_text_for_every_code(qtbot: Any) -> None:

@@ -1549,13 +1549,13 @@
         </message>
         <message>
             <location filename="../../ui/canvas/items/circle_item.py" line="1222" />
-            <location filename="../../ui/reference_points.py" line="412" />
+            <location filename="../../ui/reference_points.py" line="414" />
             <source>Delete</source>
             <translation>Eliminar</translation>
         </message>
         <message>
             <location filename="../../ui/canvas/items/common_menu.py" line="22" />
-            <location filename="../../ui/reference_points.py" line="411" />
+            <location filename="../../ui/reference_points.py" line="413" />
             <source>Duplicate</source>
             <translation>Duplicar</translation>
         </message>
@@ -2432,7 +2432,7 @@
             <translation type="vanished">fecha de plantación</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/curve_edits.py" line="663" />
+            <location filename="../../ui/operations/curve_edits.py" line="670" />
             <source>reference point</source>
             <translation>punto de referencia</translation>
         </message>
@@ -5707,7 +5707,7 @@ Use 0,1 para DXF en mm, 100 para DXF en metros.</translation>
         </message>
         <message>
             <location filename="../../app/application.py" line="627" />
-            <location filename="../../ui/reference_points.py" line="410" />
+            <location filename="../../ui/reference_points.py" line="412" />
             <source>&amp;Copy</source>
             <translation>&amp;Copiar</translation>
         </message>
@@ -12416,7 +12416,7 @@ para asignar datos de especie.</translation>
             <translation>Conectar asistente de IA…</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="832" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="837" />
             <source>Connection to {api} is working.</source>
             <translation>La conexión con {api} funciona correctamente.</translation>
         </message>
@@ -12426,7 +12426,7 @@ para asignar datos de especie.</translation>
             <translation>Copiar</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="838" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="843" />
             <source>Could not connect to {api}. Please check your credentials.</source>
             <translation>No se pudo conectar con {api}. Por favor, compruebe sus credenciales.</translation>
         </message>
@@ -12476,7 +12476,7 @@ para asignar datos de especie.</translation>
             <translation>Introducir token de API de Trefle...</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="849" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="854" />
             <source>Error testing {api}: {error}</source>
             <translation>Error al probar {api}: {error}</translation>
         </message>
@@ -12608,17 +12608,17 @@ para asignar datos de especie.</translation>
             <translation>Permapeople (permapeople.org)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="806" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="811" />
             <source>Please enter a Perenual API key first.</source>
             <translation>Por favor, introduzca primero una clave API de Perenual.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="798" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="803" />
             <source>Please enter a Trefle API token first.</source>
             <translation>Por favor, introduzca primero un token de API de Trefle.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="817" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="822" />
             <source>Please enter both Permapeople Key ID and Key Secret.</source>
             <translation>Por favor, introduzca tanto el ID de clave como el secreto de clave de Permapeople.</translation>
         </message>
@@ -12721,24 +12721,24 @@ para asignar datos de especie.</translation>
             <location filename="../../ui/dialogs/preferences_dialog.py" line="147" />
             <location filename="../../ui/dialogs/preferences_dialog.py" line="170" />
             <location filename="../../ui/dialogs/preferences_dialog.py" line="199" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="798" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="806" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="816" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="803" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="811" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="821" />
             <source>Test</source>
             <translation>Probar</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="848" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="853" />
             <source>Test Error</source>
             <translation>Error de prueba</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="837" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="842" />
             <source>Test Failed</source>
             <translation>Prueba fallida</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="831" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="836" />
             <source>Test Successful</source>
             <translation>Prueba correcta</translation>
         </message>
@@ -13828,7 +13828,7 @@ marcado = proteger siempre, desmarcado = no proteger nunca, indeterminado = usar
         </message>
         <message>
             <location filename="../../ui/reference_points.py" line="267" />
-            <location filename="../../ui/reference_points.py" line="310" />
+            <location filename="../../ui/reference_points.py" line="312" />
             <source>Choose a visible, unlocked layer to place a reference point.</source>
             <translation>Elige una capa visible y desbloqueada para colocar un punto de referencia.</translation>
         </message>
@@ -13844,7 +13844,7 @@ marcado = proteger siempre, desmarcado = no proteger nunca, indeterminado = usar
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="788" />
-            <location filename="../../ui/reference_points.py" line="392" />
+            <location filename="../../ui/reference_points.py" line="394" />
             <source>Edit reference point…</source>
             <translation>Editar punto de referencia…</translation>
         </message>
@@ -13906,7 +13906,7 @@ marcado = proteger siempre, desmarcado = no proteger nunca, indeterminado = usar
         </message>
         <message>
             <location filename="../../ui/reference_points.py" line="275" />
-            <location filename="../../ui/reference_points.py" line="306" />
+            <location filename="../../ui/reference_points.py" line="308" />
             <source>The position is too far outside the plan.</source>
             <translation>La posición está demasiado lejos del plano.</translation>
         </message>
@@ -13916,14 +13916,19 @@ marcado = proteger siempre, desmarcado = no proteger nunca, indeterminado = usar
             <translation>No se pudo cambiar el punto de referencia.</translation>
         </message>
         <message>
+            <location filename="../../ui/reference_points.py" line="277" />
+            <source>The values of the reference point cannot be used.</source>
+            <translation>Los valores del punto de referencia no son válidos.</translation>
+        </message>
+        <message>
             <location filename="../../ui/reference_points.py" line="272" />
-            <location filename="../../ui/reference_points.py" line="354" />
-            <source>This reference point is in a scaled group; edit the group instead.</source>
-            <translation>Este punto de referencia está en un grupo escalado; edita el grupo.</translation>
+            <location filename="../../ui/reference_points.py" line="356" />
+            <source>This reference point is in a scaled or sheared group; edit the group instead.</source>
+            <translation>Este punto de referencia está en un grupo escalado o sesgado; edita el grupo.</translation>
         </message>
         <message>
             <location filename="../../ui/reference_points.py" line="269" />
-            <location filename="../../ui/reference_points.py" line="348" />
+            <location filename="../../ui/reference_points.py" line="350" />
             <source>Unlock the layer to edit this reference point.</source>
             <translation>Desbloquea la capa para editar este punto de referencia.</translation>
         </message>

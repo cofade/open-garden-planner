@@ -523,6 +523,7 @@ REFERENCE_POINT_CODES = frozenset({
     "invalid_size_mode", "invalid_size", "invalid_color", "invalid_stroke_width", "no_layer",
     "not_a_reference_point", "position_locked", "constrained_attachment", "unchanged",
     "invalid_id", "unknown_object", "group_member", "journal_pin", "locked_layer",
+    "outside_plan",
 })
 
 
@@ -614,6 +615,7 @@ def create_reference_point(
 ) -> dict[str, Any]:
     """Place one reference point: ONE ``CreateItemCommand``. The Reference Point tool's
     placement, after its dialog."""
+    from open_garden_planner.core.agent.creates import require_reachable_position
     from open_garden_planner.core.commands import CreateItemCommand
     from open_garden_planner.ui.canvas.items.reference_point_item import (
         ReferencePointItem,
@@ -622,11 +624,15 @@ def create_reference_point(
     from open_garden_planner.ui.reference_point_model import PointProperties, usable_layer
 
     try:
-        position = QPointF(*_point(ctx, x, y, ("x", "y")))
-    except OperationRefused:
-        raise
-    except ValueError as error:   # a bad number: a sentence without a code
+        px, py = cad_edits.number(x, "x"), cad_edits.number(y, "y")
+    except ValueError as error:   # not a finite number
         raise OperationRefused("invalid_value", str(error)) from None
+    width, height = canvas_size(ctx)
+    try:
+        require_reachable_position(px, py, width, height)
+    except ValueError as error:   # more than one plan width or height outside the plan
+        raise OperationRefused("outside_plan", str(error)) from None
+    position = QPointF(px, py)
     text = _point_name(name)
     if not isinstance(on_contour, bool):
         raise OperationRefused("invalid_value", "on_contour must be true or false.")

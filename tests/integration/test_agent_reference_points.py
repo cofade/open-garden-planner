@@ -167,5 +167,5 @@ def test_the_tool_and_the_editor_refuse_before_their_dialog(
     group.setScale(2.0)
     depth = view.command_manager.undo_depth
     reference_points.edit_reference_point(point)
-    assert messages[-1] == "This reference point is in a scaled group; edit the group instead."
+    assert messages[-1] == "This reference point is in a scaled or sheared group; edit the group instead."
     assert view.command_manager.undo_depth == depth

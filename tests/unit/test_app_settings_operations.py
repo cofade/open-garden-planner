@@ -354,7 +354,7 @@ def test_one_quantity_makes_the_preset_custom_and_custom_is_not_a_choice(
     assert caught.value.code == "not_allowed"
 
 
-def test_the_preferences_dialog_saves_units_through_the_operation(
+def test_the_preferences_dialog_saves_every_unit_choice_through_set_app_setting(
     window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from open_garden_planner.core.unit_preference import UnitPreset, get_unit_preference
@@ -381,8 +381,8 @@ def test_the_preferences_dialog_saves_units_through_the_operation(
     assert calls == [("unit_preset", "imperial")]
     dialog.deleteLater()
 
-    # A mix: one write, applied once (the dialog applies the stored profile once more,
-    # which changes nothing and tells nobody).
+    # A mix: each changed quantity through set_app_setting too (the GUI has no unit write
+    # of its own; each call applies the profile, the extra applies are accepted).
     calls.clear()
     heard.clear()
     dialog = PreferencesDialog(window, operation_context=window._agent_host.op_context)
@@ -391,8 +391,8 @@ def test_the_preferences_dialog_saves_units_through_the_operation(
     dialog._unit_mass_combo.setCurrentIndex(
         dialog._unit_mass_combo.findData(UnitSystem.METRIC.value))
     dialog._save_and_accept()
-    assert calls == [], "a mix is stored by store_unit_profile, not six set_app_setting calls"
-    assert len(heard) == 1, "applied once"
+    assert calls == [("unit_temperature", "metric"), ("unit_mass", "metric")]
+    assert len(heard) == 2, "one apply per set_app_setting call"
     assert get_settings().unit_profile.length == UnitSystem.IMPERIAL
     assert get_settings().unit_temperature == "metric" and get_settings().unit_mass == "metric"
     assert get_settings().unit_preset == "custom"

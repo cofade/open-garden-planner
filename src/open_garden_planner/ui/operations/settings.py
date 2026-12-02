@@ -109,23 +109,3 @@ def set_app_setting(ctx: OpContext, *, key: str, value: Any) -> dict[str, Any]:
     if spec.restart_required:
         result["note"] = _RESTART_NOTE
     return result
-
-
-def store_unit_profile(ctx: OpContext, profile: Any) -> bool:
-    """Store a whole unit profile in ONE write and make it take effect ONCE (#826 review).
-
-    Not an operation and not a tool: the body Preferences > Units runs for a mix of systems
-    that is no preset, which ``set_app_setting`` would take as up to six writes, each
-    applied. It writes the profile the seven unit rows read (``unit_preset`` and the
-    ``unit_*``), and applies it as ``set_app_setting`` does for those keys. Returns whether
-    anything changed (an equal profile is left alone)."""
-    from open_garden_planner.config.settings import get_settings
-
-    settings = get_settings()
-    if settings.unit_profile == profile:
-        return False
-    settings.unit_profile = profile
-    controls = ctx.view_controls
-    if controls is not None:
-        controls.apply_setting("unit_preset")
-    return True

@@ -271,9 +271,11 @@ def refusal_text(code: str) -> str:
         "constrained_attachment": attachment_constraint_message(),
         "group_member": QCoreApplication.translate(
             "ReferencePoints",
-            "This reference point is in a scaled group; edit the group instead."),
-        "invalid_value": QCoreApplication.translate(
+            "This reference point is in a scaled or sheared group; edit the group instead."),
+        "outside_plan": QCoreApplication.translate(
             "ReferencePoints", "The position is too far outside the plan."),
+        "invalid_value": QCoreApplication.translate(
+            "ReferencePoints", "The values of the reference point cannot be used."),
     }
     return texts.get(code, failed)
 
@@ -353,7 +355,7 @@ def edit_reference_point(item: ReferencePointItem) -> None:
     if not group_pose_is_saved(item):   # the operation refuses it: say so before asking
         view.set_status_message(QCoreApplication.translate(
             "ReferencePoints",
-            "This reference point is in a scaled group; edit the group instead."))
+            "This reference point is in a scaled or sheared group; edit the group instead."))
         return
     options = point_dialog(view, item)
     if options is None:

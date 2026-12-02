@@ -12,7 +12,9 @@ back without it), so ``FILE_VERSION`` does not move.
 The plan file is untrusted input. ``load_tours`` is the ONE reader: an entry that is not a
 tour this build can render is skipped and counted, a setting outside its range is put back
 into it, and nothing here can raise into the load of the rest of the plan. Geometry (a
-key, an orbit's pose) is never repaired: a path with one key changed is another video.
+key, an orbit's pose) is never repaired: a path with one key changed is another video. A
+lens is a setting: a field of view between 0 and 180 degrees is put back into the 5 to 120
+a request may ask for (``REQUEST_FOV_DEG``), so every loaded tour can be saved back (#826).
 """
 
 from __future__ import annotations
@@ -116,13 +118,23 @@ def _point(value: Any, what: str, size: int = 3) -> tuple[float, ...]:
     return tuple(_number(part, what) for part in value)
 
 
+def _lens(value: Any, what: str) -> float:
+    """A loaded field of view: inside 0..180 or refused; a lens there (neither end, which no
+    camera has) is put back into ``REQUEST_FOV_DEG`` like any other setting."""
+    fov = _number(value, what, 0.0, 180.0)
+    if 0.0 < fov < 180.0:
+        low, high = _REQUEST_FOV
+        return min(max(fov, low), high)
+    return fov   # 0 or 180: the CameraKey refuses it and the entry is skipped
+
+
 def _key_from(raw: Any, what: str) -> CameraKey:
     if not isinstance(raw, dict):
         raise ValueError(f"{what} is not a camera key")
     eye = _point(raw.get("eye"), f"{what}.eye")
     target = _point(raw.get("target"), f"{what}.target")
     return CameraKey((eye[0], eye[1], eye[2]), (target[0], target[1], target[2]),
-                     _number(raw.get("fov_deg", FOV_DEG), f"{what}.fov_deg", 0.0, 180.0))
+                     _lens(raw.get("fov_deg", FOV_DEG), f"{what}.fov_deg"))
 
 
 def _key_dict(key: CameraKey) -> dict[str, Any]:
@@ -139,7 +151,7 @@ def _orbit_from(raw: Any) -> DroneOrbit:
                       _number(raw.get("pitch_deg"), "orbit.pitch_deg", -90.0, 90.0))
     turns = _number(raw.get("turns", 1), "orbit.turns")
     turns = round(min(max(turns, ORBIT_TURNS[0]), ORBIT_TURNS[1]), 2)
-    return DroneOrbit(pose, _number(raw.get("fov_deg", FOV_DEG), "orbit.fov_deg", 0.0, 180.0),
+    return DroneOrbit(pose, _lens(raw.get("fov_deg", FOV_DEG), "orbit.fov_deg"),
                       turns,
                       raw.get("clockwise", True) is not False,
                       # #807, additive: an orbit saved before easing existed has no "ease",
@@ -184,6 +196,9 @@ def _duration(value: Any) -> float:
         return DEFAULT_DURATION_S
     return min(max(seconds, MIN_DURATION_S), MAX_DURATION_S)
 
+
+#: The field of view a request may ask for, and a loaded lens is put back into (#826).
+_REQUEST_FOV: Final = (5.0, 120.0)
 
 #: Stands for a tour's motion while only its settings are checked.
 _STILL: Final = HeldCamera(CameraKey((0.0, 0.0, 100.0), (0.0, 100.0, 0.0)))
@@ -402,7 +417,7 @@ def _request_flag(raw: dict[str, Any], key: str, what: str, default: bool) -> bo
 #: The field of view a REQUEST may ask for, in degrees: ``record_3d_tour``'s limits and the
 #: published ``TourCameraKey`` description. The file reader stays wider (0 to 180), so an
 #: older plan still opens.
-REQUEST_FOV_DEG: Final = (5.0, 120.0)
+REQUEST_FOV_DEG: Final = _REQUEST_FOV
 
 
 def _request_fov(value: Any, what: str) -> None:

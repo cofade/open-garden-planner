@@ -127,7 +127,7 @@ def test_create_lands_on_the_top_open_layer_when_the_active_one_is_locked(rig: A
     ("params", "code"),
     [
         ({"x": float("nan"), "y": 0.0}, "invalid_value"),
-        ({"x": 1e9, "y": 0.0}, "invalid_value"),
+        ({"x": 1e9, "y": 0.0}, "outside_plan"),
         ({"x": 0.0, "y": 0.0, "name": 5}, "invalid_name"),
         ({"x": 0.0, "y": 0.0, "on_contour": True}, "contour_needs_parent"),
         ({"x": 0.0, "y": 0.0, "on_contour": "yes"}, "invalid_value"),

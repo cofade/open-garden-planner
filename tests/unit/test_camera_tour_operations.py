@@ -8,6 +8,7 @@ the dialog's save through the operation loses nothing.
 
 from __future__ import annotations
 
+import re
 from types import SimpleNamespace
 from typing import Any
 
@@ -118,7 +119,7 @@ def _orbit_dict(**changes: Any) -> dict[str, Any]:
         (_orbit_dict(clockwise=1), "orbit.clockwise must be true or false"),
         (_orbit_dict(fov_deg=150.0), "orbit.fov_deg must be a number from 5 to 120"),
         ({**flight().to_dict(), "keys": [{**k, "fov_deg": 2.0} for k in flight().to_dict()["keys"]]},
-         "keys.0..fov_deg must be a number from 5 to 120"),
+         re.escape("keys[0].fov_deg must be a number from 5 to 120")),
         ({**held().to_dict(), "held": None}, "motion 'hold' needs its held"),
         ({**held().to_dict(), "time_range": ["6 am", "9 pm"]}, "time_range must be two texts"),
         ({**flight().to_dict(), "date_range": ["2026-03-01", "2026-10-31"],
@@ -211,3 +212,26 @@ def test_delete_is_one_step_and_refuses_an_unknown_tour(ctx: OpContext) -> None:
     assert result["name"] == "Time-lapse"
     assert ctx.project_manager.camera_tours == (flight(),)
     _refuses(ctx, "unknown_tour", ops.delete_camera_tour, name="Time-lapse")
+
+
+@pytest.mark.parametrize("fov", [1.0, 4.9, 121.0, 179.0])
+def test_a_hand_edited_lens_is_put_back_on_load_so_the_tour_can_be_saved_again(
+    ctx: OpContext, fov: float
+) -> None:
+    """A plan file's lens outside 5..120 (edited by hand) loads at the nearest limit, so
+    the listed tour passes the strict request reader and save_camera_tour takes it back."""
+    from open_garden_planner.core.camera_tours import SavedTour, load_tours
+
+    raw = orbit().to_dict()
+    raw["orbit"]["fov_deg"] = fov
+    raw["keys"] = [{**key, "fov_deg": fov} for key in flight().to_dict()["keys"]]
+    (loaded,), skipped = load_tours([raw])
+    assert skipped == 0
+    expected = 5.0 if fov < 5.0 else 120.0
+    assert loaded.orbit is not None and loaded.orbit.fov_deg == expected
+    assert {key.fov_deg for key in loaded.keys} == {expected}
+    assert tour_from_request(loaded.to_dict()) == loaded
+    _keep(ctx, loaded)
+    listed = ops.list_camera_tours(ctx)["tours"][0]
+    _one_step(ctx, ops.save_camera_tour, **{**listed, "duration_s": 20.0}, replace=True)
+    assert isinstance(ctx.project_manager.camera_tours[0], SavedTour)

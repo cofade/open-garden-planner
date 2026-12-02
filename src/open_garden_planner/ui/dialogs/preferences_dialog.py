@@ -717,19 +717,18 @@ class PreferencesDialog(QDialog):
         dialog.exec()
 
     def _save_unit_profile(self, profile: UnitProfile) -> None:
-        """Store the unit choice (#826): a preset through ``set_app_setting``, the operation
-        an agent's tool runs; a mix in one write that is applied once
-        (``store_unit_profile``, the same rows)."""
+        """Store the unit choice through ``set_app_setting``, the operation an agent's tool
+        runs (#826): a preset as ``unit_preset``, a mix as each changed ``unit_*`` (each
+        call applies the profile; the extra applies of a mix are accepted, so the GUI has no
+        write path of its own)."""
         from open_garden_planner.app.settings import get_settings
         from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.unit_preference import Quantity
         from open_garden_planner.ui.operations.context import (
             app_operation_context,
             required_context,
         )
-        from open_garden_planner.ui.operations.settings import (
-            set_app_setting,
-            store_unit_profile,
-        )
+        from open_garden_planner.ui.operations.settings import set_app_setting
 
         current = get_settings().unit_profile
         if profile == current:
@@ -738,14 +737,20 @@ class PreferencesDialog(QDialog):
             self._operation_context or app_operation_context(self), "PreferencesDialog")
         if context is None:
             return
-        if profile.preset == UnitPreset.CUSTOM:
-            store_unit_profile(context, profile)
-            return
-        try:
-            set_app_setting(context, key="unit_preset", value=profile.preset.value)
-        except OperationRefused as refused:
-            # The combo offers only the presets; a refusal is logged, never shown.
-            logger.warning("Unit preset refused: %s", refused.code)
+        if profile.preset != UnitPreset.CUSTOM:
+            changes = [("unit_preset", profile.preset.value)]
+        else:
+            changes = [
+                (f"unit_{quantity.value}", profile.system_for(quantity).value)
+                for quantity in Quantity
+                if profile.system_for(quantity) != current.system_for(quantity)
+            ]
+        for key, value in changes:
+            try:
+                set_app_setting(context, key=key, value=value)
+            except OperationRefused as refused:
+                # The combos offer only valid systems; a refusal is logged, never shown.
+                logger.warning("Unit setting %s refused: %s", key, refused.code)
 
     def _save_and_accept(self) -> None:
         from open_garden_planner.app.settings import get_settings
