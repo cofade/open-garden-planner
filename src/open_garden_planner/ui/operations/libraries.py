@@ -256,8 +256,12 @@ def create_plant_list(ctx: OpContext, *, name: str, description: str = "") -> di
     try:
         created = ctx.plant_list_store.create_list(clean, _text(description, "description"))
     except OSError as error:
+        import logging
+
+        logging.getLogger(__name__).warning("Plant list save failed: %s", error)
         raise OperationRefused(
-            "write_failed", f"Could not save plant lists: {error}"
+            "write_failed",
+            "Could not save plant lists. Check that the folder is writable.",
         ) from None
     return {"action": "create_plant_list", "list_id": created.id, "detail": ""}
 
@@ -282,8 +286,12 @@ def rename_plant_list(ctx: OpContext, *, list_id: str, name: str) -> dict[str, A
     try:
         store.rename_list(found.id, clean)
     except OSError as error:
+        import logging
+
+        logging.getLogger(__name__).warning("Plant list save failed: %s", error)
         raise OperationRefused(
-            "write_failed", f"Could not save plant lists: {error}"
+            "write_failed",
+            "Could not save plant lists. Check that the folder is writable.",
         ) from None
     return {"action": "rename_plant_list", "list_id": found.id, "detail": ""}
 
@@ -303,8 +311,12 @@ def delete_plant_list(ctx: OpContext, *, list_id: str) -> dict[str, Any]:
     try:
         store.delete_list(found.id)
     except OSError as error:
+        import logging
+
+        logging.getLogger(__name__).warning("Plant list save failed: %s", error)
         raise OperationRefused(
-            "write_failed", f"Could not save plant lists: {error}"
+            "write_failed",
+            "Could not save plant lists. Check that the folder is writable.",
         ) from None
     return {"action": "delete_plant_list", "list_id": found.id, "detail": ""}
 
@@ -362,8 +374,12 @@ def add_plant_list_entry(
     try:
         entry = ctx.plant_list_store.add_entry(found.id, record, note=clean_note)
     except OSError as error:
+        import logging
+
+        logging.getLogger(__name__).warning("Plant list save failed: %s", error)
         raise OperationRefused(
-            "write_failed", f"Could not save plant lists: {error}"
+            "write_failed",
+            "Could not save plant lists. Check that the folder is writable.",
         ) from None
     if entry is None:  # pragma: no cover - the list was checked above
         raise OperationRefused("unknown_list", f"No plant list has the id {list_id!r}.")
@@ -436,8 +452,12 @@ def update_plant_list_entry(
             move_to_list_id=target.id if target is not None else None,
         )
     except OSError as error:
+        import logging
+
+        logging.getLogger(__name__).warning("Plant list save failed: %s", error)
         raise OperationRefused(
-            "write_failed", f"Could not save plant lists: {error}"
+            "write_failed",
+            "Could not save plant lists. Check that the folder is writable.",
         ) from None
     final_list = target.id if target is not None else found.id
     return {
@@ -457,8 +477,12 @@ def remove_plant_list_entry(ctx: OpContext, *, list_id: str, entry_id: str) -> d
     try:
         ctx.plant_list_store.remove_entry(found.id, entry.id)
     except OSError as error:
+        import logging
+
+        logging.getLogger(__name__).warning("Plant list save failed: %s", error)
         raise OperationRefused(
-            "write_failed", f"Could not save plant lists: {error}"
+            "write_failed",
+            "Could not save plant lists. Check that the folder is writable.",
         ) from None
     return {"action": "remove_plant_list_entry", "list_id": found.id, "entry_id": entry.id,
             "detail": ""}
@@ -518,8 +542,12 @@ def set_favorite(
     try:
         result = store.toggle_favorite(record)
     except OSError as error:
+        import logging
+
+        logging.getLogger(__name__).warning("Plant list save failed: %s", error)
         raise OperationRefused(
-            "write_failed", f"Could not save plant lists: {error}"
+            "write_failed",
+            "Could not save plant lists. Check that the folder is writable.",
         ) from None
     return {"action": "set_favorite", "list_id": store.FAVORITES_ID,
             "detail": "favourite" if result else "not a favourite"}

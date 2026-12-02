@@ -538,3 +538,51 @@ def test_unseen_show_unseen_exception_clears_notice_and_leaves_owners_open_worki
     # Owner's first 3D open still starts cleanly.
     rig.open_3d()
     assert rig.workspace.view3d_state is View3DState.RUNNING
+
+
+def test_eye_height_change_preserves_carried_walk(rig: Rig) -> None:
+    """#1061: changing eye height during the build hold keeps the carried walk pending."""
+    rig.bed(100.0, 100.0)
+    rig.open_3d()
+    workspace, capture = rig.workspace, rig.workspace.capture
+    assert workspace.set_walking(True)
+    workspace.set_mode(WorkspaceMode.PLAN)
+    with pytest.raises(CaptureRefused):
+        capture.agent_picture((640, 360))
+    _ready_unseen(rig)
+    capture.agent_picture((640, 360))
+    workspace.set_mode(WorkspaceMode.VIEW3D)
+    assert workspace.walk_pending and not workspace.walking
+
+    workspace._on_eye_height_action(150.0)
+    assert workspace.eye_height_cm == 150.0
+    assert workspace.walk_pending
+
+    rig.open_3d()
+    assert workspace.walking
+    assert workspace.eye_height_cm == 150.0
+
+
+def test_unseen_health_poll_exception_tears_down_cleanly(rig: Rig) -> None:
+    """#1061: an exception in host.health() on an unseen engine tears it down and
+    leaves the owner's first 3D open working."""
+    notices: list[str] = []
+    rig.workspace.agent_notice.connect(notices.append)
+    rig.bed(100.0, 100.0)
+    with pytest.raises(CaptureRefused):
+        rig.workspace.capture.agent_picture((640, 360))
+    assert rig.workspace.agent_engine and rig.workspace._host is not None
+
+    def _health_boom() -> Any:
+        raise RuntimeError("health probe exploded")
+
+    rig.workspace._host.health = _health_boom  # type: ignore[method-assign]
+    rig.workspace._poll_health()
+
+    assert not rig.workspace.agent_engine
+    assert rig.workspace._host is None
+    assert rig.workspace.view3d_state is View3DState.NOT_STARTED
+    assert notices and notices[-1] == ""
+
+    rig.open_3d()
+    assert rig.workspace.view3d_state is View3DState.RUNNING

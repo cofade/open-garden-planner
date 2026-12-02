@@ -628,31 +628,27 @@ def _keepalive(ctx: base.Context, name: str, *, leak: bool = False, grab: bool =
     host = ctx.shown_host((320, 240))
     try:
         kept: list[Any] = []
-        if leak:
-            # THE control: the L0 spike's append-only keep-alive list — a replaced
-            # texture is never let go
-            host.ground._retire = kept.append  # noqa: SLF001
         rig = _Rig(host)
         host.set_shot(KEEPALIVE_TOP)
         # #1083: warm an unmeasured representative ground bake with a distinct
-        # record outside the measured loop so cycle 0 still uploads all 16
-        # fresh tiles without paying initial shader/pipeline setup.
-        alive_before = _textures_alive()
+        # record BEFORE installing the deliberate leak control and BEFORE
+        # sampling alive_before, so cycle 0 delivers 16 fresh uploads without
+        # inflating the leak control's 16..320 count.
         rig.sync.apply(
             keepalive_records(KEEPALIVE_CYCLES), sun=HIGH_SUN, ground=KEEPALIVE_PLAN
         )
         warmup_frames = present_releases(host, timeout_s=3.0)
-        api_name = host.graphics_api().lower()
-        if not grab and not leak and ("warp" in api_name or "software" in api_name):
-            assert warmup_frames >= 1, (
-                f"WARP warm-up presented {warmup_frames} frames before measured soak"
-            )
+        if leak:
+            # THE control: the L0 spike's append-only keep-alive list — a replaced
+            # texture is never let go
+            host.ground._retire = kept.append  # noqa: SLF001
         curve: list[float] = []
         held: list[int] = []
         alive: list[int] = []
         uploads: list[int] = []
         tiles: list[int] = []
         presentations: list[int] = []
+        alive_before = _textures_alive() - len(host.ground.keys())
         presented_before = host.frames_presented
         for cycle in range(KEEPALIVE_CYCLES):
             before = _tile_uploads()
@@ -673,6 +669,7 @@ def _keepalive(ctx: base.Context, name: str, *, leak: bool = False, grab: bool =
         out = {**rig.facts(), "cycles": KEEPALIVE_CYCLES, "curve_mb": curve,
                "held_per_cycle": held, "alive_per_cycle": alive, "uploads_per_cycle": uploads,
                "tiles_per_cycle": tiles, "leak": leak, "grab": grab,
+               "warmup_frames": warmup_frames,
                "frames_presented": presented,
                "frames_per_cycle": presentations,
                "graphics_api": host.graphics_api(),

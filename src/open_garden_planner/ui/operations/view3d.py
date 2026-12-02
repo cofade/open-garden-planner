@@ -287,8 +287,14 @@ def set_3d_walk(ctx: OpContext, *, on: bool, eye_height_cm: float | None = None)
         )
     workspace = _engine(ctx)
     height = None if eye_height_cm is None else float(eye_height_cm)
-    walk_active_or_pending = workspace.walking or (not on and workspace.walk_pending)
-    if (walk_active_or_pending is on) and (height is None or height == workspace.eye_height_cm):
+    # #1061: explicit Walk-off (height is None, on is False) cancels a carried
+    # walk pending build completion; a height-only change preserves it.
+    cancelling_pending = (not on) and height is None and workspace.walk_pending
+    if (
+        (workspace.walking is on)
+        and not cancelling_pending
+        and (height is None or height == workspace.eye_height_cm)
+    ):
         raise OperationRefused(
             "unchanged",
             f"Walk mode is already {'on' if on else 'off'}"
@@ -307,7 +313,7 @@ def set_3d_walk(ctx: OpContext, *, on: bool, eye_height_cm: float | None = None)
                 "There is no free ground to stand on in this garden, so walk mode cannot "
                 "start. Nothing was changed.",
             )
-    elif not on and (workspace.walking or workspace.walk_pending):
+    elif not on and (workspace.walking or cancelling_pending):
         workspace.set_walking(False)
     return {"action": "set_3d_walk", "walking": bool(workspace.walking),
             "eye_height_cm": float(workspace.eye_height_cm)}

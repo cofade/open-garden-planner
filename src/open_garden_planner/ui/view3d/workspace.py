@@ -1128,57 +1128,52 @@ class Workspace(QWidget):
             # mode, the way back to the graphics card must be on screen here too.
             self._update_compat_notice()
             return
-        self._host, self._controller, self._input = host, controller, orbit
-        # #531/#1014: the sink's own counter says which items really lost Models
-        # (a regrowth that reloads its Models in place loses none). ONE counter,
-        # on the protocol: no second estimate of "items whose geometry changed".
-        self._retire_seen = sink.items_retired
-        self._ground_season = None
-        self._look = look
-        look.set_southern(self._southern())  # L5: where the place's noon stands
-        if self._playback_active:
-            look.hold_preset(True)
-        self._living.wire(look)  # L5: the plan's weather, the life switch
-        if self.engine_factory is quick3d_engine:
-            from ...core.plant_forge import ForgeCache
-            from .forge_worker import ForgeWorker
-
-            # Render gates use the production path too.
-            self._forge_worker = ForgeWorker(
-                sink, cache=ForgeCache(max_entries=256), background=True,
-                # the plants' seasons, and from them the garden's life (L5)
-                season_sink=self._living.season_sink(host),
-            )
-            controller.set_plant_preparer(self._forge_worker.prepare_for_sync)
-        else:
-            self._forge_worker = None
-        orbit.moved.connect(self._start_camera)
-        orbit.reset_requested.connect(self.reset_view)
-        self._wire_selection(host, orbit, controller)  # L1.8: the click, the ring, the card
-        self._wire_analysis(host, orbit, controller)   # L2: drapes, sun path, probe, jumps
-        if not unseen:   # #736: the owner's photo and tour actions stay as the owner left them
-            self._capture.set_enabled(True)            # L6: pictures can be taken now
-        controller.applied.connect(self._on_applied)
-        controller.scene_reset.connect(self._on_scene_reset)
-        controller.capturing_changed.connect(self._on_capturing_changed)
-        controller.problems_changed.connect(self._update_problems)
-        controller.document_shown.connect(self._on_document_shown)
-        controller.failed.connect(self._on_sync_failed)
         try:
+            self._host, self._controller, self._input = host, controller, orbit
+            # #531/#1014: the sink's own counter says which items really lost Models
+            # (a regrowth that reloads its Models in place loses none). ONE counter,
+            # on the protocol: no second estimate of "items whose geometry changed".
+            self._retire_seen = sink.items_retired
+            self._ground_season = None
+            self._look = look
+            look.set_southern(self._southern())  # L5: where the place's noon stands
+            if self._playback_active:
+                look.hold_preset(True)
+            self._living.wire(look)  # L5: the plan's weather, the life switch
+            if self.engine_factory is quick3d_engine:
+                from ...core.plant_forge import ForgeCache
+                from .forge_worker import ForgeWorker
+
+                # Render gates use the production path too.
+                self._forge_worker = ForgeWorker(
+                    sink, cache=ForgeCache(max_entries=256), background=True,
+                    # the plants' seasons, and from them the garden's life (L5)
+                    season_sink=self._living.season_sink(host),
+                )
+                controller.set_plant_preparer(self._forge_worker.prepare_for_sync)
+            else:
+                self._forge_worker = None
+            orbit.moved.connect(self._start_camera)
+            orbit.reset_requested.connect(self.reset_view)
+            self._wire_selection(host, orbit, controller)  # L1.8: the click, the ring, the card
+            self._wire_analysis(host, orbit, controller)   # L2: drapes, sun path, probe, jumps
+            if not unseen:   # #736: the owner's photo and tour actions stay as the owner left them
+                self._capture.set_enabled(True)            # L6: pictures can be taken now
+            controller.applied.connect(self._on_applied)
+            controller.scene_reset.connect(self._on_scene_reset)
+            controller.capturing_changed.connect(self._on_capturing_changed)
+            controller.problems_changed.connect(self._update_problems)
+            controller.document_shown.connect(self._on_document_shown)
+            controller.failed.connect(self._on_sync_failed)
             if container is not None:
                 pane.show_engine(container)
             else:
                 host.show_unseen()   # #736: a window nobody sees; the pane keeps its message
-        except Exception as error:  # noqa: BLE001 - late activation failure (#1061)
+        except Exception as error:  # noqa: BLE001 - setup or activation failure (#1061)
             guard.init_failed()
             _log_failure("The 3D view could not be started", error)
             if self._agent_engine:
-                self._agent_engine = False
-                self._agent_unavailable = True
-                self._agent_warm_timer.stop()
-                self._set_agent_preparing(False)
-                self._stop_engine(keep_closed_dialog=True)
-                self._set_state(View3DState.NOT_STARTED)
+                self._fail_unseen_engine("startup/wiring failed", error)
                 return
             self._stop_engine()
             self._set_state(View3DState.FAILED)
@@ -1795,12 +1790,30 @@ class Workspace(QWidget):
 
     # ── health: first frame, graphics failure, QML warnings ──────────────────
 
+    def _fail_unseen_engine(self, reason: str, error: object) -> None:
+        """Tear down an unseen agent-only engine on any failure without touching owner state (#1061)."""
+        _LOG.error("3D unseen agent engine %s: %s", reason, log_text(error))
+        self._agent_engine = False
+        self._agent_unavailable = True
+        self._agent_warm_timer.stop()
+        self._set_agent_preparing(False)
+        self._stop_engine(keep_closed_dialog=True)
+        self._set_state(View3DState.NOT_STARTED)
+        self.guard.abandon()
+
     def _poll_health(self) -> None:
         host = self._host
         if host is None:
             self._health_timer.stop()
             return
-        health = host.health()
+        try:
+            health = host.health()
+        except Exception as poll_error:  # noqa: BLE001 - host health failure (#1061)
+            if self._agent_engine:
+                self._fail_unseen_engine("health poll failed", poll_error)
+                return
+            self._graphics_failed(str(poll_error))
+            return
         error = getattr(health, "scene_graph_error", None)
         if error:
             self._graphics_failed(str(error))
@@ -1840,14 +1853,7 @@ class Workspace(QWidget):
         the owner can still open 3D normally."""
         guard, pane = self.guard, self._pane
         if self._agent_engine:
-            _LOG.error("3D unseen agent engine graphics failed: %s", log_text(error))
-            self._agent_engine = False
-            self._agent_unavailable = True
-            self._agent_warm_timer.stop()
-            self._set_agent_preparing(False)
-            self._stop_engine(keep_closed_dialog=True)
-            self._set_state(View3DState.NOT_STARTED)
-            guard.abandon()
+            self._fail_unseen_engine("graphics failed", error)
             return
         guard.graphics_failed()
         _LOG.error("3D is unavailable on this graphics device: %s", log_text(error))

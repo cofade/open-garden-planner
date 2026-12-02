@@ -343,7 +343,7 @@ class Mp4Writer(_Sink):
         try:
             tagged = create_bounded_temp_file(
                 self.part_path.parent,
-                prefix=f"{self.path.stem}.",
+                prefix=".ogp-tag-",
                 suffix=".tmp.mp4",
             )
             self.stream = tag_colour(self.part_path, tagged)

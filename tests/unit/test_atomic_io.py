@@ -401,3 +401,36 @@ def test_write_plan_long_basename_uses_short_temp_name(tmp_path: Path) -> None:
     assert target.exists()
     assert len(seen_names) == 1
     assert len(seen_names[0]) <= 45
+
+
+def test_video_writer_deliver_long_stem_uses_short_temp_name(
+    tmp_path: Path, qtbot: Any
+) -> None:
+    """#1148: long tour filenames must use a short fixed temp prefix during tagging."""
+    long_target = tmp_path / ("t" * 120 + ".mp4")
+    writer = Mp4Writer(long_target, (640, 360), fps=30)
+    writer.part_path.write_bytes(b"fake-mp4")
+
+    seen_names: list[str] = []
+    real_os_open = os.open
+
+    def _record_excl(path: Any, flags: int, mode: int = 0o777, *args: Any, **kwargs: Any) -> int:
+        if flags & os.O_EXCL:
+            seen_names.append(Path(path).name)
+        return real_os_open(path, flags, mode, *args, **kwargs)
+
+    fake_stream = MagicMock()
+    with (
+        patch.object(os, "open", side_effect=_record_excl),
+        patch("open_garden_planner.ui.view3d.video_writer.read_stream", return_value=fake_stream),
+        patch(
+            "open_garden_planner.ui.view3d.video_writer.tag_colour",
+            side_effect=lambda _src, dst: (dst.write_bytes(b"tagged"), fake_stream)[1],
+        ),
+    ):
+        ok, message = writer._deliver()
+
+    assert ok, message
+    assert long_target.read_bytes() == b"tagged"
+    assert len(seen_names) == 1
+    assert len(seen_names[0]) <= 50

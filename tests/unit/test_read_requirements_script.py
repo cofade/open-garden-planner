@@ -434,3 +434,58 @@ raise SystemExit(mod.main(["--repo", "cofade/open-garden-planner", "1"]))
     assert b"alpha\r\nbeta\n" in proc.stdout
     assert b"alpha\r\r\nbeta" not in proc.stdout
     assert b"1111111 feat: x  \r\n\r\nbody  \r\n" in proc.stdout
+
+
+def test_cross_repo_closing_reference_is_not_fetched_from_target_repo(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#1062: closingIssuesReferences pointing to another repo must never look up
+    that issue number in --repo."""
+    import json
+    import subprocess
+
+    def _fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        payload = {
+            "number": 500,
+            "title": "PR with cross-repo close",
+            "body": "",
+            "isDraft": True,
+            "closingIssuesReferences": [
+                {"number": 42, "url": "https://github.com/other/repo/issues/42"},
+                {
+                    "number": 99,
+                    "url": "https://github.com/cofade/open-garden-planner/issues/99",
+                },
+            ],
+        }
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(payload), stderr="")
+
+    monkeypatch.setattr(rr, "_gh_binary", lambda: "gh")
+    monkeypatch.setattr(rr.subprocess, "run", _fake_run)
+    monkeypatch.setattr(rr, "get_git_context", lambda _b, _h: ("1" * 40, "fix/cross", []))
+
+    fetched: list[int] = []
+
+    def _fake_gh(num: int, _repo: str, *, include_comments: bool = True) -> Any:
+        fetched.append(num)
+        return rr.IssueRecord(
+            number=num,
+            title=f"Target #{num}",
+            state="OPEN",
+            labels=[],
+            url=f"https://github.com/cofade/open-garden-planner/issues/{num}",
+            body="Body",
+            comments=[],
+            is_pr=False,
+            route="gh",
+        )
+
+    monkeypatch.setattr(rr, "fetch_via_gh", _fake_gh)
+
+    rc = rr.main(["--repo", "cofade/open-garden-planner", "--pr", "500"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert fetched == [99]
+    assert "other/repo#42" in out
+    assert "=== ISSUE #42" not in out
+    assert "=== ISSUE #99 — Target #99 ===" in out

@@ -57,7 +57,7 @@ for sun-map contours. See the ADR-076 editing addendum and section 8.9.17.
 | Block | Responsibility |
 |---|---|
 | `models/atomic_io.py` | Stdlib-only single-attempt exclusive-create (`O_CREAT \| O_EXCL`, mode `0o600`) atomic file write and directory writability probe. Shared by `core/plan_io.py`, `models/plant_lists.py`, and `ui/view3d/video_writer.py` so Windows ACL-protected folders fail immediately without `tempfile.mkstemp`'s `TMP_MAX` retry loop (PF-LIF-14). |
-| `ui/constraint_solving.py` | Public constraint-solving boundary shared by `CanvasView` and `ui/operations/constraints.py`, replacing private `CanvasView._*`, `AddConstraintCommand._*`, and `constraint_tool._*` accesses and allowing `CanvasView.commit_command` to be removed. |
+| `ui/constraint_solving.py` | Public constraint-solving boundary shared by `CanvasView` and `ui/operations/constraints.py`, replacing private `CanvasView._*`, `AddConstraintCommand._*`, and `constraint_tool._*` accesses and allowing `ui.operations.constraints.commit_command` to be removed. |
 
 ```mermaid
 flowchart TD

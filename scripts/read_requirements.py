@@ -88,6 +88,7 @@ class PrInfo:
     body: str
     is_draft: bool
     closing_issues: list[int] = field(default_factory=list)
+    cross_repo_closing: list[str] = field(default_factory=list)
 
 
 def _gh_binary() -> str:
@@ -200,15 +201,42 @@ def fetch_pr_info(pr_number: int | None, repo: str, cwd: Path | None = None) -> 
     except json.JSONDecodeError:
         return None
     closing: list[int] = []
+    cross_repo_closing: list[str] = []
+    target_repo_low = repo.lower()
     for ref in data.get("closingIssuesReferences") or []:
-        if isinstance(ref, dict) and isinstance(ref.get("number"), int):
-            closing.append(ref["number"])
+        if not isinstance(ref, dict) or not isinstance(ref.get("number"), int):
+            continue
+        ref_num = ref["number"]
+        ref_repo: str | None = None
+        repo_obj = ref.get("repository")
+        if isinstance(repo_obj, dict):
+            nwo = repo_obj.get("nameWithOwner")
+            if isinstance(nwo, str) and nwo:
+                ref_repo = nwo
+            else:
+                owner = repo_obj.get("owner")
+                owner_login = owner.get("login") if isinstance(owner, dict) else None
+                name = repo_obj.get("name")
+                if isinstance(owner_login, str) and isinstance(name, str):
+                    ref_repo = f"{owner_login}/{name}"
+        if ref_repo is None and isinstance(ref.get("url"), str):
+            url_m = re.search(
+                r"github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/\d+",
+                ref["url"],
+            )
+            if url_m:
+                ref_repo = url_m.group(1)
+        if ref_repo is not None and ref_repo.lower() != target_repo_low:
+            cross_repo_closing.append(f"{ref_repo}#{ref_num}")
+        else:
+            closing.append(ref_num)
     return PrInfo(
         number=int(data["number"]),
         title=str(data.get("title") or ""),
         body=str(data.get("body") or ""),
         is_draft=bool(data.get("isDraft", False)),
         closing_issues=closing,
+        cross_repo_closing=cross_repo_closing,
     )
 
 
@@ -442,6 +470,13 @@ def render_text(
         lines.append(f"=== END ISSUE #{rec.number} ===")
         lines.append("")
 
+    if pr is not None and pr.cross_repo_closing:
+        lines.append(
+            "Cross-repository closing references (outside --repo, not fetched): "
+            + ", ".join(pr.cross_repo_closing)
+        )
+        lines.append("")
+
     if referenced_prs:
         sorted_prs = sorted(referenced_prs, key=lambda r: r.number)
         pr_list = ", ".join(f"#{r.number}" for r in sorted_prs)
@@ -515,6 +550,7 @@ def render_json(
                 "body": pr.body,
                 "is_draft": pr.is_draft,
                 "closing_issues": pr.closing_issues,
+                "cross_repo_closing": pr.cross_repo_closing,
             }
             if pr is not None
             else None
