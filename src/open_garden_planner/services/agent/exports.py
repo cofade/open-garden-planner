@@ -437,7 +437,13 @@ def export_csv_file(
         project_manager=project_manager,
     )
     if kind == "shopping_list":
-        items = ShoppingListService(scene, soil_service, project_manager).build()
+        # The rows ticked "Have" (already owned) are left out, as the dialog's export
+        # leaves them out and as set_shopping_item says (#826 group B).
+        items = [
+            item
+            for item in ShoppingListService(scene, soil_service, project_manager).build()
+            if not project_manager.is_shopping_item_excluded(item.id)
+        ]
         row_count = ExportService.export_shopping_list_to_csv(items, resolved)
     elif kind == "plant_list":
         row_count = ExportService.export_plant_list_to_csv(
