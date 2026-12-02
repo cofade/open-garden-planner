@@ -1779,8 +1779,9 @@ def test_the_scan_is_not_blind(real_scan: g7.Scan) -> None:
     declared_actions = sum(1 for d in real_scan.declarations if d.helper == "bind_action")
     assert counts["qaction"] + declared_actions > 50
     # ... and the raw QAction count is checked on its own too: the sum alone would pass a
-    # scanner that no longer sees a single bare ``QAction(...)`` (17 remain, #835 review).
-    assert counts["qaction"] >= 3
+    # scanner that no longer sees a single bare ``QAction(...)`` (#835 review; one remains
+    # after #826 group C, the Exit entry, so the floor is that one).
+    assert counts["qaction"] >= 1
     assert sum(1 for k in counts if k.startswith("key:")) > 11
 
 

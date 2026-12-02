@@ -591,20 +591,22 @@ class GardenPlannerApp(QMainWindow):
     def _setup_edit_menu(self, menu: QMenu) -> None:
         """Set up the Edit menu actions."""
         # Undo
-        self._undo_action = QAction(self.tr("&Undo"), self)
+        self._undo_action = bind_action(
+            self.tr("&Undo"), op="undo", parent=self, triggered=self._on_undo
+        )
         self._undo_action.setShortcut(QKeySequence("Ctrl+Z"))
         self._undo_action.setStatusTip(self.tr("Undo the last action"))
         self._undo_action.setEnabled(False)  # Disabled until there's something to undo
-        self._undo_action.triggered.connect(self._on_undo)
         self._set_action_icon(self._undo_action, "undo")
         menu.addAction(self._undo_action)
 
         # Redo
-        self._redo_action = QAction(self.tr("&Redo"), self)
+        self._redo_action = bind_action(
+            self.tr("&Redo"), op="redo", parent=self, triggered=self._on_redo
+        )
         self._redo_action.setShortcut(QKeySequence("Ctrl+Y"))
         self._redo_action.setStatusTip(self.tr("Redo the last undone action"))
         self._redo_action.setEnabled(False)  # Disabled until there's something to redo
-        self._redo_action.triggered.connect(self._on_redo)
         self._set_action_icon(self._redo_action, "redo")
         menu.addAction(self._redo_action)
 
@@ -4003,21 +4005,25 @@ class GardenPlannerApp(QMainWindow):
         self._ui_state.save_splitter("main", self._main_splitter)
 
     def _on_undo(self) -> None:
-        """Handle Undo action."""
+        """Handle Undo action: the undo operation the agent's undo tool runs (#826)."""
+        from open_garden_planner.ui.operations.history import undo
+
         cmd_mgr = self.canvas_view.command_manager
         if cmd_mgr.can_undo:
             desc = cmd_mgr.undo_description
-            cmd_mgr.undo()
+            undo(self._agent_host.op_context)
             self.statusBar().showMessage(self.tr("Undo: {desc}").format(desc=desc))
         else:
             self.statusBar().showMessage(self.tr("Nothing to undo"))
 
     def _on_redo(self) -> None:
-        """Handle Redo action."""
+        """Handle Redo action: the redo operation the agent's redo tool runs (#826)."""
+        from open_garden_planner.ui.operations.history import redo
+
         cmd_mgr = self.canvas_view.command_manager
         if cmd_mgr.can_redo:
             desc = cmd_mgr.redo_description
-            cmd_mgr.redo()
+            redo(self._agent_host.op_context)
             self.statusBar().showMessage(self.tr("Redo: {desc}").format(desc=desc))
         else:
             self.statusBar().showMessage(self.tr("Nothing to redo"))

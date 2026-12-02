@@ -130,11 +130,11 @@
   },
   "G3_constructions": {},
   "g7": {
-    "qaction": 3,
+    "qaction": 1,
     "qshortcut": 1,
     "add_action_text": 14,
     "connect:clicked": 39,
-    "connect:triggered": 6,
+    "connect:triggered": 4,
     "connect:toggled": 10,
     "connect:activated": 0,
     "connect:currentIndexChanged": 19,
