@@ -4805,13 +4805,13 @@ the `garden://plant-lists` resource reads the library store itself) and `plan_da
 `plan-my-week` prompt's default date; else today). The app has both capabilities; a stub has
 one only when it answers that operation.
 
-The registered surface with editing on is **218 tools, 7 resources and 6 prompts** (63 tools
+The registered surface with editing on is **219 tools, 7 resources and 6 prompts** (63 tools
 with the write gate off, all of them `open`; `tests/data/agent_api_surface.json` is the exact
 record):
 
 | Toolset | Tools | Open (read) | Behind the write token |
 |---------|-------|-------------|------------------------|
-| `core` | 56 | 23: `find_objects`, `get_diagnostics`, `get_history`, `get_object`, `get_object_height`, `get_plan_summary`, `list_creatable_types`, `list_layers`, `list_object_heights`, `list_object_properties`, `list_objects`, the seven `measure_*`, `nearest_objects`, `objects_in`, `objects_in_region`, `plants_in_bed`, `site_extents` | 33: object create/move/position/delete (single and several), arrange, layers (create, rename, delete, reorder, active, property, object layer), group/ungroup, copy/cut/paste/duplicate, properties, type, height, canvas size, background images (import, list, set, calibrate, remove, satellite), `undo`, `redo` |
+| `core` | 57 | 23: `find_objects`, `get_diagnostics`, `get_history`, `get_object`, `get_object_height`, `get_plan_summary`, `list_creatable_types`, `list_layers`, `list_object_heights`, `list_object_properties`, `list_objects`, the seven `measure_*`, `nearest_objects`, `objects_in`, `objects_in_region`, `plants_in_bed`, `site_extents` | 34: object create/move/position/delete (single and several), arrange, layers (create, rename, delete, reorder, active, property, object layer, several objects' layer), group/ungroup, copy/cut/paste/duplicate, properties, type, height, canvas size, background images (import, list, set, calibrate, remove, satellite), `undo`, `redo` |
 | `cad` | 37 | 4: `get_geometry`, `list_anchors`, `list_constraints`, `list_guides` | 33: resize, rotate, vertices, curves, arcs, text, construction lines and circles, reference points, trim/extend/split/offset/fillet/chamfer, mirror, boolean, align, distribute, the four arrays, constraints and the position lock, guides |
 | `garden` | 62 | 23: companions and compatible sets, placement, succession, tasks and calendar, soil status/mismatches/amendments, shopping list, location, north orientation, plant details, guilds, the record lists | 39: species and bed links, plant grids, succession plans, manual tasks and task status, soil tests, harvest, pest and journal records, propagation dates, planting records, amendment preferences, shopping items, location, north orientation, seasons, guilds, food-forest layers, online species |
 | `library` | 20 | 5: `export_plant_list`, `list_custom_plants`, `list_plant_lists`, `list_seed_packets`, `search_plant_catalog` | 15: plant lists and favourites, custom plants, seed packets, guild templates, `search_plants_online`, `fetch_companion_data` |
@@ -11893,13 +11893,13 @@ package 2 (#817-#820, #832; 127 tools). Before it, 18 tests with 9 domain tests 
 10 s under `-n 6`; with 8 domains before #816 it took 10-18 s.
 
 **The state during the close-out (#826 in progress, measured 2026-12-02).** `check_agent_parity.py` passes;
-`tests/parity` has one scenario per registered tool (218, pinned by
+`tests/parity` has one scenario per registered tool (219, pinned by
 `test_every_registered_tool_has_exactly_one_scenario`); the exemption list is empty; G3's
 baseline is zero. The other baselines are NOT zero; #826's acceptance row asks for zero (apart
 from the live-preview entries), so that row is unmet (TD-043) and burns down in follow-up pull
-requests: G1 counts 52 constructions of 31 command classes and 59 pushes, G2 47 writes of 37
-kinds, after group A below (it started from 60 and 36, 66, 48 and 38); G7 after group C is
-in the [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md) (it started from 378 actions and connections and
+requests: G1 counts 34 constructions of 21 command classes and 26 pushes, G2 34 writes of 27
+kinds, after groups A and B below (it started from 60 and 36, 66, 48 and 38); G7 after groups C
+and B counts 42 actions and connections and 11 key tables, in the [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md) (it started from 378 actions and connections and
 57 key tables). What they are, by kind:
 
 - *A data-changing GUI action with NO operation* (16 of the 174 G1/G2 sites; none left): Set
@@ -11909,12 +11909,16 @@ in the [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-p
   `rename_camera_tour`, `delete_camera_tour`, `create_plant_grid`, `create_reference_point`,
   `edit_reference_point`; the units as `set_app_setting` rows), and the GUI calls it
   (FR-AGENT-94 to FR-AGENT-98, ADR-084 group-A addendum).
-- *A GUI handler older than its operation that builds the same command* (85 sites: the Layers panel's
-  add, rename, delete, visibility, lock and opacity; the Tasks view; Properties-panel rows;
-  canvas creation tools). The operation exists and the agent uses it; the GUI's copy is a
-  migration still to do, one site at a time, without raising a number. Where the GUI and the
-  operation refuse differently (the agent's delete refuses a locked layer, the panel does not),
-  the migration is an owner decision, not a mechanical change.
+- *A GUI handler older than its operation that builds the same command* (85 sites, group B,
+  burnt down: 63 routed, 21 moved to the kinds below as owner decision items, one left). The
+  Layers panel, the Tasks view, the File menu, Preferences, the Properties and Plant Details
+  panels, the item menus, the nudge, the CSV exports and Attach Photo run their operations;
+  where the GUI reached further than the tool (a locked target layer, a drilled-down member,
+  a live slider's old value), an internal keyword no tool passes keeps the GUI's behaviour,
+  and where the two refused differently the coordinator decided (a locked layer is not deleted
+  from the GUI either). What moved out (the drawing tools' handover, the plant drop, the
+  Position fields, the species fields, the document path's manager calls) and the policy calls
+  are in the snapshot's "Owner decisions (group B)" and the ADR-084 group B addendum.
 - *Command factories that operations call* (`core/commands.py`, `core/guild_commands.py`,
   `ui/canvas/geometry_apply.py`, `ui/object_property_apply.py`): the construction is counted
   where it is written, though the push happens in the operation.
@@ -11929,13 +11933,12 @@ in the [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-p
   camera keys, dialog drafts, list filters, tool drafts' Esc and Backspace, windows that only
   open and tools that do not prompt on activation; `op=` where the handler runs the operation
   or the body it shares (Delete reaches `delete_objects`, Edit > Undo and Redo now call `undo`
-  and `redo`). What stays counted changes data, or is not yet proven not to: a handler that
-  builds its own write (the Layers panel, the Properties and plant panels' fields, Show Area,
-  Move to Layer, Arrange, the Tasks view, the welcome window, the exports of the shopping list
-  and harvest), a write with no operation (photo attachment, the AI client's config, the
-  renderer flag, the update download, the Fillet and Chamfer prompts), a key that finishes or
-  commits (Return in the drawing tools and the label editor, Esc in the text editors), and
-  Exit. The list with a reason per site is in the group C section of the
+  and `redo`); group B declared the entries it routed `op=`. What stays counted changes data,
+  or is not yet proven not to: a handler that builds its own write (the Properties panel's
+  Position and live edits, Plant Details' species fields, the Camera Tour dialog's recording),
+  a write with no operation (the shopping list as PDF, the AI client's config, the renderer
+  flag, the update download, the Fillet and Chamfer prompts), a key that finishes or commits
+  (Return in the drawing tools, Esc in the text editors), and Exit. The list with a reason per site is in the group C section of the
   [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).
 
 **Known holes.** Each is planted as an `xfail(strict=True)` test in

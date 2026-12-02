@@ -14,32 +14,34 @@ G1/G2, `agent_parity_gui_sources.scan(root)` for G7.
 
 The second column is the measurement above; the third is after group A was burnt down (#826
 group A pull request, same day): each of its 16 sites now calls an operation. The fourth is
-after group C (#826 group C pull request, same day): the G7 entry points were declared.
+after group C (#826 group C pull request, same day): the G7 entry points were declared. The
+fifth is after group B (#826 group B pull request, same day): the GUI handlers run the
+operations (see the group B section).
 
-| Gate | Measured | After group A | After group C |
-|---|---|---|---|
-| G1 constructions | 60 (36 command classes) | 52 (31 command classes) | 52 (unchanged) |
-| G1 pushes | 66 (`execute` 51, `register_applied` 8, `register_applied_with_membership` 7) | 59 (`execute` 44, the others unchanged) | 59 (unchanged) |
-| G2 writes | 48 (38 keys) | 47 (37 keys) | 47 (unchanged) |
-| G3 | 0 | 0 | 0 |
-| G7 | 378 actions and connections, plus 57 key tables holding 95 key codes (the scan lists 476 lines: 378 plus 98 key lines, because one key code can sit on several lines) | 372 actions and connections (the north menu entry and the four tour buttons are declared), the same 57 key tables | 134 actions and connections, plus 12 key tables holding 17 key codes (296 declarations added: 245 `view_only=`, 51 `op=`) |
-| Live-preview exceptions | 6 (resize and rotate handles, listed in the baseline file) | 6 | 6 |
-| Exemptions | 0 (`quality/agent-parity-exemptions.json` is empty) | 0 | 0 |
+| Gate | Measured | After group A | After group C | After group B |
+|---|---|---|---|---|
+| G1 constructions | 60 (36 command classes) | 52 (31 command classes) | 52 (unchanged) | 34 (21 command classes) |
+| G1 pushes | 66 (`execute` 51, `register_applied` 8, `register_applied_with_membership` 7) | 59 (`execute` 44, the others unchanged) | 59 (unchanged) | 26 (`execute` 11, the others unchanged) |
+| G2 writes | 48 (38 keys) | 47 (37 keys) | 47 (unchanged) | 34 (27 keys) |
+| G3 | 0 | 0 | 0 | 0 |
+| G7 | 378 actions and connections, plus 57 key tables holding 95 key codes (the scan lists 476 lines: 378 plus 98 key lines, because one key code can sit on several lines) | 372 actions and connections (the north menu entry and the four tour buttons are declared), the same 57 key tables | 134 actions and connections, plus 12 key tables holding 17 key codes (296 declarations added: 245 `view_only=`, 51 `op=`) | 42 actions and connections, plus 11 key tables holding 15 key codes (92 declarations added: 91 `op=`, 1 `view_only=`) |
+| Live-preview exceptions | 6 (resize and rotate handles, listed in the baseline file) | 6 | 6 | 6 |
+| Exemptions | 0 (`quality/agent-parity-exemptions.json` is empty) | 0 | 0 | 0 |
 
 ## Groups
 
 | Group | Sites |
 |---|---|
 | A. Changes data, NO operation | **16** (G1/G2); burnt down, 0 left |
-| B. Operation exists; routing needs a policy decision or translated GUI refusal texts | 85 (G1/G2) |
+| B. Operation exists; routing needs a policy decision or translated GUI refusal texts | 85 (G1/G2); burnt down: 63 routed, 21 moved to D (owner decision items), 1 left (the drill-down nudge of a group member) |
 | C. G7 entry points needing an `op=` / `view_only=` / `declare_key` declaration | 476 scan lines; burnt down to 134 actions and connections and 12 key tables, each of which changes data or is not yet proven not to (see the group C section) |
-| D. Allowed by design or must stay | 73 (G1/G2), plus the 6 live-preview entries |
+| D. Allowed by design or must stay | 93 (G1/G2: the 73, plus 21 from group B, less `run_property`, deleted in group B), plus the 6 live-preview entries |
 
 Group A, by action: Set North Orientation (2), the saved camera tours save/rename/delete (6),
 the Plant Grid tool's commit (4), placing and editing a reference point (3), the unit profile in
 Preferences (1). Each now has an operation and a tool, and the GUI calls the operation (see the
-list below). The clearest policy
-question in group B: `delete_layer` refuses a locked layer, while the Layers panel deletes it.
+list below). Group B's policy calls (a locked layer is not deleted from the GUI either, and the
+rest) and its owner decision items are in the group B section.
 
 Group C was classified site by site; what is left is listed in its section below, each site
 with the operation it waits for or the reason it has none.
@@ -55,25 +57,25 @@ and one `declare_key` covers every test of that key in its handler). The G7 sect
 codes). Every site left changes data, or is not yet proven not to, and is listed below; [agent-parity-g7-sites-2026-12.md](agent-parity-g7-sites-2026-12.md) lists the counted
 lines as they now stand.
 
-| Family | Before | After |
-|---|---|---|
-| `qaction` | 16 | 1 |
-| `qshortcut` | 1 | 1 |
-| `add_action_text` | 59 | 14 |
-| `connect:clicked` | 107 | 40 |
-| `connect:triggered` | 30 | 4 |
-| `connect:toggled` | 25 | 10 |
-| `connect:currentIndexChanged` | 46 | 19 |
-| `connect:valueChanged` | 44 | 27 |
-| `connect:editingFinished` | 16 | 12 |
-| `connect:stateChanged` | 6 | 3 |
-| `connect:dateChanged` | 10 | 2 |
-| `connect:timeChanged` | 3 | 0 |
-| `connect:textEdited` | 4 | 0 |
-| `connect:activated` | 2 | 0 |
-| `connect:currentTextChanged` | 1 | 0 |
-| `connect:sliderReleased` | 2 | 1 |
-| key tables (key codes) | 57 (95) | 12 (17) |
+| Family | Before | After group C | After group B |
+|---|---|---|---|
+| `qaction` | 16 | 1 | 1 |
+| `qshortcut` | 1 | 1 | 1 |
+| `add_action_text` | 59 | 14 | 0 |
+| `connect:clicked` | 107 | 40 | 11 |
+| `connect:triggered` | 30 | 4 | 1 |
+| `connect:toggled` | 25 | 10 | 2 |
+| `connect:currentIndexChanged` | 46 | 19 | 7 |
+| `connect:valueChanged` | 44 | 27 | 13 |
+| `connect:editingFinished` | 16 | 12 | 5 |
+| `connect:stateChanged` | 6 | 3 | 1 |
+| `connect:dateChanged` | 10 | 2 | 0 |
+| `connect:timeChanged` | 3 | 0 | 0 |
+| `connect:textEdited` | 4 | 0 | 0 |
+| `connect:activated` | 2 | 0 | 0 |
+| `connect:currentTextChanged` | 1 | 0 | 0 |
+| `connect:sliderReleased` | 2 | 1 | 0 |
+| key tables (key codes) | 57 (95) | 12 (17) | 11 (15) |
 
 **Outcome by area.** `view_only=`: the 3D camera keys (orbit, walk, the before/after wipe) and
 the Camera Tour dialog's draft controls and Preview; the toolbars, gallery, search field,
@@ -126,13 +128,13 @@ Group B: an operation exists, the handler builds its own write.
 - `ui/panels/plant_database_panel.py:170, 180, 184, 189, 193, 497, 503, 572, 596, 603, 610, 617, 631, 650, 667, 685, 700, 715, 726, 737, 748, 755, 762, 782, 796, 817, 830, 856, 870, 885, 889, 932, 953, 1538, 1545, 1552`: species and instance fields, dates, the seed packet, custom fields, Create/Load custom plant: `set_plant_details`, `set_species`, `save_custom_plant`. **Group B2:** the five `EditableField` lines are gone (the class was unused, deleted); the instance fields, dates, traits, seed packet and custom fields are routed to `set_plant_details` and declared, Create/Load Custom Plant to `apply_species_record` (with the GUI-only `allow_constrained` and `allow_group_member`: a constrained plant and a drilled-down member take the record as before). Left counted: the species fields (`_on_field_changed`, owner decision, see group D).
 - `ui/canvas/items/circle_item.py:1221`, `ellipse_item.py:277`, `polygon_item.py:832`, `rectangle_item.py:664` (Show Area) and `garden_item.py:1217` (Show/Hide Grid): `run_property`, not `set_object_properties`' applicator. **Group B2:** routed (`properties.edit_item_properties`; `run_property` deleted) and declared `op="set_object_properties"`.
 - `ui/canvas/items/garden_item.py:2030` (Move to Layer) and `2102` (Arrange), `ui/reference_points.py:425, 428`: `MoveToLayerCommand` and `_dispatch_arrange`: `set_object_layer`, `arrange_object(s)`. **Group B2:** routed (`set_objects_layer`, `arrange_items`) and declared.
-- `ui/canvas/items/garden_item.py:1238` (Plan Succession): the app builds `SetSuccessionPlanCommand`: `set_succession_plan`. **Group B2:** declared `op="set_succession_plan"`; the app's handler (`_open_succession_plan_dialog`, B1's file) builds the command until B1 routes it.
+- `ui/canvas/items/garden_item.py:1238` (Plan Succession): the app builds `SetSuccessionPlanCommand`: `set_succession_plan`. **Group B2:** declared `op="set_succession_plan"`; the app's handler (`_open_succession_plan_dialog`) runs `set_succession_plan` since group B1 (`plan=`, GUI-only), so the declaration is honest.
 - `ui/canvas/items/garden_item.py:1891` (label editor Return/Enter): the name commit is a registered live edit: `set_object_properties`. **Group B2:** routed (`edit_item_properties`) and declared.
 - `ui/canvas/items/vertex_handles.py:275, 277, 280, 421`: insert, delete and add a vertex through `register_applied_with_membership`: `add_vertex`, `delete_vertex`. **Group B2:** routed (`vertex_handles.run_vertex_operation`: `add_vertex`, `delete_vertex`; `test_constrained_vertex_equivalence` pins the same plan through both paths) and declared. A refusal (the vertex limit, an object locked in place) shows the common status text.
 - `core/tools/polygon_tool.py:134`, `polyline_tool.py:118`, `bezier_tool.py:141` (Return/Enter) and `ui/widgets/dynamic_input_overlay.py:221, 340` (Return): finish the shape through `CanvasView.add_item`: `create_object`, `create_bezier`. **Group B3: moved to group D** with `add_item` (below): `add_item` is the one handover of every drawing tool. Measured (#826 group B3 probe): a rectangle drawn with the tool and one made by `create_object` serialise alike, but on a locked active layer the tool draws and `create_object` refuses (`locked_layer`), and a house drawn with the Polygon tool is two undo steps (the house, then its ridge) where `create_object` makes one; the arc and polyline tools add auto-constraints after the item (`emit_for_polyline`). Owner decision.
 - `core/tools/text_tool.py:72`, `callout_tool.py:101` (Esc), `ui/canvas/items/text_item.py:344` and `callout_item.py:55` (Esc): commit the text, or withdraw the pending placement with its command: `create_text`, `set_object_properties`. **Group B3: moved to group D** with `add_cancellable_item`: the annotation is placed empty before its text is typed and withdrawn without a trace on cancel, while `create_text` takes the finished text. Owner decision.
 - `ui/views/tasks_view.py:167, 420, 422`: add, edit and delete a manual task: `add_manual_task`, `edit_manual_task`, `delete_manual_task`. **Routed (#826 group B1)**: declared; the dialog passes `allow_untitled=True`.
-- `ui/panels/find_replace_panel.py:105`: apply a layer to the matches: `set_object_layer`. **Waits for B2 (#826 group B)**: routed to B2's new `set_objects_layer` at integration; left as it is on the B1 branch.
+- `ui/panels/find_replace_panel.py:105`: apply a layer to the matches: `set_object_layer`. **Routed (#826 group B, at integration)**: declared `op="set_objects_layer"`; Apply runs `set_objects_layer` as one step with the GUI-only `onto_locked` and `allow_journal_pin`. A match inside a group or on a locked layer is now skipped and counted in the status bar (the old command moved it), as Replace species in the same panel skips one; owner decision item.
 - `ui/widgets/sun_sim_toolbar.py:747, 750`: reveal a plant hidden by the plan date (shows its layer): `set_layer_property`. **Routed (#826 group B1)**: one `bind_action`; `_show_layer` runs `set_layer_property` with the app's context.
 - `ui/dialogs/welcome_dialog.py:152, 181, 188, 196, 222`, `ui/dialogs/season_manager_dialog.py:95`, `ui/widgets/template_gallery.py:53`: clear the recent list, new, open, open a season, open a template, the start-up switch: `clear_recent_plans`, `new_plan`, `open_plan`, `new_plan_from_template`, `set_app_setting`. **Routed (#826 group B1)**: all declared; Clear Recent and the switch run their operations in the dialog.
 - `ui/dialogs/preferences_dialog.py:533` (Save) and `ui/widgets/update_bar.py:152` (Skip this version): settings written directly: `set_app_setting` (the keys and Agent API switches among them stay never exposed). **Routed (#826 group B1)**: Save is declared `op="set_app_setting"` and stores the frost, overdue, touch and 3D settings through it; the API keys and the Agent API switches it also writes stay direct (group D, never exposed). Skip this version runs `set_app_setting(skipped_version)`.
@@ -168,6 +170,75 @@ Garden menu's "Set default soil test" already was), Preferences (view-only: its 
 counted write; the handler only applies the settings to the running app), and the online plant
 search (view-only: it spends the user's quota but writes nothing).
 
+## Group B (#826)
+
+Burnt down on 2026-12-02 (#826 group B pull request) in three areas merged into one branch:
+B1 (the window's File, layer, succession, weather and update handlers, the Layers panel, the
+Tasks tab, the Welcome and Preferences dialogs, the sun toolbar's hidden-plant menu), B2 (the
+Properties panel, Plant Details, the canvas items' menus, the species helpers) and B3 (the
+arrow-key nudge, the CSV exports, Attach Photo). Of the 85 G1/G2 sites, 63 now run their
+operation, 21 moved to group D and one is left counted. G1 constructions went from 52 to 34,
+G1 pushes from 59 to 26, G2 writes from 47 to 34; the G7 section from 134 actions and
+connections and 12 key tables to 42 and 11, with 92 declarations added (91 `op=`, 1
+`view_only=`). One operation and tool is new, `set_objects_layer` (FR-AGENT-99): 219 tools
+with editing on. The policy calls are recorded in the ADR-084 group B addendum.
+
+### Owner decisions (group B)
+
+The coordinator and the area agents made these calls under the owner's authorisation of the
+autonomous #826 run; each is open to the owner's overruling.
+
+Policy calls that change what the user or an agent sees:
+
+1. A locked layer is not deleted from the Layers panel either; the user unlocks it first
+   (before: the panel deleted it and its objects).
+2. Renaming a layer to its own name, and any other request that changes nothing, is silent in
+   the GUI (the operation's coded `unchanged` refusal).
+3. A live slider (layer opacity) previews; the commit runs the operation with the drag's
+   start as the old value, one undo step.
+4. Plant Details' spin drags still merge into one undo step: each tick runs
+   `set_plant_details`, and its step is folded into the gesture's first and discarded.
+5. The GUI-only keywords (`previous_opacity`, `allow_untitled`, `plan`, `any_suffix`,
+   `onto_locked`, `allow_journal_pin`, `allow_group_member`, `allow_constrained`,
+   `allow_journal_pins`, `riders`) keep the GUI's reach; no tool passes them.
+6. Find & Replace's layer Apply skips a match inside a group or on a locked layer and says how
+   many it skipped (before: it moved them); when every match is already on the layer it adds
+   no undo step (before: an empty one).
+7. The agent's `export_csv(kind="shopping_list")` leaves out the rows ticked "Have", as the
+   dialog's export did and as `set_shopping_item`'s description promised (before: the tool
+   wrote them). The tool's name, parameters and description are unchanged.
+8. Attach Photo refuses a file that is not a readable image (the record operations' own
+   check).
+9. The arrow-key nudge of a top-level selection is `move_objects`: a constraint that reaches
+   into a group is refused and a deformable partner keeps its vertex corrections (the nudge
+   defects pinned in #825's matrix).
+10. Smaller GUI changes from B1's routing: a layer, task or bed removed while its control was
+    open is said in words; File > Open refuses a missing path before the load; Preferences
+    stores its settings at Save; Save ends a showcase inside the operation, so a clock
+    listener's error reads as a failed save.
+
+Sites moved to group D or left counted, each waiting for a decision:
+
+11. The document path's `ProjectManager.new_project`, `set_season` and `load` stay in the
+    window (`_new_project_document`, `_load_project_file`): move them into the operations with
+    before and after hooks, or keep them.
+12. `main.py`'s `--benchmark-startup` switch (not a user action).
+13. The Properties panel's Position fields: the panel moves the one object (a bed without its
+    plants, no bed relink); `move_object` moves like a drag. Should the panel move like a drag?
+14. Plant Details' species fields: ADR-084 answered #816's option (c) with "no tool edits a
+    placed plant's species fields"; routing needs that reversed and a new operation.
+15. `build_species_command`, the shared builder of `set_species`, `apply_species_record` and
+    `replace_species`.
+16. The drawing tools' handover (`add_item`, `add_cancellable_item`, the Return/Enter and the
+    Text and Callout Esc keys), the plant drop and the polyline auto-constraints: routing means
+    rebuilding every tool's item through a spec, or new internal keywords.
+17. The drill-down nudge of one group member (left counted): `move_object` adds a bed-link
+    reconcile and the constrained preflight this path does not run.
+18. The Camera Tour dialog's Save Video, Save PNG Sequence and Cancel (left counted, #1158):
+    `record_3d_tour` takes no date or time range, saved tour or quality.
+19. `delete_layer` does not refuse a locked REPLACEMENT layer, so an agent can move a layer's
+    objects onto one (the panel checks it); closing that gap changes an existing tool.
+
 ## Sites (G1/G2)
 
 ### A. Data-changing sites with NO operation: 16 sites (burnt down)
@@ -199,7 +270,7 @@ Each site below now calls an operation; the lines are as measured, before the ch
 - `ui/view3d/workspace_capture.py:817` G1 `DeleteCameraTourCommand` in `WorkspaceCaptureCoordinator.delete_tour`: delete a saved camera tour: no operation
 - `ui/view3d/workspace_capture.py:817` G1 `execute` in `WorkspaceCaptureCoordinator.delete_tour`: delete a saved camera tour: no operation
 
-### B. Operation exists; routing needs a policy decision or GUI refusal texts: 85 sites
+### B. Operation exists; routing needs a policy decision or GUI refusal texts: 85 sites (burnt down: 63 routed, 21 moved to D, 1 left)
 
 - `app/application.py:2530` G2 `AppSettings.skipped_version=` in `GardenPlannerApp._on_skip_version`: set_app_setting(skipped_version) **Routed (#826 group B1)**: set_app_setting.
 - `app/application.py:3170` G2 `ProjectManager.set_plan_weather` in `GardenPlannerApp._store_plan_weather`: set_3d_weather **Routed (#826 group B1)**: the write moved into `set_3d_weather`; the window's `weather_chosen` listener is gone.
@@ -248,8 +319,8 @@ Each site below now calls an operation; the lines are as measured, before the ch
 - `ui/dialogs/preferences_dialog.py:747` G2 `AppSettings.view3d_sky_model=` in `PreferencesDialog._save_and_accept`: set_app_setting **Routed (#826 group B1)**: set_app_setting.
 - `ui/dialogs/welcome_dialog.py:308` G2 `AppSettings.clear_recent_files` in `WelcomeDialog._on_clear_recent`: clear_recent_plans **Routed (#826 group B1)**: clear_recent_plans.
 - `ui/dialogs/welcome_dialog.py:315` G2 `AppSettings.show_welcome_on_startup=` in `WelcomeDialog._on_checkbox_changed`: set_app_setting(show_welcome_on_startup) **Routed (#826 group B1)**: set_app_setting.
-- `ui/panels/find_replace_panel.py:273` G1 `MoveToLayerCommand` in `FindReplacePanel._on_apply_layer`: set_object_layer (several items, one step) **Waits for B2**: `set_objects_layer` at integration.
-- `ui/panels/find_replace_panel.py:276` G1 `execute` in `FindReplacePanel._on_apply_layer`: set_object_layer (several items, one step) **Waits for B2**: `set_objects_layer` at integration.
+- `ui/panels/find_replace_panel.py:273` G1 `MoveToLayerCommand` in `FindReplacePanel._on_apply_layer`: set_object_layer (several items, one step) **Routed (#826 group B, at integration)**: `set_objects_layer`.
+- `ui/panels/find_replace_panel.py:276` G1 `execute` in `FindReplacePanel._on_apply_layer`: set_object_layer (several items, one step) **Routed (#826 group B, at integration)**: `set_objects_layer`.
 - `ui/panels/plant_database_panel.py:991` G1 `execute` in `PlantDatabasePanel._push_or_merge_species_cmd`: set_plant_details (merges keystrokes into one step) **Moved to group D (group B2, owner decision):** a placed plant's SPECIES fields have no operation: ADR-084 answers #816's option (c) with "no tool edits a placed plant's species fields"; routing needs that decision reversed and a new operation. The keystroke merge stays.
 - `ui/panels/plant_database_panel.py:1018` G1 `execute` in `PlantDatabasePanel._push_or_merge_instance_cmd`: set_plant_details **Routed (group B2):** `set_plant_details`; a spin drag's ticks still merge into one step (policy 4): each tick runs the operation, and its step is folded into the gesture's first (`PlantInstanceEditCommand.absorb_applied`) and taken off with `CommandManager.discard`, which writes nothing.
 - `ui/panels/plant_database_panel.py:1159` G1 `PlantSpeciesEditCommand` in `PlantDatabasePanel._on_field_changed`: set_plant_details **Moved to group D (group B2, owner decision):** species fields, as at line 991.
@@ -282,7 +353,7 @@ Each site below now calls an operation; the lines are as measured, before the ch
 - `ui/widgets/sun_sim_toolbar.py:745` G1 `SetLayerPropertyCommand` in `SunSimToolbar._reveal`: set_layer_property(visible) (reveals a hidden layer) **Routed (#826 group B1)**: set_layer_property(visible).
 - `ui/widgets/sun_sim_toolbar.py:745` G1 `execute` in `SunSimToolbar._reveal`: set_layer_property(visible) (reveals a hidden layer) **Routed (#826 group B1)**: set_layer_property(visible).
 
-### D. Allowed by design / must stay: 73 sites
+### D. Allowed by design / must stay: 93 sites (73, plus 21 from group B, less `run_property`)
 
 Moved here by group B3 (#826; owner decision items, the agent's call under the autonomous run):
 
