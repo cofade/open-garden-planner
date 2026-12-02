@@ -419,6 +419,24 @@ def test_the_gui_satellite_import_is_undone_by_one_ctrl_z(
     assert _backgrounds(window) == [old] and (scene.width_cm, scene.height_cm) == size
 
 
+def test_load_satellite_background_leaves_the_georeference_untouched(
+    window: GardenPlannerApp, qtbot: Any, fake: FakeServices
+) -> None:
+    """The agent's import binds nothing (#1041): a plan without a georeference keeps none,
+    and one with a georeference keeps it; an agent binds with set_georeference."""
+    pm = window._project_manager
+    [loaded] = _call(window, qtbot, ("load_satellite_background", SMALL_AREA))
+    assert not loaded[0], loaded[2]
+    assert pm.georeference is None and "georeference" not in loaded[1]
+    from open_garden_planner.ui.operations.plan import set_georeference
+
+    set_georeference(window._agent_host.op_context, origin_lat=52.52, origin_lon=13.405)
+    kept = pm.georeference
+    [again] = _call(window, qtbot, ("load_satellite_background", SMALL_AREA))
+    assert not again[0], again[2]
+    assert pm.georeference == kept
+
+
 # ------------------------------------------------------------------ the search dialog
 
 

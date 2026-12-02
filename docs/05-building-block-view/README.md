@@ -1029,3 +1029,8 @@ are responsibility extractions, not new domain or persistence implementations.
 `scripts/affected_tests.py` (#1054, ADR-085) selects the local tests for a set of changed
 files from the import graph of `src/`, `tests/`, `scripts/` and `installer/`; CI runs the
 full suite. It imports no product code.
+
+## Plan georeference (ADR-086)
+
+- `core/georeference.py` (Qt-free: the standard library and `core/plan_io`'s canvas limit) holds `PlanGeoreference`, `ControlPoint`, the projection and `fit_affine_calibration`. `ProjectManager.georeference` / `set_georeference` / `georeference_changed` hold it; `.ogp` stores it as the top-level key `georeference`, next to `north_angle_deg`.
+- `core/commands.py`: `SetGeoreferenceCommand`. `core/agent/geo_tools.py` (Qt-free) builds the read view and the calibration report. The four tools (toolset `core`) follow the one-action-one-operation rule (ADR-084): the operations `get_georeference`, `set_georeference`, `clear_georeference` and `calibrate_georeference` are in `ui/operations/plan.py` and the tools in `agent_api/tools/plan.py`, which call them by name. The File menu's Clear Georeference is bound to `clear_georeference`; File > Load Satellite Background binds the picture inside its one undo step (`apply_satellite_background(bind_georeference=True)`), with `georeference_command`, the builder `set_georeference` uses.

@@ -1244,6 +1244,29 @@ class GardenPlannerApp(QMainWindow):
         self._set_action_icon(north_action, "sun_sim")
         menu.addAction(north_action)
 
+        # Clear Georeference (#1041): the plan keeps the anchor of a satellite import or an
+        # agent's set_georeference until it is cleared here (the clear_georeference
+        # operation, one undo step)
+        clear_georef_action = bind_action(
+            self.tr("Clear Georeference"),
+            op="clear_georeference",
+            parent=self,
+            triggered=self._on_clear_georeference,
+        )
+        clear_georef_action.setStatusTip(
+            self.tr(
+                "Remove the plan's georeference (its GPS anchor and calibration); a "
+                "satellite background keeps its own centre coordinates. Undo restores it."
+            )
+        )
+        self._set_action_icon(clear_georef_action, "location")
+        menu.addAction(clear_georef_action)
+        self._clear_georef_action = clear_georef_action
+        clear_georef_action.setEnabled(self._project_manager.georeference is not None)
+        self._project_manager.georeference_changed.connect(
+            lambda georef: clear_georef_action.setEnabled(georef is not None)
+        )
+
         menu.addSeparator()
 
         # Export submenu
@@ -6784,9 +6807,27 @@ class GardenPlannerApp(QMainWindow):
             if self._app_close_pending:
                 QTimer.singleShot(0, self.close)
 
+        # Ask BEFORE anything is replaced: the import binds the plan's georeference to the
+        # picture (#1041), so a plan that already has one is told, and "No" leaves the plan
+        # exactly as it was (no new picture beside the old anchor).
+        if self._project_manager.georeference is not None:
+            answer = QMessageBox.question(
+                self,
+                self.tr("Update georeference?"),
+                self.tr(
+                    "This plan already has a georeference. Importing this satellite picture "
+                    "replaces it with the picture's location. Import anyway?"
+                ),
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+
         # Phase 3 of the satellite import, the operation the agent's
         # load_satellite_background applies with: the old background images go, the
         # picture comes in centred and the canvas takes its size, as ONE undo step (#834).
+        # The GUI also binds the plan's georeference to the picture in that same step
+        # (bind_georeference, north-locked as set_georeference(north_lock=True) stores it),
+        # so one Ctrl+Z brings back the old images, canvas size and georeference (#1041).
         from open_garden_planner.core.operations import OperationRefused
         from open_garden_planner.services.network_fetch import encode_satellite_image
         from open_garden_planner.ui.operations.network import apply_satellite_background
@@ -6796,6 +6837,7 @@ class GardenPlannerApp(QMainWindow):
                 self._agent_host.op_context,
                 image=encode_satellite_image(result),
                 document_generation=generation,
+                bind_georeference=True,
             )
         except OperationRefused as refused:
             from open_garden_planner.core.tools.refusal_messages import message_for
@@ -6851,6 +6893,24 @@ class GardenPlannerApp(QMainWindow):
             # One undo step (#833); the dialog's answer is the operation's parameters.
             if self._run_plan_setup(set_garden_location, **location_params(dialog.location_data)):
                 self.statusBar().showMessage(self.tr("Garden location updated"), 3000)
+
+    def _on_clear_georeference(self) -> None:
+        """Remove the plan's georeference as one undo step (File menu).
+
+        Runs the ``clear_georeference`` operation, the body the agent's
+        ``clear_georeference`` runs (#1041, ADR-084).
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.plan import clear_georeference
+
+        if self._project_manager.georeference is None:
+            return
+        try:
+            clear_georeference(self._agent_host.op_context)
+        except OperationRefused as refused:
+            logger.warning("Clear Georeference refused: %s", refused)
+            return
+        self.statusBar().showMessage(self.tr("Georeference cleared"), 5000)
 
     def _on_set_north_orientation(self) -> None:
         """Handle Set North Orientation (#663): one undoable plan setting."""

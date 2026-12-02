@@ -1058,7 +1058,7 @@
         {
           "path": ".agents/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
           "sha256": "e465ebd6f8c9ad9470cff566901ec5795418fac90aeac5373e7d72d6034c8944",
-          "current_sha256": "4fb9c3d137db49c3dfc74b58107203a592dc447b9e22b100eb592545d089eb0a"
+          "current_sha256": "db6942b18544caf26480a6888fb7ea5cd0f6b27be3ee96a13ecfbf68b207a310"
         },
         {
           "path": ".agents/skills/ogp-architecture-contract/references/004-2-module-map-and-dependency-rules.md",
@@ -2458,7 +2458,7 @@
         {
           "path": ".claude/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
           "sha256": "e465ebd6f8c9ad9470cff566901ec5795418fac90aeac5373e7d72d6034c8944",
-          "current_sha256": "4fb9c3d137db49c3dfc74b58107203a592dc447b9e22b100eb592545d089eb0a"
+          "current_sha256": "db6942b18544caf26480a6888fb7ea5cd0f6b27be3ee96a13ecfbf68b207a310"
         },
         {
           "path": ".claude/skills/ogp-architecture-contract/references/004-2-module-map-and-dependency-rules.md",
@@ -3147,6 +3147,14 @@
         ".claude/skills/debug-verbose/references/044-case-study-same-zvalue-items-reverse-stacking-after-ogp-save-load-us-12-10-f2-7-fixed.md",
         ".claude/skills/debug-verbose/references/049-case-study-soil-mismatch-warning-goes-stale-on-plant-move-reparent-issue-173-fixed-20.md",
         ".claude/skills/ogp-3d-sunshade-campaign/references/001-0-verified-foundation-inventory-exists-all-verified-2026-07-04.md"
+      ]
+    },
+    {
+      "issue": 1041,
+      "reason": "The plan georeference (#1041) adds lines to core/project.py; refresh the shifted set_task_status and set_task_completion citations of invariant 6 in both libraries. Original migration hashes remain unchanged.",
+      "fragments": [
+        ".agents/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
+        ".claude/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md"
       ]
     }
   ]

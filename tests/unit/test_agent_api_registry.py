@@ -434,6 +434,12 @@ IDEMPOTENT_WRITES = frozenset(
         "set_3d_photo_mode",
         "save_3d_photo",
         "cancel_3d_recording",
+        # #1041: the same georeference again is refused ("unchanged"), and a second clear
+        # finds nothing to clear; the plan is untouched (tests/parity/scenarios/plan.py).
+        # calibrate_georeference is NOT listed: it is not claimed idempotent (append=True
+        # accumulates), though a repeat of the same points is refused too.
+        "set_georeference",
+        "clear_georeference",
     }
 )
 
@@ -445,7 +451,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 209  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools
+    assert len(tools) == 213  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools, four #1041 tools
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

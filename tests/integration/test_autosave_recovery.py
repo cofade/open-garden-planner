@@ -25,6 +25,7 @@ def populated_project(scene: CanvasScene) -> ProjectManager:
     metadata = {
         "location": {"latitude": 52.52, "longitude": 13.405, "name": "Berlin"},
         "north_angle_deg": 37.0,
+        "georeference": {"origin_lat": 52.52, "origin_lon": 13.405, "origin_x_cm": 10.0},
         "task_completions": ["task"],
         "seed_inventory": [{"id": "packet", "species_key": "tomato", "quantity": 5}],
         "propagation_overrides": {"tomato": {"sow": {"start": "2026-03-01"}}},
@@ -96,6 +97,10 @@ def test_recovery_preserves_every_store_and_save_identity(qtbot, tmp_path: Path,
     saved_data = read_plan(manual)
     autosaved.pop("metadata")
     saved_data.pop("metadata")
+    # metadata is popped above, so only a top-level key is under this guard: the plan's
+    # georeference is one (#1041), like north_angle_deg
+    assert saved_data["georeference"]["origin_lat"] == 52.52
+    assert saved_data["north_angle_deg"] == 37.0
     assert autosaved == saved_data, "new persisted keys must not bypass recovery"
 
 
