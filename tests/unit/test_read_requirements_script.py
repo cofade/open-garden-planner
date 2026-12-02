@@ -436,11 +436,11 @@ raise SystemExit(mod.main(["--repo", "cofade/open-garden-planner", "1"]))
     assert b"1111111 feat: x  \r\n\r\nbody  \r\n" in proc.stdout
 
 
-def test_cross_repo_closing_reference_is_not_fetched_from_target_repo(
+def test_cross_repo_closing_reference_is_fetched_from_own_repo_and_unread_exits_3(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """#1062: closingIssuesReferences pointing to another repo must never look up
-    that issue number in --repo."""
+    """#1062: closingIssuesReferences pointing to another repo must be fetched from
+    that repo (never --repo), and an unreadable cross-repo closing issue exits 3."""
     import json
     import subprocess
 
@@ -450,6 +450,7 @@ def test_cross_repo_closing_reference_is_not_fetched_from_target_repo(
             "title": "PR with cross-repo close",
             "body": "",
             "isDraft": True,
+            "url": "https://github.com/cofade/open-garden-planner/pull/500",
             "closingIssuesReferences": [
                 {"number": 42, "url": "https://github.com/other/repo/issues/42"},
                 {
@@ -464,16 +465,18 @@ def test_cross_repo_closing_reference_is_not_fetched_from_target_repo(
     monkeypatch.setattr(rr.subprocess, "run", _fake_run)
     monkeypatch.setattr(rr, "get_git_context", lambda _b, _h: ("1" * 40, "fix/cross", []))
 
-    fetched: list[int] = []
+    fetched: list[tuple[str, int]] = []
 
-    def _fake_gh(num: int, _repo: str, *, include_comments: bool = True) -> Any:
-        fetched.append(num)
+    def _fake_gh(num: int, repo: str, *, include_comments: bool = True) -> Any:
+        fetched.append((repo, num))
+        if repo == "other/repo":
+            raise RuntimeError("offline")
         return rr.IssueRecord(
             number=num,
             title=f"Target #{num}",
             state="OPEN",
             labels=[],
-            url=f"https://github.com/cofade/open-garden-planner/issues/{num}",
+            url=f"https://github.com/{repo}/issues/{num}",
             body="Body",
             comments=[],
             is_pr=False,
@@ -481,11 +484,53 @@ def test_cross_repo_closing_reference_is_not_fetched_from_target_repo(
         )
 
     monkeypatch.setattr(rr, "fetch_via_gh", _fake_gh)
+    monkeypatch.setattr(
+        rr,
+        "fetch_via_rest",
+        lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("offline")),
+    )
 
     rc = rr.main(["--repo", "cofade/open-garden-planner", "--pr", "500"])
     out = capsys.readouterr().out
-    assert rc == 0
-    assert fetched == [99]
-    assert "other/repo#42" in out
+    assert rc == 3
+    assert fetched == [("cofade/open-garden-planner", 99), ("other/repo", 42)]
+    assert "REQUIREMENTS NOT READ: other/repo#42" in out
     assert "=== ISSUE #42" not in out
     assert "=== ISSUE #99 — Target #99 ===" in out
+
+
+def test_auto_discovered_pr_from_other_repo_is_ignored(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#1062: auto-discovered PR belonging to another repo must not feed bare
+    references from its body into --repo."""
+    import json
+    import subprocess
+
+    def _fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        payload = {
+            "number": 7,
+            "title": "Origin PR",
+            "body": "Closes #30",
+            "isDraft": True,
+            "url": "https://github.com/origin/repo/pull/7",
+            "closingIssuesReferences": [
+                {"number": 30, "url": "https://github.com/origin/repo/issues/30"},
+            ],
+        }
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(payload), stderr="")
+
+    monkeypatch.setattr(rr, "_gh_binary", lambda: "gh")
+    monkeypatch.setattr(rr.subprocess, "run", _fake_run)
+    monkeypatch.setattr(rr, "get_git_context", lambda _b, _h: ("1" * 40, "chore/x", []))
+
+    fetched: list[tuple[str, int]] = []
+    monkeypatch.setattr(
+        rr, "fetch_via_gh", lambda num, repo, **_kw: fetched.append((repo, num))
+    )
+
+    rc = rr.main(["--repo", "requested/repo"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert fetched == []
+    assert rr.NO_LINKED_ISSUE_LINE in out

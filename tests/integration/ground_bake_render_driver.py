@@ -630,14 +630,16 @@ def _keepalive(ctx: base.Context, name: str, *, leak: bool = False, grab: bool =
         kept: list[Any] = []
         rig = _Rig(host)
         host.set_shot(KEEPALIVE_TOP)
-        # #1083: warm an unmeasured representative ground bake with a distinct
-        # record BEFORE installing the deliberate leak control and BEFORE
-        # sampling alive_before, so cycle 0 delivers 16 fresh uploads without
-        # inflating the leak control's 16..320 count.
+        # #1083: warm an unmeasured representative ground bake, then clear and
+        # drain its textures BEFORE installing the deliberate leak hook and
+        # sampling alive_before, so cycle 0 delivers 16 fresh uploads and the
+        # leak control stays exact (16, 32, ..., 320).
         rig.sync.apply(
             keepalive_records(KEEPALIVE_CYCLES), sun=HIGH_SUN, ground=KEEPALIVE_PLAN
         )
         warmup_frames = present_releases(host, timeout_s=3.0)
+        rig.sync.apply([], sun=HIGH_SUN, ground=KEEPALIVE_PLAN)
+        present_releases(host, timeout_s=3.0)
         if leak:
             # THE control: the L0 spike's append-only keep-alive list — a replaced
             # texture is never let go
@@ -648,7 +650,7 @@ def _keepalive(ctx: base.Context, name: str, *, leak: bool = False, grab: bool =
         uploads: list[int] = []
         tiles: list[int] = []
         presentations: list[int] = []
-        alive_before = _textures_alive() - len(host.ground.keys())
+        alive_before = _textures_alive()
         presented_before = host.frames_presented
         for cycle in range(KEEPALIVE_CYCLES):
             before = _tile_uploads()

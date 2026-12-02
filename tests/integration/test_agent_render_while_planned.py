@@ -586,3 +586,65 @@ def test_unseen_health_poll_exception_tears_down_cleanly(rig: Rig) -> None:
 
     rig.open_3d()
     assert rig.workspace.view3d_state is View3DState.RUNNING
+
+
+def test_mcp_walk_off_with_eye_height_cancels_carried_walk(rig: Rig) -> None:
+    """#1061: explicit set_3d_walk(on=False, eye_height_cm=150) cancels carried walk
+    and applies the new eye height."""
+    from unittest.mock import MagicMock
+
+    from open_garden_planner.ui.operations import view3d as view3d_ops
+
+    rig.bed(100.0, 100.0)
+    rig.open_3d()
+    workspace, capture = rig.workspace, rig.workspace.capture
+    assert workspace.set_walking(True)
+    workspace.set_mode(WorkspaceMode.PLAN)
+    with pytest.raises(CaptureRefused):
+        capture.agent_picture((640, 360))
+    _ready_unseen(rig)
+    capture.agent_picture((640, 360))
+    workspace.set_mode(WorkspaceMode.VIEW3D)
+    assert workspace.walk_pending and not workspace.walking
+
+    ctx = MagicMock()
+    ctx.workspace = workspace
+    res = view3d_ops.set_3d_walk(ctx, on=False, eye_height_cm=150.0)
+    assert res["walking"] is False
+    assert res["eye_height_cm"] == 150.0
+    assert not workspace.walk_pending
+
+    rig.open_3d()
+    assert not workspace.walking
+    assert workspace.eye_height_cm == 150.0
+
+
+def test_unseen_activation_exception_in_on_pane_showing_tears_down_cleanly(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1061: an exception in _on_pane_showing during unseen activation tears down
+    the unseen engine and leaves the owner's first 3D open working."""
+    notices: list[str] = []
+    rig.workspace.agent_notice.connect(notices.append)
+    rig.bed(100.0, 100.0)
+
+    real_showing = rig.workspace._on_pane_showing
+    fail_once = [True]
+
+    def _flaky_showing(shown: bool = False) -> None:
+        if fail_once[0]:
+            fail_once[0] = False
+            raise RuntimeError("activation hook failed")
+        real_showing(shown)
+
+    monkeypatch.setattr(rig.workspace, "_on_pane_showing", _flaky_showing)
+    with pytest.raises(CaptureRefused) as refused:
+        rig.workspace.capture.agent_picture((640, 360))
+    assert refused.value.code == "unavailable"
+    assert not rig.workspace.agent_engine
+    assert rig.workspace._host is None
+    assert rig.workspace.view3d_state is View3DState.NOT_STARTED
+    assert notices and notices[-1] == ""
+
+    rig.open_3d()
+    assert rig.workspace.view3d_state is View3DState.RUNNING

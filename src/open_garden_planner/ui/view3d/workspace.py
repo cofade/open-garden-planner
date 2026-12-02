@@ -1069,6 +1069,7 @@ class Workspace(QWidget):
         host: EngineHost | None = None
         orbit: OrbitInput | None = None
         look: LookController | None = None
+        controller: Scene3DController | None = None
         try:
             from .look_controller import LookController
             from .orbit_input import OrbitInput
@@ -1106,6 +1107,9 @@ class Workspace(QWidget):
             if look is not None:
                 look.shutdown()
                 look.deleteLater()
+            if controller is not None:
+                controller.shutdown()
+                controller.deleteLater()
             if orbit is not None:
                 orbit.deleteLater()
             if host is not None:
@@ -1113,11 +1117,7 @@ class Workspace(QWidget):
             if self._agent_engine:
                 # #1061: an unseen agent-only startup failure must never flip the
                 # owner's pane to FAILED or block the owner's first 3D open.
-                self._agent_unavailable = True
-                self._agent_engine = False
-                self._agent_warm_timer.stop()
-                self._set_agent_preparing(False)
-                self._set_state(View3DState.NOT_STARTED)
+                self._fail_unseen_engine("startup failed", error)
                 return
             self._set_state(View3DState.FAILED)
             pane.show_message(
@@ -1169,6 +1169,20 @@ class Workspace(QWidget):
                 pane.show_engine(container)
             else:
                 host.show_unseen()   # #736: a window nobody sees; the pane keeps its message
+            self._first_frame_seen = False
+            self._qml_warnings_seen = 0
+            self._graphics_resets_seen = 0
+            if unseen:
+                # #736: nothing of the owner's 3D menu comes alive for an engine nobody sees
+                for action in (self._walk_action, *self._analysis_actions()):
+                    action.setEnabled(False)
+            else:
+                self._reset_action.setEnabled(True)
+                self._restore_owner_state()   # #736: what an agent's engine swap carried
+            self._set_state(View3DState.STARTING)
+            self._update_compat_notice()
+            self._watch_window()
+            self._on_pane_showing(pane.isVisible())
         except Exception as error:  # noqa: BLE001 - setup or activation failure (#1061)
             guard.init_failed()
             _log_failure("The 3D view could not be started", error)
@@ -1183,20 +1197,6 @@ class Workspace(QWidget):
                 self.tr("Try Again"))
             self._update_compat_notice()
             return
-        self._first_frame_seen = False
-        self._qml_warnings_seen = 0
-        self._graphics_resets_seen = 0
-        if unseen:
-            # #736: nothing of the owner's 3D menu comes alive for an engine nobody sees
-            for action in (self._walk_action, *self._analysis_actions()):
-                action.setEnabled(False)
-        else:
-            self._reset_action.setEnabled(True)
-            self._restore_owner_state()   # #736: what an agent's engine swap carried
-        self._set_state(View3DState.STARTING)
-        self._update_compat_notice()
-        self._watch_window()
-        self._on_pane_showing(pane.isVisible())
 
     # ── shown / hidden ───────────────────────────────────────────────────────
 
@@ -2481,7 +2481,12 @@ class Workspace(QWidget):
         return float(self._eye_height or EYE_HEIGHTS_CM[0])
 
     def _on_eye_height_action(self, height_cm: float) -> None:
-        self._run_operation("set_3d_walk", on=self.walking, eye_height_cm=float(height_cm))
+        self._run_operation(
+            "set_3d_walk",
+            on=self.walking,
+            eye_height_cm=float(height_cm),
+            preserve_pending_walk=True,
+        )
         for action in self.eye_height_actions:   # a refusal leaves the height as it was
             action.setChecked(action.data() == self.eye_height_cm)
 

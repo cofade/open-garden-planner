@@ -88,7 +88,7 @@ class PrInfo:
     body: str
     is_draft: bool
     closing_issues: list[int] = field(default_factory=list)
-    cross_repo_closing: list[str] = field(default_factory=list)
+    cross_repo_closing: list[tuple[str, int]] = field(default_factory=list)
 
 
 def _gh_binary() -> str:
@@ -179,7 +179,7 @@ def fetch_pr_info(pr_number: int | None, repo: str, cwd: Path | None = None) -> 
         cmd.extend([str(pr_number), "-R", repo])
     cmd.extend([
         "--json",
-        "number,title,body,isDraft,closingIssuesReferences",
+        "number,title,body,isDraft,url,closingIssuesReferences",
     ])
     try:
         proc = subprocess.run(
@@ -200,9 +200,19 @@ def fetch_pr_info(pr_number: int | None, repo: str, cwd: Path | None = None) -> 
         data = json.loads(proc.stdout)
     except json.JSONDecodeError:
         return None
-    closing: list[int] = []
-    cross_repo_closing: list[str] = []
     target_repo_low = repo.lower()
+    pr_url = data.get("url")
+    if isinstance(pr_url, str) and pr_url:
+        pr_repo_m = re.search(
+            r"github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/\d+",
+            pr_url,
+        )
+        if pr_repo_m and pr_repo_m.group(1).lower() != target_repo_low:
+            # Auto-discovered PR belongs to a different repository than --repo:
+            # do not consume its title/body as bare references in --repo.
+            return None
+    closing: list[int] = []
+    cross_repo_closing: list[tuple[str, int]] = []
     for ref in data.get("closingIssuesReferences") or []:
         if not isinstance(ref, dict) or not isinstance(ref.get("number"), int):
             continue
@@ -227,7 +237,7 @@ def fetch_pr_info(pr_number: int | None, repo: str, cwd: Path | None = None) -> 
             if url_m:
                 ref_repo = url_m.group(1)
         if ref_repo is not None and ref_repo.lower() != target_repo_low:
-            cross_repo_closing.append(f"{ref_repo}#{ref_num}")
+            cross_repo_closing.append((ref_repo, ref_num))
         else:
             closing.append(ref_num)
     return PrInfo(
@@ -435,7 +445,7 @@ def render_text(
     candidates: dict[int, list[str]],
     issues: list[IssueRecord],
     referenced_prs: list[IssueRecord],
-    unread: dict[int, list[tuple[str, str]]],
+    unread: dict[int | str, list[tuple[str, str]]],
     commits: list[CommitEntry],
 ) -> str:
     lines: list[str] = [
@@ -471,10 +481,8 @@ def render_text(
         lines.append("")
 
     if pr is not None and pr.cross_repo_closing:
-        lines.append(
-            "Cross-repository closing references (outside --repo, not fetched): "
-            + ", ".join(pr.cross_repo_closing)
-        )
+        refs = ", ".join(f"{r}#{n}" for r, n in pr.cross_repo_closing)
+        lines.append(f"Cross-repository closing references: {refs}")
         lines.append("")
 
     if referenced_prs:
@@ -488,7 +496,8 @@ def render_text(
         lines.append("")
 
     for num, errors in unread.items():
-        lines.append(f"REQUIREMENTS NOT READ: #{num}")
+        label = f"#{num}" if isinstance(num, int) else str(num)
+        lines.append(f"REQUIREMENTS NOT READ: {label}")
         for route_name, err_text in errors:
             lines.append(f"  {route_name}: {err_text}")
         lines.append("")
@@ -534,7 +543,7 @@ def render_json(
     candidates: dict[int, list[str]],
     issues: list[IssueRecord],
     referenced_prs: list[IssueRecord],
-    unread: dict[int, list[tuple[str, str]]],
+    unread: dict[int | str, list[tuple[str, str]]],
     commits: list[CommitEntry],
 ) -> str:
     payload: dict[str, Any] = {
@@ -550,7 +559,7 @@ def render_json(
                 "body": pr.body,
                 "is_draft": pr.is_draft,
                 "closing_issues": pr.closing_issues,
-                "cross_repo_closing": pr.cross_repo_closing,
+                "cross_repo_closing": [f"{r}#{n}" for r, n in pr.cross_repo_closing],
             }
             if pr is not None
             else None
@@ -662,7 +671,7 @@ def main(argv: list[str] | None = None) -> int:
 
     issues: list[IssueRecord] = []
     referenced_prs: list[IssueRecord] = []
-    unread: dict[int, list[tuple[str, str]]] = {}
+    unread: dict[int | str, list[tuple[str, str]]] = {}
     include_comments = not args.no_comments
 
     for number in candidates:
@@ -682,6 +691,27 @@ def main(argv: list[str] | None = None) -> int:
         else:
             record.failed_routes = errors
             issues.append(record)
+
+    # Fetch cross-repository closing issues from their own repositories so
+    # Case A never silently succeeds with an unread closing issue.
+    if pr is not None:
+        for ref_repo, ref_num in pr.cross_repo_closing:
+            errors = []
+            record = None
+            for route_name, fetcher in (("gh", fetch_via_gh), ("rest", fetch_via_rest)):
+                try:
+                    record = fetcher(ref_num, ref_repo, include_comments=include_comments)
+                    break
+                except Exception as exc:
+                    errors.append((route_name, str(exc)))
+            if record is None:
+                unread[f"{ref_repo}#{ref_num}"] = errors
+            elif record.is_pr:
+                record.failed_routes = errors
+                referenced_prs.append(record)
+            else:
+                record.failed_routes = errors
+                issues.append(record)
 
     renderer = render_json if args.format == "json" else render_text
     output = renderer(

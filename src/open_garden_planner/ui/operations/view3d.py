@@ -272,7 +272,13 @@ def reset_3d_view(ctx: OpContext) -> dict[str, Any]:
 
 @operation(domain="view3d", effect="view", gate="write_token", undo="not_undoable",
            reason=VIEW_REASON)
-def set_3d_walk(ctx: OpContext, *, on: bool, eye_height_cm: float | None = None) -> dict[str, Any]:
+def set_3d_walk(
+    ctx: OpContext,
+    *,
+    on: bool,
+    eye_height_cm: float | None = None,
+    preserve_pending_walk: bool = False,
+) -> dict[str, Any]:
     """Walk through the garden at eye height, or stop; or change the eye height."""
     from open_garden_planner.core.scene3d.walk import EYE_HEIGHTS_CM
 
@@ -287,9 +293,10 @@ def set_3d_walk(ctx: OpContext, *, on: bool, eye_height_cm: float | None = None)
         )
     workspace = _engine(ctx)
     height = None if eye_height_cm is None else float(eye_height_cm)
-    # #1061: explicit Walk-off (height is None, on is False) cancels a carried
-    # walk pending build completion; a height-only change preserves it.
-    cancelling_pending = (not on) and height is None and workspace.walk_pending
+    # #1061: explicit on=False cancels a carried walk pending build completion
+    # (even if eye_height_cm is also supplied); only the GUI's height-only
+    # action passes preserve_pending_walk=True.
+    cancelling_pending = (not on) and (not preserve_pending_walk) and workspace.walk_pending
     if (
         (workspace.walking is on)
         and not cancelling_pending
