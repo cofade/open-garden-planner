@@ -269,6 +269,9 @@ WRITE_TOOL_NAMES = frozenset(
         "save_camera_tour",
         "rename_camera_tour",
         "delete_camera_tour",
+        # #826: a reference point (create only adds one; an edit repeated is refused as unchanged)
+        "create_reference_point",
+        "edit_reference_point",
     }
 )
 
@@ -335,8 +338,9 @@ def test_write_tool_names_count() -> None:
     # File-menu tools (#823; 115 + 10 + 4 + 11 = 140), the three reads that name files on
     # the owner's machine (list_seasons, list_background_images, list_guild_templates;
     # 143) and the five writes of #824 (settings, view state, selection, tool and sun
-    # clock; 148). #826 group A: set_north_orientation (149), the three tour writes (152).
-    assert len(WRITE_TOOL_NAMES) == 152
+    # clock; 148). #826 group A: set_north_orientation (149), the three tour writes (152),
+    # the two reference-point writes (154).
+    assert len(WRITE_TOOL_NAMES) == 154
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

@@ -749,6 +749,64 @@ def create_construction_line(
 
 
 @operation(domain="geometry", effect="plan_write", gate="write_token")
+def create_reference_point(
+    ctx: OpContext,
+    *,
+    x: float,
+    y: float,
+    name: str = "",
+    parent_id: str | None = None,
+    on_contour: bool = False,
+    size_mode: str | None = None,
+    size: float | None = None,
+    color: str | None = None,
+    stroke_width: float | None = None,
+) -> dict[str, Any]:
+    """Place one reference point (a survey datum): ONE undo step (#666, #826).
+
+    The Reference Point tool's placement, its dialog's answer being the parameters: the
+    ordinary ``GENERIC_CIRCLE`` record with ``metadata.reference_point`` (ADR-080), on the
+    parent's layer or the active one (the top visible unlocked one when that is locked).
+    ``parent_id`` binds it to a rectangle's or polygon's outline through
+    ``reference_point_parent_id`` (never ``parent_bed_id``); with ``on_contour`` the point
+    is put on that outline and kept there.
+    """
+    from open_garden_planner.ui.operations import curve_edits
+
+    return curve_edits.create_reference_point(
+        ctx, x=x, y=y, name=name, parent_id=parent_id, on_contour=on_contour,
+        size_mode=size_mode, size=size, color=color, stroke_width=stroke_width,
+    )
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def edit_reference_point(
+    ctx: OpContext,
+    *,
+    item_id: str,
+    name: str | None = None,
+    parent_id: str | None = None,
+    on_contour: bool | None = None,
+    size_mode: str | None = None,
+    size: float | None = None,
+    color: str | None = None,
+    stroke_width: float | None = None,
+) -> dict[str, Any]:
+    """Change a reference point's name, binding and look: ONE undo step (#666, #826).
+
+    The reference point editor's step (double-click a point). Only what is given changes;
+    ``parent_id=""`` makes the point independent. A new binding to an outline moves the
+    point onto it, as the editor does.
+    """
+    from open_garden_planner.ui.operations import curve_edits
+
+    return curve_edits.edit_reference_point(
+        ctx, item_id=item_id, name=name, parent_id=parent_id, on_contour=on_contour,
+        size_mode=size_mode, size=size, color=color, stroke_width=stroke_width,
+    )
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
 def create_construction_circle(
     ctx: OpContext, *, x: float, y: float, radius_cm: float
 ) -> dict[str, Any]:

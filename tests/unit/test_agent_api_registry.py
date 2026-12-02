@@ -309,6 +309,8 @@ ADDITIVE = frozenset({
     # #834: an online search changes nothing at all. Not idempotent on purpose: every
     # repeat spends the user's API quota, so it is not offered as retry-safe
     "search_plants_online",
+    # #826: a reference point (create only adds one; an edit repeated is refused as unchanged)
+    "create_reference_point",
 })
 
 #: The changing tools whose repeat with the same arguments changes nothing more
@@ -436,6 +438,8 @@ IDEMPOTENT_WRITES = frozenset(
         "save_camera_tour",
         "rename_camera_tour",
         "delete_camera_tour",
+        # #826: a reference point (create only adds one; an edit repeated is refused as unchanged)
+        "edit_reference_point",
     }
 )
 
@@ -447,7 +451,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 215  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools, two #826 north tools, four #826 camera-tour tools
+    assert len(tools) == 217  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools, two #826 north tools, four #826 camera-tour tools, two #826 reference-point tools
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

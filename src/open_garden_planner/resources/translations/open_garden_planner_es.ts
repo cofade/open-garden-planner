@@ -1549,13 +1549,13 @@
         </message>
         <message>
             <location filename="../../ui/canvas/items/circle_item.py" line="1222" />
-            <location filename="../../ui/reference_points.py" line="517" />
+            <location filename="../../ui/reference_points.py" line="389" />
             <source>Delete</source>
             <translation>Eliminar</translation>
         </message>
         <message>
             <location filename="../../ui/canvas/items/common_menu.py" line="22" />
-            <location filename="../../ui/reference_points.py" line="516" />
+            <location filename="../../ui/reference_points.py" line="388" />
             <source>Duplicate</source>
             <translation>Duplicar</translation>
         </message>
@@ -2432,7 +2432,7 @@
             <translation type="vanished">fecha de plantación</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="415" />
+            <location filename="../../ui/operations/curve_edits.py" line="663" />
             <source>reference point</source>
             <translation>punto de referencia</translation>
         </message>
@@ -5707,7 +5707,7 @@ Use 0,1 para DXF en mm, 100 para DXF en metros.</translation>
         </message>
         <message>
             <location filename="../../app/application.py" line="627" />
-            <location filename="../../ui/reference_points.py" line="515" />
+            <location filename="../../ui/reference_points.py" line="387" />
             <source>&amp;Copy</source>
             <translation>&amp;Copiar</translation>
         </message>
@@ -13790,79 +13790,79 @@ marcado = proteger siempre, desmarcado = no proteger nunca, indeterminado = usar
     <context>
         <name>ReferencePoints</name>
         <message>
-            <location filename="../../ui/reference_points.py" line="278" />
+            <location filename="../../ui/reference_points.py" line="214" />
             <source> cm</source>
             <translation> cm</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="245" />
-            <location filename="../../ui/reference_points.py" line="278" />
+            <location filename="../../ui/reference_points.py" line="181" />
+            <location filename="../../ui/reference_points.py" line="214" />
             <source> px</source>
             <translation> px</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="159" />
+            <location filename="../../ui/reference_points.py" line="104" />
             <source>A reference point can be attached to a parent or used in a geometric constraint.</source>
             <translation>Un punto de referencia puede vincularse a un objeto principal o usarse en una restricción geométrica.</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="213" />
+            <location filename="../../ui/reference_points.py" line="149" />
             <source>Attached to</source>
             <translation>Vinculado a</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="104" />
-            <location filename="../../ui/reference_points.py" line="291" />
+            <location filename="../../ui/reference_points.py" line="227" />
+            <location filename="../../ui/reference_points.py" line="73" />
             <source>Attached to: {name}</source>
             <translation>Vinculado a: {name}</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="399" />
+            <location filename="../../ui/reference_points.py" line="267" />
             <source>Choose a visible, unlocked layer to place a reference point.</source>
             <translation>Elige una capa visible y desbloqueada para colocar un punto de referencia.</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="239" />
+            <location filename="../../ui/reference_points.py" line="175" />
             <source>Color</source>
             <translation>Color</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="223" />
+            <location filename="../../ui/reference_points.py" line="159" />
             <source>Constant on screen</source>
             <translation>Constante en pantalla</translation>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="788" />
-            <location filename="../../ui/reference_points.py" line="497" />
+            <location filename="../../ui/reference_points.py" line="369" />
             <source>Edit reference point…</source>
             <translation>Editar punto de referencia…</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="222" />
+            <location filename="../../ui/reference_points.py" line="158" />
             <source>Fixed in plan (scales with zoom)</source>
             <translation>Fijo en el plano (escala con el zoom)</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="100" />
-            <location filename="../../ui/reference_points.py" line="203" />
-            <location filename="../../ui/reference_points.py" line="293" />
-            <location filename="../../ui/reference_points.py" line="95" />
+            <location filename="../../ui/reference_points.py" line="139" />
+            <location filename="../../ui/reference_points.py" line="229" />
+            <location filename="../../ui/reference_points.py" line="64" />
+            <location filename="../../ui/reference_points.py" line="69" />
             <source>Independent point</source>
             <translation>Punto independiente</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="215" />
+            <location filename="../../ui/reference_points.py" line="151" />
             <source>Keep on the parent outline</source>
             <translation>Mantener en el contorno del elemento padre</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="186" />
+            <location filename="../../ui/reference_points.py" line="122" />
             <source>Name</source>
             <translation>Nombre</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="103" />
-            <location filename="../../ui/reference_points.py" line="289" />
+            <location filename="../../ui/reference_points.py" line="225" />
+            <location filename="../../ui/reference_points.py" line="72" />
             <source>On outline of: {name}</source>
             <translation>En el contorno de: {name}</translation>
         </message>
@@ -13874,42 +13874,47 @@ marcado = proteger siempre, desmarcado = no proteger nunca, indeterminado = usar
             <location filename="../../app/application.py" line="1395" />
             <location filename="../../core/tools/reference_point_tool.py" line="15" />
             <location filename="../../core/tools/reference_point_tool.py" line="22" />
-            <location filename="../../ui/reference_points.py" line="181" />
+            <location filename="../../ui/reference_points.py" line="117" />
             <source>Reference point</source>
             <translation>Punto de referencia</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="227" />
+            <location filename="../../ui/reference_points.py" line="163" />
             <source>Size mode</source>
             <translation>Modo de tamaño</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="248" />
+            <location filename="../../ui/reference_points.py" line="184" />
             <source>Stroke width</source>
             <translation>Grosor del trazo</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="235" />
+            <location filename="../../ui/reference_points.py" line="171" />
             <source>Symbol size</source>
             <translation>Tamaño del símbolo</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="434" />
+            <location filename="../../ui/reference_points.py" line="264" />
+            <source>The reference point could not be changed.</source>
+            <translation>No se pudo cambiar el punto de referencia.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/reference_points.py" line="269" />
             <source>Unlock the layer to edit this reference point.</source>
             <translation>Desbloquea la capa para editar este punto de referencia.</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="109" />
+            <location filename="../../ui/reference_points.py" line="78" />
             <source>cm</source>
             <translation>cm</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="109" />
+            <location filename="../../ui/reference_points.py" line="78" />
             <source>px</source>
             <translation>px</translation>
         </message>
         <message>
-            <location filename="../../ui/reference_points.py" line="110" />
+            <location filename="../../ui/reference_points.py" line="79" />
             <source>{name}
 {status}
 Symbol: {size} {unit}; stroke: {width} px</source>

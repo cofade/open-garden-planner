@@ -9566,6 +9566,8 @@
         "add_vertex",
         "delete_vertex",
         "create_construction_line",
+        "create_reference_point",
+        "edit_reference_point",
         "create_construction_circle",
         "create_text",
         "create_arc",
@@ -14768,6 +14770,170 @@
         },
         {
           "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Place a reference point: a survey datum such as a stake or a post (one undoable step).\n\n            The same as the Reference Point tool. Its exact centre is the point that\n            snapping and measuring use. Coordinates are scene centimetres in the CAD Y-up\n            frame (a positive y is NORTH). parent_id attaches the point to a rectangle's or\n            polygon's outline: the point then moves with that shape, and with\n            on_contour=true it is put on the nearest straight edge and kept on the outline.\n            An attached point is not a bed member and has no parent_bed_id. The symbol is\n            drawn size_mode 'plan_cm' (a size on the plan, 2 to 100 cm, default 6) or\n            'screen_px' (a size on screen, 2 to 64 px, default 16). The point lands on its\n            parent's layer, else the active layer, else the top visible unlocked one. Read\n            it back with get_object (its metadata carries the reference_point keys); change\n            it with edit_reference_point; one undo removes it.\n\n            Fails if a coordinate is not finite or lies more than one plan width or height\n            outside the plan, if parent_id is not a visible rectangle or polygon outside any\n            group, if on_contour is true without parent_id, if a size, color or stroke width\n            is out of range, or if every layer is locked or hidden.\n\n            Args:\n                x: East position in scene cm.\n                y: North position in scene cm.\n                name: Its label, for example 'Stake A'.\n                parent_id: The rectangle or polygon to attach it to (from list_objects).\n                on_contour: Put it on the parent's outline and keep it there.\n                size_mode: 'plan_cm' or 'screen_px'; default 'plan_cm'.\n                size: The symbol's diameter in the size mode's unit.\n                color: '#rrggbb' or '#aarrggbb'; default teal '#168c9e'.\n                stroke_width: Line width of the symbol in screen pixels, 0.5 to 8.\n            ",
+          "inputSchema": {
+            "properties": {
+              "color": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Color"
+              },
+              "name": {
+                "default": "",
+                "title": "Name",
+                "type": "string"
+              },
+              "on_contour": {
+                "default": false,
+                "title": "On Contour",
+                "type": "boolean"
+              },
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Id"
+              },
+              "size": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Size"
+              },
+              "size_mode": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "plan_cm",
+                      "screen_px"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Size Mode"
+              },
+              "stroke_width": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Stroke Width"
+              },
+              "x": {
+                "title": "X",
+                "type": "number"
+              },
+              "y": {
+                "title": "Y",
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "title": "create_reference_pointArguments",
+            "type": "object"
+          },
+          "name": "create_reference_point",
+          "outputSchema": {
+            "description": "Result of create_reference_point and edit_reference_point (#826).",
+            "properties": {
+              "action": {
+                "description": "The change performed.",
+                "enum": [
+                  "create_reference_point",
+                  "edit_reference_point"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "item_id": {
+                "description": "Stable UUID of the reference point.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "on_contour": {
+                "description": "True when the point is kept on its parent's outline.",
+                "title": "On Contour",
+                "type": "boolean"
+              },
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The rectangle or polygon whose outline it is attached to; null when the point is independent.",
+                "title": "Parent Id"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "x": {
+                "description": "The point's exact position, east, in scene cm.",
+                "title": "X",
+                "type": "number"
+              },
+              "y": {
+                "description": "The point's exact position, north (+y), in scene cm.",
+                "title": "Y",
+                "type": "number"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_id",
+              "x",
+              "y",
+              "parent_id",
+              "on_contour"
+            ],
+            "title": "ReferencePointResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
             "destructiveHint": true,
             "idempotentHint": true,
             "openWorldHint": false,
@@ -18065,6 +18231,179 @@
               "record_id"
             ],
             "title": "RecordWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Change a reference point's name, attachment or symbol (one undoable step).\n\n            The same as the reference point editor (double-click a point). Only the values\n            given change. parent_id attaches the point to another rectangle or polygon;\n            parent_id '' (an empty text) makes it independent. Attaching it with\n            on_contour=true, or switching on_contour on, moves the point onto the parent's\n            nearest straight edge (scene centimetres, a positive y is NORTH); nothing else\n            moves it. A new size_mode without a size takes that mode's default size. One\n            undo restores the point exactly.\n\n            Fails if item_id is not a reference point (set_object_properties edits other\n            objects), if its layer is locked, if the new parent is not a visible rectangle\n            or polygon outside any group, if on_contour is true while it has no parent, if\n            its attachment changes while it is locked in place (unlock_object_position) or\n            it gets a parent while it is in a geometric constraint (remove_constraints), if\n            a value is out of range (as for create_reference_point), or if nothing would\n            change.\n\n            Args:\n                item_id: The reference point's UUID.\n                name: Its new label.\n                parent_id: The new parent's id, or '' to make it independent.\n                on_contour: Keep it on the parent's outline.\n                size_mode: 'plan_cm' or 'screen_px'.\n                size: The symbol's diameter in the size mode's unit.\n                color: '#rrggbb' or '#aarrggbb'.\n                stroke_width: Line width in screen pixels, 0.5 to 8.\n            ",
+          "inputSchema": {
+            "properties": {
+              "color": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Color"
+              },
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Name"
+              },
+              "on_contour": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "On Contour"
+              },
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Id"
+              },
+              "size": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Size"
+              },
+              "size_mode": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "plan_cm",
+                      "screen_px"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Size Mode"
+              },
+              "stroke_width": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Stroke Width"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "edit_reference_pointArguments",
+            "type": "object"
+          },
+          "name": "edit_reference_point",
+          "outputSchema": {
+            "description": "Result of create_reference_point and edit_reference_point (#826).",
+            "properties": {
+              "action": {
+                "description": "The change performed.",
+                "enum": [
+                  "create_reference_point",
+                  "edit_reference_point"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "item_id": {
+                "description": "Stable UUID of the reference point.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "on_contour": {
+                "description": "True when the point is kept on its parent's outline.",
+                "title": "On Contour",
+                "type": "boolean"
+              },
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The rectangle or polygon whose outline it is attached to; null when the point is independent.",
+                "title": "Parent Id"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "x": {
+                "description": "The point's exact position, east, in scene cm.",
+                "title": "X",
+                "type": "number"
+              },
+              "y": {
+                "description": "The point's exact position, north (+y), in scene cm.",
+                "title": "Y",
+                "type": "number"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_id",
+              "x",
+              "y",
+              "parent_id",
+              "on_contour"
+            ],
+            "title": "ReferencePointResult",
             "type": "object"
           }
         },

@@ -93,6 +93,9 @@
     "CreateItemsCommand"
   ],
   "create_plant_list": [],
+  "create_reference_point": [
+    "CreateItemCommand"
+  ],
   "create_season": [],
   "create_text": [
     "CreateItemCommand"
@@ -157,6 +160,9 @@
   ],
   "edit_pest_log": [
     "EditPestLogCommand"
+  ],
+  "edit_reference_point": [
+    "ChangePropertyCommand"
   ],
   "edit_soil_test": [
     "EditSoilTestCommand"

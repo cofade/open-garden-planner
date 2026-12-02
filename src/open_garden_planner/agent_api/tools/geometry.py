@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import anyio
 
 from open_garden_planner.agent_api.registry import doc_values
-from open_garden_planner.core.agent.cad_schema import DrawResult, ShapeEditResult
+from open_garden_planner.core.agent.cad_schema import (
+    DrawResult,
+    ReferencePointResult,
+    ShapeEditResult,
+)
 from open_garden_planner.core.agent.schema import EditWriteResult, GeometryResult
 from open_garden_planner.core.polygon_limits import MAX_POLYGON_VERTICES
 
@@ -297,6 +301,107 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 )
             )
             return DrawResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=True, idempotent=False)
+        async def create_reference_point(
+            x: float,
+            y: float,
+            name: str = "",
+            parent_id: str | None = None,
+            on_contour: bool = False,
+            size_mode: Literal["plan_cm", "screen_px"] | None = None,
+            size: float | None = None,
+            color: str | None = None,
+            stroke_width: float | None = None,
+        ) -> ReferencePointResult:
+            """Place a reference point: a survey datum such as a stake or a post (one undoable step).
+
+            The same as the Reference Point tool. Its exact centre is the point that
+            snapping and measuring use. Coordinates are scene centimetres in the CAD Y-up
+            frame (a positive y is NORTH). parent_id attaches the point to a rectangle's or
+            polygon's outline: the point then moves with that shape, and with
+            on_contour=true it is put on the nearest straight edge and kept on the outline.
+            An attached point is not a bed member and has no parent_bed_id. The symbol is
+            drawn size_mode 'plan_cm' (a size on the plan, 2 to 100 cm, default 6) or
+            'screen_px' (a size on screen, 2 to 64 px, default 16). The point lands on its
+            parent's layer, else the active layer, else the top visible unlocked one. Read
+            it back with get_object (its metadata carries the reference_point keys); change
+            it with edit_reference_point; one undo removes it.
+
+            Fails if a coordinate is not finite or lies more than one plan width or height
+            outside the plan, if parent_id is not a visible rectangle or polygon outside any
+            group, if on_contour is true without parent_id, if a size, color or stroke width
+            is out of range, or if every layer is locked or hidden.
+
+            Args:
+                x: East position in scene cm.
+                y: North position in scene cm.
+                name: Its label, for example 'Stake A'.
+                parent_id: The rectangle or polygon to attach it to (from list_objects).
+                on_contour: Put it on the parent's outline and keep it there.
+                size_mode: 'plan_cm' or 'screen_px'; default 'plan_cm'.
+                size: The symbol's diameter in the size mode's unit.
+                color: '#rrggbb' or '#aarrggbb'; default teal '#168c9e'.
+                stroke_width: Line width of the symbol in screen pixels, 0.5 to 8.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "create_reference_point", x=x, y=y, name=name, parent_id=parent_id,
+                    on_contour=on_contour, size_mode=size_mode, size=size, color=color,
+                    stroke_width=stroke_width,
+                )
+            )
+            return ReferencePointResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=False, idempotent=True)
+        async def edit_reference_point(
+            item_id: str,
+            name: str | None = None,
+            parent_id: str | None = None,
+            on_contour: bool | None = None,
+            size_mode: Literal["plan_cm", "screen_px"] | None = None,
+            size: float | None = None,
+            color: str | None = None,
+            stroke_width: float | None = None,
+        ) -> ReferencePointResult:
+            """Change a reference point's name, attachment or symbol (one undoable step).
+
+            The same as the reference point editor (double-click a point). Only the values
+            given change. parent_id attaches the point to another rectangle or polygon;
+            parent_id '' (an empty text) makes it independent. Attaching it with
+            on_contour=true, or switching on_contour on, moves the point onto the parent's
+            nearest straight edge (scene centimetres, a positive y is NORTH); nothing else
+            moves it. A new size_mode without a size takes that mode's default size. One
+            undo restores the point exactly.
+
+            Fails if item_id is not a reference point (set_object_properties edits other
+            objects), if its layer is locked, if the new parent is not a visible rectangle
+            or polygon outside any group, if on_contour is true while it has no parent, if
+            its attachment changes while it is locked in place (unlock_object_position) or
+            it gets a parent while it is in a geometric constraint (remove_constraints), if
+            a value is out of range (as for create_reference_point), or if nothing would
+            change.
+
+            Args:
+                item_id: The reference point's UUID.
+                name: Its new label.
+                parent_id: The new parent's id, or '' to make it independent.
+                on_contour: Keep it on the parent's outline.
+                size_mode: 'plan_cm' or 'screen_px'.
+                size: The symbol's diameter in the size mode's unit.
+                color: '#rrggbb' or '#aarrggbb'.
+                stroke_width: Line width in screen pixels, 0.5 to 8.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "edit_reference_point", item_id=item_id, name=name, parent_id=parent_id,
+                    on_contour=on_contour, size_mode=size_mode, size=size, color=color,
+                    stroke_width=stroke_width,
+                )
+            )
+            return ReferencePointResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="cad",
                 additive=True, idempotent=False)

@@ -62,7 +62,7 @@
     "ChangeObjectTypeCommand": 1,
     "ChangePropertyCommand": 5,
     "CompoundCommand": 5,
-    "CreateItemCommand": 4,
+    "CreateItemCommand": 3,
     "CreateItemsCommand": 2,
     "DeleteLayerCommand": 1,
     "DeleteManualTaskCommand": 1,
@@ -86,7 +86,7 @@
     "SetSuccessionPlanCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 47,
+    "execute": 45,
     "register_applied": 8,
     "register_applied_with_membership": 7
   },

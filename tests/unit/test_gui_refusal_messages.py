@@ -223,6 +223,25 @@ def test_the_tour_dialog_has_a_text_for_every_tour_code(qtbot: Any) -> None:
     assert all(isinstance(text, str) and text for text in messages.values())
 
 
+def test_the_reference_point_tool_has_a_text_for_every_code(qtbot: Any) -> None:
+    """#826: placing and editing a reference point run the two operations; every code they
+    raise is declared, and each maps to a text (the three the GUI meets to their own)."""
+    from open_garden_planner.ui import reference_points
+    from open_garden_planner.ui.operations import curve_edits
+
+    raised = literal_codes(
+        curve_edits.create_reference_point, curve_edits.edit_reference_point,
+        curve_edits._point_name, curve_edits._point_parent, curve_edits._point_look,
+        resolve.resolve_item,
+    )
+    assert raised - curve_edits.REFERENCE_POINT_CODES == set()
+    texts = {code: reference_points.refusal_text(code) for code in curve_edits.REFERENCE_POINT_CODES}
+    assert all(isinstance(text, str) and text for text in texts.values())
+    generic = reference_points.refusal_text("brand_new")
+    for code in ("no_layer", "locked_layer", "constrained_attachment"):
+        assert texts[code] != generic, code
+
+
 class _Translator:
     """Stands in for the dialog: ``tour_refusal_messages`` only needs ``tr``."""
 
