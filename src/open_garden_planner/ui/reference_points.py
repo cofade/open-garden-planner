@@ -412,12 +412,12 @@ def reference_context_menu(item: ReferencePointItem) -> tuple[QMenu, Any]:
         QCoreApplication.translate("ReferencePoints", "Edit reference point…"),
         op="edit_reference_point",
         parent=menu,
+        triggered=lambda: edit_reference_point(item),
     )
     menu.addAction(edit)
     assert edit is not None
     edit.setObjectName("reference_edit")
     edit.setEnabled(editable)
-    bind_signal(edit.triggered, lambda: edit_reference_point(item), op="edit_reference_point")
 
     layer_menu = item._build_move_to_layer_menu(menu)
     if layer_menu is not None:
@@ -435,25 +435,25 @@ def reference_context_menu(item: ReferencePointItem) -> tuple[QMenu, Any]:
         QCoreApplication.translate("GardenPlannerApp", "&Copy"),
         op="copy_objects",
         parent=menu,
+        triggered=view.copy_selected,
     )
     menu.addAction(copy)
     duplicate = bind_action(
         QCoreApplication.translate("CircleItem", "Duplicate"),
         op="duplicate_objects",
         parent=menu,
+        triggered=view.duplicate_selected,
     )
     menu.addAction(duplicate)
     delete = bind_action(
         QCoreApplication.translate("CircleItem", "Delete"),
         op="delete_objects",
         parent=menu,
+        triggered=view._delete_selected_items,
     )
     menu.addAction(delete)
     assert copy is not None and duplicate is not None and delete is not None
     copy.setEnabled(editable)
-    bind_signal(copy.triggered, view.copy_selected, op="copy_objects")
     duplicate.setEnabled(editable)
-    bind_signal(duplicate.triggered, view.duplicate_selected, op="duplicate_objects")
     delete.setEnabled(editable)
-    bind_signal(delete.triggered, view._delete_selected_items, op="delete_objects")
     return menu, lock_action
