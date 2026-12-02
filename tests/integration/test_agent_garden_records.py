@@ -25,6 +25,16 @@ from open_garden_planner.ui.canvas.items.rectangle_item import RectangleItem
 from tests.agent_api_helpers import start_server
 from tests.integration.test_agent_api_writes import TOKEN, _run
 
+
+def _real_png(path: Path) -> None:
+    """A tiny image the reader accepts: Attach Photo runs the operation's own photo check,
+    which refuses a file that is not an image (#826 group B)."""
+    from PyQt6.QtGui import QColor, QImage
+
+    image = QImage(4, 4, QImage.Format.Format_RGB32)
+    image.fill(QColor("green"))
+    assert image.save(str(path))
+
 Step = tuple[str, dict[str, Any]] | Callable[[list[Any]], tuple[str, dict[str, Any]]]
 
 
@@ -65,7 +75,7 @@ def _calls(win: GardenPlannerApp, qtbot: Any, steps: list[Step]) -> list[Any]:
 
     A step may be a function of the results so far (a later call needs an earlier id)."""
     server, _ = start_server(
-        win._build_agent_providers(), write_token=TOKEN, writes_enabled=True
+        win._agent_host.build_dispatcher(), write_token=TOKEN, writes_enabled=True
     )
     results: list[Any] = []
 
@@ -312,6 +322,8 @@ def test_a_harvest_an_agent_wrote_shows_in_the_harvest_tab_and_survives_save_and
                                 "date": "2026-06-01"})])
     assert not added.isError, _text(added)
     window.harvest_view.refresh()
+    # The tab's Export CSV runs export_csv with the app's one context (#826 group B).
+    assert window.harvest_view._operation_context is window._agent_host.op_context
     table = window.harvest_view._table
     assert table.rowCount() == 1
     assert table.item(0, 0).text() == "Tomato"
@@ -681,7 +693,7 @@ def test_a_refused_note_takes_back_the_photo_its_dialog_copied(
 
     monkeypatch.setattr(window._project_manager, "_current_file", tmp_path / "plan.ogp")
     source = tmp_path / "leaf.png"
-    source.write_bytes(b"\x89PNG\r\n\x1a\n")
+    _real_png(source)
     monkeypatch.setattr(journal_note_dialog.QFileDialog, "getOpenFileName",
                         lambda *_a, **_k: (str(source), ""))
     assert journal_note_dialog.QFileDialog is QFileDialog
@@ -751,7 +763,7 @@ def test_a_cancelled_or_replaced_photo_copy_is_taken_back(
     sources = []
     for name in ("first.png", "second.png"):
         source = tmp_path / name
-        source.write_bytes(b"png")
+        _real_png(source)
         sources.append(source)
     picks = iter(sources * 2)
     monkeypatch.setattr(journal_note_dialog.QFileDialog, "getOpenFileName",

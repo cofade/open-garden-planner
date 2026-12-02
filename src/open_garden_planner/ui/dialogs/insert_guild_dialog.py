@@ -32,6 +32,7 @@ from open_garden_planner.services.guild_library import GuildLibrary
 from open_garden_planner.services.species_catalog import offline_catalog
 from open_garden_planner.ui.dialogs.guild_template_editor import GuildTemplateEditor
 from open_garden_planner.ui.guild_errors import guild_error_message
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.plant_traits import species_display_name
 from open_garden_planner.ui.widgets.trait_filters import trait_label
 from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
@@ -63,7 +64,11 @@ class InsertGuildDialog(QDialog):
                                 (self.tr("Edit"), lambda: self.edit_template("edit")),
                                 (self.tr("Reload"), self.reload)):
             button = QPushButton(label)
-            button.clicked.connect(callback)
+            bind_signal(
+                button.clicked,
+                callback,
+                view_only="Opens the template editor, whose Save writes through save_guild_template, or reloads the template list.",
+            )
             actions.addWidget(button)
         layout.addLayout(actions)
         self.description = QLabel()
@@ -82,7 +87,11 @@ class InsertGuildDialog(QDialog):
             spin.setDecimals(2)
             spin.setSuffix(self.tr(" cm"))
             spin.setValue(size / 2)
-            spin.valueChanged.connect(self.clear_preview)
+            bind_signal(
+                spin.valueChanged,
+                self.clear_preview,
+                view_only="Clears the placement preview markers.",
+            )
         form.addRow(self.tr("Centre X:"), self.x_spin)
         form.addRow(self.tr("Centre Y:"), self.y_spin)
         layout.addLayout(form)
@@ -95,15 +104,31 @@ class InsertGuildDialog(QDialog):
         self.file_errors.setWordWrap(True)
         layout.addWidget(self.file_errors)
         preview = QPushButton(self.tr("Preview placement"))
-        preview.clicked.connect(self.preview)
+        bind_signal(
+            preview.clicked,
+            self.preview,
+            view_only="Draws temporary markers where the guild would go; nothing is added to the plan.",
+        )
         layout.addWidget(preview)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.insert)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
-        self.template_combo.currentIndexChanged.connect(self._template_changed)
-        self.existing_combo.currentIndexChanged.connect(self._centre_changed)
-        self.centre_combo.currentIndexChanged.connect(self.clear_preview)
+        bind_signal(
+            self.template_combo.currentIndexChanged,
+            self._template_changed,
+            view_only="Shows the chosen template in the dialog.",
+        )
+        bind_signal(
+            self.existing_combo.currentIndexChanged,
+            self._centre_changed,
+            view_only="Updates the dialog's choice of the centre plant.",
+        )
+        bind_signal(
+            self.centre_combo.currentIndexChanged,
+            self.clear_preview,
+            view_only="Clears the placement preview markers.",
+        )
         self.reload()
 
     @property
@@ -164,7 +189,11 @@ class InsertGuildDialog(QDialog):
                 combo.addItem(species_display_name(species) if species else self.tr("Unresolved: {key}").format(key=key), key)
             self.roles_form.addRow(trait_label(role.function), combo)
             self.role_choices[role.function] = combo
-            combo.currentIndexChanged.connect(self.clear_preview)
+            bind_signal(
+                combo.currentIndexChanged,
+                self.clear_preview,
+                view_only="Clears the placement preview markers.",
+            )
         self.error_label.clear()
 
     def _centre_changed(self) -> None:

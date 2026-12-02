@@ -15,7 +15,7 @@ from open_garden_planner.core.project import ProjectManager
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.items.circle_item import CircleItem
 from open_garden_planner.ui.canvas.items.polygon_item import PolygonItem
-from open_garden_planner.ui.plant_traits import change_trait
+from open_garden_planner.ui.object_property_apply import trait_command
 from open_garden_planner.ui.theme import ThemeMode, apply_theme, is_dark_theme
 
 DAY = date(2026, 6, 21)
@@ -103,7 +103,10 @@ def test_explicit_compute_badges_canopy_invalidation_and_requirements(sun_app, q
     win._sim_clock.set_datetime(win._sim_clock.wall + timedelta(hours=1))
     qtbot.wait(120)
     assert win._sun_heatmap.exposure_reason == "ready"
-    assert change_trait(north, "sun_requirement", "full_shade")
+    # A species-snapshot field (no tool edits one: ADR-084, #822), as one undo step.
+    command = trait_command(north, "sun_requirement", "full_shade", checked=False)
+    assert command is not None
+    win.canvas_view.command_manager.execute(command)
     qtbot.waitUntil(lambda: not north._sun_badge.isVisible() and win._sun_heatmap.exposure_reason == "ready")
     assert win._sun_heatmap.exposure_reason == "ready" and win._sun_heatmap.run_count == run_count
     win.canvas_view.command_manager.undo()

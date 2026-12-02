@@ -58,6 +58,7 @@ read, not run, and is labeled). Paths are repo-relative from
 | "Does the frozen build even start?" | exe smoke (`timeout 8`, exit 124) | §8 |
 | "Is this code pattern insecure?" | bandit | §2 |
 | "Is this annotation/type claim true?" | mypy strict | §2 |
+| "Does a new or changed user action have its tool, and one undo step?" | agent parity gates G1-G7 | §5.1 |
 
 ## 1. The test suite as an instrument
 
@@ -233,6 +234,36 @@ Or register it with an MCP client (UNVERIFIED here — no live app in container)
 JSON `TextContent` block — parse that). The server is read-only; write tools
 are gated on token auth (§8.11/§8.19).
 
+### 5.1 The agent parity gate as an instrument (ADR-084, §8.38; as of 2026-12-02)
+
+Four readings, each a different question (run from the repo root; set `PYTHONPATH` to the
+checkout's `src/` in a worktree):
+
+- `venv/Scripts/python.exe scripts/check_agent_parity.py` — G1-G4, G6, G7: commands built or
+  pushed outside `ui/operations/`, store and settings writes that bypass the undo stack, the
+  operation/tool pairing, dialogs inside an operation, GUI entries that declare no operation.
+  Every line reads `file:line: G<n>: what it found. Fix: ...`. The counts are in
+  `quality/agent-parity-baseline.json` and may only fall: after removing sites run
+  `--update-baseline` (it refuses to raise a number).
+- `venv/Scripts/python.exe -m pytest tests/parity -n 0` — G5: one scenario per registered tool
+  (209 with editing on), each checked for one push, one undo restoring the plan
+  (`ProjectManager.snapshot_dict`), one redo and refusals that change nothing.
+  `python -m tests.parity.regenerate_observed` re-records the command classes each tool pushes.
+- `PYTHONUTF8=1 venv/Scripts/python.exe scripts/snapshot_agent_surface.py --check` — the golden
+  surface: any changed tool name, schema or description (indentation included) is a diff.
+- `tests/unit/test_agent_scaffolding_retired.py` and `tests/unit/test_agent_host_dispatcher.py` —
+  the #813 scaffolding (per-tool provider fields, `_agent_<x>` shims, window forwarders) stays
+  deleted (the exact-name gate); a renamed forwarder whose body is a call after trivial
+  assignments is caught too (a second net with stated limits).
+- `venv/Scripts/python.exe scripts/dogfood_agent_api.py --repair [--force] [--remove-dogfood-lists]`
+  — the recovery path after a killed dogfood run: it restores the backed-up settings and
+  libraries (`--force` overrides newer owner work; `--remove-dogfood-lists` drops leftover
+  `DOGFOOD-` lists).
+
+What it cannot see: an action whose GUI code calls an existing operation with different
+arguments than the agent can pass, and a dynamic or computed call name. The live check of the
+whole chain is a real MCP client against the built exe (`scripts/dogfood_agent_api.py`).
+
 ## 6. Headless numeric tracing for geometry bugs
 
 The instrument that cracked #218 (rotated-circle resize drift): don't stare at
@@ -316,6 +347,7 @@ Windows, no `dist/`). Build mechanics: `ogp-build-and-run`.
 | `get_diagnostics` vs canvas | matches the badges | mismatch → the harvest/badge pipeline is the bug (or you're one debounce tick early) |
 | `render_canvas_image` sanity | known object appears where the §5 formula predicts | object at mirrored height → you forgot the pixel-Y flip, not a render bug |
 | numeric trace (§6) | radii/centres invariant where they should be | centre drifts across steps → pivot/`transformOriginPoint` bug; value snaps at 45° → scene-frame vs rotated-frame confusion |
+| `check_agent_parity.py` | `Agent parity gate passed.` | `G<n>` lines → a site outside an operation or an unpaired tool; "lower the baseline" → run `--update-baseline`; never raise a number |
 | exe smoke | exit 124 | fast nonzero → frozen import crash; fast 0 → app self-exited; 127 → no exe |
 | `git log -S` | pinpoints the introducing PR commit | no hits but you know it changed → line moved not added; retry with `-G` |
 

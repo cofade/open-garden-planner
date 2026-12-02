@@ -9,14 +9,13 @@ on an OS-assigned port and connect the SDK's own streamable-HTTP client to it.
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 import threading
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 import pytest
 
-from open_garden_planner.agent_api import AgentProviders
+from open_garden_planner.agent_api.providers import stub_dispatcher
 from open_garden_planner.agent_api.server import build_server
 from tests.agent_api_helpers import start_server
 
@@ -25,10 +24,7 @@ _TOKEN = "toolsets-test-token"
 Body = Callable[[Any, dict[str, Any]], Awaitable[None]]
 
 
-def _providers(calls: list[str]) -> AgentProviders:
-    def _never(*_a: Any, **_k: Any) -> Any:
-        raise AssertionError("this provider must not run in a toolset test")
-
+def _providers(calls: list[str]) -> Any:
     def _companions(*_a: Any, **_k: Any) -> list[dict[str, Any]]:
         calls.append("suggest_companions")
         return []
@@ -38,8 +34,7 @@ def _providers(calls: list[str]) -> AgentProviders:
         return {"action": "undo", "command_description": "Move", "can_undo": False,
                 "can_redo": True}
 
-    inert = AgentProviders(**{f.name: _never for f in dataclasses.fields(AgentProviders)})
-    return dataclasses.replace(inert, suggest_companions=_companions, undo=_undo)
+    return stub_dispatcher(suggest_companions=_companions, undo=_undo)
 
 
 def _toolset_of() -> dict[str, str | None]:
@@ -102,7 +97,7 @@ def test_no_parameter_lists_every_tool(served: Any, qtbot: Any) -> None:
     server, _calls = served
     out = _run(f"{server.url}?token={_TOKEN}", _list, qtbot)
     assert out["names"] == set(_toolset_of())
-    assert len(out["names"]) == 209  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools
+    assert len(out["names"]) == 219  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools, two #826 north tools, four #826 camera-tour tools, two #826 reference-point tools, one #826 plant-grid tool, one #826 group-B set_objects_layer tool
 
 
 def test_core_lists_only_core_tools(served: Any, qtbot: Any) -> None:

@@ -141,13 +141,21 @@ class SeedInventoryView(QWidget):
         self._status_combo.addItem(self.tr("Good"), "good")
         self._status_combo.addItem(self.tr("Reduced"), "reduced")
         self._status_combo.addItem(self.tr("Expired"), "expired")
-        self._status_combo.currentIndexChanged.connect(self._apply_filter)
+        bind_signal(
+            self._status_combo.currentIndexChanged,
+            self._apply_filter,
+            view_only="Filters the seed list.",
+        )
         filter_row.addWidget(self._status_combo)
 
         filter_row.addWidget(QLabel(self.tr("Year:")))
         self._year_combo = QComboBox()
         self._year_combo.addItem(self.tr("All years"), "all")
-        self._year_combo.currentIndexChanged.connect(self._apply_filter)
+        bind_signal(
+            self._year_combo.currentIndexChanged,
+            self._apply_filter,
+            view_only="Filters the seed list.",
+        )
         filter_row.addWidget(self._year_combo)
 
         filter_row.addStretch()

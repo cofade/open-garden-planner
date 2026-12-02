@@ -32,6 +32,7 @@ from open_garden_planner.app.paths import default_save_path
 from open_garden_planner.core.harvest_units import harvest_unit_label
 from open_garden_planner.core.i18n import format_trimmed
 from open_garden_planner.services.harvest_aggregation import aggregate_by_species_year
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import set_text_role
 
 # Refresh debounce — coalesce edit bursts to at most one regeneration/second.
@@ -55,6 +56,9 @@ class HarvestView(QWidget):
         super().__init__(parent)
         self._scene = canvas_scene
         self._pm = project_manager
+        #: The app's operation context (``set_operation_context``); without one the CSV
+        #: export is dropped and logged (``context.required_context``).
+        self._operation_context: Any = None
 
         self._refresh_timer = QTimer(self)
         self._refresh_timer.setSingleShot(True)
@@ -63,6 +67,11 @@ class HarvestView(QWidget):
 
         self._build_ui()
         self.refresh()
+
+    def set_operation_context(self, context: Any) -> None:
+        """The app's one context (``AgentHost.op_context``): Export CSV runs the agent's
+        ``export_csv`` with it (#826 group B)."""
+        self._operation_context = context
 
     # ── setup ────────────────────────────────────────────────────────────────
     def _build_ui(self) -> None:
@@ -76,7 +85,7 @@ class HarvestView(QWidget):
         header.addWidget(title)
         header.addStretch()
         self._export_btn = QPushButton(self.tr("Export CSV…"))
-        self._export_btn.clicked.connect(self._on_export_csv)
+        bind_signal(self._export_btn.clicked, self._on_export_csv, op="export_csv")
         header.addWidget(self._export_btn)
         layout.addLayout(header)
 
@@ -170,9 +179,10 @@ class HarvestView(QWidget):
             self.navigate_to_species.emit(str(key))
 
     def _on_export_csv(self) -> None:
-        from open_garden_planner.services.export_service import (
-            ExportService,
-        )
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.context import required_context
+        from open_garden_planner.ui.operations.files import export_csv, refusal_messages
 
         cur = getattr(self._pm, "current_file", None)
         path, _filter = QFileDialog.getSaveFileName(
@@ -183,14 +193,23 @@ class HarvestView(QWidget):
         )
         if not path:
             return
+        context = required_context(self._operation_context, "HarvestView")
+        if context is None:
+            return
         try:
-            count = ExportService.export_harvest_to_csv(self._pm.harvest_logs, path)
-        except ValueError as exc:
+            # The agent's export_csv(kind="harvest"): the same totals, the same writer.
+            written = export_csv(context, kind="harvest", file_path=path)
+        except OperationRefused as refused:
+            QMessageBox.critical(
+                self, self.tr("Export failed"), message_for(refusal_messages(), refused)
+            )
+            return
+        except (ValueError, OSError) as exc:
             QMessageBox.critical(self, self.tr("Export failed"), str(exc))
             return
         self._status_label.setText(
             self.tr("Wrote {count} rows to {name}").format(
-                count=count, name=Path(path).name
+                count=written["row_count"], name=Path(written["file_path"]).name
             )
         )
 

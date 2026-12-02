@@ -89,13 +89,11 @@ class TasksView(QWidget):
         self,
         canvas_scene: Any,
         project_manager: Any,
-        command_manager: Any | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._scene = canvas_scene
         self._pm = project_manager
-        self._cmd = command_manager
         self._soil_service: Any | None = None
         self._frost_alerts: list = []
         #: The app's operation context (``set_operation_context``); without one a write
@@ -164,7 +162,7 @@ class TasksView(QWidget):
         header.addWidget(title)
         header.addStretch()
         add_btn = QPushButton(self.tr("Add Task"))
-        add_btn.clicked.connect(self._on_add_task)
+        bind_signal(add_btn.clicked, self._on_add_task, op="add_manual_task")
         header.addWidget(add_btn)
         layout.addLayout(header)
 
@@ -372,7 +370,11 @@ class TasksView(QWidget):
         go.setSizePolicy(policy)
         layout.addWidget(go)
         if task.bed_id or task.species_key or task.item_ids:
-            go.clicked.connect(lambda _=False, t=task: self._navigate(t))
+            bind_signal(
+                go.clicked,
+                lambda _=False, t=task: self._navigate(t),
+                view_only="Shows the task's bed or plants on the canvas.",
+            )
         else:
             go.hide()
 
@@ -405,13 +407,19 @@ class TasksView(QWidget):
             )
 
             snooze_btn = add_action(self.tr("Snooze"))
-            snooze_btn.clicked.connect(lambda _=False, t=task, b=snooze_btn: self._snooze_menu(t, b))
+            bind_signal(
+                snooze_btn.clicked,
+                lambda _=False, t=task, b=snooze_btn: self._snooze_menu(t, b),
+                view_only="Opens the snooze menu; its entries declare set_task_status.",
+            )
 
             if task.source == "manual":
                 edit_btn = add_action(self.tr("Edit"))
-                edit_btn.clicked.connect(lambda _=False, t=task: self._edit_manual(t))
+                bind_signal(edit_btn.clicked, lambda _=False, t=task: self._edit_manual(t),
+                            op="edit_manual_task")
                 del_btn = add_action(self.tr("Delete"))
-                del_btn.clicked.connect(lambda _=False, t=task: self._delete_manual(t))
+                bind_signal(del_btn.clicked, lambda _=False, t=task: self._delete_manual(t),
+                            op="delete_manual_task")
             elif task.dismissible:
                 dismiss_btn = add_action(self.tr("Dismiss"))
                 bind_signal(
@@ -488,28 +496,62 @@ class TasksView(QWidget):
             self._commit_manual(dialog.result_task(), edit=True)
 
     def _delete_manual(self, task: Task) -> None:
-        from open_garden_planner.core.commands import (
-            DeleteManualTaskCommand,
-        )
+        """Delete a manual task through ``delete_manual_task`` (one undo step), the
+        operation the agent's tool runs (#826 group B)."""
+        from open_garden_planner.ui.operations.garden import delete_manual_task
 
-        cmd = DeleteManualTaskCommand(self._pm, task.task_id)
-        if self._cmd is not None:
-            self._cmd.execute(cmd)
-        else:
-            cmd.execute()
+        self._run_manual_task(delete_manual_task, task_id=task.task_id)
 
     def _commit_manual(self, task: Any, *, edit: bool) -> None:
-        from open_garden_planner.core.commands import (
-            AddManualTaskCommand,
-            EditManualTaskCommand,
+        """File or edit the dialog's task through ``add_manual_task`` or
+        ``edit_manual_task`` (one undo step). The dialog has always saved a task with an
+        empty title, so it passes ``allow_untitled`` (GUI-only)."""
+        from open_garden_planner.ui.operations.garden import (
+            add_manual_task,
+            edit_manual_task,
         )
 
-        cmd = (
-            EditManualTaskCommand(self._pm, task)
-            if edit
-            else AddManualTaskCommand(self._pm, task)
+        self._run_manual_task(
+            edit_manual_task if edit else add_manual_task,
+            title=task.title,
+            date=task.date or None,
+            notes=task.notes or None,
+            bed_id=task.bed_id,
+            task_id=task.id if edit else None,
+            allow_untitled=True,
         )
-        if self._cmd is not None:
-            self._cmd.execute(cmd)
-        else:
-            cmd.execute()
+
+    def manual_task_refusal_messages(self) -> dict[str, str]:
+        """The text for each refusal code of the manual-task operations
+        (``garden.MANUAL_TASK_CODES``)."""
+        from open_garden_planner.core.tools.refusal_messages import common_messages
+
+        bed = self.tr("The linked bed is no longer in the plan")
+        return {
+            **common_messages(),
+            "empty_title": self.tr("A task needs a title"),
+            "invalid_date": self.tr("The due date is not a valid date"),
+            "task_id_required": self.tr("The task is no longer in the plan"),
+            "unknown_task": self.tr("The task is no longer in the plan"),
+            "invalid_bed_id": bed,
+            "unknown_bed": bed,
+            "not_a_bed": bed,
+        }
+
+    def _run_manual_task(self, operation: Any, **params: Any) -> None:
+        """Run a manual-task operation with the app's context; a refusal (the plan
+        changed while the dialog was open) is said in the user's language."""
+        from PyQt6.QtWidgets import QMessageBox
+
+        from open_garden_planner.core.tools.refusal_messages import message_for
+
+        context = self._operation_context()
+        if context is None:
+            return
+        try:
+            operation(context, **params)
+        except OperationRefused as refused:
+            QMessageBox.warning(
+                self, self.tr("Tasks"),
+                message_for(self.manual_task_refusal_messages(), refused),
+            )

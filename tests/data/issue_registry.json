@@ -104,11 +104,6 @@
     "state": "CLOSED",
     "title": "Test suite latency: CI gate under 10 minutes, a parallel render tier, and a growth brake"
   },
-  "1050": {
-    "is_pr": true,
-    "state": "MERGED",
-    "title": "feat(3d): the 3D backlog package (#475, #736, #808, #888, #895, #971, #972, #974, #1013)"
-  },
   "1051": {
     "is_pr": false,
     "state": "CLOSED",
@@ -158,6 +153,16 @@
     "is_pr": true,
     "state": "MERGED",
     "title": "feat(#110,#111): Hedge tiled texture polygon + roof ridge with mirrored tiles"
+  },
+  "1160": {
+    "is_pr": true,
+    "state": "MERGED",
+    "title": "feat: agent parity burn-down group A — north, camera tours, reference points, plant grid, units (part of 826)"
+  },
+  "1163": {
+    "is_pr": true,
+    "state": "MERGED",
+    "title": "refactor: agent parity burn-down group C — GUI wiring declared (part of 826)"
   },
   "12": {
     "is_pr": true,
@@ -1524,49 +1529,9 @@
     "state": "CLOSED",
     "title": "Agent parity 03: operations layer, dispatcher and the runbook skill [tier A]"
   },
-  "816": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Agent parity 06: object properties, type change and plant details [tier A]"
-  },
-  "817": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Agent parity 07: delete, move, group, align, distribute and arrange several objects [tier B]"
-  },
-  "818": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Agent parity 09: trim, extend, split, offset, fillet, chamfer, curves and text [tier B]"
-  },
-  "820": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Agent parity 11: soil, pest, harvest and journal records [tier B]"
-  },
-  "821": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Agent parity 12: task status, propagation dates, crop rotation, amendments, shopping list [tier B]"
-  },
-  "822": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Agent parity 14: plant lists, seed inventory, custom plants, guilds [tier B]"
-  },
-  "823": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Agent parity 16: file menu - PNG/SVG export, DXF import, print, templates [tier B]"
-  },
-  "824": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Agent parity 17: settings, view state, selection and sun clock [tier B]"
-  },
   "825": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Agent parity 19: constrained objects and group members follow the GUI's rules [tier A]"
   },
   "826": {
@@ -1599,24 +1564,9 @@
     "state": "OPEN",
     "title": "3D: a small pane is 5-12 levels brighter than a 4K capture of the same camera (ambient occlusion depends on picture size)"
   },
-  "832": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Agent parity 08: copy, paste, duplicate, arrays, mirror, boolean, find and replace [tier B]"
-  },
-  "833": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Agent parity 13: location, canvas size, guides, background image, seasons [tier B]"
-  },
-  "834": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Agent parity 15: online plant search, companion data, satellite background [tier A]"
-  },
   "835": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Agent parity 18: 3D workspace control, photos and camera tours [tier B]"
   },
   "836": {

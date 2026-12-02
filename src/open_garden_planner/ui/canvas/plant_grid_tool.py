@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from math import atan2, degrees, isfinite
+from math import atan2, degrees
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 from PyQt6.QtCore import (
     QCoreApplication,
@@ -19,7 +20,6 @@ from PyQt6.QtWidgets import (
     QDialogButtonBox,
     QFormLayout,
     QFrame,
-    QGraphicsItem,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -32,8 +32,9 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.app.settings import AppSettings, get_settings
-from open_garden_planner.core.commands import CompoundCommand, CreateItemsCommand, GroupCommand
 from open_garden_planner.core.plant_grid import (
+    MAX_PLANT_DIAMETER_CM,
+    MAX_SPAN_CM,
     MIN_SPAN_CM,
     cell_centers,
     first_cell_center,
@@ -42,12 +43,10 @@ from open_garden_planner.core.plant_grid import (
     snap_cell_span,
 )
 from open_garden_planner.core.plant_renderer import paint_plant
-from open_garden_planner.core.plant_sizing import species_drop_diameter_cm
 from open_garden_planner.core.tools.base_tool import BaseTool, ToolType
 from open_garden_planner.services import PlantAPIManager
 from open_garden_planner.services.bundled_species_db import merge_calendar_data
 from open_garden_planner.ui.canvas.items.circle_item import PLANT_FILL_SCALE
-from open_garden_planner.ui.canvas.items.group_item import GroupItem
 from open_garden_planner.ui.canvas.items.resize_handle import (
     HANDLE_COLOR,
     HANDLE_HOVER_COLOR,
@@ -61,7 +60,8 @@ from open_garden_planner.ui.canvas.items.resize_handle import (
 from open_garden_planner.ui.canvas.viewport_overlay import ViewportOverlay
 from open_garden_planner.ui.dialogs.plant_search_dialog import PlantSearchDialog
 from open_garden_planner.ui.icons import get_icon
-from open_garden_planner.ui.plant_creation import build_species_plant, species_object_type
+from open_garden_planner.ui.operations.binding import bind_signal
+from open_garden_planner.ui.plant_creation import species_object_type
 from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
 
 if TYPE_CHECKING:
@@ -70,8 +70,8 @@ if TYPE_CHECKING:
 
 _ACCENT = "#e38127"
 _MIN_SPAN = MIN_SPAN_CM  # cm
-_MAX_PLANT_DIAMETER = 5000.0  # cm
-_MAX_SPAN = 100000.0  # cm
+_MAX_PLANT_DIAMETER = MAX_PLANT_DIAMETER_CM  # cm
+_MAX_SPAN = MAX_SPAN_CM  # cm
 _ROTATION_SNAP_WINDOW = 3.0  # degrees; snap-enabled rotation sticks near a step
 
 
@@ -155,20 +155,16 @@ class PlantGridTool(BaseTool):
         form.addRow(buttons)
 
     def _pick_plant(self) -> bool:
+        from open_garden_planner.ui.operations.garden import grid_plant_diameter
+
         dialog = PlantSearchDialog(PlantAPIManager.from_settings(), self.view)
         try:
             generation = self._scene.document_generation
             if not dialog.exec() or dialog.selected_plant is None or not self._is_current(generation):
                 return False
             self._species = merge_calendar_data(dialog.selected_plant.to_dict())
-            diameter = species_drop_diameter_cm(
-                self._species, species_object_type(self._species).name,
-            )
-            self._diameter = (
-                max(_MIN_SPAN, min(_MAX_PLANT_DIAMETER, diameter))
-                if isfinite(diameter) else 100.0
-            )
-            self._size_edited = self._diameter != diameter
+            # the footprint create_plant_grid gives when none is passed (#826)
+            self._diameter, self._size_edited = grid_plant_diameter(self._species)
             self._sync_size_slider()
             self._sync_fields()
             self._place_controls()
@@ -216,14 +212,20 @@ class PlantGridTool(BaseTool):
             "PlantGridTool",
             "Typing a value updates the draft. Units follow Preferences.",
         ))
-        field.valueChanged.connect(
-            lambda value, name=key: self._field_changed(name, value)
+        bind_signal(
+            field.valueChanged,
+            lambda value, name=key: self._field_changed(name, value),
+            view_only="Updates the grid draft; the Place plants button writes.",
         )
         # A focus-out or Return is the moment a field stops being the editor.
         # Clamping happens in the handler, so the model value can differ from
         # what was typed; without this the field kept showing the unclamped
         # number (a 1 cm spacing on a grid clamped to 2 cm wide, #1021 review).
-        field.editingFinished.connect(lambda name=key: self._field_finished(name))
+        bind_signal(
+            field.editingFinished,
+            lambda name=key: self._field_finished(name),
+            view_only="Shows the clamped draft value in the field; the Place plants button writes.",
+        )
         return field
 
     def _field_values(self) -> dict[str, float]:
@@ -327,7 +329,14 @@ class PlantGridTool(BaseTool):
                 button.setIcon(icon)
             else:
                 button.setText(tip)
-            button.clicked.connect(action)
+            if name == "check":
+                bind_signal(button.clicked, action, op="create_plant_grid")
+            elif name == "grid":
+                # Remembers the rows and columns in the settings (the tool's memory).
+                button.clicked.connect(action)
+            else:
+                bind_signal(button.clicked, action,
+                            view_only="Cancels, previews or edits the grid draft; Place plants writes.")
             buttons.addWidget(button)
         values = QGridLayout()
         values.setContentsMargins(0, 0, 0, 0)
@@ -359,7 +368,11 @@ class PlantGridTool(BaseTool):
         slider = QSlider(Qt.Orientation.Horizontal, controls)
         slider.setAccessibleName(QCoreApplication.translate("PlantGridTool", "Plant size slider"))
         slider.setMinimum(round(_MIN_SPAN))
-        slider.valueChanged.connect(self._slide_plant_size)
+        bind_signal(
+            slider.valueChanged,
+            self._slide_plant_size,
+            view_only="Resizes the draft's plants; the Place plants button writes.",
+        )
         slider.hide()
         layout.addWidget(slider)
         self._size_slider = slider
@@ -644,18 +657,33 @@ class PlantGridTool(BaseTool):
             self._overlay.place()
 
     def _commit(self) -> None:
+        """Plant the draft through ``create_plant_grid``, the operation the agent's tool
+        runs (#826): one undo step. Its checks run before the group question."""
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.garden import (
+            create_plant_grid,
+            prepare_plant_grid,
+        )
+
         if not self._editing or self._species is None:
             return
-        transform = self._transform()
-        positions = [transform.map(point) for point in self._centers()]
-        if not all(self._scene.canvas_rect.contains(point) for point in positions):
-            self.view.set_status_message(QCoreApplication.translate(
-                "PlantGridTool", "All plant centres must be inside the plan",
-            ))
+        rows, columns = self._dimensions
+        request: dict[str, Any] = {
+            "species_record": self._species, "x": self._center.x(), "y": self._center.y(),
+            "rows": rows, "columns": columns, "width_cm": self._width,
+            "height_cm": self._height, "rotation_deg": self._angle,
+            "diameter_cm": self._diameter if self._size_edited else None,
+        }
+        context = self.view.operation_context
+        try:
+            prepare_plant_grid(context, **request)
+        except OperationRefused as refused:
+            self.view.set_status_message(message_for(self.refusal_messages(), refused))
             return
 
         group = False
-        if len(positions) > 1:
+        if rows * columns > 1:
             generation = self._scene.document_generation
             choice = QMessageBox.question(
                 self.view,
@@ -671,25 +699,33 @@ class PlantGridTool(BaseTool):
                 return
             group = choice == QMessageBox.StandardButton.Yes
 
-        items: list[QGraphicsItem] = [
-            build_species_plant(
-                self._scene, position, self._species,
-                diameter_cm=self._diameter if self._size_edited else None,
-                auto_assign=self.view.auto_assign_permaculture_layers,
-            )
-            for position in positions
-        ]
-        create = CreateItemsCommand(
-            self._scene, items, QCoreApplication.translate("PlantGridTool", "plants"),
-        )
-        command = CompoundCommand([create, GroupCommand(self._scene, items)]) if group else create
-        self.view.command_manager.execute(command)
+        try:
+            result = create_plant_grid(context, **request, group=group)
+        except OperationRefused as refused:
+            self.view.set_status_message(message_for(self.refusal_messages(), refused))
+            return
         self._finish()
         # As after a single drop: the new plants (or their group) are selected.
         self._scene.clearSelection()
-        parent = items[0].parentItem()
-        for item in [parent] if isinstance(parent, GroupItem) else items:
-            item.setSelected(True)
+        ids = [result["group_id"]] if result["group_id"] else result["item_ids"]
+        for item_id in ids:
+            item = self._scene.find_item_by_id(UUID(item_id))
+            if item is not None:
+                item.setSelected(True)
+
+    @staticmethod
+    def refusal_messages() -> dict[str, str]:
+        """The status text for each refusal code of ``create_plant_grid``
+        (``garden.PLANT_GRID_CODES``), in the user's language."""
+        from open_garden_planner.ui.operations.garden import PLANT_GRID_CODES
+
+        failed = QCoreApplication.translate("PlantGridTool", "The plant grid could not be placed")
+        texts = dict.fromkeys(PLANT_GRID_CODES, failed)
+        texts["outside_plan"] = QCoreApplication.translate(
+            "PlantGridTool", "All plant centres must be inside the plan")
+        texts["locked_layer"] = QCoreApplication.translate(
+            "PlantGridTool", "The layer of the plants is locked; unlock it first")
+        return texts
 
     def _finish(self) -> None:
         if self.view.active_tool is self:

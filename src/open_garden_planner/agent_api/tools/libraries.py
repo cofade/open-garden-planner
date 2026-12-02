@@ -23,7 +23,7 @@ from open_garden_planner.core.agent.library_schema import (
 )
 
 if TYPE_CHECKING:
-    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.providers import OperationDispatcher
     from open_garden_planner.agent_api.registry import Registrar
 
 
@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 MCP_IMPORT_MAX_CHARS = 3_000_000
 
 
-def register(r: Registrar, providers: AgentProviders) -> None:
+def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the library tools on ``r``."""
 
     # [plant lists] read tools

@@ -53,44 +53,29 @@
   ],
   "G1_constructions": {
     "AddConstraintCommand": 1,
-    "AddLayerCommand": 1,
-    "AddManualTaskCommand": 1,
     "AddVertexCommand": 1,
     "AlignItemsCommand": 1,
     "ApplySpeciesCommand": 1,
     "ArrangeItemsCommand": 1,
     "ChangeObjectTypeCommand": 1,
     "ChangePropertyCommand": 5,
-    "CompoundCommand": 5,
-    "CreateItemCommand": 4,
-    "CreateItemsCommand": 2,
-    "DeleteCameraTourCommand": 1,
-    "DeleteLayerCommand": 1,
-    "DeleteManualTaskCommand": 1,
+    "CompoundCommand": 4,
+    "CreateItemCommand": 3,
+    "CreateItemsCommand": 1,
     "DeleteVertexCommand": 1,
-    "EditManualTaskCommand": 1,
-    "GroupCommand": 1,
     "GuildMembershipCommand": 3,
     "InsertGuildCommand": 1,
     "MoveItemsCommand": 2,
-    "MoveToLayerCommand": 6,
     "MoveVertexCommand": 1,
     "MultiVertexMoveCommand": 1,
     "PlantInstanceEditCommand": 1,
     "PlantSpeciesEditCommand": 1,
     "ReconcileBedMembershipCommand": 2,
     "RemoveConstraintCommand": 1,
-    "RenameCameraTourCommand": 1,
-    "RenameLayerCommand": 1,
-    "ResizeItemCommand": 1,
-    "SaveCameraTourCommand": 1,
-    "SetLayerPropertyCommand": 4,
-    "SetParentBedCommand": 1,
-    "SetPlanNorthCommand": 1,
-    "SetSuccessionPlanCommand": 1
+    "ResizeItemCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 51,
+    "execute": 11,
     "register_applied": 8,
     "register_applied_with_membership": 7
   },
@@ -100,34 +85,23 @@
     "AppSettings.agent_api_port=": 1,
     "AppSettings.agent_api_writes_enabled=": 1,
     "AppSettings.chamfer_last_distance_cm=": 1,
-    "AppSettings.clear_recent_files": 1,
     "AppSettings.fillet_last_radius_cm=": 1,
-    "AppSettings.frost_warning_orange_c=": 1,
-    "AppSettings.frost_warning_red_c=": 1,
     "AppSettings.google_maps_api_key=": 1,
-    "AppSettings.notify_overdue_tasks_on_startup=": 1,
     "AppSettings.perenual_api_key=": 1,
     "AppSettings.permapeople_key_id=": 1,
     "AppSettings.permapeople_key_secret=": 1,
     "AppSettings.plant_grid_dimensions=": 1,
     "AppSettings.regenerate_agent_api_token": 1,
-    "AppSettings.show_welcome_on_startup=": 2,
-    "AppSettings.skipped_version=": 1,
-    "AppSettings.touch_gestures_enabled=": 1,
+    "AppSettings.show_welcome_on_startup=": 1,
     "AppSettings.trefle_api_token=": 1,
-    "AppSettings.unit_profile=": 1,
     "AppSettings.view3d_auto_bars=": 1,
     "AppSettings.view3d_auto_level=": 1,
-    "AppSettings.view3d_quality=": 1,
-    "AppSettings.view3d_reduced_motion=": 1,
-    "AppSettings.view3d_sky_model=": 1,
     "PlantLibrary.import_from_dict": 1,
     "ProjectManager.load": 3,
-    "ProjectManager.mark_dirty": 5,
+    "ProjectManager.mark_dirty": 4,
     "ProjectManager.new_project": 1,
     "ProjectManager.restore_dirty": 1,
-    "ProjectManager.save": 2,
-    "ProjectManager.set_plan_weather": 1,
+    "ProjectManager.save": 1,
     "ProjectManager.set_season": 1,
     "ProjectManager.set_shopping_list_prices": 1,
     "ProjectManager.set_soil_test_history": 1,
@@ -136,167 +110,46 @@
   },
   "G3_constructions": {},
   "g7": {
-    "qaction": 17,
+    "qaction": 1,
     "qshortcut": 1,
-    "add_action_text": 59,
-    "connect:clicked": 111,
-    "connect:triggered": 31,
-    "connect:toggled": 25,
-    "connect:activated": 2,
-    "connect:currentIndexChanged": 46,
-    "connect:valueChanged": 44,
-    "connect:editingFinished": 16,
-    "connect:stateChanged": 6,
-    "connect:textEdited": 4,
-    "connect:currentTextChanged": 1,
-    "connect:dateChanged": 10,
-    "connect:timeChanged": 3,
-    "connect:sliderReleased": 2,
+    "add_action_text": 0,
+    "connect:clicked": 11,
+    "connect:triggered": 1,
+    "connect:toggled": 2,
+    "connect:activated": 0,
+    "connect:currentIndexChanged": 7,
+    "connect:valueChanged": 13,
+    "connect:editingFinished": 5,
+    "connect:stateChanged": 1,
+    "connect:textEdited": 0,
+    "connect:currentTextChanged": 0,
+    "connect:dateChanged": 0,
+    "connect:timeChanged": 0,
+    "connect:sliderReleased": 0,
     "qml_input": 0,
-    "key:AngleConstraintTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:ArcItem.keyPressEvent": [
-      "Key_Delete"
-    ],
-    "key:ArcTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:BeforeAfterWipe.keyPressEvent": [
-      "Key_Escape",
-      "Key_Left",
-      "Key_Right"
-    ],
-    "key:BezierItem.keyPressEvent": [
-      "Key_Delete"
-    ],
     "key:BezierTool.key_press": [
-      "Key_Backspace",
       "Key_Enter",
-      "Key_Escape",
       "Key_Return"
     ],
     "key:CalloutTool.key_press": [
       "Key_Escape"
     ],
-    "key:CanvasView.keyPressEvent": [
-      "Key_Escape"
-    ],
     "key:ChamferTool.key_press": [
       "Key_D"
-    ],
-    "key:CircleTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:ConstraintTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:ConstructionCircleItem.keyPressEvent": [
-      "Key_Delete"
-    ],
-    "key:ConstructionCircleTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:ConstructionLineItem.keyPressEvent": [
-      "Key_Delete"
-    ],
-    "key:ConstructionLineTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:CornerEditTool.key_press": [
-      "Key_Escape"
     ],
     "key:DynamicInputOverlay._finalize_via_tool": [
       "Key_Return"
     ],
-    "key:EdgeLengthConstraintTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:EllipseTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:EqualConstraintTool.key_press": [
-      "Key_Escape"
-    ],
     "key:FilletTool.key_press": [
       "Key_R"
     ],
-    "key:FixedConstraintTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:GardenItemMixin.start_label_edit.EditableLabel.keyPressEvent": [
-      "Key_Enter",
-      "Key_Escape",
-      "Key_Return"
-    ],
-    "key:GardenPlannerApp.keyPressEvent": [
-      "Key_Escape"
-    ],
-    "key:GlobalSearchField.keyPressEvent": [
-      "Key_Down",
-      "Key_Enter",
-      "Key_Escape",
-      "Key_Return",
-      "Key_Up"
-    ],
-    "key:JournalPinTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:MeasureTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:MirrorTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:OffsetTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:OrbitInput._key": [
-      "Key_Home",
-      "Key_PageDown",
-      "Key_PageUp"
-    ],
-    "key:ParallelConstraintTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:PerpendicularConstraintTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:PolygonItem.keyPressEvent": [
-      "Key_Escape"
-    ],
     "key:PolygonTool.key_press": [
-      "Key_Backspace",
       "Key_Enter",
-      "Key_Escape",
       "Key_Return"
-    ],
-    "key:PolylineItem.keyPressEvent": [
-      "Key_Escape"
     ],
     "key:PolylineTool.key_press": [
-      "Key_Backspace",
       "Key_Enter",
-      "Key_Escape",
       "Key_Return"
-    ],
-    "key:RectangleItem.keyPressEvent": [
-      "Key_Escape"
-    ],
-    "key:RectangleTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:ReferencePointTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:ShortcutsDialog._setup_ui": [
-      "Key_Home"
-    ],
-    "key:SplitShapeTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:SymmetryConstraintTool.key_press": [
-      "Key_Escape"
     ],
     "key:TextItem.keyPressEvent": [
       "Key_Escape"
@@ -304,61 +157,10 @@
     "key:TextTool.key_press": [
       "Key_Escape"
     ],
-    "key:TrimExtendTool.key_press": [
-      "Key_X"
-    ],
-    "key:WALKER_KEYS": [
-      "Key_Escape",
-      "Key_Shift"
-    ],
-    "key:WalkMode._key": [
-      "Key_Escape",
-      "Key_Shift"
-    ],
-    "key:Workspace._build_actions": [
-      "Key_Home"
-    ],
-    "key:_AHEAD": [
-      "Key_Up",
-      "Key_W"
-    ],
-    "key:_ARROWS": [
-      "Key_Down",
-      "Key_Left",
-      "Key_Right",
-      "Key_Up"
-    ],
-    "key:_BACK": [
-      "Key_Down",
-      "Key_S"
-    ],
     "key:_CalloutTextChild.keyPressEvent": [
       "Key_Escape"
     ],
     "key:_DynamicLineEdit.keyPressEvent": [
-      "Key_Enter",
-      "Key_Escape",
-      "Key_Return",
-      "Key_Tab"
-    ],
-    "key:_LEFT": [
-      "Key_A",
-      "Key_Left"
-    ],
-    "key:_RIGHT": [
-      "Key_D",
-      "Key_Right"
-    ],
-    "key:_SWALLOWED": [
-      "Key_Down",
-      "Key_Home",
-      "Key_Left",
-      "Key_PageDown",
-      "Key_PageUp",
-      "Key_Right",
-      "Key_Up"
-    ],
-    "key:_UnitSpinBox.keyPressEvent": [
       "Key_Enter",
       "Key_Return"
     ]

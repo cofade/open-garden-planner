@@ -697,3 +697,38 @@ def test_plant_grid_keeps_the_usda_symbol_through_save_and_reopen(qtbot, monkeyp
     again = [i for i in reopened.items() if isinstance(i, CircleItem)]
     assert len(again) == len(planted)
     assert all(i.metadata["plant_species"]["usda_symbol"] == "SOLY2" for i in again)
+
+
+def test_a_locked_layer_refuses_the_commit_before_the_group_question(qtbot, monkeypatch):
+    """#826 review: the commit's checks (``prepare_plant_grid``) run before the tool asks
+    whether to group the plants; a locked layer is said in the status bar, no question
+    opens, nothing is planted and the draft stays for the user to fix and commit."""
+    from open_garden_planner.services.bundled_species_db import merge_calendar_data
+
+    scene = CanvasScene(width_cm=1500, height_cm=1500)
+    view = CanvasView(scene)
+    qtbot.addWidget(view)
+    view.set_active_tool(ToolType.PLANT_GRID)
+    grid = view.active_tool
+    grid._species = merge_calendar_data(
+        PlantSpeciesData("Malus domestica", "Apple", max_height_cm=500).to_dict())
+    grid._dimensions = (2, 3)
+    grid._center, grid._width, grid._height = QPointF(400, 400), 300.0, 200.0
+    grid._editing = True
+    scene.active_layer.locked = True
+    messages = []
+    monkeypatch.setattr(view, "set_status_message", lambda text, *_a: messages.append(text))
+
+    def no_question(*_args, **_kwargs):
+        raise AssertionError("the group question must not open")
+
+    monkeypatch.setattr(QMessageBox, "question", no_question)
+    depth = view.command_manager.undo_depth
+
+    grid._commit()
+
+    assert messages == ["The layer of the plants is locked; unlock it first"]
+    assert view.command_manager.undo_depth == depth
+    assert not any(isinstance(item, CircleItem) for item in scene.items())
+    assert view.active_tool is grid and grid._editing, "the draft survives"
+    assert grid._species is not None and grid._dimensions == (2, 3)

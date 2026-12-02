@@ -8,6 +8,16 @@ from open_garden_planner.app.settings import get_settings
 from open_garden_planner.ui.dialogs import WelcomeDialog
 
 
+def _bare_context() -> object:
+    """A context over no window: Save stores the settings through ``set_app_setting``,
+    which a dialog without the app's context drops (#826 group B1)."""
+    from types import SimpleNamespace
+
+    from open_garden_planner.ui.operations.context import OpContext
+
+    return OpContext(SimpleNamespace())
+
+
 class TestWelcomeDialog:
     """Tests for WelcomeDialog."""
 
@@ -83,7 +93,7 @@ class TestWelcomeDialog:
         # from True — otherwise setChecked(False) emits nothing and the assert
         # below would only re-read the fixture's value.
         get_settings().show_welcome_on_startup = True
-        dialog = WelcomeDialog()
+        dialog = WelcomeDialog(operation_context=_bare_context())
         checkbox = dialog.findChild(QCheckBox)
         assert checkbox.isChecked()
 

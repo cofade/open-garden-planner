@@ -358,7 +358,10 @@ next week, after changing the garden, and render the same flight again.
    finite, beyond 10 km, a field of view outside 0 to 180, an eye on its target), fewer than
    two different keys, a range that runs backwards and both ranges at once skip the tour.
    Settings are put back into their range: duration 1 to 600 s (default 12), a frame rate
-   and a size the dialog offers (defaults otherwise), whole turns 1 to 4. Caps: 50 tours per
+   and a size the dialog offers (defaults otherwise), whole turns 1 to 4. Since #826 the lens
+   is a setting too: a field of view between 0 and 180 is put back into 5 to 120, the range a
+   request may ask for (only a hand-edited file can carry another), so every listed tour can
+   be saved again. Caps: 50 tours per
    plan, 100 keyframes per tour; a second tour of a name is skipped. The status bar says how
    many tours could not be read, since they are gone with the next save. The document's
    numeric boundary is unchanged: a NaN or an infinity anywhere in the file, a tour included,

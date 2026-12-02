@@ -41,11 +41,11 @@ from open_garden_planner.core.agent.file_actions_schema import (
 from open_garden_planner.core.agent.schema import ExportResult, PlanLifecycleResult
 
 if TYPE_CHECKING:
-    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.providers import OperationDispatcher
     from open_garden_planner.agent_api.registry import Registrar
 
 
-def register(r: Registrar, providers: AgentProviders) -> None:
+def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the file tools on ``r``."""
 
     @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=False)

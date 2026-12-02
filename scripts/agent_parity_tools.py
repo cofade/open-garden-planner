@@ -18,6 +18,10 @@ What the gate checks:
   reaches a write fails, and does not count as reaching it;
 - every **exemption** names an operation that exists and that no handler reaches
   (a dead exemption fails);
+- no call passes a GUI-only keyword (``core/operations.py``'s ``GUI_ONLY_KWARGS``, the
+  one list; #826 group B): an operation keeps the GUI's reach with it, and an agent
+  must never get that reach. A call that spreads ``**kwargs`` into an operation that
+  takes a GUI-only keyword fails too, because what it passes cannot be read;
 - every call binds its arguments the way ``OperationSpec.bind`` does: by name only
   (a positional argument fails), every name it passes is a parameter of the
   operation (a misspelt or unknown name fails), and every REQUIRED parameter (one
@@ -50,6 +54,9 @@ DISPATCH_RECEIVER = "providers"
 DISPATCH_METHOD = "call"
 #: The decorator that registers an operation (``core/operations.py``).
 OPERATION_DECORATOR = "operation"
+#: Where the GUI-only keyword table lives, and its name (read with ``ast``).
+GUI_ONLY_MODULE = "core/operations.py"
+GUI_ONLY_NAME = "GUI_ONLY_KWARGS"
 
 
 @dataclass(frozen=True)
@@ -96,6 +103,8 @@ class Surface:
     errors: tuple[str, ...]
     tool_modules: int
     operation_modules: int
+    #: ``GUI_ONLY_KWARGS``' names, read from the source.
+    gui_only: frozenset[str] = frozenset()
 
     def tools(self) -> list[Handler]:
         return [h for h in self.handlers if h.kind == "tool"]
@@ -175,10 +184,37 @@ def _calls(fn: ast.AST) -> tuple[Call, ...]:
     return tuple(found)
 
 
+def _gui_only(base: Path, errors: list[str]) -> frozenset[str]:
+    """The keys of ``GUI_ONLY_KWARGS``, a dict literal in ``core/operations.py``."""
+    path = base / GUI_ONLY_MODULE
+    where = f"{PACKAGE}/{GUI_ONLY_MODULE}"
+    if path.is_file():
+        for node in ast.parse(path.read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.AnnAssign):
+                target, value = node.target, node.value
+            elif isinstance(node, ast.Assign) and len(node.targets) == 1:
+                target, value = node.targets[0], node.value
+            else:
+                continue
+            if not (isinstance(target, ast.Name) and target.id == GUI_ONLY_NAME):
+                continue
+            keys = (
+                [_literal(k) if k is not None else None for k in value.keys]
+                if isinstance(value, ast.Dict) else []
+            )
+            if keys and all(isinstance(k, str) for k in keys):
+                return frozenset(k for k in keys if k)
+            errors.append(f"{where}: G4: {GUI_ONLY_NAME} is not a dict literal of names")
+            return frozenset()
+    errors.append(f"{where}: G4: {GUI_ONLY_NAME} not found; the GUI-only rule cannot run")
+    return frozenset()
+
+
 def scan_surface(root: Path) -> Surface:
     """The operations and the handlers, read from the source under ``root``."""
     base = root / PACKAGE
     errors: list[str] = []
+    gui_only = _gui_only(base, errors)
     operations: dict[str, OpDecl] = {}
     op_files = list(_files(base / OPERATIONS_DIR))
     for path in op_files:
@@ -230,7 +266,9 @@ def scan_surface(root: Path) -> Surface:
                     name = _literal(call.args[0]) if call.args else None
                     name = name or node.name
                 handlers.append(Handler(kind, name, rel, node.lineno, _calls(node)))
-    return Surface(operations, tuple(handlers), tuple(errors), len(tool_files), len(op_files))
+    return Surface(
+        operations, tuple(handlers), tuple(errors), len(tool_files), len(op_files), gui_only
+    )
 
 
 # ----------------------------------------------------------------------- gate
@@ -276,6 +314,7 @@ def check_g4(surface: Surface, exemptions: Any) -> list[str]:
                 )
                 continue
             reached.setdefault(call.operation, []).append(handler)
+            errors += _gui_only_keywords(handler, call, spec, site, surface.gui_only)
             errors += _bind(handler, call, spec, site)
     exempt: dict[str, Any] = {}
     if isinstance(exemptions, list):
@@ -301,6 +340,26 @@ def check_g4(surface: Surface, exemptions: Any) -> list[str]:
                 f"quality/agent-parity-exemptions.json: {name} is exempted but {users} "
                 "reaches it; drop the dead exemption"
             )
+    return errors
+
+
+def _gui_only_keywords(
+    handler: Handler, call: Call, spec: OpDecl, site: str, gui_only: frozenset[str]
+) -> list[str]:
+    """A tool never passes a GUI-only keyword (``GUI_ONLY_KWARGS``, #826 group B)."""
+    errors = [
+        f"{site}: G4: {handler.name} passes the GUI-only {keyword}= to {spec.name}. Fix: "
+        f"drop it; the GUI keeps that reach, an agent never gets it ({PACKAGE}/"
+        f"{GUI_ONLY_MODULE} {GUI_ONLY_NAME})"
+        for keyword in call.keywords if keyword in gui_only
+    ]
+    taken = sorted(p.name for p in spec.params if p.name in gui_only)
+    if call.star and taken:
+        errors.append(
+            f"{site}: G4: {handler.name} spreads arguments into {spec.name}, which takes the "
+            f"GUI-only {', '.join(taken)}; the gate cannot read what it passes. Fix: pass "
+            "each argument by name"
+        )
     return errors
 
 

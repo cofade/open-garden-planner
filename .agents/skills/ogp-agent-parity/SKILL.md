@@ -27,16 +27,20 @@ one stack (`CommandManager`); only `execute(cmd)` or `register_applied(cmd)` add
 *Scene frame*: centimetres, origin south-west, x east, **y north**.
 
 **How a call travels.** Tool handler -> `providers.call("name", param=value, ...)` (named
-arguments only; a positional value is a `TypeError`) -> the app's
-`OperationDispatcher` -> `AgentHost.dispatch` (`src/open_garden_planner/app/agent_host.py`)
+arguments only; a positional value is a `TypeError`; `providers` is the app's
+`OperationDispatcher`, `agent_api/providers.py`) -> `AgentHost.call_operation` (the spec's
+`bind` checks the names) -> `AgentHost.dispatch` (`src/open_garden_planner/app/agent_host.py`)
 -> ONE hop to the Qt main thread with the spec's `timeout_s` -> the body
 `fn(ctx, **params)`. `agent_api` may not import `ui`, which is why the tool knows only the
 name.
 
-**What you do NOT touch for a new action.** No field on `AgentProviders`
-(`agent_api/providers.py`), no `_agent_*` / `_do_agent_*` method on `AgentHost`, no
-forwarder on `GardenPlannerApp`. Those exist only for the tools that predate #813 and go
-away in #826.
+**There is no adapter, shim or forwarder.** #826 deleted the per-tool provider fields, the
+`_agent_<x>` methods on `AgentHost` and their forwarders on `GardenPlannerApp`; gates refuse
+them (`tests/unit/test_agent_scaffolding_retired.py`, and
+`tests/unit/test_agent_host_dispatcher.py` for a renamed one). A tool asks the dispatcher
+only for an operation by name, and for a capability with `providers.has("render_3d")` /
+`providers.has("get_plant_lists")` (`CAPABILITIES`; a `stub_dispatcher` has one only when it
+answers that operation).
 
 Load `ogp-change-control`, `ogp-architecture-contract` and `ogp-validation-and-qa` too.
 
@@ -255,10 +259,10 @@ purpose (for example, execute two commands) and watch a test fail.
 ### Step 6. Integration test through a real MCP client
 
 File: `tests/integration/test_<name>.py`, against a real `GardenPlannerApp` and the app's
-own provider graph, so the call goes through the dispatcher:
+own dispatcher, so the call goes the way an agent's does:
 
 ```python
-server, _ = start_server(window._build_agent_providers(), write_token=TOKEN,
+server, _ = start_server(window._agent_host.build_dispatcher(), write_token=TOKEN,
                          writes_enabled=True)
 
 async def body(ctx: Any) -> None:
@@ -467,8 +471,7 @@ apply); stop and ask on the issue instead.
 - [ ] One call is one undo step; one undo restores the plan exactly (tested).
 - [ ] The GUI handler calls the operation; the old GUI logic is deleted, not copied.
 - [ ] The tool calls `providers.call("<operation>", param=value, ...)` with named arguments
-      only; no provider field, no
-      `AgentHost` shim, no forwarder added.
+      only; no method added to `AgentHost` or `GardenPlannerApp` that only forwards to it.
 - [ ] Unit tests, the real-MCP integration test and the GUI-path test pass, and each was
       seen failing once.
 - [ ] The parity scenario (step 6b) passes, `observed_commands.json` is regenerated and

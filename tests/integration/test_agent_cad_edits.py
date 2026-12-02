@@ -88,7 +88,7 @@ def _id(item: Any) -> str:
 
 def _drive(win: GardenPlannerApp, qtbot: Any, body: Any) -> None:
     server, _ = start_server(
-        win._build_agent_providers(), write_token=TOKEN, writes_enabled=True
+        win._agent_host.build_dispatcher(), write_token=TOKEN, writes_enabled=True
     )
 
     async def run(ctx: Any) -> None:

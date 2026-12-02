@@ -35,7 +35,7 @@ from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.canvas.items.circle_item import CircleItem
 from open_garden_planner.ui.panels.plant_database_panel import PlantDatabasePanel
-from open_garden_planner.ui.plant_species_assignment import apply_species_to_item
+from tests.species_helpers import assign_species
 
 
 def test_undo_species_assignment_clears_the_whole_profile_and_redo_restores_it(qtbot, monkeypatch) -> None:
@@ -50,7 +50,7 @@ def test_undo_species_assignment_clears_the_whole_profile_and_redo_restores_it(q
     panel = win.plant_database_panel
     data = PlantSpeciesData(common_name="Turkey oak", scientific_name="Quercus cerris",
                             data_source="trefle", description="Native to southern Europe")
-    apply_species_to_item(plant, data.to_dict(), confirm=lambda: True)
+    assign_species(plant, data.to_dict(), apply_database_size=True)
     qtbot.waitUntil(lambda: "Turkey oak" in panel._profile_name.text())
     assert not panel._profile_header.isHidden()
     assert panel._profile_links.text()
@@ -220,11 +220,11 @@ def test_override_keep_preserves_custom_value(
 def test_module_apply_resizes_silently_without_override(
     generic_plant: CircleItem,
 ) -> None:
-    """No override → silent resize even though a confirm callback is supplied."""
-    def _fail() -> bool:
-        raise AssertionError("confirm must not be called without a conflicting override")
+    """No override → no question to ask, and the database size is applied either way."""
+    from open_garden_planner.ui.plant_species_assignment import species_override_conflicts
 
-    apply_species_to_item(generic_plant, _species_dict(), confirm=_fail)
+    assert not species_override_conflicts(generic_plant, _species_dict())
+    assign_species(generic_plant, _species_dict(), apply_database_size=False)
     assert generic_plant.radius == pytest.approx(_DB_RADIUS)
     assert generic_plant.effective_spacing_radius() == pytest.approx(_DB_RADIUS)
 
@@ -232,9 +232,9 @@ def test_module_apply_resizes_silently_without_override(
 def test_module_override_apply_with_confirm_callback(
     generic_plant: CircleItem,
 ) -> None:
-    """A conflicting override is reconciled via the confirm callback (apply)."""
+    """A conflicting override is reconciled when the user answers apply."""
     generic_plant.spacing_radius_cm = 10.0
-    apply_species_to_item(generic_plant, _species_dict(), confirm=lambda: True)
+    assign_species(generic_plant, _species_dict(), apply_database_size=True)
     assert generic_plant.spacing_radius_cm is None
     assert generic_plant.radius == pytest.approx(_DB_RADIUS)
 
@@ -242,9 +242,9 @@ def test_module_override_apply_with_confirm_callback(
 def test_module_override_kept_without_confirm(
     generic_plant: CircleItem,
 ) -> None:
-    """A conflicting override with no confirm callback is preserved (no prompt)."""
+    """A conflicting override is preserved when the user keeps it."""
     generic_plant.spacing_radius_cm = 10.0
-    apply_species_to_item(generic_plant, _species_dict(), confirm=None)
+    assign_species(generic_plant, _species_dict(), apply_database_size=False)
     assert generic_plant.spacing_radius_cm == pytest.approx(10.0)
     assert generic_plant.radius == pytest.approx(_PLACED_RADIUS)
     assert generic_plant.metadata.get("plant_species") is not None

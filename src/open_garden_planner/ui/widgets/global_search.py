@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.core.tools import ToolType
+from open_garden_planner.ui.operations.binding import declare_key
 from open_garden_planner.ui.widgets.gallery_data import (
     GalleryCategory,
     GalleryItem,
@@ -173,16 +174,33 @@ class GlobalSearchField(QLineEdit):
     def keyPressEvent(self, event) -> None:
         key = event.key()
         if self._popup.isVisible():
-            if key == Qt.Key.Key_Down:
+            if key == declare_key(
+                "GlobalSearchField.keyPressEvent",
+                Qt.Key.Key_Down,
+                view_only="Moves the highlight in the search results.",
+            ):
                 self._popup.move_selection(1)
                 return
-            if key == Qt.Key.Key_Up:
+            if key == declare_key(
+                "GlobalSearchField.keyPressEvent",
+                Qt.Key.Key_Up,
+                view_only="Moves the highlight in the search results.",
+            ):
                 self._popup.move_selection(-1)
                 return
-            if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if key in (
+                declare_key("GlobalSearchField.keyPressEvent", Qt.Key.Key_Return,
+                            view_only="Picks the highlighted result, which arms its tool; nothing is written."),
+                declare_key("GlobalSearchField.keyPressEvent", Qt.Key.Key_Enter,
+                            view_only="Picks the highlighted result, which arms its tool; nothing is written."),
+            ):
                 self._popup.activate_current()
                 return
-            if key == Qt.Key.Key_Escape:
+            if key == declare_key(
+                "GlobalSearchField.keyPressEvent",
+                Qt.Key.Key_Escape,
+                view_only="Closes the search results and clears the field.",
+            ):
                 self._popup.hide()
                 self.clear()
                 return

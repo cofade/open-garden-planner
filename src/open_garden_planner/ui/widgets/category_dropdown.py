@@ -35,6 +35,7 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.tools import ToolType
 from open_garden_planner.ui.library_actions import add_to_list, toggle_favorite
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal
 from open_garden_planner.ui.theme import set_text_role
 from open_garden_planner.ui.widgets.elided_label import ElidedLabel
 from open_garden_planner.ui.widgets.gallery_data import (
@@ -117,7 +118,8 @@ class _ThumbnailButton(QToolButton):
 
         # Styled by theme.py's #CategoryDropdown QToolButton rules — the old
         # palette()-based QSS tracked the OS palette, not our theme.
-        self.clicked.connect(lambda: self.clicked_item.emit(self._item))
+        bind_signal(self.clicked, lambda: self.clicked_item.emit(self._item),
+                    view_only="Picks the item for placing; the placing click is its own entry.")
 
     def showEvent(self, event: QShowEvent | None) -> None:
         if not self._thumbnail_loaded:
@@ -215,17 +217,18 @@ class _ThumbnailButton(QToolButton):
         menu = QMenu(self)
 
         if is_fav:
-            fav_action = menu.addAction(
-                QCoreApplication.translate("CategoryDropdown", "Remove from Favorites")
+            fav_action = bind_action(
+                QCoreApplication.translate("CategoryDropdown", "Remove from Favorites"),
+                op="set_favorite", parent=menu,
+                triggered=lambda: toggle_favorite(store, obj, self),
             )
-            if fav_action is not None:
-                fav_action.triggered.connect(lambda: toggle_favorite(store, obj, self))
         else:
-            fav_action = menu.addAction(
-                QCoreApplication.translate("CategoryDropdown", "Add to Favorites")
+            fav_action = bind_action(
+                QCoreApplication.translate("CategoryDropdown", "Add to Favorites"),
+                op="set_favorite", parent=menu,
+                triggered=lambda: toggle_favorite(store, obj, self),
             )
-            if fav_action is not None:
-                fav_action.triggered.connect(lambda: toggle_favorite(store, obj, self))
+        menu.addAction(fav_action)
 
         custom_lists = [pl for pl in store.all_lists() if pl.id != store.FAVORITES_ID]
         if custom_lists:
@@ -234,13 +237,12 @@ class _ThumbnailButton(QToolButton):
             )
             if sub_menu is not None:
                 for pl in custom_lists:
-                    action = sub_menu.addAction(pl.name)
-                    if action is not None:
-                        action.triggered.connect(
-                            lambda _checked=False, target_id=pl.id: add_to_list(
-                                store, target_id, self._get_species_obj(), self
-                            )
-                        )
+                    sub_menu.addAction(bind_action(
+                        pl.name, op="add_plant_list_entry", parent=sub_menu,
+                        triggered=lambda _checked=False, target_id=pl.id: add_to_list(
+                            store, target_id, self._get_species_obj(), self
+                        ),
+                    ))
 
         menu.exec(event.globalPos())
 

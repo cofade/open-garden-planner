@@ -36,6 +36,7 @@ from open_garden_planner.services.weather_service import (
     wmo_to_icon,
 )
 from open_garden_planner.ui.icons import get_icon, get_pixmap
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import set_compact, set_text_role
 from open_garden_planner.ui.units_notifier import units_notifier
 
@@ -150,7 +151,14 @@ class WeatherWidget(QFrame):
         self._refresh_btn.setFixedSize(24, 22)
         set_compact(self._refresh_btn)
         self._refresh_btn.setToolTip(self.tr("Refresh forecast"))
-        self._refresh_btn.clicked.connect(self._on_refresh_clicked)
+        bind_signal(
+            self._refresh_btn.clicked,
+            self._on_refresh_clicked,
+            view_only=(
+                "Fetches the forecast again for display; it writes only the weather service's "
+                "on-disk lookup cache, not user data."
+            ),
+        )
         header_layout.addWidget(self._refresh_btn)
 
         self._expand_btn = QPushButton()  # themed chevron (was ▾/▴, #310)
@@ -158,7 +166,11 @@ class WeatherWidget(QFrame):
         self._expand_btn.setFixedSize(24, 22)
         set_compact(self._expand_btn)
         self._expand_btn.setToolTip(self.tr("Show / hide full forecast"))
-        self._expand_btn.clicked.connect(self._on_expand_clicked)
+        bind_signal(
+            self._expand_btn.clicked,
+            self._on_expand_clicked,
+            view_only="Shows or hides the forecast table.",
+        )
         header_layout.addWidget(self._expand_btn)
         self._last_forecast: WeatherForecast | None = None
         self.refresh_theme_icons()

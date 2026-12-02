@@ -102,7 +102,13 @@ class EllipseTool(BaseTool):
         return True
 
     def key_press(self, event: QKeyEvent) -> bool:
-        if event.key() == Qt.Key.Key_Escape and self._is_drawing:
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        if event.key() == declare_key(
+            "EllipseTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Cancels the ellipse draft; nothing was added to the plan yet.",
+        ) and self._is_drawing:
             self.cancel()
             return True
         return False

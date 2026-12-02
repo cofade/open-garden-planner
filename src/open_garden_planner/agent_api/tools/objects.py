@@ -27,7 +27,7 @@ from open_garden_planner.core.agent.schema import (
 )
 
 if TYPE_CHECKING:
-    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.providers import OperationDispatcher
     from open_garden_planner.agent_api.registry import Registrar
 
 # ``float | None = None`` cannot distinguish an omitted optional argument from
@@ -45,7 +45,7 @@ def _hide_schema_default(schema: dict[str, Any]) -> None:
     schema.pop("default", None)
 
 
-def register(r: Registrar, providers: AgentProviders) -> None:
+def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the object tools on ``r``."""
 
     @r.tool(effect="read", gate="open", toolset="core")

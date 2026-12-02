@@ -235,8 +235,8 @@ def linked_ridges_under(item: QGraphicsItem) -> list[QGraphicsItem]:
     A group is not a building: deleting the group only names the group, so a
     deletion path that inspects the selected wrapper alone leaves a nested
     house's free-standing ridge behind. The walk is shared by the GUI delete
-    (``CanvasView._delete_selected_items``) and the Agent API
-    (``_do_agent_delete_object``) so the two cannot drift.
+    (``CanvasView._delete_selected_items``) and the ``delete_object`` operation
+    (``ui/operations/objects.py``) so the two cannot drift.
     """
     from open_garden_planner.ui.canvas.items.group_item import selection_tree
 

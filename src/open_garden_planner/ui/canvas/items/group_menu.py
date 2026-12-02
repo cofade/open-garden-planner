@@ -28,6 +28,8 @@ from PyQt6.QtCore import QCoreApplication
 from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import QGraphicsItem, QGraphicsScene, QMenu
 
+from open_garden_planner.ui.operations.binding import bind_action
+
 from .group_item import groupable_selection, ungroupable_groups
 
 
@@ -95,11 +97,17 @@ def build_group_context_menu(
     group_action = None
     ungroup_action = None
     if len(selected) >= 2:
-        group_action = menu.addAction(
-            QCoreApplication.translate("GardenItem", "Group")
+        group_action = bind_action(
+            QCoreApplication.translate("GardenItem", "Group"),
+            op="group_objects",
+            parent=menu,
         )
+        menu.addAction(group_action)
     if ungroupable_groups(selected):
-        ungroup_action = menu.addAction(
-            QCoreApplication.translate("GardenItem", "Ungroup")
+        ungroup_action = bind_action(
+            QCoreApplication.translate("GardenItem", "Ungroup"),
+            op="ungroup_objects",
+            parent=menu,
         )
+        menu.addAction(ungroup_action)
     return GroupMenuActions(group_action, ungroup_action)

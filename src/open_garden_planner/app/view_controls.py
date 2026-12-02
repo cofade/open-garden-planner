@@ -274,6 +274,11 @@ class ViewControls:
             apply_theme(cast(QApplication, QApplication.instance()), value)
         elif key in ("view3d_quality", "view3d_reduced_motion", "view3d_sky_model"):
             window._workspace.apply_look_settings()
+        elif key.startswith("unit_"):
+            # The one live profile: every open display follows ``profile_changed`` (#826).
+            from open_garden_planner.core.unit_preference import get_unit_preference
+
+            get_unit_preference().set_profile(get_settings().unit_profile)
         # The remaining keys (language, frost limits, startup flags, skipped version)
         # take effect where they are read; language needs a restart.
         self.sync_menu_ticks()

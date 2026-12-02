@@ -1,6 +1,6 @@
 """Regression test for the Agent API ``check_placement`` bed resolution (US-D3.1).
 
-P1-1 of the PR #369 review: ``_do_agent_check_placement`` originally walked
+P1-1 of the PR #369 review: the ``check_placement`` body originally walked
 ``bed.childItems()``, which is ALWAYS empty in this codebase because bed
 membership is the ``parent_bed_id`` PROPERTY, not Qt item parenting. The
 symptom was a fabricated clean result — ``overall="neutral"`` for a bed whose
@@ -22,6 +22,7 @@ from open_garden_planner.app.settings import get_settings
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.items import CircleItem, RectangleItem
+from tests.operation_calls import call_op
 
 
 @pytest.fixture()
@@ -64,7 +65,7 @@ class TestCheckPlacementResolvesTheBed:
         app.canvas_scene = scene
         app.canvas_view = type("V", (), {"command_manager": None, "scene": scene})()
 
-        result = app._do_agent_check_placement("bean", bed.item_id_str)
+        result = call_op(app, "check_placement", species_key="bean", bed_id=bed.item_id_str)
 
         assert result["companions_present"] == ["potato"]
         assert result["antagonists_present"] == []
@@ -84,7 +85,7 @@ class TestCheckPlacementResolvesTheBed:
         app.canvas_scene = scene
         app.canvas_view = type("V", (), {"command_manager": None, "scene": scene})()
 
-        result = app._do_agent_check_placement("tomato", bed.item_id_str)
+        result = call_op(app, "check_placement", species_key="tomato", bed_id=bed.item_id_str)
 
         assert result["antagonists_present"] == ["corn"]
         assert result["overall"] == "critical", (
@@ -96,8 +97,10 @@ class TestCheckPlacementResolvesTheBed:
         app.canvas_scene = scene
         app.canvas_view = type("V", (), {"command_manager": None, "scene": scene})()
 
-        result = app._do_agent_check_placement(
-            "tomato", "00000000-0000-0000-0000-000000000000"
+        result = call_op(
+            app, "check_placement",
+            species_key="tomato",
+            bed_id="00000000-0000-0000-0000-000000000000",
         )
 
         assert result["overall"] == "unknown_bed"
@@ -109,7 +112,7 @@ class TestCheckPlacementResolvesTheBed:
         app.canvas_scene = scene
         app.canvas_view = type("V", (), {"command_manager": None, "scene": scene})()
 
-        result = app._do_agent_check_placement("tomato", "not-a-uuid")
+        result = call_op(app, "check_placement", species_key="tomato", bed_id="not-a-uuid")
         assert result["overall"] == "unknown_bed"
 
     def test_supplying_bed_plants_does_not_bypass_existence_check(
@@ -122,8 +125,11 @@ class TestCheckPlacementResolvesTheBed:
         app.canvas_scene = scene
         app.canvas_view = type("V", (), {"command_manager": None, "scene": scene})()
 
-        result = app._do_agent_check_placement(
-            "potato", "00000000-0000-0000-0000-000000000000", ["bean"]
+        result = call_op(
+            app, "check_placement",
+            species_key="potato",
+            bed_id="00000000-0000-0000-0000-000000000000",
+            bed_plants=["bean"],
         )
         assert result["overall"] == "unknown_bed"
 
@@ -138,7 +144,12 @@ class TestCheckPlacementResolvesTheBed:
         app.canvas_scene = scene
         app.canvas_view = type("V", (), {"command_manager": None, "scene": scene})()
 
-        result = app._do_agent_check_placement("tomato", bed.item_id_str, [])
+        result = call_op(
+            app, "check_placement",
+            species_key="tomato",
+            bed_id=bed.item_id_str,
+            bed_plants=[],
+        )
         assert result["overall"] == "neutral"
 
     def test_metadata_only_plant_is_found(self, app: Any, qtbot: Any) -> None:
@@ -167,7 +178,7 @@ class TestCheckPlacementResolvesTheBed:
         app.canvas_scene = scene
         app.canvas_view = type("V", (), {"command_manager": None, "scene": scene})()
 
-        result = app._do_agent_check_placement("tomato", bed.item_id_str)
+        result = call_op(app, "check_placement", species_key="tomato", bed_id=bed.item_id_str)
         assert result["antagonists_present"] == ["corn"], (
             "a metadata-only plant was not found in its bed"
         )
@@ -189,7 +200,7 @@ class TestCheckPlacementResolvesTheBed:
         app.canvas_scene = scene
         app.canvas_view = type("V", (), {"command_manager": None, "scene": scene})()
 
-        result = app._do_agent_check_placement("tomato", plant.item_id_str)
+        result = call_op(app, "check_placement", species_key="tomato", bed_id=plant.item_id_str)
         assert result["overall"] == "unknown_bed", (
             "a plant id must not be reported as an inspected empty bed"
         )
@@ -201,7 +212,7 @@ class TestCheckPlacementResolvesTheBed:
         app.canvas_scene = scene
         app.canvas_view = type("V", (), {"command_manager": None, "scene": scene})()
 
-        result = app._do_agent_check_placement("tomato", bed.item_id_str)
+        result = call_op(app, "check_placement", species_key="tomato", bed_id=bed.item_id_str)
         assert result["overall"] == "neutral"
 
 
@@ -210,10 +221,10 @@ class TestSuggestCompanionsLanguage:
 
     def test_name_follows_the_ui_language(self, app: Any) -> None:
         get_settings().language = "en"
-        english = app._agent_suggest_companions("tomato")
+        english = call_op(app, "suggest_companions", species_key="tomato")
         get_settings().language = "de"
         try:
-            german = app._agent_suggest_companions("tomato")
+            german = call_op(app, "suggest_companions", species_key="tomato")
         finally:
             get_settings().language = "en"
 

@@ -30,7 +30,6 @@ from PyQt6.QtGui import QColor, QImage
 
 from open_garden_planner.agent_api import (
     AgentApiServer,
-    AgentProviders,
     MainThreadBridge,
 )
 from open_garden_planner.agent_api.exports import (
@@ -39,6 +38,7 @@ from open_garden_planner.agent_api.exports import (
     export_pdf_file,
     save_plan_file,
 )
+from open_garden_planner.agent_api.providers import stub_dispatcher
 from open_garden_planner.agent_api.render import render_canvas_image
 from open_garden_planner.core import ProjectManager
 from open_garden_planner.core.object_types import ObjectType
@@ -46,15 +46,15 @@ from open_garden_planner.models.layer import Layer
 from open_garden_planner.services.soil_service import SoilService
 from open_garden_planner.ui.canvas.items import CircleItem
 from tests.agent_api_helpers import start_server
-from tests.integration.agent_task_soil_stubs import TASK_SOIL_STUBS
 from tests.integration.conftest import recolour
 
 
-def _providers(scene: Any) -> AgentProviders:
+def _providers(scene: Any, **answers: Any) -> Any:
+    """A stand-in plan's reads and exports; ``answers`` adds or replaces operations."""
     bridge = MainThreadBridge()
     project_manager = ProjectManager()
     soil_service = SoilService(project_manager)
-    return AgentProviders(
+    return stub_dispatcher(
         snapshot=lambda: bridge.run_on_main(lambda: project_manager.snapshot_dict(scene)),
         diagnostics=lambda: bridge.run_on_main(
             lambda: project_manager.diagnostics_snapshot(scene)
@@ -65,10 +65,6 @@ def _providers(scene: Any) -> AgentProviders:
         save_plan=lambda file_path: bridge.run_on_main(
             lambda: save_plan_file(scene, project_manager, soil_service, file_path)
         ),
-        # issue #365: document lifecycle needs a full app window, which this
-        # scene-only harness has no seam for. Registered but never invoked.
-        new_plan=lambda *_a, **_k: {},
-        open_plan=lambda *_a, **_k: {},
         export_pdf=lambda file_path, paper_size, orientation, **options: bridge.run_on_main(
             lambda: export_pdf_file(
                 scene, project_manager, file_path, paper_size, orientation, **options
@@ -80,43 +76,9 @@ def _providers(scene: Any) -> AgentProviders:
         export_csv=lambda kind, file_path: bridge.run_on_main(
             lambda: export_csv_file(scene, project_manager, soil_service, kind, file_path)
         ),
-        # Scene providers are unused by these read-only render tests.
-        create_object=lambda *_a, **_k: _unused("create_object"),
-        get_geometry=lambda *_a, **_k: _unused("get_geometry"),
-        get_succession_plan=lambda *_a, **_k: _unused("get_succession_plan"),
-        find_succession_gaps=lambda *_a, **_k: _unused("find_succession_gaps"),
-        suggest_succession=lambda *_a, **_k: _unused("suggest_succession"),
-        set_succession_plan=lambda *_a, **_k: _unused("set_succession_plan"),
-        move_object=lambda *_a, **_k: _unused("move_object"),
-        set_object_position=lambda *_a, **_k: _unused("set_object_position"),
-        delete_object=lambda *_a, **_k: _unused("delete_object"),
-        resize_object=lambda **_kw: _unused("resize_object"),
-        rotate_object=lambda *_a, **_k: _unused("rotate_object"),
-        set_vertex=lambda *_a, **_k: _unused("set_vertex"),
-        add_vertex=lambda *_a, **_k: _unused("add_vertex"),
-        delete_vertex=lambda *_a, **_k: _unused("delete_vertex"),
-        set_species=lambda *_a, **_k: _unused("set_species"),
-        set_parent_bed=lambda *_a, **_k: _unused("set_parent_bed"),
-        arrange_object=lambda *_a, **_k: _unused("arrange_object"),
-        set_object_layer=lambda *_a, **_k: _unused("set_object_layer"),
-        create_layer=lambda *_a, **_k: _unused("create_layer"),
-        rename_layer=lambda *_a, **_k: _unused("rename_layer"),
-        delete_layer=lambda *_a, **_k: _unused("delete_layer"),
-        set_active_layer=lambda *_a, **_k: _unused("set_active_layer"),
-        set_layer_property=lambda **_kw: _unused("set_layer_property"),
-        undo=lambda: _unused("undo"),
-        redo=lambda: _unused("redo"),
-        **TASK_SOIL_STUBS,
-        get_history=lambda: _unused("get_history"),
-        suggest_companions=lambda *_a, **_k: _unused("suggest_companions"),
-        find_compatible_sets=lambda *_a, **_k: _unused("find_compatible_sets"),
-        find_sets_for_bed=lambda *_a, **_k: _unused("find_sets_for_bed"),
-        check_placement=lambda *_a, **_k: _unused("check_placement"),
+        **answers,
     )
 
-
-def _unused(name: str) -> dict[str, Any]:
-    raise AssertionError(f"{name} should not be called in a read-only test")
 
 
 def _drive(server: AgentApiServer, body: Callable[[Any], Any], result: dict[str, Any]) -> None:

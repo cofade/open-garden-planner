@@ -264,7 +264,13 @@ class TrimExtendTool(BaseTool):
         self._clear_highlight()
 
     def key_press(self, event: QKeyEvent) -> bool:
-        if event.key() == Qt.Key.Key_X:
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        if event.key() == declare_key(
+            "TrimExtendTool.key_press",
+            Qt.Key.Key_X,
+            view_only="Switches the tool between trim and extend; nothing is changed yet.",
+        ):
             self._mode = (
                 TrimExtendMode.EXTEND
                 if self._mode == TrimExtendMode.TRIM

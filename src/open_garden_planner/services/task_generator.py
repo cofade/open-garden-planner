@@ -514,8 +514,8 @@ def build_plan_state(
     ``weather_today`` (below) — so this parameter is the whole seam. Without it
     an agent read of "what is due" is untestable (a suite that pins "today"
     silently rots the day after it is written) and an agent cannot name the date
-    it reasoned about. This mirrors ``_parse_agent_date`` on the application
-    side, which owns parsing and refusal of a malformed value.
+    it reasoned about. This mirrors ``_parse_agent_date`` in
+    ``ui/operations/garden.py``, which owns parsing and refusal of a malformed value.
 
     ``weather_today`` is the REAL-WORLD day a live frost forecast is expressed
     in; it is deliberately separate from ``today`` (#859), because a plan can

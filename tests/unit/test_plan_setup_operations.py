@@ -102,11 +102,49 @@ def _one_undo_restores(ctx: OpContext, call: Any, **params: Any) -> dict[str, An
         ("create_season", "file", "write_token", "not_undoable"),
         ("create_food_forest_layers", "plan_write", "write_token", "one_step"),
         ("set_permaculture_auto_assign", "plan_write", "write_token", "one_step"),
+        ("get_north_orientation", "read", "open", "not_undoable"),
+        ("set_north_orientation", "plan_write", "write_token", "one_step"),
     ],
 )
 def test_the_registered_specs(name: str, effect: str, gate: str, undo: str) -> None:
     spec = OPERATIONS[name]
     assert (spec.domain, spec.effect, spec.gate, spec.undo) == ("plan_setup", effect, gate, undo)
+
+
+# --------------------------------------------------------------------------- north (#826)
+
+
+def test_set_north_is_one_step_and_tells_the_solar_consumers(ctx: OpContext) -> None:
+    heard: list[float] = []
+    ctx.project_manager.north_angle_changed.connect(heard.append)
+
+    result = _one_undo_restores(ctx, ops.set_north_orientation, angle_deg=45.0)
+
+    assert result == {
+        "action": "set_north_orientation",
+        "undo_description": ctx.command_manager.undo_description,
+        "north_angle_deg": 45.0,
+        "previous_north_angle_deg": 0.0,
+    }
+    assert ctx.project_manager.north_angle_deg == 45.0
+    assert ops.get_north_orientation(ctx) == {"north_angle_deg": 45.0}
+    assert heard[0] == 45.0 and heard[1:] == [0.0, 45.0], "execute, undo, redo"
+
+
+def test_set_north_keeps_the_angle_in_one_turn(ctx: OpContext) -> None:
+    ops.set_north_orientation(ctx, angle_deg=-90)
+    assert ops.get_north_orientation(ctx) == {"north_angle_deg": 270.0}
+    _refuses(ctx, "unchanged", ops.set_north_orientation, angle_deg=630.0)
+
+
+@pytest.mark.parametrize("bad", [math.inf, -math.inf, math.nan, True, "45", None, 10**400])
+def test_set_north_refuses_what_is_not_a_finite_number(ctx: OpContext, bad: Any) -> None:
+    _refuses(ctx, "invalid_angle", ops.set_north_orientation, angle_deg=bad)
+
+
+def test_set_north_refuses_the_angle_it_already_has(ctx: OpContext) -> None:
+    error = _refuses(ctx, "unchanged", ops.set_north_orientation, angle_deg=0.0)
+    assert "nothing to change" in error.message
 
 
 # --------------------------------------------------------------------------- location

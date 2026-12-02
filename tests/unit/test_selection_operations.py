@@ -39,6 +39,7 @@ from open_garden_planner.ui.operations.selection import (
     move_objects,
     ungroup_objects,
 )
+from tests.operation_calls import call_op
 from tests.parity.harness import VOLATILE_KEYS
 
 NAMES = ("delete_objects", "move_objects", "group_objects", "ungroup_objects",
@@ -119,7 +120,9 @@ def one_undo_restores(ctx: OpContext, before: dict[str, Any], start_depth: int) 
 def test_every_operation_is_a_token_gated_one_step_plan_write() -> None:
     expected = {
         "delete_objects": ("item_ids", "contained_plants"),
-        "move_objects": ("item_ids", "dx", "dy"),
+        # the last two are the arrow-key nudge's own (#826 group B); the tool never
+        # passes them
+        "move_objects": ("item_ids", "dx", "dy", "allow_journal_pins", "riders"),
         "group_objects": ("item_ids",),
         "ungroup_objects": ("group_ids",),
         "align_objects": ("item_ids", "mode"),
@@ -456,7 +459,7 @@ def _planted_bed(ctx: OpContext) -> tuple[Any, Any]:
 
 
 def _link(window: GardenPlannerApp, bed: Any, plant: Any) -> None:
-    window._do_agent_set_parent_bed(sid(plant), sid(bed))
+    call_op(window, "set_parent_bed", item_id=sid(plant), bed_id=sid(bed))
 
 
 def test_move_carries_the_beds_plants_clamps_one_common_offset_and_is_one_step(

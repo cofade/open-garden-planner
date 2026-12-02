@@ -5,7 +5,7 @@ ids and values, performs the change as exactly one undo step (or is declared not
 undoable, with the reason), and returns a plain ``dict``. It never reads the current
 selection and never opens a window: a question the GUI asks in a dialog is one of its
 parameters. The GUI handler and the MCP tool both call the same operation, so there is
-one copy of the logic.
+one copy of the logic (the rule; GUI sites not yet migrated: TD-043).
 
 The bodies live in ``ui/operations/<domain>.py`` (they need the scene). Each is
 declared with :func:`operation`::
@@ -52,6 +52,40 @@ UNDO_KINDS: frozenset[str] = frozenset({"one_step", "not_undoable"})
 
 #: The reason a read states when it does not name one.
 READ_REASON = "A read changes nothing."
+
+#: The GUI-only keyword arguments (#826 group B): an operation takes one so the GUI keeps
+#: a reach the agent's tool does not have, and NO tool ever passes it. Gate G4
+#: (``scripts/agent_parity_tools.py``) fails a ``providers.call(...)`` in
+#: ``agent_api/tools/`` that names one, so this table is the one list; an operation's
+#: docstring that says "GUI-only" points here. Name -> what the GUI keeps with it.
+GUI_ONLY_KWARGS: dict[str, str] = {
+    "onto_locked": "set_objects_layer: the layer menus list a locked target layer too",
+    "allow_constrained": "apply_species_record: Load/Create Custom Plant reach a constrained plant",
+    "allow_group_member": "set_parent_bed, apply_species_record: a drilled-down member",
+    "allow_journal_pin": "set_objects_layer: a selected journal pin moves with the selection",
+    "allow_journal_pins": "move_objects: the arrow-key nudge moves a selected journal pin",
+    "riders": "move_objects: the nudge moves an id-less item (a background image) along",
+    "plan": "set_succession_plan: the dialog's plan, names outside the roster included",
+    "allow_untitled": "add_manual_task, edit_manual_task: the Tasks dialog saves no title",
+    "any_suffix": "open_plan: File > Open offers All Files",
+    "previous_opacity": "set_layer_property: a live slider's start value, for its undo",
+    "while_busy": "save_3d_photo: the photo dialog's own save while it renders",
+    "prompts": "CanvasView.set_active_tool: arming a tool from the GUI may open its prompt",
+    "hide_recording": "set_view_state: the owner's own shortcuts during a recording",
+    "zoom_at_cursor": "set_view_state: the View menu's zoom keeps the view's anchor",
+    # Older ones, found when the table was made (#826 group B review):
+    "trusted": "save_custom_plant: Plant Details saves the provider fields only the app sets",
+    "overwrite": "create_season: its save dialog has already asked about the file",
+    "project_name": "export_pdf: the PDF dialog's name field",
+    "progress_callback": "export_pdf: the PDF dialog's progress bar",
+    "bounded": "set_guides: a dragged guide may lie off the canvas",
+    "refresh_species": "update_plant_list_entry: the selected plant's species record",
+    "species_record": "create_plant_grid: the search dialog's record, an online one too",
+}
+# Not listed, though a tool leaves them out: ``species`` (add_plant_list_entry and
+# set_favorite take the GUI's finished record under a name other tools pass as an
+# agent's species name) and ``delete_object``'s ``delete_contained_plants`` (a parity
+# gap tracked by #817, not a GUI-only reach).
 
 #: How long the dispatcher waits for the main thread by default, in seconds. The
 #: same default as ``agent_api.bridge.DEFAULT_TIMEOUT_S``.
@@ -175,7 +209,7 @@ class OperationSpec:
         type (``kind`` and ``file_path``, ``year`` and ``today``) get swapped silently.
         Raises ``TypeError`` for a positional argument or an unknown name, before
         anything runs. In production the first guard is the callers' own signature
-        (``AgentProviders.call`` and ``AgentHost.call_operation`` take ``**params``
+        (``OperationDispatcher.call`` and ``AgentHost.call_operation`` take ``**params``
         only); this check keeps a direct ``bind`` caller honest.
         """
         if args:

@@ -108,6 +108,28 @@ def _check_cleared(h: Harness, bag: Bag, result: Result) -> None:
     assert h.project.location is None
 
 
+def _north_45(h: Harness, bag: Bag) -> None:
+    h.setup("set_north_orientation", {"angle_deg": 45.0})
+
+
+def _check_north_up(h: Harness, bag: Bag, result: Result) -> None:
+    assert result.value() == {"north_angle_deg": 0.0}
+
+
+def _check_north_read(h: Harness, bag: Bag, result: Result) -> None:
+    assert result.value() == {"north_angle_deg": 45.0}
+
+
+def _check_north_set(h: Harness, bag: Bag, result: Result) -> None:
+    assert h.project.north_angle_deg == 300.0
+    assert result.value()["previous_north_angle_deg"] == 0.0
+
+
+def _check_north_wrapped(h: Harness, bag: Bag, result: Result) -> None:
+    assert h.project.north_angle_deg == 270.0
+    assert result.value()["previous_north_angle_deg"] == 45.0
+
+
 def _check_resized(h: Harness, bag: Bag, result: Result) -> None:
     assert (h.scene.width_cm, h.scene.height_cm) == (3000.0, 2500.0)
 
@@ -330,6 +352,21 @@ SCENARIOS: dict[str, Scenario] = {
         check=_check_auto_assign,
         refusals=(
             Refusal({"enabled": False}, "is already off; nothing to change", redo=True),
+        ),
+    ),
+    # #826: last, so list_seasons and create_season stay in different cases (a case shares
+    # one tmp_path, and list_seasons' set-up writes the file create_season then writes)
+    "get_north_orientation": Scenario(
+        call={},
+        check=_check_north_up,
+        variants=(Variant({}, setup=_north_45, check=_check_north_read),),
+    ),
+    "set_north_orientation": Scenario(
+        call={"angle_deg": 300.0},
+        check=_check_north_set,
+        variants=(Variant({"angle_deg": -90.0}, setup=_north_45, check=_check_north_wrapped),),
+        refusals=(
+            Refusal({"angle_deg": 405.0}, "North already lies at 45 degrees", setup=_north_45),
         ),
     ),
 }

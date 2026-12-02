@@ -30,6 +30,7 @@ from open_garden_planner.core.cad_geometry import (
     arc_from_three_points,
     arc_to_painter_path,
 )
+from open_garden_planner.ui.operations.binding import bind_action, declare_key
 
 from .garden_item import (
     enable_device_coordinate_cache,
@@ -334,7 +335,8 @@ class ArcItem(CurveEditMixin, QGraphicsPathItem):
         group_actions = build_group_context_menu(menu, self)
         if group_actions.offered:
             menu.addSeparator()
-        delete_action = menu.addAction(_("ArcItem", "Delete Arc"))
+        delete_action = bind_action(_("ArcItem", "Delete Arc"), op="delete_objects", parent=menu)
+        menu.addAction(delete_action)
         lock_action = self.build_lock_context_menu(menu)
         action = menu.exec(event.screenPos())
         if group_actions.dispatch(action, self.scene()):
@@ -349,7 +351,11 @@ class ArcItem(CurveEditMixin, QGraphicsPathItem):
             dispatch_delete_selection(self.scene())
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        if event.key() == Qt.Key.Key_Delete and self.scene():
+        if event.key() == declare_key(
+            "ArcItem.keyPressEvent",
+            Qt.Key.Key_Delete,
+            op="delete_objects",
+        ) and self.scene():
             self.setSelected(True)
             from .common_menu import dispatch_delete_selection
 

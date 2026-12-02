@@ -304,7 +304,7 @@ agent's `move_object`/`set_object_position` lists only the target; on a rotated
 so the item landed somewhere else on the plan. `MoveItemsCommand(delta_frame="scene")`
 now maps every residual into the item's parent frame, with or without a listed
 ancestor. Note what the agent still does NOT do: a lone group member is refused by
-`_resolve_agent_item` (the curated read tools never expose it), and that refusal is
+`resolve.resolve_item` unless the operation passes `allow_group_member` (#825), and that refusal is
 pinned — the fix is the command's frame rule, not a licence to address members.
 
 ### PF-CAN-71

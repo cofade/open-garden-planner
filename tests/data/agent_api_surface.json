@@ -159,13 +159,15 @@
         "render_3d_view",
         "find_objects",
         "get_garden_location",
+        "get_north_orientation",
         "list_guides",
         "search_plant_catalog",
         "get_app_settings",
         "get_view_state",
         "get_selection",
         "get_sun_clock",
-        "get_3d_state"
+        "get_3d_state",
+        "list_camera_tours"
       ],
       "tools": [
         {
@@ -2097,6 +2099,36 @@
               "redo_depth"
             ],
             "title": "HistoryState",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read where true north lies on the plan, as an angle from plan-up.\n\n        north_angle_deg is degrees CLOCKWISE from plan-up (the top of the drawing, scene\n        +y): 0 means north is up (the default), 90 means true north points to the\n        drawing's right (east on the sheet). The drawing itself is never rotated; the\n        sun, the shade map, the 3D light and the PDF report's north arrow use this\n        angle. Change it with set_north_orientation.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_north_orientationArguments",
+            "type": "object"
+          },
+          "name": "get_north_orientation",
+          "outputSchema": {
+            "description": "Where true north lies on the plan (get_north_orientation).",
+            "properties": {
+              "north_angle_deg": {
+                "description": "True north, degrees clockwise from plan-up, 0 to under 360 (0 = north is up, the default; 90 = north points east on the screen).",
+                "title": "North Angle Deg",
+                "type": "number"
+              }
+            },
+            "required": [
+              "north_angle_deg"
+            ],
+            "title": "NorthOrientation",
             "type": "object"
           }
         },
@@ -4260,6 +4292,265 @@
               "anchors"
             ],
             "title": "AnchorListResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the camera tours kept in the plan (the Camera Tour dialog's saved tours).\n\n        Each tour has its name, its motion ('orbit', 'path' or 'hold') with the keys,\n        orbit or held camera it flies, whether a path is closed, an optional time-lapse\n        range (date_range over the year or time_range over a day), its duration, frame\n        rate and picture size. Positions are scene centimetres: east, north (+y), height.\n        Change one with save_camera_tour (replace=true), rename_camera_tour or\n        delete_camera_tour. Reading needs no 3D view.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_camera_toursArguments",
+            "type": "object"
+          },
+          "name": "list_camera_tours",
+          "outputSchema": {
+            "$defs": {
+              "SavedCameraTour": {
+                "description": "One camera tour kept in the plan, in the plan file's own shape (#737).",
+                "properties": {
+                  "closed": {
+                    "default": false,
+                    "description": "A path returns to its first key.",
+                    "title": "Closed",
+                    "type": "boolean"
+                  },
+                  "date_range": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "A time-lapse over the year: [first, last] as 'YYYY-MM-DD', or null.",
+                    "title": "Date Range"
+                  },
+                  "duration_s": {
+                    "description": "Length in seconds, 1 to 600.",
+                    "title": "Duration S",
+                    "type": "number"
+                  },
+                  "fps": {
+                    "description": "Frames per second: 24, 25, 30, 50 or 60.",
+                    "title": "Fps",
+                    "type": "integer"
+                  },
+                  "held": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/TourCameraKey"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The camera of a 'hold' tour."
+                  },
+                  "keys": {
+                    "description": "The camera keys of a 'path' tour; kept, unused, by the other motions.",
+                    "items": {
+                      "$ref": "#/$defs/TourCameraKey"
+                    },
+                    "title": "Keys",
+                    "type": "array"
+                  },
+                  "motion": {
+                    "description": "'orbit' (see orbit), 'path' (through keys, in order) or 'hold' (one still camera, see held).",
+                    "enum": [
+                      "orbit",
+                      "path",
+                      "hold"
+                    ],
+                    "title": "Motion",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "The tour's name; names ignore case.",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "orbit": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/TourOrbit"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The orbit of an 'orbit' tour."
+                  },
+                  "size": {
+                    "description": "Picture size [width, height]: [1280, 720], [1920, 1080], [2560, 1440] or [3840, 2160].",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "title": "Size",
+                    "type": "array"
+                  },
+                  "time_range": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "A time-lapse over one day: [from, to] as 'HH:MM', or null. Not with date_range.",
+                    "title": "Time Range"
+                  }
+                },
+                "required": [
+                  "name",
+                  "motion",
+                  "duration_s",
+                  "fps",
+                  "size"
+                ],
+                "title": "SavedCameraTour",
+                "type": "object"
+              },
+              "TourCameraKey": {
+                "description": "One camera placement of a tour (``record_3d_tour``'s ``keys``).",
+                "properties": {
+                  "eye": {
+                    "description": "Where the camera stands: [east, north, height] in scene centimetres (north is +y, height is above the ground).",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "title": "Eye",
+                    "type": "array"
+                  },
+                  "fov_deg": {
+                    "default": 40.0,
+                    "description": "Vertical field of view in degrees, 5 to 120.",
+                    "title": "Fov Deg",
+                    "type": "number"
+                  },
+                  "target": {
+                    "description": "The point looked at: [east, north, height], scene centimetres. For motion 'orbit' the height must be 0 (the orbit circles a point on the ground).",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "title": "Target",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "eye",
+                  "target"
+                ],
+                "title": "TourCameraKey",
+                "type": "object"
+              },
+              "TourOrbit": {
+                "description": "A saved drone orbit: the ground point it circles and where the camera starts.",
+                "properties": {
+                  "clockwise": {
+                    "default": true,
+                    "description": "Orbit direction seen from above.",
+                    "title": "Clockwise",
+                    "type": "boolean"
+                  },
+                  "distance_cm": {
+                    "description": "Camera distance from the target, centimetres.",
+                    "title": "Distance Cm",
+                    "type": "number"
+                  },
+                  "ease": {
+                    "default": false,
+                    "description": "Starts and ends gently (every orbit the dialog makes).",
+                    "title": "Ease",
+                    "type": "boolean"
+                  },
+                  "fov_deg": {
+                    "default": 40.0,
+                    "description": "Vertical field of view in degrees, 5 to 120.",
+                    "title": "Fov Deg",
+                    "type": "number"
+                  },
+                  "pitch_deg": {
+                    "description": "How far the camera looks down, degrees.",
+                    "title": "Pitch Deg",
+                    "type": "number"
+                  },
+                  "target": {
+                    "description": "The ground point circled: [east, north] in scene centimetres.",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "title": "Target",
+                    "type": "array"
+                  },
+                  "turns": {
+                    "default": 1.0,
+                    "description": "Turns, 0.25 to 4, at most two decimals.",
+                    "title": "Turns",
+                    "type": "number"
+                  },
+                  "yaw_deg": {
+                    "description": "Compass direction the camera LOOKS at the start, degrees on the plan (0 = looking north, +y; 90 = looking east).",
+                    "title": "Yaw Deg",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "target",
+                  "distance_cm",
+                  "yaw_deg",
+                  "pitch_deg"
+                ],
+                "title": "TourOrbit",
+                "type": "object"
+              }
+            },
+            "description": "The camera tours kept in the plan (list_camera_tours).",
+            "properties": {
+              "max_tours": {
+                "description": "The most tours a plan keeps.",
+                "title": "Max Tours",
+                "type": "integer"
+              },
+              "tours": {
+                "description": "The tours, in the order they were saved.",
+                "items": {
+                  "$ref": "#/$defs/SavedCameraTour"
+                },
+                "title": "Tours",
+                "type": "array"
+              }
+            },
+            "required": [
+              "tours",
+              "max_tours"
+            ],
+            "title": "CameraTourList",
             "type": "object"
           }
         },
@@ -9275,6 +9566,8 @@
         "add_vertex",
         "delete_vertex",
         "create_construction_line",
+        "create_reference_point",
+        "edit_reference_point",
         "create_construction_circle",
         "create_text",
         "create_arc",
@@ -9301,6 +9594,7 @@
         "set_object_height",
         "list_layers",
         "set_object_layer",
+        "set_objects_layer",
         "create_layer",
         "rename_layer",
         "delete_layer",
@@ -9344,6 +9638,7 @@
         "add_journal_note",
         "edit_journal_note",
         "delete_journal_note",
+        "create_plant_grid",
         "list_planting_records",
         "get_amendment_preferences",
         "get_shopping_list",
@@ -9407,11 +9702,13 @@
         "boolean_objects",
         "replace_species",
         "get_garden_location",
+        "get_north_orientation",
         "list_guides",
         "list_seasons",
         "list_background_images",
         "set_garden_location",
         "clear_garden_location",
+        "set_north_orientation",
         "set_canvas_size",
         "set_guides",
         "import_background_image",
@@ -9436,6 +9733,7 @@
         "get_sun_clock",
         "set_sun_clock",
         "get_3d_state",
+        "list_camera_tours",
         "set_workspace_mode",
         "reset_3d_view",
         "set_3d_walk",
@@ -9445,7 +9743,10 @@
         "set_3d_photo_mode",
         "save_3d_photo",
         "record_3d_tour",
-        "cancel_3d_recording"
+        "cancel_3d_recording",
+        "save_camera_tour",
+        "rename_camera_tour",
+        "delete_camera_tour"
       ],
       "tools": [
         {
@@ -14356,6 +14657,159 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Plant a grid of one species as the Plant Grid tool does (one undoable step).\n\n            The grid is a width_cm x height_cm rectangle centred on (x, y), in scene\n            centimetres with a positive y NORTH. Before its turn, width_cm runs west to east\n            and holds the columns, height_cm runs south to north and holds the rows; one\n            plant stands at the centre of each cell, so the spacing is width_cm / columns\n            by height_cm / rows. rotation_deg turns the whole grid about its centre,\n            COUNTER-CLOCKWISE seen with north up (90 makes the columns run south to north).\n            Each plant is linked to the bed its centre stands in (as a dropped plant is);\n            with group=true the plants are also put in one group. diameter_cm is each\n            plant's footprint; leave it out for the species' own size. One Ctrl+Z removes\n            the whole grid (and its group).\n\n            Fails, with nothing changed, if the species is not in the plant catalogue\n            (search_plant_catalog), if rows or columns is not 1 to 20, if a side is not 2\n            to 100000 cm, if rotation_deg is not a finite number, if diameter_cm is not 2\n            to 5000, if any plant centre would lie outside the plan, if the plants' layer is\n            locked, or if group is true for a single plant.\n\n            Args:\n                species: A species_key, common name or alias from the plant catalogue.\n                x: The grid's centre, east, in scene cm.\n                y: The grid's centre, north, in scene cm.\n                rows: Number of rows (along height_cm), 1 to 20.\n                columns: Number of columns (along width_cm), 1 to 20.\n                width_cm: The grid's width, west to east before the turn.\n                height_cm: The grid's height, south to north before the turn.\n                rotation_deg: Counter-clockwise turn about the centre, in degrees.\n                diameter_cm: Each plant's footprint diameter; default the species' size.\n                group: Put all the plants in one group (in the same undo step).\n            ",
+          "inputSchema": {
+            "properties": {
+              "columns": {
+                "title": "Columns",
+                "type": "integer"
+              },
+              "diameter_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Diameter Cm"
+              },
+              "group": {
+                "default": false,
+                "title": "Group",
+                "type": "boolean"
+              },
+              "height_cm": {
+                "title": "Height Cm",
+                "type": "number"
+              },
+              "rotation_deg": {
+                "default": 0.0,
+                "title": "Rotation Deg",
+                "type": "number"
+              },
+              "rows": {
+                "title": "Rows",
+                "type": "integer"
+              },
+              "species": {
+                "title": "Species",
+                "type": "string"
+              },
+              "width_cm": {
+                "title": "Width Cm",
+                "type": "number"
+              },
+              "x": {
+                "title": "X",
+                "type": "number"
+              },
+              "y": {
+                "title": "Y",
+                "type": "number"
+              }
+            },
+            "required": [
+              "species",
+              "x",
+              "y",
+              "rows",
+              "columns",
+              "width_cm",
+              "height_cm"
+            ],
+            "title": "create_plant_gridArguments",
+            "type": "object"
+          },
+          "name": "create_plant_grid",
+          "outputSchema": {
+            "description": "Result of create_plant_grid (#826).",
+            "properties": {
+              "action": {
+                "description": "Always 'create_plant_grid'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "group_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The group that holds them when group was true; else null.",
+                "title": "Group Id"
+              },
+              "item_ids": {
+                "description": "The new plants, row by row from the grid's south-west corner (before its turn), west to east within a row.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "parent_bed_ids": {
+                "description": "For each plant, in item_ids order, the bed it was linked to (the smallest bed holding its centre), or null.",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "title": "Parent Bed Ids",
+                "type": "array"
+              },
+              "species_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The species' catalogue key.",
+                "title": "Species Key"
+              },
+              "species_name": {
+                "description": "The species' common (or scientific) name.",
+                "title": "Species Name",
+                "type": "string"
+              },
+              "undo_description": {
+                "description": "What one undo reverses: the whole grid.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids",
+              "group_id",
+              "species_key",
+              "species_name",
+              "parent_bed_ids"
+            ],
+            "title": "PlantGridResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Create an empty plant list (#822).\n\n            NOT an undo step: plant lists are an app-wide library kept outside the plan,\n            so undo does not reverse this call; delete_plant_list does. The list shows\n            in the Plant Lists panel at once and is saved in the app's data folder.\n            Two lists may share a name; each call makes a new list.\n\n            Refused when name is empty or blank.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                name: The list's name (up to 2000 characters).\n                description: Optional free text.\n            ",
           "inputSchema": {
             "properties": {
@@ -14466,6 +14920,170 @@
               "action"
             ],
             "title": "LibraryWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Place a reference point: a survey datum such as a stake or a post (one undoable step).\n\n            The same as the Reference Point tool. Its exact centre is the point that\n            snapping and measuring use. Coordinates are scene centimetres in the CAD Y-up\n            frame (a positive y is NORTH). parent_id attaches the point to a rectangle's or\n            polygon's outline: the point then moves with that shape, and with\n            on_contour=true it is put on the nearest straight edge and kept on the outline.\n            An attached point is not a bed member and has no parent_bed_id. The symbol is\n            drawn size_mode 'plan_cm' (a size on the plan, 2 to 100 cm, default 6) or\n            'screen_px' (a size on screen, 2 to 64 px, default 16). The point lands on its\n            parent's layer, else the active layer, else the top visible unlocked one. Read\n            it back with get_object (its metadata carries the reference_point keys); change\n            it with edit_reference_point; one undo removes it.\n\n            Fails if a coordinate is not finite or lies more than one plan width or height\n            outside the plan, if parent_id is not a visible rectangle or polygon outside any\n            group, if on_contour is true without parent_id, if a size, color or stroke width\n            is out of range, or if every layer is locked or hidden.\n\n            Args:\n                x: East position in scene cm.\n                y: North position in scene cm.\n                name: Its label, for example 'Stake A'.\n                parent_id: The rectangle or polygon to attach it to (from list_objects).\n                on_contour: Put it on the parent's outline and keep it there.\n                size_mode: 'plan_cm' or 'screen_px'; default 'plan_cm'.\n                size: The symbol's diameter in the size mode's unit.\n                color: '#rrggbb' or '#aarrggbb'; default teal '#168c9e'.\n                stroke_width: Line width of the symbol in screen pixels, 0.5 to 8.\n            ",
+          "inputSchema": {
+            "properties": {
+              "color": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Color"
+              },
+              "name": {
+                "default": "",
+                "title": "Name",
+                "type": "string"
+              },
+              "on_contour": {
+                "default": false,
+                "title": "On Contour",
+                "type": "boolean"
+              },
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Id"
+              },
+              "size": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Size"
+              },
+              "size_mode": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "plan_cm",
+                      "screen_px"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Size Mode"
+              },
+              "stroke_width": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Stroke Width"
+              },
+              "x": {
+                "title": "X",
+                "type": "number"
+              },
+              "y": {
+                "title": "Y",
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "title": "create_reference_pointArguments",
+            "type": "object"
+          },
+          "name": "create_reference_point",
+          "outputSchema": {
+            "description": "Result of create_reference_point and edit_reference_point (#826).",
+            "properties": {
+              "action": {
+                "description": "The change performed.",
+                "enum": [
+                  "create_reference_point",
+                  "edit_reference_point"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "item_id": {
+                "description": "Stable UUID of the reference point.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "on_contour": {
+                "description": "True when the point is kept on its parent's outline.",
+                "title": "On Contour",
+                "type": "boolean"
+              },
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The rectangle or polygon whose outline it is attached to; null when the point is independent.",
+                "title": "Parent Id"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "x": {
+                "description": "The point's exact position, east, in scene cm.",
+                "title": "X",
+                "type": "number"
+              },
+              "y": {
+                "description": "The point's exact position, north (+y), in scene cm.",
+                "title": "Y",
+                "type": "number"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_id",
+              "x",
+              "y",
+              "parent_id",
+              "on_contour"
+            ],
+            "title": "ReferencePointResult",
             "type": "object"
           }
         },
@@ -14791,6 +15409,319 @@
               "undo_description"
             ],
             "title": "ClipboardResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Remove a camera tour from the plan (one undoable step).\n\n            The same as Delete in the Camera Tour dialog. Names ignore case. One Ctrl+Z\n            brings the tour back in its place. A video already recorded from it is not\n            touched.\n\n            Fails, with nothing changed, if the plan has no tour of that name (see\n            list_camera_tours).\n\n            Args:\n                name: The tour's name.\n            ",
+          "inputSchema": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "title": "delete_camera_tourArguments",
+            "type": "object"
+          },
+          "name": "delete_camera_tour",
+          "outputSchema": {
+            "$defs": {
+              "SavedCameraTour": {
+                "description": "One camera tour kept in the plan, in the plan file's own shape (#737).",
+                "properties": {
+                  "closed": {
+                    "default": false,
+                    "description": "A path returns to its first key.",
+                    "title": "Closed",
+                    "type": "boolean"
+                  },
+                  "date_range": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "A time-lapse over the year: [first, last] as 'YYYY-MM-DD', or null.",
+                    "title": "Date Range"
+                  },
+                  "duration_s": {
+                    "description": "Length in seconds, 1 to 600.",
+                    "title": "Duration S",
+                    "type": "number"
+                  },
+                  "fps": {
+                    "description": "Frames per second: 24, 25, 30, 50 or 60.",
+                    "title": "Fps",
+                    "type": "integer"
+                  },
+                  "held": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/TourCameraKey"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The camera of a 'hold' tour."
+                  },
+                  "keys": {
+                    "description": "The camera keys of a 'path' tour; kept, unused, by the other motions.",
+                    "items": {
+                      "$ref": "#/$defs/TourCameraKey"
+                    },
+                    "title": "Keys",
+                    "type": "array"
+                  },
+                  "motion": {
+                    "description": "'orbit' (see orbit), 'path' (through keys, in order) or 'hold' (one still camera, see held).",
+                    "enum": [
+                      "orbit",
+                      "path",
+                      "hold"
+                    ],
+                    "title": "Motion",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "The tour's name; names ignore case.",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "orbit": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/TourOrbit"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The orbit of an 'orbit' tour."
+                  },
+                  "size": {
+                    "description": "Picture size [width, height]: [1280, 720], [1920, 1080], [2560, 1440] or [3840, 2160].",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "title": "Size",
+                    "type": "array"
+                  },
+                  "time_range": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "A time-lapse over one day: [from, to] as 'HH:MM', or null. Not with date_range.",
+                    "title": "Time Range"
+                  }
+                },
+                "required": [
+                  "name",
+                  "motion",
+                  "duration_s",
+                  "fps",
+                  "size"
+                ],
+                "title": "SavedCameraTour",
+                "type": "object"
+              },
+              "TourCameraKey": {
+                "description": "One camera placement of a tour (``record_3d_tour``'s ``keys``).",
+                "properties": {
+                  "eye": {
+                    "description": "Where the camera stands: [east, north, height] in scene centimetres (north is +y, height is above the ground).",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "title": "Eye",
+                    "type": "array"
+                  },
+                  "fov_deg": {
+                    "default": 40.0,
+                    "description": "Vertical field of view in degrees, 5 to 120.",
+                    "title": "Fov Deg",
+                    "type": "number"
+                  },
+                  "target": {
+                    "description": "The point looked at: [east, north, height], scene centimetres. For motion 'orbit' the height must be 0 (the orbit circles a point on the ground).",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "title": "Target",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "eye",
+                  "target"
+                ],
+                "title": "TourCameraKey",
+                "type": "object"
+              },
+              "TourOrbit": {
+                "description": "A saved drone orbit: the ground point it circles and where the camera starts.",
+                "properties": {
+                  "clockwise": {
+                    "default": true,
+                    "description": "Orbit direction seen from above.",
+                    "title": "Clockwise",
+                    "type": "boolean"
+                  },
+                  "distance_cm": {
+                    "description": "Camera distance from the target, centimetres.",
+                    "title": "Distance Cm",
+                    "type": "number"
+                  },
+                  "ease": {
+                    "default": false,
+                    "description": "Starts and ends gently (every orbit the dialog makes).",
+                    "title": "Ease",
+                    "type": "boolean"
+                  },
+                  "fov_deg": {
+                    "default": 40.0,
+                    "description": "Vertical field of view in degrees, 5 to 120.",
+                    "title": "Fov Deg",
+                    "type": "number"
+                  },
+                  "pitch_deg": {
+                    "description": "How far the camera looks down, degrees.",
+                    "title": "Pitch Deg",
+                    "type": "number"
+                  },
+                  "target": {
+                    "description": "The ground point circled: [east, north] in scene centimetres.",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "title": "Target",
+                    "type": "array"
+                  },
+                  "turns": {
+                    "default": 1.0,
+                    "description": "Turns, 0.25 to 4, at most two decimals.",
+                    "title": "Turns",
+                    "type": "number"
+                  },
+                  "yaw_deg": {
+                    "description": "Compass direction the camera LOOKS at the start, degrees on the plan (0 = looking north, +y; 90 = looking east).",
+                    "title": "Yaw Deg",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "target",
+                  "distance_cm",
+                  "yaw_deg",
+                  "pitch_deg"
+                ],
+                "title": "TourOrbit",
+                "type": "object"
+              }
+            },
+            "description": "Outcome of save_camera_tour, rename_camera_tour or delete_camera_tour.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran.",
+                "enum": [
+                  "save_camera_tour",
+                  "rename_camera_tour",
+                  "delete_camera_tour"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "name": {
+                "description": "The tour's name as it is kept now (deleted: as it was).",
+                "title": "Name",
+                "type": "string"
+              },
+              "previous_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "rename_camera_tour: the name before; else null.",
+                "title": "Previous Name"
+              },
+              "replaced": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "save_camera_tour: true when a tour of that name was replaced; else null.",
+                "title": "Replaced"
+              },
+              "tour": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SavedCameraTour"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "save_camera_tour: the tour as kept; else null."
+              },
+              "undo_description": {
+                "description": "The label of the ONE undo step the call pushed (in the user's language).",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "name"
+            ],
+            "title": "CameraTourChange",
             "type": "object"
           }
         },
@@ -17455,6 +18386,179 @@
               "record_id"
             ],
             "title": "RecordWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Change a reference point's name, attachment or symbol (one undoable step).\n\n            The same as the reference point editor (double-click a point). Only the values\n            given change. parent_id attaches the point to another rectangle or polygon;\n            parent_id '' (an empty text) makes it independent. Attaching it with\n            on_contour=true, or switching on_contour on, moves the point onto the parent's\n            nearest straight edge (scene centimetres, a positive y is NORTH); nothing else\n            moves it. A new size_mode without a size takes that mode's default size. One\n            undo restores the point exactly.\n\n            Fails if item_id is not a reference point (set_object_properties edits other\n            objects), if its layer is locked, if the new parent is not a visible rectangle\n            or polygon outside any group, if on_contour is true while it has no parent, if\n            its attachment changes while it is locked in place (unlock_object_position) or\n            it gets a parent while it is in a geometric constraint (remove_constraints), if\n            a value is out of range (as for create_reference_point), or if nothing would\n            change.\n\n            Args:\n                item_id: The reference point's UUID.\n                name: Its new label.\n                parent_id: The new parent's id, or '' to make it independent.\n                on_contour: Keep it on the parent's outline.\n                size_mode: 'plan_cm' or 'screen_px'.\n                size: The symbol's diameter in the size mode's unit.\n                color: '#rrggbb' or '#aarrggbb'.\n                stroke_width: Line width in screen pixels, 0.5 to 8.\n            ",
+          "inputSchema": {
+            "properties": {
+              "color": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Color"
+              },
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Name"
+              },
+              "on_contour": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "On Contour"
+              },
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Parent Id"
+              },
+              "size": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Size"
+              },
+              "size_mode": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "plan_cm",
+                      "screen_px"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Size Mode"
+              },
+              "stroke_width": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Stroke Width"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "edit_reference_pointArguments",
+            "type": "object"
+          },
+          "name": "edit_reference_point",
+          "outputSchema": {
+            "description": "Result of create_reference_point and edit_reference_point (#826).",
+            "properties": {
+              "action": {
+                "description": "The change performed.",
+                "enum": [
+                  "create_reference_point",
+                  "edit_reference_point"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "item_id": {
+                "description": "Stable UUID of the reference point.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "on_contour": {
+                "description": "True when the point is kept on its parent's outline.",
+                "title": "On Contour",
+                "type": "boolean"
+              },
+              "parent_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The rectangle or polygon whose outline it is attached to; null when the point is independent.",
+                "title": "Parent Id"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "x": {
+                "description": "The point's exact position, east, in scene cm.",
+                "title": "X",
+                "type": "number"
+              },
+              "y": {
+                "description": "The point's exact position, north (+y), in scene cm.",
+                "title": "Y",
+                "type": "number"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_id",
+              "x",
+              "y",
+              "parent_id",
+              "on_contour"
+            ],
+            "title": "ReferencePointResult",
             "type": "object"
           }
         },
@@ -20523,6 +21627,36 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "Read where true north lies on the plan, as an angle from plan-up.\n\n        north_angle_deg is degrees CLOCKWISE from plan-up (the top of the drawing, scene\n        +y): 0 means north is up (the default), 90 means true north points to the\n        drawing's right (east on the sheet). The drawing itself is never rotated; the\n        sun, the shade map, the 3D light and the PDF report's north arrow use this\n        angle. Change it with set_north_orientation.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_north_orientationArguments",
+            "type": "object"
+          },
+          "name": "get_north_orientation",
+          "outputSchema": {
+            "description": "Where true north lies on the plan (get_north_orientation).",
+            "properties": {
+              "north_angle_deg": {
+                "description": "True north, degrees clockwise from plan-up, 0 to under 360 (0 = north is up, the default; 90 = north points east on the screen).",
+                "title": "North Angle Deg",
+                "type": "number"
+              }
+            },
+            "required": [
+              "north_angle_deg"
+            ],
+            "title": "NorthOrientation",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Return full detail for one object by its UUID, or null if not found.\n\n        The result's stack_index is its 0-based position within its layer,\n        bottom→top, as displayed — compare it only against other objects on\n        the same layer.\n\n        Args:\n            item_id: The object's stable UUID.\n            raw: If true, return the underlying serialiser dict instead of the\n                curated schema.\n        ",
           "inputSchema": {
             "properties": {
@@ -23318,6 +24452,265 @@
               "images"
             ],
             "title": "BackgroundImageList",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the camera tours kept in the plan (the Camera Tour dialog's saved tours).\n\n        Each tour has its name, its motion ('orbit', 'path' or 'hold') with the keys,\n        orbit or held camera it flies, whether a path is closed, an optional time-lapse\n        range (date_range over the year or time_range over a day), its duration, frame\n        rate and picture size. Positions are scene centimetres: east, north (+y), height.\n        Change one with save_camera_tour (replace=true), rename_camera_tour or\n        delete_camera_tour. Reading needs no 3D view.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_camera_toursArguments",
+            "type": "object"
+          },
+          "name": "list_camera_tours",
+          "outputSchema": {
+            "$defs": {
+              "SavedCameraTour": {
+                "description": "One camera tour kept in the plan, in the plan file's own shape (#737).",
+                "properties": {
+                  "closed": {
+                    "default": false,
+                    "description": "A path returns to its first key.",
+                    "title": "Closed",
+                    "type": "boolean"
+                  },
+                  "date_range": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "A time-lapse over the year: [first, last] as 'YYYY-MM-DD', or null.",
+                    "title": "Date Range"
+                  },
+                  "duration_s": {
+                    "description": "Length in seconds, 1 to 600.",
+                    "title": "Duration S",
+                    "type": "number"
+                  },
+                  "fps": {
+                    "description": "Frames per second: 24, 25, 30, 50 or 60.",
+                    "title": "Fps",
+                    "type": "integer"
+                  },
+                  "held": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/TourCameraKey"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The camera of a 'hold' tour."
+                  },
+                  "keys": {
+                    "description": "The camera keys of a 'path' tour; kept, unused, by the other motions.",
+                    "items": {
+                      "$ref": "#/$defs/TourCameraKey"
+                    },
+                    "title": "Keys",
+                    "type": "array"
+                  },
+                  "motion": {
+                    "description": "'orbit' (see orbit), 'path' (through keys, in order) or 'hold' (one still camera, see held).",
+                    "enum": [
+                      "orbit",
+                      "path",
+                      "hold"
+                    ],
+                    "title": "Motion",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "The tour's name; names ignore case.",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "orbit": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/TourOrbit"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The orbit of an 'orbit' tour."
+                  },
+                  "size": {
+                    "description": "Picture size [width, height]: [1280, 720], [1920, 1080], [2560, 1440] or [3840, 2160].",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "title": "Size",
+                    "type": "array"
+                  },
+                  "time_range": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "A time-lapse over one day: [from, to] as 'HH:MM', or null. Not with date_range.",
+                    "title": "Time Range"
+                  }
+                },
+                "required": [
+                  "name",
+                  "motion",
+                  "duration_s",
+                  "fps",
+                  "size"
+                ],
+                "title": "SavedCameraTour",
+                "type": "object"
+              },
+              "TourCameraKey": {
+                "description": "One camera placement of a tour (``record_3d_tour``'s ``keys``).",
+                "properties": {
+                  "eye": {
+                    "description": "Where the camera stands: [east, north, height] in scene centimetres (north is +y, height is above the ground).",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "title": "Eye",
+                    "type": "array"
+                  },
+                  "fov_deg": {
+                    "default": 40.0,
+                    "description": "Vertical field of view in degrees, 5 to 120.",
+                    "title": "Fov Deg",
+                    "type": "number"
+                  },
+                  "target": {
+                    "description": "The point looked at: [east, north, height], scene centimetres. For motion 'orbit' the height must be 0 (the orbit circles a point on the ground).",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "title": "Target",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "eye",
+                  "target"
+                ],
+                "title": "TourCameraKey",
+                "type": "object"
+              },
+              "TourOrbit": {
+                "description": "A saved drone orbit: the ground point it circles and where the camera starts.",
+                "properties": {
+                  "clockwise": {
+                    "default": true,
+                    "description": "Orbit direction seen from above.",
+                    "title": "Clockwise",
+                    "type": "boolean"
+                  },
+                  "distance_cm": {
+                    "description": "Camera distance from the target, centimetres.",
+                    "title": "Distance Cm",
+                    "type": "number"
+                  },
+                  "ease": {
+                    "default": false,
+                    "description": "Starts and ends gently (every orbit the dialog makes).",
+                    "title": "Ease",
+                    "type": "boolean"
+                  },
+                  "fov_deg": {
+                    "default": 40.0,
+                    "description": "Vertical field of view in degrees, 5 to 120.",
+                    "title": "Fov Deg",
+                    "type": "number"
+                  },
+                  "pitch_deg": {
+                    "description": "How far the camera looks down, degrees.",
+                    "title": "Pitch Deg",
+                    "type": "number"
+                  },
+                  "target": {
+                    "description": "The ground point circled: [east, north] in scene centimetres.",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "title": "Target",
+                    "type": "array"
+                  },
+                  "turns": {
+                    "default": 1.0,
+                    "description": "Turns, 0.25 to 4, at most two decimals.",
+                    "title": "Turns",
+                    "type": "number"
+                  },
+                  "yaw_deg": {
+                    "description": "Compass direction the camera LOOKS at the start, degrees on the plan (0 = looking north, +y; 90 = looking east).",
+                    "title": "Yaw Deg",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "target",
+                  "distance_cm",
+                  "yaw_deg",
+                  "pitch_deg"
+                ],
+                "title": "TourOrbit",
+                "type": "object"
+              }
+            },
+            "description": "The camera tours kept in the plan (list_camera_tours).",
+            "properties": {
+              "max_tours": {
+                "description": "The most tours a plan keeps.",
+                "title": "Max Tours",
+                "type": "integer"
+              },
+              "tours": {
+                "description": "The tours, in the order they were saved.",
+                "items": {
+                  "$ref": "#/$defs/SavedCameraTour"
+                },
+                "title": "Tours",
+                "type": "array"
+              }
+            },
+            "required": [
+              "tours",
+              "max_tours"
+            ],
+            "title": "CameraTourList",
             "type": "object"
           }
         },
@@ -30441,6 +31834,324 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Rename a camera tour kept in the plan (one undoable step).\n\n            The same as Rename... in the Camera Tour dialog. Names ignore case when a tour\n            is looked up, and a change of case alone is a rename. One Ctrl+Z restores the\n            old name.\n\n            Fails, with nothing changed, if the plan has no tour named name (see\n            list_camera_tours), if new_name is empty after cleaning (one line, at most 60\n            characters), if it is the tour's name already, or if another tour has it.\n\n            Args:\n                name: The tour's current name.\n                new_name: Its new name.\n            ",
+          "inputSchema": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "new_name": {
+                "title": "New Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "new_name"
+            ],
+            "title": "rename_camera_tourArguments",
+            "type": "object"
+          },
+          "name": "rename_camera_tour",
+          "outputSchema": {
+            "$defs": {
+              "SavedCameraTour": {
+                "description": "One camera tour kept in the plan, in the plan file's own shape (#737).",
+                "properties": {
+                  "closed": {
+                    "default": false,
+                    "description": "A path returns to its first key.",
+                    "title": "Closed",
+                    "type": "boolean"
+                  },
+                  "date_range": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "A time-lapse over the year: [first, last] as 'YYYY-MM-DD', or null.",
+                    "title": "Date Range"
+                  },
+                  "duration_s": {
+                    "description": "Length in seconds, 1 to 600.",
+                    "title": "Duration S",
+                    "type": "number"
+                  },
+                  "fps": {
+                    "description": "Frames per second: 24, 25, 30, 50 or 60.",
+                    "title": "Fps",
+                    "type": "integer"
+                  },
+                  "held": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/TourCameraKey"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The camera of a 'hold' tour."
+                  },
+                  "keys": {
+                    "description": "The camera keys of a 'path' tour; kept, unused, by the other motions.",
+                    "items": {
+                      "$ref": "#/$defs/TourCameraKey"
+                    },
+                    "title": "Keys",
+                    "type": "array"
+                  },
+                  "motion": {
+                    "description": "'orbit' (see orbit), 'path' (through keys, in order) or 'hold' (one still camera, see held).",
+                    "enum": [
+                      "orbit",
+                      "path",
+                      "hold"
+                    ],
+                    "title": "Motion",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "The tour's name; names ignore case.",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "orbit": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/TourOrbit"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The orbit of an 'orbit' tour."
+                  },
+                  "size": {
+                    "description": "Picture size [width, height]: [1280, 720], [1920, 1080], [2560, 1440] or [3840, 2160].",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "title": "Size",
+                    "type": "array"
+                  },
+                  "time_range": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "A time-lapse over one day: [from, to] as 'HH:MM', or null. Not with date_range.",
+                    "title": "Time Range"
+                  }
+                },
+                "required": [
+                  "name",
+                  "motion",
+                  "duration_s",
+                  "fps",
+                  "size"
+                ],
+                "title": "SavedCameraTour",
+                "type": "object"
+              },
+              "TourCameraKey": {
+                "description": "One camera placement of a tour (``record_3d_tour``'s ``keys``).",
+                "properties": {
+                  "eye": {
+                    "description": "Where the camera stands: [east, north, height] in scene centimetres (north is +y, height is above the ground).",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "title": "Eye",
+                    "type": "array"
+                  },
+                  "fov_deg": {
+                    "default": 40.0,
+                    "description": "Vertical field of view in degrees, 5 to 120.",
+                    "title": "Fov Deg",
+                    "type": "number"
+                  },
+                  "target": {
+                    "description": "The point looked at: [east, north, height], scene centimetres. For motion 'orbit' the height must be 0 (the orbit circles a point on the ground).",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "title": "Target",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "eye",
+                  "target"
+                ],
+                "title": "TourCameraKey",
+                "type": "object"
+              },
+              "TourOrbit": {
+                "description": "A saved drone orbit: the ground point it circles and where the camera starts.",
+                "properties": {
+                  "clockwise": {
+                    "default": true,
+                    "description": "Orbit direction seen from above.",
+                    "title": "Clockwise",
+                    "type": "boolean"
+                  },
+                  "distance_cm": {
+                    "description": "Camera distance from the target, centimetres.",
+                    "title": "Distance Cm",
+                    "type": "number"
+                  },
+                  "ease": {
+                    "default": false,
+                    "description": "Starts and ends gently (every orbit the dialog makes).",
+                    "title": "Ease",
+                    "type": "boolean"
+                  },
+                  "fov_deg": {
+                    "default": 40.0,
+                    "description": "Vertical field of view in degrees, 5 to 120.",
+                    "title": "Fov Deg",
+                    "type": "number"
+                  },
+                  "pitch_deg": {
+                    "description": "How far the camera looks down, degrees.",
+                    "title": "Pitch Deg",
+                    "type": "number"
+                  },
+                  "target": {
+                    "description": "The ground point circled: [east, north] in scene centimetres.",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "title": "Target",
+                    "type": "array"
+                  },
+                  "turns": {
+                    "default": 1.0,
+                    "description": "Turns, 0.25 to 4, at most two decimals.",
+                    "title": "Turns",
+                    "type": "number"
+                  },
+                  "yaw_deg": {
+                    "description": "Compass direction the camera LOOKS at the start, degrees on the plan (0 = looking north, +y; 90 = looking east).",
+                    "title": "Yaw Deg",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "target",
+                  "distance_cm",
+                  "yaw_deg",
+                  "pitch_deg"
+                ],
+                "title": "TourOrbit",
+                "type": "object"
+              }
+            },
+            "description": "Outcome of save_camera_tour, rename_camera_tour or delete_camera_tour.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran.",
+                "enum": [
+                  "save_camera_tour",
+                  "rename_camera_tour",
+                  "delete_camera_tour"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "name": {
+                "description": "The tour's name as it is kept now (deleted: as it was).",
+                "title": "Name",
+                "type": "string"
+              },
+              "previous_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "rename_camera_tour: the name before; else null.",
+                "title": "Previous Name"
+              },
+              "replaced": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "save_camera_tour: true when a tour of that name was replaced; else null.",
+                "title": "Replaced"
+              },
+              "tour": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SavedCameraTour"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "save_camera_tour: the tour as kept; else null."
+              },
+              "undo_description": {
+                "description": "The label of the ONE undo step the call pushed (in the user's language).",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "name"
+            ],
+            "title": "CameraTourChange",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Rename a layer (one undoable step).\n\n            Works on a locked layer too — the lock protects the layer's\n            objects from editing, not the layer's own name.\n\n            Fails if the id is unknown, if the name is empty or\n            whitespace-only, or if the layer already has that name.\n\n            Args:\n                layer_id: The layer's stable UUID (from list_layers).\n                name: The new display name.\n            ",
           "inputSchema": {
             "properties": {
@@ -32490,6 +34201,539 @@
               "photo_mode"
             ],
             "title": "PhotoSaved",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Keep a camera tour in the plan under a name (one undoable step).\n\n            The same as Save Tour / Save Tour As in the Camera Tour dialog: the plan file\n            keeps the tour, and the dialog offers it under 'Tours in This Plan'. The\n            parameters are the fields list_camera_tours returns, so a listed tour can be\n            changed and saved back. Positions are scene centimetres: east, north (+y),\n            height. motion 'path' flies through two or more keys in order (closed returns\n            to the first); 'orbit' needs orbit (the ground point circled, the start\n            distance, yaw and pitch, turns, clockwise, ease); 'hold' needs held (one still\n            camera). date_range ['YYYY-MM-DD', 'YYYY-MM-DD'] makes a time-lapse over the\n            year, time_range ['HH:MM', 'HH:MM'] one over a day (not both). Nothing of the 3D\n            view is needed; to make a video, pass the tour's camera to record_3d_tour (it\n            names a held camera motion 'held' and takes an orbit as one key, eye and ground\n            target, and records the plan's date and time as they are). One Ctrl+Z restores\n            the plan's tours as they were.\n\n            Fails, with nothing changed, if a value is outside its limits (a name of 1 to\n            60 characters, duration_s 1 to 600, turns 0.25 to 4 with two decimals at most,\n            the fps and size listed, a key's eye and target apart and within 10 km), if the\n            keys, orbit or held do not fit the motion, if the plan already has a tour of\n            that name (names ignore case) and replace is false, if the plan already keeps\n            50 tours, or if it already keeps exactly this tour.\n\n            Args:\n                name: The tour's name; a tour of the same name is replaced only with\n                    replace=true.\n                motion: 'orbit', 'path' or 'hold'.\n                duration_s: Length in seconds, 1 to 600; default 12.\n                fps: Frames per second.\n                size: Picture size [width, height]; default [1920, 1080].\n                keys: Camera keys {eye, target, fov_deg} of a 'path' tour.\n                closed: A path returns to its first key.\n                orbit: The orbit of an 'orbit' tour.\n                held: The camera {eye, target, fov_deg} of a 'hold' tour.\n                date_range: First and last day of a year time-lapse, 'YYYY-MM-DD'.\n                time_range: Start and end time of a day time-lapse, 'HH:MM'.\n                replace: Replace a tour the plan has under this name.\n            ",
+          "inputSchema": {
+            "$defs": {
+              "TourCameraKey": {
+                "description": "One camera placement of a tour (``record_3d_tour``'s ``keys``).",
+                "properties": {
+                  "eye": {
+                    "description": "Where the camera stands: [east, north, height] in scene centimetres (north is +y, height is above the ground).",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "title": "Eye",
+                    "type": "array"
+                  },
+                  "fov_deg": {
+                    "default": 40.0,
+                    "description": "Vertical field of view in degrees, 5 to 120.",
+                    "title": "Fov Deg",
+                    "type": "number"
+                  },
+                  "target": {
+                    "description": "The point looked at: [east, north, height], scene centimetres. For motion 'orbit' the height must be 0 (the orbit circles a point on the ground).",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "title": "Target",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "eye",
+                  "target"
+                ],
+                "title": "TourCameraKey",
+                "type": "object"
+              },
+              "TourOrbit": {
+                "description": "A saved drone orbit: the ground point it circles and where the camera starts.",
+                "properties": {
+                  "clockwise": {
+                    "default": true,
+                    "description": "Orbit direction seen from above.",
+                    "title": "Clockwise",
+                    "type": "boolean"
+                  },
+                  "distance_cm": {
+                    "description": "Camera distance from the target, centimetres.",
+                    "title": "Distance Cm",
+                    "type": "number"
+                  },
+                  "ease": {
+                    "default": false,
+                    "description": "Starts and ends gently (every orbit the dialog makes).",
+                    "title": "Ease",
+                    "type": "boolean"
+                  },
+                  "fov_deg": {
+                    "default": 40.0,
+                    "description": "Vertical field of view in degrees, 5 to 120.",
+                    "title": "Fov Deg",
+                    "type": "number"
+                  },
+                  "pitch_deg": {
+                    "description": "How far the camera looks down, degrees.",
+                    "title": "Pitch Deg",
+                    "type": "number"
+                  },
+                  "target": {
+                    "description": "The ground point circled: [east, north] in scene centimetres.",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "title": "Target",
+                    "type": "array"
+                  },
+                  "turns": {
+                    "default": 1.0,
+                    "description": "Turns, 0.25 to 4, at most two decimals.",
+                    "title": "Turns",
+                    "type": "number"
+                  },
+                  "yaw_deg": {
+                    "description": "Compass direction the camera LOOKS at the start, degrees on the plan (0 = looking north, +y; 90 = looking east).",
+                    "title": "Yaw Deg",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "target",
+                  "distance_cm",
+                  "yaw_deg",
+                  "pitch_deg"
+                ],
+                "title": "TourOrbit",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "closed": {
+                "default": false,
+                "title": "Closed",
+                "type": "boolean"
+              },
+              "date_range": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Date Range"
+              },
+              "duration_s": {
+                "default": 12.0,
+                "title": "Duration S",
+                "type": "number"
+              },
+              "fps": {
+                "default": 30,
+                "enum": [
+                  24,
+                  25,
+                  30,
+                  50,
+                  60
+                ],
+                "title": "Fps",
+                "type": "integer"
+              },
+              "held": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/TourCameraKey"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "keys": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "$ref": "#/$defs/TourCameraKey"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Keys"
+              },
+              "motion": {
+                "enum": [
+                  "orbit",
+                  "path",
+                  "hold"
+                ],
+                "title": "Motion",
+                "type": "string"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "orbit": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/TourOrbit"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "replace": {
+                "default": false,
+                "title": "Replace",
+                "type": "boolean"
+              },
+              "size": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Size"
+              },
+              "time_range": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Time Range"
+              }
+            },
+            "required": [
+              "name",
+              "motion"
+            ],
+            "title": "save_camera_tourArguments",
+            "type": "object"
+          },
+          "name": "save_camera_tour",
+          "outputSchema": {
+            "$defs": {
+              "SavedCameraTour": {
+                "description": "One camera tour kept in the plan, in the plan file's own shape (#737).",
+                "properties": {
+                  "closed": {
+                    "default": false,
+                    "description": "A path returns to its first key.",
+                    "title": "Closed",
+                    "type": "boolean"
+                  },
+                  "date_range": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "A time-lapse over the year: [first, last] as 'YYYY-MM-DD', or null.",
+                    "title": "Date Range"
+                  },
+                  "duration_s": {
+                    "description": "Length in seconds, 1 to 600.",
+                    "title": "Duration S",
+                    "type": "number"
+                  },
+                  "fps": {
+                    "description": "Frames per second: 24, 25, 30, 50 or 60.",
+                    "title": "Fps",
+                    "type": "integer"
+                  },
+                  "held": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/TourCameraKey"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The camera of a 'hold' tour."
+                  },
+                  "keys": {
+                    "description": "The camera keys of a 'path' tour; kept, unused, by the other motions.",
+                    "items": {
+                      "$ref": "#/$defs/TourCameraKey"
+                    },
+                    "title": "Keys",
+                    "type": "array"
+                  },
+                  "motion": {
+                    "description": "'orbit' (see orbit), 'path' (through keys, in order) or 'hold' (one still camera, see held).",
+                    "enum": [
+                      "orbit",
+                      "path",
+                      "hold"
+                    ],
+                    "title": "Motion",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "The tour's name; names ignore case.",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "orbit": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/TourOrbit"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The orbit of an 'orbit' tour."
+                  },
+                  "size": {
+                    "description": "Picture size [width, height]: [1280, 720], [1920, 1080], [2560, 1440] or [3840, 2160].",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "title": "Size",
+                    "type": "array"
+                  },
+                  "time_range": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "A time-lapse over one day: [from, to] as 'HH:MM', or null. Not with date_range.",
+                    "title": "Time Range"
+                  }
+                },
+                "required": [
+                  "name",
+                  "motion",
+                  "duration_s",
+                  "fps",
+                  "size"
+                ],
+                "title": "SavedCameraTour",
+                "type": "object"
+              },
+              "TourCameraKey": {
+                "description": "One camera placement of a tour (``record_3d_tour``'s ``keys``).",
+                "properties": {
+                  "eye": {
+                    "description": "Where the camera stands: [east, north, height] in scene centimetres (north is +y, height is above the ground).",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "title": "Eye",
+                    "type": "array"
+                  },
+                  "fov_deg": {
+                    "default": 40.0,
+                    "description": "Vertical field of view in degrees, 5 to 120.",
+                    "title": "Fov Deg",
+                    "type": "number"
+                  },
+                  "target": {
+                    "description": "The point looked at: [east, north, height], scene centimetres. For motion 'orbit' the height must be 0 (the orbit circles a point on the ground).",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "title": "Target",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "eye",
+                  "target"
+                ],
+                "title": "TourCameraKey",
+                "type": "object"
+              },
+              "TourOrbit": {
+                "description": "A saved drone orbit: the ground point it circles and where the camera starts.",
+                "properties": {
+                  "clockwise": {
+                    "default": true,
+                    "description": "Orbit direction seen from above.",
+                    "title": "Clockwise",
+                    "type": "boolean"
+                  },
+                  "distance_cm": {
+                    "description": "Camera distance from the target, centimetres.",
+                    "title": "Distance Cm",
+                    "type": "number"
+                  },
+                  "ease": {
+                    "default": false,
+                    "description": "Starts and ends gently (every orbit the dialog makes).",
+                    "title": "Ease",
+                    "type": "boolean"
+                  },
+                  "fov_deg": {
+                    "default": 40.0,
+                    "description": "Vertical field of view in degrees, 5 to 120.",
+                    "title": "Fov Deg",
+                    "type": "number"
+                  },
+                  "pitch_deg": {
+                    "description": "How far the camera looks down, degrees.",
+                    "title": "Pitch Deg",
+                    "type": "number"
+                  },
+                  "target": {
+                    "description": "The ground point circled: [east, north] in scene centimetres.",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "title": "Target",
+                    "type": "array"
+                  },
+                  "turns": {
+                    "default": 1.0,
+                    "description": "Turns, 0.25 to 4, at most two decimals.",
+                    "title": "Turns",
+                    "type": "number"
+                  },
+                  "yaw_deg": {
+                    "description": "Compass direction the camera LOOKS at the start, degrees on the plan (0 = looking north, +y; 90 = looking east).",
+                    "title": "Yaw Deg",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "target",
+                  "distance_cm",
+                  "yaw_deg",
+                  "pitch_deg"
+                ],
+                "title": "TourOrbit",
+                "type": "object"
+              }
+            },
+            "description": "Outcome of save_camera_tour, rename_camera_tour or delete_camera_tour.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran.",
+                "enum": [
+                  "save_camera_tour",
+                  "rename_camera_tour",
+                  "delete_camera_tour"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "name": {
+                "description": "The tour's name as it is kept now (deleted: as it was).",
+                "title": "Name",
+                "type": "string"
+              },
+              "previous_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "rename_camera_tour: the name before; else null.",
+                "title": "Previous Name"
+              },
+              "replaced": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "save_camera_tour: true when a tour of that name was replaced; else null.",
+                "title": "Replaced"
+              },
+              "tour": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SavedCameraTour"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "save_camera_tour: the tour as kept; else null."
+              },
+              "undo_description": {
+                "description": "The label of the ONE undo step the call pushed (in the user's language).",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "name"
+            ],
+            "title": "CameraTourChange",
             "type": "object"
           }
         },
@@ -37935,6 +40179,62 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Set where true north lies on the plan (one undoable step).\n\n            The same as File > Set North Orientation. angle_deg is degrees CLOCKWISE from\n            plan-up (the top of the drawing, scene +y): 0 = north is up, 90 = north points\n            to the drawing's right, 270 = to its left. Any finite number is taken and kept\n            from 0 to under 360 (-90 is stored as 270). Nothing on the plan moves or turns:\n            the sun position, the shadows, the shade map, the 3D light and the PDF north\n            arrow follow the new angle. One Ctrl+Z restores the previous angle.\n\n            Fails if angle_deg is not a finite number, or if north already lies at that\n            angle (read it with get_north_orientation).\n\n            Args:\n                angle_deg: True north, degrees clockwise from plan-up.\n            ",
+          "inputSchema": {
+            "properties": {
+              "angle_deg": {
+                "title": "Angle Deg",
+                "type": "number"
+              }
+            },
+            "required": [
+              "angle_deg"
+            ],
+            "title": "set_north_orientationArguments",
+            "type": "object"
+          },
+          "name": "set_north_orientation",
+          "outputSchema": {
+            "description": "Outcome of set_north_orientation.",
+            "properties": {
+              "action": {
+                "description": "Always 'set_north_orientation'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "north_angle_deg": {
+                "description": "True north now, degrees clockwise from plan-up, 0 to under 360.",
+                "title": "North Angle Deg",
+                "type": "number"
+              },
+              "previous_north_angle_deg": {
+                "description": "True north before the call.",
+                "title": "Previous North Angle Deg",
+                "type": "number"
+              },
+              "undo_description": {
+                "description": "The label of the ONE undo step the call pushed (in the user's language).",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "north_angle_deg",
+              "previous_north_angle_deg"
+            ],
+            "title": "NorthOrientationResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Set, or clear, an object's explicit VERTICAL height in cm.\n\n            This is the height the 3D view and the sun/shade study extrude and\n            cast from (what get_object_height reads), NOT the 2D footprint size\n            (resize_object). Pass height_cm greater than 0 and at most 5000 to\n            set it (source becomes 'custom'); pass null to clear the override so\n            the height falls back to the container fill, plant growth/measured/\n            species height or the type default. 0, negative, NaN and over-range\n            values are refused with the valid range. A boolean or a string is\n            refused as not a number. A fraction of a centimetre is kept as given;\n            the Properties panel shows whole centimetres.\n\n            One undo step, the same as editing \"Object height\" in the Properties\n            panel. Setting the value the object already has changes nothing\n            (changed=false, no undo step). The result echoes the explicit value,\n            the previous explicit value and the NEW resolved height with its\n            source and plan date, exactly as get_object_height would report.\n\n            Fails if the id is unknown, the object is a group member, a journal\n            pin, on a locked layer, or has no footprint to give a height to\n            (for example the background image). Example:\n            set_object_height(\"<house id>\", 520) -> height_cm 520, source custom.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                height_cm: Vertical height in cm (0 < h <= 5000), or null to clear.\n            ",
           "inputSchema": {
             "properties": {
@@ -38832,6 +41132,83 @@
               "changed_item_ids"
             ],
             "title": "PropertyWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Move several objects to one layer as ONE undoable step.\n\n            The app's \"Move to Layer\" on a selection: every named object goes to\n            the layer, and one undo puts each back on its own layer at its exact\n            stacking position. Only the named objects move: a bed's contained\n            plants keep their own layer. An object already on that layer is left\n            as it is (changed_item_ids lists the ones that moved).\n\n            Layer ids come from list_layers; object ids from list_objects. Fails,\n            changing nothing, if any object is unknown, named twice, a journal\n            pin, a group member or on a locked layer, if the layer is unknown or\n            locked, or if every object is already on that layer.\n\n            Args:\n                item_ids: The objects' stable UUIDs (from list_objects), each once.\n                layer_id: The target layer's stable UUID (from list_layers).\n            ",
+          "inputSchema": {
+            "properties": {
+              "item_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "layer_id": {
+                "title": "Layer Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_ids",
+              "layer_id"
+            ],
+            "title": "set_objects_layerArguments",
+            "type": "object"
+          },
+          "name": "set_objects_layer",
+          "outputSchema": {
+            "description": "Result of ``set_objects_layer`` (#826): several objects moved onto one layer.\n\nIts own model rather than a ``WriteResult`` or ``ObjectsWriteResult`` action, so no\nother write tool's published output schema changes.",
+            "properties": {
+              "action": {
+                "const": "set_objects_layer",
+                "description": "The mutation performed.",
+                "title": "Action",
+                "type": "string"
+              },
+              "changed_item_ids": {
+                "description": "The objects that changed layer; one already on the target layer is left out.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Changed Item Ids",
+                "type": "array"
+              },
+              "item_ids": {
+                "description": "The objects named, in the order passed.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "layer_id": {
+                "description": "The target layer's id.",
+                "title": "Layer Id",
+                "type": "string"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole move, every object together.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids",
+              "changed_item_ids",
+              "layer_id"
+            ],
+            "title": "ObjectsLayerResult",
             "type": "object"
           }
         },
@@ -43327,13 +45704,15 @@
         "render_3d_view",
         "find_objects",
         "get_garden_location",
+        "get_north_orientation",
         "list_guides",
         "search_plant_catalog",
         "get_app_settings",
         "get_view_state",
         "get_selection",
         "get_sun_clock",
-        "get_3d_state"
+        "get_3d_state",
+        "list_camera_tours"
       ],
       "tools": [
         {
@@ -45265,6 +47644,36 @@
               "redo_depth"
             ],
             "title": "HistoryState",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read where true north lies on the plan, as an angle from plan-up.\n\n        north_angle_deg is degrees CLOCKWISE from plan-up (the top of the drawing, scene\n        +y): 0 means north is up (the default), 90 means true north points to the\n        drawing's right (east on the sheet). The drawing itself is never rotated; the\n        sun, the shade map, the 3D light and the PDF report's north arrow use this\n        angle. Change it with set_north_orientation.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_north_orientationArguments",
+            "type": "object"
+          },
+          "name": "get_north_orientation",
+          "outputSchema": {
+            "description": "Where true north lies on the plan (get_north_orientation).",
+            "properties": {
+              "north_angle_deg": {
+                "description": "True north, degrees clockwise from plan-up, 0 to under 360 (0 = north is up, the default; 90 = north points east on the screen).",
+                "title": "North Angle Deg",
+                "type": "number"
+              }
+            },
+            "required": [
+              "north_angle_deg"
+            ],
+            "title": "NorthOrientation",
             "type": "object"
           }
         },
@@ -47428,6 +49837,265 @@
               "anchors"
             ],
             "title": "AnchorListResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the camera tours kept in the plan (the Camera Tour dialog's saved tours).\n\n        Each tour has its name, its motion ('orbit', 'path' or 'hold') with the keys,\n        orbit or held camera it flies, whether a path is closed, an optional time-lapse\n        range (date_range over the year or time_range over a day), its duration, frame\n        rate and picture size. Positions are scene centimetres: east, north (+y), height.\n        Change one with save_camera_tour (replace=true), rename_camera_tour or\n        delete_camera_tour. Reading needs no 3D view.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_camera_toursArguments",
+            "type": "object"
+          },
+          "name": "list_camera_tours",
+          "outputSchema": {
+            "$defs": {
+              "SavedCameraTour": {
+                "description": "One camera tour kept in the plan, in the plan file's own shape (#737).",
+                "properties": {
+                  "closed": {
+                    "default": false,
+                    "description": "A path returns to its first key.",
+                    "title": "Closed",
+                    "type": "boolean"
+                  },
+                  "date_range": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "A time-lapse over the year: [first, last] as 'YYYY-MM-DD', or null.",
+                    "title": "Date Range"
+                  },
+                  "duration_s": {
+                    "description": "Length in seconds, 1 to 600.",
+                    "title": "Duration S",
+                    "type": "number"
+                  },
+                  "fps": {
+                    "description": "Frames per second: 24, 25, 30, 50 or 60.",
+                    "title": "Fps",
+                    "type": "integer"
+                  },
+                  "held": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/TourCameraKey"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The camera of a 'hold' tour."
+                  },
+                  "keys": {
+                    "description": "The camera keys of a 'path' tour; kept, unused, by the other motions.",
+                    "items": {
+                      "$ref": "#/$defs/TourCameraKey"
+                    },
+                    "title": "Keys",
+                    "type": "array"
+                  },
+                  "motion": {
+                    "description": "'orbit' (see orbit), 'path' (through keys, in order) or 'hold' (one still camera, see held).",
+                    "enum": [
+                      "orbit",
+                      "path",
+                      "hold"
+                    ],
+                    "title": "Motion",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "The tour's name; names ignore case.",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "orbit": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/TourOrbit"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The orbit of an 'orbit' tour."
+                  },
+                  "size": {
+                    "description": "Picture size [width, height]: [1280, 720], [1920, 1080], [2560, 1440] or [3840, 2160].",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "title": "Size",
+                    "type": "array"
+                  },
+                  "time_range": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "A time-lapse over one day: [from, to] as 'HH:MM', or null. Not with date_range.",
+                    "title": "Time Range"
+                  }
+                },
+                "required": [
+                  "name",
+                  "motion",
+                  "duration_s",
+                  "fps",
+                  "size"
+                ],
+                "title": "SavedCameraTour",
+                "type": "object"
+              },
+              "TourCameraKey": {
+                "description": "One camera placement of a tour (``record_3d_tour``'s ``keys``).",
+                "properties": {
+                  "eye": {
+                    "description": "Where the camera stands: [east, north, height] in scene centimetres (north is +y, height is above the ground).",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "title": "Eye",
+                    "type": "array"
+                  },
+                  "fov_deg": {
+                    "default": 40.0,
+                    "description": "Vertical field of view in degrees, 5 to 120.",
+                    "title": "Fov Deg",
+                    "type": "number"
+                  },
+                  "target": {
+                    "description": "The point looked at: [east, north, height], scene centimetres. For motion 'orbit' the height must be 0 (the orbit circles a point on the ground).",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "title": "Target",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "eye",
+                  "target"
+                ],
+                "title": "TourCameraKey",
+                "type": "object"
+              },
+              "TourOrbit": {
+                "description": "A saved drone orbit: the ground point it circles and where the camera starts.",
+                "properties": {
+                  "clockwise": {
+                    "default": true,
+                    "description": "Orbit direction seen from above.",
+                    "title": "Clockwise",
+                    "type": "boolean"
+                  },
+                  "distance_cm": {
+                    "description": "Camera distance from the target, centimetres.",
+                    "title": "Distance Cm",
+                    "type": "number"
+                  },
+                  "ease": {
+                    "default": false,
+                    "description": "Starts and ends gently (every orbit the dialog makes).",
+                    "title": "Ease",
+                    "type": "boolean"
+                  },
+                  "fov_deg": {
+                    "default": 40.0,
+                    "description": "Vertical field of view in degrees, 5 to 120.",
+                    "title": "Fov Deg",
+                    "type": "number"
+                  },
+                  "pitch_deg": {
+                    "description": "How far the camera looks down, degrees.",
+                    "title": "Pitch Deg",
+                    "type": "number"
+                  },
+                  "target": {
+                    "description": "The ground point circled: [east, north] in scene centimetres.",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "title": "Target",
+                    "type": "array"
+                  },
+                  "turns": {
+                    "default": 1.0,
+                    "description": "Turns, 0.25 to 4, at most two decimals.",
+                    "title": "Turns",
+                    "type": "number"
+                  },
+                  "yaw_deg": {
+                    "description": "Compass direction the camera LOOKS at the start, degrees on the plan (0 = looking north, +y; 90 = looking east).",
+                    "title": "Yaw Deg",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "target",
+                  "distance_cm",
+                  "yaw_deg",
+                  "pitch_deg"
+                ],
+                "title": "TourOrbit",
+                "type": "object"
+              }
+            },
+            "description": "The camera tours kept in the plan (list_camera_tours).",
+            "properties": {
+              "max_tours": {
+                "description": "The most tours a plan keeps.",
+                "title": "Max Tours",
+                "type": "integer"
+              },
+              "tours": {
+                "description": "The tours, in the order they were saved.",
+                "items": {
+                  "$ref": "#/$defs/SavedCameraTour"
+                },
+                "title": "Tours",
+                "type": "array"
+              }
+            },
+            "required": [
+              "tours",
+              "max_tours"
+            ],
+            "title": "CameraTourList",
             "type": "object"
           }
         },

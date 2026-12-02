@@ -28,18 +28,20 @@ def apply_trait(item: Any, value: Any, *, field: str) -> None:
 
 
 def change_trait(item: Any, field: str, value: Any) -> bool:
-    """One gesture, one command, no mutation of the machine-wide library.
+    """One gesture, one undo step, no mutation of the machine-wide library.
 
-    The command comes from ``object_property_apply.trait_command`` (#816).
+    The agent's ``set_plant_details`` (#826), whose trait command comes from
+    ``object_property_apply.trait_command`` (#816). Returns ``False`` when nothing
+    changed. A refusal is not one the panel's layer combo and function list produce
+    (they offer the table's own values): it is logged, never raised out of a Qt slot.
     """
-    from open_garden_planner.ui.object_property_apply import trait_command
+    import logging
 
-    command = trait_command(item, field, value, checked=False)
-    if command is None:
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.ui.operations.properties import edit_plant_details
+
+    try:
+        return edit_plant_details(None, item, {field: value})
+    except OperationRefused as refused:
+        logging.getLogger(__name__).warning("Trait edit refused: %s", refused)
         return False
-    scene = item.scene()
-    views = scene.views() if scene is not None else []
-    if not views:
-        return False
-    views[0].command_manager.execute(command)
-    return True

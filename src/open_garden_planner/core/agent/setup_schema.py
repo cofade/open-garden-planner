@@ -131,3 +131,25 @@ class SetupWriteResult(BaseModel):
         "create_food_forest_layers: {'layer_ids', 'layer_names'}. "
         "set_permaculture_auto_assign: {'enabled'}."
     )
+
+
+class NorthOrientation(BaseModel):
+    """Where true north lies on the plan (get_north_orientation)."""
+
+    north_angle_deg: float = Field(
+        description="True north, degrees clockwise from plan-up, 0 to under 360 (0 = north "
+        "is up, the default; 90 = north points east on the screen)."
+    )
+
+
+class NorthOrientationResult(BaseModel):
+    """Outcome of set_north_orientation."""
+
+    action: str = Field(description="Always 'set_north_orientation'.")
+    undo_description: str = Field(
+        description="The label of the ONE undo step the call pushed (in the user's language)."
+    )
+    north_angle_deg: float = Field(
+        description="True north now, degrees clockwise from plan-up, 0 to under 360."
+    )
+    previous_north_angle_deg: float = Field(description="True north before the call.")

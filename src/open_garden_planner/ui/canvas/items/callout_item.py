@@ -29,6 +29,7 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.angles import is_zero_angle
 from open_garden_planner.core.object_types import ObjectType
+from open_garden_planner.ui.operations.binding import bind_action
 
 from .garden_item import GardenItemMixin
 from .resize_handle import RotationHandleMixin
@@ -327,12 +328,18 @@ class CalloutItem(RotationHandleMixin, GardenItemMixin, QGraphicsItem):
         group_actions = self.build_group_context_menu(menu)
         if group_actions.offered:
             menu.addSeparator()
-        edit_action = menu.addAction(_("CalloutItem", "Edit Text"))
+        edit_action = bind_action(
+            _("CalloutItem", "Edit Text"),
+            view_only="Starts editing the callout's text; the edit's end is what writes.",
+            parent=menu,
+        )
+        menu.addAction(edit_action)
         move_layer_menu = self._build_move_to_layer_menu(menu)
         # Arrange submenu (Bring to Front / Forward / Send Backward / Back)
         arrange_menu = self._build_arrange_menu(menu)
         menu.addSeparator()
-        delete_action = menu.addAction(_("CalloutItem", "Delete"))
+        delete_action = bind_action(_("CalloutItem", "Delete"), op="delete_objects", parent=menu)
+        menu.addAction(delete_action)
         chosen = menu.exec(event.screenPos())
         if self.dispatch_group_action(chosen, group_actions):
             return

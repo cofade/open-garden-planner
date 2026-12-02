@@ -53,6 +53,7 @@ from PyQt6.QtGui import QKeyEvent, QMouseEvent, QWheelEvent
 
 from open_garden_planner.core.plain_text import log_text
 from open_garden_planner.core.scene3d.camera import FOV_DEG, OrbitCamera
+from open_garden_planner.ui.operations.binding import declare_key
 
 from .quick3d.lifecycle import HostStateError  # engine-free: the state contract's module
 
@@ -78,8 +79,10 @@ _RIGHT: Final = Qt.MouseButton.RightButton
 _MIDDLE: Final = Qt.MouseButton.MiddleButton
 #: key → (right, forward) of a pan, or (yaw, pitch) of an orbit, in unit steps
 _ARROWS: Final = {
-    Qt.Key.Key_Left: (-1.0, 0.0), Qt.Key.Key_Right: (1.0, 0.0),
-    Qt.Key.Key_Up: (0.0, 1.0), Qt.Key.Key_Down: (0.0, -1.0),
+    declare_key("_ARROWS", Qt.Key.Key_Left, view_only="Pans the 3D camera, or orbits it with Alt."): (-1.0, 0.0),
+    declare_key("_ARROWS", Qt.Key.Key_Right, view_only="Pans the 3D camera, or orbits it with Alt."): (1.0, 0.0),
+    declare_key("_ARROWS", Qt.Key.Key_Up, view_only="Pans the 3D camera, or orbits it with Alt."): (0.0, 1.0),
+    declare_key("_ARROWS", Qt.Key.Key_Down, view_only="Pans the 3D camera, or orbits it with Alt."): (0.0, -1.0),
 }
 
 
@@ -217,11 +220,14 @@ class OrbitInput(QObject):
                 step = (KEY_PAN_SHARE * 2.0 * camera.goal.distance_cm
                         * math.tan(math.radians(FOV_DEG) / 2.0))
                 camera.pan(across * step, along * step)
-        elif key == Qt.Key.Key_PageUp:
+        elif key == declare_key("OrbitInput._key", Qt.Key.Key_PageUp,
+                                view_only="Zooms the 3D camera in."):
             camera.zoom(KEY_ZOOM)
-        elif key == Qt.Key.Key_PageDown:
+        elif key == declare_key("OrbitInput._key", Qt.Key.Key_PageDown,
+                                view_only="Zooms the 3D camera out."):
             camera.zoom(1.0 / KEY_ZOOM)
-        elif key == Qt.Key.Key_Home:
+        elif key == declare_key("OrbitInput._key", Qt.Key.Key_Home,
+                                view_only="Shows the whole garden in the 3D view again; the camera only."):
             self.reset_requested.emit()
             return True
         else:

@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
 )
 
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
 
 
@@ -40,7 +41,11 @@ class ArrayAlongPathDialog(QDialog):
         self._mode_combo = QComboBox()
         self._mode_combo.addItem(self.tr("By count"))
         self._mode_combo.addItem(self.tr("By spacing"))
-        self._mode_combo.currentIndexChanged.connect(self._on_mode_changed)
+        bind_signal(
+            self._mode_combo.currentIndexChanged,
+            self._on_mode_changed,
+            view_only="Switches the dialog between a count and a spacing field.",
+        )
         form.addRow(self.tr("Mode:"), self._mode_combo)
 
         # Count

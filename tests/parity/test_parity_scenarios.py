@@ -13,7 +13,6 @@ deliberate change; the gate itself has no switch.
 
 from __future__ import annotations
 
-import dataclasses
 import json
 from pathlib import Path
 from typing import Any
@@ -32,16 +31,10 @@ COLLECTOR_ATTRIBUTE = "parity_observed"
 
 def _registered_tools() -> dict[str, str]:
     """Tool name -> its ``agent_api/tools`` module name, writes on (the live registrar)."""
-    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.providers import stub_dispatcher
     from open_garden_planner.agent_api.server import build_server
 
-    def stub(*_a: Any, **_k: Any) -> Any:
-        raise AssertionError("no tool runs here")
-
-    fields = [f.name for f in dataclasses.fields(AgentProviders)]
-    mcp = build_server(
-        AgentProviders(**dict.fromkeys(fields, stub)), writes_enabled=True, write_token="t"
-    )
+    mcp = build_server(stub_dispatcher(), writes_enabled=True, write_token="t")
     return {
         x.name: x.module.rsplit(".", 1)[-1] for x in mcp.registrations if x.kind == "tool"
     }

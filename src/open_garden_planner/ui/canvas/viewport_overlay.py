@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING
 from PyQt6.QtCore import QEvent, QObject, QRectF, QTimer
 from PyQt6.QtWidgets import QWidget
 
+from open_garden_planner.ui.operations.binding import bind_signal
+
 if TYPE_CHECKING:
     from open_garden_planner.ui.canvas.canvas_view import CanvasView
 
@@ -76,7 +78,11 @@ class ViewportOverlay(QObject):
         view.zoom_changed.connect(self.place)
         for bar in (view.horizontalScrollBar(), view.verticalScrollBar()):
             if bar is not None:
-                bar.valueChanged.connect(self.place)
+                bind_signal(
+                    bar.valueChanged,
+                    self.place,
+                    view_only="Keeps the overlay in place while the canvas scrolls.",
+                )
 
     def place(self, *_args: object) -> None:
         """Move the widget from the current anchor; a hidden widget stays put."""

@@ -7,12 +7,11 @@ write-token check is unchanged) is in ``tests/integration/test_agent_api_toolset
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 from typing import Any
 
 import pytest
 
-from open_garden_planner.agent_api.providers import AgentProviders
+from open_garden_planner.agent_api.providers import stub_dispatcher
 from open_garden_planner.agent_api.server import (
     _bearer_token_middleware,
     _presented_token,
@@ -70,11 +69,8 @@ def test_toolsets_do_not_disturb_the_header_token() -> None:
     assert seen["token"] == "h"
 
 
-def _inert() -> AgentProviders:
-    def _never(*_a: Any, **_k: Any) -> Any:
-        raise AssertionError("no provider runs while the tools are listed")
-
-    return AgentProviders(**{f.name: _never for f in dataclasses.fields(AgentProviders)})
+def _inert() -> Any:
+    return stub_dispatcher()
 
 
 @pytest.fixture(scope="module")
@@ -96,7 +92,7 @@ def _of(mcp: Any, *toolsets: str) -> set[str]:
 
 def test_filter_keeps_only_the_requested_toolsets(mcp: Any) -> None:
     every = _listed(mcp, None)
-    assert len(every) == 209  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools
+    assert len(every) == 219  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools, two #826 north tools, four #826 camera-tour tools, two #826 reference-point tools, one #826 plant-grid tool, one #826 group-B set_objects_layer tool
     assert _listed(mcp, frozenset({"core"})) == _of(mcp, "core")
     assert _listed(mcp, frozenset({"garden", "view"})) == _of(mcp, "garden", "view")
     assert _listed(mcp, frozenset({"core", "bogus"})) == _of(mcp, "core")

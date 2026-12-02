@@ -69,7 +69,7 @@ def _plant(win: GardenPlannerApp) -> CircleItem:
 
 def _start(win: GardenPlannerApp, calls: list[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
     """Make ``calls`` in order on one MCP session in a client thread; return its record."""
-    server, _ = start_server(win._build_agent_providers(), write_token=TOKEN,
+    server, _ = start_server(win._agent_host.build_dispatcher(), write_token=TOKEN,
                              writes_enabled=True)
     record: dict[str, Any] = {"server": server, "results": []}
 

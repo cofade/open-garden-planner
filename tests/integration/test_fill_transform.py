@@ -28,6 +28,7 @@ from open_garden_planner.core.fill_patterns import (
 from open_garden_planner.core.item_look import copy_visual_style, style_gaps
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.core.roof_ridge import compute_roof_ridge_endpoints
+from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.items import (
     CircleItem,
     EllipseItem,
@@ -82,7 +83,7 @@ def _spins(panel: PropertiesPanel) -> dict[str, QDoubleSpinBox]:
 
 
 def test_panel_edits_the_three_values_and_one_undo_step_each(qtbot) -> None:
-    scene = QGraphicsScene()
+    scene = CanvasScene()  # a plan's scene: the edits run set_object_properties (#826)
     item = _rect(scene)
     manager = CommandManager()
     panel = _panel(manager)
@@ -138,7 +139,7 @@ def test_a_textured_path_shows_and_edits_the_transform(qtbot) -> None:
     """
     from open_garden_planner.core.object_types import PathFenceStyle
 
-    scene = QGraphicsScene()
+    scene = CanvasScene()  # a plan's scene: the edits run set_object_properties (#826)
     path = PolylineItem(
         [QPointF(0, 0), QPointF(400, 0)], object_type=ObjectType.PATH
     )
@@ -170,7 +171,7 @@ def test_unchanged_value_creates_no_command(qtbot) -> None:
 
 
 def test_reset_restores_all_three_in_one_step(qtbot) -> None:
-    scene = QGraphicsScene()
+    scene = CanvasScene()  # a plan's scene: the edits run set_object_properties (#826)
     item = _rect(scene)
     manager = CommandManager()
     panel = _panel(manager)

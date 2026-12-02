@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import QButtonGroup, QToolBar, QToolButton, QWidget
 
 from open_garden_planner.core.tools import ToolType
 from open_garden_planner.ui.icons import get_icon
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.shortcut_text import localized_shortcut
 
 
@@ -28,6 +29,20 @@ class _ToolEntry(NamedTuple):
 
 # Separator sentinel
 _SEP = None
+
+#: The tools whose activation from this toolbar opens a prompt that writes the tool's
+#: memory to the settings (Fillet's radius, Chamfer's distance): their buttons are not
+#: view-only, so they stay counted by gate G7 (#826 group C). A test finds the prompting
+#: tools at run time, by activating every tool the canvas registers with prompts allowed
+#: (one that opens a dialog or writes a setting prompts), and checks that exactly these
+#: buttons stay connected undeclared (tests/unit/test_tool_arming_declarations.py).
+PROMPTING_TOOLS: frozenset[ToolType] = frozenset({ToolType.FILLET, ToolType.CHAMFER})
+
+#: The CAD editing tools (not constraints): each makes its edit by its own clicks.
+_CAD_EDIT_TOOLS: frozenset[ToolType] = frozenset({
+    ToolType.CONSTRUCTION_LINE, ToolType.CONSTRUCTION_CIRCLE, ToolType.TRIM_EXTEND,
+    ToolType.SPLIT, ToolType.OFFSET, ToolType.MIRROR,
+})
 
 # Full toolbar layout: implemented tools first, then grouped by category.
 _TOOLBAR_ENTRIES: list[_ToolEntry | None] = [
@@ -185,9 +200,20 @@ class ConstraintToolbar(QToolBar):
                 self._button_group.addButton(button)
                 self._buttons[entry.tool_type] = button  # type: ignore[index]
                 tool_type = entry.tool_type
-                button.clicked.connect(
-                    lambda _checked, tt=tool_type: self.tool_selected.emit(tt)
-                )
+                arm = lambda _checked, tt=tool_type: self.tool_selected.emit(tt)  # noqa: E731
+                if tool_type in PROMPTING_TOOLS:
+                    # Arming opens a prompt that writes the tool's memory to the settings.
+                    button.clicked.connect(arm)
+                elif tool_type in _CAD_EDIT_TOOLS:
+                    bind_signal(
+                        button.clicked, arm,
+                        view_only="Arms a CAD tool; the edit is made by the tool's clicks, an entry of its own.",
+                    )
+                else:
+                    bind_signal(
+                        button.clicked, arm,
+                        view_only="Arms a constraint tool; the constraint is added by the tool's clicks, an entry of its own.",
+                    )
 
             self.addWidget(button)
             self._icon_buttons.append((button, entry.icon_name))

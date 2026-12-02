@@ -16,6 +16,7 @@ from open_garden_planner.services.example_library import bundled_examples
 from open_garden_planner.ui.dialogs.welcome_dialog import WelcomeDialog
 from tests.agent_api_helpers import start_server
 from tests.example_specs import SPECS
+from tests.operation_calls import call_op
 
 
 @pytest.fixture
@@ -94,7 +95,7 @@ def test_agent_open_plan_reports_a_bundled_example_as_a_copy(window) -> None:
     from open_garden_planner.agent_api.exports import save_plan_file
 
     entry = bundled_examples()[0]
-    result = window._agent_host._do_agent_open_plan(str(entry.path), force=True)
+    result = call_op(window._agent_host, "open_plan", file_path=str(entry.path), force=True)
     assert result["file_path"] is None
     assert result["opened_as_copy"] is True
     assert window._project_manager.current_file is None
@@ -172,7 +173,7 @@ def test_template_load_strips_personal_data_even_from_an_ordinary_plan(window, t
 
 
 def test_examples_resource_over_real_transport_is_read_only(window, qtbot):
-    server, _ = start_server(window._build_agent_providers())
+    server, _ = start_server(window._agent_host.build_dispatcher())
     result = {}
 
     async def read():
