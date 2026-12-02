@@ -11810,7 +11810,11 @@ moves on or accumulates on a repeat (`move_object`, `create_plant_grid`,
 **Baselines only shrink.** `quality/agent-parity-baseline.json` holds G1-G3 and G7's counts of
 old sites, keyed by class or method name, never by file. A count above its number fails; a
 count below fails until `python scripts/check_agent_parity.py --update-baseline`, which never
-raises a number. The same file holds one list:
+raises a number. **A burn-down PR lowers the blind-scan floor it crosses**, in the same change:
+`tests/unit/test_agent_parity.py::test_the_scan_is_not_blind` holds per-family floors near the
+measured G7 counts (and a raw floor), so a scanner that stops seeing a family fails; a PR that
+declares sites lowers only the floor its declarations take it below, never by more. The same
+file holds one list:
 
 - `live_preview_exceptions`: a drag that has already changed the item and registers its command
   at mouse release (the resize and rotate handles today). An entry names one function and the

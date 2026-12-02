@@ -13,7 +13,7 @@ G1/G2, `agent_parity_gui_sources.scan(root)` for G7.
 ## Counts
 
 The second column is the measurement above; the third is after group A was burnt down (#826
-group A branch, same day): each of its 16 sites now calls an operation.
+group A pull request, same day): each of its 16 sites now calls an operation.
 
 | Gate | Measured | After group A |
 |---|---|---|
