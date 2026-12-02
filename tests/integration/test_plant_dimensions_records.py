@@ -26,8 +26,8 @@ from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.canvas.items.circle_item import CircleItem
 from open_garden_planner.ui.canvas.sun_shadow_controller import collect_identified_casters
 from open_garden_planner.ui.panels.plant_database_panel import PlantDatabasePanel
-from open_garden_planner.ui.plant_species_assignment import apply_species_to_item
 from open_garden_planner.ui.view3d.snapshot import snapshot_records
+from tests.species_helpers import assign_species
 
 DAY = date(2026, 6, 21)
 
@@ -48,7 +48,7 @@ def _assign(scene, kind: str = "TREE", category: str = "ROUND_DECIDUOUS") -> Cir
     item = CircleItem(1000, 1000, 80, object_type=ObjectType[kind])
     item.plant_category = PlantCategory[category]
     scene.addItem(item)
-    apply_species_to_item(
+    assign_species(
         item,
         PlantSpeciesData(
             common_name="Turkey oak" if kind == "TREE" else "Sparse online specimen",
@@ -145,7 +145,7 @@ def test_bundled_oak_assignment_keeps_recorded_height(plant_editor) -> None:
     item = _assign(scene)
     oak = lookup_species("Oak")
     assert oak is not None
-    apply_species_to_item(item, dict(oak))
+    assign_species(item, dict(oak))
     record = _record(scene, item)
     assert record.height_cm == 4000
     assert ESTIMATED_HEIGHT_PARAM not in record.params

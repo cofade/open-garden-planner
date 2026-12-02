@@ -33,7 +33,7 @@ operations (see the group B section).
 | Group | Sites |
 |---|---|
 | A. Changes data, NO operation | **16** (G1/G2); burnt down, 0 left |
-| B. Operation exists; routing needs a policy decision or translated GUI refusal texts | 85 (G1/G2); burnt down: 63 routed, 21 moved to D (owner decision items), 1 left (the drill-down nudge of a group member) |
+| B. Operation exists; routing needs a policy decision or translated GUI refusal texts | 85 (G1/G2); burnt down: 63 routed, 21 moved to D (20 owner decision items and one shared builder), 1 left (the drill-down nudge of a group member) |
 | C. G7 entry points needing an `op=` / `view_only=` / `declare_key` declaration | 476 scan lines; burnt down to 134 actions and connections and 12 key tables, each of which changes data or is not yet proven not to (see the group C section) |
 | D. Allowed by design or must stay | 93 (G1/G2: the 73, plus 21 from group B, less `run_property`, deleted in group B), plus the 6 live-preview entries |
 
@@ -183,6 +183,16 @@ connections and 12 key tables to 42 and 11, with 92 declarations added (91 `op=`
 `view_only=`). One operation and tool is new, `set_objects_layer` (FR-AGENT-99): 219 tools
 with editing on. The policy calls are recorded in the ADR-084 group B addendum.
 
+This pull request is part of #1162 (the File menu's declarations claimed a parity the
+handlers did not have). Open, Open Recent, Save and Save As now run `open_plan` and
+`save_plan`; New, New from example and New from template already ran `new_plan` and
+`new_plan_from_template`. Each entry has a test that it ends where the tool ends:
+`tests/integration/test_file_menu_equivalence.py` (Open, Open Recent, Save, Save As, the
+document read back from the file and the live plan after an open) and
+`tests/integration/test_agent_file_actions.py` (New, the template entries). Nothing of
+#1162's request remains open in code; the window's own `ProjectManager` calls inside the one
+document path stay as owner decision 14 below, which #1162 does not ask for.
+
 ### Owner decisions (group B)
 
 The coordinator and the area agents made these calls under the owner's authorisation of the
@@ -198,52 +208,59 @@ Policy calls that change what the user or an agent sees:
    start as the old value, one undo step.
 4. Plant Details' spin drags still merge into one undo step: each tick runs
    `set_plant_details`, and its step is folded into the gesture's first and discarded.
-5. The GUI-only keywords (`previous_opacity`, `allow_untitled`, `plan`, `any_suffix`,
-   `onto_locked`, `allow_journal_pin`, `allow_group_member`, `allow_constrained`,
-   `allow_journal_pins`, `riders`) keep the GUI's reach; no tool passes them.
+5. The GUI-only keywords keep the GUI's reach and no tool passes them: `GUI_ONLY_KWARGS` in
+   `core/operations.py` is the one list, and gate G4 fails a tool that passes one.
 6. Find & Replace's layer Apply skips a match inside a group or on a locked layer and says how
    many it skipped (before: it moved them); when every match is already on the layer it adds
    no undo step (before: an empty one).
 7. The agent's `export_csv(kind="shopping_list")` leaves out the rows ticked "Have", as the
    dialog's export did and as `set_shopping_item`'s description promised (before: the tool
    wrote them). The tool's name, parameters and description are unchanged.
-8. Attach Photo refuses a file that is not a readable image (the record operations' own
+8. The shopping list's and the Harvest tab's Export CSV now write through `export_csv`, which
+   gives the file the `.csv` suffix (`resolve_export_path`): a name typed with another suffix
+   is saved as `.csv` (before: the dialogs wrote the name as typed).
+9. Attach Photo refuses a file that is not a readable image (the record operations' own
    check).
-9. The arrow-key nudge of a top-level selection is `move_objects`: a constraint that reaches
-   into a group is refused and a deformable partner keeps its vertex corrections (the nudge
-   defects pinned in #825's matrix).
-10. `set_succession_plan(plan=)` stores the dialog's plan as it is, species outside the
+10. The arrow-key nudge of a top-level selection is `move_objects`: a constraint that reaches
+    into a group is refused and a deformable partner keeps its vertex corrections (the nudge
+    defects pinned in #825's matrix).
+11. The vertex handles' Insert Before/After, Delete Vertex and Add Vertex Here run
+    `add_vertex` / `delete_vertex`, so a shape locked in place (FIXED) is refused there with
+    its own text (before: the menus edited it). Each refusal has its own text
+    (`geometry.VERTEX_MENU_CODES`).
+12. `set_succession_plan(plan=)` stores the dialog's plan as it is, species outside the
     roster the agent's entry builder accepts included; the agent stays held to the roster.
-11. Smaller GUI changes from B1's routing: a layer, task or bed removed while its control was
+13. Smaller GUI changes from B1's routing: a layer, task or bed removed while its control was
     open is said in words; File > Open refuses a missing path before the load; Preferences
-    stores its settings at Save; Save ends a showcase inside the operation, so a clock
-    listener's error reads as a failed save.
+    stores its settings at Save; Save ends a showcase inside the operation, after the file is
+    written, and an error there is logged, not reported as a failed save.
 
 Sites moved to group D or left counted, each waiting for a decision:
 
-12. The document path's `ProjectManager.new_project`, `set_season` and `load` stay in the
+14. The document path's `ProjectManager.new_project`, `set_season` and `load` stay in the
     window (`_new_project_document`, `_load_project_file`): move them into the operations with
     before and after hooks, or keep them.
-13. `main.py`'s `--benchmark-startup` switch (not a user action).
-14. The Properties panel's Position fields: the panel moves the one object (a bed without its
+15. `main.py`'s `--benchmark-startup` switch (not a user action).
+16. The Properties panel's Position fields: the panel moves the one object (a bed without its
     plants, no bed relink); `move_object` moves like a drag. Should the panel move like a drag?
-15. Plant Details' species fields: ADR-084 answered #816's option (c) with "no tool edits a
+17. Plant Details' species fields: ADR-084 answered #816's option (c) with "no tool edits a
     placed plant's species fields"; routing needs that reversed and a new operation.
-16. `build_species_command`, the shared builder of `set_species`, `apply_species_record` and
-    `replace_species`.
-17. The drawing tools' handover (`add_item`, `add_cancellable_item`, the Return/Enter and the
+18. The drawing tools' handover (`add_item`, `add_cancellable_item`, the Return/Enter and the
     Text and Callout Esc keys), the plant drop and the polyline auto-constraints: routing means
     rebuilding every tool's item through a spec, or new internal keywords.
-18. The drill-down nudge of one group member (left counted): `move_object` adds a bed-link
+19. The drill-down nudge of one group member (left counted): `move_object` adds a bed-link
     reconcile and the constrained preflight this path does not run.
-19. The Camera Tour dialog's Save Video, Save PNG Sequence and Cancel (left counted, #1158):
+20. The Camera Tour dialog's Save Video, Save PNG Sequence and Cancel (left counted, #1158):
     `record_3d_tour` takes no date or time range, saved tour or quality.
-20. The Properties panel's live edits (Name, diameter, width, height, radii) stay registered
+21. The Properties panel's live edits (Name, diameter, width, height, radii) stay registered
     at commit (G7 counted, group D: a live preview, as the resize handles).
-21. Preferences' API keys and Agent API switches stay direct writes (group D, never exposed
+22. Preferences' API keys and Agent API switches stay direct writes (group D, never exposed
     to an agent, section 8.19); Save stores the other settings through `set_app_setting`.
-22. `delete_layer` does not refuse a locked REPLACEMENT layer, so an agent can move a layer's
+23. `delete_layer` does not refuse a locked REPLACEMENT layer, so an agent can move a layer's
     objects onto one (the panel checks it); closing that gap changes an existing tool.
+
+`build_species_command` (B2), the builder `set_species`, `apply_species_record` and
+`replace_species` share, moved to group D's shared builders: no decision waits on it.
 
 ## Sites (G1/G2)
 
@@ -348,7 +365,7 @@ Each site below now calls an operation; the lines are as measured, before the ch
 - `ui/panels/property_edits.py:139` G1 `MoveToLayerCommand` in `PropertyEdits._change_layer_id`: set_object_layer **Routed (group B2):** `set_objects_layer` (`layers.move_items_to_layer`).
 - `ui/panels/property_edits.py:140` G1 `execute` in `PropertyEdits._change_layer_id`: set_object_layer **Routed (group B2):** `set_objects_layer`.
 - `ui/plant_lifetime.py:22` G1 `execute` in `change_lifetime_date`: set_plant_details **Routed (group B2):** `set_plant_details` (`properties.edit_plant_details`).
-- `ui/plant_species_assignment.py:239` G1 `ApplySpeciesCommand` in `build_species_command`: set_species / apply_species_record **Moved to group D (group B2, owner decision):** `build_species_command` is the shared builder of `set_species`, `apply_species_record` and `replace_species` (as `geometry_apply`'s builders are).
+- `ui/plant_species_assignment.py:239` G1 `ApplySpeciesCommand` in `build_species_command`: set_species / apply_species_record **Moved to group D (group B2), a shared builder:** `build_species_command` is the shared builder of `set_species`, `apply_species_record` and `replace_species` (as `geometry_apply`'s builders are).
 - `ui/plant_species_assignment.py:287` G1 `execute` in `apply_species_to_item`: set_species **Routed (group B2):** `apply_species_record` (the helper now runs the operation; `set_species` builds and executes its own command). Load and Create Custom Plant run it too.
 - `ui/plant_traits.py:44` G1 `execute` in `change_trait`: set_plant_details **Routed (group B2):** `set_plant_details` (`properties.edit_plant_details`).
 - `ui/views/tasks_view.py:495` G1 `DeleteManualTaskCommand` in `TasksView._delete_manual`: delete_manual_task **Routed (#826 group B1)**: delete_manual_task.
@@ -442,6 +459,7 @@ Moved here by group B3 (#826; owner decision items, the agent's call under the a
 - `ui/panels/properties_panel.py:2966` G1 `register_applied` in `PropertiesPanel._on_name_commit`: live edit registered at commit
 - `ui/plant_details_apply.py:125` G1 `PlantInstanceEditCommand` in `_instance_edit`: shared builder (set_plant_details)
 - `ui/plant_details_apply.py:201` G1 `CompoundCommand` in `plant_details_command`: shared builder (set_plant_details)
+- `ui/plant_species_assignment.py:239` G1 `ApplySpeciesCommand` in `build_species_command`: shared builder (set_species, apply_species_record, replace_species; moved here by #826 group B2)
 - `ui/view3d/look_controller.py:266` G2 `AppSettings.view3d_auto_level=` in `LookController.keep_level`: app-written (NOT_A_CHOICE)
 - `ui/view3d/look_controller.py:269` G2 `AppSettings.view3d_auto_bars=` in `LookController.keep_bars`: app-written (NOT_A_CHOICE)
 - `ui/view3d/workspace.py:953` G2 `UiStateStore.save_splitter` in `Workspace.save_state`: window state

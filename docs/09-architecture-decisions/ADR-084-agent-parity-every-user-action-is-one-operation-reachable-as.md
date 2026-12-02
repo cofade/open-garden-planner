@@ -1794,17 +1794,33 @@ autonomous #826 run; the owner may overrule each.
 - **The arrow-key nudge** of a top-level selection is `move_objects`; the nudge defects pinned
   in #825's matrix are fixed (a constraint into a group is refused; a deformable partner keeps
   its vertex corrections).
+- **The File menu runs its operations (part of #1162).** Open, Open Recent, Save and Save As
+  run `open_plan` and `save_plan` (`force=True` after the unsaved-changes question,
+  `any_suffix=True` for All Files); New and the template entries already ran theirs. Each
+  entry's end state equals the tool's (`tests/integration/test_file_menu_equivalence.py`,
+  `tests/integration/test_agent_file_actions.py`). `save_plan` ends a showcase after the file
+  is written; an error there is logged and the save still counts.
+- **One list of GUI-only keywords.** `core/operations.py`'s `GUI_ONLY_KWARGS` names every
+  keyword an operation keeps for the GUI (this group's and the older `trusted`, `overwrite`,
+  `project_name`, `progress_callback`, `bounded`, `refresh_species`, `species_record`,
+  `while_busy`, `prompts`, `hide_recording`, `zoom_at_cursor`); gate G4 fails a tool call
+  that passes one, or that spreads arguments into an operation taking one.
+- **The vertex menus** (Insert Before/After, Delete Vertex, Add Vertex Here) run
+  `add_vertex` / `delete_vertex`; the vertex bodies' refusals carry codes
+  (`geometry.VERTEX_MENU_CODES`, the agent's text unchanged) and each has its own text. A
+  shape locked in place is now refused there.
 - **The plan's weather is stored by `set_3d_weather`**; the window's `weather_chosen`
   listener is gone.
 - **Smaller GUI changes.** A layer, task or bed removed while its control or dialog was open
   is said in words; File > Open refuses a path it cannot find before the load; Preferences
   stores its settings at Save; the Welcome and Preferences dialogs and the hidden-plant menu
   drop their write, logged, when they have no app context; Save ends a showcase inside the
-  operation, so a clock listener's error reads as a failed save and the autosave is kept.
-- **Moved to group D, owner decision items** (21 sites): the document path's
-  `ProjectManager` calls and `main.py`'s `--benchmark-startup` switch (B1); the Properties
-  panel's Position fields, Plant Details' species fields and the shared
-  `build_species_command` (B2); the drawing tools' handover, the plant drop and the polyline
+  operation, after the file is written: an error there is logged, never a failed save.
+  The CSV exports now write through `export_csv`, which gives the file the `.csv` suffix.
+- **Moved to group D** (21 sites; owner decision items but the shared builder): the
+  document path's `ProjectManager` calls and `main.py`'s `--benchmark-startup` switch (B1);
+  the Properties panel's Position fields, Plant Details' species fields and the shared
+  builder `build_species_command` (B2); the drawing tools' handover, the plant drop and the polyline
   auto-constraints (B3). Left counted: the drill-down nudge of one group member and the
   Camera Tour dialog's recording buttons (#1158). Each reason is in
   [the baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md),

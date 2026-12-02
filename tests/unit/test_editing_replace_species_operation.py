@@ -16,7 +16,7 @@ from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.canvas.items import CircleItem, RectangleItem
 from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.operations.editing import replace_species
-from open_garden_planner.ui.plant_species_assignment import apply_species_to_item
+from tests.species_helpers import assign_species
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
 
@@ -33,7 +33,7 @@ def _plant(ctx: OpContext, species: str | None, x: float = 300.0) -> CircleItem:
     plant = CircleItem(center_x=x, center_y=x, radius=15.0, object_type=ObjectType.PERENNIAL)
     ctx.scene.addItem(plant)
     if species is not None:
-        apply_species_to_item(plant, merge_calendar_data(dict(lookup_species(species))))
+        assign_species(plant, merge_calendar_data(dict(lookup_species(species))))
     ctx.command_manager.clear()
     return plant
 
@@ -176,9 +176,9 @@ def test_a_plant_on_a_locked_layer_is_refused(ctx: OpContext) -> None:
 
 
 def test_set_species_still_assigns_one_plant_in_one_step(ctx: OpContext) -> None:
-    """The split of ``apply_species_to_item`` into builder + runner changed nothing for it."""
+    """The builder + operation split changed nothing for one plant (``apply_species_record``)."""
     plant = _plant(ctx, "Lettuce")
-    apply_species_to_item(plant, merge_calendar_data(dict(lookup_species("Basil"))))
+    assign_species(plant, merge_calendar_data(dict(lookup_species("Basil"))))
     assert _key(plant) == "Ocimum basilicum" and _depth(ctx) == 1
     assert ctx.scene.find_item_by_id(UUID(str(plant.item_id))) is plant
     ctx.command_manager.undo()

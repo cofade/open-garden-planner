@@ -523,6 +523,9 @@ def move_objects(
     ``move_object`` lets one move, and ``riders`` are selected items without an object
     id (a background image), moved by the same clamped offset in the same step and, as
     in the GUI, left out of the canvas clamp. With riders, ``item_ids`` may be empty.
+
+    ``allow_journal_pins``, ``riders`` are GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists
+    them and gate G4 fails a tool that passes one.
     """
     from open_garden_planner.core.canvas_bounds import clamp_delta_within_canvas
     from open_garden_planner.core.item_geometry import scene_frame_tuple

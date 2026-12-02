@@ -218,6 +218,13 @@ def apply_species_record(
     Refuses when the plant is gone or no longer a plant (the user may have changed the
     plan during the fetch), when it is locked or constrained, and when applying it
     would change nothing (the same record and footprint).
+
+    ``allow_constrained`` is GUI-only; the agent's tool never passes it: Load and Create
+    Custom Plant in Plant Details give a constrained plant the record as they always did
+    (a species change resizes the footprint, which the agent is refused).
+    ``allow_group_member`` is GUI-only; the agent's tool never passes it: the same entries
+    reach a member of a group the user drilled into (FR-DRILL-02).
+    ``core.operations.GUI_ONLY_KWARGS`` lists both and gate G4 fails a tool that passes one.
     """
     from open_garden_planner.services.bundled_species_db import merge_calendar_data
     from open_garden_planner.ui.plant_species_assignment import build_species_command

@@ -96,6 +96,37 @@ def _topology_context(item: Any) -> tuple[Any, Any] | None:
     return graph, item_id
 
 
+def vertex_menu_refusal_messages() -> dict[str, str]:
+    """The status text of each code the vertex menus can meet
+    (``geometry.VERTEX_MENU_CODES``; ``test_gui_refusal_messages``)."""
+    from PyQt6.QtCore import QCoreApplication
+
+    from open_garden_planner.core.tools.refusal_messages import common_messages
+
+    unkept = QCoreApplication.translate("VertexHandle", "The change would break a constraint that cannot be kept; nothing changed")
+    return {
+        **common_messages(),
+        "duplicate_uuid": QCoreApplication.translate("VertexHandle", "Two objects of the plan share one id; nothing changed"),
+        "constrained_group_member": QCoreApplication.translate("VertexHandle",
+            "A constraint reaches into a group; remove it or ungroup first. Nothing changed"
+        ),
+        "fixed": QCoreApplication.translate("VertexHandle", "The shape is locked in place; unlock it to edit its vertices"),
+        "not_vertex_editable": QCoreApplication.translate("VertexHandle", "This shape has no vertices to edit"),
+        "vertex_limit": QCoreApplication.translate("VertexHandle", "The shape already has as many vertices as it can take"),
+        "invalid_index": QCoreApplication.translate("VertexHandle", "That vertex is no longer on the shape"),
+        "invalid_vertex_count": QCoreApplication.translate("VertexHandle", "That vertex is no longer on the shape"),
+        "unknown_vertex_operation": QCoreApplication.translate("VertexHandle", "The action was refused and nothing changed"),
+        "index_out_of_range": QCoreApplication.translate("VertexHandle", "That vertex is no longer on the shape"),
+        "too_few_vertices": QCoreApplication.translate("VertexHandle", "The shape cannot lose another vertex"),
+        "invalid_point": QCoreApplication.translate("VertexHandle", "The new vertex would lie too far outside the plan"),
+        "constraint_broken": unkept,
+        "constraints_unsatisfiable": unkept,
+        "constraint_unverifiable": QCoreApplication.translate("VertexHandle",
+            "A constraint holds an object that cannot follow the change; nothing changed"
+        ),
+    }
+
+
 def run_vertex_operation(
     item: Any, name: str, *, index: int | None = None, edge: int | None = None,
     at: QPointF | None = None,
@@ -106,9 +137,10 @@ def run_vertex_operation(
     vertex) at ``at``, in the item's own coordinates, which the operation takes in the
     scene's. One undo step; the vertex handles are rebuilt by the command. A refusal
     (the vertex limit, an object locked in place) is shown in the status bar and
-    changes nothing; it is never raised out of the menu's handler.
+    changes nothing; it is never raised out of the menu's handler. Each code has its own
+    text (:func:`vertex_menu_refusal_messages`).
     """
-    from open_garden_planner.core.tools.refusal_messages import common_messages, message_for
+    from open_garden_planner.core.tools.refusal_messages import message_for
     from open_garden_planner.ui.operations import geometry
     from open_garden_planner.ui.operations.context import item_context
 
@@ -124,12 +156,12 @@ def run_vertex_operation(
                 context, item_id=str(item.item_id), index=int(edge or 0) + 1,
                 x=point.x(), y=point.y(),
             )
-    except ValueError as refused:  # OperationRefused, and the vertex rules' ValueError
+    except ValueError as refused:  # OperationRefused; a code-less one shows the generic text
         scene = item.scene()
         for view in scene.views() if scene is not None else []:
             show = getattr(view, "set_status_message", None)
             if callable(show):
-                show(message_for(common_messages(), refused))
+                show(message_for(vertex_menu_refusal_messages(), refused))
                 break
 
 

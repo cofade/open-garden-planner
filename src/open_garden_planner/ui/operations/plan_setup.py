@@ -237,6 +237,9 @@ def set_guides(
     The GUI calls it once when a drag, a drop on the ruler or the position prompt ends,
     so one gesture is one undo step. ``bounded=False`` (the GUI's call) lets a guide lie
     off the canvas, as a user may drag it; the agent's tool is always bounded.
+
+    ``bounded`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4 fails a
+    tool that passes one.
     """
     scene = ctx.scene
     parsed = parse_guides(guides, scene.width_cm, scene.height_cm, bounded=bounded)
@@ -453,6 +456,9 @@ def create_season(
     ``ProjectManager.create_new_season`` writes the new file from the plan as it is now
     (unsaved changes included) and rewrites the CURRENT file on disk to link the two. It
     opens nothing. ``overwrite`` is the GUI's: its save dialog has already asked the user.
+
+    ``overwrite`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4 fails
+    a tool that passes one.
     """
     pm = ctx.project_manager
     if isinstance(year, bool) or not isinstance(year, int) or not SEASON_YEAR_MIN <= year <= SEASON_YEAR_MAX:

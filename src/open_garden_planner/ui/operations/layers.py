@@ -120,6 +120,9 @@ def set_objects_layer(
     layer move has always carried a selected journal pin along (only its layer
     attribute changes, never its note). An agent is refused both, as
     ``set_object_layer`` refuses them.
+
+    ``onto_locked``, ``allow_journal_pin`` are GUI-only: ``core.operations.GUI_ONLY_KWARGS``
+    lists them and gate G4 fails a tool that passes one.
     """
     from open_garden_planner.core.commands import MoveToLayerCommand
     from open_garden_planner.ui.operations.resolve import resolve_ids
@@ -365,6 +368,9 @@ def set_layer_property(
     protects the layer's objects from editing, not the layer's own display
     properties — same as the Layers panel, which keeps both controls live
     on a locked layer.
+
+    ``previous_opacity`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4
+    fails a tool that passes one.
     """
     from open_garden_planner.core.commands import SetLayerPropertyCommand
 

@@ -162,7 +162,7 @@ def build_species_command(
 ) -> ApplySpeciesCommand:
     """The command that assigns ``species_dict`` to ``plant_item``, built but NOT run.
 
-    The first half of :func:`apply_species_to_item`: it reads the plant's current state
+    The builder ``apply_species_record`` and ``set_species`` run: it reads the plant's current state
     and decides the footprint, and hands back the ``ApplySpeciesCommand`` so a caller that
     changes many plants (``replace_species``, Find & Replace) can join the commands into
     ONE undo step. The command copies the plant's state when it is built, so build it
@@ -253,58 +253,3 @@ def build_species_command(
         ),
         apply_geometry=apply_rect_like_geometry,
     )
-
-
-def apply_species_to_item(
-    plant_item: QGraphicsItem,
-    species_dict: dict[str, Any],
-    *,
-    confirm: Callable[[], bool] | None = None,
-) -> None:
-    """Assign ``species_dict`` to ``plant_item`` (undoable + repaints canvas).
-
-    Args:
-        plant_item: The plant item to update (CircleItem).
-        species_dict: The species record to assign (already merged via
-            ``merge_calendar_data``).
-        confirm: Callable returning True to apply database values when a manual
-            ``spacing_radius_cm`` override conflicts with the database. Required
-            for the prompt to fire; when None a conflicting override is preserved.
-
-    One undo step: the agent's ``apply_species_record`` (#826), whose command
-    :func:`build_species_command` builds (the footprint, the override, the species
-    string). The question is asked before the operation runs, and only when the
-    override conflicts. A record the plant already has exactly changes nothing.
-    A plant in no plan's scene (a loose item a test builds) takes the command
-    directly: no plan holds it.
-
-    Raises:
-        OperationRefused: the operation refused the plant (locked, grouped, ...);
-            nothing has been changed.
-    """
-    from open_garden_planner.core.operations import OperationRefused
-    from open_garden_planner.ui.operations.context import in_plan_scene, item_context
-    from open_garden_planner.ui.operations.network import apply_species_record
-
-    if not in_plan_scene(plant_item):
-        build_species_command(plant_item, species_dict, confirm=confirm).execute()
-        return
-    context = item_context(None, plant_item)
-    if context is None:  # pragma: no cover - an item in a plan's scene has a context
-        return
-    apply_database_size = True
-    if species_override_conflicts(plant_item, species_dict):
-        apply_database_size = confirm is not None and confirm()
-    try:
-        apply_species_record(
-            context,
-            item_id=str(plant_item.item_id),  # type: ignore[attr-defined]
-            species=dict(species_dict),
-            apply_database_size=apply_database_size,
-            # as the helper always applied it: a constrained plant, a drilled-down member
-            allow_constrained=True,
-            allow_group_member=True,
-        )
-    except OperationRefused as refused:
-        if refused.code != "unchanged":
-            raise

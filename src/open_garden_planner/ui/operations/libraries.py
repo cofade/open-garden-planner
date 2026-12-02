@@ -366,7 +366,11 @@ def update_plant_list_entry(
 
     ``refresh_species`` is the GUI's way (the species record of the selected plant); the
     agent tool passes ``refresh_from_item_id``. Everything is checked before anything
-    changes; then the note, the snapshot and the move are applied in that order."""
+    changes; then the note, the snapshot and the move are applied in that order.
+
+    ``refresh_species`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4
+    fails a tool that passes one.
+    """
     store = ctx.plant_list_store
     found = _require_list(ctx, list_id)
     entry = _require_entry(found, entry_id)
@@ -964,7 +968,11 @@ def save_custom_plant(
     own copy of the species data (the app does not rewrite them).
 
     ``trusted`` is for the GUI: the Plant Details panel saves the whole record it holds,
-    including the provider fields only the app sets. The agent tool never passes it."""
+    including the provider fields only the app sets. The agent tool never passes it.
+
+    ``trusted`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4 fails a
+    tool that passes one.
+    """
     library = ctx.plant_library
     values, nulled = _plant_changes(fields, clear_fields, trusted=trusted)
     existing = library.get_plant(plant_id) if plant_id is not None else None

@@ -250,11 +250,11 @@ def _plant(canvas: CanvasView, species: str = "Lettuce", x: float = 200.0) -> ob
     from open_garden_planner.core.object_types import ObjectType
     from open_garden_planner.services.bundled_species_db import lookup_species, merge_calendar_data
     from open_garden_planner.ui.canvas.items import CircleItem
-    from open_garden_planner.ui.plant_species_assignment import apply_species_to_item
+    from tests.species_helpers import assign_species
 
     plant = CircleItem(center_x=x, center_y=x, radius=15.0, object_type=ObjectType.PERENNIAL)
     canvas.add_item(plant, "circle")
-    apply_species_to_item(plant, merge_calendar_data(dict(lookup_species(species))))
+    assign_species(plant, merge_calendar_data(dict(lookup_species(species))))
     canvas.command_manager.clear()
     return plant
 

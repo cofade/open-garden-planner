@@ -218,6 +218,31 @@ def test_a_failed_save_says_why_in_words(
     assert shown == ["Failed to save file:\nThe folder does not exist"]
 
 
+def test_a_showcase_error_after_the_write_is_not_a_failed_save(
+        window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The file is written before the showcase ends: a clock listener's error there is
+    logged, save_plan reports the save, and File > Save still clears the autosave."""
+    from open_garden_planner.ui.operations.files import save_plan
+
+    def broken(_path: Path) -> bool:
+        raise RuntimeError("a clock listener failed")
+
+    monkeypatch.setattr(window, "_end_showcase_after_save", broken)
+    shown: list[str] = []
+    monkeypatch.setattr(QMessageBox, "critical", lambda _p, _t, text: shown.append(text))
+    cleared: list[bool] = []
+    monkeypatch.setattr(window._autosave_manager, "clear_autosave", lambda: cleared.append(True))
+    by_menu = tmp_path / "menu.ogp"
+    window._save_to_file(by_menu)
+    assert by_menu.is_file()
+    assert shown == []
+    assert cleared == [True]
+    assert _status(window) == f"Saved: {by_menu}"
+    by_tool = tmp_path / "tool.ogp"
+    result = save_plan(window._agent_host.op_context, file_path=str(by_tool))
+    assert by_tool.is_file() and Path(result["file_path"]) == by_tool
+
+
 # ------------------------------------------------------------------- settings
 
 

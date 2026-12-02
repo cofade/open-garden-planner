@@ -18,6 +18,7 @@ template to open goes through ``validate_open_plan``.
 
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Callable
 from pathlib import Path
@@ -83,8 +84,13 @@ def save_plan(ctx: OpContext, *, file_path: str | None) -> dict[str, Any]:
     result = _writing(lambda: save_plan_file(
         ctx.scene, ctx.project_manager, ctx.soil_service, file_path))
     # The same end of a showcase the menu's Save has (#795): a saved example copy
-    # is the user's plan, whoever saved it.
-    ctx.end_showcase_after_save(Path(result["file_path"]))
+    # is the user's plan, whoever saved it. The file is written by now, so an error
+    # here (a clock listener's) is not a failed save: it is logged, the save is
+    # reported as done, and File > Save still clears the autosave (#826 group B).
+    try:
+        ctx.end_showcase_after_save(Path(result["file_path"]))
+    except Exception:  # never turn a written file into a failed save
+        logging.getLogger(__name__).exception("Ending the showcase after a save failed")
     return result
 
 
@@ -160,6 +166,9 @@ def open_plan(
     rest of the surface does not hold. What IS enforced is the part that
     prevents a silent surprise: the file must exist, and the extension
     must be ``.ogp``.
+
+    ``any_suffix`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4 fails
+    a tool that passes one.
     """
     from open_garden_planner.services.agent.exports import validate_open_plan
 
@@ -220,6 +229,9 @@ def export_pdf(
 
     ``project_name`` (the dialog's name field) and ``progress_callback`` (its progress
     bar) are the GUI's; the tool leaves them out.
+
+    ``project_name``, ``progress_callback`` are GUI-only: ``core.operations.GUI_ONLY_KWARGS``
+    lists them and gate G4 fails a tool that passes one.
     """
     return _writing(lambda: export_pdf_file(
         ctx.scene, ctx.project_manager, file_path, paper_size, orientation,

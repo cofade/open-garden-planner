@@ -627,6 +627,9 @@ def save_3d_photo(
     pipeline is busy (``warming_up``: the date or season animates, plants are still forged)
     or a tour is only previewed. An agent's photo waits for an idle pipeline, as
     ``render_3d`` does, so its picture is the settled view.
+
+    ``while_busy`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4 fails
+    a tool that passes one.
     """
     from PyQt6.QtGui import QImageReader
 

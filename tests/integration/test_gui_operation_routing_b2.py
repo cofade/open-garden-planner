@@ -180,6 +180,8 @@ def test_a_spin_drag_of_current_height_is_one_step_through_set_plant_details(
     assert manager.undo_depth == depth + 1, "the three ticks are one undo step"
     manager.undo()
     assert "current_height_cm" not in tree.metadata.get("plant_instance", {})
+    manager.redo()  # the folded step redoes the whole drag: its last value
+    assert tree.metadata["plant_instance"]["current_height_cm"] == 12.0
 
 
 def test_set_objects_layer_over_mcp_is_one_undo_step(

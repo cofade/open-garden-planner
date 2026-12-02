@@ -558,6 +558,9 @@ def set_succession_plan(
     ``SetSuccessionPlanCommand`` executed through the shared CommandManager.
     The canvas succession badge is refreshed by the already-wired
     ``succession_plans_changed`` signal chain, not by a duplicated call here.
+
+    ``plan`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4 fails a
+    tool that passes one.
     """
 
     from open_garden_planner.core.agent.schema import WriteResult
@@ -757,7 +760,11 @@ def add_manual_task(
     """File or edit one manual task (US-D3.3, token-gated write).
 
     ``allow_untitled`` is the Tasks tab's (GUI-only; the agent's tool never passes it):
-    its dialog has always saved a task with an empty title (#826 group B)."""
+    its dialog has always saved a task with an empty title (#826 group B).
+
+    ``allow_untitled`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4
+    fails a tool that passes one.
+    """
     return manual_task(ctx, title, date, notes, bed_id, task_id, adding=task_id is None,
                        allow_untitled=allow_untitled)
 
@@ -778,6 +785,9 @@ def edit_manual_task(
     Shares one body with ``add_manual_task``: the only difference is which
     command runs, and a separate body would be a second validation path.
     ``allow_untitled`` is the Tasks tab's, as for ``add_manual_task``.
+
+    ``allow_untitled`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4
+    fails a tool that passes one.
     """
     return manual_task(ctx, title, date, notes, bed_id, task_id, adding=False,
                        allow_untitled=allow_untitled)
@@ -1404,6 +1414,9 @@ def set_parent_bed(
     because parent-link mutations do not fire ``QGraphicsScene.changed``
     (#173). z is derived from the normalized stacking order (issue #338), so
     no explicit elevation or z snapshot is taken or restored.
+
+    ``allow_group_member`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate
+    G4 fails a tool that passes one.
     """
 
     from open_garden_planner.core.agent import edits
@@ -2149,6 +2162,9 @@ def create_plant_grid(
     ``CreateItemsCommand``, whose bed-membership reconcile links each plant to the bed it
     stands in (``CanvasScene.decide_plant_link``); with ``group`` a ``GroupCommand`` joins
     them in the same step (a ``CompoundCommand``).
+
+    ``species_record`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4
+    fails a tool that passes one.
     """
     from open_garden_planner.core.commands import (
         CompoundCommand,
