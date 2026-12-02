@@ -474,7 +474,8 @@ def _fit_calibration(
 ) -> CalibrationResult:
     """Fit a residual correction from ``control_points`` onto ``base``.
 
-    - 1 point: a pure translation lock.
+    - 1 point: a pure translation lock. It keeps the linear part (rotation, scale) of
+      ``base``'s existing correction, if any, and only moves the translation.
     - 2 or more points, ``method="similarity"`` (the default): the least-squares
       similarity (translation, rotation and ONE uniform scale). It cannot mirror the
       plan, and with more than two points it has redundancy, so the residuals mean
@@ -518,9 +519,17 @@ def _fit_calibration(
 
     matrix: Affine
     if count == 1:
+        # One point fixes only a translation: the linear part (rotation and scale) an
+        # earlier fit found is kept, so the refit moves the anchor and nothing else.
         used = "translation"
         unknowns = 2
-        matrix = (1.0, 0.0, dst[0][0] - src[0][0], 0.0, 1.0, dst[0][1] - src[0][1])
+        la, lb, _tx, lc, ld, _ty = (
+            base.affine_matrix if base.affine_matrix is not None
+            else (1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+        )
+        sx0, sy0 = src[0]
+        matrix = (la, lb, dst[0][0] - (la * sx0 + lb * sy0),
+                  lc, ld, dst[0][1] - (lc * sx0 + ld * sy0))
     elif method == "similarity":
         used = "similarity"
         unknowns = 4

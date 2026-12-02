@@ -213,6 +213,26 @@ def test_calibrating_a_bare_plan_uses_the_first_point_as_the_origin(app: Any) ->
         _calibrate(app, [{"lat": 1.0, "lon": 2.0, "x_cm": "a", "y_cm": 0}], False)
 
 
+def test_a_one_point_refit_on_the_first_point_moves_nothing(app: Any) -> None:
+    """Two points fit rotation and scale; refitting on the unchanged first point alone
+    changes only the translation, so the second point keeps its scene position."""
+    p1 = {"lat": 48.0, "lon": 11.0, "x_cm": 0.0, "y_cm": 0.0}
+    p2 = {"lat": 48.0 + 10.0 / geo.meters_per_degree(48.0)[0], "lon": 11.0,
+          "x_cm": 0.0, "y_cm": 2000.0}  # 10 m north drawn 20 m up: the fit scales by 2
+    _calibrate(app, [p1, p2], False)
+    pm = app._project_manager
+    before = gps_to_scene(p2["lat"], p2["lon"], pm.georeference, pm.north_angle_deg)
+    assert before == pytest.approx((0.0, 2000.0), abs=1e-6)
+    depth = _depth(app)
+
+    report = _calibrate(app, [p1], False)
+
+    assert report["calibration"]["method"] == "translation"
+    assert _depth(app) == depth + 1
+    after = gps_to_scene(p2["lat"], p2["lon"], pm.georeference, pm.north_angle_deg)
+    assert after == pytest.approx(before, abs=1e-6)
+
+
 def test_the_read_view_follows_the_plans_north_angle(app: Any) -> None:
     assert _get_georef(app)["configured"] is False
     _set_georef(app, dict(BERLIN))

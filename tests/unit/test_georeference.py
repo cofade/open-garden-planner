@@ -625,3 +625,24 @@ def test_the_read_view_reports_bounds_unavailable_instead_of_crashing() -> None:
     assert "unavailable" in view["bounds_note"]
     fine = georeference_view(BERLIN, 0.0, 1000.0, 1000.0)
     assert fine["bounds"] is not None and fine["bounds_note"] is None
+
+
+def test_a_one_point_refit_keeps_the_fitted_rotation_and_scale() -> None:
+    """Refitting on the unchanged first point of a two-point fit moves nothing: one point
+    fixes only the translation, so the second point stays where the two-point fit put it."""
+    base = PlanGeoreference(52.52, 13.405)
+    lat1, lon1 = _s2g(0.0, 0.0, base, 0.0)
+    lat2, lon2 = _s2g(0.0, 1000.0, base, 0.0)
+    first = ControlPoint(lat1, lon1, 0.0, 0.0, "a")
+    second = ControlPoint(lat2, lon2, 300.0, 2000.0, "b")  # turned and scaled by the fit
+    two = _fit(base, [first, second], 0.0).georeference
+    assert _g2s(lat2, lon2, two, 0.0) == pytest.approx((300.0, 2000.0), abs=1e-6)
+
+    one = _fit(two, [first], 0.0)
+
+    assert one.method == "translation"
+    assert _g2s(lat1, lon1, one.georeference, 0.0) == pytest.approx((0.0, 0.0), abs=1e-6)
+    assert _g2s(lat2, lon2, one.georeference, 0.0) == pytest.approx((300.0, 2000.0), abs=1e-6)
+    # a moved first point shifts the whole mapping by the same amount, and only that
+    moved = _fit(two, [ControlPoint(lat1, lon1, 50.0, -20.0)], 0.0).georeference
+    assert _g2s(lat2, lon2, moved, 0.0) == pytest.approx((350.0, 1980.0), abs=1e-6)
