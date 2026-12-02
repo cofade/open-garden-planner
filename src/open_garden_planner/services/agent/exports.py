@@ -159,8 +159,11 @@ def validate_new_plan(
     return validate_canvas_size(resolved_width, resolved_height)
 
 
-def validate_open_plan(file_path: str) -> Path:
+def validate_open_plan(file_path: str, *, any_suffix: bool = False) -> Path:
     """Resolve and check ``open_plan``'s target file.
+
+    ``any_suffix`` drops the ``.ogp`` check for File > Open, whose dialog offers All
+    Files (the GUI's own path; the agent's tool never passes it, #826 group B).
 
     Mirrors ``resolve_export_path``'s position rather than inventing a stricter
     one: this server is loopback-only (ADR-033), so a local MCP client already
@@ -178,7 +181,7 @@ def validate_open_plan(file_path: str) -> Path:
         # which directory the GUI happens to have been launched in, so
         # returning a bare relative path would be a silent surprise.
         path = path.resolve()
-    if path.suffix.lower() != ".ogp":
+    if not any_suffix and path.suffix.lower() != ".ogp":
         raise ValueError(f"A garden plan must be a .ogp file, got {path.name!r}.")
     if not path.exists():
         raise ValueError(f"No such plan file: {path}")
@@ -314,7 +317,8 @@ def save_plan_file(
     previous_file_path = project_manager.current_file
     if file_path is None:
         if previous_file_path is None:
-            raise ValueError(
+            raise ExportRefused(
+                "no_file",
                 "No file is currently open — pass file_path to save as a new file."
             )
         resolved = previous_file_path

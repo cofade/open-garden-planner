@@ -200,9 +200,9 @@ def test_the_scan_actually_covers_the_package() -> None:
     # that stopped matching would report far fewer, and the baseline-equality test alone
     # would not notice once someone ran --update-baseline on the broken count. The floor
     # is lowered deliberately (here, with the count) as later packages move sites into
-    # operations; it is never lowered to make a red scan pass. #826 group B2 measured 46.
+    # operations; it is never lowered to make a red scan pass. #826 group B measured 35.
     g1_sites = sum(sections["G1_constructions"].values())
-    assert g1_sites >= 45, f"only {g1_sites} G1 construction sites outside ui/operations/"
+    assert g1_sites >= 34, f"only {g1_sites} G1 construction sites outside ui/operations/"
     assert sections["G1_stack_calls"].keys() == {
         "execute", "register_applied", "register_applied_with_membership",
     }
@@ -1783,14 +1783,14 @@ def test_the_scan_is_not_blind(real_scan: g7.Scan) -> None:
     assert connections + declared_signals > 330
     # Floors near the measured counts (#826 group C: 118 connections; clicked 40,
     # currentIndexChanged 19, valueChanged 27, triggered 4, toggled 10; 12 key tables;
-    # group A had left 296, 107, 46, 44, 30, 25 and 57; #826 group B2 left 65 connections;
-    # clicked 29, currentIndexChanged 7, valueChanged 14, triggered 2, toggled 4), so a
+    # group A had left 296, 107, 46, 44, 30, 25 and 57; #826 group B left 46 connections;
+    # clicked 17, currentIndexChanged 7, valueChanged 13, triggered 1, toggled 2), so a
     # scanner that stops seeing one family cannot hide in the slack. A burn-down PR that
     # declares sites lowers the floor it crosses, in the same change, never by more than it
     # declared.
-    assert connections >= 62, "the raw connections too, as for QAction below"
-    floors = {"connect:clicked": 27, "connect:currentIndexChanged": 6,
-              "connect:valueChanged": 12, "connect:triggered": 2, "connect:toggled": 3}
+    assert connections >= 44, "the raw connections too, as for QAction below"
+    floors = {"connect:clicked": 16, "connect:currentIndexChanged": 6,
+              "connect:valueChanged": 12, "connect:triggered": 1, "connect:toggled": 1}
     seen = {family: counts.get(family, 0) for family in floors}
     assert all(seen[family] >= floor for family, floor in floors.items()), seen
     # Undeclared QAction sites shrink as entries move to bind_action (#815, #824); the scan

@@ -92,7 +92,8 @@ class SeasonManagerDialog(QDialog):
         btn_row = QHBoxLayout()
         self._open_btn = QPushButton(self.tr("Open Selected Season"))
         self._open_btn.setEnabled(False)
-        self._open_btn.clicked.connect(self._on_open_season)
+        # The window runs open_plan with the chosen season's file after the dialog.
+        bind_signal(self._open_btn.clicked, self._on_open_season, op="open_plan")
         btn_row.addWidget(self._open_btn)
         btn_row.addStretch()
         seasons_layout.addLayout(btn_row)

@@ -1725,7 +1725,60 @@ was classified by reading its handler.
   forward to a widget's own signal).
 - **Arming a tool is view-only only for a tool that does not prompt on activation.** Fillet
   and Chamfer open a prompt that writes the tool's memory; their toolbar buttons stay counted,
-  and `tests/unit/test_tool_arming_declarations.py` activates every tool the canvas registers with prompts allowed and counts one that opens a dialog or writes a setting as prompting; builds the constraint toolbar with `bind_signal` replaced by a recorder that does not connect and clicks each button, so a prompting tool's button must still arm (connected undeclared) and every other button must not (declared); checks that no main-toolbar button or gallery item arms a prompting tool; and resolves, from the source, the tools armed by every `view_only=` action or connection whose handler names one.
+  and `tests/unit/test_tool_arming_declarations.py` checks the wiring (what it covers and
+  what it does not see: [§8.9.23](../08-crosscutting-concepts/README.md#8923-a-gui-entry-point-declares-its-operation-gate-g7-815-adr-084)).
 - **Result:** G1 and G2 unchanged; the counts, the blind-scan floors and the per-site list of
   what stays are in the group C section of
   [the baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).
+
+## ADR-084 addendum: group B of the close-out baseline, area B1 (#826)
+
+Group B is the GUI handlers that built their own write although an operation existed. Area
+B1 (the window's File, layer, succession, weather and update handlers, the Layers panel, the
+Tasks tab, the Welcome and Preferences dialogs, the sun toolbar's hidden-plant menu) now runs
+the operations. The coordinator's policy calls below were made under the owner's
+authorisation of the autonomous #826 run; the owner may overrule them.
+
+- **A locked layer is not deleted from the Layers panel either** (coordinator's policy 1).
+  Deleting a layer moves its objects, which the lock protects; the agent's `delete_layer`
+  already refused it. The panel now shows "The layer is locked; unlock it before deleting
+  it". This changes the GUI. The panel's own check that the REPLACEMENT layer is locked stays
+  in the window's handler: `delete_layer` does not make it, so an agent can still move a
+  layer's objects onto a locked replacement (a gap, recorded here, not changed: it would
+  change an existing tool).
+- **"Nothing to change" is a coded refusal, silent in the GUI** (policy 2). `rename_layer`,
+  `set_layer_property` and `delete_layer` raise `OperationRefused` with the codes `unchanged`,
+  `locked_layer` and `last_layer` instead of code-less `ValueError`s; the agent's text is
+  byte-identical. The panel's codes are `layers.LAYER_PANEL_CODES`, its texts
+  `GardenPlannerApp.layer_refusal_messages`.
+- **GUI-only keyword arguments keep the GUI's behaviour** (the `while_busy` rule; no tool
+  passes them, so no tool changed): `set_layer_property(previous_opacity=)` (policy 3: the
+  slider previews live and the commit restores the drag's start on undo, one step);
+  `add_manual_task`/`edit_manual_task(allow_untitled=)` (the Tasks dialog has always saved a
+  task without a title); `set_succession_plan(plan=)` (the dialog's `SuccessionPlan` is stored
+  as it is: it allows names outside the species roster, which the agent's entry builder
+  refuses); `open_plan(any_suffix=)` (File > Open offers All Files; the agent's tool keeps
+  the `.ogp` rule). Save and Save As run `save_plan` as the agent does: `ProjectManager.save`
+  has always given the file the `.ogp` suffix. The manual-task, bed and file checks
+  became coded refusals with the same text (`garden.MANUAL_TASK_CODES`, `bad_plan_path`,
+  `no_file`).
+- **The plan's weather is stored by `set_3d_weather`.** The window stored a concrete weather
+  from the Weather menu's `weather_chosen` signal; the operation now does it, and the
+  listener is gone. A bare `WorkspaceLiving.set_weather` (opening a plan applies its own
+  weather) no longer stores anything, which the listener needed a flag to avoid.
+- **Not routed, moved to group D** (owner decision items): `ProjectManager.new_project`,
+  `set_season` and `load` inside `_new_project_document` and `_load_project_file`, the one
+  document path the operations call back into through `OpContext` (every GUI entry now runs
+  the operation; moving the manager call into the operation would need before and after
+  hooks around the window's rewiring), and `main.py`'s `--benchmark-startup` switch (no
+  window and no context exist yet; not a user action). The journal batch-delete slot was
+  deleted: the app always gives the canvas its journal command factory, so the slot was never
+  reached. Find & Replace's "Apply" layer waits for group B2's `set_objects_layer`.
+- **Smaller GUI changes that come with the routing.** A layer, task or bed removed while
+  its control or dialog was open is now said in words (before: silence, or the task came
+  back). A path File > Open cannot find is refused before the load, so the compare overlay is
+  left as it was. Preferences stores its settings at Save, so they apply there, not after
+  the dialog closes. The Welcome and Preferences dialogs and the hidden-plant menu drop
+  their write, logged, when they have no app context. Save ends a showcase inside the
+  operation: a clock listener's error now reads as a failed save and the autosave file is
+  kept (before, it was outside the save's `try`).

@@ -32,8 +32,10 @@ _SEP = None
 
 #: The tools whose activation from this toolbar opens a prompt that writes the tool's
 #: memory to the settings (Fillet's radius, Chamfer's distance): their buttons are not
-#: view-only, so they stay counted by gate G7 (#826 group C). A test keeps this set in
-#: step with every tool whose ``activate()`` reads ``prompts_allowed``.
+#: view-only, so they stay counted by gate G7 (#826 group C). A test finds the prompting
+#: tools at run time, by activating every tool the canvas registers with prompts allowed
+#: (one that opens a dialog or writes a setting prompts), and checks that exactly these
+#: buttons stay connected undeclared (tests/unit/test_tool_arming_declarations.py).
 PROMPTING_TOOLS: frozenset[ToolType] = frozenset({ToolType.FILLET, ToolType.CHAMFER})
 
 #: The CAD editing tools (not constraints): each makes its edit by its own clicks.

@@ -1,6 +1,9 @@
 """Welcome dialog shown at application startup."""
 
+import contextlib
+import logging
 from pathlib import Path
+from typing import Any
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QFont, QPixmap
@@ -23,6 +26,8 @@ from open_garden_planner.app.settings import get_settings
 from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import theme_qcolor
 
+logger = logging.getLogger(__name__)
+
 
 class WelcomeDialog(QDialog):
     """Welcome screen shown at application startup.
@@ -41,9 +46,19 @@ class WelcomeDialog(QDialog):
     recent_project_selected = pyqtSignal(str)
     template_selected = pyqtSignal(str)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
-        """Initialize the Welcome dialog."""
+    def __init__(
+        self, parent: QWidget | None = None, *, operation_context: Any = None
+    ) -> None:
+        """Initialize the Welcome dialog.
+
+        Args:
+            parent: The main window.
+            operation_context: The app's operation context; the start-up switch and
+                Clear Recent run their operations with it (#826 group B). Without one
+                the parent window's is used.
+        """
         super().__init__(parent)
+        self._operation_context = operation_context
 
         self.setWindowTitle(self.tr("Welcome to Open Garden Planner"))
         self.setModal(True)
@@ -149,7 +164,7 @@ class WelcomeDialog(QDialog):
 
         # Clear recent button - use native styling
         clear_btn = QPushButton(self.tr("Clear Recent"))
-        clear_btn.clicked.connect(self._on_clear_recent)
+        bind_signal(clear_btn.clicked, self._on_clear_recent, op="clear_recent_plans")
         recent_layout.addWidget(clear_btn)
 
         layout.addWidget(recent_widget, stretch=2)
@@ -178,14 +193,16 @@ class WelcomeDialog(QDialog):
         new_project_btn = QPushButton(self.tr("New Project"))
         new_project_btn.setProperty("buttonRole", "primary")
         new_project_btn.setStyleSheet(cta_size_qss)
-        new_project_btn.clicked.connect(self._on_new_project)
+        # The window runs new_plan after its size dialog.
+        bind_signal(new_project_btn.clicked, self._on_new_project, op="new_plan")
         actions_layout.addWidget(new_project_btn)
 
         # Open Project button
         open_project_btn = QPushButton(self.tr("Open Project..."))
         open_project_btn.setProperty("buttonRole", "secondary")
         open_project_btn.setStyleSheet(cta_size_qss)
-        open_project_btn.clicked.connect(self._on_open_project)
+        # The window runs open_plan after its file dialog.
+        bind_signal(open_project_btn.clicked, self._on_open_project, op="open_plan")
         actions_layout.addWidget(open_project_btn)
 
         # Open Selected button (for recent projects)
@@ -193,7 +210,7 @@ class WelcomeDialog(QDialog):
         self._open_selected_btn.setProperty("buttonRole", "secondary")
         self._open_selected_btn.setStyleSheet(cta_size_qss)
         self._open_selected_btn.setEnabled(False)
-        self._open_selected_btn.clicked.connect(self._on_open_selected)
+        bind_signal(self._open_selected_btn.clicked, self._on_open_selected, op="open_plan")
         actions_layout.addWidget(self._open_selected_btn)
 
         # Separator
@@ -219,7 +236,8 @@ class WelcomeDialog(QDialog):
 
         self._show_on_startup_checkbox = QCheckBox(self.tr("Show this screen on startup"))
         self._show_on_startup_checkbox.setChecked(get_settings().show_welcome_on_startup)
-        self._show_on_startup_checkbox.stateChanged.connect(self._on_checkbox_changed)
+        bind_signal(self._show_on_startup_checkbox.stateChanged, self._on_checkbox_changed,
+                    op="set_app_setting")
 
         footer_layout.addWidget(self._show_on_startup_checkbox)
         footer_layout.addStretch()
@@ -305,15 +323,45 @@ class WelcomeDialog(QDialog):
             self.accept()
 
     def _on_clear_recent(self) -> None:
-        """Handle Clear Recent button click."""
-        get_settings().clear_recent_files()
+        """Handle Clear Recent button click: ``clear_recent_plans``, the operation the
+        agent's tool and File > Clear Recent Projects run (#826 group B)."""
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.files import clear_recent_plans
+
+        context = self._context()
+        if context is not None:
+            # An empty list is refused: there was nothing to clear.
+            with contextlib.suppress(OperationRefused):
+                clear_recent_plans(context)
         self._populate_recent_files()
         self._open_selected_btn.setEnabled(False)
         self._selected_file = None
 
     def _on_checkbox_changed(self, state: int) -> None:
-        """Handle checkbox state change."""
-        get_settings().show_welcome_on_startup = state == Qt.CheckState.Checked.value
+        """Store the start-up switch through ``set_app_setting`` (#826 group B)."""
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.settings import set_app_setting
+
+        context = self._context()
+        if context is None:
+            return
+        try:
+            set_app_setting(context, key="show_welcome_on_startup",
+                            value=state == Qt.CheckState.Checked.value)
+        except OperationRefused as refused:
+            if refused.code != "unchanged":
+                logger.warning("The start-up switch was refused: %s", refused.code)
+
+    def _context(self) -> Any:
+        """The app's operation context (the dialog's parent window's), or ``None``
+        with a logged error (a dialog built on its own)."""
+        from open_garden_planner.ui.operations.context import (
+            app_operation_context,
+            required_context,
+        )
+
+        return required_context(
+            self._operation_context or app_operation_context(self), "WelcomeDialog")
 
     @property
     def selected_file(self) -> str | None:

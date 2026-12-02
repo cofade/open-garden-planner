@@ -86,7 +86,8 @@ filters and navigation in the panels and views; the canvas items' vertex-mode, l
 text-edit entries and the split tool entry; the drawing and CAD tools' Esc and Backspace on a
 draft; the constraint toolbar's constraint and CAD editing tools (arming a tool is view-only
 only for a tool that does not prompt on activation: Fillet and Chamfer do, so they stay
-counted; `tests/unit/test_tool_arming_declarations.py` activates every tool the canvas registers with prompts allowed and counts one that opens a dialog or writes a setting as prompting; builds the constraint toolbar with `bind_signal` replaced by a recorder that does not connect and clicks each button, so a prompting tool's button must still arm (connected undeclared) and every other button must not (declared); checks that no main-toolbar button or gallery item arms a prompting tool; and resolves, from the source, the tools armed by every `view_only=` action or connection whose handler names one); the window's and the canvas's Esc rule (it leaves the preview or
+counted; `tests/unit/test_tool_arming_declarations.py` checks the wiring, as section 8.9.23 of
+[the crosscutting concepts](../../../08-crosscutting-concepts/README.md#8923-a-gui-entry-point-declares-its-operation-gate-g7-815-adr-084) describes, with what it does not see); the window's and the canvas's Esc rule (it leaves the preview or
 the innermost mode, or ends the active tool as picking another tool does, and the agent's
 `set_active_tool` runs the same `deactivate`; a pending text note is settled by that tool's
 `cancel()`, and the Esc inside the Text and Callout tools' own `key_press` stays counted. This
@@ -118,9 +119,9 @@ Each site below changes data, or is not yet proven not to.
 
 Group B: an operation exists, the handler builds its own write.
 
-- `app/application.py:387, 395, 401, 409, 425, 434, 3287`: declared before group C as `op="new_plan"`, `new_plan_from_template`, `open_plan` and `save_plan` (the File menu's New Project, New from example, New from template, Open, Save, Save As and the recent files), but their handlers (`_new_project_document` at 2908, `_load_project_file` at 3131, `_save_to_file` at 3449) do not run the operation yet. G7 does not count them, being declared; they are listed so group B routes them.
+- `app/application.py:387, 395, 401, 409, 425, 434, 3287`: declared before group C as `op="new_plan"`, `new_plan_from_template`, `open_plan` and `save_plan` (the File menu's New Project, New from example, New from template, Open, Save, Save As and the recent files), but their handlers (`_new_project_document` at 2908, `_load_project_file` at 3131, `_save_to_file` at 3449) do not run the operation yet. G7 does not count them, being declared; they are listed so group B routes them. **Routed (#826 group B1)**: Open, Open Recent and the Welcome and Season Manager entries run `open_plan` (`force=True` after the question, `any_suffix=True`: the dialog offers All Files); Save and Save As run `save_plan`; New, New from example and New from template already ran theirs.
 
-- `ui/panels/layers_panel.py:93, 106, 123, 162, 295, 297, 308`: visibility, lock, rename commit, Delete Layer, the opacity slider (live, then committed) and Add: `set_layer_property`, `rename_layer`, `delete_layer` (policy: it refuses a locked layer), `create_layer`.
+- `ui/panels/layers_panel.py:93, 106, 123, 162, 295, 297, 308`: visibility, lock, rename commit, Delete Layer, the opacity slider (live, then committed) and Add: `set_layer_property`, `rename_layer`, `delete_layer` (policy: it refuses a locked layer), `create_layer`. **Routed (#826 group B1)**: declared and run through `GardenPlannerApp._run_layer_operation`; the opacity commit passes the drag's start as `previous_opacity`.
 - `ui/panels/properties_panel.py:212, 763, 816, 851, 876, 894, 912, 1163, 1266, 1326, 1329, 1358, 1394, 1397, 1442, 1445, 1507, 1508, 1563, 1695-1698, 1791, 1836, 1859, 1878, 1897, 1955, 2089, 2101, 2106, 2118, 2269, 2297, 2343, 2366, 2394, 2423, 2499, 2519`: every field that commits (PropertyEdits, the colour buttons' `color_changed`, unlink, arrange, position and size, transform): `set_object_properties`, `set_object_layer`, `change_object_type`, `set_parent_bed`, `arrange_object`, `move_objects`, `resize_object`, `set_object_height`. **Group B2:** routed and declared (`op=`): the colour buttons, Layer, Type, Show label, Unlink, Arrange, grid, soil depth, container, object height, roof and windows, spacing, frost, the text style and colour, the line style, fill, pattern, stroke and the pattern transform rows; the ColorButton's own `clicked` is `view_only` (it opens the dialog; the owner's connection writes). Left counted: Position (moved to D, owner decision) and the live edits Name, diameter/width/height/radii (registered at commit, group D).
 - `ui/panels/plant_database_panel.py:170, 180, 184, 189, 193, 497, 503, 572, 596, 603, 610, 617, 631, 650, 667, 685, 700, 715, 726, 737, 748, 755, 762, 782, 796, 817, 830, 856, 870, 885, 889, 932, 953, 1538, 1545, 1552`: species and instance fields, dates, the seed packet, custom fields, Create/Load custom plant: `set_plant_details`, `set_species`, `save_custom_plant`. **Group B2:** the five `EditableField` lines are gone (the class was unused, deleted); the instance fields, dates, traits, seed packet and custom fields are routed to `set_plant_details` and declared, Create/Load Custom Plant to `apply_species_record` (with the GUI-only `allow_constrained` and `allow_group_member`: a constrained plant and a drilled-down member take the record as before). Left counted: the species fields (`_on_field_changed`, owner decision, see group D).
 - `ui/canvas/items/circle_item.py:1221`, `ellipse_item.py:277`, `polygon_item.py:832`, `rectangle_item.py:664` (Show Area) and `garden_item.py:1217` (Show/Hide Grid): `run_property`, not `set_object_properties`' applicator. **Group B2:** routed (`properties.edit_item_properties`; `run_property` deleted) and declared `op="set_object_properties"`.
@@ -130,11 +131,11 @@ Group B: an operation exists, the handler builds its own write.
 - `ui/canvas/items/vertex_handles.py:275, 277, 280, 421`: insert, delete and add a vertex through `register_applied_with_membership`: `add_vertex`, `delete_vertex`. **Group B2:** routed (`vertex_handles.run_vertex_operation`: `add_vertex`, `delete_vertex`; `test_constrained_vertex_equivalence` pins the same plan through both paths) and declared. A refusal (the vertex limit, an object locked in place) shows the common status text.
 - `core/tools/polygon_tool.py:134`, `polyline_tool.py:118`, `bezier_tool.py:141` (Return/Enter) and `ui/widgets/dynamic_input_overlay.py:221, 340` (Return): finish the shape through `CanvasView.add_item`: `create_object`, `create_bezier`.
 - `core/tools/text_tool.py:72`, `callout_tool.py:101` (Esc), `ui/canvas/items/text_item.py:344` and `callout_item.py:55` (Esc): commit the text, or withdraw the pending placement with its command: `create_text`, `set_object_properties`.
-- `ui/views/tasks_view.py:167, 420, 422`: add, edit and delete a manual task: `add_manual_task`, `edit_manual_task`, `delete_manual_task`.
-- `ui/panels/find_replace_panel.py:105`: apply a layer to the matches: `set_object_layer`.
-- `ui/widgets/sun_sim_toolbar.py:747, 750`: reveal a plant hidden by the plan date (shows its layer): `set_layer_property`.
-- `ui/dialogs/welcome_dialog.py:152, 181, 188, 196, 222`, `ui/dialogs/season_manager_dialog.py:95`, `ui/widgets/template_gallery.py:53`: clear the recent list, new, open, open a season, open a template, the start-up switch: `clear_recent_plans`, `new_plan`, `open_plan`, `new_plan_from_template`, `set_app_setting`.
-- `ui/dialogs/preferences_dialog.py:533` (Save) and `ui/widgets/update_bar.py:152` (Skip this version): settings written directly: `set_app_setting` (the keys and Agent API switches among them stay never exposed).
+- `ui/views/tasks_view.py:167, 420, 422`: add, edit and delete a manual task: `add_manual_task`, `edit_manual_task`, `delete_manual_task`. **Routed (#826 group B1)**: declared; the dialog passes `allow_untitled=True`.
+- `ui/panels/find_replace_panel.py:105`: apply a layer to the matches: `set_object_layer`. **Waits for B2 (#826 group B)**: routed to B2's new `set_objects_layer` at integration; left as it is on the B1 branch.
+- `ui/widgets/sun_sim_toolbar.py:747, 750`: reveal a plant hidden by the plan date (shows its layer): `set_layer_property`. **Routed (#826 group B1)**: one `bind_action`; `_show_layer` runs `set_layer_property` with the app's context.
+- `ui/dialogs/welcome_dialog.py:152, 181, 188, 196, 222`, `ui/dialogs/season_manager_dialog.py:95`, `ui/widgets/template_gallery.py:53`: clear the recent list, new, open, open a season, open a template, the start-up switch: `clear_recent_plans`, `new_plan`, `open_plan`, `new_plan_from_template`, `set_app_setting`. **Routed (#826 group B1)**: all declared; Clear Recent and the switch run their operations in the dialog.
+- `ui/dialogs/preferences_dialog.py:533` (Save) and `ui/widgets/update_bar.py:152` (Skip this version): settings written directly: `set_app_setting` (the keys and Agent API switches among them stay never exposed). **Routed (#826 group B1)**: Save is declared `op="set_app_setting"` and stores the frost, overdue, touch and 3D settings through it; the API keys and the Agent API switches it also writes stay direct (group D, never exposed). Skip this version runs `set_app_setting(skipped_version)`.
 - `ui/dialogs/shopping_list_dialog.py:159` and `ui/views/harvest_view.py:79`: CSV exports written by the dialog: `export_csv`.
 - `ui/view3d/tour_dialog.py:494, 497, 500`: Save Video, Save PNG Sequence and Cancel: `record_3d_tour`, `cancel_3d_recording`.
 - `ui/dialogs/harvest_log_dialog.py:179`, `pest_log_dialog.py:172`, `journal_note_dialog.py:110`: Attach photo copies the file into the plan folder at once; the operations take `photo_file` and store it themselves.
@@ -143,7 +144,7 @@ No operation (a parity gap, or a write never offered to an agent).
 
 - `ui/dialogs/shopping_list_dialog.py:163`: the shopping list as PDF (`export_pdf` writes the plan report only).
 - `ui/dialogs/connect_ai_assistant_dialog.py:240`: Add to an AI client writes that client's config file (never exposed).
-- `ui/dialogs/preferences_dialog.py:381, 424, 448`: the Agent API switches (reading the token creates and stores one) and Regenerate token (never exposed, section 8.19).
+- `ui/dialogs/preferences_dialog.py:381, 424, 448`: the Agent API switches (reading the token creates and stores one) and Regenerate token (never exposed, section 8.19): group D, must stay (#826 group B1).
 - `ui/view3d/workspace.py:1019, 1028`: the renderer compatibility switches write the flag file for the next start.
 - `ui/widgets/update_bar.py:147`: Download and install the update (a process, not plan data).
 - `core/tools/chamfer_tool.py:70` (D), `fillet_tool.py:88` (R), `ui/widgets/constraint_toolbar.py:204` (the Fillet and Chamfer buttons: arming either opens the same prompt), `ui/canvas/plant_grid_tool.py:336` (the rows-and-columns button): the tool's memory in the settings (group D's `NOT_A_CHOICE`).
@@ -156,7 +157,7 @@ each tool's `shortcut` against `event.text()`) arm a tool that way; the hole is 
 
 Not sure it is view-only, so left counted.
 
-- `app/application.py:584, 587` (Exit): closing the window can save through the unsaved-changes prompt (`_save_to_file`, group B).
+- `app/application.py:584, 587` (Exit): closing the window can save through the unsaved-changes prompt (`_save_to_file`, which runs `save_plan` since #826 group B1; Exit itself has no operation).
 
 Declared, with a judgement worth a second look: `ui/widgets/unit_spin_box.py:119` (Return in
 a unit field is view-only; the field's owner writes on `editingFinished`, counted there),
@@ -200,31 +201,26 @@ Each site below now calls an operation; the lines are as measured, before the ch
 
 ### B. Operation exists; routing needs a policy decision or GUI refusal texts: 85 sites
 
-- `app/application.py:2530` G2 `AppSettings.skipped_version=` in `GardenPlannerApp._on_skip_version`: set_app_setting(skipped_version)
-- `app/application.py:2902` G2 `ProjectManager.new_project` in `GardenPlannerApp._new_project_document`: new_plan / new_plan_from_template
-- `app/application.py:2908` G2 `ProjectManager.set_season` in `GardenPlannerApp._new_project_document`: new_plan / new_plan_from_template
-- `app/application.py:3096` G2 `ProjectManager.load` in `GardenPlannerApp._load_project_file`: open_plan (the GUI keeps its file dialog and unsaved prompt)
-- `app/application.py:3098` G2 `ProjectManager.load` in `GardenPlannerApp._load_project_file`: open_plan (the GUI keeps its file dialog and unsaved prompt)
-- `app/application.py:3170` G2 `ProjectManager.set_plan_weather` in `GardenPlannerApp._store_plan_weather`: set_3d_weather
-- `app/application.py:3401` G2 `ProjectManager.save` in `GardenPlannerApp._save_to_file`: save_plan
-- `app/application.py:5231` G1 `execute` in `GardenPlannerApp._on_layer_add_requested`: create_layer
-- `app/application.py:5232` G1 `AddLayerCommand` in `GardenPlannerApp._on_layer_add_requested`: create_layer
-- `app/application.py:5277` G1 `execute` in `GardenPlannerApp._on_layer_renamed`: rename_layer (the op refuses an unchanged name with a code-less ValueError)
-- `app/application.py:5278` G1 `RenameLayerCommand` in `GardenPlannerApp._on_layer_renamed`: rename_layer (the op refuses an unchanged name with a code-less ValueError)
-- `app/application.py:5307` G1 `execute` in `GardenPlannerApp._on_layer_deleted`: delete_layer (POLICY: the op refuses a locked layer, the panel deletes it)
-- `app/application.py:5308` G1 `DeleteLayerCommand` in `GardenPlannerApp._on_layer_deleted`: delete_layer (POLICY: the op refuses a locked layer, the panel deletes it)
-- `app/application.py:5327` G1 `execute` in `GardenPlannerApp._on_layer_visibility_change_requested`: set_layer_property(visible)
-- `app/application.py:5328` G1 `SetLayerPropertyCommand` in `GardenPlannerApp._on_layer_visibility_change_requested`: set_layer_property(visible)
-- `app/application.py:5349` G1 `execute` in `GardenPlannerApp._on_layer_lock_change_requested`: set_layer_property(locked)
-- `app/application.py:5350` G1 `SetLayerPropertyCommand` in `GardenPlannerApp._on_layer_lock_change_requested`: set_layer_property(locked)
-- `app/application.py:5372` G1 `execute` in `GardenPlannerApp._on_layer_opacity_committed`: set_layer_property(opacity) (live slider, old value snapshotted)
-- `app/application.py:5373` G1 `SetLayerPropertyCommand` in `GardenPlannerApp._on_layer_opacity_committed`: set_layer_property(opacity) (live slider, old value snapshotted)
-- `app/application.py:6357` G1 `SetSuccessionPlanCommand` in `GardenPlannerApp._open_succession_plan_dialog`: set_succession_plan
-- `app/application.py:6358` G1 `execute` in `GardenPlannerApp._open_succession_plan_dialog`: set_succession_plan
-- `app/application.py:6550` G1 `execute` in `GardenPlannerApp._on_journal_notes_batch_delete`: delete_journal_note (one note per call; the GUI deletes a batch in one step)
+- `app/application.py:2530` G2 `AppSettings.skipped_version=` in `GardenPlannerApp._on_skip_version`: set_app_setting(skipped_version) **Routed (#826 group B1)**: set_app_setting.
+- `app/application.py:3170` G2 `ProjectManager.set_plan_weather` in `GardenPlannerApp._store_plan_weather`: set_3d_weather **Routed (#826 group B1)**: the write moved into `set_3d_weather`; the window's `weather_chosen` listener is gone.
+- `app/application.py:3401` G2 `ProjectManager.save` in `GardenPlannerApp._save_to_file`: save_plan **Routed (#826 group B1)**: save_plan.
+- `app/application.py:5231` G1 `execute` in `GardenPlannerApp._on_layer_add_requested`: create_layer **Routed (#826 group B1)**: create_layer.
+- `app/application.py:5232` G1 `AddLayerCommand` in `GardenPlannerApp._on_layer_add_requested`: create_layer **Routed (#826 group B1)**: create_layer.
+- `app/application.py:5277` G1 `execute` in `GardenPlannerApp._on_layer_renamed`: rename_layer (the op refuses an unchanged name with a code-less ValueError) **Routed (#826 group B1)**: rename_layer (`unchanged` is now a coded refusal, silent in the GUI).
+- `app/application.py:5278` G1 `RenameLayerCommand` in `GardenPlannerApp._on_layer_renamed`: rename_layer (the op refuses an unchanged name with a code-less ValueError) **Routed (#826 group B1)**: rename_layer.
+- `app/application.py:5307` G1 `execute` in `GardenPlannerApp._on_layer_deleted`: delete_layer (POLICY: the op refuses a locked layer, the panel deletes it) **Routed (#826 group B1)**: delete_layer (a locked layer is refused in the GUI too).
+- `app/application.py:5308` G1 `DeleteLayerCommand` in `GardenPlannerApp._on_layer_deleted`: delete_layer (POLICY: the op refuses a locked layer, the panel deletes it) **Routed (#826 group B1)**: delete_layer.
+- `app/application.py:5327` G1 `execute` in `GardenPlannerApp._on_layer_visibility_change_requested`: set_layer_property(visible) **Routed (#826 group B1)**: set_layer_property(visible).
+- `app/application.py:5328` G1 `SetLayerPropertyCommand` in `GardenPlannerApp._on_layer_visibility_change_requested`: set_layer_property(visible) **Routed (#826 group B1)**: set_layer_property(visible).
+- `app/application.py:5349` G1 `execute` in `GardenPlannerApp._on_layer_lock_change_requested`: set_layer_property(locked) **Routed (#826 group B1)**: set_layer_property(locked).
+- `app/application.py:5350` G1 `SetLayerPropertyCommand` in `GardenPlannerApp._on_layer_lock_change_requested`: set_layer_property(locked) **Routed (#826 group B1)**: set_layer_property(locked).
+- `app/application.py:5372` G1 `execute` in `GardenPlannerApp._on_layer_opacity_committed`: set_layer_property(opacity) (live slider, old value snapshotted) **Routed (#826 group B1)**: set_layer_property(opacity, `previous_opacity`).
+- `app/application.py:5373` G1 `SetLayerPropertyCommand` in `GardenPlannerApp._on_layer_opacity_committed`: set_layer_property(opacity) (live slider, old value snapshotted) **Routed (#826 group B1)**: set_layer_property(opacity, `previous_opacity`).
+- `app/application.py:6357` G1 `SetSuccessionPlanCommand` in `GardenPlannerApp._open_succession_plan_dialog`: set_succession_plan **Routed (#826 group B1)**: set_succession_plan (`plan`, the dialog's result).
+- `app/application.py:6358` G1 `execute` in `GardenPlannerApp._open_succession_plan_dialog`: set_succession_plan **Routed (#826 group B1)**: set_succession_plan (`plan`).
+- `app/application.py:6550` G1 `execute` in `GardenPlannerApp._on_journal_notes_batch_delete`: delete_journal_note (one note per call; the GUI deletes a batch in one step) **Routed (#826 group B1)**: deleted: the app always sets the view's journal command factory, so this fallback slot was never reached in the app.
 - `core/auto_constraint.py:108` G1 `AddConstraintCommand` in `emit_for_polyline`: add_constraint (auto-constraints while drawing)
 - `core/auto_constraint.py:117` G1 `execute` in `emit_for_polyline`: add_constraint (auto-constraints while drawing)
-- `main.py:617` G2 `AppSettings.show_welcome_on_startup=` in `main`: set_app_setting(show_welcome_on_startup)
 - `ui/canvas/canvas_view.py:1030` G1 `CreateItemCommand` in `CanvasView.add_item`: create_object (drawing tools hand over a built item)
 - `ui/canvas/canvas_view.py:1031` G1 `execute` in `CanvasView.add_item`: create_object (drawing tools hand over a built item)
 - `ui/canvas/canvas_view.py:1054` G1 `CreateItemCommand` in `CanvasView.add_cancellable_item`: create_object
@@ -243,17 +239,17 @@ Each site below now calls an operation; the lines are as measured, before the ch
 - `ui/canvas/items/polygon_item.py:142` G1 `execute` in `_show_properties_dialog`: set_object_layer (item properties dialog) **Routed (group B2):** `set_objects_layer`.
 - `ui/canvas/items/rectangle_item.py:79` G1 `MoveToLayerCommand` in `_show_properties_dialog`: set_object_layer (item properties dialog) **Routed (group B2):** `set_objects_layer` (`layers.move_items_to_layer`).
 - `ui/canvas/items/rectangle_item.py:82` G1 `execute` in `_show_properties_dialog`: set_object_layer (item properties dialog) **Routed (group B2):** `set_objects_layer`.
-- `ui/dialogs/preferences_dialog.py:738` G2 `AppSettings.frost_warning_orange_c=` in `PreferencesDialog._save_and_accept`: set_app_setting
-- `ui/dialogs/preferences_dialog.py:739` G2 `AppSettings.frost_warning_red_c=` in `PreferencesDialog._save_and_accept`: set_app_setting
-- `ui/dialogs/preferences_dialog.py:740` G2 `AppSettings.notify_overdue_tasks_on_startup=` in `PreferencesDialog._save_and_accept`: set_app_setting
-- `ui/dialogs/preferences_dialog.py:741` G2 `AppSettings.touch_gestures_enabled=` in `PreferencesDialog._save_and_accept`: set_app_setting
-- `ui/dialogs/preferences_dialog.py:745` G2 `AppSettings.view3d_quality=` in `PreferencesDialog._save_and_accept`: set_app_setting
-- `ui/dialogs/preferences_dialog.py:746` G2 `AppSettings.view3d_reduced_motion=` in `PreferencesDialog._save_and_accept`: set_app_setting
-- `ui/dialogs/preferences_dialog.py:747` G2 `AppSettings.view3d_sky_model=` in `PreferencesDialog._save_and_accept`: set_app_setting
-- `ui/dialogs/welcome_dialog.py:308` G2 `AppSettings.clear_recent_files` in `WelcomeDialog._on_clear_recent`: clear_recent_plans
-- `ui/dialogs/welcome_dialog.py:315` G2 `AppSettings.show_welcome_on_startup=` in `WelcomeDialog._on_checkbox_changed`: set_app_setting(show_welcome_on_startup)
-- `ui/panels/find_replace_panel.py:273` G1 `MoveToLayerCommand` in `FindReplacePanel._on_apply_layer`: set_object_layer (several items, one step)
-- `ui/panels/find_replace_panel.py:276` G1 `execute` in `FindReplacePanel._on_apply_layer`: set_object_layer (several items, one step)
+- `ui/dialogs/preferences_dialog.py:738` G2 `AppSettings.frost_warning_orange_c=` in `PreferencesDialog._save_and_accept`: set_app_setting **Routed (#826 group B1)**: set_app_setting.
+- `ui/dialogs/preferences_dialog.py:739` G2 `AppSettings.frost_warning_red_c=` in `PreferencesDialog._save_and_accept`: set_app_setting **Routed (#826 group B1)**: set_app_setting.
+- `ui/dialogs/preferences_dialog.py:740` G2 `AppSettings.notify_overdue_tasks_on_startup=` in `PreferencesDialog._save_and_accept`: set_app_setting **Routed (#826 group B1)**: set_app_setting.
+- `ui/dialogs/preferences_dialog.py:741` G2 `AppSettings.touch_gestures_enabled=` in `PreferencesDialog._save_and_accept`: set_app_setting **Routed (#826 group B1)**: set_app_setting.
+- `ui/dialogs/preferences_dialog.py:745` G2 `AppSettings.view3d_quality=` in `PreferencesDialog._save_and_accept`: set_app_setting **Routed (#826 group B1)**: set_app_setting.
+- `ui/dialogs/preferences_dialog.py:746` G2 `AppSettings.view3d_reduced_motion=` in `PreferencesDialog._save_and_accept`: set_app_setting **Routed (#826 group B1)**: set_app_setting.
+- `ui/dialogs/preferences_dialog.py:747` G2 `AppSettings.view3d_sky_model=` in `PreferencesDialog._save_and_accept`: set_app_setting **Routed (#826 group B1)**: set_app_setting.
+- `ui/dialogs/welcome_dialog.py:308` G2 `AppSettings.clear_recent_files` in `WelcomeDialog._on_clear_recent`: clear_recent_plans **Routed (#826 group B1)**: clear_recent_plans.
+- `ui/dialogs/welcome_dialog.py:315` G2 `AppSettings.show_welcome_on_startup=` in `WelcomeDialog._on_checkbox_changed`: set_app_setting(show_welcome_on_startup) **Routed (#826 group B1)**: set_app_setting.
+- `ui/panels/find_replace_panel.py:273` G1 `MoveToLayerCommand` in `FindReplacePanel._on_apply_layer`: set_object_layer (several items, one step) **Waits for B2**: `set_objects_layer` at integration.
+- `ui/panels/find_replace_panel.py:276` G1 `execute` in `FindReplacePanel._on_apply_layer`: set_object_layer (several items, one step) **Waits for B2**: `set_objects_layer` at integration.
 - `ui/panels/plant_database_panel.py:991` G1 `execute` in `PlantDatabasePanel._push_or_merge_species_cmd`: set_plant_details (merges keystrokes into one step) **Moved to group D (group B2, owner decision):** a placed plant's SPECIES fields have no operation: ADR-084 answers #816's option (c) with "no tool edits a placed plant's species fields"; routing needs that decision reversed and a new operation. The keystroke merge stays.
 - `ui/panels/plant_database_panel.py:1018` G1 `execute` in `PlantDatabasePanel._push_or_merge_instance_cmd`: set_plant_details **Routed (group B2):** `set_plant_details`; a spin drag's ticks still merge into one step (policy 4): each tick runs the operation, and its step is folded into the gesture's first (`PlantInstanceEditCommand.absorb_applied`) and taken off with `CommandManager.discard`, which writes nothing.
 - `ui/panels/plant_database_panel.py:1159` G1 `PlantSpeciesEditCommand` in `PlantDatabasePanel._on_field_changed`: set_plant_details **Moved to group D (group B2, owner decision):** species fields, as at line 991.
@@ -278,16 +274,21 @@ Each site below now calls an operation; the lines are as measured, before the ch
 - `ui/plant_species_assignment.py:239` G1 `ApplySpeciesCommand` in `build_species_command`: set_species / apply_species_record **Moved to group D (group B2, owner decision):** `build_species_command` is the shared builder of `set_species`, `apply_species_record` and `replace_species` (as `geometry_apply`'s builders are).
 - `ui/plant_species_assignment.py:287` G1 `execute` in `apply_species_to_item`: set_species **Routed (group B2):** `apply_species_record` (the helper now runs the operation; `set_species` builds and executes its own command). Load and Create Custom Plant run it too.
 - `ui/plant_traits.py:44` G1 `execute` in `change_trait`: set_plant_details **Routed (group B2):** `set_plant_details` (`properties.edit_plant_details`).
-- `ui/views/tasks_view.py:495` G1 `DeleteManualTaskCommand` in `TasksView._delete_manual`: delete_manual_task
-- `ui/views/tasks_view.py:497` G1 `execute` in `TasksView._delete_manual`: delete_manual_task
-- `ui/views/tasks_view.py:508` G1 `EditManualTaskCommand` in `TasksView._commit_manual`: add_manual_task / edit_manual_task (the op can refuse what the dialog allows)
-- `ui/views/tasks_view.py:510` G1 `AddManualTaskCommand` in `TasksView._commit_manual`: add_manual_task / edit_manual_task (the op can refuse what the dialog allows)
-- `ui/views/tasks_view.py:513` G1 `execute` in `TasksView._commit_manual`: add_manual_task / edit_manual_task (the op can refuse what the dialog allows)
-- `ui/widgets/sun_sim_toolbar.py:745` G1 `SetLayerPropertyCommand` in `SunSimToolbar._reveal`: set_layer_property(visible) (reveals a hidden layer)
-- `ui/widgets/sun_sim_toolbar.py:745` G1 `execute` in `SunSimToolbar._reveal`: set_layer_property(visible) (reveals a hidden layer)
+- `ui/views/tasks_view.py:495` G1 `DeleteManualTaskCommand` in `TasksView._delete_manual`: delete_manual_task **Routed (#826 group B1)**: delete_manual_task.
+- `ui/views/tasks_view.py:497` G1 `execute` in `TasksView._delete_manual`: delete_manual_task **Routed (#826 group B1)**: delete_manual_task.
+- `ui/views/tasks_view.py:508` G1 `EditManualTaskCommand` in `TasksView._commit_manual`: add_manual_task / edit_manual_task (the op can refuse what the dialog allows) **Routed (#826 group B1)**: edit_manual_task (`allow_untitled`).
+- `ui/views/tasks_view.py:510` G1 `AddManualTaskCommand` in `TasksView._commit_manual`: add_manual_task / edit_manual_task (the op can refuse what the dialog allows) **Routed (#826 group B1)**: add_manual_task (`allow_untitled`).
+- `ui/views/tasks_view.py:513` G1 `execute` in `TasksView._commit_manual`: add_manual_task / edit_manual_task (the op can refuse what the dialog allows) **Routed (#826 group B1)**: add_manual_task / edit_manual_task.
+- `ui/widgets/sun_sim_toolbar.py:745` G1 `SetLayerPropertyCommand` in `SunSimToolbar._reveal`: set_layer_property(visible) (reveals a hidden layer) **Routed (#826 group B1)**: set_layer_property(visible).
+- `ui/widgets/sun_sim_toolbar.py:745` G1 `execute` in `SunSimToolbar._reveal`: set_layer_property(visible) (reveals a hidden layer) **Routed (#826 group B1)**: set_layer_property(visible).
 
 ### D. Allowed by design / must stay: 73 sites
 
+- `app/application.py:2902` G2 `ProjectManager.new_project` in `GardenPlannerApp._new_project_document`: the one document path `new_plan` / `open_plan` / `new_plan_from_template` call back into (`OpContext.new_document` / `load_project_file`); every GUI entry runs the operation since #826 group B1, but the manager call sits among the window's rewiring (owner decision: move it into the operation with before/after hooks, or keep it here)
+- `app/application.py:2908` G2 `ProjectManager.set_season` in `GardenPlannerApp._new_project_document`: the one document path `new_plan` / `open_plan` / `new_plan_from_template` call back into (`OpContext.new_document` / `load_project_file`); every GUI entry runs the operation since #826 group B1, but the manager call sits among the window's rewiring (owner decision: move it into the operation with before/after hooks, or keep it here)
+- `app/application.py:3096` G2 `ProjectManager.load` in `GardenPlannerApp._load_project_file`: the one document path `new_plan` / `open_plan` / `new_plan_from_template` call back into (`OpContext.new_document` / `load_project_file`); every GUI entry runs the operation since #826 group B1, but the manager call sits among the window's rewiring (owner decision: move it into the operation with before/after hooks, or keep it here)
+- `app/application.py:3098` G2 `ProjectManager.load` in `GardenPlannerApp._load_project_file`: the one document path `new_plan` / `open_plan` / `new_plan_from_template` call back into (`OpContext.new_document` / `load_project_file`); every GUI entry runs the operation since #826 group B1, but the manager call sits among the window's rewiring (owner decision: move it into the operation with before/after hooks, or keep it here)
+- `main.py:617` G2 `AppSettings.show_welcome_on_startup=` in `main`: not a user action: a `--benchmark-startup` run turns the Welcome dialog off in its throwaway test-mode settings before any window or operation context exists (#826 group B1)
 - `app/application.py:1900` G2 `ProjectManager.mark_dirty` in `GardenPlannerApp._setup_central_widget`: dirty flag hook
 - `app/application.py:2661` G2 `ProjectManager.load` in `GardenPlannerApp._load_recovery_file`: autosave recovery
 - `app/application.py:2670` G2 `ProjectManager.mark_dirty` in `GardenPlannerApp._load_recovery_file`: autosave recovery

@@ -22,6 +22,13 @@ from open_garden_planner.ui.operations.resolve import (
 if TYPE_CHECKING:
     from open_garden_planner.ui.operations.context import OpContext
 
+#: The refusal codes the Layers panel's writes can meet (create, rename, delete and the
+#: visibility, lock and opacity controls); the app maps each to a text (#826 group B).
+LAYER_PANEL_CODES = frozenset({
+    "invalid_layer_id", "unknown_layer", "empty_name", "unchanged", "locked_layer",
+    "last_layer",
+})
+
 #: Why set_active_layer pushes no undo step.
 ACTIVE_LAYER_REASON = (
     "The active layer is session state: it is not saved with the plan and does not "
@@ -214,8 +221,8 @@ def rename_layer(ctx: OpContext, *, layer_id: str, name: str) -> dict[str, Any]:
     layer = resolve_layer(ctx, layer_id)
     clean = require_layer_name(name)
     if layer.name == clean:
-        raise ValueError(
-            f"Layer {layer.name!r} already has that name; nothing to do."
+        raise OperationRefused(
+            "unchanged", f"Layer {layer.name!r} already has that name; nothing to do."
         )
     cmd = RenameLayerCommand(ctx.scene, layer, clean)
     ctx.command_manager.execute(cmd)
@@ -247,13 +254,15 @@ def delete_layer(ctx: OpContext, *, layer_id: str) -> dict[str, Any]:
 
     layer = resolve_layer(ctx, layer_id)
     if layer.locked:
-        raise ValueError(
+        raise OperationRefused(
+            "locked_layer",
             f"The layer {layer.name!r} is locked, so it cannot be deleted. "
             "Unlock it first with set_layer_property(layer_id, "
             "locked=False) and then delete it."
         )
     if len(ctx.scene.layers) <= 1:
-        raise ValueError(
+        raise OperationRefused(
+            "last_layer",
             f"Cannot delete {layer.name!r}: it is the plan's only layer. "
             "A plan always keeps at least one layer."
         )
@@ -319,8 +328,14 @@ def set_layer_property(
     visible: bool | None = None,
     opacity: float | None = None,
     locked: bool | None = None,
+    previous_opacity: float | None = None,
 ) -> dict[str, Any]:
     """Main-thread body of ``set_layer_property`` — one command, one property.
+
+    ``previous_opacity`` is the Layers panel's (GUI-only; the agent's tool never passes
+    it): the slider previews the opacity live, so when the drag is committed the layer
+    already shows the new value; the panel passes the value snapshotted at the drag's
+    start, which the step restores on undo (#826 group B).
 
     ``locked`` IS changeable in both directions (issue #365, a deliberate
     policy reversal of ADR-036's D2.4 addendum): the project owner decided
@@ -372,7 +387,8 @@ def set_layer_property(
     if visible is not None:
         new_visible = bool(visible)
         if layer.visible == new_visible:
-            raise ValueError(
+            raise OperationRefused(
+                "unchanged",
                 f"Layer {layer.name!r} is already "
                 f"{'visible' if new_visible else 'hidden'}; nothing to do."
             )
@@ -382,7 +398,8 @@ def set_layer_property(
     elif locked is not None:
         new_locked = bool(locked)
         if layer.locked == new_locked:
-            raise ValueError(
+            raise OperationRefused(
+                "unchanged",
                 f"Layer {layer.name!r} is already "
                 f"{'locked' if new_locked else 'unlocked'}; nothing to do."
             )
@@ -398,13 +415,15 @@ def set_layer_property(
                 f"opacity must be a number between 0.0 and 1.0, got "
                 f"{opacity!r}"
             )
-        if abs(layer.opacity - new_opacity) < 1e-9:
-            raise ValueError(
+        old_opacity = layer.opacity if previous_opacity is None else float(previous_opacity)
+        if abs(old_opacity - new_opacity) < 1e-9:
+            raise OperationRefused(
+                "unchanged",
                 f"Layer {layer.name!r} already has opacity "
-                f"{new_opacity:g}; nothing to do."
+                f"{new_opacity:g}; nothing to do.",
             )
         cmd = SetLayerPropertyCommand(
-            ctx.scene, layer, "opacity", layer.opacity, new_opacity
+            ctx.scene, layer, "opacity", old_opacity, new_opacity
         )
     ctx.command_manager.execute(cmd)
     return {

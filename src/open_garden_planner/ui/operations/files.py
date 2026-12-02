@@ -76,8 +76,12 @@ def _writing(call: Callable[[], T]) -> T:
 @operation(domain="files", effect="file", gate="write_token",
            undo="not_undoable", reason=FILE_REASON)
 def save_plan(ctx: OpContext, *, file_path: str | None) -> dict[str, Any]:
-    """Save the live plan to its ``.ogp`` file, or to ``file_path`` (Save As)."""
-    result = save_plan_file(ctx.scene, ctx.project_manager, ctx.soil_service, file_path)
+    """Save the live plan to its ``.ogp`` file, or to ``file_path`` (Save As).
+
+    File > Save and Save As run it too (#826 group B): ``ProjectManager.save`` gives every
+    file the ``.ogp`` suffix, so the dialog's name and the agent's are treated alike."""
+    result = _writing(lambda: save_plan_file(
+        ctx.scene, ctx.project_manager, ctx.soil_service, file_path))
     # The same end of a showcase the menu's Save has (#795): a saved example copy
     # is the user's plan, whoever saved it.
     ctx.end_showcase_after_save(Path(result["file_path"]))
@@ -139,8 +143,15 @@ def new_plan(
 
 @operation(domain="files", effect="plan_write", gate="write_token",
            undo="not_undoable", reason=DOCUMENT_REASON)
-def open_plan(ctx: OpContext, *, file_path: str, force: bool = False) -> dict[str, Any]:
+def open_plan(
+    ctx: OpContext, *, file_path: str, force: bool = False, any_suffix: bool = False
+) -> dict[str, Any]:
     """Main-thread body of ``open_plan``.
+
+    ``any_suffix`` is File > Open's (GUI-only; the agent's tool never passes it): its
+    dialog offers All Files, and the window opens whatever the user picked (#826 group
+    B). Every GUI entry (File > Open, Open Recent, the Welcome dialog, the Season
+    Manager) runs this body after its own question about unsaved changes, as ``force``.
 
     Path handling deliberately mirrors ``save_plan`` and NOT a sandbox:
     this server is loopback-only (ADR-033), so a local MCP client already
@@ -161,7 +172,10 @@ def open_plan(ctx: OpContext, *, file_path: str, force: bool = False) -> dict[st
             "cannot, so it must be told.)"
         )
 
-    resolved = validate_open_plan(file_path)
+    try:
+        resolved = validate_open_plan(file_path, any_suffix=any_suffix)
+    except ValueError as error:
+        raise OperationRefused("bad_plan_path", str(error)) from None
     # Read before the load, which resets the flag.
     was_dirty = bool(ctx.project_manager.is_dirty)
     # _load_project_file RAISES on a parse failure, which is what an agent
@@ -721,7 +735,7 @@ GUI_CODES = frozenset({
     "too_many_pixels", "path_required", "no_such_file", "not_a_file", "unreadable_dxf",
     "nothing_importable", "no_layers_selected", "unknown_layer", "scale_out_of_range",
     "template_target", "write_failed", "bad_template_path", "not_a_plan",
-    "unsaved_changes",
+    "unsaved_changes", "bad_plan_path", "no_file",
 })
 
 
@@ -769,5 +783,9 @@ def refusal_messages() -> dict[str, str]:
             "FileActions", "The file is not a garden plan (.ogp) or no longer exists"
         ),
         "not_a_plan": translate("FileActions", "The file could not be opened as a plan"),
+        "bad_plan_path": translate(
+            "FileActions", "The file is not a garden plan (.ogp) or no longer exists"
+        ),
+        "no_file": translate("FileActions", "The plan has no file yet; use Save As"),
         "unsaved_changes": translate("FileActions", "The open plan has unsaved changes"),
     }

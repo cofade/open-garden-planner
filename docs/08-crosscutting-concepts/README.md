@@ -1545,7 +1545,18 @@ the operation it triggers, or why it changes no data. Build it through
   counted at its own controls (Preferences: its Save is the counted write). Arming a tool is
   view-only only for a tool that does not prompt on activation: Fillet and Chamfer open a
   prompt that writes the tool's memory, so their buttons stay counted
-  (`tests/unit/test_tool_arming_declarations.py` activates every tool the canvas registers with prompts allowed and counts one that opens a dialog or writes a setting as prompting; builds the constraint toolbar with `bind_signal` replaced by a recorder that does not connect and clicks each button, so a prompting tool's button must still arm (connected undeclared) and every other button must not (declared); checks that no main-toolbar button or gallery item arms a prompting tool; and resolves, from the source, the tools armed by every `view_only=` action or connection whose handler names one).
+  (`tests/unit/test_tool_arming_declarations.py`: it activates every tool the canvas
+  registers with prompts allowed and counts one that opens a dialog or writes a setting as
+  prompting; builds the constraint toolbar with `bind_signal` replaced by a recorder that
+  does not connect and clicks each button, so a prompting tool's button must still arm
+  (connected undeclared) and every other button must not (declared); checks that no
+  main-toolbar button or gallery item arms a prompting tool, and that no prompting tool has
+  a one-character shortcut (the canvas arms a tool by its typed letter, which G7 does not
+  see); and reads the source for every `bind_action`/`bind_signal` declared `view_only=`
+  whose `triggered=` or slot argument names a tool, one level into a same-file function.
+  The source scan does not see a `view_only=` action with no slot whose choice is
+  dispatched from `menu.exec()`'s return value, nor a handler shadowed by a same-named
+  function elsewhere in the file: review covers those).
 - **Translate at the call site.** The helpers never call `tr`; keep `self.tr(...)` or
   `QCoreApplication.translate(...)` where it was, so the catalog key and its context do not
   change.
