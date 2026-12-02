@@ -12,19 +12,23 @@ thin wrapper: it resolves the agent's ids with the shared refusal rules
 - ``ui/plant_details_apply.plant_details_command`` (the Plant Details panel's
   instance edit uses the same rule).
 
-The GUI does not go through the id-resolving operations: its selection already
-excludes what they refuse (a locked layer's objects cannot be selected, a group
-member is not selectable alone), so it calls the item-level builders directly.
+The GUI runs the same operations (#826): the Properties panel's fields, the canvas
+items' menu toggles and the Plant Details panel's fields call
+:func:`edit_item_properties` and :func:`edit_plant_details`, which pass the item's
+id to ``set_object_properties`` / ``set_plant_details`` with the app's context. The
+Type combo and the context menu's Change Type call :func:`run_object_type_change`
+with the selection, the body ``change_object_type`` shares.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from open_garden_planner.core.object_properties import PropertyRefused
 from open_garden_planner.core.object_types import ObjectType
-from open_garden_planner.core.operations import operation
+from open_garden_planner.core.operations import OperationRefused, operation
 from open_garden_planner.ui.object_property_apply import (
     apply_object_properties,
     list_properties,
@@ -43,6 +47,8 @@ from open_garden_planner.ui.plant_details_apply import plant_details_command, re
 if TYPE_CHECKING:
     from open_garden_planner.core.commands import Command, CommandManager
     from open_garden_planner.ui.operations.context import OpContext
+
+_logger = logging.getLogger(__name__)
 
 
 def _resolve_items(
@@ -140,6 +146,67 @@ def set_object_properties(
         "item_ids": _ids(items),
         "changed_item_ids": changed,
     }
+
+
+def edit_item_properties(
+    widget: Any, item: Any, values: Mapping[str, Any], command_manager: Any = None
+) -> bool:
+    """A GUI field's edit of ``item``: ``set_object_properties`` as ONE undo step (#826).
+
+    The Properties panel's fields and the canvas items' menu toggles run the agent's
+    operation with the app's context (``context.item_context``). Returns ``False``
+    when nothing changed: the value already set (``unchanged``) pushes no step and
+    shows nothing, as the GUI always did. Every other refusal is one these fields
+    cannot produce (they offer valid values, on an object the user could select): it
+    is logged, never raised out of a Qt slot.
+
+    An item in no plan's scene (a loose item, or one in a bare ``QGraphicsScene`` that
+    a panel built on its own shows) is no plan's object: there is no plan to write, and
+    the table's command is applied to it directly, as the panel always did.
+    """
+    from open_garden_planner.ui.operations.context import in_plan_scene, item_context
+
+    if not in_plan_scene(item):
+        try:
+            apply_object_properties([item], values).execute()
+        except PropertyRefused:
+            return False
+        return True
+    context = item_context(widget, item, command_manager)
+    if context is None:  # pragma: no cover - an item with a scene has a context
+        return False
+    try:
+        set_object_properties(context, item_ids=[str(item_uuid(item))], properties=dict(values))
+    except OperationRefused as refused:
+        if refused.code != "unchanged":
+            _logger.warning("Property edit refused: %s", refused)
+        return False
+    return True
+
+
+def edit_plant_details(widget: Any, item: Any, details: Mapping[str, Any]) -> bool:
+    """A Plant Details panel edit: ``set_plant_details`` as ONE undo step (#826).
+
+    The agent's operation, with the app's context (``context.item_context``): a lifetime
+    date, a trait or an instance field. Returns ``False`` when nothing changed: the
+    value already set (``unchanged``), or a plant in no plan's scene (no plan holds it;
+    the panel never wrote one). Any other refusal is raised (an ``OperationRefused``,
+    a ``ValueError``): the caller says what is wrong, as it did before.
+    """
+    from open_garden_planner.ui.operations.context import in_plan_scene, item_context
+
+    if not in_plan_scene(item):
+        return False
+    context = item_context(widget, item)
+    if context is None:  # pragma: no cover - an item in a plan's scene has a context
+        return False
+    try:
+        set_plant_details(context, item_id=str(item_uuid(item)), details=dict(details))
+    except OperationRefused as refused:
+        if refused.code == "unchanged":
+            return False
+        raise
+    return True
 
 
 def run_object_type_change(

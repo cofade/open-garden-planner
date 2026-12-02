@@ -422,10 +422,18 @@ def reference_context_menu(item: ReferencePointItem) -> tuple[QMenu, Any]:
     layer_menu = item._build_move_to_layer_menu(menu)
     if layer_menu is not None:
         layer_menu.setEnabled(editable)
-        layer_menu.triggered.connect(lambda action: item._dispatch_move_to_layer(action.data()))
+        bind_signal(
+            layer_menu.triggered,
+            lambda action: item._dispatch_move_to_layer(action.data()),
+            op="set_objects_layer",
+        )
     arrange_menu = item._build_arrange_menu(menu)
     arrange_menu.setEnabled(editable)
-    arrange_menu.triggered.connect(lambda action: item._dispatch_arrange(action.data()))
+    bind_signal(
+        arrange_menu.triggered,
+        lambda action: item._dispatch_arrange(action.data()),
+        op="arrange_objects",
+    )
 
     menu.addSeparator()
     lock_action = item.build_lock_context_menu(menu)

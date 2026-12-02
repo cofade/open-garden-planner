@@ -1,0 +1,224 @@
+"""Group B of #826, area B2: the Properties panel, the Plant Details panel and the canvas
+items' menus run the agent's operations.
+
+Each GUI path is driven in a real ``GardenPlannerApp`` and checked twice: the plan
+changes as before, in ONE undo step, and the operation the agent's tool runs is the
+one that ran (a spy on the module attribute the GUI reaches it through). The new
+``set_objects_layer`` tool is also driven through a real MCP client.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from PyQt6.QtWidgets import QCheckBox, QMessageBox
+
+from open_garden_planner.app.application import GardenPlannerApp
+from open_garden_planner.app.settings import get_settings
+from open_garden_planner.core.object_types import ObjectType
+from open_garden_planner.models.layer import Layer
+from open_garden_planner.ui.canvas.items import CircleItem, RectangleItem
+from tests.agent_api_helpers import start_server
+from tests.integration.test_agent_api_writes import TOKEN, _run
+
+
+@pytest.fixture
+def window(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
+    get_settings().show_welcome_on_startup = False
+    monkeypatch.setattr(QMessageBox, "question",
+                        lambda *_a, **_k: QMessageBox.StandardButton.Discard)
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    win.canvas_scene.add_layer(Layer(name="Paths"))
+    try:
+        yield win
+    finally:
+        win._stop_agent_api()
+
+
+def _layer(win: GardenPlannerApp, name: str) -> Layer:
+    return next(layer for layer in win.canvas_scene.layers if layer.name == name)
+
+
+def _add(win: GardenPlannerApp, item: Any, layer: Layer) -> Any:
+    item.layer_id = layer.id
+    win.canvas_scene.addItem(item)
+    return item
+
+
+def _spy(monkeypatch: pytest.MonkeyPatch, module: Any, name: str) -> list[dict[str, Any]]:
+    """Record every call of ``module.name`` (the operation) and run it."""
+    calls: list[dict[str, Any]] = []
+    real = getattr(module, name)
+
+    def spy(ctx: Any, **params: Any) -> Any:
+        calls.append(params)
+        return real(ctx, **params)
+
+    monkeypatch.setattr(module, name, spy)
+    return calls
+
+
+def test_move_to_layer_moves_the_selection_in_one_step_onto_a_locked_layer_too(
+    window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from open_garden_planner.ui.operations import layers
+
+    calls = _spy(monkeypatch, layers, "set_objects_layer")
+    paths = _layer(window, "Paths")
+    first = next(layer for layer in window.canvas_scene.layers if layer is not paths)
+    a = _add(window, RectangleItem(0, 0, 100, 100), first)
+    b = _add(window, RectangleItem(300, 0, 100, 100), first)
+    a.setSelected(True)
+    b.setSelected(True)
+    paths.locked = True  # the menu lists a locked layer too, as it always did
+    manager = window.canvas_view.command_manager
+    depth = manager.undo_depth
+
+    a._dispatch_move_to_layer(paths.id)
+
+    assert (a.layer_id, b.layer_id) == (paths.id, paths.id)
+    assert manager.undo_depth == depth + 1
+    assert calls and calls[0]["onto_locked"] is True
+    assert sorted(calls[0]["item_ids"]) == sorted([str(a.item_id), str(b.item_id)])
+    manager.undo()
+    assert (a.layer_id, b.layer_id) == (first.id, first.id)
+
+
+def test_the_panels_label_field_runs_set_object_properties(
+    window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from open_garden_planner.ui.operations import properties
+
+    calls = _spy(monkeypatch, properties, "set_object_properties")
+    bed = _add(window, RectangleItem(0, 0, 200, 100, object_type=ObjectType.GARDEN_BED),
+               window.canvas_scene.active_layer)
+    panel = window.properties_panel
+    panel.set_selected_items([bed])
+    box = next(b for b in panel.findChildren(QCheckBox) if b.text() == "Show label on canvas")
+    manager = window.canvas_view.command_manager
+    depth = manager.undo_depth
+    was = bed.label_visible
+
+    box.setChecked(not was)
+
+    assert bed.label_visible is (not was)
+    assert manager.undo_depth == depth + 1
+    assert calls == [{"item_ids": [str(bed.item_id)], "properties": {"label_visible": not was}}]
+    manager.undo()
+    assert bed.label_visible is was
+
+
+def test_show_area_runs_set_object_properties(
+    window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from open_garden_planner.ui.operations import properties
+
+    calls = _spy(monkeypatch, properties, "set_object_properties")
+    rect = _add(window, RectangleItem(0, 0, 200, 100), window.canvas_scene.active_layer)
+    manager = window.canvas_view.command_manager
+    depth = manager.undo_depth
+
+    rect.toggle_area_label()
+
+    assert rect.area_label_visible is True
+    assert manager.undo_depth == depth + 1
+    assert calls[0]["properties"] == {"area_label_visible": True}
+
+
+def test_unlink_runs_set_parent_bed(
+    window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PyQt6.QtWidgets import QPushButton
+
+    from open_garden_planner.ui.operations import garden
+
+    calls = _spy(monkeypatch, garden, "set_parent_bed")
+    layer = window.canvas_scene.active_layer
+    bed = _add(window, RectangleItem(0, 0, 400, 400, object_type=ObjectType.GARDEN_BED), layer)
+    tree = _add(window, CircleItem(200, 200, 20, object_type=ObjectType.PERENNIAL), layer)
+    garden.set_parent_bed(window._agent_host.op_context, item_id=str(tree.item_id),
+                          bed_id=str(bed.item_id))
+    calls.clear()
+    panel = window.properties_panel
+    panel.set_selected_items([tree])
+    unlink = next(b for b in panel.findChildren(QPushButton) if b.text() == "Unlink")
+    manager = window.canvas_view.command_manager
+    depth = manager.undo_depth
+
+    unlink.click()
+
+    assert tree.parent_bed_id is None
+    assert manager.undo_depth == depth + 1
+    assert calls[0]["bed_id"] is None
+    manager.undo()
+    assert tree.parent_bed_id == bed.item_id
+
+
+def test_a_spin_drag_of_current_height_is_one_step_through_set_plant_details(
+    window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Policy 4 (#826): each tick runs the operation; the ticks of one drag merge."""
+    from open_garden_planner.ui.operations import properties
+
+    calls = _spy(monkeypatch, properties, "set_plant_details")
+    tree = _add(window, CircleItem(200, 200, 20, object_type=ObjectType.SHRUB),
+                window.canvas_scene.active_layer)
+    tree.setSelected(True)
+    window._update_plant_database_panel()
+    panel = window.plant_database_panel
+    panel.set_selected_items([tree])
+    manager = window.canvas_view.command_manager
+    depth = manager.undo_depth
+
+    for value in (10.0, 11.0, 12.0):
+        panel.current_height_spin.setValue(value)
+
+    assert tree.metadata["plant_instance"]["current_height_cm"] == 12.0
+    assert len(calls) == 3
+    assert manager.undo_depth == depth + 1, "the three ticks are one undo step"
+    manager.undo()
+    assert "current_height_cm" not in tree.metadata.get("plant_instance", {})
+
+
+def test_set_objects_layer_over_mcp_is_one_undo_step(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    paths = _layer(window, "Paths")
+    first = next(layer for layer in window.canvas_scene.layers if layer is not paths)
+    a = _add(window, RectangleItem(0, 0, 100, 100), first)
+    b = _add(window, RectangleItem(300, 0, 100, 100), first)
+    ids = [str(a.item_id), str(b.item_id)]
+    manager = window.canvas_view.command_manager
+    depth = manager.undo_depth
+    server, _ = start_server(window._agent_host.build_dispatcher(), write_token=TOKEN,
+                             writes_enabled=True)
+
+    async def body(ctx: Any) -> None:
+        http_client, ClientSession, url = ctx
+        async with (
+            http_client(url, headers={"Authorization": f"Bearer {TOKEN}"}) as (r, w, _),
+            ClientSession(r, w) as session,
+        ):
+            await session.initialize()
+            ok = await session.call_tool(
+                "set_objects_layer", {"item_ids": ids, "layer_id": str(paths.id)})
+            body.ok = ok.structuredContent  # type: ignore[attr-defined]
+            again = await session.call_tool(
+                "set_objects_layer", {"item_ids": ids, "layer_id": str(paths.id)})
+            body.again = again  # type: ignore[attr-defined]
+            undone = await session.call_tool("undo", {})
+            body.undone = undone.structuredContent  # type: ignore[attr-defined]
+
+    try:
+        _run(server, body, qtbot)
+    finally:
+        server.stop()
+
+    assert body.ok["action"] == "set_objects_layer"  # type: ignore[attr-defined]
+    assert body.ok["changed_item_ids"] == ids  # type: ignore[attr-defined]
+    again = body.again  # type: ignore[attr-defined]
+    assert again.isError and "already on layer" in again.content[0].text
+    assert (a.layer_id, b.layer_id) == (first.id, first.id), "one undo restored both"
+    assert manager.undo_depth == depth

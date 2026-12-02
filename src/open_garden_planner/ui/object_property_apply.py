@@ -112,9 +112,9 @@ __all__ = [
     "valid_object_types",
     "list_properties",
     "property_command",
+    "transform_values",
     "read_property",
     "register_live_edit",
-    "run_property",
 ]
 
 _UNSET: Any = object()
@@ -624,36 +624,16 @@ def _group_command(item: Any, group: str, values: Mapping[str, Any], facts: Item
     return _command(item, BY_KEY[next(iter(values))], old, new, _apply_fill_transform)
 
 
-def fill_transform_command(item: Any, transform: FillTransform) -> Command | None:
-    """The panel's pattern transform rows send the whole transform at once."""
-    return _group_command(
-        item, "fill_transform",
-        {key: getattr(transform, field) for key, field in _TRANSFORM_FIELDS.items()},
-        item_facts(item),
-    )
+def transform_values(transform: FillTransform) -> dict[str, Any]:
+    """A whole pattern transform as the table's four keys, in the table's order: the
+    request ``set_object_properties`` turns into ONE command (the panel's rows, #826)."""
+    return {key: getattr(transform, field) for key, field in _TRANSFORM_FIELDS.items()}
 
 
 def _scene_manager(item: Any) -> Any:
     scene = item.scene()
     getter = getattr(scene, "get_command_manager", None)
     return getter() if callable(getter) else None
-
-
-def run_property(item: Any, key: str, value: Any) -> bool:
-    """A canvas gesture on one property: execute its command on the item's stack.
-
-    Returns ``False`` (and pushes nothing) when the value is already set. Without
-    a command manager (an item not in a plan's scene) the edit is still applied.
-    """
-    command = property_command(item, key, value)
-    if command is None:
-        return False
-    manager = _scene_manager(item)
-    if manager is not None:
-        manager.execute(command)
-    else:
-        command.execute()
-    return True
 
 
 def register_live_edit(item: Any, key: str, value: Any, old: Any) -> bool:
@@ -909,8 +889,8 @@ def trait_command(item: Any, field: str, value: Any, *, checked: bool = True) ->
 
     ``permaculture_layer`` is one ``PermacultureLayer`` value; ``functions`` a list
     of ``PlantFunction`` values. ``None`` when the value is already set or the
-    plant has no species snapshot. ``checked=False`` is the legacy
-    ``plant_traits.change_trait`` contract: any species-snapshot field, unchecked.
+    plant has no species snapshot. ``checked=False``: any species-snapshot field,
+    unchecked (a test's direct edit of a species field, which no operation offers).
 
     Raises:
         PropertyRefused: ``unknown_property`` or ``invalid_value``.

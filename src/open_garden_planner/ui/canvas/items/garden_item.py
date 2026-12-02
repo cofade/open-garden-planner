@@ -1214,7 +1214,8 @@ class GardenItemMixin(PositionLockMixin):
                 if grid_enabled
                 else QCoreApplication.translate("BedActions", "Show Grid")
             )
-            actions.toggle_grid = menu.addAction(label)
+            actions.toggle_grid = bind_action(label, op="set_object_properties", parent=menu)
+            menu.addAction(actions.toggle_grid)
         if supports_soil:
             # The dialog's answer is recorded by record_soil_test's body (add_soil_record).
             soil_action = bind_action(
@@ -1235,9 +1236,12 @@ class GardenItemMixin(PositionLockMixin):
         )
         menu.addAction(harvest_action)
         actions.log_harvest = harvest_action
-        actions.plan_succession = menu.addAction(
-            QCoreApplication.translate("BedActions", "Plan Succession…")
+        # The dialog's answer is the set_succession_plan operation's (the app's handler).
+        actions.plan_succession = bind_action(
+            QCoreApplication.translate("BedActions", "Plan Succession…"),
+            op="set_succession_plan", parent=menu,
         )
+        menu.addAction(actions.plan_succession)
         return actions
 
     def dispatch_bed_action(
@@ -1255,10 +1259,10 @@ class GardenItemMixin(PositionLockMixin):
         if scene is None:
             return False
         if action is actions.toggle_grid and actions.toggle_grid is not None:
-            # one undo step through the property table (#816)
-            from open_garden_planner.ui.object_property_apply import run_property
+            # one undo step: the agent's set_object_properties (#816, #826)
+            from open_garden_planner.ui.operations.properties import edit_item_properties
 
-            run_property(self, "grid_enabled", not self._grid_enabled)
+            edit_item_properties(None, self, {"grid_enabled": not self._grid_enabled})
             scene.selectionChanged.emit()
             return True
         views = scene.views()
@@ -1646,10 +1650,12 @@ class GardenItemMixin(PositionLockMixin):
         self._update_area_label()
 
     def toggle_area_label(self) -> None:
-        """The context menu's Show Area: one undo step (it is saved, #816)."""
-        from open_garden_planner.ui.object_property_apply import run_property
+        """The context menu's Show Area: one undo step (it is saved, #816).
 
-        run_property(self, "area_label_visible", not self._area_label_visible)
+        The agent's ``set_object_properties`` (#826)."""
+        from open_garden_planner.ui.operations.properties import edit_item_properties
+
+        edit_item_properties(None, self, {"area_label_visible": not self._area_label_visible})
 
     def _draw_soil_mismatch_border(self, painter: Any) -> None:
         """Draw 4px amber/red border when a soil-plant mismatch exists (US-12.10d).
@@ -1888,7 +1894,16 @@ class GardenItemMixin(PositionLockMixin):
                 def keyPressEvent(self, event: Any) -> None:
                     """Handle key presses - Enter/Escape to finish editing."""
                     from PyQt6.QtCore import Qt
-                    if event.key() == Qt.Key.Key_Return or event.key() == Qt.Key.Key_Enter:
+                    if event.key() in (
+                        declare_key(
+                            "GardenItemMixin.start_label_edit.EditableLabel.keyPressEvent",
+                            Qt.Key.Key_Return, op="set_object_properties",
+                        ),
+                        declare_key(
+                            "GardenItemMixin.start_label_edit.EditableLabel.keyPressEvent",
+                            Qt.Key.Key_Enter, op="set_object_properties",
+                        ),
+                    ):
                         if hasattr(self.parent_item, '_finish_label_edit'):
                             self.parent_item._finish_label_edit()
                         self.clearFocus()
@@ -1986,10 +2001,10 @@ class GardenItemMixin(PositionLockMixin):
             if self._label_item is not None:
                 self._label_item.show()
             return
-        # one undo step through the property table (#816)
-        from open_garden_planner.ui.object_property_apply import run_property
+        # one undo step: the agent's set_object_properties (#816, #826)
+        from open_garden_planner.ui.operations.properties import edit_item_properties
 
-        run_property(self, "name", raw_text.strip())
+        edit_item_properties(None, self, {"name": raw_text.strip()})
         if self._label_item is not None:
             self._label_item.show()
 
@@ -2027,17 +2042,19 @@ class GardenItemMixin(PositionLockMixin):
         layer_menu: QMenu = parent_menu.addMenu(label)
         for layer in layers:
             if layer.id != self._layer_id:
-                action = layer_menu.addAction(layer.name)
+                action = bind_action(layer.name, op="set_objects_layer", parent=layer_menu)
+                layer_menu.addAction(action)
                 action.setData(layer.id)
         return layer_menu
 
     def _dispatch_move_to_layer(self, target_layer_id: "uuid.UUID") -> None:
         """Move all selected items (or just *self*) to *target_layer_id*.
 
-        Wraps the change in a :class:`MoveToLayerCommand` so that it is
-        fully undoable via the command manager.
+        The agent's ``set_objects_layer`` (#826): one undoable
+        :class:`MoveToLayerCommand` step. The menu lists every other layer, a
+        locked one too, as it always did (``onto_locked``).
         """
-        from open_garden_planner.core.commands import MoveToLayerCommand
+        from open_garden_planner.ui.operations.layers import move_items_to_layer
 
         if self.parentItem() is not None:  # type: ignore[attr-defined]
             # A group member stays on its group's layer (#771).
@@ -2046,14 +2063,7 @@ class GardenItemMixin(PositionLockMixin):
         if not scene:
             return
         selected = [i for i in scene.selectedItems() if hasattr(i, "layer_id")]
-        items = selected if selected else [self]
-        target_layer = scene.get_layer_by_id(target_layer_id)
-        layer_name = target_layer.name if target_layer else str(target_layer_id)
-        cmd = MoveToLayerCommand(items, target_layer_id, scene, layer_name)
-        if scene._command_manager:
-            scene._command_manager.execute(cmd)
-        else:
-            cmd.execute()  # graceful fallback (e.g. in unit tests without CanvasView)
+        move_items_to_layer(None, selected if selected else [self], target_layer_id)
 
     # ------------------------------------------------------------------
     # Stacking-order helpers (shared by all item context menus, issue #338)
@@ -2099,7 +2109,8 @@ class GardenItemMixin(PositionLockMixin):
             ),
         )
         for mode, text, icon_name in entries:
-            action = arrange_menu.addAction(text)
+            action = bind_action(text, op="arrange_objects", parent=arrange_menu)
+            arrange_menu.addAction(action)
             action.setData(mode)
             icon = get_icon(icon_name)
             if icon is not None:
@@ -2138,16 +2149,17 @@ class GardenItemMixin(PositionLockMixin):
                 view.arrange_selected(mode)
                 return
 
-        from open_garden_planner.ui.canvas.arrange import build_arrange_command
+        # The body arrange_objects and every arrange surface share (#817, #826).
+        from open_garden_planner.ui.operations.context import item_context
+        from open_garden_planner.ui.operations.selection import arrange_items
 
         items = selected or [self]
-        cmd, _outcome = build_arrange_command(scene, items, mode)
+        context = item_context(None, self)
+        if context is None:
+            return
+        cmd = arrange_items(context, items, mode).command
         if cmd is None:
             return  # no-op refusal: outcome messages live only in CanvasView.arrange_selected
-        if scene._command_manager:
-            scene._command_manager.execute(cmd)
-        else:
-            cmd.execute()  # graceful fallback (e.g. in unit tests without CanvasView)
         status_view = next(
             (v for v in scene.views() if hasattr(v, "set_status_message")), None
         )

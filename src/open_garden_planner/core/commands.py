@@ -2614,9 +2614,18 @@ class PlantInstanceEditCommand(Command):
 
     def merge_from(self, edit: "PlantInstanceEditCommand") -> None:
         """Apply a tick without replacing the gesture's original snapshot."""
+        self.absorb_applied(edit)
+        edit.execute()
+
+    def absorb_applied(self, edit: "PlantInstanceEditCommand") -> None:
+        """Take over ``edit``'s result, already applied: one undo step for a gesture.
+
+        ``edit`` was executed (by ``set_plant_details``, #826) right after this
+        command; the caller then takes ``edit`` off the stack (``discard``). Writes
+        nothing: an undo of this command still restores the gesture's start.
+        """
         if edit._item is not self._item:
             raise ValueError("Cannot merge edits to different plants")
-        edit.execute()
         self._new_instance = deepcopy(edit._new_instance)
 
 

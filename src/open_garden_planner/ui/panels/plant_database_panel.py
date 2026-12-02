@@ -7,7 +7,15 @@ from copy import deepcopy
 from datetime import date
 from typing import Any, cast
 
-from PyQt6.QtCore import QDate, QObject, QSignalBlocker, Qt, QThread, pyqtSignal
+from PyQt6.QtCore import (
+    QCoreApplication,
+    QDate,
+    QObject,
+    QSignalBlocker,
+    Qt,
+    QThread,
+    pyqtSignal,
+)
 from PyQt6.QtGui import QShowEvent, QWheelEvent
 from PyQt6.QtWidgets import (
     QAbstractSpinBox,
@@ -62,7 +70,6 @@ from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.operations.context import library_context
 from open_garden_planner.ui.operations.libraries import save_custom_plant
 from open_garden_planner.ui.plant_species_assignment import (
-    apply_species_to_item,
     confirm_apply_database_values,
     plant_source_label,
 )
@@ -124,137 +131,6 @@ class ClickableDateEdit(QDateEdit):
             minimum if self.specialValueText() else QDate.currentDate())
         self.setDateRange(min(minimum, selected), max(maximum, selected))
         self.setDate(selected)
-
-
-class EditableField(QWidget):
-    """A field that shows a label and allows inline editing on double-click."""
-
-    value_changed = pyqtSignal()
-
-    def __init__(
-        self,
-        field_type: str = "text",
-        enum_class: type | None = None,
-        parent: QWidget | None = None,
-    ) -> None:
-        """Initialize the editable field.
-
-        Args:
-            field_type: Type of field - "text", "enum", "number", "bool"
-            enum_class: Enum class for enum fields
-            parent: Parent widget
-        """
-        super().__init__(parent)
-        self.field_type = field_type
-        self.enum_class = enum_class
-        self._value: str | int | float | bool | None = None
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-
-        # Common style for consistent sizing
-        common_style = "font-weight: bold; padding: 0px; margin: 0px;"
-
-        # Display label
-        self.label = QLabel()
-        self.label.setWordWrap(True)
-        self.label.setStyleSheet(common_style)
-        self.label.mouseDoubleClickEvent = lambda _: self._start_editing()
-        layout.addWidget(self.label)
-
-        # Edit widgets (hidden by default)
-        if field_type == "text":
-            self.edit_widget = QLineEdit()
-            self.edit_widget.setStyleSheet(common_style)
-            self.edit_widget.editingFinished.connect(self._finish_editing)
-            self.edit_widget.returnPressed.connect(self._finish_editing)
-        elif field_type == "enum":
-            self.edit_widget = QComboBox()
-            self.edit_widget.setStyleSheet(common_style)
-            if enum_class:
-                for item in enum_class:
-                    self.edit_widget.addItem(
-                        item.value.replace("_", " ").title(), item.value
-                    )
-            self.edit_widget.currentIndexChanged.connect(self._finish_editing)
-        elif field_type == "number":
-            self.edit_widget = QLineEdit()
-            self.edit_widget.setStyleSheet(common_style)
-            self.edit_widget.editingFinished.connect(self._finish_editing)
-            self.edit_widget.returnPressed.connect(self._finish_editing)
-        elif field_type == "bool":
-            self.edit_widget = QCheckBox()
-            self.edit_widget.setStyleSheet(common_style)
-            self.edit_widget.stateChanged.connect(self._finish_editing)
-        else:
-            self.edit_widget = QLineEdit()
-            self.edit_widget.setStyleSheet(common_style)
-            self.edit_widget.editingFinished.connect(self._finish_editing)
-
-        self.edit_widget.hide()
-        layout.addWidget(self.edit_widget)
-
-    def set_value(self, value: str | int | float | bool | None) -> None:
-        """Set the field value."""
-        self._value = value
-        if value is None or value == "":
-            self.label.setText("N/A")
-        elif self.field_type == "enum":
-            # Format enum values consistently with combobox display
-            self.label.setText(str(value).replace("_", " ").title())
-        else:
-            self.label.setText(str(value))
-
-    def get_value(self) -> str | int | float | bool | None:
-        """Get the field value."""
-        return self._value
-
-    def _start_editing(self) -> None:
-        """Start inline editing."""
-        self.label.hide()
-
-        if self.field_type == "text":
-            self.edit_widget.setText(self._value or "")
-            self.edit_widget.selectAll()
-        elif self.field_type == "enum":
-            # Find and select current value
-            index = self.edit_widget.findData(self._value)
-            if index >= 0:
-                self.edit_widget.setCurrentIndex(index)
-        elif self.field_type == "number":
-            self.edit_widget.setText(str(self._value) if self._value else "")
-            self.edit_widget.selectAll()
-        elif self.field_type == "bool":
-            self.edit_widget.setChecked(bool(self._value))
-
-        self.edit_widget.show()
-        self.edit_widget.setFocus()
-
-    def _finish_editing(self) -> None:
-        """Finish inline editing."""
-        old_value = self._value
-
-        if self.field_type == "text":
-            self._value = self.edit_widget.text().strip() or None
-        elif self.field_type == "enum":
-            self._value = self.edit_widget.currentData()
-        elif self.field_type == "number":
-            text = self.edit_widget.text().strip()
-            try:
-                self._value = float(text) if text else None
-            except ValueError:
-                self._value = old_value  # Keep old value if invalid
-        elif self.field_type == "bool":
-            self._value = self.edit_widget.isChecked()
-
-        self.edit_widget.hide()
-        self.set_value(self._value)
-        self.label.show()
-
-        # Emit signal if value changed
-        if self._value != old_value:
-            self.value_changed.emit()
 
 
 #: Edge of the plant drawing in the profile's 96 px tile, in logical pixels: the
@@ -494,13 +370,21 @@ class PlantDatabasePanel(QWidget):
         # Create custom plant button
         self.create_custom_button = QPushButton(self.tr("Create Custom"))
         self.create_custom_button.setToolTip(self.tr("Create a custom plant species entry"))
-        self.create_custom_button.clicked.connect(self._on_create_custom_plant)
+        bind_signal(
+            self.create_custom_button.clicked,
+            self._on_create_custom_plant,
+            op="apply_species_record",
+        )
         button_layout.addWidget(self.create_custom_button)
 
         # Load from custom library button
         self.load_custom_button = QPushButton(self.tr("Load Custom"))
         self.load_custom_button.setToolTip(self.tr("Load a plant from your custom library"))
-        self.load_custom_button.clicked.connect(self._on_load_custom_plant)
+        bind_signal(
+            self.load_custom_button.clicked,
+            self._on_load_custom_plant,
+            op="apply_species_record",
+        )
         button_layout.addWidget(self.load_custom_button)
 
         layout.addLayout(button_layout)
@@ -569,7 +453,11 @@ class PlantDatabasePanel(QWidget):
         self.layer_combo = QComboBox()
         for layer in (PermacultureLayer.UNKNOWN, *[v for v in PermacultureLayer if v != PermacultureLayer.UNKNOWN]):
             self.layer_combo.addItem(trait_label(layer.value), layer.value)
-        self.layer_combo.currentIndexChanged.connect(self._on_layer_changed)
+        bind_signal(
+            self.layer_combo.currentIndexChanged,
+            self._on_layer_changed,
+            op="set_plant_details",
+        )
         self.details_form.addRow(self.tr("Food-forest layer:"), self.layer_combo)
         self.functions_list = QListWidget()
         self.functions_list.setMaximumHeight(130)
@@ -579,7 +467,11 @@ class PlantDatabasePanel(QWidget):
             row.setFlags(row.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             row.setCheckState(Qt.CheckState.Unchecked)
             self.functions_list.addItem(row)
-        self.functions_list.itemChanged.connect(self._on_functions_changed)
+        bind_signal(
+            self.functions_list.itemChanged,
+            self._on_functions_changed,
+            op="set_plant_details",
+        )
         self.details_form.addRow(self.tr("Recorded functions:"), self.functions_list)
         self._register_refresh(self.layer_combo, self._refresh_layer)
         self._register_refresh(self.functions_list, self._refresh_functions)
@@ -614,7 +506,11 @@ class PlantDatabasePanel(QWidget):
         self.variety_edit = QLineEdit()
         self.variety_edit.setPlaceholderText(self.tr("Enter variety or cultivar..."))
         self.variety_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.variety_edit.editingFinished.connect(self._on_instance_field_changed)
+        bind_signal(
+            self.variety_edit.editingFinished,
+            self._on_instance_field_changed,
+            op="set_plant_details",
+        )
         self.details_form.addRow(self.tr("Variety:"), self.variety_edit)
 
         # === PLANT CHARACTERISTICS ===
@@ -734,7 +630,11 @@ class PlantDatabasePanel(QWidget):
         self.current_height_spin.setSuffix(" cm")
         self.current_height_spin.setSpecialValueText(self.tr("—"))  # — when unset (#231)
         self.current_height_spin.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.current_height_spin.valueChanged.connect(self._on_current_height_changed)
+        bind_signal(
+            self.current_height_spin.valueChanged,
+            self._on_current_height_changed,
+            op="set_plant_details",
+        )
         self.details_form.addRow(self.tr("Current Height:"), self.current_height_spin)
 
         # Current Spread (instance-specific)
@@ -745,7 +645,11 @@ class PlantDatabasePanel(QWidget):
         self.current_spread_spin.setSuffix(" cm")
         self.current_spread_spin.setSpecialValueText(self.tr("—"))  # — when unset (#231)
         self.current_spread_spin.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.current_spread_spin.valueChanged.connect(self._on_current_spread_changed)
+        bind_signal(
+            self.current_spread_spin.valueChanged,
+            self._on_current_spread_changed,
+            op="set_plant_details",
+        )
         self.details_form.addRow(self.tr("Current Spread:"), self.current_spread_spin)
 
         # === EDIBILITY ===
@@ -867,7 +771,11 @@ class PlantDatabasePanel(QWidget):
         self.planting_date_edit = ClickableDateEdit()
         self.planting_date_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         # Date is already initialized to minimum date in __init__, shows as empty
-        self.planting_date_edit.dateChanged.connect(self._on_planting_date_changed)
+        bind_signal(
+            self.planting_date_edit.dateChanged,
+            self._on_planting_date_changed,
+            op="set_plant_details",
+        )
         planting_layout.addWidget(self.planting_date_edit, 1)
 
         # Age label (calculated from planting date)
@@ -882,12 +790,19 @@ class PlantDatabasePanel(QWidget):
         self.removal_date_edit = ClickableDateEdit()
         self.removal_date_edit.setSpecialValueText(self.tr("Not removed"))
         self.removal_date_edit.set_stored_date(None)
-        self.removal_date_edit.dateChanged.connect(self._on_removal_date_changed)
+        bind_signal(
+            self.removal_date_edit.dateChanged,
+            self._on_removal_date_changed,
+            op="set_plant_details",
+        )
         removal_layout.addWidget(self.removal_date_edit, 1)
         self.clear_removal_button = QToolButton()
         self.clear_removal_button.setText(self.tr("Clear"))
-        self.clear_removal_button.clicked.connect(
-            lambda: self.removal_date_edit.setDate(self.removal_date_edit.minimumDate()))
+        bind_signal(
+            self.clear_removal_button.clicked,
+            lambda: self.removal_date_edit.setDate(self.removal_date_edit.minimumDate()),
+            op="set_plant_details",
+        )
         removal_layout.addWidget(self.clear_removal_button)
         self.details_form.addRow(self.tr("Removed on:"), removal_layout)
 
@@ -929,7 +844,11 @@ class PlantDatabasePanel(QWidget):
 
         self.seed_packet_combo = QComboBox()
         self.seed_packet_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.seed_packet_combo.currentIndexChanged.connect(self._on_seed_packet_changed)
+        bind_signal(
+            self.seed_packet_combo.currentIndexChanged,
+            self._on_seed_packet_changed,
+            op="set_plant_details",
+        )
         seed_link_vbox.addWidget(self.seed_packet_combo)
 
         self.seed_packet_info_lbl = QLabel()
@@ -990,33 +909,6 @@ class PlantDatabasePanel(QWidget):
             self._is_spin_gesture()
             and pending is not None
             and getattr(pending, "_cmd_kind", None) == "species"
-            and mgr.peek_undo() is pending
-            and getattr(pending, "_item", None) is cmd._item
-            and self._last_spin_widget is self.sender()
-        ):
-            pending.merge_from(cmd)
-            note_plan_changed(cmd._item.scene())
-            return True
-        mgr.execute(cmd)
-        from PyQt6.QtWidgets import QAbstractSpinBox as _Spin
-
-        spin_sender = self.sender() if isinstance(self.sender(), _Spin) else None
-        self._last_spin_cmd = cmd if spin_sender is not None else None
-        self._last_spin_widget = spin_sender
-        return False
-
-    def _push_or_merge_instance_cmd(self, cmd: Any) -> bool:
-        """Execute ``cmd`` or merge it into a pending spin gesture."""
-        mgr = self._command_manager
-        if mgr is None:
-            cmd.execute()
-            return False
-        cmd._cmd_kind = "instance"
-        pending = self._last_spin_cmd
-        if (
-            self._is_spin_gesture()
-            and pending is not None
-            and getattr(pending, "_cmd_kind", None) == "instance"
             and mgr.peek_undo() is pending
             and getattr(pending, "_item", None) is cmd._item
             and self._last_spin_widget is self.sender()
@@ -1535,21 +1427,33 @@ class PlantDatabasePanel(QWidget):
         key_edit.setPlaceholderText(self.tr("Field name"))
         key_edit.setText(key)
         key_edit.setMaximumWidth(100)
-        key_edit.editingFinished.connect(lambda: self._on_custom_field_changed())
+        bind_signal(
+            key_edit.editingFinished,
+            lambda: self._on_custom_field_changed(),
+            op="set_plant_details",
+        )
         row_layout.addWidget(key_edit)
 
         # Value input
         value_edit = QLineEdit()
         value_edit.setPlaceholderText(self.tr("Value"))
         value_edit.setText(value)
-        value_edit.editingFinished.connect(lambda: self._on_custom_field_changed())
+        bind_signal(
+            value_edit.editingFinished,
+            lambda: self._on_custom_field_changed(),
+            op="set_plant_details",
+        )
         row_layout.addWidget(value_edit, 1)
 
         # Remove button
         remove_btn = QPushButton("×")
         remove_btn.setFixedWidth(24)
         remove_btn.setToolTip(self.tr("Remove this field"))
-        remove_btn.clicked.connect(lambda: self._on_remove_custom_field(row_widget))
+        bind_signal(
+            remove_btn.clicked,
+            lambda: self._on_remove_custom_field(row_widget),
+            op="set_plant_details",
+        )
         row_layout.addWidget(remove_btn)
 
         # Store references for later retrieval
@@ -1603,40 +1507,69 @@ class PlantDatabasePanel(QWidget):
         if self._in_commit:
             return
 
-        # metadata is a read-only property backed by a dict that always exists,
-        # so there's nothing to initialize here.
-        # One rule for the panel and the agent (#816): an empty value removes
-        # the key, and a no-op adds no history entry.
+        # One rule for the panel and the agent (#816): an empty value removes the
+        # key, and a no-op adds no history entry. The write is the agent's
+        # set_plant_details (#826); the ticks of one spin drag still merge into ONE
+        # step (#559): the tick's step is folded into the gesture's first and taken
+        # off the stack (``discard``), which writes nothing.
+        from open_garden_planner.core.commands import PlantInstanceEditCommand
+        from open_garden_planner.ui.operations.context import in_plan_scene, item_context
+        from open_garden_planner.ui.operations.properties import set_plant_details
         from open_garden_planner.ui.plant_details_apply import plant_instance_command
 
-        cmd = plant_instance_command(self._current_plant_item, key, value)
-        if cmd is None:
+        item = self._current_plant_item
+        if not in_plan_scene(item):
+            # A plant in no plan (a loose item a test builds): no plan to write,
+            # so the edit is applied to it directly, as the panel always did.
+            command = plant_instance_command(item, key, value)
+            if command is not None:
+                command.execute()
+                item.update()
             return
-        if self._command_manager is not None:
-            self._push_or_merge_instance_cmd(cmd)
+        context = item_context(self, item, self._command_manager)
+        if context is None:  # pragma: no cover - an item in a plan's scene has a context
+            return
+        manager = context.command_manager
+        sender = self.sender()
+        spin = sender if isinstance(sender, QAbstractSpinBox) else None
+        pending = self._last_spin_cmd
+        merge_into = (
+            pending
+            if spin is not None
+            and isinstance(pending, PlantInstanceEditCommand)
+            and getattr(pending, "_cmd_kind", None) == "instance"
+            and manager.peek_undo() is pending
+            and pending._item is item
+            and self._last_spin_widget is spin
+            else None
+        )
+        try:
+            set_plant_details(context, item_id=str(item.item_id), details={key: value})
+        except OperationRefused as refused:
+            if refused.code != "unchanged":
+                logger.warning("Plant detail not saved: %s", refused)
+            return
+        top = manager.peek_undo()
+        if merge_into is not None and isinstance(top, PlantInstanceEditCommand):
+            merge_into.absorb_applied(top)
+            manager.discard(top)
+        elif isinstance(top, PlantInstanceEditCommand):
+            top._cmd_kind = "instance"  # type: ignore[attr-defined]
+            self._last_spin_cmd = top if spin is not None else None
+            self._last_spin_widget = spin
         else:
-            cmd.execute()
+            self._last_spin_cmd = None
+            self._last_spin_widget = None
 
         # A metadata-only write repaints nothing, so QGraphicsScene.changed
-        # never fires; the command moves the plan revision via stack_changed
-        # (and this nudge covers the no-manager fallback). Derived overlays
-        # subscribe to exactly those two, so without this the sun/shade shadow
-        # keeps showing the OLD size after the user edits Current
+        # never fires; the command moves the plan revision via stack_changed.
+        # Derived overlays subscribe to exactly those two, so without this the
+        # sun/shade shadow keeps showing the OLD size after the user edits Current
         # height/spread (US-E8 reads both straight off this dict). See §11.4.
-        self._current_plant_item.update()
-        # … and what follows the PLAN rather than its repaints (the 3D view) is
-        # told directly for the fallback path (ADR-060 decision 5).
-        note_plan_changed(self._current_plant_item.scene())
-
-        # Mark project as dirty
-        scene = self._current_plant_item.scene()
-        if scene and hasattr(scene, "views"):
-            for view in scene.views():
-                if hasattr(view, "window"):
-                    window = view.window()
-                    if hasattr(window, "_project_manager"):
-                        window._project_manager.mark_dirty()
-                        break
+        item.update()
+        # … and what follows the PLAN rather than its repaints (the 3D view) is told
+        # directly too: listeners coalesce (ADR-060 decision 5).
+        note_plan_changed(item.scene())
 
     def _register_refresh(self, widget: QWidget, refresher: Callable[[PlantSpeciesData], None]) -> None:
         self._trait_refreshers.append((widget, refresher))
@@ -2399,17 +2332,80 @@ class PlantDatabasePanel(QWidget):
 
     def _apply_species_to_item(
         self, plant_item: QGraphicsItem, species_dict: dict
-    ) -> None:
-        """Assign a database species dict to a plant item (undoable + repaints).
+    ) -> bool:
+        """Assign a species record to a plant item: one undo step (#213, #826).
 
-        Thin wrapper over :func:`apply_species_to_item` that supplies this panel
-        as the dialog parent. See issue #213.
+        The agent's ``apply_species_record`` (the operation Plants > Search Plant
+        Database's OK runs, #834): the record merged with the bundled calendar, the
+        plant's species name and its footprint. The question about a conflicting
+        manual spacing override is asked here, before the operation, and its answer
+        is the operation's ``apply_database_size``; a plant the operation refuses (a
+        locked or grouped one) is refused BEFORE the question. A constrained plant takes
+        the record as it always did here (``allow_constrained``, the panel's alone).
+        Returns ``False`` when it was refused, with the reason in the canvas status bar.
         """
-        apply_species_to_item(
-            plant_item,
-            species_dict,
-            confirm=self._confirm_apply_database_values,
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.context import item_context
+        from open_garden_planner.ui.operations.network import (
+            apply_species_record,
+            require_species_target,
         )
+        from open_garden_planner.ui.plant_species_assignment import (
+            species_override_conflicts,
+        )
+
+        context = item_context(self, plant_item, self._command_manager)
+        if context is None:
+            return False
+        item_id = str(cast(Any, plant_item).item_id)
+        try:
+            require_species_target(context, item_id, allow_constrained=True)
+            apply_database_size = True
+            if species_override_conflicts(plant_item, merge_calendar_data(dict(species_dict))):
+                apply_database_size = self._confirm_apply_database_values()
+            apply_species_record(
+                context, item_id=item_id, species=dict(species_dict),
+                apply_database_size=apply_database_size, allow_constrained=True,
+            )
+        except OperationRefused as refused:
+            if refused.code == "unchanged":
+                return True  # already this record: nothing to do, nothing to say
+            self._show_status(message_for(self.species_refusal_messages(), refused))
+            return False
+        return True
+
+    @staticmethod
+    def species_refusal_messages() -> dict[str, str]:
+        """The status text Load and Create Custom Plant show for each refusal of their
+        apply (``network.APPLY_SPECIES_CODES``): Search Plant Database's sentences."""
+        from open_garden_planner.core.tools.refusal_messages import common_messages
+
+        return {
+            **common_messages(),
+            "not_a_plant": QCoreApplication.translate(
+                "GardenPlannerApp",
+                "Select a plant object (tree, shrub, or perennial) to assign species data"
+            ),
+            "unchanged": QCoreApplication.translate(
+                "GardenPlannerApp", "The plant already has this species data"
+            ),
+            "invalid_species": QCoreApplication.translate(
+                "GardenPlannerApp", "The species record is incomplete"
+            ),
+            "not_a_bool": QCoreApplication.translate(
+                "GardenPlannerApp", "The species record is incomplete"
+            ),
+        }
+
+    def _show_status(self, text: str) -> None:
+        """Show ``text`` in the window's status bar (the canvas view's), if any."""
+        item = self._current_plant_item
+        scene = item.scene() if item is not None else None
+        for view in scene.views() if scene is not None else []:
+            show = getattr(view, "set_status_message", None)
+            if callable(show):
+                show(text)
+                return
 
     def _confirm_apply_database_values(self) -> bool:
         """Ask whether to overwrite a differing manual override with the DB value.
@@ -2454,9 +2450,10 @@ class PlantDatabasePanel(QWidget):
         if dialog.exec() and dialog.selected_plant:
             # Assign selected plant to the item (undoable + repaints canvas)
             plant_item = self._current_plant_item
-            self._apply_species_to_item(
+            if not self._apply_species_to_item(
                 plant_item, merge_calendar_data(dialog.selected_plant.to_dict())
-            )
+            ):
+                return
 
             # Show the plant data for editing
             self._show_plant_data(dialog.selected_plant, plant_item)
@@ -2495,7 +2492,8 @@ class PlantDatabasePanel(QWidget):
         species_dict["source_id"] = plant_id
 
         # Assign to the selected plant item (undoable + repaints canvas)
-        self._apply_species_to_item(plant_item, species_dict)
+        if not self._apply_species_to_item(plant_item, species_dict):
+            return
 
         # Show the plant data for editing
         self._show_plant_data(custom_plant, plant_item)

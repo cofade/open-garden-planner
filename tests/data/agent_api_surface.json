@@ -9594,6 +9594,7 @@
         "set_object_height",
         "list_layers",
         "set_object_layer",
+        "set_objects_layer",
         "create_layer",
         "rename_layer",
         "delete_layer",
@@ -41131,6 +41132,83 @@
               "changed_item_ids"
             ],
             "title": "PropertyWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Move several objects to one layer as ONE undoable step.\n\n            The app's \"Move to Layer\" on a selection: every named object goes to\n            the layer, and one undo puts each back on its own layer at its exact\n            stacking position. Only the named objects move: a bed's contained\n            plants keep their own layer. An object already on that layer is left\n            as it is (changed_item_ids lists the ones that moved). A journal pin\n            may be named: only its layer changes, never its note.\n\n            Layer ids come from list_layers; object ids from list_objects. Fails,\n            changing nothing, if any object is unknown, named twice, a group\n            member or on a locked layer, if the layer is unknown or locked, or if\n            every object is already on that layer.\n\n            Args:\n                item_ids: The objects' stable UUIDs (from list_objects), each once.\n                layer_id: The target layer's stable UUID (from list_layers).\n            ",
+          "inputSchema": {
+            "properties": {
+              "item_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "layer_id": {
+                "title": "Layer Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_ids",
+              "layer_id"
+            ],
+            "title": "set_objects_layerArguments",
+            "type": "object"
+          },
+          "name": "set_objects_layer",
+          "outputSchema": {
+            "description": "Result of ``set_objects_layer`` (#826): several objects moved onto one layer.\n\nIts own model rather than a ``WriteResult`` or ``ObjectsWriteResult`` action, so no\nother write tool's published output schema changes.",
+            "properties": {
+              "action": {
+                "const": "set_objects_layer",
+                "description": "The mutation performed.",
+                "title": "Action",
+                "type": "string"
+              },
+              "changed_item_ids": {
+                "description": "The objects that changed layer; one already on the target layer is left out.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Changed Item Ids",
+                "type": "array"
+              },
+              "item_ids": {
+                "description": "The objects named, in the order passed.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "layer_id": {
+                "description": "The target layer's id.",
+                "title": "Layer Id",
+                "type": "string"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole move, every object together.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids",
+              "changed_item_ids",
+              "layer_id"
+            ],
+            "title": "ObjectsLayerResult",
             "type": "object"
           }
         },

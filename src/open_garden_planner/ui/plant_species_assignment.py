@@ -271,26 +271,38 @@ def apply_species_to_item(
             ``spacing_radius_cm`` override conflicts with the database. Required
             for the prompt to fire; when None a conflicting override is preserved.
 
-    One undo step. :func:`build_species_command` decides what changes (the footprint,
-    the override, the species string); this runs the command.
+    One undo step: the agent's ``apply_species_record`` (#826), whose command
+    :func:`build_species_command` builds (the footprint, the override, the species
+    string). The question is asked before the operation runs, and only when the
+    override conflicts. A record the plant already has exactly changes nothing.
+    A plant in no plan's scene (a loose item a test builds) takes the command
+    directly: no plan holds it.
+
+    Raises:
+        OperationRefused: the operation refused the plant (locked, grouped, ...);
+            nothing has been changed.
     """
-    command = build_species_command(plant_item, species_dict, confirm=confirm)
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.ui.operations.context import in_plan_scene, item_context
+    from open_garden_planner.ui.operations.network import apply_species_record
 
-    scene = plant_item.scene()
-    cmd_mgr = (
-        scene.get_command_manager()
-        if scene is not None and hasattr(scene, "get_command_manager")
-        else None
-    )
-    if cmd_mgr is not None:
-        # Dirties the document via the stack_changed → mark_dirty wiring (#209).
-        cmd_mgr.execute(command)
-    else:
-        # No command manager (e.g. a detached item in a test) — apply directly.
-        command.execute()
-
-    # Refresh soil-mismatch borders (US-12.10d) now that species data changed.
-    if scene is not None and hasattr(scene, "views"):
-        for view in scene.views():
-            if hasattr(view, "refresh_soil_mismatches"):
-                view.refresh_soil_mismatches()
+    if not in_plan_scene(plant_item):
+        build_species_command(plant_item, species_dict, confirm=confirm).execute()
+        return
+    context = item_context(None, plant_item)
+    if context is None:  # pragma: no cover - an item in a plan's scene has a context
+        return
+    apply_database_size = True
+    if species_override_conflicts(plant_item, species_dict):
+        apply_database_size = confirm is not None and confirm()
+    try:
+        apply_species_record(
+            context,
+            item_id=str(plant_item.item_id),  # type: ignore[attr-defined]
+            species=dict(species_dict),
+            apply_database_size=apply_database_size,
+            allow_constrained=True,  # as the helper always applied it
+        )
+    except OperationRefused as refused:
+        if refused.code != "unchanged":
+            raise

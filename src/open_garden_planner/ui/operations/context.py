@@ -333,6 +333,49 @@ def library_context(widget: Any, **stores: Any) -> OpContext:
     return OpContext(_Overlay(app._source if app is not None else None, stores))
 
 
+def in_plan_scene(item: Any) -> bool:
+    """Whether ``item`` is in a plan's scene (a ``CanvasScene``, which the operations
+    resolve ids in), not loose or in a bare ``QGraphicsScene`` (a test's)."""
+    scene = item.scene() if item is not None else None
+    return scene is not None and callable(getattr(scene, "find_item_by_id", None))
+
+
+def item_context(widget: Any, item: Any, command_manager: Any = None) -> OpContext | None:
+    """The context an edit of ``item`` runs with, from a panel or the item itself (#826).
+
+    The app's own context when ``widget`` is in the app's window (a Properties or Plant
+    Details panel edit, a canvas item's context menu: the item's view is in the window),
+    so the step lands on the plan's one undo stack. Outside the app (a test that builds a
+    panel or a scene on its own) the context is the item's own scene with
+    ``command_manager``, else the scene's view's stack, else the scene's own; without
+    any the edit is applied on a stack nobody keeps, as such a panel applied it before. ``None`` for an
+    item outside any scene: it is no plan's object, and nothing is changed.
+    """
+    scene = item.scene() if item is not None else None
+    views = scene.views() if scene is not None else []
+    for owner in (widget, *views):
+        app = app_operation_context(owner) if owner is not None else None
+        if app is not None:
+            return app
+    if scene is None:
+        return None
+    if command_manager is None:
+        command_manager = next(
+            (getattr(view, "command_manager", None) for view in views
+             if getattr(view, "command_manager", None) is not None),
+            None,
+        )
+    if command_manager is None:
+        getter = getattr(scene, "get_command_manager", None)
+        command_manager = getter() if callable(getter) else None
+    if command_manager is None:
+        from open_garden_planner.core.commands import CommandManager
+
+        command_manager = CommandManager()
+    view = _Overlay(views[0] if views else None, {"command_manager": command_manager})
+    return OpContext(_Overlay(None, {"canvas_scene": scene, "canvas_view": view}))
+
+
 def workspace_context(workspace: Any, **overrides: Any) -> OpContext:
     """The context a 3D workspace's own control runs its operation with (#835).
 

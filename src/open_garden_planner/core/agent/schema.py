@@ -1311,6 +1311,26 @@ class LayerOrderResult(BaseModel):
     )
 
 
+class ObjectsLayerResult(BaseModel):
+    """Result of ``set_objects_layer`` (#826): several objects moved onto one layer.
+
+    Its own model rather than a ``WriteResult`` or ``ObjectsWriteResult`` action, so no
+    other write tool's published output schema changes.
+    """
+
+    action: Literal["set_objects_layer"] = Field(description="The mutation performed.")
+    undo_description: str = Field(
+        description="What one undo (Ctrl+Z, or the undo tool) reverses: the whole move, "
+        "every object together."
+    )
+    item_ids: list[str] = Field(description="The objects named, in the order passed.")
+    changed_item_ids: list[str] = Field(
+        description="The objects that changed layer; one already on the target layer "
+        "is left out."
+    )
+    layer_id: str = Field(description="The target layer's id.")
+
+
 class ObjectsWriteResult(BaseModel):
     """Result of a write tool that acts on SEVERAL objects at once (#817).
 
