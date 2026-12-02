@@ -15,6 +15,15 @@ This script launches the built exe, connects with the same ``mcp``
 streamable-HTTP client a real harness uses, and drives the tools end to end.
 The ``--emit-sample`` content-copy shortcut needs no exe, settings or server.
 
+What it drives (#826): the succession tools in depth, then one end-to-end pass
+per toolset (core, cad, garden, library, settings, view, files), each on its own
+session so one failure never hides the rest. A plan write must be exactly one
+undo step and its undo must restore the earlier read exactly; a library write is
+cleaned up by deleting what the pass created (``DOGFOOD-`` names); a setting is
+flipped, read back and set back; files and the 3D photo go into a temp folder.
+It first checks that ``?toolsets=<name>`` lists, for each toolset, exactly the
+tools this checkout's registry declares, which also proves the exe is current.
+
     venv/Scripts/python.exe scripts/dogfood_agent_api.py            # drive the tools
     venv/Scripts/python.exe scripts/dogfood_agent_api.py --repair   # restore defaults
 
@@ -46,6 +55,15 @@ setter), which left ``writes_enabled`` on and the port pointing at a scratch
 value. A harness that damages the developer's configuration is worse than no
 harness, so the baseline is captured before seeding and restore never raises.
 
+The toolset passes add three things to restore, all handled the same way: the
+recent-plans list the files pass empties (snapshotted with the rest), the raw
+registry value of the setting the settings pass flips (removed again if it was
+absent), and the library files (``plant_lists.json``, ``custom_plants.json``),
+whose bytes are backed up before the app starts, compared after it stops and
+put back. It refuses to start while another Open Garden Planner is running.
+Every line it prints goes through ``redact()``: the write token rides the
+connect URL, so neither it nor the owner's own token may reach the output.
+
 The one residual risk: a hard kill (Ctrl-C at the wrong moment, machine
 shutdown) skips the ``finally`` and leaves ``writes_enabled=True`` on a scratch
 port. To undo by hand, run this with ``--repair``.
@@ -54,15 +72,24 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import datetime
+import io
 import json
+import math
 import os
+import re
+import shutil
 import socket
 import subprocess
 import sys
 import time
 import traceback
+import uuid
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, TextIO
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "src"))
@@ -103,6 +130,14 @@ def snapshot_settings() -> dict:
         # QStringList, and a plain string there would explode into one char per
         # entry on restore.
         "recent": list(s.recent_files),
+        # The settings pass flips one adjustable setting through the agent and
+        # sets it back. Setting the old value back writes an explicit value
+        # where there may have been none, so the raw key is snapshotted here
+        # (present or not, and its stored form) and restored after the app stops.
+        "raw": {
+            key: (s._settings.contains(key), s._settings.value(key))
+            for key in (s.KEY_SHOW_SCALE_BAR,)
+        },
     }
 
 
@@ -132,6 +167,11 @@ def restore_settings(before: dict) -> list[str]:
         else:
             s._settings.remove(s.KEY_AGENT_API_TOKEN)
         s.recent_files = list(before.get("recent") or [])
+        for key, (present, value) in (before.get("raw") or {}).items():
+            if present:
+                s._settings.setValue(key, value)
+            else:
+                s._settings.remove(key)
         s.sync()
         problems.append(
             f"enabled={s.agent_api_enabled} writes={s.agent_api_writes_enabled} "
@@ -146,6 +186,65 @@ def restore_settings(before: dict) -> list[str]:
 # --------------------------------------------------------------------------- #
 # app + client
 # --------------------------------------------------------------------------- #
+
+# --------------------------------------------------------------------------- #
+# secrets: every line this script prints goes through redact()
+# --------------------------------------------------------------------------- #
+
+REDACTED = "<redacted>"
+#: A ``token`` query parameter (``?token=`` or ``&token=``), not the word in prose.
+_TOKEN_IN_URL = re.compile(r"([?&]token=)[^&\s'\"]+", re.IGNORECASE)
+
+
+def redact(text: str, secrets: Iterable[str]) -> str:
+    """``text`` with every secret and every ``token`` URL query value replaced.
+
+    The write token rides the connect URL, so an httpx exception repr or a
+    traceback can carry it; the owner's own token is known to this script too.
+    Secrets shorter than 8 characters are ignored: replacing a common short
+    string would mangle the output without protecting anything real.
+    """
+    for secret in sorted({s for s in secrets if s and len(s) >= 8}, key=len, reverse=True):
+        text = text.replace(secret, REDACTED)
+    return _TOKEN_IN_URL.sub(r"\1" + REDACTED, text)
+
+
+class RedactingStream(io.TextIOBase):
+    """A text stream that redacts the registered secrets before writing on."""
+
+    def __init__(self, target: TextIO) -> None:
+        self._target = target
+        self.secrets: set[str] = set()
+        self.leaks = 0  # writes that needed a redaction (reported, never shown)
+
+    def write(self, s: str) -> int:
+        clean = redact(s, self.secrets)
+        if clean != s:
+            self.leaks += 1
+        self._target.write(clean)
+        return len(s)
+
+    def flush(self) -> None:
+        self._target.flush()
+
+
+def other_app_running(exe_name: str = "OpenGardenPlanner.exe") -> bool:
+    """Whether an Open Garden Planner process is already running (Windows only).
+
+    The run restores the owner's library files and settings after it stops its
+    own app; an app the owner has open could write them meanwhile.
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        listing = subprocess.run(  # nosec B603 B607
+            ["tasklist", "/FI", f"IMAGENAME eq {exe_name}", "/FO", "CSV", "/NH"],
+            capture_output=True, text=True, errors="replace", timeout=30, check=False,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return exe_name.lower() in listing.lower()
+
 
 def free_port() -> int:
     s = socket.socket()
@@ -390,6 +489,669 @@ async def drive(port: int, token: str) -> dict:
                     out["errors"].append(f"get_prompt ({tag}) raised {exc!r}")
             out["prompt_text"] = out["prompt_with_plan"]
     return out
+
+
+# --------------------------------------------------------------------------- #
+# one end-to-end pass per toolset (#826): create -> change -> read back -> undo
+# --------------------------------------------------------------------------- #
+
+#: The order the passes run in. ``files`` runs last: it saves the plan under a
+#: new name and empties the recent-plans list (restored after the app stops).
+TOOLSET_ORDER: tuple[str, ...] = ("core", "cad", "garden", "library", "settings", "view", "files")
+
+#: The library pass names everything it creates with this prefix, and sweeps
+#: lists that carry it, so a run never leaves anything in the owner's library.
+DOGFOOD_PREFIX = "DOGFOOD-"
+
+#: The adjustable setting the settings pass flips and sets back (a View-menu switch).
+SETTINGS_PASS_KEY = "show_scale_bar"  # nosec B105  (a setting name)
+
+#: How long the 3D engine may take to start before ``save_3d_photo`` (seconds).
+VIEW3D_READY_TIMEOUT = 180.0
+
+
+def undo_delta(before: object, after: object) -> int | None:
+    """``after.undo_depth - before.undo_depth`` of two ``get_history`` results, or None."""
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return None
+    b, a = before.get("undo_depth"), after.get("undo_depth")
+    if not isinstance(b, int) or not isinstance(a, int):
+        return None
+    return a - b
+
+
+def near(a: object, b: object, tol: float = 1e-6) -> bool:
+    """Two numbers within ``tol`` (absolute, and relative for large values)."""
+    if not isinstance(a, (int, float)) or not isinstance(b, (int, float)):
+        return False
+    return math.isclose(float(a), float(b), rel_tol=tol, abs_tol=tol)
+
+
+def other_zoom(current: object) -> float:
+    """A zoom factor clearly different from ``current`` and inside the 0.01-50 range."""
+    z = float(current) if isinstance(current, (int, float)) else 1.0
+    return 0.5 if abs(z - 0.5) > 0.05 else 1.5
+
+
+def other_mode(current: object) -> str:
+    """The workspace mode the view pass switches to: ``3d``, or ``split`` if already 3D."""
+    return "split" if current == "3d" else "3d"
+
+
+def summarise_toolsets(reports: dict[str, list[tuple[str, bool, str]]]) -> tuple[list[str], bool]:
+    """One ``PASS``/``FAIL`` line per toolset in ``TOOLSET_ORDER``; a missing or empty
+    pass is a FAIL (a pass that checked nothing proves nothing)."""
+    lines: list[str] = []
+    ok = True
+    for name in TOOLSET_ORDER:
+        checks = reports.get(name) or []
+        passed = bool(checks) and all(c[1] for c in checks)
+        failed = sum(1 for c in checks if not c[1])
+        ok = ok and passed
+        lines.append(f"  {name:<9} {'PASS' if passed else 'FAIL'}  "
+                     f"({len(checks) - failed}/{len(checks)} checks)")
+    return lines, ok
+
+
+@dataclass
+class CallResult:
+    """One tool call as the client saw it, with a short trace for defect reports."""
+
+    name: str
+    args: dict[str, Any]
+    error: bool
+    data: Any
+    text: str
+
+    def where(self) -> str:
+        args = json.dumps(self.args, default=str)[:160]
+        return f"{self.name}({args}) -> {'ERROR' if self.error else 'ok'}: {self.text[:240]}"
+
+
+@dataclass
+class PassReport:
+    """The checks of one toolset pass, printed after the app has stopped."""
+
+    toolset: str
+    checks: list[tuple[str, bool, str]] = field(default_factory=list)
+
+    def check(self, label: str, cond: object, detail: str = "") -> bool:
+        self.checks.append((label, bool(cond), detail))
+        return bool(cond)
+
+
+class Agent:
+    """A thin wrapper over the MCP session: every call returns a :class:`CallResult`."""
+
+    def __init__(self, session: Any) -> None:
+        self._session = session
+
+    async def call(self, name: str, args: dict[str, Any] | None = None) -> CallResult:
+        args = dict(args or {})
+        c = await self._session.call_tool(name, args)
+        text = c.content[0].text if c.content and hasattr(c.content[0], "text") else ""
+        return CallResult(name, args, bool(c.isError), _unwrap(c), text)
+
+    async def history(self) -> Any:
+        return (await self.call("get_history")).data
+
+
+@dataclass
+class PassContext:
+    tmp: Path
+    run_id: str
+    listed: dict[str, set[str]]  # toolset -> tool names listed with ?toolsets=<name>
+
+
+def _check_one_step(r: PassReport, label: str, before: Any, after: Any) -> None:
+    d = undo_delta(before, after)
+    r.check(f"{label} is exactly ONE undo step", d == 1,
+            f"undo_depth {(before or {}).get('undo_depth')} -> {(after or {}).get('undo_depth')}")
+
+
+def _check_no_step(r: PassReport, label: str, before: Any, after: Any) -> None:
+    d = undo_delta(before, after)
+    r.check(f"{label} added no undo step", d == 0,
+            f"undo_depth {(before or {}).get('undo_depth')} -> {(after or {}).get('undo_depth')}")
+
+
+def _check_listed(r: PassReport, ctx: PassContext, toolset: str, names: Iterable[str]) -> None:
+    listed = ctx.listed.get(toolset, set())
+    missing = sorted(set(names) - listed)
+    r.check(f"?toolsets={toolset} lists the tools this pass drives", not missing,
+            f"not listed: {missing}")
+
+
+async def pass_core(a: Agent, r: PassReport, ctx: PassContext) -> None:
+    """create_object -> move_object -> set_object_properties -> read back -> undo x3."""
+    _check_listed(r, ctx, "core", ("create_object", "get_object", "move_object",
+                                   "set_object_properties", "get_history", "undo"))
+    h0 = await a.history()
+    c = await a.call("create_object", {"object_type": "RAISED_BED", "x": 400, "y": 0,
+                                       "width": 120, "height": 80,
+                                       "name": DOGFOOD_PREFIX + "core"})
+    item = (c.data or {}).get("item_id") if isinstance(c.data, dict) else None
+    if not r.check("create_object accepted", not c.error and item, c.where()):
+        return
+    h1 = await a.history()
+    _check_one_step(r, "create_object", h0, h1)
+    o1 = (await a.call("get_object", {"item_id": item})).data or {}
+    r.check("created object reads back with its name", o1.get("name") == DOGFOOD_PREFIX + "core",
+            repr(o1.get("name")))
+
+    g1 = (await a.call("get_geometry", {"item_id": item})).data or {}
+    c = await a.call("move_object", {"item_id": item, "dx": 50, "dy": 25})
+    r.check("move_object accepted", not c.error, c.where())
+    h2 = await a.history()
+    _check_one_step(r, "move_object", h1, h2)
+    g2 = (await a.call("get_geometry", {"item_id": item})).data or {}
+    r.check("the move reads back (+50, +25 cm)",
+            near((g2.get("center_x_cm") or 0) - (g1.get("center_x_cm") or 0), 50, 1e-3)
+            and near((g2.get("center_y_cm") or 0) - (g1.get("center_y_cm") or 0), 25, 1e-3),
+            f"{(g1.get('center_x_cm'), g1.get('center_y_cm'))} -> "
+            f"{(g2.get('center_x_cm'), g2.get('center_y_cm'))}")
+    o2 = (await a.call("get_object", {"item_id": item})).data or {}
+
+    c = await a.call("set_object_properties", {"item_ids": [item],
+                                               "properties": {"name": DOGFOOD_PREFIX + "renamed"}})
+    r.check("set_object_properties accepted", not c.error, c.where())
+    h3 = await a.history()
+    _check_one_step(r, "set_object_properties", h2, h3)
+    o3 = (await a.call("get_object", {"item_id": item})).data or {}
+    r.check("the new name reads back", o3.get("name") == DOGFOOD_PREFIX + "renamed",
+            repr(o3.get("name")))
+
+    c = await a.call("undo")
+    r.check("undo (rename) accepted", not c.error, c.where())
+    r.check("undo restores the object exactly as before the rename",
+            (await a.call("get_object", {"item_id": item})).data == o2)
+    c = await a.call("undo")
+    r.check("undo (move) accepted", not c.error, c.where())
+    r.check("undo restores the geometry exactly as before the move",
+            (await a.call("get_geometry", {"item_id": item})).data == g1)
+    c = await a.call("undo")
+    r.check("undo (create) accepted", not c.error, c.where())
+    gone = await a.call("get_object", {"item_id": item})
+    r.check("undo removes the created object", gone.data is None or gone.error, gone.where())
+    r.check("history is back at its start depth", undo_delta(h0, await a.history()) == 0)
+
+
+async def pass_cad(a: Agent, r: PassReport, ctx: PassContext) -> None:
+    """create_construction_line; resize_object + rotate_object on a bed; read back; undo."""
+    _check_listed(r, ctx, "cad", ("create_construction_line", "get_geometry",
+                                  "resize_object", "rotate_object"))
+    h0 = await a.history()
+    c = await a.call("create_construction_line", {"x1": 0, "y1": 300, "x2": 300, "y2": 300})
+    line = (c.data or {}).get("item_id") if isinstance(c.data, dict) else None
+    if r.check("create_construction_line accepted", not c.error and line, c.where()):
+        h1 = await a.history()
+        _check_one_step(r, "create_construction_line", h0, h1)
+        gl = (await a.call("get_geometry", {"item_id": line})).data or {}
+        r.check("the line reads back 300 cm long",
+                near(c.data.get("length_cm"), 300, 1e-3), str(c.data.get("length_cm")))
+        r.check("get_geometry reads the line", bool(gl), str(gl)[:160])
+        c = await a.call("undo")
+        r.check("undo (line) accepted", not c.error, c.where())
+        gone = await a.call("get_object", {"item_id": line})
+        r.check("undo removes the line", gone.data is None or gone.error, gone.where())
+
+    h0 = await a.history()
+    c = await a.call("create_object", {"object_type": "RAISED_BED", "x": 400, "y": 300,
+                                       "width": 100, "height": 60,
+                                       "name": DOGFOOD_PREFIX + "cad"})
+    bed = (c.data or {}).get("item_id") if isinstance(c.data, dict) else None
+    if not r.check("create_object (cad subject) accepted", not c.error and bed, c.where()):
+        return
+    h1 = await a.history()
+    g1 = (await a.call("get_geometry", {"item_id": bed})).data or {}
+    c = await a.call("resize_object", {"item_id": bed, "width": 180, "height": 90})
+    r.check("resize_object accepted", not c.error, c.where())
+    h2 = await a.history()
+    _check_one_step(r, "resize_object", h1, h2)
+    g2 = (await a.call("get_geometry", {"item_id": bed})).data or {}
+    r.check("the new size reads back (180 x 90 cm)",
+            near(g2.get("width_cm"), 180, 1e-3) and near(g2.get("height_cm"), 90, 1e-3),
+            f"{g2.get('width_cm')} x {g2.get('height_cm')}")
+    c = await a.call("rotate_object", {"item_id": bed, "angle": 30})
+    r.check("rotate_object accepted", not c.error, c.where())
+    h3 = await a.history()
+    _check_one_step(r, "rotate_object", h2, h3)
+    g3 = (await a.call("get_geometry", {"item_id": bed})).data or {}
+    r.check("the rotation reads back (30 deg)", near(g3.get("rotation_deg"), 30, 1e-3),
+            str(g3.get("rotation_deg")))
+    c = await a.call("undo")
+    r.check("undo (rotate) accepted", not c.error, c.where())
+    r.check("undo restores the geometry exactly as before the rotation",
+            (await a.call("get_geometry", {"item_id": bed})).data == g2)
+    c = await a.call("undo")
+    r.check("undo (resize) accepted", not c.error, c.where())
+    r.check("undo restores the geometry exactly as before the resize",
+            (await a.call("get_geometry", {"item_id": bed})).data == g1)
+    c = await a.call("undo")
+    r.check("undo (create) accepted", not c.error, c.where())
+    r.check("history is back at its start depth", undo_delta(h0, await a.history()) == 0)
+
+
+async def pass_garden(a: Agent, r: PassReport, ctx: PassContext) -> None:
+    """add_journal_note -> edit_journal_note -> list_journal_notes -> undo x2.
+
+    The succession tools (set_succession_plan, undo) have their own pass above.
+    """
+    _check_listed(r, ctx, "garden", ("add_journal_note", "edit_journal_note",
+                                     "list_journal_notes", "get_succession_plan",
+                                     "set_succession_plan"))
+    text1 = DOGFOOD_PREFIX + "note " + ctx.run_id
+    text2 = DOGFOOD_PREFIX + "edited " + ctx.run_id
+    notes0 = (await a.call("list_journal_notes")).data
+    h0 = await a.history()
+    c = await a.call("add_journal_note", {"x": 150, "y": 150, "text": text1})
+    if not r.check("add_journal_note accepted", not c.error, c.where()):
+        return
+    h1 = await a.history()
+    _check_one_step(r, "add_journal_note", h0, h1)
+    notes1 = ((await a.call("list_journal_notes")).data or {}).get("notes") or []
+    mine = [n for n in notes1 if n.get("text") == text1]
+    if not r.check("the note reads back", len(mine) == 1, f"{len(mine)} matching notes"):
+        return
+    note_id = mine[0].get("note_id")
+    r.check("the note sits where it was pinned",
+            near(mine[0].get("x"), 150, 1e-3) and near(mine[0].get("y"), 150, 1e-3),
+            f"({mine[0].get('x')}, {mine[0].get('y')})")
+    c = await a.call("edit_journal_note", {"note_id": note_id, "text": text2})
+    r.check("edit_journal_note accepted", not c.error, c.where())
+    h2 = await a.history()
+    _check_one_step(r, "edit_journal_note", h1, h2)
+    notes2 = ((await a.call("list_journal_notes")).data or {}).get("notes") or []
+    r.check("the edited text reads back",
+            [n.get("text") for n in notes2 if n.get("note_id") == note_id] == [text2])
+    c = await a.call("undo")
+    r.check("undo (edit) accepted", not c.error, c.where())
+    notes3 = ((await a.call("list_journal_notes")).data or {}).get("notes") or []
+    r.check("undo restores the original text",
+            [n.get("text") for n in notes3 if n.get("note_id") == note_id] == [text1])
+    c = await a.call("undo")
+    r.check("undo (add) accepted", not c.error, c.where())
+    r.check("undo removes the note: the journal reads as before",
+            (await a.call("list_journal_notes")).data == notes0)
+    r.check("history is back at its start depth", undo_delta(h0, await a.history()) == 0)
+
+
+async def _sweep_dogfood_lists(a: Agent) -> int:
+    """Delete every plant list whose name starts with ``DOGFOOD_PREFIX``; return how many."""
+    lists = ((await a.call("list_plant_lists")).data or {}).get("lists") or []
+    swept = 0
+    for pl in lists:
+        if (str(pl.get("name", "")).startswith(DOGFOOD_PREFIX) and pl.get("list_id")
+                and not (await a.call("delete_plant_list", {"list_id": pl["list_id"]})).error):
+            swept += 1
+    return swept
+
+
+async def pass_library(a: Agent, r: PassReport, ctx: PassContext) -> None:
+    """create_plant_list -> add entry -> rename -> read back -> delete (app data, no undo)."""
+    _check_listed(r, ctx, "library", ("create_plant_list", "add_plant_list_entry",
+                                      "rename_plant_list", "list_plant_lists",
+                                      "delete_plant_list"))
+    swept = await _sweep_dogfood_lists(a)
+    r.check("no DOGFOOD- list was left by an earlier run", swept == 0, f"{swept} swept")
+    lists0 = (await a.call("list_plant_lists")).data
+    h0 = await a.history()
+    name1 = DOGFOOD_PREFIX + ctx.run_id
+    name2 = DOGFOOD_PREFIX + ctx.run_id + "-renamed"
+    list_id = None
+    try:
+        c = await a.call("create_plant_list", {"name": name1, "description": "dogfood run"})
+        list_id = (c.data or {}).get("list_id") if isinstance(c.data, dict) else None
+        if not r.check("create_plant_list accepted", not c.error and list_id, c.where()):
+            return
+        r.check("create_plant_list says it is not an undo step",
+                (c.data or {}).get("undoable") is False, str((c.data or {}).get("undoable")))
+        c = await a.call("add_plant_list_entry", {"list_id": list_id, "species_key": "Tomato",
+                                                  "note": DOGFOOD_PREFIX + "entry"})
+        r.check("add_plant_list_entry accepted", not c.error, c.where())
+        c = await a.call("rename_plant_list", {"list_id": list_id, "name": name2})
+        r.check("rename_plant_list accepted", not c.error, c.where())
+        lists1 = ((await a.call("list_plant_lists")).data or {}).get("lists") or []
+        mine = [pl for pl in lists1 if pl.get("list_id") == list_id]
+        if r.check("the list reads back", len(mine) == 1, f"{len(mine)} lists with that id"):
+            entries = mine[0].get("entries") or []
+            r.check("the new name reads back", mine[0].get("name") == name2)
+            r.check("exactly one entry, with its note", len(entries) == 1
+                    and entries[0].get("note") == DOGFOOD_PREFIX + "entry",
+                    f"{len(entries)} entries")
+            r.check("the entry resolved 'Tomato' to a species",
+                    bool(entries and entries[0].get("species_key")),
+                    str(entries[0].get("species_key") if entries else None))
+        _check_no_step(r, "the library writes", h0, await a.history())
+        c = await a.call("delete_plant_list", {"list_id": list_id})
+        if r.check("delete_plant_list accepted", not c.error, c.where()):
+            list_id = None
+    finally:
+        if list_id:  # a failure above: never leave the list behind
+            await a.call("delete_plant_list", {"list_id": list_id})
+        await _sweep_dogfood_lists(a)
+    r.check("the plant lists read exactly as before the pass",
+            (await a.call("list_plant_lists")).data == lists0)
+
+
+def _setting(settings: Any, key: str) -> dict[str, Any] | None:
+    for entry in (settings or {}).get("settings") or []:
+        if entry.get("key") == key:
+            return dict(entry)
+    return None
+
+
+async def pass_settings(a: Agent, r: PassReport, ctx: PassContext) -> None:
+    """Flip one adjustable switch, read it back (settings and view), set it back.
+
+    Setting values are never printed. The raw registry key is also snapshotted
+    and restored by ``snapshot_settings``/``restore_settings``.
+    """
+    _check_listed(r, ctx, "settings", ("get_app_settings", "set_app_setting"))
+    s0 = (await a.call("get_app_settings")).data
+    keys = [str(e.get("key", "")) for e in (s0 or {}).get("settings") or []]
+    r.check("get_app_settings lists settings", bool(keys), f"{len(keys)} keys")
+    r.check("no Agent API, token or API-key setting is listed",
+            not [k for k in keys if "agent_api" in k or "token" in k or "api_key" in k])
+    entry = _setting(s0, SETTINGS_PASS_KEY)
+    if not r.check(f"{SETTINGS_PASS_KEY} is adjustable", entry and entry.get("type") == "bool"):
+        return
+    v0 = bool(entry["value"]) if entry else False
+    h0 = await a.history()
+    restored = False
+    try:
+        c = await a.call("set_app_setting", {"key": SETTINGS_PASS_KEY, "value": not v0})
+        r.check("set_app_setting accepted", not c.error, c.where())
+        r.check("the result names the previous value",
+                (c.data or {}).get("previous_value") == v0 if isinstance(c.data, dict) else False)
+        e1 = _setting((await a.call("get_app_settings")).data, SETTINGS_PASS_KEY) or {}
+        r.check("the new value reads back (get_app_settings)", e1.get("value") == (not v0))
+        vs = (await a.call("get_view_state")).data or {}
+        r.check("it takes effect at once (get_view_state toggles)",
+                (vs.get("toggles") or {}).get(SETTINGS_PASS_KEY) == (not v0))
+        c = await a.call("set_app_setting", {"key": SETTINGS_PASS_KEY, "value": v0})
+        restored = r.check("set_app_setting back to the old value accepted", not c.error, c.where())
+        e2 = _setting((await a.call("get_app_settings")).data, SETTINGS_PASS_KEY) or {}
+        r.check("the old value reads back", e2.get("value") == v0)
+        c = await a.call("set_app_setting", {"key": "dogfood_no_such_setting", "value": True})
+        r.check("an unknown key is refused", c.error, c.where())
+        _check_no_step(r, "the settings writes", h0, await a.history())
+    finally:
+        if not restored:
+            await a.call("set_app_setting", {"key": SETTINGS_PASS_KEY, "value": v0})
+
+
+async def _wait_3d_ready(a: Agent, timeout: float) -> dict[str, Any]:
+    deadline = time.monotonic() + timeout
+    state: dict[str, Any] = {}
+    while time.monotonic() < deadline:
+        state = (await a.call("get_3d_state")).data or {}
+        if state.get("engine_state") == "running" and state.get("picture_ready"):
+            return state
+        await asyncio.sleep(1.0)
+    return state
+
+
+async def pass_view(a: Agent, r: PassReport, ctx: PassContext) -> None:
+    """Zoom, switch to 3D, save one small photo, switch back, restore the zoom."""
+    _check_listed(r, ctx, "view", ("get_view_state", "set_view_state", "set_workspace_mode",
+                                   "get_3d_state", "save_3d_photo"))
+    h0 = await a.history()
+    v0 = (await a.call("get_view_state")).data or {}
+    z0, centre0 = v0.get("zoom_factor"), v0.get("center") or {}
+    z1 = other_zoom(z0)
+    c = await a.call("set_view_state", {"zoom": z1})
+    r.check("set_view_state (zoom) accepted", not c.error, c.where())
+    v1 = (await a.call("get_view_state")).data or {}
+    r.check("the zoom reads back", near(v1.get("zoom_factor"), z1, 1e-3),
+            f"{v1.get('zoom_factor')} vs {z1}")
+
+    m0 = ((await a.call("get_3d_state")).data or {}).get("mode")
+    m1 = other_mode(m0)
+    try:
+        c = await a.call("set_workspace_mode", {"mode": m1})
+        r.check(f"set_workspace_mode {m1} accepted", not c.error, c.where())
+        st = await _wait_3d_ready(a, VIEW3D_READY_TIMEOUT)
+        r.check("the mode reads back", st.get("mode") == m1, str(st.get("mode")))
+        if r.check("the 3D engine runs and a picture is ready",
+                   st.get("engine_state") == "running" and st.get("picture_ready"),
+                   f"engine_state={st.get('engine_state')} blocker={st.get('blocker')}"):
+            photo = ctx.tmp / "view" / "dogfood-photo.png"
+            photo.parent.mkdir(parents=True, exist_ok=True)
+            c = await a.call("save_3d_photo", {"file_path": str(photo), "size": "window"})
+            r.check("save_3d_photo accepted", not c.error, c.where())
+            data = photo.read_bytes() if photo.is_file() else b""
+            r.check("the photo is a PNG on disk", data[:8] == b"\x89PNG\r\n\x1a\n",
+                    f"{len(data)} bytes")
+            d = c.data if isinstance(c.data, dict) else {}
+            r.check("the photo has a size", (d.get("width_px") or 0) > 0
+                    and (d.get("height_px") or 0) > 0,
+                    f"{d.get('width_px')} x {d.get('height_px')}")
+    finally:
+        c = await a.call("set_workspace_mode", {"mode": m0 or "plan"})
+        r.check(f"set_workspace_mode back to {m0} accepted", not c.error, c.where())
+        r.check("the old mode reads back",
+                ((await a.call("get_3d_state")).data or {}).get("mode") == m0)
+        restore: dict[str, Any] = {"zoom": z0}
+        if "x" in centre0 and "y" in centre0:
+            restore.update(center_x=centre0["x"], center_y=centre0["y"])
+        c = await a.call("set_view_state", restore)
+        r.check("set_view_state (restore) accepted", not c.error, c.where())
+        v2 = (await a.call("get_view_state")).data or {}
+        r.check("the old zoom reads back", near(v2.get("zoom_factor"), z0, 1e-3),
+                f"{v2.get('zoom_factor')} vs {z0}")
+    _check_no_step(r, "the view changes", h0, await a.history())
+
+
+async def pass_files(a: Agent, r: PassReport, ctx: PassContext) -> None:
+    """Save, export (PNG, SVG, CSV, DXF) and save a template into a temp folder,
+    read every file back, then empty the recent-plans list.
+
+    Files are not undo steps; the temp folder is the run's own. The recent-plans
+    list is the owner's: ``snapshot_settings`` took it before the app started and
+    ``restore_settings`` puts it back after the app stops, as it always has.
+    """
+    _check_listed(r, ctx, "files", ("save_plan", "export_png", "export_svg", "export_csv",
+                                    "export_dxf", "save_plan_as_template",
+                                    "list_plan_templates", "list_recent_plans",
+                                    "clear_recent_plans"))
+    out = ctx.tmp / "files"
+    out.mkdir(parents=True, exist_ok=True)
+    h0 = await a.history()
+    templates0 = (await a.call("list_plan_templates")).data
+
+    saved = out / "dogfood-saved.ogp"
+    c = await a.call("save_plan", {"file_path": str(saved)})
+    r.check("save_plan accepted", not c.error, c.where())
+    try:
+        doc = json.loads(saved.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        doc = {}
+    r.check("the saved plan reads back with its location",
+            bool((doc.get("location") or {}).get("latitude")), str(list(doc)[:12]))
+
+    for tool, name, args, magic in (
+        ("export_png", "dogfood.png", {"dpi": 72}, b"\x89PNG"),
+        ("export_svg", "dogfood.svg", {}, b"<svg"),
+        ("export_csv", "dogfood.csv", {"kind": "plant_list"}, b""),
+        ("export_dxf", "dogfood.dxf", {}, b"SECTION"),
+    ):
+        path = out / name
+        c = await a.call(tool, {"file_path": str(path), **args})
+        r.check(f"{tool} accepted", not c.error, c.where())
+        data = path.read_bytes() if path.is_file() else b""
+        r.check(f"{tool} wrote a readable file", bool(data) and magic in data[:4096],
+                f"{len(data)} bytes")
+
+    template = out / "dogfood-template.ogp"
+    c = await a.call("save_plan_as_template", {"file_path": str(template)})
+    r.check("save_plan_as_template accepted", not c.error, c.where())
+    try:
+        tdoc = json.loads(template.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        tdoc = {}
+    r.check("the template reads back without the personal location",
+            bool(tdoc) and not (tdoc.get("location") or {}).get("latitude"),
+            str(list(tdoc)[:12]))
+    r.check("a template saved to a path leaves the templates folder alone",
+            (await a.call("list_plan_templates")).data == templates0)
+
+    plans = ((await a.call("list_recent_plans")).data or {}).get("plans") or []
+    r.check("the saved plan heads the recent list",
+            bool(plans) and Path(str(plans[0].get("file_path"))).name == saved.name)
+    c = await a.call("clear_recent_plans")
+    r.check("clear_recent_plans accepted", not c.error, c.where())
+    r.check("clear_recent_plans reports what it cleared",
+            ((c.data or {}).get("cleared_count") or 0) >= 1 if isinstance(c.data, dict) else False)
+    after = ((await a.call("list_recent_plans")).data or {}).get("plans")
+    r.check("the recent list reads back empty", after == [], f"{len(after or [])} plans")
+    _check_no_step(r, "the file writes", h0, await a.history())
+
+
+PASSES: dict[str, Callable[[Agent, PassReport, PassContext], Any]] = {
+    "core": pass_core, "cad": pass_cad, "garden": pass_garden, "library": pass_library,
+    "settings": pass_settings, "view": pass_view, "files": pass_files,
+}
+
+
+async def list_toolsets(port: int, token: str) -> dict[str, set[str]]:
+    """Tool names per toolset as the live exe lists them with ``?toolsets=<name>``."""
+    from mcp import ClientSession
+    from mcp.client.streamable_http import streamable_http_client as http_client
+
+    listed: dict[str, set[str]] = {}
+    for name in TOOLSET_ORDER:
+        url = f"http://127.0.0.1:{port}/mcp?token={token}&toolsets={name}"
+        async with http_client(url) as (rd, wr, _), ClientSession(rd, wr) as session:
+            await session.initialize()
+            listed[name] = {t.name for t in (await session.list_tools()).tools}
+    return listed
+
+
+def expected_toolsets() -> dict[str, set[str]]:
+    """Tool names per toolset from THIS checkout's registry (writes on).
+
+    Compared with what the exe lists, it also proves the exe was built from
+    this source and not from a stale ``dist/``.
+    """
+    from open_garden_planner.agent_api.providers import stub_dispatcher
+    from open_garden_planner.agent_api.server import build_server
+
+    mcp = build_server(stub_dispatcher(), writes_enabled=True, write_token="dogfood-expected")  # nosec B106
+    out: dict[str, set[str]] = {}
+    for x in mcp.registrations:
+        if x.kind == "tool" and x.toolset:
+            out.setdefault(x.toolset, set()).add(x.name)
+    return out
+
+
+async def drive_toolsets(port: int, token: str, ctx: PassContext) -> dict[str, Any]:
+    """Run every toolset pass on its own session; one pass failing never hides the rest."""
+    from mcp import ClientSession
+    from mcp.client.streamable_http import streamable_http_client as http_client
+
+    result: dict[str, Any] = {"reports": {}, "errors": []}
+    try:
+        ctx.listed = await list_toolsets(port, token)
+    except Exception as exc:
+        result["errors"].append(f"toolset listing raised {exc!r}")
+    result["listed"] = {k: sorted(v) for k, v in ctx.listed.items()}
+    url = f"http://127.0.0.1:{port}/mcp?token={token}"
+    for name in TOOLSET_ORDER:
+        report = PassReport(name)
+        try:
+            async with http_client(url) as (rd, wr, _), ClientSession(rd, wr) as session:
+                await session.initialize()
+                await PASSES[name](Agent(session), report, ctx)
+        except Exception as exc:
+            report.check("the pass ran to its end", False,
+                         f"{type(exc).__name__}: {exc}"[:300])
+        result["reports"][name] = report.checks
+    return result
+
+
+def report_toolsets(out: dict[str, Any], expected: dict[str, set[str]] | None) -> bool:
+    """Print every toolset pass's checks and the summary; return whether all passed."""
+    c = Checker()
+    tr = out.get("toolsets") or {}
+    for e in tr.get("errors") or []:
+        print("  ERROR " + e)
+        c.ok = False
+    listed = {k: set(v) for k, v in (tr.get("listed") or {}).items()}
+    print("\n=== toolset listing (?toolsets=<name>, live exe vs this checkout) ===")
+    for name in TOOLSET_ORDER:
+        want = (expected or {}).get(name, set())
+        got = listed.get(name, set())
+        c(f"{name}: {len(got)} tools listed, same as the registry",
+          bool(got) and got == want,
+          f"missing {sorted(want - got)[:8]} extra {sorted(got - want)[:8]}")
+    reports: dict[str, list[tuple[str, bool, str]]] = tr.get("reports") or {}
+    for name in TOOLSET_ORDER:
+        print(f"\n=== toolset pass: {name} ===")
+        checks = reports.get(name) or []
+        if not checks:
+            c("the pass ran", False, "no checks recorded")
+        for label, ok, detail in checks:
+            c(label, ok, detail)
+    print("\n=== toolset summary ===")
+    lines, all_ok = summarise_toolsets(reports)
+    for line in lines:
+        print(line)
+    return c.ok and all_ok
+
+
+# --------------------------------------------------------------------------- #
+# the owner's library files: backed up before the app starts, checked after
+# --------------------------------------------------------------------------- #
+
+LIBRARY_FILES: tuple[str, ...] = ("plant_lists.json", "custom_plants.json")
+
+
+def backup_library_files(folder: Path) -> dict[str, bytes | None]:
+    """The bytes of each library file (None when it does not exist)."""
+    return {n: ((folder / n).read_bytes() if (folder / n).is_file() else None)
+            for n in LIBRARY_FILES}
+
+
+def library_verdict(before: bytes | None, after: bytes | None) -> str:
+    """``identical``, ``same-content`` (parsed JSON equal, bytes differ) or ``changed``."""
+    if before == after:
+        return "identical"
+    if before is None or after is None:
+        return "changed"
+    try:
+        same = json.loads(before) == json.loads(after)
+    except ValueError:
+        same = False
+    return "same-content" if same else "changed"
+
+
+def restore_library_files(folder: Path, backup: dict[str, bytes | None]) -> tuple[list[str], bool]:
+    """Compare each library file with its backup and put the old bytes back.
+
+    A ``changed`` verdict is a FAIL (the run's cleanup left something behind);
+    ``same-content`` is a rewrite in today's format and passes. Either way the
+    owner's exact bytes go back. NEVER raises.
+    """
+    lines: list[str] = []
+    ok = True
+    for name, old in backup.items():
+        path = folder / name
+        try:
+            now = path.read_bytes() if path.is_file() else None
+            verdict = library_verdict(old, now)
+            ok = ok and verdict != "changed"
+            if verdict != "identical":
+                if old is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    path.write_bytes(old)
+            lines.append(f"{name}: {verdict}"
+                         + ("" if verdict == "identical" else " (owner's bytes put back)"))
+        except OSError as exc:
+            ok = False
+            lines.append(f"{name}: restore FAILED ({type(exc).__name__})")
+    return lines, ok
 
 
 # --------------------------------------------------------------------------- #
@@ -662,20 +1424,63 @@ def main() -> int:
         print("  venv/Scripts/python.exe -m PyInstaller installer/ogp.spec --noconfirm")
         return 2
 
+    # Everything printed from here on is redacted: the write token rides the
+    # connect URL, so an exception repr or a traceback could carry it.
+    stdout = RedactingStream(sys.stdout)
+    stderr = RedactingStream(sys.stderr)
+    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        return _live_run(exe, [stdout, stderr])
+
+
+async def drive_all(port: int, token: str, ctx: PassContext) -> dict[str, Any]:
+    """The succession pass, then one pass per toolset; neither hides the other."""
+    try:
+        out = await drive(port, token)
+    except Exception as exc:
+        out = {"errors": [f"succession pass raised {type(exc).__name__}: {exc}"[:300]]}
+    out["toolsets"] = await drive_toolsets(port, token, ctx)
+    return out
+
+
+def _live_run(exe: Path, streams: list[RedactingStream]) -> int:
+    if other_app_running():
+        print("FAIL: Open Garden Planner is already running. Close it first: this run "
+              "restores the library files and settings after it stops its own app.")
+        return 2
+
+    from open_garden_planner.models.storage_paths import get_app_data_dir
+
     tmp = Path(os.environ.get("TEMP", ".")) / "ogp-dogfood"
     tmp.mkdir(parents=True, exist_ok=True)
     plan = tmp / "dogfood.ogp"
     empty_plan(plan)
+    run_id = uuid.uuid4().hex[:8]
+    ctx = PassContext(tmp=tmp / f"run-{run_id}", run_id=run_id, listed={})
+    ctx.tmp.mkdir(parents=True, exist_ok=True)
     port = free_port()
 
+    expected: dict[str, set[str]] | None = None
+    try:
+        expected = expected_toolsets()
+    except Exception as exc:
+        print(f"  ERROR could not build this checkout's registry: {type(exc).__name__}")
+
+    library_dir = get_app_data_dir()
+    library_backup = backup_library_files(library_dir)
     before = snapshot_settings()
+    for st in streams:
+        st.secrets.add(str(before.get("token") or ""))
     proc = None
-    out: dict = {"errors": []}
+    out: dict[str, Any] = {"errors": []}
     try:
         token = apply_settings(port)
-        proc = subprocess.Popen([str(exe), str(plan)])
+        for st in streams:
+            st.secrets.add(token)
+        # The app's own output never reaches this script's (unredacted) handles.
+        proc = subprocess.Popen(  # nosec B603
+            [str(exe), str(plan)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         wait_for_port(port, proc)
-        out = asyncio.run(drive(port, token))
+        out = asyncio.run(drive_all(port, token, ctx))
     except Exception as exc:
         out["errors"].append(f"harness error: {exc!r}")
         traceback.print_exc()
@@ -688,13 +1493,37 @@ def main() -> int:
                 proc.kill()
         for line in restore_settings(before):
             print("settings: " + line)
+        lib_lines, lib_ok = restore_library_files(library_dir, library_backup)
+        for line in lib_lines:
+            print("library: " + line)
+        shutil.rmtree(ctx.tmp, ignore_errors=True)
+
+    # Prove the restore rather than trust it: read the settings back.
+    restore_ok = True
+    try:
+        again = snapshot_settings()
+        for key, label in (("enabled", "enabled"), ("writes", "writes"), ("port", "port"),
+                           ("token", "token"), ("recent", "recent plans"),
+                           ("raw", SETTINGS_PASS_KEY)):
+            same = again.get(key) == before.get(key)
+            restore_ok = restore_ok and same
+            print(f"restore check: {label} {'restored' if same else 'DIFFERS'}")
+    except Exception as exc:
+        restore_ok = False
+        print(f"restore check FAILED: {type(exc).__name__}")
 
     # Run the checks even when the harness errored: a partial result is more
     # informative than "FAIL" with no detail.
     ok = run_checks(out) and not out["errors"]
+    toolsets_ok = report_toolsets(out, expected)
+    print("\n=== restore ===")
+    print(f"  {'OK   ' if restore_ok else 'FAIL '}settings, token and recent plans as before the run")
+    print(f"  {'OK   ' if lib_ok else 'FAIL '}library files left unchanged by the run")
+    leaks = sum(st.leaks for st in streams)
+    print(f"  output writes that needed a secret redacted: {leaks}")
+    ok = ok and toolsets_ok and restore_ok and lib_ok
     print("\nDOGFOOD: " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
-
 
 if __name__ == "__main__":
     sys.exit(main())
