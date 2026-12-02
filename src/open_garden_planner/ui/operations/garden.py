@@ -567,14 +567,21 @@ def set_succession_plan(
         build_succession_plan_for_agent,
     )
 
-    resolve_soil_bed(ctx, bed_id)
-
     if plan is not DIALOG_PLAN_NOT_GIVEN:
+        # The dialog is offered on every plant parent (a trellis too, through the bed
+        # menu's is_plant_parent_type), as it always was: only the bed's presence counts.
+        try:
+            resolve_soil_bed(ctx, bed_id)
+        except OperationRefused as refused:
+            if refused.code != "not_a_bed":
+                raise
         dialog_cmd = SetSuccessionPlanCommand(ctx.project_manager, bed_id, plan)
         ctx.command_manager.execute(dialog_cmd)
         return WriteResult(
             action="set_succession_plan", undo_description=dialog_cmd.description,
         ).model_dump()
+
+    resolve_soil_bed(ctx, bed_id)
 
     resolved_year = year or datetime.date.today().year
     if resolved_year < 1900 or resolved_year > 2200:

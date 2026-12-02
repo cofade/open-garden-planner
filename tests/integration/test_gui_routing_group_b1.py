@@ -247,3 +247,19 @@ def test_the_welcome_switch_and_clear_recent_run_their_operations(
     dialog._on_clear_recent()
     assert get_settings().recent_files == []
     dialog._on_clear_recent()   # nothing left to clear: silent
+
+
+def test_the_succession_dialog_still_saves_on_a_trellis(window: GardenPlannerApp) -> None:
+    """The bed menu offers Plan Succession on every plant parent; the dialog's answer is
+    stored for a trellis as before, though the agent's entries need a soil bed."""
+    from open_garden_planner.core.object_types import ObjectType
+    from open_garden_planner.models.succession import SuccessionPlan
+    from open_garden_planner.ui.canvas.items import RectangleItem
+    from open_garden_planner.ui.operations.garden import set_succession_plan
+
+    trellis = RectangleItem(0, 0, 200, 20, object_type=ObjectType.TRELLIS)
+    window.canvas_scene.addItem(trellis)
+    bed_id = str(trellis.item_id)
+    set_succession_plan(window._agent_host.op_context, bed_id=bed_id, entries=None,
+                        year=None, plan=SuccessionPlan(bed_id=bed_id, year=2026))
+    assert bed_id in window._project_manager.succession_plans

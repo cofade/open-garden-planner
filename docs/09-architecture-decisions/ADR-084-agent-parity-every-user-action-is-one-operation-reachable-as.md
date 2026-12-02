@@ -1774,3 +1774,11 @@ authorisation of the autonomous #826 run; the owner may overrule them.
   window and no context exist yet; not a user action). The journal batch-delete slot was
   deleted: the app always gives the canvas its journal command factory, so the slot was never
   reached. Find & Replace's "Apply" layer waits for group B2's `set_objects_layer`.
+- **Smaller GUI changes that come with the routing.** A layer, task or bed removed while
+  its control or dialog was open is now said in words (before: silence, or the task came
+  back). A path File > Open cannot find is refused before the load, so the compare overlay is
+  left as it was. Preferences stores its settings at Save, so they apply there, not after
+  the dialog closes. The Welcome and Preferences dialogs and the hidden-plant menu drop
+  their write, logged, when they have no app context. Save ends a showcase inside the
+  operation: a clock listener's error now reads as a failed save and the autosave file is
+  kept (before, it was outside the save's `try`).
