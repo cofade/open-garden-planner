@@ -4769,8 +4769,8 @@ refused) → `AgentHost.dispatch` (one main-thread hop) → the operation body. 
 same body with the app's `OpContext` (`AgentHost.op_context`, or `run_operation` inline). The
 #813 adapter bundle, the per-operation shims on `AgentHost` and their forwarders on
 `GardenPlannerApp` are deleted; `tests/unit/test_agent_scaffolding_retired.py` fails on any
-reference to their names and `tests/unit/test_agent_host_dispatcher.py` on a one-line forwarder
-under a new name (only `_maybe_start_agent_api`, `_start_agent_api` and `_stop_agent_api`
+reference to their names and `tests/unit/test_agent_host_dispatcher.py`, a second net, on a forwarder under a new
+name whose body is a call after trivial assignments (only `_maybe_start_agent_api`, `_start_agent_api` and `_stop_agent_api`
 forward). What a tool asks of the server beside operations is a **capability** on the
 dispatcher: `has("render_3d")` (else `render_3d_view` refuses), `has("get_plant_lists")` (else
 the `garden://plant-lists` resource reads the library store itself) and `plan_date` (the

@@ -289,8 +289,8 @@ def set_layer_property(
             ctx.scene, layer, "locked", layer.locked, new_locked
         )
     else:
-
-        assert opacity is not None  # exactly one was given, and it is neither visible nor locked
+        if opacity is None:  # unreachable: exactly one property was given
+            raise ValueError("Pass 'visible', 'opacity' or 'locked'.")
         new_opacity = float(opacity)
         if not math.isfinite(new_opacity) or not (0.0 <= new_opacity <= 1.0):
             raise ValueError(

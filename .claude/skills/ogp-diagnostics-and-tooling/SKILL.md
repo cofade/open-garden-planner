@@ -253,7 +253,8 @@ checkout's `src/` in a worktree):
   surface: any changed tool name, schema or description (indentation included) is a diff.
 - `tests/unit/test_agent_scaffolding_retired.py` and `tests/unit/test_agent_host_dispatcher.py` —
   the #813 scaffolding (per-tool provider fields, `_agent_<x>` shims, window forwarders) stays
-  deleted; a renamed one-line forwarder is caught too.
+  deleted (the exact-name gate); a renamed forwarder whose body is a call after trivial
+  assignments is caught too (a second net with stated limits).
 
 What it cannot see: an action whose GUI code calls an existing operation with different
 arguments than the agent can pass, and a dynamic or computed call name. The live check of the

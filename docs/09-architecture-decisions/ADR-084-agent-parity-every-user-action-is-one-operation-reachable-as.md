@@ -1578,8 +1578,8 @@ operations layer:
 
 ## ADR-084 addendum: the close-out (#826)
 
-Issue #826 removes the scaffolding #813 kept, records the measured state and amends the
-tool budget. The close-out is in progress: its acceptance row "every G1, G2 and G7 count is
+Issue #826 removes the scaffolding #813 kept, records the measured state and proposes an
+amendment to the tool budget (owner decision pending, TD-046). The close-out is in progress: its acceptance row "every G1, G2 and G7 count is
 zero" is not met (G1 60 constructions and 66 pushes, G2 48 writes, G7 378 connections and 57
 key tables; TD-043). It supersedes the statements of the #813 addendum that describe the adapter
 (`AgentProviders`, `STATIC_READS`, "#826 removes the adapter") and the shims; those
@@ -1615,10 +1615,12 @@ addenda stay as the record of what was built then.
   shrink-only `quality/agent-scaffolding-baseline.json` of part 1 is deleted), and that
   neither class has a method with a shim prefix. A shim brought back under another name is
   caught by `tests/unit/test_agent_host_dispatcher.py` when its body, after trivial
-  assignments and imports at most, ends in a call to the dispatcher's entry points, an
-  operation (as an attribute or a bare name) or the host: only `call_operation` on
-  `AgentHost` and the three lifecycle methods on the window may. A forwarder that branches or
-  computes before its call is not seen; review catches that.
+  assignments and imports at most, ends in a call to the dispatcher's entry points,
+  `OPERATIONS[...].fn`, an operation (as an attribute or a bare name, through one local
+  alias) or the host: only `call_operation` and `run_operation` on `AgentHost` and the three
+  lifecycle methods on the window may. That scan is a second net (a forwarder that branches
+  or computes before its call, or an alias of an alias, is not seen); the guarantee is the
+  exact-name gate, and review catches the rest.
 - **The context stays on `AgentHost`.** The #813 addendum said #826 would move the one
   `OpContext` to `GardenPlannerApp`. It was **not** moved: `AgentHost` is now a small wiring
   object holding only the context, the dispatcher and the server lifecycle, so the reason for
@@ -1642,5 +1644,6 @@ addenda stay as the record of what was built then.
   (`?toolsets=core,garden`, #812): core 56, cad 35, garden 59, library 20, files 17, view 20,
   settings 2. A toolset is a convenience, never a permission.
 - **The measured state** (parity baselines, the empty exemption list, one scenario per tool, the
-  allowances) is recorded in §8.38 and in the pull request of #826; the remaining G1, G2 and
-  G7 counts are listed there by kind.
+  allowances) is recorded in §8.38 and in the dated snapshot
+  [agent-parity-baseline-2026-12.md](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md);
+  the remaining G1, G2 and G7 sites are listed there, site by site and by group.
