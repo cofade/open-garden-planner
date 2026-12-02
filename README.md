@@ -133,10 +133,10 @@ The app runs a small MCP server on your own computer (127.0.0.1 only; on by defa
 can be switched off in Preferences). Any MCP client, such as Claude Code, Cursor or Codex,
 can then work with the plan that is open on screen.
 
-- **Without editing** (the default), an assistant gets 61 tools that read: the plan,
+- **Without editing** (the default), an assistant gets 63 tools that read: the plan,
   objects, geometry, measurements, diagnostics, garden data and pictures of the 2D and 3D
   views. Reads need no token.
-- **With "Allow AI assistants to edit the plan"** switched on in Preferences, 209 tools
+- **With "Allow AI assistants to edit the plan"** switched on in Preferences, 218 tools
   are registered, and every non-read call must carry the secret token. A plan edit is one undo
   step on the same history as your own, so Ctrl+Z takes it back.
 - Tools come in toolsets (`core`, `cad`, `garden`, `library`, `files`, `view`,
@@ -147,11 +147,8 @@ can then work with the plan that is open on screen.
 - The network tools (satellite background, online plant search, companion data) send
   requests to those services with your keys and may count against your quota; Google Maps
   requests can be billed to your account.
-- **Not every action has a tool yet.** An assistant cannot set the plan's north
-  orientation, save, rename or delete a saved camera tour, use the Plant Grid tool, place
-  or edit a reference point, or change the measurement units. Some other GUI paths still
-  build their own change instead of the shared operation an assistant uses; the build
-  counts them and only lets that number shrink. No action is formally exempted
+- **Some GUI paths still build their own change** instead of the shared operation an
+  assistant uses; the build counts them and only lets that number shrink. No action is formally exempted
   (`quality/agent-parity-exemptions.json` is empty), and the final coverage review is
   still pending. The server is loopback-only with token-gated writes;
   it strips the token from each request and keeps no access log, but your AI client stores
