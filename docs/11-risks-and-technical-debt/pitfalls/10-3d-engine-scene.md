@@ -577,7 +577,7 @@ Symptom: the render-tier driver `view3d_control_driver.py` died with `0xC0000005
 ### PF-E3D-42
 
 - **Rule:** A real fullscreen resize can have a matching render target by the first grab. Accept an immediate frame only when its dimensions and probe agree with the new window, or accept a stale-target refusal. Force a stale target with a paint-blocking scenario when testing refusal itself.
-- **Pinned by:** `tests/integration/test_quick3d_lifecycle.py::test_after_wait_ready_the_frame_has_the_windows_new_size` and `test_at_125_percent_a_pane_one_pixel_wider_does_not_get_its_old_frame` in the same file.
+- **Pinned by:** `tests/integration/test_quick3d_lifecycle.py::test_after_wait_ready_the_frame_has_the_windows_new_size`; `tests/integration/test_quick3d_lifecycle.py::test_at_125_percent_a_pane_one_pixel_wider_does_not_get_its_old_frame`
 - **Source:** PR #1178, debug-verbose case study 306.
 - **Status:** standing
 - **Legacy:** the fullscreen test inferred a stale target from the window size change.
