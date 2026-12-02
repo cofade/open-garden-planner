@@ -357,8 +357,8 @@
         },
         {
           "path": ".agents/skills/debug-verbose/references/070-case-study-frozen-self-test-kept-the-pre-layer-provider-contract-d2-4-d2-5-fixed-2026.md",
-          "sha256": "cdd0715ccd7acbcd5fba98d9baff5fcb024ddd14accace85c9ad5e7775f9ee4c",
-          "current_sha256": "cdd0715ccd7acbcd5fba98d9baff5fcb024ddd14accace85c9ad5e7775f9ee4c"
+          "sha256": "cefe8671c3bdeaae8464f3515dff13d39263eb7e0a648fe0d99b9830cf2d3139",
+          "current_sha256": "cefe8671c3bdeaae8464f3515dff13d39263eb7e0a648fe0d99b9830cf2d3139"
         },
         {
           "path": ".agents/skills/debug-verbose/references/071-case-study-layer-deletion-redo-bypassed-a-lock-added-after-undo-d2-4-fixed-2026-09-07.md",
@@ -1058,12 +1058,12 @@
         {
           "path": ".agents/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
           "sha256": "e465ebd6f8c9ad9470cff566901ec5795418fac90aeac5373e7d72d6034c8944",
-          "current_sha256": "4fb9c3d137db49c3dfc74b58107203a592dc447b9e22b100eb592545d089eb0a"
+          "current_sha256": "c523ad11bc7ee1a53403079e6f97e930855d7591f22fc02addae2f3126e1137a"
         },
         {
           "path": ".agents/skills/ogp-architecture-contract/references/004-2-module-map-and-dependency-rules.md",
           "sha256": "db836621325ff482efe113f4f310a75f414ab0ae4f5642d94bbf4408702e7781",
-          "current_sha256": "d676695a889cf40084df505777508795188681b046b7ebf33e2efd4a75478717"
+          "current_sha256": "d429eba7a7f7baee18614586ecff9c71ebc7dd4ee891bc96ef8f108b4bea4a2e"
         },
         {
           "path": ".agents/skills/ogp-architecture-contract/references/005-3-the-write-path-command-pattern-8-2-adr-004.md",
@@ -1757,8 +1757,8 @@
         },
         {
           "path": ".claude/skills/debug-verbose/references/070-case-study-frozen-self-test-kept-the-pre-layer-provider-contract-d2-4-d2-5-fixed-2026.md",
-          "sha256": "cdd0715ccd7acbcd5fba98d9baff5fcb024ddd14accace85c9ad5e7775f9ee4c",
-          "current_sha256": "cdd0715ccd7acbcd5fba98d9baff5fcb024ddd14accace85c9ad5e7775f9ee4c"
+          "sha256": "cefe8671c3bdeaae8464f3515dff13d39263eb7e0a648fe0d99b9830cf2d3139",
+          "current_sha256": "cefe8671c3bdeaae8464f3515dff13d39263eb7e0a648fe0d99b9830cf2d3139"
         },
         {
           "path": ".claude/skills/debug-verbose/references/071-case-study-layer-deletion-redo-bypassed-a-lock-added-after-undo-d2-4-fixed-2026-09-07.md",
@@ -2458,12 +2458,12 @@
         {
           "path": ".claude/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
           "sha256": "e465ebd6f8c9ad9470cff566901ec5795418fac90aeac5373e7d72d6034c8944",
-          "current_sha256": "4fb9c3d137db49c3dfc74b58107203a592dc447b9e22b100eb592545d089eb0a"
+          "current_sha256": "c523ad11bc7ee1a53403079e6f97e930855d7591f22fc02addae2f3126e1137a"
         },
         {
           "path": ".claude/skills/ogp-architecture-contract/references/004-2-module-map-and-dependency-rules.md",
           "sha256": "db836621325ff482efe113f4f310a75f414ab0ae4f5642d94bbf4408702e7781",
-          "current_sha256": "d676695a889cf40084df505777508795188681b046b7ebf33e2efd4a75478717"
+          "current_sha256": "d429eba7a7f7baee18614586ecff9c71ebc7dd4ee891bc96ef8f108b4bea4a2e"
         },
         {
           "path": ".claude/skills/ogp-architecture-contract/references/005-3-the-write-path-command-pattern-8-2-adr-004.md",
