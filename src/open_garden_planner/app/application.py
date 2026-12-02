@@ -6259,7 +6259,7 @@ class GardenPlannerApp(QMainWindow):
         """Remove the plan's georeference as one undo step (File menu).
 
         Runs the ``clear_georeference`` operation, the body the agent's
-        ``clear_georeference`` runs (#1041, ADR-084).
+        ``clear_georeference`` runs (#1041, ADR-086).
         """
         from open_garden_planner.core.operations import OperationRefused
         from open_garden_planner.ui.operations.plan import clear_georeference
@@ -6271,7 +6271,9 @@ class GardenPlannerApp(QMainWindow):
         except OperationRefused as refused:
             logger.warning("Clear Georeference refused: %s", refused)
             return
-        self.statusBar().showMessage(self.tr("Georeference cleared"), 5000)
+        status_bar = self.statusBar()
+        if status_bar is not None:
+            status_bar.showMessage(self.tr("Georeference cleared"), 5000)
 
     def _on_set_north_orientation(self) -> None:
         """Handle Set North Orientation (#663): one undoable plan setting."""
