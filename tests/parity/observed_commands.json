@@ -92,6 +92,11 @@
     "CreateItemCommand",
     "CreateItemsCommand"
   ],
+  "create_plant_grid": [
+    "CompoundCommand",
+    "CreateItemsCommand",
+    "GroupCommand"
+  ],
   "create_plant_list": [],
   "create_reference_point": [
     "CreateItemCommand"

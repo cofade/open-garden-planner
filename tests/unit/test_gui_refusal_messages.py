@@ -242,6 +242,21 @@ def test_the_reference_point_tool_has_a_text_for_every_code(qtbot: Any) -> None:
         assert texts[code] != generic, code
 
 
+def test_the_plant_grid_tool_has_a_text_for_every_code(qtbot: Any) -> None:
+    """#826: the Plant Grid tool commits through ``create_plant_grid`` (its checks run in
+    ``prepare_plant_grid`` before the group question); every code has a text."""
+    from open_garden_planner.ui.canvas.plant_grid_tool import PlantGridTool
+    from open_garden_planner.ui.operations import garden
+
+    raised = literal_codes(garden.create_plant_grid, garden.prepare_plant_grid,
+                           garden._grid_species)
+    dynamic = {"invalid_size", "invalid_value", "invalid_diameter"}   # via _grid_number
+    assert (raised | dynamic) - garden.PLANT_GRID_CODES == set()
+    messages = PlantGridTool.refusal_messages()
+    assert garden.PLANT_GRID_CODES - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())
+
+
 class _Translator:
     """Stands in for the dialog: ``tour_refusal_messages`` only needs ``tr``."""
 

@@ -7,6 +7,11 @@ the reviewed source of those entries.
 """
 
 DE = {
+    "PlantGridTool": {
+        "The plant grid could not be placed": "Das Pflanzenraster konnte nicht platziert werden",
+        "The layer of the plants is locked; unlock it first":
+            "Die Ebene der Pflanzen ist gesperrt; entsperren Sie sie zuerst",
+    },
     "ReferencePoints": {
         "The reference point could not be changed.": "Der Referenzpunkt konnte nicht geändert werden.",
     },
@@ -18,6 +23,11 @@ DE = {
 }
 
 ES = {
+    "PlantGridTool": {
+        "The plant grid could not be placed": "No se pudo colocar la cuadrícula de plantas",
+        "The layer of the plants is locked; unlock it first":
+            "La capa de las plantas está bloqueada; desbloquéala primero",
+    },
     "ReferencePoints": {
         "The reference point could not be changed.": "No se pudo cambiar el punto de referencia.",
     },
@@ -29,6 +39,11 @@ ES = {
 }
 
 FR = {
+    "PlantGridTool": {
+        "The plant grid could not be placed": "La grille de plantes n'a pas pu être placée",
+        "The layer of the plants is locked; unlock it first":
+            "Le calque des plantes est verrouillé ; déverrouillez-le d'abord",
+    },
     "ReferencePoints": {
         "The reference point could not be changed.": "Le point de référence n'a pas pu être modifié.",
     },
@@ -40,6 +55,11 @@ FR = {
 }
 
 RU = {
+    "PlantGridTool": {
+        "The plant grid could not be placed": "Не удалось разместить сетку растений",
+        "The layer of the plants is locked; unlock it first":
+            "Слой растений заблокирован; сначала разблокируйте его",
+    },
     "ReferencePoints": {
         "The reference point could not be changed.": "Не удалось изменить реперную точку.",
     },

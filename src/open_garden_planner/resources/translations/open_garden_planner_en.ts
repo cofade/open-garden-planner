@@ -11623,75 +11623,75 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
     <context>
         <name>PlantGridTool</name>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="663" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="673" />
             <source>Add all plants from this grid to one group?</source>
             <translation>Add all plants from this grid to one group?</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="652" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="706" />
             <source>All plant centres must be inside the plan</source>
             <translation>All plant centres must be inside the plan</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="304" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="299" />
             <source>Cancel grid</source>
             <translation>Cancel grid</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="306" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="301" />
             <source>Change plant</source>
             <translation>Change plant</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="339" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="334" />
             <source>Column spacing</source>
             <translation>Column spacing</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="133" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="132" />
             <source>Columns</source>
             <translation>Columns</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="305" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="300" />
             <source>Edit rows and columns</source>
             <translation>Edit rows and columns</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="343" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="338" />
             <source>Height</source>
             <translation>Height</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="312" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="307" />
             <source>Place plants</source>
             <translation>Place plants</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="126" />
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="662" />
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="86" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="125" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="672" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="85" />
             <source>Plant Grid</source>
             <translation>Plant Grid</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="337" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="332" />
             <source>Plant size</source>
             <translation>Plant size</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="307" />
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="360" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="302" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="355" />
             <source>Plant size slider</source>
             <translation>Plant size slider</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="310" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="305" />
             <source>Preview selected plant</source>
             <translation>Preview selected plant</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="132" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="131" />
             <source>Rows</source>
             <translation>Rows</translation>
         </message>
@@ -11700,22 +11700,32 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation type="vanished">Spacing</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="351" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="708" />
+            <source>The layer of the plants is locked; unlock it first</source>
+            <translation>The layer of the plants is locked; unlock it first</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="704" />
+            <source>The plant grid could not be placed</source>
+            <translation>The plant grid could not be placed</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="346" />
             <source>Typing a value sets both directions. The field shows the column spacing.</source>
             <translation>Typing a value sets both directions. The field shows the column spacing.</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="215" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="210" />
             <source>Typing a value updates the draft. Units follow Preferences.</source>
             <translation>Typing a value updates the draft. Units follow Preferences.</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="341" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="336" />
             <source>Width</source>
             <translation>Width</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="683" />
+            <location filename="../../ui/operations/garden.py" line="2108" />
             <source>plants</source>
             <translation>plants</translation>
         </message>

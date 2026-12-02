@@ -11761,75 +11761,75 @@ Verwenden Sie 'Eigene erstellen', um Pflanzen hinzuzufügen, oder das Pflanzen-M
     <context>
         <name>PlantGridTool</name>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="663" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="673" />
             <source>Add all plants from this grid to one group?</source>
             <translation>Alle Pflanzen dieses Rasters zu einer Gruppe hinzufügen?</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="652" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="706" />
             <source>All plant centres must be inside the plan</source>
             <translation>Alle Pflanzenmittelpunkte müssen innerhalb des Plans liegen</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="304" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="299" />
             <source>Cancel grid</source>
             <translation>Raster verwerfen</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="306" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="301" />
             <source>Change plant</source>
             <translation>Pflanze wechseln</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="339" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="334" />
             <source>Column spacing</source>
             <translation>Spaltenabstand</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="133" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="132" />
             <source>Columns</source>
             <translation>Spalten</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="305" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="300" />
             <source>Edit rows and columns</source>
             <translation>Zeilen und Spalten bearbeiten</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="343" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="338" />
             <source>Height</source>
             <translation>Höhe</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="312" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="307" />
             <source>Place plants</source>
             <translation>Pflanzen platzieren</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="126" />
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="662" />
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="86" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="125" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="672" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="85" />
             <source>Plant Grid</source>
             <translation>Pflanzenraster</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="337" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="332" />
             <source>Plant size</source>
             <translation>Pflanzengröße</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="307" />
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="360" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="302" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="355" />
             <source>Plant size slider</source>
             <translation>Regler für die Pflanzengröße</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="310" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="305" />
             <source>Preview selected plant</source>
             <translation>Vorschau der ausgewählten Pflanze</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="132" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="131" />
             <source>Rows</source>
             <translation>Zeilen</translation>
         </message>
@@ -11838,22 +11838,32 @@ Verwenden Sie 'Eigene erstellen', um Pflanzen hinzuzufügen, oder das Pflanzen-M
             <translation type="vanished">Abstand</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="351" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="708" />
+            <source>The layer of the plants is locked; unlock it first</source>
+            <translation>Die Ebene der Pflanzen ist gesperrt; entsperren Sie sie zuerst</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="704" />
+            <source>The plant grid could not be placed</source>
+            <translation>Das Pflanzenraster konnte nicht platziert werden</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="346" />
             <source>Typing a value sets both directions. The field shows the column spacing.</source>
             <translation>Ein eingegebener Wert setzt beide Richtungen. Das Feld zeigt den Spaltenabstand.</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="215" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="210" />
             <source>Typing a value updates the draft. Units follow Preferences.</source>
             <translation>Ein eingegebener Wert aktualisiert den Entwurf. Die Einheiten folgen den Einstellungen.</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="341" />
+            <location filename="../../ui/canvas/plant_grid_tool.py" line="336" />
             <source>Width</source>
             <translation>Breite</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/plant_grid_tool.py" line="683" />
+            <location filename="../../ui/operations/garden.py" line="2108" />
             <source>plants</source>
             <translation>Pflanzen</translation>
         </message>

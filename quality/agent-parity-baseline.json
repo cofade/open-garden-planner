@@ -61,14 +61,13 @@
     "ArrangeItemsCommand": 1,
     "ChangeObjectTypeCommand": 1,
     "ChangePropertyCommand": 5,
-    "CompoundCommand": 5,
+    "CompoundCommand": 4,
     "CreateItemCommand": 3,
-    "CreateItemsCommand": 2,
+    "CreateItemsCommand": 1,
     "DeleteLayerCommand": 1,
     "DeleteManualTaskCommand": 1,
     "DeleteVertexCommand": 1,
     "EditManualTaskCommand": 1,
-    "GroupCommand": 1,
     "GuildMembershipCommand": 3,
     "InsertGuildCommand": 1,
     "MoveItemsCommand": 2,
@@ -86,7 +85,7 @@
     "SetSuccessionPlanCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 45,
+    "execute": 44,
     "register_applied": 8,
     "register_applied_with_membership": 7
   },
