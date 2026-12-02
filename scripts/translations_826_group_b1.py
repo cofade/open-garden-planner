@@ -2,7 +2,7 @@
 
 The GUI's texts for the refusals of the operations that area B1 of the agent-parity
 baseline routes the window's own writes through (the Layers panel, the Tasks tab, the
-succession dialog, File > Save and Open). ``RU`` is entered in
+succession dialog, File > Save and Open, Find & Replace's layer Apply). ``RU`` is entered in
 ``open_garden_planner_ru.ts`` (Russian has no fill script); it is kept here as the reviewed
 source of those entries.
 """
@@ -28,6 +28,16 @@ DE = {
         "The plan has no file yet; use Save As":
             "Der Plan hat noch keine Datei; verwenden Sie Speichern unter",
     },
+    "FindReplacePanel": {
+        "An object or the layer is no longer in the plan":
+            "Ein Objekt oder die Ebene ist nicht mehr im Plan",
+        "Moved {count} object(s) to the layer (skipped {members} inside groups and {locked} on locked layers)":
+            "{count} Objekt(e) auf die Ebene verschoben ({members} in Gruppen und {locked} auf gesperrten Ebenen übersprungen)",
+        "No matching object can change layer (skipped {members} inside groups and {locked} on locked layers)":
+            "Kein passendes Objekt kann die Ebene wechseln ({members} in Gruppen und {locked} auf gesperrten Ebenen übersprungen)",
+        "The matching objects are already on that layer":
+            "Die passenden Objekte liegen bereits auf dieser Ebene",
+    },
 }
 
 ES = {
@@ -50,6 +60,16 @@ ES = {
     "FileActions": {
         "The plan has no file yet; use Save As":
             "El plano aún no tiene archivo; use Guardar como",
+    },
+    "FindReplacePanel": {
+        "An object or the layer is no longer in the plan":
+            "Un objeto o la capa ya no está en el plano",
+        "Moved {count} object(s) to the layer (skipped {members} inside groups and {locked} on locked layers)":
+            "Se movieron {count} objeto(s) a la capa (se omitieron {members} dentro de grupos y {locked} en capas bloqueadas)",
+        "No matching object can change layer (skipped {members} inside groups and {locked} on locked layers)":
+            "Ningún objeto coincidente puede cambiar de capa (se omitieron {members} dentro de grupos y {locked} en capas bloqueadas)",
+        "The matching objects are already on that layer":
+            "Los objetos coincidentes ya están en esa capa",
     },
 }
 
@@ -74,6 +94,16 @@ FR = {
         "The plan has no file yet; use Save As":
             "Le plan n'a pas encore de fichier ; utilisez Enregistrer sous",
     },
+    "FindReplacePanel": {
+        "An object or the layer is no longer in the plan":
+            "Un objet ou le calque n'est plus dans le plan",
+        "Moved {count} object(s) to the layer (skipped {members} inside groups and {locked} on locked layers)":
+            "{count} objet(s) déplacé(s) sur le calque ({members} dans des groupes et {locked} sur des calques verrouillés ignorés)",
+        "No matching object can change layer (skipped {members} inside groups and {locked} on locked layers)":
+            "Aucun objet correspondant ne peut changer de calque ({members} dans des groupes et {locked} sur des calques verrouillés ignorés)",
+        "The matching objects are already on that layer":
+            "Les objets correspondants sont déjà sur ce calque",
+    },
 }
 
 RU = {
@@ -96,5 +126,15 @@ RU = {
     "FileActions": {
         "The plan has no file yet; use Save As":
             "У плана ещё нет файла; используйте «Сохранить как»",
+    },
+    "FindReplacePanel": {
+        "An object or the layer is no longer in the plan":
+            "Объект или слой больше не находится в плане",
+        "Moved {count} object(s) to the layer (skipped {members} inside groups and {locked} on locked layers)":
+            "Перемещено объектов на слой: {count} (пропущено в группах: {members}, на заблокированных слоях: {locked})",
+        "No matching object can change layer (skipped {members} inside groups and {locked} on locked layers)":
+            "Ни один найденный объект не может сменить слой (пропущено в группах: {members}, на заблокированных слоях: {locked})",
+        "The matching objects are already on that layer":
+            "Найденные объекты уже находятся на этом слое",
     },
 }

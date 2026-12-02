@@ -302,6 +302,22 @@ def test_the_layers_panel_has_a_text_for_every_code(qtbot: Any) -> None:
     assert all(isinstance(text, str) and text for text in messages.values())
 
 
+def test_find_replace_apply_layer_has_a_text_for_every_code(qtbot: Any) -> None:
+    """#826 group B: Find & Replace's Apply runs ``set_objects_layer``; every code it can
+    raise is declared and the panel has a text for it."""
+    from open_garden_planner.ui.operations import layers
+    from open_garden_planner.ui.panels.find_replace_panel import FindReplacePanel
+
+    raised = literal_codes(
+        layers.set_objects_layer, layers._require_unlocked_target, resolve.resolve_ids,
+        resolve.resolve_item, resolve.resolve_layer, resolve.require_unique_items,
+    )
+    assert raised - layers.SET_OBJECTS_LAYER_CODES == set(), "raised but not declared"
+    messages = FindReplacePanel.layer_refusal_messages(cast(Any, _Translator()))
+    assert layers.SET_OBJECTS_LAYER_CODES - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())
+
+
 def test_the_tasks_tab_has_a_text_for_every_manual_task_code(qtbot: Any) -> None:
     """#826 group B: the Tasks tab's add, edit and delete run the manual-task operations."""
     from open_garden_planner.ui.operations import garden

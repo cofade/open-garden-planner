@@ -4681,6 +4681,11 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</source>
             <translation>Alle Typen</translation>
         </message>
         <message>
+            <location filename="../../ui/panels/find_replace_panel.py" line="264" />
+            <source>An object or the layer is no longer in the plan</source>
+            <translation>Ein Objekt oder die Ebene ist nicht mehr im Plan</translation>
+        </message>
+        <message>
             <location filename="../../ui/panels/find_replace_panel.py" line="104" />
             <location filename="../../ui/panels/find_replace_panel.py" line="113" />
             <source>Apply</source>
@@ -4702,17 +4707,27 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</source>
             <translation>Ebene:</translation>
         </message>
         <message>
+            <location filename="../../ui/panels/find_replace_panel.py" line="328" />
+            <source>Moved {count} object(s) to the layer (skipped {members} inside groups and {locked} on locked layers)</source>
+            <translation>{count} Objekt(e) auf die Ebene verschoben ({members} in Gruppen und {locked} auf gesperrten Ebenen übersprungen)</translation>
+        </message>
+        <message>
             <location filename="../../ui/panels/find_replace_panel.py" line="57" />
             <source>Name contains:</source>
             <translation>Name enthält:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/find_replace_panel.py" line="320" />
+            <location filename="../../ui/panels/find_replace_panel.py" line="308" />
+            <source>No matching object can change layer (skipped {members} inside groups and {locked} on locked layers)</source>
+            <translation>Kein passendes Objekt kann die Ebene wechseln ({members} in Gruppen und {locked} auf gesperrten Ebenen übersprungen)</translation>
+        </message>
+        <message>
+            <location filename="../../ui/panels/find_replace_panel.py" line="374" />
             <source>No matching plant can take a new species</source>
             <translation>Keine passende Pflanze kann eine neue Art erhalten</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/find_replace_panel.py" line="328" />
+            <location filename="../../ui/panels/find_replace_panel.py" line="382" />
             <source>No species named "{name}" in the bundled plant database (online species are not searched here)</source>
             <translation>Keine Art namens „{name}“ in der mitgelieferten Pflanzendatenbank (Online-Arten werden hier nicht durchsucht)</translation>
         </message>
@@ -4726,12 +4741,12 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</source>
             <translation>Art ersetzen:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/find_replace_panel.py" line="341" />
+            <location filename="../../ui/panels/find_replace_panel.py" line="395" />
             <source>Replaced the species of {count} plant(s)</source>
             <translation>Art von {count} Pflanze(n) ersetzt</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/find_replace_panel.py" line="347" />
+            <location filename="../../ui/panels/find_replace_panel.py" line="401" />
             <source>Replaced the species of {count} plant(s) (skipped {constrained} with constraints and {locked} on locked layers)</source>
             <translation>Art von {count} Pflanze(n) ersetzt ({constrained} mit Bedingungen und {locked} auf gesperrten Ebenen übersprungen)</translation>
         </message>
@@ -4751,7 +4766,12 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</source>
             <translation>Art enthält:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/find_replace_panel.py" line="337" />
+            <location filename="../../ui/panels/find_replace_panel.py" line="273" />
+            <source>The matching objects are already on that layer</source>
+            <translation>Die passenden Objekte liegen bereits auf dieser Ebene</translation>
+        </message>
+        <message>
+            <location filename="../../ui/panels/find_replace_panel.py" line="391" />
             <source>The matching plants already have that species</source>
             <translation>Die passenden Pflanzen haben diese Art bereits</translation>
         </message>

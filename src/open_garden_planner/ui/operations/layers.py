@@ -13,6 +13,7 @@ from uuid import UUID
 
 from open_garden_planner.core.operations import OperationRefused, operation
 from open_garden_planner.ui.operations.resolve import (
+    RESOLVE_IDS_CODES,
     item_center,
     require_layer_name,
     resolve_item,
@@ -28,6 +29,10 @@ LAYER_PANEL_CODES = frozenset({
     "invalid_layer_id", "unknown_layer", "empty_name", "unchanged", "locked_layer",
     "last_layer",
 })
+
+#: The refusal codes ``set_objects_layer`` can raise: the id-list rule's, the target
+#: layer's and ``unchanged``; the Find & Replace panel's Apply maps each to a text (#826).
+SET_OBJECTS_LAYER_CODES = RESOLVE_IDS_CODES | {"invalid_layer_id", "unknown_layer", "unchanged"}
 
 #: Why set_active_layer pushes no undo step.
 ACTIVE_LAYER_REASON = (
