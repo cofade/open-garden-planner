@@ -778,3 +778,20 @@ def test_an_image_cause_helper_may_stringify_its_cause_only() -> None:
     assert _leaks(fine) == []
     bad = "def _image_error_text(error, refused: OperationRefused):\n    return str(error)\n"
     assert _leaks(bad)
+
+
+def test_the_arrow_key_nudge_has_a_text_for_every_move_code(qtbot: Any) -> None:
+    """#826 group B: the nudge of a top-level selection runs ``move_objects``; every code
+    it (and the helpers it calls) can raise is declared and has a status text."""
+    from open_garden_planner.ui.canvas.canvas_view import CanvasView
+    from open_garden_planner.ui.operations import constrained, selection
+
+    raised = literal_codes(
+        selection.move_objects, resolve.resolve_ids, resolve.resolve_item,
+        constrained.require_not_fixed, constrained.require_outside_groups,
+        constrained.plan_constrained, constrained.require_solvable,
+    )
+    assert raised - selection.MOVE_OBJECTS_CODES == set(), "move_objects: raised but not declared"
+    messages = CanvasView.nudge_refusal_messages()
+    assert selection.MOVE_OBJECTS_CODES - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())

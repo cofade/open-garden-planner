@@ -120,7 +120,9 @@ def one_undo_restores(ctx: OpContext, before: dict[str, Any], start_depth: int) 
 def test_every_operation_is_a_token_gated_one_step_plan_write() -> None:
     expected = {
         "delete_objects": ("item_ids", "contained_plants"),
-        "move_objects": ("item_ids", "dx", "dy"),
+        # the last two are the arrow-key nudge's own (#826 group B); the tool never
+        # passes them
+        "move_objects": ("item_ids", "dx", "dy", "allow_journal_pins", "riders"),
         "group_objects": ("item_ids",),
         "ungroup_objects": ("group_ids",),
         "align_objects": ("item_ids", "mode"),
