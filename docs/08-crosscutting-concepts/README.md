@@ -4777,18 +4777,18 @@ the `garden://plant-lists` resource reads the library store itself) and `plan_da
 `plan-my-week` prompt's default date; else today). The app has both capabilities; a stub has
 one only when it answers that operation.
 
-The registered surface with editing on is **209 tools, 7 resources and 6 prompts** (61 tools
+The registered surface with editing on is **218 tools, 7 resources and 6 prompts** (63 tools
 with the write gate off, all of them `open`; `tests/data/agent_api_surface.json` is the exact
 record):
 
 | Toolset | Tools | Open (read) | Behind the write token |
 |---------|-------|-------------|------------------------|
 | `core` | 56 | 23: `find_objects`, `get_diagnostics`, `get_history`, `get_object`, `get_object_height`, `get_plan_summary`, `list_creatable_types`, `list_layers`, `list_object_heights`, `list_object_properties`, `list_objects`, the seven `measure_*`, `nearest_objects`, `objects_in`, `objects_in_region`, `plants_in_bed`, `site_extents` | 33: object create/move/position/delete (single and several), arrange, layers (create, rename, delete, reorder, active, property, object layer), group/ungroup, copy/cut/paste/duplicate, properties, type, height, canvas size, background images (import, list, set, calibrate, remove, satellite), `undo`, `redo` |
-| `cad` | 35 | 4: `get_geometry`, `list_anchors`, `list_constraints`, `list_guides` | 31: resize, rotate, vertices, curves, arcs, text, construction lines and circles, trim/extend/split/offset/fillet/chamfer, mirror, boolean, align, distribute, the four arrays, constraints and the position lock, guides |
-| `garden` | 59 | 22: companions and compatible sets, placement, succession, tasks and calendar, soil status/mismatches/amendments, shopping list, location, plant details, guilds, the record lists | 37: species and bed links, succession plans, manual tasks and task status, soil tests, harvest, pest and journal records, propagation dates, planting records, amendment preferences, shopping items, location, seasons, guilds, food-forest layers, online species |
+| `cad` | 37 | 4: `get_geometry`, `list_anchors`, `list_constraints`, `list_guides` | 33: resize, rotate, vertices, curves, arcs, text, construction lines and circles, reference points, trim/extend/split/offset/fillet/chamfer, mirror, boolean, align, distribute, the four arrays, constraints and the position lock, guides |
+| `garden` | 62 | 23: companions and compatible sets, placement, succession, tasks and calendar, soil status/mismatches/amendments, shopping list, location, north orientation, plant details, guilds, the record lists | 39: species and bed links, plant grids, succession plans, manual tasks and task status, soil tests, harvest, pest and journal records, propagation dates, planting records, amendment preferences, shopping items, location, north orientation, seasons, guilds, food-forest layers, online species |
 | `library` | 20 | 5: `export_plant_list`, `list_custom_plants`, `list_plant_lists`, `list_seed_packets`, `search_plant_catalog` | 15: plant lists and favourites, custom plants, seed packets, guild templates, `search_plants_online`, `fetch_companion_data` |
 | `files` | 17 | 0 | 17: new/open/save, templates, recent plans, PDF/DXF/CSV/PNG/SVG export, DXF import, printing |
-| `view` | 20 | 6: `get_3d_state`, `get_selection`, `get_sun_clock`, `get_view_state`, `render_3d_view`, `render_canvas_image` | 14: workspace mode, 3D camera/analysis/walk/weather/years/photo mode, photos and tours, active tool, selection, view state, sun clock |
+| `view` | 24 | 7: `get_3d_state`, `get_selection`, `get_sun_clock`, `get_view_state`, `list_camera_tours`, `render_3d_view`, `render_canvas_image` | 17: workspace mode, 3D camera/analysis/walk/weather/years/photo mode, photos and tours, the plan's saved tours (save, rename, delete), active tool, selection, view state, sun clock |
 | `settings` | 2 | 1: `get_app_settings` | 1: `set_app_setting` |
 
 **Never exposed.** No tool, resource, prompt, refusal text or log line reads, lists or changes
@@ -11852,17 +11852,21 @@ package 2 (#817-#820, #832; 127 tools). Before it, 18 tests with 9 domain tests 
 10 s under `-n 6`; with 8 domains before #816 it took 10-18 s.
 
 **The state during the close-out (#826 in progress, measured 2026-12-02).** `check_agent_parity.py` passes;
-`tests/parity` has one scenario per registered tool (209, pinned by
+`tests/parity` has one scenario per registered tool (218, pinned by
 `test_every_registered_tool_has_exactly_one_scenario`); the exemption list is empty; G3's
 baseline is zero. The other baselines are NOT zero; #826's acceptance row asks for zero (apart
 from the live-preview entries), so that row is unmet (TD-043) and burns down in follow-up pull
-requests: G1 counts 60 constructions of 36 command classes and 66 pushes, G2 48 writes of 38
-kinds, G7 378 actions and connections, plus 57 key tables (95 key codes). What they are, by kind:
+requests: G1 counts 52 constructions of 31 command classes and 59 pushes, G2 47 writes of 37
+kinds, G7 372 actions and connections, plus 57 key tables (95 key codes), after group A below
+(it started from 60 and 36, 66, 48 and 38, and 378). What they are, by kind:
 
-- *A data-changing GUI action with NO operation* (16 of the 174 G1/G2 sites): Set North
-  Orientation, the saved camera tours (save, rename, delete), the Plant Grid tool's commit,
-  placing and editing a reference point, and the unit profile in Preferences. An agent cannot
-  do these today; each needs an operation and a tool.
+- *A data-changing GUI action with NO operation* (16 of the 174 G1/G2 sites; none left): Set
+  North Orientation, the saved camera tours (save, rename, delete), the Plant Grid tool's
+  commit, placing and editing a reference point, and the unit profile in Preferences. Each now
+  has its operation and tool (`set_north_orientation`, `save_camera_tour`,
+  `rename_camera_tour`, `delete_camera_tour`, `create_plant_grid`, `create_reference_point`,
+  `edit_reference_point`; the units as `set_app_setting` rows), and the GUI calls it
+  (FR-AGENT-94 to FR-AGENT-98, ADR-084 group-A addendum).
 - *A GUI handler older than its operation that builds the same command* (85 sites: the Layers panel's
   add, rename, delete, visibility, lock and opacity; the Tasks view; Properties-panel rows;
   canvas creation tools). The operation exists and the agent uses it; the GUI's copy is a

@@ -12,28 +12,32 @@ G1/G2, `agent_parity_gui_sources.scan(root)` for G7.
 
 ## Counts
 
-| Gate | Count |
-|---|---|
-| G1 constructions | 60 (36 command classes) |
-| G1 pushes | 66 (`execute` 51, `register_applied` 8, `register_applied_with_membership` 7) |
-| G2 writes | 48 (38 keys) |
-| G3 | 0 |
-| G7 | 378 actions and connections, plus 57 key tables holding 95 key codes (the scan lists 476 lines: 378 plus 98 key lines, because one key code can sit on several lines) |
-| Live-preview exceptions | 6 (resize and rotate handles, listed in the baseline file) |
-| Exemptions | 0 (`quality/agent-parity-exemptions.json` is empty) |
+The second column is the measurement above; the third is after group A was burnt down (#826
+group A branch, same day): each of its 16 sites now calls an operation.
+
+| Gate | Measured | After group A |
+|---|---|---|
+| G1 constructions | 60 (36 command classes) | 52 (31 command classes) |
+| G1 pushes | 66 (`execute` 51, `register_applied` 8, `register_applied_with_membership` 7) | 59 (`execute` 44, the others unchanged) |
+| G2 writes | 48 (38 keys) | 47 (37 keys) |
+| G3 | 0 | 0 |
+| G7 | 378 actions and connections, plus 57 key tables holding 95 key codes (the scan lists 476 lines: 378 plus 98 key lines, because one key code can sit on several lines) | 372 actions and connections (the north menu entry and the four tour buttons are declared), the same 57 key tables |
+| Live-preview exceptions | 6 (resize and rotate handles, listed in the baseline file) | 6 |
+| Exemptions | 0 (`quality/agent-parity-exemptions.json` is empty) | 0 |
 
 ## Groups
 
 | Group | Sites |
 |---|---|
-| A. Changes data, NO operation | **16** (G1/G2) |
+| A. Changes data, NO operation | **16** (G1/G2); burnt down, 0 left |
 | B. Operation exists; routing needs a policy decision or translated GUI refusal texts | 85 (G1/G2) |
 | C. G7 entry points needing an `op=` / `view_only=` / `declare_key` declaration | 476 scan lines, in [agent-parity-g7-sites-2026-12.md](agent-parity-g7-sites-2026-12.md) |
 | D. Allowed by design or must stay | 73 (G1/G2), plus the 6 live-preview entries |
 
-Group A, by action (each needs an operation and a tool): Set North Orientation (2), the
-saved camera tours save/rename/delete (6), the Plant Grid tool's commit (4), placing and
-editing a reference point (3), the unit profile in Preferences (1). The clearest policy
+Group A, by action: Set North Orientation (2), the saved camera tours save/rename/delete (6),
+the Plant Grid tool's commit (4), placing and editing a reference point (3), the unit profile in
+Preferences (1). Each now has an operation and a tool, and the GUI calls the operation (see the
+list below). The clearest policy
 question in group B: `delete_layer` refuses a locked layer, while the Layers panel deletes it.
 
 Group C is not classified site by site. 256 of the 476 lines are in files with no G1/G2 site
@@ -43,7 +47,17 @@ declarations follow each handler's migration.
 
 ## Sites (G1/G2)
 
-### A. Data-changing sites with NO operation: 16 sites
+### A. Data-changing sites with NO operation: 16 sites (burnt down)
+
+Each site below now calls an operation; the lines are as measured, before the change.
+
+| Action | Operation and tool | FR |
+|---|---|---|
+| Set North Orientation | `set_north_orientation` (+ the read `get_north_orientation`) | FR-AGENT-94 |
+| Saved camera tours | `save_camera_tour`, `rename_camera_tour`, `delete_camera_tour` (+ the read `list_camera_tours`) | FR-AGENT-95 |
+| Reference points | `create_reference_point`, `edit_reference_point` | FR-AGENT-96 |
+| Plant Grid commit | `create_plant_grid` | FR-AGENT-97 |
+| Unit profile | `set_app_setting` with `unit_preset` and the six `unit_*` rows | FR-AGENT-98 |
 
 - `app/application.py:6142` G1 `execute` in `GardenPlannerApp._on_set_north_orientation`: Set North Orientation: no operation writes `north_angle_deg`
 - `app/application.py:6143` G1 `SetPlanNorthCommand` in `GardenPlannerApp._on_set_north_orientation`: Set North Orientation: no operation writes `north_angle_deg`
