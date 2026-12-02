@@ -312,6 +312,52 @@ def test_a_source_run_and_the_exe_are_both_seen() -> None:
     assert harness.ogp_processes(procs, own_pid=99) == [10, 11, 12]
 
 
+def test_the_exe_named_in_an_argument_is_not_a_running_app() -> None:
+    """The final run refused itself: ``--exe ...\\OpenGardenPlanner.exe`` put the exe's
+    name in this script's command line and in its parent shells'."""
+    exe = r"C:\Users\x\VSCode\ogp-826b\dist\OpenGardenPlanner\OpenGardenPlanner.exe"
+    procs = [
+        {"ProcessId": 20, "Name": "python.exe",
+         "CommandLine": rf"C:\venv\Scripts\python.exe scripts/dogfood_agent_api.py --exe {exe}"},
+        {"ProcessId": 21, "Name": "bash.exe",
+         "CommandLine": rf'bash -c "python scripts/dogfood_agent_api.py --exe {exe}"'},
+        {"ProcessId": 22, "Name": "powershell.exe",
+         "CommandLine": f'powershell -Command "Start-Process {exe} -Wait"'},
+    ]
+    assert harness.ogp_processes(procs, own_pid=1) == []
+
+
+def test_a_quoted_exe_path_with_spaces_is_the_program() -> None:
+    procs = [
+        {"ProcessId": 30, "Name": "launcher",
+         "CommandLine": r'"C:\Program Files\Open Garden Planner\OpenGardenPlanner.exe" '
+                        r'"C:\My Plans\garden.ogp"'},
+        {"ProcessId": 31, "Name": "notepad.exe",
+         "CommandLine": r'"C:\Windows\notepad.exe" "C:\Program Files\Open Garden '
+                        r'Planner\OpenGardenPlanner.exe"'},
+    ]
+    assert harness.ogp_processes(procs, own_pid=1) == [30]
+    assert harness.command_tokens(procs[0]["CommandLine"]) == [
+        r"C:\Program Files\Open Garden Planner\OpenGardenPlanner.exe", r"C:\My Plans\garden.ogp"]
+
+
+@pytest.mark.parametrize(("cmd", "expected"), [
+    (r'"C:\Program Files\Python311\python.exe" -m open_garden_planner', True),
+    ("python -X utf8 -m open_garden_planner.app", True),
+    ("pythonw.exe -mopen_garden_planner", True),
+    ("py -3.11 -m open_garden_planner", True),
+    ("python -m pytest tests -m open_garden_planner", False),  # an argument of pytest
+    ("python scripts/x.py -m open_garden_planner", False),  # an argument of the script
+    ("python -m open_garden_planner_tools", False),
+    ('python -c "import runpy; runpy.run_module(\'open_garden_planner\')"', False),
+    ("code.exe -m open_garden_planner", False),  # not an interpreter
+    (r"python C:\x\open_garden_planner\__main__.py", True),
+    (r"python run.py C:\x\open_garden_planner\__main__.py", False),
+])
+def test_a_source_run_is_judged_by_its_program(cmd: str, expected: bool) -> None:
+    assert harness.is_source_run(harness.command_tokens(cmd)) is expected
+
+
 def test_one_process_as_a_json_object_is_still_a_list(monkeypatch) -> None:
     one = json.dumps({"ProcessId": 4, "Name": "System", "CommandLine": None})
     monkeypatch.setattr(harness.sys, "platform", "win32")
