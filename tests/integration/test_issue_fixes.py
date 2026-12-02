@@ -185,13 +185,14 @@ class TestIssue131RightClickCanvasMenu:
         event.pos.return_value = QPoint(1000, 1000)  # Far from any items
         event.globalPos.return_value = QPoint(1000, 1000)
 
-        # Patch QMenu so exec() returns the import action (simulates user selecting it)
-        with patch("open_garden_planner.ui.canvas.canvas_view.QMenu") as MockMenu:
-            mock_menu = MockMenu.return_value
-            mock_action = MagicMock()
-            mock_menu.addAction.return_value = mock_action
-            mock_menu.exec.return_value = mock_action  # user "clicked" the action
+        # A real menu whose exec() returns its import entry (simulates the user choosing
+        # it); the entry is a declared QAction parented to the menu (#826 group C).
+        from PyQt6.QtWidgets import QMenu
 
+        def choose_first(menu: QMenu, *_args: object) -> object:
+            return menu.actions()[0]
+
+        with patch.object(QMenu, "exec", choose_first):
             canvas.contextMenuEvent(event)
 
         assert emitted, "import_background_image_requested must be emitted when user selects the action"
