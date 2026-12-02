@@ -188,13 +188,21 @@ class AmendmentPlanDialog(QDialog):
         button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
 
         self._add_to_list_button = QPushButton(self.tr("Add to Shopping List"))
-        self._add_to_list_button.clicked.connect(self._on_add_to_shopping_list_clicked)
+        bind_signal(
+            self._add_to_list_button.clicked,
+            self._on_add_to_shopping_list_clicked,
+            view_only="Closes this window and opens the Shopping List window; it writes nothing itself.",
+        )
         button_box.addButton(
             self._add_to_list_button, QDialogButtonBox.ButtonRole.ActionRole
         )
 
         self._copy_button = QPushButton(self.tr("Copy to clipboard"))
-        self._copy_button.clicked.connect(self._on_copy_clicked)
+        bind_signal(
+            self._copy_button.clicked,
+            self._on_copy_clicked,
+            view_only="Copies the table to the clipboard.",
+        )
         button_box.addButton(
             self._copy_button, QDialogButtonBox.ButtonRole.ActionRole
         )

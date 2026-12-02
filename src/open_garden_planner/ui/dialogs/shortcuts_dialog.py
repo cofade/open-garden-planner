@@ -13,6 +13,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from open_garden_planner.ui.operations.binding import bind_signal, declare_key
+
 
 class ShortcutsDialog(QDialog):
     """Dialog showing all keyboard shortcuts."""
@@ -111,7 +113,11 @@ class ShortcutsDialog(QDialog):
              self.tr("Orbit the 3D view")),
             (self.tr("Page Up / Page Down"), self.tr("Zoom")),
             (
-                QKeySequence(Qt.Key.Key_Home).toString(
+                QKeySequence(declare_key(
+                    "ShortcutsDialog._setup_ui",
+                    Qt.Key.Key_Home,
+                    view_only="Only names the Home key in the shortcut list.",
+                )).toString(
                     QKeySequence.SequenceFormat.NativeText
                 ),
                 self.tr("Reset 3D View"),
@@ -199,7 +205,7 @@ class ShortcutsDialog(QDialog):
 
         # Close button
         close_btn = QPushButton(self.tr("Close"))
-        close_btn.clicked.connect(self.accept)
+        bind_signal(close_btn.clicked, self.accept, view_only="Closes the window.")
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
         btn_layout.addWidget(close_btn)

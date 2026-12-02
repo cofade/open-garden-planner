@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
 )
 
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
 
 
@@ -99,7 +100,11 @@ class NewProjectDialog(QDialog):
         year_spin_layout.addStretch()
         year_layout.addLayout(year_spin_layout)
 
-        self._year_checkbox.toggled.connect(self._year_spinbox.setEnabled)
+        bind_signal(
+            self._year_checkbox.toggled,
+            self._year_spinbox.setEnabled,
+            view_only="Enables the year field.",
+        )
 
         layout.addWidget(year_group)
 

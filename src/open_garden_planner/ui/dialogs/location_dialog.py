@@ -27,6 +27,7 @@ from open_garden_planner.core.plan_time import (
     timezone_names,
 )
 from open_garden_planner.core.units import LengthStyle
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import theme_color
 from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
 
@@ -95,10 +96,18 @@ class LocationDialog(QDialog):
             self._populate(location)
         # User-originated signals only: a programmatic fill (the dialog's own
         # populate, or the lookup) must stay replaceable by a later lookup.
-        self._tz_combo.activated.connect(self._on_timezone_chosen)
+        bind_signal(
+            self._tz_combo.activated,
+            self._on_timezone_chosen,
+            view_only="Marks the time zone field as chosen by the user; the dialog's OK writes.",
+        )
         line_edit = self._tz_combo.lineEdit()
         if line_edit is not None:
-            line_edit.textEdited.connect(self._on_timezone_chosen)
+            bind_signal(
+                line_edit.textEdited,
+                self._on_timezone_chosen,
+                view_only="Marks the time zone field as chosen by the user; the dialog's OK writes.",
+            )
 
     def _on_timezone_chosen(self, *_args: object) -> None:
         self._timezone_touched = True
@@ -253,7 +262,11 @@ class LocationDialog(QDialog):
                 "Results are cached locally for one year."
             )
         )
-        self._lookup_btn.clicked.connect(self._on_lookup_clicked)
+        bind_signal(
+            self._lookup_btn.clicked,
+            self._on_lookup_clicked,
+            view_only="Looks up the frost dates online and fills the dialog's fields; the dialog's OK writes.",
+        )
         lookup_row.addWidget(self._lookup_btn)
         lookup_row.addStretch()
         frost_layout.addRow("", lookup_row)

@@ -133,17 +133,17 @@
     "qaction": 14,
     "qshortcut": 1,
     "add_action_text": 56,
-    "connect:clicked": 88,
+    "connect:clicked": 62,
     "connect:triggered": 25,
-    "connect:toggled": 19,
-    "connect:activated": 1,
-    "connect:currentIndexChanged": 41,
-    "connect:valueChanged": 36,
+    "connect:toggled": 14,
+    "connect:activated": 0,
+    "connect:currentIndexChanged": 28,
+    "connect:valueChanged": 31,
     "connect:editingFinished": 16,
     "connect:stateChanged": 6,
-    "connect:textEdited": 1,
+    "connect:textEdited": 0,
     "connect:currentTextChanged": 1,
-    "connect:dateChanged": 7,
+    "connect:dateChanged": 6,
     "connect:timeChanged": 0,
     "connect:sliderReleased": 1,
     "qml_input": 0,
@@ -265,9 +265,6 @@
     ],
     "key:ReferencePointTool.key_press": [
       "Key_Escape"
-    ],
-    "key:ShortcutsDialog._setup_ui": [
-      "Key_Home"
     ],
     "key:SplitShapeTool.key_press": [
       "Key_Escape"

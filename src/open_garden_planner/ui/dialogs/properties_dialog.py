@@ -25,6 +25,7 @@ from open_garden_planner.ui.canvas.items import (
     PolygonItem,
     RectangleItem,
 )
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import theme_color
 
 
@@ -42,7 +43,11 @@ class ColorButton(QPushButton):
         self._color = color
         self.setFixedSize(80, 30)
         self._update_style()
-        self.clicked.connect(self._pick_color)
+        bind_signal(
+            self.clicked,
+            self._pick_color,
+            view_only="Picks a colour for the dialog's field; the caller applies the dialog on OK.",
+        )
 
     @property
     def color(self) -> QColor:
@@ -178,7 +183,11 @@ class PropertiesDialog(QDialog):
 
             self._object_type_combo.setCurrentIndex(current_idx)
             # Connect to update colors/patterns when object type changes
-            self._object_type_combo.currentIndexChanged.connect(self._on_object_type_changed)
+            bind_signal(
+                self._object_type_combo.currentIndexChanged,
+                self._on_object_type_changed,
+                view_only="Resets the dialog's colour and pattern fields to the type's defaults; the caller applies the dialog on OK.",
+            )
             layout.addRow(self.tr("Type:"), self._object_type_combo)
 
         # Name/label

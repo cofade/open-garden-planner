@@ -54,6 +54,7 @@ from open_garden_planner.models.succession import (
 )
 from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.icons import get_icon
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import set_text_role, theme_color
 
 _NOTE_KIND_ROLE = Qt.ItemDataRole.UserRole + 1  # "good" | "warn" | "neutral"
@@ -255,7 +256,11 @@ class _EntryDialog(QDialog):
 
         # Start date
         self._start_edit = as_date_field(QDateEdit())
-        self._start_edit.dateChanged.connect(self._on_start_date_changed)
+        bind_signal(
+            self._start_edit.dateChanged,
+            self._on_start_date_changed,
+            view_only="Shows the season label of the entry's start date.",
+        )
         form.addRow(self.tr("Start Date"), self._start_edit)
 
         # End date
@@ -446,7 +451,11 @@ class SuccessionPlanDialog(QDialog):
         self._year_spin = QSpinBox()
         self._year_spin.setRange(2000, 2100)
         self._year_spin.setValue(year)
-        self._year_spin.valueChanged.connect(self._on_year_changed)
+        bind_signal(
+            self._year_spin.valueChanged,
+            self._on_year_changed,
+            view_only="Shows the chosen year's seasons in the dialog.",
+        )
         year_row.addWidget(self._year_spin)
         year_row.addStretch()
         layout.addLayout(year_row)
@@ -485,11 +494,23 @@ class SuccessionPlanDialog(QDialog):
         # CRUD buttons
         btn_row = QHBoxLayout()
         add_btn = QPushButton(self.tr("Add Entry"))
-        add_btn.clicked.connect(self._on_add)
+        bind_signal(
+            add_btn.clicked,
+            self._on_add,
+            view_only="Adds an entry to the dialog's unsaved plan; the plan is written on OK.",
+        )
         edit_btn = QPushButton(self.tr("Edit Entry"))
-        edit_btn.clicked.connect(self._on_edit)
+        bind_signal(
+            edit_btn.clicked,
+            self._on_edit,
+            view_only="Edits an entry of the dialog's unsaved plan; the plan is written on OK.",
+        )
         del_btn = QPushButton(self.tr("Delete Entry"))
-        del_btn.clicked.connect(self._on_delete)
+        bind_signal(
+            del_btn.clicked,
+            self._on_delete,
+            view_only="Removes an entry from the dialog's unsaved plan; the plan is written on OK.",
+        )
         btn_row.addWidget(add_btn)
         btn_row.addWidget(edit_btn)
         btn_row.addWidget(del_btn)
