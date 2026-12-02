@@ -71,6 +71,10 @@ def pe_imported_dlls(path: Path) -> list[str]:
         raise ValueError(
             f"{path} has invalid SectionAlignment ({sec_align}) for FileAlignment ({file_align})"
         )
+    if sec_align < 0x1000 and sec_align != file_align:
+        raise ValueError(
+            f"{path} has sub-page SectionAlignment (0x{sec_align:x}) != FileAlignment (0x{file_align:x})"
+        )
     (size_of_image,) = struct.unpack_from("<I", data, opt_off + 56)
     (size_of_headers,) = struct.unpack_from("<I", data, opt_off + 60)
     if size_of_image == 0:
@@ -122,6 +126,11 @@ def pe_imported_dlls(path: Path) -> list[str]:
                 raise ValueError(
                     f"{path} has misaligned section {i} raw range "
                     f"(0x{raw_ptr:x}+0x{raw_size:x} for FileAlignment 0x{file_align:x})"
+                )
+            if sec_align < 0x1000 and raw_ptr != vaddr:
+                raise ValueError(
+                    f"{path} has sub-page section {i} with PointerToRawData (0x{raw_ptr:x}) != "
+                    f"VirtualAddress (0x{vaddr:x})"
                 )
             if raw_ptr + raw_size > len(data):
                 raise ValueError(

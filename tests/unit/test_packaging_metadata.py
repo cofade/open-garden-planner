@@ -14,7 +14,6 @@ the build group's pin. The manifest is therefore an SPDX expression plus
 from __future__ import annotations
 
 import ast
-import posixpath
 import re
 import struct
 import sys
@@ -227,14 +226,19 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
     sample_data = ("resources/sample.qm", str(tmp_path / "sample.qm"), "DATA")
     exe_sentinel = SimpleNamespace(dependencies=[])
     analysis_holder: list[SimpleNamespace] = []
+    pin_inputs: list[tuple[list[tuple[str, str, str]], list[tuple[str, str, str]]]] = []
     collect_args_seen: list[tuple[object, ...]] = []
-    collected_entries: dict[str, tuple[str, str, str]] = {}
-    collected_datas: list[tuple[str, str, str]] = []
-    raw_openssl_rows: list[tuple[str, str, str]] = []
-    openssl_lower = {name.lower() for name in names}
+    raw_collected_rows: list[tuple[str, str, str]] = []
     collect_calls = 0
-    # PyInstaller 6.22.3 TOC normalization priority: SYMLINK outranks BINARY/EXTENSION.
-    toc_priority = {"SYMLINK": 2, "BINARY": 1, "EXTENSION": 1}
+
+    def wrapped_pin_openssl_tocs(
+        binaries: Iterable[tuple[str, str, str]],
+        datas: Iterable[tuple[str, str, str]],
+    ) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str]]]:
+        b_list = list(binaries)
+        d_list = list(datas)
+        pin_inputs.append((b_list, d_list))
+        return pin_openssl_tocs(b_list, d_list)
 
     def fake_exe(*args: object, **_kwargs: object) -> SimpleNamespace:
         deps: list[tuple[str, str, str]] = []
@@ -262,15 +266,7 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
     def _consume_toc_entries(entries: Iterable[object]) -> None:
         for entry in entries:
             if isinstance(entry, tuple) and len(entry) == 3:
-                norm_key = posixpath.normpath(entry[0].replace("\\", "/")).lower()
-                if norm_key in openssl_lower:
-                    raw_openssl_rows.append(entry)
-                if entry[2] in toc_priority:
-                    prev = collected_entries.get(norm_key)
-                    if prev is None or toc_priority[entry[2]] > toc_priority[prev[2]]:
-                        collected_entries[norm_key] = entry
-                elif entry[2] == "DATA":
-                    collected_datas.append(entry)
+                raw_collected_rows.append(entry)
 
     def fake_collect(*args: object, **_kwargs: object) -> SimpleNamespace:
         nonlocal collect_calls
@@ -302,6 +298,10 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
     inv_mod.collected_metadata = lambda *_a, **_kw: ([], {})  # type: ignore[attr-defined]
     inv_mod.write_manifest = lambda *_a, **_kw: None  # type: ignore[attr-defined]
 
+    pin_mod = ModuleType("openssl_pin")
+    pin_mod.pin_openssl_tocs = wrapped_pin_openssl_tocs  # type: ignore[attr-defined]
+    pin_mod.pin_openssl_pair = pin_openssl_pair  # type: ignore[attr-defined]
+
     work = tmp_path / "work"
     work.mkdir()
     namespace: dict[str, object] = {
@@ -317,6 +317,7 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
         "PyInstaller.utils": utils_mod,
         "PyInstaller.utils.hooks": hooks_mod,
         "build_environment": build_env_mod,
+        "openssl_pin": pin_mod,
         "runtime_closure": runtime_mod,
         "frozen_inventory": inv_mod,
     }
@@ -325,6 +326,11 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
 
     assert collect_calls == 1, f"expected 1 COLLECT call, got {collect_calls}"
     assert len(analysis_holder) == 1
+    assert len(pin_inputs) == 1, f"expected 1 pin_openssl_tocs call, got {len(pin_inputs)}"
+    assert pin_inputs[0] == (
+        list(stray_toc),
+        [stray_symlink, unrelated_symlink, sample_data],
+    ), "pin_openssl_tocs must receive the full analyzed binaries and datas"
     collect_ast_calls = [
         n
         for n in ast.walk(ast.parse(source))
@@ -342,32 +348,24 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
         "COLLECT must receive `a.binaries` directly"
     )
     expected_openssl = [(name, str(dlls / name), "BINARY") for name in names]
-    a_binaries_openssl = [
-        entry
-        for entry in analysis_holder[0].binaries
-        if isinstance(entry, tuple)
-        and len(entry) == 3
-        and posixpath.normpath(entry[0].replace("\\", "/")).lower() in openssl_lower
-    ]
-    assert sorted(a_binaries_openssl) == sorted(expected_openssl), (
-        f"`a.binaries` itself must contain the pinned OpenSSL pair: got {a_binaries_openssl}"
-    )
-    assert sorted(raw_openssl_rows) == sorted(expected_openssl), (
-        f"COLLECT received unexpected raw OpenSSL rows: {raw_openssl_rows}"
-    )
-    expected_rows = [
+    expected_binaries = [
         ("_ssl.pyd", str(dlls / "_ssl.pyd"), "EXTENSION"),
         unrelated,
         other_openssl,
         vendored,
-        unrelated_symlink,
         *expected_openssl,
     ]
-    assert sorted(collected_entries.values()) == sorted(expected_rows), (
-        f"COLLECT received unexpected entries: {list(collected_entries.values())}"
+    assert sorted(analysis_holder[0].binaries) == sorted(expected_binaries), (
+        f"`a.binaries` has unexpected entries: {analysis_holder[0].binaries}"
     )
-    assert sample_data in collected_datas, (
-        f"COLLECT lost ordinary DATA entry {sample_data}: got {collected_datas}"
+    expected_all_rows = [
+        *expected_binaries,
+        unrelated_symlink,
+        sample_data,
+        ("manifest.json", str(work / "manifest.json"), "DATA"),
+    ]
+    assert sorted(raw_collected_rows) == sorted(expected_all_rows), (
+        f"COLLECT received unexpected raw rows: {raw_collected_rows}"
     )
 
 
@@ -671,6 +669,17 @@ def test_the_pin_rejects_zero_section_alignment(tmp_path: Path) -> None:
     struct.pack_into("<I", pe_bytes, pe_off + 24 + 32, 0)
     ssl_path.write_bytes(pe_bytes)
     with pytest.raises(SystemExit, match="invalid SectionAlignment"):
+        pin_openssl_pair(toc)
+
+
+def test_the_pin_rejects_mismatched_subpage_alignment(tmp_path: Path) -> None:
+    toc, dlls, _stray = _openssl_toc(tmp_path, ("libssl-3.dll", "libcrypto-3.dll"))
+    ssl_path = dlls / "_ssl.pyd"
+    pe_bytes = bytearray(ssl_path.read_bytes())
+    pe_off = struct.unpack_from("<I", pe_bytes, 0x3C)[0]
+    struct.pack_into("<I", pe_bytes, pe_off + 24 + 32, 0x800)
+    ssl_path.write_bytes(pe_bytes)
+    with pytest.raises(SystemExit, match="sub-page SectionAlignment"):
         pin_openssl_pair(toc)
 
 
