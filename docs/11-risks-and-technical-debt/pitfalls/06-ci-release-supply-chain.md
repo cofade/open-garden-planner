@@ -282,3 +282,14 @@ The developer machine never showed it: Git Bash spawned `powershell` with the ma
 and the first `msix-store-verify.yml` run died in the signing step before any of the install
 measurement it exists for. The pinned test asserts that the child environment holds no
 `PSModulePath` under any casing and that a sentinel variable survives the scrub.
+
+### PF-CI-22
+
+- **Rule:** A same-named OpenSSL pair from `PATH` can end up in the frozen bundle. A build started from Git Bash (Git's `mingw64/bin` is on `PATH`) bundled Git's OpenSSL 3.2.3 next to a `_ssl.pyd` built for 3.5.x, and `import ssl` in the frozen exe died with Windows fatal exception `0xc0000139` (entry point not found). That also killed the embedded Agent API server and the frozen-exe self-test (the gate commands are in `ogp-change-control` §2.8) while the 8-second smoke stayed green. The entry route is not identified (likely another binary resolving the DLL from `PATH`, the first TOC entry winning; PyInstaller 6.22.3 `bindepend.py` searches the importing binary's own folder first and `PATH` only as a fallback, so `_ssl.pyd`'s own imports are not the route). `installer/ogp.spec` pins the exact OpenSSL pair imported by `_ssl.pyd` from beside `_ssl.pyd` through `installer/openssl_pin.py`. Diagnose by comparing the SHA-256 of the two OpenSSL DLLs imported by `_ssl.pyd` in `dist/OpenGardenPlanner/_internal` with those beside the build interpreter's `_ssl.pyd` (with UPX disabled or absent, since UPX rewrites compressed DLLs).
+- **Pinned by:** `tests/unit/test_packaging_metadata.py::test_the_spec_pins_the_openssl_pair_at_the_right_place`; `tests/unit/test_packaging_metadata.py::test_the_call_site_check_fails_for_a_broken_spec`; `tests/unit/test_packaging_metadata.py::test_the_pin_refuses_a_half_pair`; `tests/unit/test_packaging_metadata.py::test_the_pin_refuses_a_mixed_suffix_pair`
+- **Source:** issue #1045 and its fix PR, 2026-11-19 (Git 3.2.3 and Poppler 3.5.2 copies on the dev box `PATH`; swapping in the interpreter's 3.5.9 pair took `--selftest` from exit 1 to exit 0)
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Nothing was wrong at run time: the bundle itself was mismatched. Bisecting `PATH` at run time
+is the wrong experiment, because a frozen exe loads its own `_internal` copy first.
