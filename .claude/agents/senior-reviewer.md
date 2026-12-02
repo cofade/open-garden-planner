@@ -40,7 +40,7 @@ judge the change against what was asked and not against what was built.
    |---|---|
    | In-harness subagent, OpenCode `plan` agent | The script works. Nothing else is needed. |
    | Codex, read-only sandbox | The shell is offline by design. Call the GitHub connector tool `github_fetch_issue` for each number. It returns only the **count** of comments; when the count is not 0, read the comment texts with `github_fetch_issue_comments`. |
-   | Antigravity, read-only sandbox | Run the script. If it fails, run the same command once more with the sandbox bypassed for that single command only. Bypass the sandbox for nothing else. |
+   | Antigravity, read-only sandbox | The script works. Nothing else is needed. |
 
 3. **If you still cannot read an issue,** make `REQUIREMENTS NOT READ: #<n> — <exact error>` the
    first line of your output. Do not fall back to the roadmap or to the author's summary, and do
