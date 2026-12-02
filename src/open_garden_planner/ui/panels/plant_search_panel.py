@@ -19,6 +19,7 @@ from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.models.plant_data import PlantSpeciesData
 from open_garden_planner.ui.canvas.select_by_id import select_by_ids
 from open_garden_planner.ui.icons import get_icon, get_pixmap
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import list_row_size_hint, set_text_role
 
 # plant type → provider icon (the gallery category glyphs; #310)
@@ -155,19 +156,31 @@ class PlantSearchPanel(QWidget):
         self.tree_checkbox = QCheckBox(self.tr("Trees"))
         self._set_checkbox_icon(self.tree_checkbox, "tree")
         self.tree_checkbox.setChecked(True)
-        self.tree_checkbox.stateChanged.connect(self._on_filter_changed)
+        bind_signal(
+            self.tree_checkbox.stateChanged,
+            self._on_filter_changed,
+            view_only="Filters the plant list.",
+        )
         filter_layout.addWidget(self.tree_checkbox)
 
         self.shrub_checkbox = QCheckBox(self.tr("Shrubs"))
         self._set_checkbox_icon(self.shrub_checkbox, "shrub")
         self.shrub_checkbox.setChecked(True)
-        self.shrub_checkbox.stateChanged.connect(self._on_filter_changed)
+        bind_signal(
+            self.shrub_checkbox.stateChanged,
+            self._on_filter_changed,
+            view_only="Filters the plant list.",
+        )
         filter_layout.addWidget(self.shrub_checkbox)
 
         self.perennial_checkbox = QCheckBox(self.tr("Perennials"))
         self._set_checkbox_icon(self.perennial_checkbox, "flower")
         self.perennial_checkbox.setChecked(True)
-        self.perennial_checkbox.stateChanged.connect(self._on_filter_changed)
+        bind_signal(
+            self.perennial_checkbox.stateChanged,
+            self._on_filter_changed,
+            view_only="Filters the plant list.",
+        )
         filter_layout.addWidget(self.perennial_checkbox)
 
         filter_layout.addStretch()

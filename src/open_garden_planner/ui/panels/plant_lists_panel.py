@@ -126,7 +126,11 @@ class PlantListsPanel(QWidget):
         top_row.setSpacing(4)
 
         self._list_combo = QComboBox()
-        self._list_combo.currentIndexChanged.connect(self._on_list_selected)
+        bind_signal(
+            self._list_combo.currentIndexChanged,
+            self._on_list_selected,
+            view_only="Shows the chosen plant list.",
+        )
         top_row.addWidget(self._list_combo, 1)
 
         self._menu_btn = QToolButton()

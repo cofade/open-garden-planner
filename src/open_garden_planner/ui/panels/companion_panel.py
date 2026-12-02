@@ -169,7 +169,11 @@ class CompanionPanel(QWidget):
         self._suggest_set_btn.setToolTip(
             self.tr("Find mutually compatible plant sets for this bed")
         )
-        self._suggest_set_btn.clicked.connect(self._on_suggest_compatible_set)
+        bind_signal(
+            self._suggest_set_btn.clicked,
+            self._on_suggest_compatible_set,
+            view_only="Lists compatible plant sets for the bed and highlights the chosen one; nothing is written.",
+        )
         layout.addWidget(self._suggest_set_btn)
 
         good_header = QLabel(self.tr("Good Companions"))

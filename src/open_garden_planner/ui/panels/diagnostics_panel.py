@@ -12,6 +12,7 @@ from open_garden_planner.models.plant_data import SunRequirement
 from open_garden_planner.services.diagnostics import DiagnosticRecord
 from open_garden_planner.ui.canvas.select_by_id import select_by_ids
 from open_garden_planner.ui.guild_errors import guild_error_details
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.sun_exposure_text import mismatch_message, unavailable_message
 from open_garden_planner.ui.widgets.trait_filters import trait_label
 
@@ -78,8 +79,16 @@ class DiagnosticsPanel(ObjectNavigator):
         self.rows = QListWidget()
         self.rows.itemClicked.connect(lambda row: self.select_ids(row.data(Qt.ItemDataRole.UserRole)))
         layout.addWidget(self.rows)
-        self.kind_filter.currentIndexChanged.connect(self._render)
-        self.severity_filter.currentIndexChanged.connect(self._render)
+        bind_signal(
+            self.kind_filter.currentIndexChanged,
+            self._render,
+            view_only="Filters the diagnostics list.",
+        )
+        bind_signal(
+            self.severity_filter.currentIndexChanged,
+            self._render,
+            view_only="Filters the diagnostics list.",
+        )
 
     def set_records(self, records: list[DiagnosticRecord]) -> None:
         signature = [asdict(record) for record in records]
