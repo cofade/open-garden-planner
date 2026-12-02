@@ -302,3 +302,4 @@
 | Case study: a render driver died reading its own photo — a temporary QImage freed under `asstring` (#835, 2026-12-01) | [Read](303-case-study-a-temporary-qimage-freed-under-asstring-835.md) |
 | Case study: saving into an ACL-protected Windows folder hung the app (#1148, 2026-12-02) | [Read](304-case-study-windows-acl-mkstemp-hang-1148.md) |
 | Case study: unseen 3D engine failures leaked into owner state (#1061, 2026-12-02) | [Read](305-case-study-unseen-3d-engine-failure-isolation-1061.md) |
+| Case study: a fullscreen grab already had the new size (PR #1178) | [Read](306-case-study-fullscreen-grab-already-had-the-new-size.md) |

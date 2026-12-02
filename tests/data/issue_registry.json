@@ -174,6 +174,11 @@
     "state": "MERGED",
     "title": "refactor: agent parity burn-down group C — GUI wiring declared (part of 826)"
   },
+  "1178": {
+    "is_pr": true,
+    "state": "OPEN",
+    "title": "fix: backlog package (#1033, #1062, #1132, #1148; partial #855, #1061, #1083, #1084, #1144)"
+  },
   "12": {
     "is_pr": true,
     "state": "MERGED",

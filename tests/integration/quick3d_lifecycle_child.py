@@ -798,21 +798,22 @@ def _through_window_states(app: Any, host: Any, target: Any, out: dict[str, Any]
                          ("fullscreen_from_maximised", target.showFullScreen),
                          ("normal_again", target.showNormal)):
         change()
-        out[f"{step}_at_once"] = _look(host)
+        stale_before = host.stale_frames
+        look = _look(host)
+        look["stale_frames"] = host.stale_frames - stale_before
+        out[f"{step}_at_once"] = look
         # no event is delivered by a zero timeout: what the host says is what a frame says
         out[f"ready0_{step}"], out[f"wait0_{step}_s"] = _timed_wait(host, 0.0)
         out[f"ready_{step}"], out[f"wait_{step}_s"] = _timed_wait(host, 10.0)
         out[step] = _look(host)
         _pump(app, 200)
         out[f"{step}_later"] = _look(host)
-    out["stale_frames"] = host.stale_frames
 
 
 def window_states_standalone(app: Any, _qml: Path | None = None) -> dict[str, Any]:
     """Review round 3, P1-1 — the app's own F11 path. ``showFullScreen()`` resizes the window
-    SYNCHRONOUSLY: window and scene agree at once, and a grab still comes back in the old
-    size until the next expose. A truthful host refuses in between, and after
-    ``wait_ready()`` said yes the frame has the window's NEW size."""
+    synchronously. An immediate grab may still see the previous render target.
+    Once ``wait_ready()`` says yes, the frame has the window's new size."""
     host, _sink, _sync = _host()
     host.show()
     out: dict[str, Any] = {"ready": host.wait_ready(10.0), "open": _look(host)}
