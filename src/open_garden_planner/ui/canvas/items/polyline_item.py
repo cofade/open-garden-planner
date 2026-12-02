@@ -38,7 +38,7 @@ from open_garden_planner.core.object_types import (
     is_ridge_bearing_type,
 )
 from open_garden_planner.core.string_lights import Layout
-from open_garden_planner.ui.operations.binding import bind_action
+from open_garden_planner.ui.operations.binding import bind_action, declare_key
 
 from .garden_item import GardenItemMixin, is_interactive_paint
 from .path_style_paint import (
@@ -833,7 +833,11 @@ class PolylineItem(PolylineVertexEditMixin, RotationHandleMixin, GardenItemMixin
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """Handle key presses - Escape exits vertex edit mode."""
-        if event.key() == Qt.Key.Key_Escape and self.is_vertex_edit_mode:
+        if event.key() == declare_key(
+            "PolylineItem.keyPressEvent",
+            Qt.Key.Key_Escape,
+            view_only="Leaves vertex editing; the vertex edits were written when made.",
+        ) and self.is_vertex_edit_mode:
             self.exit_vertex_edit_mode()
             event.accept()
         else:
@@ -863,14 +867,29 @@ class PolylineItem(PolylineVertexEditMixin, RotationHandleMixin, GardenItemMixin
 
         # Edit vertices action
         if self.is_vertex_edit_mode:
-            exit_edit_action = menu.addAction(_("PolylineItem", "Exit Vertex Edit Mode"))
+            exit_edit_action = bind_action(
+                _("PolylineItem", "Exit Vertex Edit Mode"),
+                view_only="Leaves vertex editing; the vertex edits were written when made.",
+                parent=menu,
+            )
+            menu.addAction(exit_edit_action)
             edit_vertices_action = None
         else:
-            edit_vertices_action = menu.addAction(_("PolylineItem", "Edit Vertices"))
+            edit_vertices_action = bind_action(
+                _("PolylineItem", "Edit Vertices"),
+                view_only="Shows the vertex handles; each handle edit is its own entry.",
+                parent=menu,
+            )
+            menu.addAction(edit_vertices_action)
             exit_edit_action = None
 
         # Edit label action
-        edit_label_action = menu.addAction(_("PolylineItem", "Edit Label"))
+        edit_label_action = bind_action(
+            _("PolylineItem", "Edit Label"),
+            view_only="Starts editing the label; the edit's end is what writes.",
+            parent=menu,
+        )
+        menu.addAction(edit_label_action)
 
         menu.addSeparator()
 
@@ -887,7 +906,8 @@ class PolylineItem(PolylineVertexEditMixin, RotationHandleMixin, GardenItemMixin
         menu.addSeparator()
 
         # Delete action
-        delete_action = menu.addAction(_("PolylineItem", "Delete"))
+        delete_action = bind_action(_("PolylineItem", "Delete"), op="delete_objects", parent=menu)
+        menu.addAction(delete_action)
 
         menu.addSeparator()
 

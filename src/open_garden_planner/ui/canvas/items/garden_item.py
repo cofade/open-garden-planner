@@ -56,6 +56,7 @@ from open_garden_planner.ui.canvas.items.halo_text import (
     note_label_changed,
 )
 from open_garden_planner.ui.canvas.layout_font import device_independent
+from open_garden_planner.ui.operations.binding import bind_action, declare_key
 
 #: A bed's planting grid when its metadata names none: off, 30 cm cells. The
 #: property applicator restores these on the undo of a never-set value (#816).
@@ -602,8 +603,6 @@ class PositionLockMixin:
         """Add Lock/Unlock position entry; returns the created action or None."""
         try:
             from PyQt6.QtWidgets import QGraphicsItem as _QGI
-
-            from open_garden_planner.ui.operations.binding import bind_action
 
             # The entry runs the same operations as the agent's tools (#819).
             if self.is_position_locked():
@@ -1217,15 +1216,25 @@ class GardenItemMixin(PositionLockMixin):
             )
             actions.toggle_grid = menu.addAction(label)
         if supports_soil:
-            actions.add_soil_test = menu.addAction(
-                QCoreApplication.translate("BedActions", "Add soil test…")
+            # The dialog's answer is recorded by record_soil_test's body (add_soil_record).
+            soil_action = bind_action(
+                QCoreApplication.translate("BedActions", "Add soil test…"),
+                op="record_soil_test", parent=menu,
             )
-        actions.log_pest_disease = menu.addAction(
-            QCoreApplication.translate("BedActions", "Log Pest/Disease…")
+            menu.addAction(soil_action)
+            actions.add_soil_test = soil_action
+        pest_action = bind_action(
+            QCoreApplication.translate("BedActions", "Log Pest/Disease…"),
+            op="add_pest_log", parent=menu,
         )
-        actions.log_harvest = menu.addAction(
-            QCoreApplication.translate("BedActions", "Log Harvest…")
+        menu.addAction(pest_action)
+        actions.log_pest_disease = pest_action
+        harvest_action = bind_action(
+            QCoreApplication.translate("BedActions", "Log Harvest…"),
+            op="add_harvest_record", parent=menu,
         )
+        menu.addAction(harvest_action)
+        actions.log_harvest = harvest_action
         actions.plan_succession = menu.addAction(
             QCoreApplication.translate("BedActions", "Plan Succession…")
         )
@@ -1884,7 +1893,11 @@ class GardenItemMixin(PositionLockMixin):
                             self.parent_item._finish_label_edit()
                         self.clearFocus()
                         event.accept()
-                    elif event.key() == Qt.Key.Key_Escape:
+                    elif event.key() == declare_key(
+                        "GardenItemMixin.start_label_edit.EditableLabel.keyPressEvent",
+                        Qt.Key.Key_Escape,
+                        view_only="Cancels the label edit; nothing is written.",
+                    ):
                         if hasattr(self.parent_item, '_cancel_label_edit'):
                             self.parent_item._cancel_label_edit()
                         self.clearFocus()
@@ -2166,7 +2179,12 @@ class GardenItemMixin(PositionLockMixin):
         type_menu: QMenu = parent_menu.addMenu(label)
         current = self.object_type
         for obj_type in valid_types:
-            action = type_menu.addAction(get_translated_display_name(obj_type))
+            action = bind_action(
+                get_translated_display_name(obj_type),
+                op="change_object_type",
+                parent=type_menu,
+            )
+            type_menu.addAction(action)
             action.setData(obj_type)
             action.setCheckable(True)
             action.setChecked(obj_type == current)

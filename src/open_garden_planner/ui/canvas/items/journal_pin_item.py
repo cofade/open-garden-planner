@@ -23,6 +23,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.core.object_types import ObjectType
+from open_garden_planner.ui.operations.binding import bind_action
 
 from .garden_item import GardenItemMixin, announce_plan_change
 
@@ -211,8 +212,18 @@ class JournalPinItem(GardenItemMixin, QGraphicsObject):
         group_actions = self.build_group_context_menu(menu)
         if group_actions.offered:
             menu.addSeparator()
-        edit_action = menu.addAction(_("JournalPinItem", "Edit Note…"))
-        delete_action = menu.addAction(_("JournalPinItem", "Delete"))
+        edit_action = bind_action(
+            _("JournalPinItem", "Edit Note…"),
+            op="edit_journal_note",
+            parent=menu,
+        )
+        menu.addAction(edit_action)
+        delete_action = bind_action(
+            _("JournalPinItem", "Delete"),
+            op="delete_journal_note",
+            parent=menu,
+        )
+        menu.addAction(delete_action)
         chosen = menu.exec(event.screenPos())
         if self.dispatch_group_action(chosen, group_actions):
             return

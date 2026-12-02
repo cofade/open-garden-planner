@@ -30,6 +30,7 @@ from open_garden_planner.ui.canvas.layout_font import (
     layout_pixel_size,
     plan_text_font,
 )
+from open_garden_planner.ui.operations.binding import bind_action
 
 from .garden_item import GardenItemMixin
 from .halo_text import note_label_changed
@@ -356,7 +357,12 @@ class TextItem(RotationHandleMixin, GardenItemMixin, QGraphicsTextItem):
         if group_actions.offered:
             menu.addSeparator()
 
-        edit_action = menu.addAction(_("TextItem", "Edit Text"))
+        edit_action = bind_action(
+            _("TextItem", "Edit Text"),
+            view_only="Starts editing the text; the edit's end is what writes.",
+            parent=menu,
+        )
+        menu.addAction(edit_action)
 
         menu.addSeparator()
 
@@ -367,7 +373,8 @@ class TextItem(RotationHandleMixin, GardenItemMixin, QGraphicsTextItem):
         arrange_menu = self._build_arrange_menu(menu)
 
         menu.addSeparator()
-        delete_action = menu.addAction(_("TextItem", "Delete"))
+        delete_action = bind_action(_("TextItem", "Delete"), op="delete_objects", parent=menu)
+        menu.addAction(delete_action)
 
         lock_action = self.build_lock_context_menu(menu)
         chosen = menu.exec(event.screenPos())

@@ -132,14 +132,14 @@
   "g7": {
     "qaction": 14,
     "qshortcut": 1,
-    "add_action_text": 55,
-    "connect:clicked": 43,
-    "connect:triggered": 25,
-    "connect:toggled": 11,
+    "add_action_text": 14,
+    "connect:clicked": 42,
+    "connect:triggered": 18,
+    "connect:toggled": 10,
     "connect:activated": 0,
-    "connect:currentIndexChanged": 21,
-    "connect:valueChanged": 30,
-    "connect:editingFinished": 13,
+    "connect:currentIndexChanged": 19,
+    "connect:valueChanged": 27,
+    "connect:editingFinished": 12,
     "connect:stateChanged": 3,
     "connect:textEdited": 0,
     "connect:currentTextChanged": 0,
@@ -150,14 +150,8 @@
     "key:AngleConstraintTool.key_press": [
       "Key_Escape"
     ],
-    "key:ArcItem.keyPressEvent": [
-      "Key_Delete"
-    ],
     "key:ArcTool.key_press": [
       "Key_Escape"
-    ],
-    "key:BezierItem.keyPressEvent": [
-      "Key_Delete"
     ],
     "key:BezierTool.key_press": [
       "Key_Backspace",
@@ -180,14 +174,8 @@
     "key:ConstraintTool.key_press": [
       "Key_Escape"
     ],
-    "key:ConstructionCircleItem.keyPressEvent": [
-      "Key_Delete"
-    ],
     "key:ConstructionCircleTool.key_press": [
       "Key_Escape"
-    ],
-    "key:ConstructionLineItem.keyPressEvent": [
-      "Key_Delete"
     ],
     "key:ConstructionLineTool.key_press": [
       "Key_Escape"
@@ -215,7 +203,6 @@
     ],
     "key:GardenItemMixin.start_label_edit.EditableLabel.keyPressEvent": [
       "Key_Enter",
-      "Key_Escape",
       "Key_Return"
     ],
     "key:GardenPlannerApp.keyPressEvent": [
@@ -239,26 +226,17 @@
     "key:PerpendicularConstraintTool.key_press": [
       "Key_Escape"
     ],
-    "key:PolygonItem.keyPressEvent": [
-      "Key_Escape"
-    ],
     "key:PolygonTool.key_press": [
       "Key_Backspace",
       "Key_Enter",
       "Key_Escape",
       "Key_Return"
     ],
-    "key:PolylineItem.keyPressEvent": [
-      "Key_Escape"
-    ],
     "key:PolylineTool.key_press": [
       "Key_Backspace",
       "Key_Enter",
       "Key_Escape",
       "Key_Return"
-    ],
-    "key:RectangleItem.keyPressEvent": [
-      "Key_Escape"
     ],
     "key:RectangleTool.key_press": [
       "Key_Escape"

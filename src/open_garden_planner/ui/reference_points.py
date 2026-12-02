@@ -35,6 +35,7 @@ from open_garden_planner.ui.canvas.items.reference_point_item import (
     nearest_contour_position,
 )
 from open_garden_planner.ui.dialogs.properties_dialog import ColorButton
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal
 from open_garden_planner.ui.reference_point_model import (
     PointProperties,
     contour_parents,
@@ -229,9 +230,21 @@ def point_dialog(
             else QCoreApplication.translate("ReferencePoints", "Independent point")
         )
 
-    parents.currentIndexChanged.connect(update_controls)
-    contour.toggled.connect(update_controls)
-    sizing.currentIndexChanged.connect(update_controls)
+    bind_signal(
+        parents.currentIndexChanged,
+        update_controls,
+        view_only="Enables the dialog's fields to match the choices; the dialog's OK writes.",
+    )
+    bind_signal(
+        contour.toggled,
+        update_controls,
+        view_only="Enables the dialog's fields to match the choices; the dialog's OK writes.",
+    )
+    bind_signal(
+        sizing.currentIndexChanged,
+        update_controls,
+        view_only="Enables the dialog's fields to match the choices; the dialog's OK writes.",
+    )
     update_controls()
 
     buttons = QDialogButtonBox(
@@ -395,11 +408,16 @@ def reference_context_menu(item: ReferencePointItem) -> tuple[QMenu, Any]:
         scene.clearSelection()
         item.setSelected(True)
 
-    edit = menu.addAction(QCoreApplication.translate("ReferencePoints", "Edit reference point…"))
+    edit = bind_action(
+        QCoreApplication.translate("ReferencePoints", "Edit reference point…"),
+        op="edit_reference_point",
+        parent=menu,
+    )
+    menu.addAction(edit)
     assert edit is not None
     edit.setObjectName("reference_edit")
     edit.setEnabled(editable)
-    edit.triggered.connect(lambda: edit_reference_point(item))
+    bind_signal(edit.triggered, lambda: edit_reference_point(item), op="edit_reference_point")
 
     layer_menu = item._build_move_to_layer_menu(menu)
     if layer_menu is not None:
@@ -413,14 +431,29 @@ def reference_context_menu(item: ReferencePointItem) -> tuple[QMenu, Any]:
     lock_action = item.build_lock_context_menu(menu)
     menu.addSeparator()
 
-    copy = menu.addAction(QCoreApplication.translate("GardenPlannerApp", "&Copy"))
-    duplicate = menu.addAction(QCoreApplication.translate("CircleItem", "Duplicate"))
-    delete = menu.addAction(QCoreApplication.translate("CircleItem", "Delete"))
+    copy = bind_action(
+        QCoreApplication.translate("GardenPlannerApp", "&Copy"),
+        op="copy_objects",
+        parent=menu,
+    )
+    menu.addAction(copy)
+    duplicate = bind_action(
+        QCoreApplication.translate("CircleItem", "Duplicate"),
+        op="duplicate_objects",
+        parent=menu,
+    )
+    menu.addAction(duplicate)
+    delete = bind_action(
+        QCoreApplication.translate("CircleItem", "Delete"),
+        op="delete_objects",
+        parent=menu,
+    )
+    menu.addAction(delete)
     assert copy is not None and duplicate is not None and delete is not None
     copy.setEnabled(editable)
-    copy.triggered.connect(view.copy_selected)
+    bind_signal(copy.triggered, view.copy_selected, op="copy_objects")
     duplicate.setEnabled(editable)
-    duplicate.triggered.connect(view.duplicate_selected)
+    bind_signal(duplicate.triggered, view.duplicate_selected, op="duplicate_objects")
     delete.setEnabled(editable)
-    delete.triggered.connect(view._delete_selected_items)
+    bind_signal(delete.triggered, view._delete_selected_items, op="delete_objects")
     return menu, lock_action

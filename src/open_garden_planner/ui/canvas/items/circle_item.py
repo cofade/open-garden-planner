@@ -1204,12 +1204,18 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
             )
         else:
             menu.addSeparator()
-            plant_pest_log_action = menu.addAction(
-                _("CircleItem", "Log Pest/Disease…")
+            plant_pest_log_action = bind_action(
+                _("CircleItem", "Log Pest/Disease…"),
+                op="add_pest_log",
+                parent=menu,
             )
-            plant_harvest_log_action = menu.addAction(
-                _("CircleItem", "Log Harvest…")
+            menu.addAction(plant_pest_log_action)
+            plant_harvest_log_action = bind_action(
+                _("CircleItem", "Log Harvest…"),
+                op="add_harvest_record",
+                parent=menu,
             )
+            menu.addAction(plant_harvest_log_action)
 
         # Show Area toggle
         show_area_action = menu.addAction(_("CircleItem", "Show Area"))
@@ -1219,7 +1225,8 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         menu.addSeparator()
 
         # Delete action
-        delete_action = menu.addAction(_("CircleItem", "Delete"))
+        delete_action = bind_action(_("CircleItem", "Delete"), op="delete_objects", parent=menu)
+        menu.addAction(delete_action)
 
         menu.addSeparator()
 

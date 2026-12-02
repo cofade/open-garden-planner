@@ -20,6 +20,8 @@ from PyQt6.QtWidgets import (
     QMenu,
 )
 
+from open_garden_planner.ui.operations.binding import bind_action, declare_key
+
 # Construction geometry visual style
 _CONSTRUCTION_COLOR = QColor(30, 130, 220)       # Light blue
 _CONSTRUCTION_PEN_WIDTH = 1.2
@@ -109,7 +111,12 @@ class ConstructionLineItem(QGraphicsLineItem):
         group_actions = build_group_context_menu(menu, self)
         if group_actions.offered:
             menu.addSeparator()
-        delete_action = menu.addAction(_("ConstructionLineItem", "Delete Construction Line"))
+        delete_action = bind_action(
+            _("ConstructionLineItem", "Delete Construction Line"),
+            op="delete_objects",
+            parent=menu,
+        )
+        menu.addAction(delete_action)
         action = menu.exec(event.screenPos())
 
         if group_actions.dispatch(action, self.scene()):
@@ -122,7 +129,11 @@ class ConstructionLineItem(QGraphicsLineItem):
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """Handle Delete key."""
-        if event.key() == Qt.Key.Key_Delete and self.scene():
+        if event.key() == declare_key(
+            "ConstructionLineItem.keyPressEvent",
+            Qt.Key.Key_Delete,
+            op="delete_objects",
+        ) and self.scene():
             self.setSelected(True)
             from .common_menu import dispatch_delete_selection
 
@@ -227,7 +238,12 @@ class ConstructionCircleItem(QGraphicsEllipseItem):
         group_actions = build_group_context_menu(menu, self)
         if group_actions.offered:
             menu.addSeparator()
-        delete_action = menu.addAction(_("ConstructionCircleItem", "Delete Construction Circle"))
+        delete_action = bind_action(
+            _("ConstructionCircleItem", "Delete Construction Circle"),
+            op="delete_objects",
+            parent=menu,
+        )
+        menu.addAction(delete_action)
         action = menu.exec(event.screenPos())
 
         if group_actions.dispatch(action, self.scene()):
@@ -240,7 +256,11 @@ class ConstructionCircleItem(QGraphicsEllipseItem):
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """Handle Delete key."""
-        if event.key() == Qt.Key.Key_Delete and self.scene():
+        if event.key() == declare_key(
+            "ConstructionCircleItem.keyPressEvent",
+            Qt.Key.Key_Delete,
+            op="delete_objects",
+        ) and self.scene():
             self.setSelected(True)
             from .common_menu import dispatch_delete_selection
 

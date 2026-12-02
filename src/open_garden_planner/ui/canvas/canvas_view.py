@@ -184,7 +184,7 @@ from open_garden_planner.ui.canvas.sun_legend import (
     sun_legend_picture,
     sun_legend_size,
 )
-from open_garden_planner.ui.operations.binding import declare_key
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal, declare_key
 from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.operations.objects import (
     bed_link_command,
@@ -1808,7 +1808,11 @@ class CanvasView(QGraphicsView):
 
             if overdue and existing is None:
                 badge = SoilBadgeItem(item, bed_id)
-                badge.clicked.connect(self.soil_test_badge_clicked.emit)
+                bind_signal(
+                    badge.clicked,
+                    self.soil_test_badge_clicked.emit,
+                    op="record_soil_test",
+                )
                 self._canvas_scene.addItem(badge)
                 badge.update_position()
                 self._soil_badges[bed_id] = badge
@@ -2886,7 +2890,12 @@ class CanvasView(QGraphicsView):
             super().contextMenuEvent(event)
             return
         menu = QMenu(self)
-        import_action = menu.addAction(self.tr("Import Background Image..."))
+        import_action = bind_action(
+            self.tr("Import Background Image..."),
+            op="import_background_image",
+            parent=menu,
+        )
+        menu.addAction(import_action)
         selected = menu.exec(event.globalPos())
         if selected == import_action:
             self.import_background_image_requested.emit()

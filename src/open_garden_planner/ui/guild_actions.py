@@ -12,6 +12,7 @@ from open_garden_planner.core.object_types import is_plant_type
 from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.models.plant_data import PlantFunction
 from open_garden_planner.ui.operations import guilds as guild_operations
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal
 from open_garden_planner.ui.widgets.trait_filters import trait_label
 
 logger = logging.getLogger(__name__)
@@ -72,7 +73,12 @@ def build_guild_actions(menu: Any, item: Any) -> None:
         return
     view = item.scene().views()[0]
     menu.addSeparator()
-    add = menu.addAction(QCoreApplication.translate("GuildActions", "Add to guild…"))
+    add = bind_action(
+        QCoreApplication.translate("GuildActions", "Add to guild…"),
+        op="add_to_guild",
+        parent=menu,
+    )
+    menu.addAction(add)
     identity = item.item_id
     scene = item.scene()
     generation = scene.document_generation
@@ -93,7 +99,12 @@ def build_guild_actions(menu: Any, item: Any) -> None:
                     timer.deleteLater()
         timer.timeout.connect(navigate)
         timer.start(0)
-    add.triggered.connect(defer_add)
-    remove = menu.addAction(QCoreApplication.translate("GuildActions", "Remove from guild"))
+    bind_signal(add.triggered, defer_add, op="add_to_guild")
+    remove = bind_action(
+        QCoreApplication.translate("GuildActions", "Remove from guild"),
+        op="remove_from_guild",
+        parent=menu,
+    )
+    menu.addAction(remove)
     remove.setEnabled(item.metadata.get("guild") is not None)
-    remove.triggered.connect(lambda: _remove_from_guild(view, item))
+    bind_signal(remove.triggered, lambda: _remove_from_guild(view, item), op="remove_from_guild")
