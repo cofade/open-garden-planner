@@ -39,7 +39,7 @@ judge the change against what was asked and not against what was built.
    | Harness | Route |
    |---|---|
    | In-harness subagent, OpenCode `plan` agent | The script works. Nothing else is needed. |
-   | Codex, read-only sandbox | The shell is offline by design. Call the GitHub connector tool `github_fetch_issue` for each number. It returns only the **count** of comments; when the count is not 0, read the comment texts with the connector's issue-comment tool. |
+   | Codex, read-only sandbox | The shell is offline by design. Call the GitHub connector tool `github_fetch_issue` for each number. It returns only the **count** of comments; when the count is not 0, read the comment texts with `github_fetch_issue_comments`. |
    | Antigravity, read-only sandbox | Run the script. If it fails, run the same command once more with the sandbox bypassed for that single command only. Bypass the sandbox for nothing else. |
 
 3. **If you still cannot read an issue,** make `REQUIREMENTS NOT READ: #<n> — <exact error>` the
@@ -60,6 +60,8 @@ judge the change against what was asked and not against what was built.
    - **no issue** — an ad hoc change. This is allowed and is not a finding. The requirements
      are the author's stated intent (pull request title and body, commit messages, roadmap row,
      the intent sentence in the brief). Say that these are the author's claims.
+   - **referenced pull request** — a referenced number resolves to a pull request, not an issue
+     (case F). Record it as a referenced pull request; never treat it as a requirement source.
    A missing pull request is normal at review time and is not a finding.
 7. **Check the declared scope against what you read.** If the brief says `Closes: #a`, but the
    commits also carry a closing keyword for `#b`, review `#b` as closing and report the
@@ -78,7 +80,7 @@ Severity for requirement findings:
   **P1**; any other unrequested change: **P2**.
 - A change that fully addresses an issue but does not close it: **P2**, as a note only. Issues
   are sometimes kept open on purpose.
-- No issue, no pull request yet, or an issue that is only context: **not a finding**.
+- No issue, no pull request yet, a referenced pull request, or an issue that is only context: **not a finding**.
 
 ## What to review (default scope, override if user specifies otherwise)
 

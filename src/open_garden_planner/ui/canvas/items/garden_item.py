@@ -293,11 +293,8 @@ class SuccessionBadgeItem(QGraphicsItem):
             (fm_bold if cur else fm).horizontalAdvance(text)
             for text, cur, _ in rendered
         )
-        # #1029: add 6% horizontal headroom so fallback typefaces substituted by
-        # QSvgRenderer (e.g. Tahoma/Arial vs Segoe UI) never overflow the box,
-        # while keeping box width a pure monotonic function of primary metrics.
         padding = self._PADDING * self._line_h
-        self._cached_w = max_w * 1.06 + padding * 2
+        self._cached_w = max_w + padding * 2
         self._cached_h = (
             len(rendered) * self._line_h
             + (len(rendered) - 1) * self._ROW_GAP * self._line_h

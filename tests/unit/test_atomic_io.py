@@ -2,12 +2,12 @@
 
 Pins that plan saves, plant-list saves and MP4 tour delivery never use
 ``tempfile.mkstemp`` (which loops up to ``os.TMP_MAX`` on Windows ACL-protected
-folders) and fail after exactly one ``open(..., "xb")`` attempt.
+folders) and fail after exactly one ``os.open(..., O_CREAT | O_EXCL, 0o600)``
+attempt.
 """
 
 from __future__ import annotations
 
-import builtins
 import json
 import os
 import subprocess
@@ -15,10 +15,11 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.plan_io import write_plan
 from open_garden_planner.models.atomic_io import (
     atomic_write_bytes,
@@ -26,8 +27,9 @@ from open_garden_planner.models.atomic_io import (
     create_bounded_temp_file,
     probe_directory_writable,
 )
+from open_garden_planner.models.plant_data import PlantSpeciesData
 from open_garden_planner.models.plant_lists import PlantListStore
-from open_garden_planner.ui.view3d.video_writer import Mp4Writer
+from open_garden_planner.ui.view3d.video_writer import Mp4Writer, VideoError
 
 
 def _minimal_plan() -> dict[str, Any]:
@@ -92,21 +94,24 @@ def test_write_plan_never_calls_tempfile_and_fails_on_first_attempt(
     monkeypatch.setattr(tempfile, "NamedTemporaryFile", _forbid)
 
     attempts = 0
-    real_open = builtins.open
+    seen_modes: list[int] = []
+    real_os_open = os.open
 
-    def _deny_xb(file: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+    def _deny_excl(path: Any, flags: int, mode: int = 0o777, *args: Any, **kwargs: Any) -> int:
         nonlocal attempts
-        if "x" in mode:
+        if flags & os.O_EXCL:
             attempts += 1
-            raise PermissionError(13, "Access is denied", str(file))
-        return real_open(file, mode, *args, **kwargs)
+            seen_modes.append(mode)
+            raise PermissionError(13, "Access is denied", str(path))
+        return real_os_open(path, flags, mode, *args, **kwargs)
 
-    monkeypatch.setattr(builtins, "open", _deny_xb)
+    monkeypatch.setattr(os, "open", _deny_excl)
 
     with pytest.raises(PermissionError):
         write_plan(tmp_path / "garden.ogp", _minimal_plan())
 
     assert attempts == 1
+    assert seen_modes == [0o600]
 
 
 def test_plant_lists_save_never_calls_tempfile_and_fails_on_first_attempt(
@@ -121,16 +126,16 @@ def test_plant_lists_save_never_calls_tempfile_and_fails_on_first_attempt(
     monkeypatch.setattr(tempfile, "NamedTemporaryFile", _forbid)
 
     attempts = 0
-    real_open = builtins.open
+    real_os_open = os.open
 
-    def _deny_xb(file: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+    def _deny_excl(path: Any, flags: int, mode: int = 0o777, *args: Any, **kwargs: Any) -> int:
         nonlocal attempts
-        if "x" in mode:
+        if flags & os.O_EXCL:
             attempts += 1
-            raise PermissionError(13, "Access is denied", str(file))
-        return real_open(file, mode, *args, **kwargs)
+            raise PermissionError(13, "Access is denied", str(path))
+        return real_os_open(path, flags, mode, *args, **kwargs)
 
-    monkeypatch.setattr(builtins, "open", _deny_xb)
+    monkeypatch.setattr(os, "open", _deny_excl)
 
     with pytest.raises(PermissionError):
         store.save()
@@ -152,16 +157,16 @@ def test_video_writer_deliver_never_calls_tempfile_and_fails_fast(
     monkeypatch.setattr(tempfile, "NamedTemporaryFile", _forbid)
 
     attempts = 0
-    real_open = builtins.open
+    real_os_open = os.open
 
-    def _deny_xb(file: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+    def _deny_excl(path: Any, flags: int, mode: int = 0o777, *args: Any, **kwargs: Any) -> int:
         nonlocal attempts
-        if "x" in mode:
+        if flags & os.O_EXCL:
             attempts += 1
-            raise PermissionError(13, "Access is denied", str(file))
-        return real_open(file, mode, *args, **kwargs)
+            raise PermissionError(13, "Access is denied", str(path))
+        return real_os_open(path, flags, mode, *args, **kwargs)
 
-    monkeypatch.setattr(builtins, "open", _deny_xb)
+    monkeypatch.setattr(os, "open", _deny_excl)
 
     fake_stream = object()
     with (
@@ -173,6 +178,87 @@ def test_video_writer_deliver_never_calls_tempfile_and_fails_fast(
     assert not ok
     assert message
     assert attempts == 1
+
+
+def test_video_writer_start_refuses_unwritable_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qtbot: Any
+) -> None:
+    writer = Mp4Writer(tmp_path / "tour.mp4", (640, 360), fps=30)
+    monkeypatch.setattr(
+        "open_garden_planner.ui.view3d.video_writer.probe_directory_writable",
+        lambda _p, **_kw: (_ for _ in ()).throw(PermissionError(13, "Access is denied")),
+    )
+    with pytest.raises(VideoError):
+        writer.start()
+
+
+def test_plant_list_store_rolls_back_in_memory_state_on_save_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qtbot: Any
+) -> None:
+    store = PlantListStore(storage_path=tmp_path / "plant_lists.json")
+    created = store.create_list("Herbs", "Kitchen herbs")
+    species = PlantSpeciesData(scientific_name="Ocimum basilicum", common_name="Basil")
+    entry = store.add_entry(created.id, species, note="initial")
+    assert entry is not None
+
+    def _fail_save() -> None:
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(store, "save", _fail_save)
+
+    with pytest.raises(PermissionError):
+        store.create_list("Blocked")
+    assert [pl.name for pl in store.all_lists() if pl.id != store.FAVORITES_ID] == ["Herbs"]
+
+    with pytest.raises(PermissionError):
+        store.rename_list(created.id, "Renamed")
+    assert store.get_list(created.id).name == "Herbs"  # type: ignore[union-attr]
+
+    with pytest.raises(PermissionError):
+        store.update_entry_note(created.id, entry.id, "changed")
+    assert store.get_list(created.id).entries[0].note == "initial"  # type: ignore[union-attr]
+
+    with pytest.raises(PermissionError):
+        store.remove_entry(created.id, entry.id)
+    assert len(store.get_list(created.id).entries) == 1  # type: ignore[union-attr]
+
+    with pytest.raises(PermissionError):
+        store.delete_list(created.id)
+    assert store.get_list(created.id) is not None
+
+
+def test_operations_map_oserror_to_write_failed_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qtbot: Any
+) -> None:
+    from open_garden_planner.ui.operations import files as file_ops
+    from open_garden_planner.ui.operations import libraries as lib_ops
+
+    store = PlantListStore(storage_path=tmp_path / "plant_lists.json")
+    created = store.create_list("Veggies")
+    monkeypatch.setattr(
+        store, "save", lambda: (_ for _ in ()).throw(PermissionError(13, "Access is denied"))
+    )
+    ctx = MagicMock()
+    ctx.plant_list_store = store
+
+    with pytest.raises(OperationRefused) as exc_create:
+        lib_ops.create_plant_list(ctx, name="Blocked")
+    assert exc_create.value.code == "write_failed"
+
+    with pytest.raises(OperationRefused) as exc_rename:
+        lib_ops.rename_plant_list(ctx, list_id=created.id, name="Other")
+    assert exc_rename.value.code == "write_failed"
+
+    with pytest.raises(OperationRefused) as exc_delete:
+        lib_ops.delete_plant_list(ctx, list_id=created.id)
+    assert exc_delete.value.code == "write_failed"
+
+    # save_plan maps OSError from project_manager.save to write_failed
+    ctx.project_manager.current_file = tmp_path / "garden.ogp"
+    ctx.project_manager.save.side_effect = PermissionError(13, "Access is denied")
+    with pytest.raises(OperationRefused) as exc_save:
+        file_ops.save_plan(ctx, file_path=None)
+    assert exc_save.value.code == "write_failed"
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows ACL test")

@@ -697,7 +697,7 @@ class DragConstraints:
 
 
     @staticmethod
-    def _gather_deformable_info(
+    def gather_deformable_info(
         item_map: dict[Any, Any],
     ) -> tuple[set[Any], dict[Any, list[tuple[float, float]]]]:
         """Build deformable_items set and deformable_vertices dict from item_map.
@@ -730,8 +730,10 @@ class DragConstraints:
 
         return deformable_items, deformable_vertices
 
+    _gather_deformable_info = gather_deformable_info
 
-    def _compute_edge_length_constraint_moves(
+
+    def compute_edge_length_constraint_moves(
         self, command: AddConstraintCommand
     ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
         """Compute direct endpoint movement for a newly created edge-length constraint."""
@@ -878,8 +880,10 @@ class DragConstraints:
             )
         return [], final_vertex_moves
 
+    _compute_edge_length_constraint_moves = compute_edge_length_constraint_moves
 
-    def _compute_constraint_solve_moves(
+
+    def compute_constraint_solve_moves(
         self,
         extra_pinned: set[Any] | None = None,
         scope_ids: set[Any] | None = None,
@@ -907,6 +911,8 @@ class DragConstraints:
                 )
             return [], []
         return moves, vertex_moves
+
+    _compute_constraint_solve_moves = compute_constraint_solve_moves
 
     def solve_with_convergence(
         self,

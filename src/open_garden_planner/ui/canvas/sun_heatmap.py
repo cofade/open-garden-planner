@@ -36,7 +36,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from datetime import date
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, QThread, pyqtSignal
@@ -216,7 +216,7 @@ def count_rasterize_polygons_qimage(
         if pointer is None:
             raise MemoryError("the heatmap counting mask could not be allocated")
         pointer.setsize(image.sizeInBytes())
-        raw = np.frombuffer(pointer, np.uint8).reshape(
+        raw = np.frombuffer(cast(Any, pointer), np.uint8).reshape(
             grid.rows, image.bytesPerLine() // 4, 4
         )[:, : grid.cols, 0]
         counts += raw

@@ -137,6 +137,13 @@ def get_git_context(
         raise ValueError(f"unknown base ref: {base}")
     branch_proc = _run_git(["rev-parse", "--abbrev-ref", head], cwd=cwd)
     branch = branch_proc.stdout.strip() if branch_proc.returncode == 0 else "HEAD"
+    # When --head is a full SHA matching the checked-out HEAD, preserve the branch name.
+    if branch in ("", "HEAD"):
+        cur_sha = _run_git(["rev-parse", "--verify", "HEAD"], cwd=cwd)
+        if cur_sha.returncode == 0 and cur_sha.stdout.strip() == head_proc.stdout.strip():
+            cur_branch = _run_git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=cwd)
+            if cur_branch.returncode == 0 and cur_branch.stdout.strip():
+                branch = cur_branch.stdout.strip()
 
     log_proc = _run_git(
         ["log", "--reverse", "--format=%h%x1f%s%x1f%b%x00", f"{base}..{head}"],
@@ -159,10 +166,8 @@ def fetch_pr_info(pr_number: int | None, repo: str, cwd: Path | None = None) -> 
     """Query ``gh pr view`` for PR metadata. Failure is non-fatal and returns ``None``."""
     cmd = [_gh_binary(), "pr", "view"]
     if pr_number is not None:
-        cmd.append(str(pr_number))
+        cmd.extend([str(pr_number), "-R", repo])
     cmd.extend([
-        "-R",
-        repo,
         "--json",
         "number,title,body,isDraft,closingIssuesReferences",
     ])
@@ -200,8 +205,16 @@ def fetch_pr_info(pr_number: int | None, repo: str, cwd: Path | None = None) -> 
 
 def extract_references(text: str) -> tuple[set[int], set[int]]:
     """Extract ``(closing_keyword_numbers, mentioned_numbers)`` from *text*."""
-    closing = {int(m.group(1)) for m in _CLOSING_KW_RE.finditer(text)}
-    mentioned = {int(m.group(1)) for m in _MENTION_RE.finditer(text)} - closing
+    closing_spans: list[tuple[int, int]] = []
+    closing: set[int] = set()
+    for m in _CLOSING_KW_RE.finditer(text):
+        closing.add(int(m.group(1)))
+        closing_spans.append(m.span())
+    mentioned: set[int] = set()
+    for m in _MENTION_RE.finditer(text):
+        pos = m.start()
+        if not any(lo <= pos < hi for lo, hi in closing_spans):
+            mentioned.add(int(m.group(1)))
     return closing, mentioned
 
 

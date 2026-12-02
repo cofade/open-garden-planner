@@ -12,8 +12,11 @@ Provides:
 
 from __future__ import annotations
 
+import contextlib
+import copy
 import json
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -299,6 +302,16 @@ class PlantListStore(QObject):
         """Return list by ID or None."""
         return self._lists.get(list_id)
 
+    @contextlib.contextmanager
+    def _rollback_on_save_error(self) -> Iterator[None]:
+        """Restore ``self._lists`` if a write fails so memory never drifts from disk (#1148)."""
+        snapshot = copy.deepcopy(self._lists)
+        try:
+            yield
+        except OSError:
+            self._lists = snapshot
+            raise
+
     def create_list(self, name: str, description: str = "") -> PlantList:
         """Create a new custom plant list."""
         clean_name = name.strip()
@@ -310,8 +323,9 @@ class PlantListStore(QObject):
             description=description.strip(),
             entries=[],
         )
-        self._lists[new_list.id] = new_list
-        self.save()
+        with self._rollback_on_save_error():
+            self._lists[new_list.id] = new_list
+            self.save()
         return new_list
 
     def rename_list(self, list_id: str, new_name: str) -> bool:
@@ -324,8 +338,9 @@ class PlantListStore(QObject):
         pl = self._lists.get(list_id)
         if not pl:
             return False
-        pl.name = clean_name
-        self.save()
+        with self._rollback_on_save_error():
+            pl.name = clean_name
+            self.save()
         return True
 
     def delete_list(self, list_id: str) -> bool:
@@ -333,8 +348,9 @@ class PlantListStore(QObject):
         if list_id == self.FAVORITES_ID:
             return False
         if list_id in self._lists:
-            del self._lists[list_id]
-            self.save()
+            with self._rollback_on_save_error():
+                del self._lists[list_id]
+                self.save()
             return True
         return False
 
@@ -368,10 +384,11 @@ class PlantListStore(QObject):
         sp_key = _get_species_key(species)
         for existing in pl.entries:
             if existing.species_key == sp_key:
-                existing.species = species
-                if note:
-                    existing.note = note.strip()
-                self.save()
+                with self._rollback_on_save_error():
+                    existing.species = species
+                    if note:
+                        existing.note = note.strip()
+                    self.save()
                 return existing
 
         entry = PlantListEntry(
@@ -381,8 +398,9 @@ class PlantListStore(QObject):
             added_at=datetime.now(UTC).isoformat(),
             note=note.strip(),
         )
-        pl.entries.append(entry)
-        self.save()
+        with self._rollback_on_save_error():
+            pl.entries.append(entry)
+            self.save()
         return entry
 
     def remove_entry(self, list_id: str, entry_id: str) -> bool:
@@ -390,10 +408,11 @@ class PlantListStore(QObject):
         pl = self._lists.get(list_id)
         if not pl:
             return False
-        initial_len = len(pl.entries)
-        pl.entries = [e for e in pl.entries if e.id != entry_id]
-        if len(pl.entries) < initial_len:
-            self.save()
+        new_entries = [e for e in pl.entries if e.id != entry_id]
+        if len(new_entries) < len(pl.entries):
+            with self._rollback_on_save_error():
+                pl.entries = new_entries
+                self.save()
             return True
         return False
 
@@ -417,13 +436,14 @@ class PlantListStore(QObject):
         if not entry_to_move:
             return False
 
-        from_list.entries = new_from_entries
-        # Avoid duplicate in destination
-        to_list.entries = [
-            e for e in to_list.entries if e.species_key != entry_to_move.species_key
-        ]
-        to_list.entries.append(entry_to_move)
-        self.save()
+        with self._rollback_on_save_error():
+            from_list.entries = new_from_entries
+            # Avoid duplicate in destination
+            to_list.entries = [
+                e for e in to_list.entries if e.species_key != entry_to_move.species_key
+            ]
+            to_list.entries.append(entry_to_move)
+            self.save()
         return True
 
     def update_entry_note(self, list_id: str, entry_id: str, note: str) -> bool:
@@ -433,8 +453,9 @@ class PlantListStore(QObject):
             return False
         for e in pl.entries:
             if e.id == entry_id:
-                e.note = note.strip()
-                self.save()
+                with self._rollback_on_save_error():
+                    e.note = note.strip()
+                    self.save()
                 return True
         return False
 
@@ -447,9 +468,10 @@ class PlantListStore(QObject):
             return False
         for e in pl.entries:
             if e.id == entry_id:
-                e.species = species
-                e.species_key = _get_species_key(species)
-                self.save()
+                with self._rollback_on_save_error():
+                    e.species = species
+                    e.species_key = _get_species_key(species)
+                    self.save()
                 return True
         return False
 
@@ -530,8 +552,9 @@ class PlantListStore(QObject):
         for entry in imported.entries:
             entry.id = str(uuid.uuid4())
 
-        self._lists[imported.id] = imported
-        self.save()
+        with self._rollback_on_save_error():
+            self._lists[imported.id] = imported
+            self.save()
         return imported
 
 

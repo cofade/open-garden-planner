@@ -3894,16 +3894,21 @@ class CanvasView(QGraphicsView):
             return [QPointF(p) for p in item.points]
         return []
 
+    @property
+    def drag_constraints(self) -> DragConstraints:
+        """Public constraint-solving collaborator for this view (#1132)."""
+        return self._drag_constraints
+
     @staticmethod
     def _gather_deformable_info(
         item_map: dict,
     ) -> tuple[set, dict[..., list[tuple[float, float]]]]:
-        return DragConstraints._gather_deformable_info(item_map)
+        return DragConstraints.gather_deformable_info(item_map)
 
     def _compute_edge_length_constraint_moves(
         self, command: AddConstraintCommand
     ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
-        return self._drag_constraints._compute_edge_length_constraint_moves(command)
+        return self._drag_constraints.compute_edge_length_constraint_moves(command)
 
     def _compute_constraint_solve_moves(
         self,
@@ -3912,7 +3917,7 @@ class CanvasView(QGraphicsView):
         *,
         require_converged: bool = False,
     ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
-        return self._drag_constraints._compute_constraint_solve_moves(
+        return self._drag_constraints.compute_constraint_solve_moves(
             extra_pinned, scope_ids=scope_ids, require_converged=require_converged
         )
 

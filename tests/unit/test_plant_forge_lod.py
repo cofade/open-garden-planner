@@ -12,13 +12,6 @@ from open_garden_planner.core.plant_forge.lod import (
     LOD2,
     LodSelector,
 )
-from open_garden_planner.ui.view3d.workspace_capture import (
-    TARGET_BASE_BYTES,
-    TARGET_BYTES_PER_PIXEL,
-    TARGET_MARGIN,
-    TARGETS_MEASURED,
-    capture_need_bytes,
-)
 
 
 def test_lod_selector_camera_hysteresis_hold_band() -> None:
@@ -91,14 +84,12 @@ def test_lod_selector_prune_and_forget_and_clear() -> None:
     sel.clear()
 
 
-def test_capture_need_bytes_scales_sub_1080p_and_preserves_1080p_and_4k() -> None:
-    # 1080p and 4K match the measured formula exactly
-    for pixels_size in ((1920, 1080), (3840, 2160)):
-        px = pixels_size[0] * pixels_size[1]
-        expected = int(TARGET_MARGIN * (TARGET_BASE_BYTES + TARGET_BYTES_PER_PIXEL * px)) + px * 16
-        assert capture_need_bytes(pixels_size) == expected
-    # 640x360 asks well below the old 329 MiB 1080p extrapolation
-    need_small = capture_need_bytes((640, 360))
-    assert need_small < 150 * 2**20
-    assert need_small > 64 * 2**20
-    assert TARGETS_MEASURED[0][0] == 1920 * 1080
+def test_lod_selector_camera_lod_is_read_only_mapping_proxy() -> None:
+    import pytest
+
+    sel = LodSelector()
+    sel.select("oak", 1_500.0, (0.0, 0.0, 0.0), blossoms_on_wood=False, bloom=0.0)
+    view = sel.camera_lod
+    assert view["oak"] == LOD0
+    with pytest.raises(TypeError):
+        view["oak"] = LOD2  # type: ignore[index]

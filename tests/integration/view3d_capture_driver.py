@@ -1349,7 +1349,7 @@ def scenario_agent_detail(out: Path) -> dict[str, Any]:
                                                if lod != before.get(name, lod))
         result["after_it_the_camera_decides"] = not worker.agent_eyes_set and all(
             owner_band(name)[0] <= lod <= owner_band(name)[1]
-            and lod == worker._camera_lod.get(name, lod) for name, lod in after.items())
+            and lod == worker.camera_lod.get(name, lod) for name, lod in after.items())
         return result
     finally:
         workspace.shutdown()

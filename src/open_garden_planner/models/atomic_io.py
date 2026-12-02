@@ -11,9 +11,9 @@ Because ``os.access`` checks only the read-only file attribute, ACL-protected
 folders such as ``C:\\Program Files`` or ``C:\\Windows\\System32`` look writable
 and hang the calling thread indefinitely.
 
-Every helper here makes **one** exclusive create attempt (``"xb"``) with a
-UUID-based filename, never calls ``tempfile``, and unlinks only a file it
-actually created.
+Every helper here makes **one** exclusive create attempt (``os.O_CREAT | os.O_EXCL``
+with mode ``0o600`` on POSIX, matching ``mkstemp``'s owner-only creation mode),
+never calls ``tempfile``, and unlinks only a file it actually created.
 """
 
 from __future__ import annotations
@@ -30,10 +30,18 @@ __all__ = [
     "probe_directory_writable",
 ]
 
+_CREATE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+_OWNER_ONLY_MODE = 0o600
+
 
 def _temp_path(directory: Path, prefix: str, suffix: str) -> Path:
     """Return one collision-free temporary path inside *directory*."""
     return directory / f"{prefix}{uuid.uuid4().hex}{suffix}"
+
+
+def _open_exclusive(path: Path) -> int:
+    """Open *path* exclusively in one attempt with mode ``0o600`` (never loops)."""
+    return os.open(os.fspath(path), _CREATE_FLAGS, _OWNER_ONLY_MODE)
 
 
 def create_bounded_temp_file(
@@ -42,19 +50,19 @@ def create_bounded_temp_file(
     prefix: str = ".ogp-",
     suffix: str = ".tmp",
 ) -> Path:
-    """Create and close one empty temp file in *directory* using ``"xb"``.
+    """Create and close one empty temp file in *directory* in a single attempt.
 
     Raises ``OSError`` (including ``PermissionError``) immediately on the first
     attempt — never loops like ``tempfile.mkstemp``.
     """
     tmp = _temp_path(directory, prefix, suffix)
-    with open(tmp, "xb"):
-        pass
+    fd = _open_exclusive(tmp)
+    os.close(fd)
     return tmp
 
 
 def probe_directory_writable(directory: Path, *, prefix: str = ".ogp-probe-") -> None:
-    """Verify *directory* accepts file creation with one ``"xb"`` open + unlink.
+    """Verify *directory* accepts file creation with one exclusive create + unlink.
 
     Raises ``OSError`` (including ``PermissionError``) on the first failure.
     Only unlinks a file that this call itself created.
@@ -73,7 +81,7 @@ def atomic_write_bytes(
     fsync: bool = False,
     preserve_mode: bool = False,
 ) -> None:
-    """Write *data* to *path* via one bounded temp file and ``os.replace``.
+    """Write *data* to *path* via one bounded ``0o600`` temp file and ``os.replace``.
 
     Raises ``OSError`` (including ``PermissionError``) on the first attempt if
     *path*'s parent directory denies writes. Cleans up the temp file in
@@ -83,8 +91,9 @@ def atomic_write_bytes(
     tmp = _temp_path(path.parent, actual_prefix, suffix)
     created = False
     try:
-        with open(tmp, "xb") as stream:
-            created = True
+        fd = _open_exclusive(tmp)
+        created = True
+        with os.fdopen(fd, "wb") as stream:
             stream.write(data)
             if fsync:
                 stream.flush()

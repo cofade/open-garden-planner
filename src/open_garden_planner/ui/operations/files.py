@@ -77,7 +77,12 @@ def _writing(call: Callable[[], T]) -> T:
            undo="not_undoable", reason=FILE_REASON)
 def save_plan(ctx: OpContext, *, file_path: str | None) -> dict[str, Any]:
     """Save the live plan to its ``.ogp`` file, or to ``file_path`` (Save As)."""
-    result = save_plan_file(ctx.scene, ctx.project_manager, ctx.soil_service, file_path)
+    try:
+        result = save_plan_file(ctx.scene, ctx.project_manager, ctx.soil_service, file_path)
+    except OSError as error:
+        raise OperationRefused(
+            "write_failed", f"Could not write the plan file: {error}"
+        ) from None
     # The same end of a showcase the menu's Save has (#795): a saved example copy
     # is the user's plan, whoever saved it.
     ctx.end_showcase_after_save(Path(result["file_path"]))

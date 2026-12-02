@@ -33,7 +33,7 @@ __all__ = [
 ]
 
 
-def find_any_item(scene: CanvasScene | None, item_id: object) -> object | None:
+def find_any_item(scene: CanvasScene | None, item_id: object) -> QGraphicsItem | None:
     """Find any scene item (garden OR construction) by UUID.
 
     ``CanvasScene.find_item_by_id`` only returns ``GardenItemMixin`` items;
@@ -92,7 +92,7 @@ def gather_deformable_info(
     """Collect vertex-deformable item IDs and their scene-space vertices."""
     from open_garden_planner.ui.canvas.drag_constraints import DragConstraints
 
-    return DragConstraints._gather_deformable_info(item_map)
+    return DragConstraints.gather_deformable_info(item_map)
 
 
 def compute_constraint_solve_moves(
@@ -106,7 +106,7 @@ def compute_constraint_solve_moves(
     list[tuple[QGraphicsItem, int, QPointF, QPointF]],
 ]:
     """Solve the constraint graph and return ``(item_moves, vertex_moves)``."""
-    return view._drag_constraints._compute_constraint_solve_moves(
+    return view.drag_constraints.compute_constraint_solve_moves(
         extra_pinned, scope_ids=scope_ids, require_converged=require_converged
     )
 
@@ -118,39 +118,39 @@ def compute_edge_length_constraint_moves(
     list[tuple[QGraphicsItem, int, QPointF, QPointF]],
 ]:
     """Compute item and vertex moves for a newly added ``EDGE_LENGTH`` constraint."""
-    return view._drag_constraints._compute_edge_length_constraint_moves(command)
+    return view.drag_constraints.compute_edge_length_constraint_moves(command)
 
 
 def edge_anchor_to_endpoints(
     anchor: AnchorPoint,
 ) -> tuple[AnchorPoint, AnchorPoint] | None:
     """Resolve an ``EDGE_*`` anchor to the pair of corner/endpoint anchors defining it."""
-    from open_garden_planner.core.tools.constraint_tool import _edge_anchor_to_endpoints
+    from open_garden_planner.core.tools.constraint_tool import edge_anchor_to_endpoints as _impl
 
-    return _edge_anchor_to_endpoints(anchor)
+    return _impl(anchor)
 
 
 def compute_equal_dimension(anchor: AnchorPoint) -> float | None:
     """Return the scalar size governed by *anchor* for an ``EQUAL`` constraint."""
-    from open_garden_planner.core.tools.constraint_tool import _compute_equal_dimension
+    from open_garden_planner.core.tools.constraint_tool import compute_equal_dimension as _impl
 
-    return _compute_equal_dimension(anchor)
+    return _impl(anchor)
 
 
 def build_equal_resize_fn(
     item: Any, anchor_type: AnchorType
 ) -> tuple[float | None, Callable[[Any, float], None] | None]:
     """Return ``(current_size, apply_fn)`` for resizing *item* along *anchor_type*."""
-    from open_garden_planner.core.tools.constraint_tool import _build_equal_resize_fn
+    from open_garden_planner.core.tools.constraint_tool import build_equal_resize_fn as _impl
 
-    return _build_equal_resize_fn(item, anchor_type)
+    return _impl(item, anchor_type)
 
 
 def compute_edge_scene_angle(anchor: AnchorPoint) -> float | None:
     """Return the scene-space direction angle (radians) of *anchor*'s edge."""
-    from open_garden_planner.core.tools.constraint_tool import _compute_edge_scene_angle
+    from open_garden_planner.core.tools.constraint_tool import compute_edge_scene_angle as _impl
 
-    return _compute_edge_scene_angle(anchor)
+    return _impl(anchor)
 
 
 def plan_edge_rotation(
@@ -163,8 +163,8 @@ def plan_edge_rotation(
     perpendicular: bool,
 ) -> tuple[float, list[Any]] | None:
     """Plan one atomic orientation edit aligning *edge_b* to *edge_a* without rotating FIXED geometry."""
-    from open_garden_planner.core.tools.constraint_tool import _plan_edge_rotation
+    from open_garden_planner.core.tools.constraint_tool import plan_edge_rotation as _impl
 
-    return _plan_edge_rotation(
+    return _impl(
         view, edge_a, edge_b, alpha_a, alpha_b, perpendicular=perpendicular
     )

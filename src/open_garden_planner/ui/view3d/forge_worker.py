@@ -138,6 +138,11 @@ class ForgeWorker:
                 self._season_sink(states)
         return states
 
+    @property
+    def camera_lod(self) -> Mapping[str, int]:
+        """Read-only view of the view camera's remembered per-plant LOD (#1061)."""
+        return self._lod.camera_lod
+
     def clear(self) -> None:
         """Reset all pending jobs and remembered applied states."""
         self._latest_records.clear()

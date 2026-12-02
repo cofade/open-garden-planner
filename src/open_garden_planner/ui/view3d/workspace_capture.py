@@ -124,9 +124,6 @@ READBACK_BYTES_PER_PIXEL: Final = 16
 TARGET_BYTES_PER_PIXEL: Final = ((TARGETS_MEASURED[1][1] - TARGETS_MEASURED[0][1])
                                  / (TARGETS_MEASURED[1][0] - TARGETS_MEASURED[0][0]))
 TARGET_BASE_BYTES: Final = TARGETS_MEASURED[0][1] - TARGET_BYTES_PER_PIXEL * TARGETS_MEASURED[0][0]
-#: #1061: below 1080p, scale the fixed target base down to this floor (64 MiB) so
-#: small agent captures (e.g. 640x360) are not refused by the 1080p extrapolation.
-TARGET_SUB_1080P_MIN_BASE_BYTES: Final = 64 * 2**20
 #: The fixed photo sizes, largest first: where a photo the memory cannot hold falls back.
 _FALLBACK_ORDER: Final = ("4k", "1440p", "1080p")
 _SLIDER_STEPS: Final = 100
@@ -175,16 +172,10 @@ def photo_size(key: str, view_size: tuple[float, float], ratio: float) -> tuple[
 
 
 def capture_need_bytes(size: tuple[int, int]) -> int:
-    """What a picture of ``size`` device pixels is expected to take, bytes (#809, #1061):
-    the measured render targets' line with ``TARGET_MARGIN``, and the readback.
-    Below 1080p the fixed base scales linearly down to ``TARGET_SUB_1080P_MIN_BASE_BYTES``."""
+    """What a picture of ``size`` device pixels is expected to take, bytes (#809): the
+    measured render targets' line with ``TARGET_MARGIN``, and the readback."""
     pixels = int(size[0]) * int(size[1])
-    ref_pixels = TARGETS_MEASURED[0][0]
-    if pixels < ref_pixels:
-        base = max(TARGET_SUB_1080P_MIN_BASE_BYTES, TARGET_BASE_BYTES * (pixels / ref_pixels))
-    else:
-        base = TARGET_BASE_BYTES
-    targets = TARGET_MARGIN * (base + TARGET_BYTES_PER_PIXEL * pixels)
+    targets = TARGET_MARGIN * (TARGET_BASE_BYTES + TARGET_BYTES_PER_PIXEL * pixels)
     return int(targets) + pixels * READBACK_BYTES_PER_PIXEL
 
 

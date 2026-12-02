@@ -253,7 +253,12 @@ def create_plant_list(ctx: OpContext, *, name: str, description: str = "") -> di
         raise OperationRefused(
             "empty_name", "A plant list needs a name; pass a non-empty name."
         )
-    created = ctx.plant_list_store.create_list(clean, _text(description, "description"))
+    try:
+        created = ctx.plant_list_store.create_list(clean, _text(description, "description"))
+    except OSError as error:
+        raise OperationRefused(
+            "write_failed", f"Could not save plant lists: {error}"
+        ) from None
     return {"action": "create_plant_list", "list_id": created.id, "detail": ""}
 
 
@@ -274,7 +279,12 @@ def rename_plant_list(ctx: OpContext, *, list_id: str, name: str) -> dict[str, A
         raise OperationRefused("empty_name", "A plant list needs a name; pass a non-empty name.")
     if clean == found.name:
         raise OperationRefused("unchanged", f"The list is already called {clean!r}; nothing to change.")
-    store.rename_list(found.id, clean)
+    try:
+        store.rename_list(found.id, clean)
+    except OSError as error:
+        raise OperationRefused(
+            "write_failed", f"Could not save plant lists: {error}"
+        ) from None
     return {"action": "rename_plant_list", "list_id": found.id, "detail": ""}
 
 
@@ -290,7 +300,12 @@ def delete_plant_list(ctx: OpContext, *, list_id: str) -> dict[str, Any]:
             "The favourites list cannot be deleted. To empty it, remove its entries with "
             "remove_plant_list_entry or set_favorite(favorite=False).",
         )
-    store.delete_list(found.id)
+    try:
+        store.delete_list(found.id)
+    except OSError as error:
+        raise OperationRefused(
+            "write_failed", f"Could not save plant lists: {error}"
+        ) from None
     return {"action": "delete_plant_list", "list_id": found.id, "detail": ""}
 
 
@@ -344,7 +359,12 @@ def add_plant_list_entry(
                 f"The list {found.name!r} already holds this species with the same data. To "
                 "change the entry's note use update_plant_list_entry.",
             )
-    entry = ctx.plant_list_store.add_entry(found.id, record, note=clean_note)
+    try:
+        entry = ctx.plant_list_store.add_entry(found.id, record, note=clean_note)
+    except OSError as error:
+        raise OperationRefused(
+            "write_failed", f"Could not save plant lists: {error}"
+        ) from None
     if entry is None:  # pragma: no cover - the list was checked above
         raise OperationRefused("unknown_list", f"No plant list has the id {list_id!r}.")
     return {"action": "add_plant_list_entry", "list_id": found.id, "entry_id": entry.id, "detail": ""}
@@ -407,14 +427,19 @@ def update_plant_list_entry(
         )
     # Everything was checked: apply, the note and the snapshot while the entry is still in
     # the list the caller named, the move last (it changes the entry's list).
-    if "note" in changes and new_note is not None:
-        store.update_entry_note(found.id, entry.id, new_note)
-    if "species" in changes and new_species is not None:
-        store.update_entry_species(found.id, entry.id, new_species)
-    final_list = found.id
-    if target is not None:
-        store.move_entry(found.id, target.id, entry.id)
-        final_list = target.id
+    try:
+        if "note" in changes and new_note is not None:
+            store.update_entry_note(found.id, entry.id, new_note)
+        if "species" in changes and new_species is not None:
+            store.update_entry_species(found.id, entry.id, new_species)
+        final_list = found.id
+        if target is not None:
+            store.move_entry(found.id, target.id, entry.id)
+            final_list = target.id
+    except OSError as error:
+        raise OperationRefused(
+            "write_failed", f"Could not save plant lists: {error}"
+        ) from None
     return {
         "action": "update_plant_list_entry",
         "list_id": final_list,
@@ -429,7 +454,12 @@ def remove_plant_list_entry(ctx: OpContext, *, list_id: str, entry_id: str) -> d
     """Remove one entry from a plant list."""
     found = _require_list(ctx, list_id)
     entry = _require_entry(found, entry_id)
-    ctx.plant_list_store.remove_entry(found.id, entry.id)
+    try:
+        ctx.plant_list_store.remove_entry(found.id, entry.id)
+    except OSError as error:
+        raise OperationRefused(
+            "write_failed", f"Could not save plant lists: {error}"
+        ) from None
     return {"action": "remove_plant_list_entry", "list_id": found.id, "entry_id": entry.id,
             "detail": ""}
 
@@ -485,7 +515,12 @@ def set_favorite(
             if favorite
             else "The species is not a favourite; nothing to change.",
         )
-    result = store.toggle_favorite(record)
+    try:
+        result = store.toggle_favorite(record)
+    except OSError as error:
+        raise OperationRefused(
+            "write_failed", f"Could not save plant lists: {error}"
+        ) from None
     return {"action": "set_favorite", "list_id": store.FAVORITES_ID,
             "detail": "favourite" if result else "not a favourite"}
 

@@ -265,7 +265,7 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
 ## Shell quoting / PowerShell
 
 - **Never pass quotes, SQL, JSON, regex, backticks, `$`, or non-ASCII via inline `python -c` / `pwsh -Command`.** Write a `.py` or `.ps1` file with the file tool and run it (`venv/Scripts/python.exe path/to/script.py`).
-- When an inline string is unavoidable, use a single-quoted PowerShell here-string (`@' ... '@`) written to a file (`--body-file`, `--file`), never a double-quoted argument or backticks inside `"..."` (backtick is PowerShell's escape character).
+- When an inline string is unavoidable, use a single-quoted PowerShell here-string (`@' ... '@`) written to a file (`--body-file`, `--file`), never a double-quoted argument or backticks inside `"..."` (backtick is PowerShell's escape character). Smoke check: `@' ... '@ | Set-Content -Path body.md -Encoding utf8; Get-Content body.md`.
 - Match literals with `-SimpleMatch` or `[regex]::Escape(...)`; use `gh ... --body-file` for Markdown bodies; verify non-ASCII file bytes with `Path.read_bytes()` rather than console rendering; redirect long-running output to a file.
 
 ## Where to Pick Up After Restart
@@ -274,7 +274,9 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
   "Current work" section, then `git status` and `git log --oneline -20`.
 - Current release: **v1.49.2** (2026-12-02). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- Open follow-ups: #804 (a year lapse; a recorded tour costs ~11-17 MB a date). Owner calls
+- Open follow-ups: #1061 (3D backlog smells, `priority: high`), #804 (a year lapse;
+  a recorded tour costs ~11-17 MB a date), #855 (open-frame path cost at a grazing
+  sun), #1029 (SVG polish). Owner calls
   wait on #806 (eye-level night), #809, #831 (pane AO) and #1012 (`aoBias` swim).
 - Live decisions that constrain the next change:
   - Agent parity (epic #810, ADR-084): P1-P4 and #826 parts 1–2 shipped;

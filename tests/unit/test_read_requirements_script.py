@@ -268,6 +268,104 @@ def test_reviewer_definition_pins_requirements_first_contract() -> None:
         "REQUIREMENTS NOT READ",
         "## Requirements coverage",
         "github_fetch_issue",
+        "github_fetch_issue_comments",
         "no issue",
     ):
         assert token in text, f"missing required contract marker: {token}"
+
+
+def test_reference_extraction_preserves_mentioned_alongside_closing() -> None:
+    ck, mn = rr.extract_references("Closes #12, see #12 for background")
+    assert ck == {12}
+    assert mn == {12}
+
+
+def test_fetch_pr_info_omits_repo_flag_when_pr_number_is_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+    import subprocess
+
+    seen_cmds: list[list[str]] = []
+
+    def _fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        seen_cmds.append(list(cmd))
+        payload = {
+            "number": 999,
+            "title": "My PR",
+            "body": "Closes #10",
+            "isDraft": True,
+            "closingIssuesReferences": [{"number": 10}],
+        }
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(payload), stderr="")
+
+    monkeypatch.setattr(rr, "_gh_binary", lambda: "gh")
+    monkeypatch.setattr(rr.subprocess, "run", _fake_run)
+
+    pr_auto = rr.fetch_pr_info(None, "cofade/open-garden-planner")
+    assert pr_auto is not None and pr_auto.number == 999
+    assert "-R" not in seen_cmds[0]
+
+    pr_explicit = rr.fetch_pr_info(999, "cofade/open-garden-planner")
+    assert pr_explicit is not None and pr_explicit.number == 999
+    assert "-R" in seen_cmds[1] and "cofade/open-garden-planner" in seen_cmds[1]
+
+
+def test_fetch_via_gh_classifies_pull_url_as_pr(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+    import subprocess
+
+    def _fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        payload = {
+            "number": 77,
+            "title": "Some PR",
+            "state": "MERGED",
+            "labels": [],
+            "url": "https://github.com/cofade/open-garden-planner/pull/77",
+            "body": "PR body",
+            "comments": [],
+        }
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(payload), stderr="")
+
+    monkeypatch.setattr(rr, "_gh_binary", lambda: "gh")
+    monkeypatch.setattr(rr.subprocess, "run", _fake_run)
+
+    rec = rr.fetch_via_gh(77, "cofade/open-garden-planner")
+    assert rec.is_pr is True
+    assert rec.route == "gh"
+
+
+def test_get_git_context_resolves_checked_out_branch_for_full_sha(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import subprocess
+
+    full_sha = "a" * 40
+
+    def _ok(out: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(["git"], 0, stdout=out, stderr="")
+
+    def _fake_git(args: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+        if args == ["rev-parse", "--is-inside-work-tree"]:
+            return _ok("true\n")
+        if args == ["rev-parse", "--verify", full_sha]:
+            return _ok(full_sha + "\n")
+        if args == ["rev-parse", "--verify", "origin/master"]:
+            return _ok("b" * 40 + "\n")
+        if args == ["rev-parse", "--abbrev-ref", full_sha]:
+            return _ok("HEAD\n")
+        if args == ["rev-parse", "--verify", "HEAD"]:
+            return _ok(full_sha + "\n")
+        if args == ["rev-parse", "--abbrev-ref", "HEAD"]:
+            return _ok("fix/1062-read-reqs\n")
+        if args[0] == "log":
+            return _ok("")
+        raise RuntimeError(f"unexpected git args: {args}")
+
+    monkeypatch.setattr(rr, "_run_git", _fake_git)
+    sha, branch, commits = rr.get_git_context("origin/master", full_sha)
+    assert sha == full_sha
+    assert branch == "fix/1062-read-reqs"
+    assert commits == []

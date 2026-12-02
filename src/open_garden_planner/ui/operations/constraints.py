@@ -948,9 +948,9 @@ def commit_plan(
     )
     ctx.command_manager.execute(step)
     ctx.scene.update_dimension_lines()
-    cid = command.constraint_id
-    assert cid is not None
-    constraint = graph.constraints[cid]
+    added_id = command.constraint_id
+    assert added_id is not None
+    constraint = graph.constraints[added_id]
     return {
         "action": "add_constraint",
         "undo_description": step.description,

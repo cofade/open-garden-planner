@@ -6,7 +6,8 @@ Qt-free: standard library only.
 from __future__ import annotations
 
 import math
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
+from types import MappingProxyType
 from typing import Final
 
 #: Full-detail close-up model: space-colonisation skeleton + micro-leaves + seasonal accents.
@@ -144,6 +145,11 @@ class LodSelector:
     def __init__(self) -> None:
         self._camera_lod: dict[str, int] = {}
         self._blossom_held: dict[str, bool] = {}
+
+    @property
+    def camera_lod(self) -> Mapping[str, int]:
+        """Read-only view of the last LOD chosen by the view camera per plant."""
+        return MappingProxyType(self._camera_lod)
 
     def clear(self) -> None:
         """Reset all remembered per-plant LOD and blossom-reach state."""
