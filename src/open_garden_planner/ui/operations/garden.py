@@ -81,7 +81,9 @@ def _read_crop_rotation_record(raw: object) -> Any:
     from open_garden_planner.models.crop_rotation import PlantingRecord
 
     try:
-        record = PlantingRecord.from_dict(raw)  # type: ignore[arg-type]
+        if not isinstance(raw, dict):
+            raise TypeError(f"a crop rotation row is not an object: {type(raw).__name__}")
+        record = PlantingRecord.from_dict(raw)
         if not isinstance(record.year, int) or isinstance(record.year, bool):
             raise ValueError(f"year is not an int: {record.year!r}")
         return record

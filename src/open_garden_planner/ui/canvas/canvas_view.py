@@ -4061,7 +4061,8 @@ class CanvasView(QGraphicsView):
         from open_garden_planner.core.operations import OPERATIONS
         from open_garden_planner.ui.operations import geometry  # noqa: F401  (registers them)
 
-        return OPERATIONS[name].fn(self.operation_context, **params)  # type: ignore[no-any-return]
+        result: dict[str, Any] = OPERATIONS[name].fn(self.operation_context, **params)
+        return result
 
     def _move_selected_items(self, event: QKeyEvent) -> None:
         """Move selected items based on arrow key with undo support.
