@@ -22,7 +22,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from PyQt6.QtCore import QSettings
 from PyQt6.QtWidgets import QDialog, QInputDialog, QMessageBox
 
 from open_garden_planner.core.tools import ToolType
@@ -60,7 +59,10 @@ def prompting_tools(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> set[ToolType
     monkeypatch.setattr(QMessageBox, "exec", record("dialog", 0))
     for name in ("getDouble", "getInt", "getText", "getItem"):
         monkeypatch.setattr(QInputDialog, name, record("dialog", (0, False)))
-    monkeypatch.setattr(QSettings, "setValue", record("setting", None))
+    # Every AppSettings write goes through its one store (issue #285's chokepoint).
+    from open_garden_planner.config.settings import get_settings
+
+    monkeypatch.setattr(get_settings()._settings, "setValue", record("setting", None))
 
     scene = CanvasScene()
     view = CanvasView(scene=scene)
