@@ -184,6 +184,7 @@
   "get_garden_location": [],
   "get_geometry": [],
   "get_history": [],
+  "get_north_orientation": [],
   "get_object": [],
   "get_object_height": [],
   "get_plan_summary": [],
@@ -360,6 +361,9 @@
   ],
   "set_layer_property": [
     "SetLayerPropertyCommand"
+  ],
+  "set_north_orientation": [
+    "SetPlanNorthCommand"
   ],
   "set_object_height": [
     "ChangePropertyCommand"

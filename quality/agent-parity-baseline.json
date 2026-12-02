@@ -86,11 +86,10 @@
     "SaveCameraTourCommand": 1,
     "SetLayerPropertyCommand": 4,
     "SetParentBedCommand": 1,
-    "SetPlanNorthCommand": 1,
     "SetSuccessionPlanCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 51,
+    "execute": 50,
     "register_applied": 8,
     "register_applied_with_membership": 7
   },
@@ -136,11 +135,11 @@
   },
   "G3_constructions": {},
   "g7": {
-    "qaction": 17,
+    "qaction": 16,
     "qshortcut": 1,
     "add_action_text": 59,
     "connect:clicked": 111,
-    "connect:triggered": 31,
+    "connect:triggered": 30,
     "connect:toggled": 25,
     "connect:activated": 2,
     "connect:currentIndexChanged": 46,

@@ -507,11 +507,15 @@ class GardenPlannerApp(QMainWindow):
         menu.addAction(location_action)
 
         # Set North Orientation (#663)
-        north_action = QAction(self.tr("Set North Orientation..."), self)
+        north_action = bind_action(
+            self.tr("Set North Orientation..."),
+            op="set_north_orientation",
+            parent=self,
+            triggered=self._on_set_north_orientation,
+        )
         north_action.setStatusTip(
             self.tr("Point true north on the plan without rotating the drawing")
         )
-        north_action.triggered.connect(self._on_set_north_orientation)
         self._set_action_icon(north_action, "sun_sim")
         menu.addAction(north_action)
 
@@ -6124,10 +6128,10 @@ class GardenPlannerApp(QMainWindow):
         """Handle Set North Orientation (#663): one undoable plan setting."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core.commands import SetPlanNorthCommand
         from open_garden_planner.ui.dialogs.north_orientation_dialog import (
             NorthOrientationDialog,
         )
+        from open_garden_planner.ui.operations.plan_setup import set_north_orientation
 
         current = self._project_manager.north_angle_deg
         dialog = NorthOrientationDialog(current, self)
@@ -6139,9 +6143,9 @@ class GardenPlannerApp(QMainWindow):
         # for a stored 45.123 or 359.96.
         if angle == dialog.shown_angle:
             return
-        self.canvas_view.command_manager.execute(
-            SetPlanNorthCommand(self._project_manager, angle)
-        )
+        # One undo step through the operation the agent's set_north_orientation runs (#826).
+        if not self._run_plan_setup(set_north_orientation, angle_deg=angle):
+            return
         self._show_status_message(
             self.tr("North orientation set to {angle}°").format(
                 angle=format_decimal(angle, 1)

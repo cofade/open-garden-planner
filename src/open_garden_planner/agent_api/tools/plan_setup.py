@@ -19,6 +19,8 @@ from open_garden_planner.core.agent.setup_schema import (
     GardenLocationResult,
     Guide,
     GuideList,
+    NorthOrientation,
+    NorthOrientationResult,
     SeasonList,
     SetupWriteResult,
 )
@@ -41,6 +43,19 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         """
         result = await anyio.to_thread.run_sync(lambda: providers.call("get_garden_location"))
         return GardenLocationResult(**result)
+
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def get_north_orientation() -> NorthOrientation:
+        """Read where true north lies on the plan, as an angle from plan-up.
+
+        north_angle_deg is degrees CLOCKWISE from plan-up (the top of the drawing, scene
+        +y): 0 means north is up (the default), 90 means true north points to the
+        drawing's right (east on the sheet). The drawing itself is never rotated; the
+        sun, the shade map, the 3D light and the PDF report's north arrow use this
+        angle. Change it with set_north_orientation.
+        """
+        result = await anyio.to_thread.run_sync(lambda: providers.call("get_north_orientation"))
+        return NorthOrientation(**result)
 
     @r.tool(effect="read", gate="open", toolset="cad")
     async def list_guides() -> GuideList:
@@ -150,6 +165,29 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 lambda: providers.call("clear_garden_location")
             )
             return SetupWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def set_north_orientation(angle_deg: float) -> NorthOrientationResult:
+            """Set where true north lies on the plan (one undoable step).
+
+            The same as File > Set North Orientation. angle_deg is degrees CLOCKWISE from
+            plan-up (the top of the drawing, scene +y): 0 = north is up, 90 = north points
+            to the drawing's right, 270 = to its left. Any finite number is taken and kept
+            from 0 to under 360 (-90 is stored as 270). Nothing on the plan moves or turns:
+            the sun position, the shadows, the shade map, the 3D light and the PDF north
+            arrow follow the new angle. One Ctrl+Z restores the previous angle.
+
+            Fails if angle_deg is not a finite number, or if north already lies at that
+            angle (read it with get_north_orientation).
+
+            Args:
+                angle_deg: True north, degrees clockwise from plan-up.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call("set_north_orientation", angle_deg=angle_deg)
+            )
+            return NorthOrientationResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="core",
                 additive=False, idempotent=True)

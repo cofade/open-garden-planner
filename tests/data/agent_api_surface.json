@@ -159,6 +159,7 @@
         "render_3d_view",
         "find_objects",
         "get_garden_location",
+        "get_north_orientation",
         "list_guides",
         "search_plant_catalog",
         "get_app_settings",
@@ -2097,6 +2098,36 @@
               "redo_depth"
             ],
             "title": "HistoryState",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read where true north lies on the plan, as an angle from plan-up.\n\n        north_angle_deg is degrees CLOCKWISE from plan-up (the top of the drawing, scene\n        +y): 0 means north is up (the default), 90 means true north points to the\n        drawing's right (east on the sheet). The drawing itself is never rotated; the\n        sun, the shade map, the 3D light and the PDF report's north arrow use this\n        angle. Change it with set_north_orientation.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_north_orientationArguments",
+            "type": "object"
+          },
+          "name": "get_north_orientation",
+          "outputSchema": {
+            "description": "Where true north lies on the plan (get_north_orientation).",
+            "properties": {
+              "north_angle_deg": {
+                "description": "True north, degrees clockwise from plan-up, 0 to under 360 (0 = north is up, the default; 90 = north points east on the screen).",
+                "title": "North Angle Deg",
+                "type": "number"
+              }
+            },
+            "required": [
+              "north_angle_deg"
+            ],
+            "title": "NorthOrientation",
             "type": "object"
           }
         },
@@ -9407,11 +9438,13 @@
         "boolean_objects",
         "replace_species",
         "get_garden_location",
+        "get_north_orientation",
         "list_guides",
         "list_seasons",
         "list_background_images",
         "set_garden_location",
         "clear_garden_location",
+        "set_north_orientation",
         "set_canvas_size",
         "set_guides",
         "import_background_image",
@@ -20513,6 +20546,36 @@
               "redo_depth"
             ],
             "title": "HistoryState",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read where true north lies on the plan, as an angle from plan-up.\n\n        north_angle_deg is degrees CLOCKWISE from plan-up (the top of the drawing, scene\n        +y): 0 means north is up (the default), 90 means true north points to the\n        drawing's right (east on the sheet). The drawing itself is never rotated; the\n        sun, the shade map, the 3D light and the PDF report's north arrow use this\n        angle. Change it with set_north_orientation.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_north_orientationArguments",
+            "type": "object"
+          },
+          "name": "get_north_orientation",
+          "outputSchema": {
+            "description": "Where true north lies on the plan (get_north_orientation).",
+            "properties": {
+              "north_angle_deg": {
+                "description": "True north, degrees clockwise from plan-up, 0 to under 360 (0 = north is up, the default; 90 = north points east on the screen).",
+                "title": "North Angle Deg",
+                "type": "number"
+              }
+            },
+            "required": [
+              "north_angle_deg"
+            ],
+            "title": "NorthOrientation",
             "type": "object"
           }
         },
@@ -37935,6 +37998,62 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Set where true north lies on the plan (one undoable step).\n\n            The same as File > Set North Orientation. angle_deg is degrees CLOCKWISE from\n            plan-up (the top of the drawing, scene +y): 0 = north is up, 90 = north points\n            to the drawing's right, 270 = to its left. Any finite number is taken and kept\n            from 0 to under 360 (-90 is stored as 270). Nothing on the plan moves or turns:\n            the sun position, the shadows, the shade map, the 3D light and the PDF north\n            arrow follow the new angle. One Ctrl+Z restores the previous angle.\n\n            Fails if angle_deg is not a finite number, or if north already lies at that\n            angle (read it with get_north_orientation).\n\n            Args:\n                angle_deg: True north, degrees clockwise from plan-up.\n            ",
+          "inputSchema": {
+            "properties": {
+              "angle_deg": {
+                "title": "Angle Deg",
+                "type": "number"
+              }
+            },
+            "required": [
+              "angle_deg"
+            ],
+            "title": "set_north_orientationArguments",
+            "type": "object"
+          },
+          "name": "set_north_orientation",
+          "outputSchema": {
+            "description": "Outcome of set_north_orientation.",
+            "properties": {
+              "action": {
+                "description": "Always 'set_north_orientation'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "north_angle_deg": {
+                "description": "True north now, degrees clockwise from plan-up, 0 to under 360.",
+                "title": "North Angle Deg",
+                "type": "number"
+              },
+              "previous_north_angle_deg": {
+                "description": "True north before the call.",
+                "title": "Previous North Angle Deg",
+                "type": "number"
+              },
+              "undo_description": {
+                "description": "The label of the ONE undo step the call pushed (in the user's language).",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "north_angle_deg",
+              "previous_north_angle_deg"
+            ],
+            "title": "NorthOrientationResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Set, or clear, an object's explicit VERTICAL height in cm.\n\n            This is the height the 3D view and the sun/shade study extrude and\n            cast from (what get_object_height reads), NOT the 2D footprint size\n            (resize_object). Pass height_cm greater than 0 and at most 5000 to\n            set it (source becomes 'custom'); pass null to clear the override so\n            the height falls back to the container fill, plant growth/measured/\n            species height or the type default. 0, negative, NaN and over-range\n            values are refused with the valid range. A boolean or a string is\n            refused as not a number. A fraction of a centimetre is kept as given;\n            the Properties panel shows whole centimetres.\n\n            One undo step, the same as editing \"Object height\" in the Properties\n            panel. Setting the value the object already has changes nothing\n            (changed=false, no undo step). The result echoes the explicit value,\n            the previous explicit value and the NEW resolved height with its\n            source and plan date, exactly as get_object_height would report.\n\n            Fails if the id is unknown, the object is a group member, a journal\n            pin, on a locked layer, or has no footprint to give a height to\n            (for example the background image). Example:\n            set_object_height(\"<house id>\", 520) -> height_cm 520, source custom.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                height_cm: Vertical height in cm (0 < h <= 5000), or null to clear.\n            ",
           "inputSchema": {
             "properties": {
@@ -43327,6 +43446,7 @@
         "render_3d_view",
         "find_objects",
         "get_garden_location",
+        "get_north_orientation",
         "list_guides",
         "search_plant_catalog",
         "get_app_settings",
@@ -45265,6 +45385,36 @@
               "redo_depth"
             ],
             "title": "HistoryState",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read where true north lies on the plan, as an angle from plan-up.\n\n        north_angle_deg is degrees CLOCKWISE from plan-up (the top of the drawing, scene\n        +y): 0 means north is up (the default), 90 means true north points to the\n        drawing's right (east on the sheet). The drawing itself is never rotated; the\n        sun, the shade map, the 3D light and the PDF report's north arrow use this\n        angle. Change it with set_north_orientation.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_north_orientationArguments",
+            "type": "object"
+          },
+          "name": "get_north_orientation",
+          "outputSchema": {
+            "description": "Where true north lies on the plan (get_north_orientation).",
+            "properties": {
+              "north_angle_deg": {
+                "description": "True north, degrees clockwise from plan-up, 0 to under 360 (0 = north is up, the default; 90 = north points east on the screen).",
+                "title": "North Angle Deg",
+                "type": "number"
+              }
+            },
+            "required": [
+              "north_angle_deg"
+            ],
+            "title": "NorthOrientation",
             "type": "object"
           }
         },

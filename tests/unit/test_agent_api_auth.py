@@ -263,6 +263,8 @@ WRITE_TOOL_NAMES = frozenset(
         "set_selection",
         "set_active_tool",
         "set_sun_clock",
+        # #826: the same angle again is refused ("already lies at"), plan untouched
+        "set_north_orientation",
     }
 )
 
@@ -329,8 +331,8 @@ def test_write_tool_names_count() -> None:
     # File-menu tools (#823; 115 + 10 + 4 + 11 = 140), the three reads that name files on
     # the owner's machine (list_seasons, list_background_images, list_guild_templates;
     # 143) and the five writes of #824 (settings, view state, selection, tool and sun
-    # clock; 148).
-    assert len(WRITE_TOOL_NAMES) == 148
+    # clock; 148). #826 group A: set_north_orientation (149).
+    assert len(WRITE_TOOL_NAMES) == 149
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)
