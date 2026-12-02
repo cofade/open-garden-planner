@@ -81,8 +81,13 @@ def save_plan(ctx: OpContext, *, file_path: str | None) -> dict[str, Any]:
 
     File > Save and Save As run it too (#826 group B): ``ProjectManager.save`` gives every
     file the ``.ogp`` suffix, so the dialog's name and the agent's are treated alike."""
-    result = _writing(lambda: save_plan_file(
-        ctx.scene, ctx.project_manager, ctx.soil_service, file_path))
+    try:
+        result = _writing(lambda: save_plan_file(
+            ctx.scene, ctx.project_manager, ctx.soil_service, file_path))
+    except OSError as error:
+        raise OperationRefused(
+            "write_failed", f"Could not write the plan file: {error}"
+        ) from error
     # The same end of a showcase the menu's Save has (#795): a saved example copy
     # is the user's plan, whoever saved it. The file is written by now, so an error
     # here (a clock listener's) is not a failed save: it is logged, the save is

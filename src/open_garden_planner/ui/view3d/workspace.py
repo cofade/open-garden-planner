@@ -506,6 +506,7 @@ class Workspace(QWidget):
         #: #736: the running engine was started UNSEEN for an agent (only the plan is
         #: shown): it renders pictures, shows nothing and goes after ``AGENT_WARM_MS``
         self._agent_engine = False
+        self._agent_unavailable = False
         #: the open document's camera was framed for a view the owner saw (#736): an
         #: engine started again for the same document keeps the owner's pose
         self._framed_document = False
@@ -903,6 +904,10 @@ class Workspace(QWidget):
     def reset_view(self) -> None:
         """Frame the whole plan again (the camera glides there). Asked while walking,
         it leaves walk mode first: "show the whole garden" is the orbit view's."""
+        if self._carried is not None:
+            # #1061: reset_view() during the build hold clears any carried walk.
+            self._carried["walking"] = False
+            self._carried["walk_state"] = None
         controller = self._controller
         if controller is None:
             return
@@ -1064,6 +1069,7 @@ class Workspace(QWidget):
         host: EngineHost | None = None
         orbit: OrbitInput | None = None
         look: LookController | None = None
+        controller: Scene3DController | None = None
         try:
             from .look_controller import LookController
             from .orbit_input import OrbitInput
@@ -1101,10 +1107,18 @@ class Workspace(QWidget):
             if look is not None:
                 look.shutdown()
                 look.deleteLater()
+            if controller is not None:
+                controller.shutdown()
+                controller.deleteLater()
             if orbit is not None:
                 orbit.deleteLater()
             if host is not None:
                 self._close_host(host)
+            if self._agent_engine:
+                # #1061: an unseen agent-only startup failure must never flip the
+                # owner's pane to FAILED or block the owner's first 3D open.
+                self._fail_unseen_engine("startup failed", error)
+                return
             self._set_state(View3DState.FAILED)
             pane.show_message(
                 self.tr("The 3D view could not be started. The rest of the application "
@@ -1114,60 +1128,75 @@ class Workspace(QWidget):
             # mode, the way back to the graphics card must be on screen here too.
             self._update_compat_notice()
             return
-        self._host, self._controller, self._input = host, controller, orbit
-        # #531/#1014: the sink's own counter says which items really lost Models
-        # (a regrowth that reloads its Models in place loses none). ONE counter,
-        # on the protocol: no second estimate of "items whose geometry changed".
-        self._retire_seen = sink.items_retired
-        self._ground_season = None
-        self._look = look
-        look.set_southern(self._southern())  # L5: where the place's noon stands
-        if self._playback_active:
-            look.hold_preset(True)
-        self._living.wire(look)  # L5: the plan's weather, the life switch
-        if self.engine_factory is quick3d_engine:
-            from ...core.plant_forge import ForgeCache
-            from .forge_worker import ForgeWorker
+        try:
+            self._host, self._controller, self._input = host, controller, orbit
+            # #531/#1014: the sink's own counter says which items really lost Models
+            # (a regrowth that reloads its Models in place loses none). ONE counter,
+            # on the protocol: no second estimate of "items whose geometry changed".
+            self._retire_seen = sink.items_retired
+            self._ground_season = None
+            self._look = look
+            look.set_southern(self._southern())  # L5: where the place's noon stands
+            if self._playback_active:
+                look.hold_preset(True)
+            self._living.wire(look)  # L5: the plan's weather, the life switch
+            if self.engine_factory is quick3d_engine:
+                from ...core.plant_forge import ForgeCache
+                from .forge_worker import ForgeWorker
 
-            # Render gates use the production path too.
-            self._forge_worker = ForgeWorker(
-                sink, cache=ForgeCache(max_entries=256), background=True,
-                # the plants' seasons, and from them the garden's life (L5)
-                season_sink=self._living.season_sink(host),
-            )
-            controller.set_plant_preparer(self._forge_worker.prepare_for_sync)
-        else:
-            self._forge_worker = None
-        orbit.moved.connect(self._start_camera)
-        orbit.reset_requested.connect(self.reset_view)
-        self._wire_selection(host, orbit, controller)  # L1.8: the click, the ring, the card
-        self._wire_analysis(host, orbit, controller)   # L2: drapes, sun path, probe, jumps
-        if not unseen:   # #736: the owner's photo and tour actions stay as the owner left them
-            self._capture.set_enabled(True)            # L6: pictures can be taken now
-        controller.applied.connect(self._on_applied)
-        controller.scene_reset.connect(self._on_scene_reset)
-        controller.capturing_changed.connect(self._on_capturing_changed)
-        controller.problems_changed.connect(self._update_problems)
-        controller.document_shown.connect(self._on_document_shown)
-        controller.failed.connect(self._on_sync_failed)
-        if container is not None:
-            pane.show_engine(container)
-        else:
-            host.show_unseen()   # #736: a window nobody sees; the pane keeps its message
-        self._first_frame_seen = False
-        self._qml_warnings_seen = 0
-        self._graphics_resets_seen = 0
-        if unseen:
-            # #736: nothing of the owner's 3D menu comes alive for an engine nobody sees
-            for action in (self._walk_action, *self._analysis_actions()):
-                action.setEnabled(False)
-        else:
-            self._reset_action.setEnabled(True)
-            self._restore_owner_state()   # #736: what an agent's engine swap carried
-        self._set_state(View3DState.STARTING)
-        self._update_compat_notice()
-        self._watch_window()
-        self._on_pane_showing(pane.isVisible())
+                # Render gates use the production path too.
+                self._forge_worker = ForgeWorker(
+                    sink, cache=ForgeCache(max_entries=256), background=True,
+                    # the plants' seasons, and from them the garden's life (L5)
+                    season_sink=self._living.season_sink(host),
+                )
+                controller.set_plant_preparer(self._forge_worker.prepare_for_sync)
+            else:
+                self._forge_worker = None
+            orbit.moved.connect(self._start_camera)
+            orbit.reset_requested.connect(self.reset_view)
+            self._wire_selection(host, orbit, controller)  # L1.8: the click, the ring, the card
+            self._wire_analysis(host, orbit, controller)   # L2: drapes, sun path, probe, jumps
+            if not unseen:   # #736: the owner's photo and tour actions stay as the owner left them
+                self._capture.set_enabled(True)            # L6: pictures can be taken now
+            controller.applied.connect(self._on_applied)
+            controller.scene_reset.connect(self._on_scene_reset)
+            controller.capturing_changed.connect(self._on_capturing_changed)
+            controller.problems_changed.connect(self._update_problems)
+            controller.document_shown.connect(self._on_document_shown)
+            controller.failed.connect(self._on_sync_failed)
+            if container is not None:
+                pane.show_engine(container)
+            else:
+                host.show_unseen()   # #736: a window nobody sees; the pane keeps its message
+            self._first_frame_seen = False
+            self._qml_warnings_seen = 0
+            self._graphics_resets_seen = 0
+            if unseen:
+                # #736: nothing of the owner's 3D menu comes alive for an engine nobody sees
+                for action in (self._walk_action, *self._analysis_actions()):
+                    action.setEnabled(False)
+            else:
+                self._reset_action.setEnabled(True)
+                self._restore_owner_state()   # #736: what an agent's engine swap carried
+            self._set_state(View3DState.STARTING)
+            self._update_compat_notice()
+            self._watch_window()
+            self._on_pane_showing(pane.isVisible())
+        except Exception as error:  # noqa: BLE001 - setup or activation failure (#1061)
+            guard.init_failed()
+            _log_failure("The 3D view could not be started", error)
+            if self._agent_engine:
+                self._fail_unseen_engine("startup/wiring failed", error)
+                return
+            self._stop_engine()
+            self._set_state(View3DState.FAILED)
+            pane.show_message(
+                self.tr("The 3D view could not be started. The rest of the application "
+                        "is not affected.\n\nDetails: {error}").format(error=clip_text(error)),
+                self.tr("Try Again"))
+            self._update_compat_notice()
+            return
 
     # ── shown / hidden ───────────────────────────────────────────────────────
 
@@ -1661,7 +1690,10 @@ class Workspace(QWidget):
         except Exception as error:  # noqa: BLE001 - memory hygiene must never take the view down
             _log_failure("The 3D view could not release its cached graphics state", error)
 
-    def _on_sync_failed(self, _message: str) -> None:
+    def _on_sync_failed(self, message: str) -> None:
+        if self._agent_engine:
+            self._fail_unseen_engine("scene sync failed", message)
+            return
         self._say(_NOTICE_SYNC, self.tr(
             "The 3D view could not be updated. It will try again with the next change."))
 
@@ -1761,18 +1793,37 @@ class Workspace(QWidget):
 
     # ── health: first frame, graphics failure, QML warnings ──────────────────
 
+    def _fail_unseen_engine(self, reason: str, error: object) -> None:
+        """Tear down an unseen agent-only engine on any failure without touching owner state (#1061)."""
+        _LOG.error("3D unseen agent engine %s: %s", reason, log_text(error))
+        self._agent_engine = False
+        self._agent_unavailable = True
+        self._agent_warm_timer.stop()
+        self._set_agent_preparing(False)
+        self._stop_engine(keep_closed_dialog=True)
+        self._set_state(View3DState.NOT_STARTED)
+        self.guard.abandon()
+
     def _poll_health(self) -> None:
         host = self._host
         if host is None:
             self._health_timer.stop()
             return
-        health = host.health()
+        try:
+            health = host.health()
+        except Exception as poll_error:  # noqa: BLE001 - host health failure (#1061)
+            if self._agent_engine:
+                self._fail_unseen_engine("health poll failed", poll_error)
+                return
+            self._graphics_failed(str(poll_error))
+            return
         error = getattr(health, "scene_graph_error", None)
         if error:
             self._graphics_failed(str(error))
             return
         if not self._first_frame_seen and int(getattr(health, "frames_presented", 0)) >= 1:
             self._first_frame_seen = True
+            self._agent_unavailable = False
             self.guard.confirm_first_frame()
             self._set_state(View3DState.RUNNING)
             self._health_timer.setInterval(HEALTH_SLOW_MS)
@@ -1801,16 +1852,17 @@ class Workspace(QWidget):
 
     def _graphics_failed(self, error: str) -> None:
         """Qt could not create the graphics device: this host will never show a frame.
-        Not a crash — the marker goes; the view is closed for the session, no retry."""
+        Not a crash — the marker goes; the view is closed for the session, no retry.
+        An unseen agent engine's failure (#1061) tears down only the unseen engine so
+        the owner can still open 3D normally."""
         guard, pane = self.guard, self._pane
+        if self._agent_engine:
+            self._fail_unseen_engine("graphics failed", error)
+            return
         guard.graphics_failed()
         _LOG.error("3D is unavailable on this graphics device: %s", log_text(error))
         self._stop_engine()
         self._set_state(View3DState.UNAVAILABLE)
-        if self._agent_engine:   # #736: an unseen engine's device failed; nothing is warm now
-            self._agent_engine = False
-            self._agent_warm_timer.stop()
-            self._set_agent_preparing(False)
         if pane is None:
             return
         offer = guard.mode is RenderMode.HARDWARE and not guard.software_requested()
@@ -2113,7 +2165,7 @@ class Workspace(QWidget):
             return None
         if self._mode is not WorkspaceMode.PLAN:
             return "not_open"   # 3D or Split in a minimised window, as before #736
-        if self._state in (View3DState.UNAVAILABLE, View3DState.FAILED):
+        if self._state in (View3DState.UNAVAILABLE, View3DState.FAILED) or self._agent_unavailable:
             return "unavailable"
         if self._scene is None or self._clock is None:
             return "not_open"
@@ -2277,6 +2329,11 @@ class Workspace(QWidget):
         return self._walk is not None and self._walk.active
 
     @property
+    def walk_pending(self) -> bool:
+        """True while a carried walk is waiting for ``_on_document_shown`` (#1061)."""
+        return bool(self._carried is not None and self._carried.get("walking"))
+
+    @property
     def info_card(self) -> View3DInfoCard | None:
         """The info card (None until the 3D pane was first asked for)."""
         return self._selection_coordinator.card
@@ -2428,7 +2485,12 @@ class Workspace(QWidget):
         return float(self._eye_height or EYE_HEIGHTS_CM[0])
 
     def _on_eye_height_action(self, height_cm: float) -> None:
-        self._run_operation("set_3d_walk", on=self.walking, eye_height_cm=float(height_cm))
+        self._run_operation(
+            "set_3d_walk",
+            on=self.walking,
+            eye_height_cm=float(height_cm),
+            preserve_pending_walk=True,
+        )
         for action in self.eye_height_actions:   # a refusal leaves the height as it was
             action.setChecked(action.data() == self.eye_height_cm)
 
@@ -2502,6 +2564,10 @@ class Workspace(QWidget):
         return self._selection_coordinator.has_model(item_id)
 
     def set_walking(self, on: bool) -> bool:
+        if not on and self._carried is not None:
+            # #1061: cancelling Walk during the build hold clears any carried walk.
+            self._carried["walking"] = False
+            self._carried["walk_state"] = None
         return self._walk_coordinator.set_walking(on)
 
     def _take_focus(self, host: EngineHost) -> None:

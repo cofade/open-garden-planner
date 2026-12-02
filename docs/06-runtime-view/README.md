@@ -1,5 +1,24 @@
 # 6. Runtime View
 
+## Unseen 3D engine failure isolation (#1061)
+
+```mermaid
+sequenceDiagram
+    participant A as Agent API
+    participant W as Workspace
+    participant H as EngineHost
+    participant U as Owner 3D pane
+    A->>W: serve_agent (while in Plan mode)
+    W->>W: Emit preparing notice
+    W->>H: Start unseen engine and show_unseen()
+    alt Startup, show_unseen(), or health poll fails
+        W->>H: Tear down unseen host/controller/timers
+        W->>W: Clear notice, mark agent_unavailable, keep NOT_STARTED
+        W-->>A: OperationRefused(unavailable)
+        Note over U: Owner pane untouched, first 3D open still starts normally
+    end
+```
+
 ## Editing affordances after selection and zoom (#840)
 
 ```mermaid

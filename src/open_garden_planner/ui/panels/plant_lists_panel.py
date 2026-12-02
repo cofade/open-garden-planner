@@ -352,13 +352,18 @@ class PlantListsPanel(QWidget):
     def _run(self, operation: Any, **params: Any) -> None:
         """Run one library operation for a menu entry or a button.
 
-        A refusal (the entry is gone, nothing would change) is logged and dropped: the
-        panel refreshes on the store's ``changed`` signal, and an exception must never
-        escape a Qt slot."""
+        A ``write_failed`` refusal surfaces a translated warning dialog (#1148);
+        benign refusals (the entry is gone, nothing would change) are logged and
+        dropped so an exception never escapes a Qt slot."""
+        from open_garden_planner.ui.library_actions import show_write_failed_warning
+
         try:
             operation(self._context(), **params)
         except OperationRefused as refused:
-            if refused.code not in ("unchanged", "already_listed"):
+            if not show_write_failed_warning(self, refused.code) and refused.code not in (
+                "unchanged",
+                "already_listed",
+            ):
                 logger.warning("Plant list action refused: %s", refused)
 
     # ── List operations ───────────────────────────────────────────────────────
@@ -379,11 +384,14 @@ class PlantListsPanel(QWidget):
             self.tr("List name:"),
         )
         if ok and name.strip():
+            from open_garden_planner.ui.library_actions import show_write_failed_warning
+
             try:
                 created = library_operations.create_plant_list(
                     self._context(), name=name.strip()
                 )
-            except OperationRefused:
+            except OperationRefused as refused:
+                show_write_failed_warning(self, refused.code)
                 return
             self._current_list_id = created["list_id"]
             self._refresh_lists_dropdown()
@@ -401,11 +409,14 @@ class PlantListsPanel(QWidget):
             text=curr_list.name,
         )
         if ok and name.strip():
+            from open_garden_planner.ui.library_actions import show_write_failed_warning
+
             try:
                 library_operations.rename_plant_list(
                     self._context(), list_id=curr_list.id, name=name.strip()
                 )
-            except OperationRefused:
+            except OperationRefused as refused:
+                show_write_failed_warning(self, refused.code)
                 return  # the same name again: nothing to change
             self._refresh_lists_dropdown()
 
@@ -424,9 +435,12 @@ class PlantListsPanel(QWidget):
             QMessageBox.StandardButton.No,
         )
         if reply == QMessageBox.StandardButton.Yes:
+            from open_garden_planner.ui.library_actions import show_write_failed_warning
+
             try:
                 library_operations.delete_plant_list(self._context(), list_id=curr_list.id)
-            except OperationRefused:
+            except OperationRefused as refused:
+                show_write_failed_warning(self, refused.code)
                 return
             self._current_list_id = PlantListStore.FAVORITES_ID
             self._refresh_lists_dropdown()
@@ -485,6 +499,10 @@ class PlantListsPanel(QWidget):
             ),
             "unknown_list": QCoreApplication.translate(
                 "PlantListsPanel", "The list no longer exists."
+            ),
+            "write_failed": QCoreApplication.translate(
+                "PlantListsPanel",
+                "Could not save plant lists. Check that the folder is writable.",
             ),
         }
 

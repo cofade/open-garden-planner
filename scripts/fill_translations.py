@@ -1139,6 +1139,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "Save Project As": "Projekt speichern unter",
         "Saved: {path}": "Gespeichert: {path}",
         "Failed to save file:\n{error}": "Datei konnte nicht gespeichert werden:\n{error}",
+        "Could not write to this location. Check that the folder is writable.\n\nDetails: {error}":
+            "An diesem Speicherort kann nicht geschrieben werden. Prüfen Sie, ob der Ordner beschreibbar ist.\n\nDetails: {error}",
         "Export as PNG": "Als PNG exportieren",
         "PNG Image (*.png);;All Files (*)": "PNG-Bild (*.png);;Alle Dateien (*)",
         "Exported: {path}": "Exportiert: {path}",
@@ -3287,6 +3289,9 @@ _PLANT_LISTS_TRANSLATIONS: dict[str, dict[str, str]] = {
             "Liste '{name}' mit {count} Pflanzen importiert.",
         "Import Failed": "Import fehlgeschlagen",
         "Could not import list: {error}": "Liste konnte nicht importiert werden: {error}",
+        "Save Failed": "Speichern fehlgeschlagen",
+        "Could not save plant lists. Check that the folder is writable.":
+            "Pflanzenlisten konnten nicht gespeichert werden. Prüfen Sie, ob der Ordner beschreibbar ist.",
         "Edit Note...": "Notiz bearbeiten...",
         "Move to List": "In Liste verschieben",
         "Update from Plan": "Vom Plan aktualisieren",

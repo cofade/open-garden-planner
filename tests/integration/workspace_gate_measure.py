@@ -914,7 +914,22 @@ def scenario_pan(window: Any, args: dict[str, Any]) -> Iterator[Any]:
     steps = int(args.get("steps", 60))
     rounds = int(args.get("rounds", 6))
     window.showNormal()
-    window.resize(int(args.get("width", 2200)), int(args.get("height", 1100)))
+    req_w = int(args.get("width", 2200))
+    req_h = int(args.get("height", 1100))
+    # #1144: leave vertical headroom below the desktop work area so narrowing
+    # the window in Plan mode (which can wrap a toolbar row by ~40 px) can grow
+    # the window height to keep the 2D canvas pixel-identical without OS clamping.
+    screen = window.screen()
+    avail_geom: tuple[int, int] | None = None
+    if screen is not None:
+        avail = screen.availableGeometry()
+        avail_geom = (avail.width(), avail.height())
+        # Leave explicit vertical headroom without ever requesting the full work area.
+        max_w = max(320, avail.width() - 40)
+        max_h = max(240, avail.height() - 120)
+        req_w = min(req_w, max_w)
+        req_h = min(req_h, max_h)
+    window.resize(req_w, req_h)
     yield 300
     yield from _enter_and_wait(window, "split")
     workspace, canvas = window._workspace, window.canvas_view
@@ -929,7 +944,8 @@ def scenario_pan(window: Any, args: dict[str, Any]) -> Iterator[Any]:
     sizes: set[tuple[str, int, int]] = set()
     per_round: list[float] = []
     for _round in range(rounds):
-        split_w, split_h = canvas.width(), canvas.height()
+        vp = canvas.viewport()
+        split_w, split_h = vp.width(), vp.height()
         sizes.add(("split", split_w, split_h))
         _pan_steps(window, 15)     # warm
         in_split = _pan_steps(window, steps)
@@ -937,13 +953,21 @@ def scenario_pan(window: Any, args: dict[str, Any]) -> Iterator[Any]:
         window.resize(orig_w - pane_width, orig_h)   # the canvas keeps its size
         yield 350
         # Narrowing the window can wrap a toolbar row (+40 px, #1068): adjust
-        # the window height/width so the 2D canvas matches the Split size.
-        dw = split_w - canvas.width()
-        dh = split_h - canvas.height()
+        # the window height/width so the 2D viewport matches the Split size.
+        vp_plan = canvas.viewport()
+        dw = split_w - vp_plan.width()
+        dh = split_h - vp_plan.height()
         if dw or dh:
             window.resize(window.width() + dw, window.height() + dh)
             yield 200
-        sizes.add(("plan", canvas.width(), canvas.height()))
+        vp_after = canvas.viewport()
+        plan_w, plan_h = vp_after.width(), vp_after.height()
+        if (plan_w, plan_h) != (split_w, split_h):
+            raise AssertionError(
+                f"Cannot match Plan viewport {(plan_w, plan_h)} to Split {(split_w, split_h)} "
+                f"(desktop work area={avail_geom}, requested={(req_w, req_h)})"
+            )
+        sizes.add(("plan", plan_w, plan_h))
         _pan_steps(window, 15)
         in_plan = _pan_steps(window, steps)
         window.resize(orig_w, orig_h)

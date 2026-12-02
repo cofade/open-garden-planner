@@ -697,7 +697,7 @@ class DragConstraints:
 
 
     @staticmethod
-    def _gather_deformable_info(
+    def gather_deformable_info(
         item_map: dict[Any, Any],
     ) -> tuple[set[Any], dict[Any, list[tuple[float, float]]]]:
         """Build deformable_items set and deformable_vertices dict from item_map.
@@ -730,19 +730,34 @@ class DragConstraints:
 
         return deformable_items, deformable_vertices
 
+    _gather_deformable_info = gather_deformable_info
 
-    def _compute_edge_length_constraint_moves(
+
+    @staticmethod
+    def _vertex_local(gitem: Any, index: int) -> QPointF | None:
+        """Return local coordinates of vertex *index* on a deformable item, or None."""
+        from open_garden_planner.ui.canvas.items import PolygonItem, PolylineItem
+
+        if isinstance(gitem, PolygonItem):
+            pg = gitem.polygon()
+            if 0 <= index < pg.count():
+                return QPointF(pg.at(index))
+        elif isinstance(gitem, PolylineItem) and 0 <= index < len(gitem.points):
+            return QPointF(gitem.points[index])
+        return None
+
+    def compute_edge_length_constraint_moves(
         self, command: AddConstraintCommand
     ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
         """Compute direct endpoint movement for a newly created edge-length constraint."""
-        host = self._host
         from open_garden_planner.ui.canvas.items import PolygonItem, PolylineItem
+        from open_garden_planner.ui.constraint_solving import constraint_reference_pins
 
-        scene = cast("CanvasScene", host.scene())
-        anchor_a = command._anchor_a
-        anchor_b = command._anchor_b
-        target_distance = command._target_distance
-        graph = host._canvas_scene.constraint_graph
+        scene = cast("CanvasScene", self._host.scene())
+        anchor_a = command.anchor_a
+        anchor_b = command.anchor_b
+        target_distance = command.target_distance
+        graph = scene.constraint_graph
         # #670 review P0: the application solve is scoped to the component this
         # link joins, exactly like the feasibility trial.
         component = graph.get_connected_component(anchor_a.item_id)
@@ -772,15 +787,15 @@ class DragConstraints:
             if not (0 <= anchor_b.anchor_index < len(points)):
                 return [], []
         else:
-            return host._compute_constraint_solve_moves(
+            return self.compute_constraint_solve_moves(
                 extra_pinned=(
-                    host._constraint_reference_pins(anchor_a, anchor_b) or None
+                    constraint_reference_pins(scene, anchor_a, anchor_b) or None
                 ),
                 scope_ids=component,
             )
 
-        old_local = host._get_vertex_local(item, anchor_a.anchor_index)
-        ref_local = host._get_vertex_local(item, anchor_b.anchor_index)
+        old_local = self._vertex_local(item, anchor_a.anchor_index)
+        ref_local = self._vertex_local(item, anchor_b.anchor_index)
         if old_local is None or ref_local is None:
             return [], []
 
@@ -808,7 +823,7 @@ class DragConstraints:
         moved_vertex_idx = anchor_a.anchor_index
         has_other_touching = any(
             c
-            for c in host._canvas_scene.constraint_graph.constraints.values()
+            for c in graph.constraints.values()
             if (
                 c.anchor_a.item_id == anchor_a.item_id
                 and c.anchor_a.anchor_index == moved_vertex_idx
@@ -818,7 +833,7 @@ class DragConstraints:
                 and c.anchor_b.anchor_index == moved_vertex_idx
             )
         )
-        if not has_other_touching or len(host._canvas_scene.constraint_graph.constraints) <= 1:
+        if not has_other_touching or len(graph.constraints) <= 1:
             return [], [(item, moved_vertex_idx, QPointF(old_local), new_local)]
 
         # Apply the direct move temporarily, solve, capture final vertex positions.
@@ -837,9 +852,9 @@ class DragConstraints:
             # anchor_b would pin the entire polygon, making vertex moves impossible.
             # ONE pin rule, shared with the trial and the application (#670).
             extra_pinned = (
-                host._constraint_reference_pins(anchor_a, anchor_b) or None
+                constraint_reference_pins(scene, anchor_a, anchor_b) or None
             )
-            _item_moves, vertex_moves = host._compute_constraint_solve_moves(
+            _item_moves, vertex_moves = self.compute_constraint_solve_moves(
                 extra_pinned=extra_pinned, scope_ids=component
             )
         finally:
@@ -878,8 +893,10 @@ class DragConstraints:
             )
         return [], final_vertex_moves
 
+    _compute_edge_length_constraint_moves = compute_edge_length_constraint_moves
 
-    def _compute_constraint_solve_moves(
+
+    def compute_constraint_solve_moves(
         self,
         extra_pinned: set[Any] | None = None,
         scope_ids: set[Any] | None = None,
@@ -907,6 +924,8 @@ class DragConstraints:
                 )
             return [], []
         return moves, vertex_moves
+
+    _compute_constraint_solve_moves = compute_constraint_solve_moves
 
     def solve_with_convergence(
         self,
@@ -945,14 +964,14 @@ class DragConstraints:
                 the same question ``validate_constraint`` did (#670 review P0).
                 ``None`` means the whole plan (the general re-solve).
         """
-        host = self._host
         from open_garden_planner.ui.canvas.items import GardenItemMixin
         from open_garden_planner.ui.canvas.items.construction_item import (
             ConstructionCircleItem,
             ConstructionLineItem,
         )
 
-        graph = host._canvas_scene.constraint_graph
+        scene = cast("CanvasScene", self._host.scene())
+        graph = scene.constraint_graph
         if not graph.constraints:
             return [], [], True
 
@@ -972,7 +991,7 @@ class DragConstraints:
 
         from open_garden_planner.core.measure_snapper import anchor_offset_table
 
-        for item in cast("CanvasScene", host.scene()).items():
+        for item in scene.items():
             is_garden = isinstance(item, GardenItemMixin)
             is_construction = isinstance(
                 item, (ConstructionLineItem, ConstructionCircleItem)
@@ -992,7 +1011,7 @@ class DragConstraints:
         if not item_positions:
             return [], [], True
 
-        deformable_items, deformable_vertices = host._gather_deformable_info(item_map)
+        deformable_items, deformable_vertices = self.gather_deformable_info(item_map)
 
         # Construction items are always pinned — only garden items move.
         # extra_pinned allows callers to additionally pin a reference item so
@@ -1036,7 +1055,7 @@ class DragConstraints:
             elif vdx == 0 and vdy == 0:
                 continue
             # Get current vertex in item-local coords
-            old_local = host._get_vertex_local(gitem, vi)
+            old_local = self._vertex_local(gitem, vi)
             if old_local is None:
                 continue
             # Compute new local pos: map scene delta to local coords

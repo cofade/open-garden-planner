@@ -628,19 +628,34 @@ def _keepalive(ctx: base.Context, name: str, *, leak: bool = False, grab: bool =
     host = ctx.shown_host((320, 240))
     try:
         kept: list[Any] = []
+        rig = _Rig(host)
+        host.set_shot(KEEPALIVE_TOP)
+        # #1083: warm an unmeasured representative ground bake, then reset the
+        # sync and drain its textures BEFORE installing the deliberate leak hook
+        # and sampling alive_before, so cycle 0 delivers 16 fresh uploads and
+        # both the leak control (16..320) and alive_after_clear (0) stay exact.
+        pre_warmup_alive = _textures_alive()
+        rig.sync.apply(
+            keepalive_records(KEEPALIVE_CYCLES), sun=HIGH_SUN, ground=KEEPALIVE_PLAN
+        )
+        warmup_frames = present_releases(host, timeout_s=3.0)
+        rig.sync.reset()
+        present_releases(host, timeout_s=3.0)
+        assert _textures_alive() == pre_warmup_alive, (
+            f"WARP warm-up left {_textures_alive() - pre_warmup_alive} live textures after reset"
+        )
         if leak:
             # THE control: the L0 spike's append-only keep-alive list — a replaced
             # texture is never let go
             host.ground._retire = kept.append  # noqa: SLF001
-        rig = _Rig(host)
-        host.set_shot(KEEPALIVE_TOP)
         curve: list[float] = []
         held: list[int] = []
         alive: list[int] = []
         uploads: list[int] = []
         tiles: list[int] = []
         presentations: list[int] = []
-        alive_before, presented_before = _textures_alive(), host.frames_presented
+        alive_before = _textures_alive()
+        presented_before = host.frames_presented
         for cycle in range(KEEPALIVE_CYCLES):
             before = _tile_uploads()
             rig.sync.apply(keepalive_records(cycle), sun=HIGH_SUN, ground=KEEPALIVE_PLAN)
@@ -660,6 +675,7 @@ def _keepalive(ctx: base.Context, name: str, *, leak: bool = False, grab: bool =
         out = {**rig.facts(), "cycles": KEEPALIVE_CYCLES, "curve_mb": curve,
                "held_per_cycle": held, "alive_per_cycle": alive, "uploads_per_cycle": uploads,
                "tiles_per_cycle": tiles, "leak": leak, "grab": grab,
+               "warmup_frames": warmup_frames,
                "frames_presented": presented,
                "frames_per_cycle": presentations,
                "graphics_api": host.graphics_api(),

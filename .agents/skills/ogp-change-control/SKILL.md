@@ -162,6 +162,34 @@ declaration instead of a silent omission.)
 *inputs*, not oracles — verify every finding against the code before acting, in both
 directions.
 
+**The reviewer reads the requirements itself (#1062).** The review is against what was
+asked, not against the author's account of it. Launch every reviewer — the in-harness
+`senior-reviewer` and any reviewer on another model — with this skeleton and nothing more:
+
+    Role: senior reviewer, read-only. Your role definition is `.claude/agents/senior-reviewer.md`
+    in this repository. Read it completely and follow it, including "Requirements first" and
+    the output format.
+    Repository: <absolute path of the checkout or worktree>
+    Base: <ref, normally master>    Head: <full SHA>
+    Pull request: <number, or "none yet">
+    Declared scope (the author's claim: verify it, do not trust it):
+      Closes: <#n …, or "none">
+      Refers to without closing: <#n — which part this change covers; or "none">
+      No-issue change: <one sentence of intent, or "n/a">
+    Harness: <in-harness subagent | Codex read-only | Antigravity read-only | OpenCode plan>
+    Round: <n>. Findings of the previous round: <list, or "first round">
+
+Do **not** put issue text, a summary of the requirements or acceptance criteria into the brief.
+A change without an issue is allowed: fill in "No-issue change". A change that touches an issue
+without closing it is allowed: name it under "Refers to without closing".
+
+**A review is valid only if** it carries a "Requirements coverage" section whose quotes you can
+find in the named sources (spot-check at least two), and it does not start with
+`REQUIREMENTS NOT READ`. An invalid review is an **unmet gate**: launch it again with the
+harness route fixed; do not count it as a clean pass. A P0 for an unmet requirement of a closing
+issue is resolved by implementing the requirement or by no longer closing that issue and naming
+the follow-up issue — never by rewording the PR.
+
 ### 2.5 Mandatory i18n and mandatory integration test — no exceptions
 
 - **i18n:** every user-visible string goes through `self.tr()` /
@@ -328,11 +356,7 @@ and the NEXT step prints the self-test log: it runs `always()`, also after a ste
 off by its time limit, reads inside `try`/`catch` and cannot fail. Limits: build step 30
 minutes, smoke 5, self-test 10, the job 45. Unproven until its first run on a runner.
 
-Those three are the only workflows in the repo. Another, `add-to-project.yml`, auto-added
-newly opened issues to project board 1 and was **deleted in #293** — it had failed on all
-70 of its runs since 2026-04-18 (`unknown owner type`, a token-scope problem), so the
-board froze at issue #161 and `docs/roadmap.md` had long been the de-facto tracker. Do not
-resurrect it without first deciding whether the board has readers; see §11.4.
+Those three are the only workflows in the repo (`add-to-project.yml` was deleted in #293; see §11.4).
 
 ## 4. Change checklist — start to finish
 
@@ -368,43 +392,14 @@ Debugging mid-implementation? `debug-verbose` (project skill) and `ogp-debugging
 
 ## When NOT to use this skill
 
-- Running the app, tests, or builds mechanically → `ogp-build-and-run`.
-- Deciding what proof a claim needs / what to put in the test-plan checklist → `ogp-validation-and-qa`.
-- The wrap-up sequence itself after user approval → invoke the `finalize-us` skill (do not re-implement its steps from memory).
-- Which docs to touch and how to write them → `ogp-docs-and-writing`.
-- Why the code is shaped the way it is (invariants, ADR digest) → `ogp-architecture-contract`; past incidents in depth → `ogp-failure-archaeology`.
-- Qt/CAD mechanics, domain model, settings, diagnostics → `ogp-qt-cad-reference`, `ogp-garden-domain-reference`, `ogp-config-and-flags`, `ogp-diagnostics-and-tooling`.
-- License/positioning questions → `ogp-external-positioning`.
+- Running tests/builds → `ogp-build-and-run`; evidence standards → `ogp-validation-and-qa`; post-approval wrap-up → `finalize-us`; docs → `ogp-docs-and-writing`; architecture/history → `ogp-architecture-contract`, `ogp-failure-archaeology`; domain/tools → `ogp-qt-cad-reference`, `ogp-garden-domain-reference`, `ogp-config-and-flags`, `ogp-diagnostics-and-tooling`, `ogp-external-positioning`.
 
 ## Provenance and maintenance
 
-All claims verified against the repo on 2026-07-03. Re-verify drift-prone facts with:
-
-```bash
-# Release trigger, chore skip, label-based bump, tag creation
-grep -n "startsWith\|describe --tags\|major\|minor\|release create" .github/workflows/release.yml
-# CI jobs: ruff / offscreen pytest / bandit-high
-grep -n "ruff check\|QT_QPA_PLATFORM\|pytest tests\|severity-level" .github/workflows/ci.yml
-# Current source-of-truth versions (must match the latest GitHub release tag)
-grep -n "^version" pyproject.toml && grep -n "__version__" src/open_garden_planner/__init__.py
-# .ogp file format version
-grep -n "^FILE_VERSION" src/open_garden_planner/core/project.py
-# Workflow table, draft-PR mandate, versioning protocol
-grep -n "draft\|Never create git tags\|feature branches" CLAUDE.md
-# i18n gate test exists
-grep -n "test_registered_languages_cover_current_source_and_binary" tests/unit/test_i18n.py
-# Integration-test mandate wording
-grep -n "No merge without it" docs/08-crosscutting-concepts/README.md
-# Chore-race incident text
-grep -n "Release workflow race condition" docs/11-risks-and-technical-debt/README.md
-# Issue #229 date-matching rule + tag-transition wait loop
-grep -n "#229\|before_tag" .claude/skills/finalize-us/SKILL.md
-# senior-reviewer agent definition present
-head -5 .claude/agents/senior-reviewer.md
-```
-
-If any command's output no longer matches this file, update the file — a wrong runbook is
-worse than none.
+Verified against `.github/workflows/ci.yml`, `.github/workflows/release.yml`,
+`.github/workflows/frozen-selftest.yml`, `pyproject.toml`, `CLAUDE.md`,
+`tests/unit/test_i18n.py`, and `.claude/agents/senior-reviewer.md`. If any rule here
+drifts from those files, update this file — a wrong runbook is worse than none.
 
 ## Protected finalization (#399/#404)
 

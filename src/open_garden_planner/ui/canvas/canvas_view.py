@@ -2112,62 +2112,16 @@ class CanvasView(QGraphicsView):
     def _constraint_reference_pins(
         self, anchor_a: object, anchor_b: object
     ) -> set:
-        """Item IDs a new constraint must treat as immovable (CAD convention).
+        """Item IDs a new constraint must treat as immovable (CAD convention)."""
+        from open_garden_planner.ui.constraint_solving import constraint_reference_pins
 
-        "A is constrained to B" means A moves and B stays — unless A is always
-        pinned (construction geometry, or a FIXED constraint: the solver's
-        pre-pass pins it, so B must remain free) or both anchors share an item.
-        A same-item constraint may only leave the item free when the item is
-        VERTEX-DEFORMABLE (polygon/polyline); a rigid rectangle handed to the
-        positional solver as a free variable translates instead of changing its
-        own edge length (round-4 review P0).
-
-        ONE rule, used by every application surface.
-        """
-        from open_garden_planner.core.constraints import ConstraintType
-        from open_garden_planner.core.measure_snapper import is_vertex_deformable
-
-        graph = self._canvas_scene.constraint_graph
-        anchor_a_id = anchor_a.item_id  # type: ignore[attr-defined]
-        anchor_b_id = anchor_b.item_id  # type: ignore[attr-defined]
-        a_item = self._find_any_item(anchor_a_id)
-        from open_garden_planner.ui.canvas.items.construction_item import (
-            ConstructionCircleItem,
-            ConstructionLineItem,
-        )
-
-        if isinstance(a_item, (ConstructionLineItem, ConstructionCircleItem)):
-            # Construction geometry is ALWAYS pinned by every solve; pinning B as
-            # well would make a satisfiable garden-to-construction link
-            # unsatisfiable (round-2 review).
-            return set()
-        a_is_fixed = any(
-            c.constraint_type == ConstraintType.FIXED
-            and c.anchor_a.item_id == anchor_a_id
-            for c in graph.constraints.values()
-        )
-        if a_is_fixed:
-            return set()
-        if anchor_a_id == anchor_b_id:
-            if a_item is None or not is_vertex_deformable(a_item):
-                return {anchor_a_id}
-            return set()
-        return {anchor_b_id}
+        return constraint_reference_pins(self._canvas_scene, anchor_a, anchor_b)
 
     def _find_any_item(self, item_id: object) -> object | None:
-        """Find any scene item (garden OR construction) by UUID.
+        """Find any scene item (garden OR construction) by UUID."""
+        from open_garden_planner.ui.constraint_solving import find_any_item
 
-        ``CanvasScene.find_item_by_id`` only returns ``GardenItemMixin`` items,
-        so using it here made the construction branch above dead code
-        (round-3 review P1).
-        """
-        scene = self.scene()
-        if scene is None:
-            return None
-        for item in scene.items():
-            if getattr(item, "item_id", None) == item_id:
-                return item
-        return None
+        return find_any_item(self._canvas_scene, item_id)
 
     def _constraint_uses_attached_datum(self, *anchors: object) -> bool:
         from open_garden_planner.core.reference_points import is_attached_reference_point
@@ -2184,17 +2138,28 @@ class CanvasView(QGraphicsView):
     def _execute_constraint_with_solve(
         self, command: AddConstraintCommand, *, conflicts_checked: bool = False
     ) -> None:
-        """Commit a hand-built constraint command with its solver moves, one undo step.
-
-        Kept for callers that build an ``AddConstraintCommand`` themselves; its fields
-        go through the shared body (``ui.operations.constraints.commit_command``,
-        #819), with the GUI's conflict question and status message around it.
-        """
-        from open_garden_planner.ui.operations.constraints import commit_command
-
-        self.run_constraint_operation(
-            commit_command, command=command, conflicts_checked=conflicts_checked
+        """Commit a hand-built constraint command with its solver moves, one undo step."""
+        from open_garden_planner.ui.operations.constraints import (
+            ConstraintPlan,
+            _mode_for,
+            commit_plan,
         )
+
+        plan = ConstraintPlan(
+            constraint_type=command.constraint_type,
+            anchor_a=command.anchor_a,
+            anchor_b=command.anchor_b,
+            target=command.target_distance,
+            anchor_c=command.anchor_c,
+            target_x=command.target_x,
+            target_y=command.target_y,
+            item_moves=command.item_moves,
+            item_rotations=command.item_rotations,
+            vertex_moves=command.vertex_moves,
+            mode=_mode_for(command.constraint_type),
+            conflicts_checked=conflicts_checked,
+        )
+        self.run_constraint_operation(commit_plan, plan=plan)
 
     def apply_constraint(
         self,
@@ -3929,16 +3894,25 @@ class CanvasView(QGraphicsView):
             return [QPointF(p) for p in item.points]
         return []
 
+    @property
+    def drag_constraints(self) -> DragConstraints:
+        """Public constraint-solving collaborator for this view (#1132)."""
+        return self._drag_constraints
+
     @staticmethod
     def _gather_deformable_info(
         item_map: dict,
     ) -> tuple[set, dict[..., list[tuple[float, float]]]]:
-        return DragConstraints._gather_deformable_info(item_map)
+        return DragConstraints.gather_deformable_info(item_map)
 
     def _compute_edge_length_constraint_moves(
         self, command: AddConstraintCommand
     ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
-        return self._drag_constraints._compute_edge_length_constraint_moves(command)
+        from open_garden_planner.ui.constraint_solving import (
+            compute_edge_length_constraint_moves,
+        )
+
+        return compute_edge_length_constraint_moves(self, command)
 
     def _compute_constraint_solve_moves(
         self,
@@ -3947,8 +3921,12 @@ class CanvasView(QGraphicsView):
         *,
         require_converged: bool = False,
     ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
-        return self._drag_constraints._compute_constraint_solve_moves(
-            extra_pinned, scope_ids=scope_ids, require_converged=require_converged
+        from open_garden_planner.ui.constraint_solving import (
+            compute_constraint_solve_moves,
+        )
+
+        return compute_constraint_solve_moves(
+            self, extra_pinned, scope_ids=scope_ids, require_converged=require_converged
         )
 
     def constraint_solve(
