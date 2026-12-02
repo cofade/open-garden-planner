@@ -63,7 +63,7 @@ def _run(server: AgentApiServer, body: Any, qtbot: Any) -> None:
 def app(qtbot: Any, monkeypatch: Any) -> Any:
     """A real GardenPlannerApp with the welcome dialog suppressed.
 
-    Uses the app's OWN ``_build_agent_providers()`` rather than a stub, because
+    Uses the app's OWN ``_agent_host.build_dispatcher()`` rather than a stub, because
     the bug lived in the seam between the real provider and the tool's declared
     return model — a stub would have hidden it a second time.
     """
@@ -80,7 +80,7 @@ def app(qtbot: Any, monkeypatch: Any) -> Any:
 
 
 def _server(win: Any) -> AgentApiServer:
-    server, _ = start_server(win._build_agent_providers(), write_token=_TOKEN,
+    server, _ = start_server(win._agent_host.build_dispatcher(), write_token=_TOKEN,
         writes_enabled=True)
     return server
 

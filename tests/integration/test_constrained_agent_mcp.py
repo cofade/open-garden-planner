@@ -67,7 +67,7 @@ def test_the_owners_manual_tests_through_mcp(window: Any, qtbot: Any) -> None:
         "fence": fence, "shed": shed, "pond": pond, "a": bed_a, "b": bed_b,
         "table": table, "bench": bench}.items()}
 
-    server, _ = start_server(window._build_agent_providers(), write_token=TOKEN,
+    server, _ = start_server(window._agent_host.build_dispatcher(), write_token=TOKEN,
                              writes_enabled=True)
 
     async def body(ctx: Any) -> None:

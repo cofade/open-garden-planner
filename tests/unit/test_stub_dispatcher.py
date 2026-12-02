@@ -1,8 +1,7 @@
 """``stub_dispatcher``: a server's dispatcher that answers only the operations named (#826).
 
 ``--selftest``, the surface snapshot and the tests that serve a stand-in plan build
-their server from it; nothing outside ``agent_api/providers.py`` builds a provider
-bundle any more.
+their server from it; the app builds its own (``AgentHost.build_dispatcher``).
 """
 
 from __future__ import annotations
@@ -13,6 +12,7 @@ from typing import Any
 import pytest
 
 from open_garden_planner.agent_api.providers import (
+    OperationDispatcher,
     StubDispatcherRefusal,
     stub_dispatcher,
 )
@@ -47,23 +47,34 @@ def test_a_named_operation_receives_the_named_arguments() -> None:
     assert seen == [{"item_id": "a", "dx": 1.0, "dy": -2.0}]
 
 
-def test_the_optional_capabilities_read_as_absent_unless_named() -> None:
+def test_the_capabilities_read_as_absent_unless_named() -> None:
     bare = stub_dispatcher()
-    assert bare.render_3d is None
-    assert bare.get_plant_lists is None
+    assert not bare.has("render_3d")
+    assert not bare.has("get_plant_lists")
     assert bare.plan_date is None
 
     def render_3d(**_params: Any) -> dict[str, Any]:
-        return {}
+        return {"rendered": True}
 
     named = stub_dispatcher(
         render_3d=render_3d, get_plant_lists=lambda: [], plan_date=lambda: "2026-05-01"
     )
-    assert named.render_3d is render_3d
-    assert named.get_plant_lists is not None
+    assert named.has("render_3d")
+    assert named.has("get_plant_lists")
     assert named.plan_date is not None
     assert named.plan_date() == "2026-05-01"
     assert named.call("get_plant_lists") == []
+    assert named.call("render_3d", camera=None, size=(1, 1)) == {"rendered": True}
+    with pytest.raises(StubDispatcherRefusal, match="refuses 'plan_date'"):
+        named.call("plan_date")   # the date is no operation
+
+
+def test_an_unknown_capability_is_refused() -> None:
+    """A misspelt capability would otherwise read as absent for ever."""
+    with pytest.raises(ValueError, match="Unknown dispatcher capability"):
+        stub_dispatcher().has("render3d")
+    with pytest.raises(ValueError, match="Unknown dispatcher capabilities"):
+        OperationDispatcher(run=lambda *_a, **_k: None, capabilities=frozenset({"3d"}))
 
 
 def test_a_server_built_on_it_registers_every_tool_and_refuses_a_call() -> None:

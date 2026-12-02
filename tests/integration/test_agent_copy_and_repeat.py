@@ -38,7 +38,7 @@ def window(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
 
 def mcp(window: Any, qtbot: Any, calls: list[tuple[str, dict[str, Any]]]) -> list[Any]:
     """Call the tools in order over a real MCP session; return every ``CallToolResult``."""
-    server, _ = start_server(window._build_agent_providers(), write_token=TOKEN,
+    server, _ = start_server(window._agent_host.build_dispatcher(), write_token=TOKEN,
                              writes_enabled=True)
     results: list[Any] = []
 

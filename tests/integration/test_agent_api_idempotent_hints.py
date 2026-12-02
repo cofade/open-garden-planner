@@ -85,7 +85,7 @@ def _drive(url: str, body: Body, out: dict[str, Any]) -> None:
 
 def _run(app: GardenPlannerApp, body: Body, qtbot: Any) -> dict[str, Any]:
     server, _ = start_server(
-        app._build_agent_providers(), write_token=_TOKEN, writes_enabled=True
+        app._agent_host.build_dispatcher(), write_token=_TOKEN, writes_enabled=True
     )
     out: dict[str, Any] = {}
     try:

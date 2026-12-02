@@ -456,7 +456,7 @@ def plan_families_before(plan_raw: dict[str, Any] | None,
     three slots ago". Succession entries also never enter the rotation
     history (only the Crop Rotation panel writes those). So the within-plan
     rule is computed here, from the plan itself, and the cross-YEAR rule is
-    still delegated to the service by ``_agent_rotation_avoid_families``.
+    still delegated to the service by ``rotation_avoid_families``.
     """
     from open_garden_planner.services.agent.domain import parse_iso_date
 
@@ -1372,7 +1372,7 @@ def set_parent_bed(ctx: OpContext, *, item_id: str, bed_id: str | None) -> dict[
         # standing_point since #443), so this answer agrees with where the
         # sun study and the 3D scene stand the plant: a badge, a highlight
         # or a selection ring cannot move it. Note it is deliberately NOT
-        # _agent_item_center's serialised-geometry centre: that one exists so
+        # resolve.item_center's serialised-geometry centre: that one exists so
         # a reported x/y matches the read tools.
         link_is_geometric = centre_is_inside(plant, bed)
 

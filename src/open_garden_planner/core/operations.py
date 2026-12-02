@@ -175,7 +175,7 @@ class OperationSpec:
         type (``kind`` and ``file_path``, ``year`` and ``today``) get swapped silently.
         Raises ``TypeError`` for a positional argument or an unknown name, before
         anything runs. In production the first guard is the callers' own signature
-        (``AgentProviders.call`` and ``AgentHost.call_operation`` take ``**params``
+        (``OperationDispatcher.call`` and ``AgentHost.call_operation`` take ``**params``
         only); this check keeps a direct ``bind`` caller honest.
         """
         if args:

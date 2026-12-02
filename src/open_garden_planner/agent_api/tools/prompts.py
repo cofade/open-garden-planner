@@ -31,11 +31,11 @@ from open_garden_planner.core.agent.schema import (
 from open_garden_planner.services.bundled_species_db import get_species_db
 
 if TYPE_CHECKING:
-    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.providers import OperationDispatcher
     from open_garden_planner.agent_api.registry import Registrar
 
 
-def register(r: Registrar, providers: AgentProviders) -> None:
+def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the prompts on ``r``."""
 
     @r.prompt(name="audit-plan")
@@ -166,7 +166,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 ISO date to override or render a reproducible brief (#724).
         """
         if today is None:
-            plan_date = getattr(providers, "plan_date", None)
+            plan_date = providers.plan_date
             if plan_date is not None:
                 today = await anyio.to_thread.run_sync(plan_date)
             if not today:

@@ -19,11 +19,11 @@ from open_garden_planner.services.agent.render import DEFAULT_IMAGE_PX
 from open_garden_planner.services.bundled_species_db import get_species_db
 
 if TYPE_CHECKING:
-    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.providers import OperationDispatcher
     from open_garden_planner.agent_api.registry import Registrar
 
 
-def register(r: Registrar, providers: AgentProviders) -> None:
+def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the resources on ``r``."""
 
     @r.resource("garden://plan", mime_type="application/json")
@@ -75,7 +75,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
     @r.resource("garden://plant-lists", mime_type="application/json")
     async def plant_lists_resource() -> list[dict[str, Any]]:
         """User-defined plant lists and favorites catalog (US-G4)."""
-        if providers.get_plant_lists is not None:
+        if providers.has("get_plant_lists"):
             return await anyio.to_thread.run_sync(lambda: providers.call("get_plant_lists"))
 
         def _get_lists() -> list[dict[str, Any]]:

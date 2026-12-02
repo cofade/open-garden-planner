@@ -11,11 +11,11 @@ from open_garden_planner.core.agent.mapping import plan_summary_from_snapshot
 from open_garden_planner.core.agent.schema import Diagnostic, PlanSummary
 
 if TYPE_CHECKING:
-    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.providers import OperationDispatcher
     from open_garden_planner.agent_api.registry import Registrar
 
 
-def register(r: Registrar, providers: AgentProviders) -> None:
+def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the plan-wide read tools on ``r``."""
 
     @r.tool(effect="read", gate="open", toolset="core")

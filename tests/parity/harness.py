@@ -411,7 +411,7 @@ def harness(qtbot: Any, monkeypatch: Any, files: Path) -> Iterator[Harness]:
     server = client = None
     try:
         server, _port = start_server(
-            app._build_agent_providers(), write_token=TOKEN, writes_enabled=True
+            app._agent_host.build_dispatcher(), write_token=TOKEN, writes_enabled=True
         )
         client = McpClient(server.url, TOKEN)
         client.start()

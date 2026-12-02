@@ -75,7 +75,7 @@ def centres(win: GardenPlannerApp) -> dict[str, tuple[float, float]]:
 def call_tools(win: GardenPlannerApp, qtbot: Any,
                calls: list[tuple[str, dict[str, Any]]]) -> list[Any]:
     """Call each tool in turn over a real MCP client; return every result."""
-    server, _ = start_server(win._build_agent_providers(), write_token=TOKEN, writes_enabled=True)
+    server, _ = start_server(win._agent_host.build_dispatcher(), write_token=TOKEN, writes_enabled=True)
     out: list[Any] = []
 
     async def body(ctx: Any) -> None:

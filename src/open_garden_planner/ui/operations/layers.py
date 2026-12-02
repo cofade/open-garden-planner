@@ -187,7 +187,7 @@ def set_active_layer(ctx: OpContext, *, layer_id: str) -> dict[str, Any]:
 
     Works on a locked layer: activating changes where NEW objects would
     land, and creating onto a locked layer is refused separately
-    (``_agent_creation_target_layer``) — the lock stays load-bearing.
+    (``resolve.creation_target_layer``) — the lock stays load-bearing.
     """
     layer = resolve_layer(ctx, layer_id)
     active = ctx.scene.active_layer

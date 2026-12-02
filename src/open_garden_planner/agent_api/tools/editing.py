@@ -23,14 +23,14 @@ from open_garden_planner.core.agent.schema import (
 from open_garden_planner.core.polygon_limits import MAX_POLYGON_VERTICES
 
 if TYPE_CHECKING:
-    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.providers import OperationDispatcher
     from open_garden_planner.agent_api.registry import Registrar
 
 # The answers to the GUI's "Delete Bed" question, as ``delete_objects`` spells them.
 ContainedPlants = Literal["keep", "delete"]
 
 
-def register(r: Registrar, providers: AgentProviders) -> None:
+def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the copy-and-repeat tools on ``r``."""
 
     @r.tool(effect="read", gate="open", toolset="core")

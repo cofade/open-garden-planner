@@ -64,7 +64,7 @@ def start_server(providers: Any, **kwargs: Any) -> tuple[AgentApiServer, int]:
     address it by port in HTTP probes.
 
     Args:
-        providers: the bundle to serve: the app's `_build_agent_providers()` or a
+        providers: the bundle to serve: the app's `_agent_host.build_dispatcher()` or a
             `stub_dispatcher(...)`.
         **kwargs: passed through to `AgentApiServer` (write_token, writes_enabled).
     """
