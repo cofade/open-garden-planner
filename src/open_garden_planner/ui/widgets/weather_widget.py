@@ -154,7 +154,10 @@ class WeatherWidget(QFrame):
         bind_signal(
             self._refresh_btn.clicked,
             self._on_refresh_clicked,
-            view_only="Fetches the forecast again for display; nothing in the plan is written.",
+            view_only=(
+                "Fetches the forecast again for display; it writes only the weather service's "
+                "on-disk lookup cache, not user data."
+            ),
         )
         header_layout.addWidget(self._refresh_btn)
 

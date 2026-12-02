@@ -265,7 +265,10 @@ class LocationDialog(QDialog):
         bind_signal(
             self._lookup_btn.clicked,
             self._on_lookup_clicked,
-            view_only="Looks up the frost dates online and fills the dialog's fields; the dialog's OK writes.",
+            view_only=(
+                "Looks up the frost dates online and fills the dialog's fields; it writes only "
+                "the climate service's on-disk lookup cache, not user data. OK writes."
+            ),
         )
         lookup_row.addWidget(self._lookup_btn)
         lookup_row.addStretch()
