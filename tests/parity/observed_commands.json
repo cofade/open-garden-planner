@@ -402,6 +402,9 @@
     "ChangePropertyCommand",
     "CompoundCommand"
   ],
+  "set_objects_layer": [
+    "MoveToLayerCommand"
+  ],
   "set_parent_bed": [
     "SetParentBedCommand"
   ],

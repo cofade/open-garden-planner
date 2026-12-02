@@ -5,18 +5,11 @@ from typing import TYPE_CHECKING, Any
 
 from PyQt6.QtCore import QTimer
 
-from open_garden_planner.core.commands import (
-    Command,
-    MoveToLayerCommand,
-)
 from open_garden_planner.core.object_properties import PropertyRefused
 from open_garden_planner.ui.canvas.items import (
     PolylineItem,
 )
-from open_garden_planner.ui.object_property_apply import (
-    fill_transform_command,
-    property_command,
-)
+from open_garden_planner.ui.object_property_apply import transform_values
 from open_garden_planner.ui.operations.properties import run_object_type_change
 
 if TYPE_CHECKING:
@@ -29,19 +22,15 @@ class PropertyEdits:
     def __init__(self, host: PropertiesPanel) -> None:
         self._host = host
 
-    def _run(self, command: Command | None) -> None:
-        """Execute a table property's command as one undo step (#816).
+    def _run(self, item: Any, values: dict[str, Any]) -> None:
+        """Set table properties as one undo step: ``set_object_properties`` (#816, #826).
 
-        ``None`` is a value already set: no command and no undo entry. Without a
-        command manager the edit is still applied.
+        The agent's operation, through ``edit_item_properties``; a value already set
+        pushes no step and shows nothing.
         """
-        if command is None:
-            return
-        manager = self._host._command_manager
-        if manager:
-            manager.execute(command)
-        else:
-            command.execute()
+        from open_garden_planner.ui.operations.properties import edit_item_properties
+
+        edit_item_properties(self._host, item, values, self._host._command_manager)
 
     def _on_property_changed(self, item: Any, property_name: str, value: Any) -> None:
         """Handle property change with undo support.
@@ -58,7 +47,7 @@ class PropertyEdits:
         # One line-style restore path for both UI surfaces. Snapshot callbacks do
         # not retain this panel, which may be rebuilt before an undo is requested.
         if isinstance(item, PolylineItem) and property_name == 'path_fence_style':
-            self._run(property_command(item, 'path_fence_style', value))
+            self._run(item, {'path_fence_style': value})
             return
         if property_name == 'object_type':
             self._change_object_type(item, value)
@@ -115,7 +104,7 @@ class PropertyEdits:
     def _change_label_visible(self, item: Any, value: Any) -> None:
         if not (hasattr(item, 'label_visible')):
             return
-        self._run(property_command(item, 'label_visible', value))
+        self._run(item, {'label_visible': value})
 
 
     def _change_layer_id(self, item: Any, value: Any) -> None:
@@ -127,23 +116,16 @@ class PropertyEdits:
             # disabled for a drilled-down child; this is the invariant's
             # second line of defence.
             return
-        old_layer = item.layer_id
-        if old_layer == value:
+        if item.layer_id == value or value is None:
             return
-        scene = item.scene()
-        if scene is not None and host._command_manager:
-            target_layer = (
-                scene.get_layer_by_id(value) if hasattr(scene, 'get_layer_by_id') else None
-            )
-            layer_name = target_layer.name if target_layer else str(value)
-            layer_command = MoveToLayerCommand([item], value, scene, layer_name)
-            host._command_manager.execute(layer_command)
-        else:
-            item.layer_id = value
+        # The agent's set_objects_layer (#826): one MoveToLayerCommand step.
+        from open_garden_planner.ui.operations.layers import move_items_to_layer
+
+        move_items_to_layer(host, [item], value)
 
 
     def _change_fill_pattern(self, item: Any, value: Any) -> None:
-        self._run(property_command(item, 'fill_pattern', value))
+        self._run(item, {'fill_pattern': value})
 
 
     def _change_fill_transform(self, item: Any, value: Any) -> None:
@@ -153,15 +135,15 @@ class PropertyEdits:
         """
         if not hasattr(item, 'fill_transform'):
             return
-        self._run(fill_transform_command(item, value))
+        self._run(item, transform_values(value))
 
 
     def _change_stroke_width(self, item: Any, value: Any) -> None:
-        self._run(property_command(item, 'stroke_width', value))
+        self._run(item, {'stroke_width': value})
 
 
     def _change_stroke_style(self, item: Any, value: Any) -> None:
-        self._run(property_command(item, 'stroke_style', value))
+        self._run(item, {'stroke_style': value})
 
 
     def _on_color_changed(self, item: Any, property_name: str, button: ColorButton) -> None:
@@ -178,7 +160,7 @@ class PropertyEdits:
 
         # A cancelled colour dialog leaves the colour as it was: no undo entry (#816).
         if property_name in ('fill_color', 'stroke_color'):
-            self._run(property_command(item, property_name, button.color))
+            self._run(item, {property_name: button.color})
 
         # Mark scene as modified
         scene = item.scene()

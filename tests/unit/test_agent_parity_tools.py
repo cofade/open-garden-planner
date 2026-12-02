@@ -227,6 +227,55 @@ def test_an_exemption_for_no_operation_fails(copy: Path) -> None:
     ]
 
 
+def test_the_gui_only_table_is_read_and_every_name_is_taken_somewhere() -> None:
+    """#826 group B: G4 reads ``GUI_ONLY_KWARGS`` from the source (the one list), and each
+    name in it is a keyword an operation takes (``prompts`` is ``CanvasView.set_active_tool``'s,
+    the GUI's arming switch an operation never sets)."""
+    from open_garden_planner.core.operations import GUI_ONLY_KWARGS
+
+    surface = g4.scan_surface(REPO)
+    assert surface.gui_only == frozenset(GUI_ONLY_KWARGS)
+    taken = {p.name for spec in surface.operations.values() for p in spec.params}
+    assert set(GUI_ONLY_KWARGS) - taken == {"prompts"}
+    # every one has a default: the tool's call, which leaves it out, still binds
+    for spec in surface.operations.values():
+        assert all(p.has_default for p in spec.params if p.name in GUI_ONLY_KWARGS), spec.name
+
+
+def test_a_tool_passing_a_gui_only_keyword_fails(copy: Path) -> None:
+    plant(copy, "agent_api/tools/probe.py", TOOL_MODULE.format(
+        body="return providers.call('set_objects_layer', item_ids=[item_id], layer_id='x', "
+        "onto_locked=True)"
+    ))
+    assert check(copy) == [
+        f"{PKG}/agent_api/tools/probe.py:4: G4: probe_tool passes the GUI-only onto_locked= "
+        f"to set_objects_layer. Fix: drop it; the GUI keeps that reach, an agent never gets "
+        f"it ({PKG}/core/operations.py GUI_ONLY_KWARGS)"
+    ]
+
+
+def test_a_tool_spreading_kwargs_into_a_gui_only_operation_fails(copy: Path) -> None:
+    plant(copy, "agent_api/tools/probe.py", TOOL_MODULE.format(
+        body="return providers.call('set_objects_layer', **{'item_ids': [item_id]})"
+    ))
+    assert check(copy) == [
+        f"{PKG}/agent_api/tools/probe.py:4: G4: probe_tool spreads arguments into "
+        "set_objects_layer, which takes the GUI-only allow_journal_pin, onto_locked; the gate "
+        "cannot read what it passes. Fix: pass each argument by name"
+    ]
+
+
+def test_a_missing_gui_only_table_fails(copy: Path) -> None:
+    path = copy / PKG / "core/operations.py"
+    text = path.read_text(encoding="utf-8")
+    assert "GUI_ONLY_KWARGS: dict[str, str] = {" in text
+    path.write_text(text.replace("GUI_ONLY_KWARGS: dict", "GUI_ONLY_RENAMED: dict"),
+                    encoding="utf-8")
+    assert check(copy) == [
+        f"{PKG}/core/operations.py: G4: GUI_ONLY_KWARGS not found; the GUI-only rule cannot run"
+    ]
+
+
 @pytest.mark.xfail(
     strict=True, raises=AssertionError,
     reason="known hole (§8.38): a call that spreads **kwargs is not checked statically",

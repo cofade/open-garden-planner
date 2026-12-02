@@ -97,11 +97,18 @@ def validate_vertex_index(
     as an append index. The other operations accept only existing vertices.
     ``minimum_count`` applies to deletion and prevents the raw item method's
     otherwise silent no-op from becoming a false-success tool response.
+
+    Each refusal is an ``OperationRefused`` with a code (the vertex menus map it to a
+    translated text, #826 group B); the text is the agent's, unchanged.
     """
+    from open_garden_planner.core.operations import OperationRefused
+
     if isinstance(index, bool) or not isinstance(index, int):
-        raise ValueError(f"vertex index must be an integer, got {index!r}")
+        raise OperationRefused("invalid_index", f"vertex index must be an integer, got {index!r}")
     if vertex_count < 0:
-        raise ValueError(f"vertex_count cannot be negative, got {vertex_count}")
+        raise OperationRefused(
+            "invalid_vertex_count", f"vertex_count cannot be negative, got {vertex_count}"
+        )
     if operation == "add":
         valid = 0 <= index <= vertex_count
         upper = vertex_count
@@ -109,14 +116,18 @@ def validate_vertex_index(
         valid = 0 <= index < vertex_count
         upper = vertex_count - 1
     else:
-        raise ValueError(f"Unknown vertex operation {operation!r}")
+        raise OperationRefused(
+            "unknown_vertex_operation", f"Unknown vertex operation {operation!r}"
+        )
     if not valid:
-        raise ValueError(
+        raise OperationRefused(
+            "index_out_of_range",
             f"{operation} vertex index {index} is outside the valid range "
             f"0..{upper} for {vertex_count} vertices"
         )
     if operation == "delete" and minimum_count is not None and vertex_count <= minimum_count:
-        raise ValueError(
+        raise OperationRefused(
+            "too_few_vertices",
             f"delete_vertex would leave {vertex_count - 1} vertices; this shape "
             f"requires at least {minimum_count}"
         )

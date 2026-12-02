@@ -366,7 +366,9 @@ def test_the_preferences_dialog_saves_every_unit_choice_through_set_app_setting(
     real = settings_ops.set_app_setting
 
     def spy(context: OpContext, *, key: str, value: Any) -> dict[str, Any]:
-        calls.append((key, value))
+        # Save stores its other settings through the operation too (#826 group B1).
+        if key.startswith("unit_"):
+            calls.append((key, value))
         return real(context, key=key, value=value)
 
     monkeypatch.setattr(settings_ops, "set_app_setting", spy)

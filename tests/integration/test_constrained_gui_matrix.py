@@ -130,35 +130,58 @@ def test_a_one_centimetre_nudge_keeps_a_distance(ctx: OpContext, qtbot: Any) -> 
     assert observed["steps"] == 1 and observed["satisfied"] and observed["undo_restores"]
 
 
-def test_a_partner_inside_a_turned_group_is_moved_in_the_wrong_frame(
+def _status_messages(ctx: OpContext) -> list[str]:
+    said: list[str] = []
+    ctx.view.status_message.connect(said.append)
+    return said
+
+
+def test_a_constraint_into_a_turned_group_refuses_the_nudge(
     ctx: OpContext, qtbot: Any
 ) -> None:
-    """Known GUI defect (#825 investigation): the nudge's solver treats a member's
-    group-local ``pos()`` as a scene position, so the member lands off its constraint.
-    The agent tools refuse a constraint that reaches into a group instead."""
+    """Was a GUI defect (#825 investigation): the nudge's own solver treated a member's
+    group-local ``pos()`` as a scene position, so the member landed off its constraint.
+    Since #826 group B the nudge is ``move_objects``, which refuses a constraint that
+    reaches into a group: nothing moves, no undo step, a status text says why."""
     a, _b, _group = grouped_partner(ctx)
-    nudge(ctx, a)
-    assert not all_satisfied(ctx)
-
-
-def test_a_moved_group_leaves_its_constrained_members_partner_behind(
-    ctx: OpContext, qtbot: Any
-) -> None:
-    """Known GUI behaviour: moving the group does not propagate a member's constraint."""
-    a, _b, group = grouped_partner(ctx)
     before = QPointF(a.pos())
-    nudge(ctx, group)
+    depth = ctx.command_manager.undo_depth
+    said = _status_messages(ctx)
+    nudge(ctx, a)
     assert a.pos() == before
-    assert not all_satisfied(ctx)
+    assert ctx.command_manager.undo_depth == depth
+    assert said == [ctx.view.nudge_refusal_messages()["constrained_group_member"]]
+    assert all_satisfied(ctx)
 
 
-def test_the_nudge_drops_a_deformable_partners_vertex_corrections(
+def test_a_group_holding_a_constrained_member_refuses_the_nudge(
     ctx: OpContext, qtbot: Any
 ) -> None:
-    """Known GUI defect (#825 weak spot 2): a polygon with two constrained corners is
-    deformable, and the nudge's propagation ignores the solver's vertex deltas."""
+    """Was GUI behaviour before #826 group B: moving the group left a member's constraint
+    partner behind, broken. ``move_objects`` refuses it, as it refuses the agent."""
+    a, _b, group = grouped_partner(ctx)
+    before = QPointF(group.pos())
+    depth = ctx.command_manager.undo_depth
+    said = _status_messages(ctx)
+    nudge(ctx, group)
+    assert group.pos() == before
+    assert ctx.command_manager.undo_depth == depth
+    assert said == [ctx.view.nudge_refusal_messages()["constrained_group_member"]]
+    assert all_satisfied(ctx)
+
+
+def test_the_nudge_keeps_a_deformable_partners_vertex_corrections(
+    ctx: OpContext, qtbot: Any
+) -> None:
+    """Was a GUI defect (#825 weak spot 2): the nudge's propagation ignored the solver's
+    vertex deltas of a polygon with two constrained corners. ``move_objects`` applies
+    them in the same step, and one undo restores the polygon."""
     a, poly = deformable_partner(ctx)
     before = [QPointF(p) for p in poly.polygon()]
+    depth = ctx.command_manager.undo_depth
     nudge(ctx, a)
+    assert [QPointF(p) for p in poly.polygon()] != before
+    assert all_satisfied(ctx)
+    assert ctx.command_manager.undo_depth == depth + 1
+    ctx.command_manager.undo()
     assert [QPointF(p) for p in poly.polygon()] == before
-    assert not all_satisfied(ctx)

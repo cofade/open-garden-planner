@@ -149,7 +149,7 @@ class UpdateBar(QFrame):
 
         skip_btn = QPushButton(self.tr("Skip this version"))
         skip_btn.setFixedHeight(28)
-        skip_btn.clicked.connect(self._on_skip)
+        bind_signal(skip_btn.clicked, self._on_skip, op="set_app_setting")
         layout.addWidget(skip_btn)
 
         remind_btn = QPushButton(self.tr("Remind me later"))

@@ -44,6 +44,8 @@ from open_garden_planner.ui.operations.resolve import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from open_garden_planner.core.alignment import AlignMode, DistributeMode
     from open_garden_planner.core.commands import Command
     from open_garden_planner.core.stacking import ArrangeMode, ArrangeOutcome
@@ -483,10 +485,26 @@ def distribute_objects(ctx: OpContext, *, item_ids: list[str], mode: str) -> dic
 
 # -------------------------------------------------------------------------- move
 
+#: Every code ``move_objects`` can raise, the ones its helpers raise included: the
+#: arrow-key nudge maps each to a status text (``CanvasView.nudge_refusal_messages``).
+MOVE_OBJECTS_CODES = frozenset({
+    "not_a_list", "empty_list", "invalid_id", "repeated_id", "unknown_object", "group_member",
+    "journal_pin", "locked_layer", "duplicate_uuid", "bad_offset", "no_offset", "at_edge",
+    "fixed", "constrained_group_member", "constraint_unverifiable",
+    "constraints_unsatisfiable", "constraint_broken",
+})
+
+
 
 @operation(domain="selection", effect="plan_write", gate="write_token")
 def move_objects(
-    ctx: OpContext, *, item_ids: list[str], dx: float, dy: float
+    ctx: OpContext,
+    *,
+    item_ids: list[str],
+    dx: float,
+    dy: float,
+    allow_journal_pins: bool = False,
+    riders: Sequence[Any] = (),
 ) -> dict[str, Any]:
     """Move several objects by one offset, as ONE undo step (#817).
 
@@ -499,6 +517,15 @@ def move_objects(
     offset that is not a finite number, a FIXED object, a constraint that reaches into a
     group, a solve that cannot keep every constraint, and an offset the canvas clamp
     reduces to nothing.
+
+    Two keywords are the arrow-key nudge's own (#826 group B; the tool never passes
+    them): ``allow_journal_pins`` lets a selected journal pin move with the rest, as
+    ``move_object`` lets one move, and ``riders`` are selected items without an object
+    id (a background image), moved by the same clamped offset in the same step and, as
+    in the GUI, left out of the canvas clamp. With riders, ``item_ids`` may be empty.
+
+    ``allow_journal_pins``, ``riders`` are GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists
+    them and gate G4 fails a tool that passes one.
     """
     from open_garden_planner.core.canvas_bounds import clamp_delta_within_canvas
     from open_garden_planner.core.item_geometry import scene_frame_tuple
@@ -520,7 +547,18 @@ def move_objects(
         unique,
     )
 
-    items = resolve_targets(ctx, item_ids, tool="move_objects")
+    if allow_journal_pins:
+        from open_garden_planner.ui.operations.resolve import resolve_item
+
+        def pin_or_item(context: OpContext, text: str) -> Any:
+            return resolve_item(context, text, include_curves=True, allow_journal_pin=True)
+
+        items = (
+            resolve_ids(ctx, item_ids, tool="move_objects", resolver=pin_or_item)
+            if item_ids or not riders else []
+        )
+    else:
+        items = resolve_targets(ctx, item_ids, tool="move_objects")
 
     # Who moves: the objects asked for, plus the plants their beds hold (a plant with
     # its own constraints stays where the solver puts it, as the nudge leaves it).
@@ -548,7 +586,7 @@ def move_objects(
             "requested move was clamped to no displacement. Nothing to change.",
         )
     command = move_command(
-        [(item, QPointF(clamped_dx, clamped_dy)) for item in moved],
+        [(item, QPointF(clamped_dx, clamped_dy)) for item in [*moved, *riders]],
         delta_frame="scene",
         uniform=True,
     )

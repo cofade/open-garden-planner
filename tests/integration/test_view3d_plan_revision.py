@@ -663,13 +663,15 @@ def test_the_seven_property_edits_of_the_properties_panel_announce_themselves_to
     panel = live.window.properties_panel
     source = Path(type(panel).__module__.replace(".", "/"))
     text = (REPO / "src" / source.with_suffix(".py")).read_text(encoding="utf-8")
-    # #816: the seven build their command from the property table; the grid,
-    # soil, container and roof/windows paths reach ``_commit_edit`` from five sites.
-    # The panel builds twelve table commands in all: grid on/spacing, soil depth,
-    # container, height, roof/windows, frost, spacing, text content, text style,
-    # text colour and name. A new or a lost site changes this count.
-    assert text.count("self._commit_edit(item, cmd)") == 5
-    assert text.count("property_command(item,") == 12
+    # #816/#826: the seven run the agent's set_object_properties (the property
+    # table's command); the grid, soil, container and roof/windows paths reach
+    # ``_commit_edit`` from five sites. Height, frost, spacing, text style and
+    # text colour run it through ``_run_properties`` (``_commit_edit`` itself is
+    # the sixth call); only the live edits (text content and name) still build a
+    # table command themselves. A new or a lost site changes these counts.
+    assert text.count("self._commit_edit(item, {") == 5
+    assert text.count("self._run_properties(") == 5
+    assert text.count("property_command(item,") == 2
     # the helper they go through is the one that announces the edit
     assert text.count("self._announce_edit(item)") == 1
     # … and through the real widgets, for the two forms that have them

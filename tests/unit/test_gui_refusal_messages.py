@@ -140,6 +140,12 @@ def _species_map() -> dict[str, str]:
     return GardenPlannerApp.species_refusal_messages()
 
 
+def _panel_species_map() -> dict[str, str]:
+    from open_garden_planner.ui.panels.plant_database_panel import PlantDatabasePanel
+
+    return PlantDatabasePanel.species_refusal_messages()
+
+
 def _satellite_map() -> dict[str, str]:
     from open_garden_planner.app.application import GardenPlannerApp
 
@@ -167,6 +173,11 @@ def _p3_cases() -> list[tuple[str, frozenset[str], tuple[Callable[..., Any], ...
          (network.apply_species_record, network.require_species_target, resolve.resolve_plant,
           resolve.resolve_item, resolve.require_unconstrained),
          _species_map),
+        # #826 group B2: Load and Create Custom Plant run the same apply
+        ("apply_species_panel", network.APPLY_SPECIES_CODES,
+         (network.apply_species_record, network.require_species_target, resolve.resolve_plant,
+          resolve.resolve_item, resolve.require_unconstrained),
+         _panel_species_map),
         ("satellite", network.SATELLITE_CODES, (network.apply_satellite_background,),
          _satellite_map),
         ("guild_template", guilds.SAVE_TEMPLATE_CODES, (guilds.save_guild_template,),
@@ -177,7 +188,7 @@ def _p3_cases() -> list[tuple[str, frozenset[str], tuple[Callable[..., Any], ...
     ]
 
 
-P3_IDS = ["apply_species", "satellite", "guild_template", "plant_list_file"]
+P3_IDS = ["apply_species", "apply_species_panel", "satellite", "guild_template", "plant_list_file"]
 
 
 @pytest.mark.parametrize("index", range(len(P3_IDS)), ids=P3_IDS)
@@ -273,6 +284,75 @@ def test_the_file_menus_codes_have_a_text(qtbot: Any) -> None:
     messages = files.refusal_messages()
     assert files.GUI_CODES - set(messages) == set()
     assert NO_CODE in messages
+
+
+def test_the_layers_panel_has_a_text_for_every_code(qtbot: Any) -> None:
+    """#826 group B: the Layers panel's add, rename, delete, visibility, lock and opacity
+    run the layer operations; every code they raise is declared and has a text."""
+    from open_garden_planner.app.application import GardenPlannerApp
+    from open_garden_planner.ui.operations import layers
+
+    raised = literal_codes(
+        layers.create_layer, layers.rename_layer, layers.delete_layer,
+        layers.set_layer_property, resolve.resolve_layer, resolve.require_layer_name,
+    )
+    assert raised - layers.LAYER_PANEL_CODES == set(), "a layer operation raises an undeclared code"
+    messages = GardenPlannerApp.layer_refusal_messages()
+    assert layers.LAYER_PANEL_CODES - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())
+
+
+def test_the_vertex_menus_have_a_text_for_every_code(qtbot: Any) -> None:
+    """#826 group B: the vertex handles' Insert, Delete and Add Vertex entries run
+    ``add_vertex`` / ``delete_vertex``; every code those bodies raise is declared in
+    ``geometry.VERTEX_MENU_CODES`` and has its own text."""
+    from open_garden_planner.core.agent import edits
+    from open_garden_planner.ui.canvas.items.vertex_handles import vertex_menu_refusal_messages
+    from open_garden_planner.ui.operations import constrained, geometry
+
+    raised = literal_codes(
+        geometry.add_vertex, geometry.delete_vertex, geometry.resolve_vertex_item,
+        geometry.validate_vertex_point, geometry.execute_vertex_command,
+        geometry.plan_vertex_edit, geometry.require_constrained_edit,
+        constrained.require_not_fixed, constrained.require_outside_groups,
+        constrained.plan_constrained, resolve.resolve_item, resolve.require_unique_items,
+        edits.validate_vertex_index,
+    )
+    assert raised - geometry.VERTEX_MENU_CODES == set(), "raised but not declared"
+    messages = vertex_menu_refusal_messages()
+    assert geometry.VERTEX_MENU_CODES - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())
+
+
+def test_find_replace_apply_layer_has_a_text_for_every_code(qtbot: Any) -> None:
+    """#826 group B: Find & Replace's Apply runs ``set_objects_layer``; every code it can
+    raise is declared and the panel has a text for it."""
+    from open_garden_planner.ui.operations import layers
+    from open_garden_planner.ui.panels.find_replace_panel import FindReplacePanel
+
+    raised = literal_codes(
+        layers.set_objects_layer, layers._require_unlocked_target, resolve.resolve_ids,
+        resolve.resolve_item, resolve.resolve_layer, resolve.require_unique_items,
+    )
+    assert raised - layers.SET_OBJECTS_LAYER_CODES == set(), "raised but not declared"
+    messages = FindReplacePanel.layer_refusal_messages(cast(Any, _Translator()))
+    assert layers.SET_OBJECTS_LAYER_CODES - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())
+
+
+def test_the_tasks_tab_has_a_text_for_every_manual_task_code(qtbot: Any) -> None:
+    """#826 group B: the Tasks tab's add, edit and delete run the manual-task operations."""
+    from open_garden_planner.ui.operations import garden
+    from open_garden_planner.ui.views.tasks_view import TasksView
+
+    raised = literal_codes(
+        garden.manual_task, garden.delete_manual_task, garden.refuse_generated_task,
+        garden.resolve_soil_bed,
+    )
+    assert raised - garden.MANUAL_TASK_CODES == set(), "raised but not declared"
+    messages = TasksView.manual_task_refusal_messages(cast(Any, _Translator()))
+    assert garden.MANUAL_TASK_CODES - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())
 
 
 # The convention, enforced. A GUI module (``app/``, ``ui/`` outside
@@ -778,3 +858,34 @@ def test_an_image_cause_helper_may_stringify_its_cause_only() -> None:
     assert _leaks(fine) == []
     bad = "def _image_error_text(error, refused: OperationRefused):\n    return str(error)\n"
     assert _leaks(bad)
+
+
+def test_the_arrow_key_nudge_has_a_text_for_every_move_code(qtbot: Any) -> None:
+    """#826 group B: the nudge of a top-level selection runs ``move_objects``; every code
+    it (and the helpers it calls) can raise is declared and has a status text."""
+    from open_garden_planner.ui.canvas.canvas_view import CanvasView
+    from open_garden_planner.ui.operations import constrained, selection
+
+    raised = literal_codes(
+        selection.move_objects, resolve.resolve_ids, resolve.resolve_item,
+        constrained.require_not_fixed, constrained.require_outside_groups,
+        constrained.plan_constrained, constrained.require_solvable,
+    )
+    assert raised - selection.MOVE_OBJECTS_CODES == set(), "move_objects: raised but not declared"
+    messages = CanvasView.nudge_refusal_messages()
+    assert selection.MOVE_OBJECTS_CODES - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())
+
+
+def test_attach_photo_has_a_text_for_every_photo_code(qtbot: Any) -> None:
+    """#826 group B: the pest, harvest and journal dialogs' Attach Photo run the record
+    operations' own photo half; every code it can raise has a text."""
+    from open_garden_planner.core.tools.refusal_messages import photo_messages
+    from open_garden_planner.ui.operations import records
+
+    raised = literal_codes(records.attach_photo, records.check_photo_source,
+                           records.store_photo_for)
+    assert raised - records.PHOTO_CODES == set(), "attach_photo: raised but not declared"
+    messages = photo_messages()
+    assert records.PHOTO_CODES - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())

@@ -102,7 +102,7 @@ class FindReplacePanel(QWidget):
         self._target_layer_combo = QComboBox()
         layer_row.addWidget(self._target_layer_combo, 1)
         apply_layer_btn = QPushButton(self.tr("Apply"))
-        apply_layer_btn.clicked.connect(self._on_apply_layer)
+        bind_signal(apply_layer_btn.clicked, self._on_apply_layer, op="set_objects_layer")
         layer_row.addWidget(apply_layer_btn)
         layout.addLayout(layer_row)
 
@@ -256,26 +256,83 @@ class FindReplacePanel(QWidget):
         self._matched_items.clear()
         self._results_list.clear()
 
+    def layer_refusal_messages(self) -> dict[str, str]:
+        """The status text Apply's ``set_objects_layer`` shows for each refusal code
+        (``layers.SET_OBJECTS_LAYER_CODES``; ``unchanged`` is never shown)."""
+        from open_garden_planner.core.tools.refusal_messages import common_messages
+
+        gone = self.tr("An object or the layer is no longer in the plan")
+        return {
+            **common_messages(),
+            "invalid_layer_id": gone,
+            "unknown_layer": gone,
+            "not_a_list": gone,
+            "empty_list": gone,
+            "repeated_id": gone,
+            "duplicate_uuid": gone,
+            "unchanged": self.tr("The matching objects are already on that layer"),
+        }
+
     def _on_apply_layer(self) -> None:
+        """Move the matches to the chosen layer as ONE undo step: ``set_objects_layer``,
+        the operation the agent's tool runs (#826 group B).
+
+        As the panel always did, the target may be a locked layer and a journal pin moves
+        with the rest (the GUI-only ``onto_locked`` and ``allow_journal_pin``). A match
+        inside a group or on a locked layer is left alone, as the operation refuses it
+        and as Replace species skips it, and the status bar says how many were skipped.
+        Matches already on the target go along: the operation leaves them as they are and
+        the undo label counts every match; when all are there, nothing happens.
+        """
         target_layer_id = self._target_layer_combo.currentData()
         if target_layer_id is None or not self._matched_items:
             return
-        from open_garden_planner.core.commands import MoveToLayerCommand
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.canvas.items.group_item import GroupItem
+        from open_garden_planner.ui.operations.layers import set_objects_layer
+        from open_garden_planner.ui.operations.resolve import item_is_locked
 
-        scene = self._canvas_view.scene()
-        if scene is None:
+        view = self._canvas_view
+        if view.scene() is None:
             return
-        target_layer = scene.get_layer_by_id(target_layer_id)
-        layer_name = target_layer.name if target_layer else str(target_layer_id)
-        items = [i for i in self._eligible_matches() if hasattr(i, "layer_id")]
+        ctx = view.operation_context
+        candidates = [i for i in self._eligible_matches() if hasattr(i, "layer_id")]
+        if not candidates:
+            return
+        members = [i for i in candidates if isinstance(i.parentItem(), GroupItem)]
+        locked = [i for i in candidates if i not in members and item_is_locked(ctx, i)]
+        items = [i for i in candidates if i not in members and i not in locked]
         if not items:
+            view.set_status_message(
+                self.tr(
+                    "No matching object can change layer (skipped {members} inside groups "
+                    "and {locked} on locked layers)"
+                ).format(members=len(members), locked=len(locked))
+            )
             return
-        cmd = MoveToLayerCommand(items, target_layer_id, scene, layer_name)
-        cmd_mgr = getattr(scene, "_command_manager", None)
-        if cmd_mgr:
-            cmd_mgr.execute(cmd)
-        else:
-            cmd.execute()
+        try:
+            result = set_objects_layer(
+                ctx,
+                item_ids=[str(i.item_id) for i in items],
+                layer_id=str(target_layer_id),
+                onto_locked=True,
+                allow_journal_pin=True,
+            )
+        except OperationRefused as refused:
+            if refused.code != "unchanged":
+                view.set_status_message(message_for(self.layer_refusal_messages(), refused))
+            return
+        if members or locked:
+            view.set_status_message(
+                self.tr(
+                    "Moved {count} object(s) to the layer (skipped {members} inside groups "
+                    "and {locked} on locked layers)"
+                ).format(
+                    count=len(result["changed_item_ids"]), members=len(members),
+                    locked=len(locked),
+                )
+            )
 
     def _on_replace_species(self) -> None:
         """Give every matching plant that has a species the one typed here, as ONE undo step.

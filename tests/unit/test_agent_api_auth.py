@@ -132,6 +132,7 @@ WRITE_TOOL_NAMES = frozenset(
         "record_soil_test",
         # US-D2.4: layer write tools.
         "set_object_layer",
+        "set_objects_layer",  # #826 group B
         "create_layer",
         "rename_layer",
         "delete_layer",
@@ -341,8 +342,9 @@ def test_write_tool_names_count() -> None:
     # the owner's machine (list_seasons, list_background_images, list_guild_templates;
     # 143) and the five writes of #824 (settings, view state, selection, tool and sun
     # clock; 148). #826 group A: set_north_orientation (149), the three tour writes (152),
-    # the two reference-point writes (154), create_plant_grid (155).
-    assert len(WRITE_TOOL_NAMES) == 155
+    # the two reference-point writes (154), create_plant_grid (155). #826 group B:
+    # set_objects_layer (156).
+    assert len(WRITE_TOOL_NAMES) == 156
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)
