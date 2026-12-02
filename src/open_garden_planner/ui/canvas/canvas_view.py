@@ -3678,7 +3678,14 @@ class CanvasView(QGraphicsView):
         """Handle key press for tool operations and editing."""
         # Esc's narrower meanings (calibration, vertex editing, group
         # drill-down) take an Esc of their own before a tool is ended.
-        if event.key() == Qt.Key.Key_Escape and self._escape_inner_mode():
+        if event.key() == declare_key(
+            "CanvasView.keyPressEvent", Qt.Key.Key_Escape,
+            view_only=(
+                "Leaves the innermost mode or ends the active tool, as picking another tool does "
+                "(the agent's set_active_tool runs the same deactivate); a pending text note is "
+                "settled by the tool's own cancel, counted at TextTool and CalloutTool."
+            ),
+        ) and self._escape_inner_mode():
             event.accept()
             return
 

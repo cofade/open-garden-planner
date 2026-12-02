@@ -154,9 +154,6 @@
     "key:CalloutTool.key_press": [
       "Key_Escape"
     ],
-    "key:CanvasView.keyPressEvent": [
-      "Key_Escape"
-    ],
     "key:ChamferTool.key_press": [
       "Key_D"
     ],
@@ -169,9 +166,6 @@
     "key:GardenItemMixin.start_label_edit.EditableLabel.keyPressEvent": [
       "Key_Enter",
       "Key_Return"
-    ],
-    "key:GardenPlannerApp.keyPressEvent": [
-      "Key_Escape"
     ],
     "key:PolygonTool.key_press": [
       "Key_Enter",

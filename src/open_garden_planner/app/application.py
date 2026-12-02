@@ -5010,7 +5010,14 @@ class GardenPlannerApp(QMainWindow):
                                      hide_recording=True)
             event.accept()
             return
-        if self._preview_mode and event.key() == Qt.Key.Key_Escape:
+        if self._preview_mode and event.key() == declare_key(
+            "GardenPlannerApp.keyPressEvent", Qt.Key.Key_Escape,
+            view_only=(
+                "Leaves the innermost mode or ends the active tool, as picking another tool does "
+                "(the agent's set_active_tool runs the same deactivate); a pending text note is "
+                "settled by the tool's own cancel, counted at TextTool and CalloutTool."
+            ),
+        ):
             # One Esc means the same thing wherever the focus is: first leave
             # the tool picked inside the preview, then leave the preview. When
             # the canvas has the focus it already consumed that first Esc; this
