@@ -6769,6 +6769,10 @@ class GardenPlannerApp(QMainWindow):
                 "GardenPlannerApp",
                 "Another plan was opened while the picture was fetched; nothing changed."
             ),
+            "georeference_exists": QCoreApplication.translate(
+                "GardenPlannerApp",
+                "This plan already has a georeference; nothing changed."
+            ),
         }
 
     def _on_load_satellite_background(self) -> None:
@@ -6809,7 +6813,9 @@ class GardenPlannerApp(QMainWindow):
 
         # Ask BEFORE anything is replaced: the import binds the plan's georeference to the
         # picture (#1041), so a plan that already has one is told, and "No" leaves the plan
-        # exactly as it was (no new picture beside the old anchor).
+        # exactly as it was (no new picture beside the old anchor). The answer is the
+        # operation's replace_georeference, the argument an agent passes explicitly.
+        replace_georeference = False
         if self._project_manager.georeference is not None:
             answer = QMessageBox.question(
                 self,
@@ -6821,13 +6827,15 @@ class GardenPlannerApp(QMainWindow):
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return
+            replace_georeference = True
 
         # Phase 3 of the satellite import, the operation the agent's
         # load_satellite_background applies with: the old background images go, the
         # picture comes in centred and the canvas takes its size, as ONE undo step (#834).
-        # The GUI also binds the plan's georeference to the picture in that same step
-        # (bind_georeference, north-locked as set_georeference(north_lock=True) stores it),
-        # so one Ctrl+Z brings back the old images, canvas size and georeference (#1041).
+        # The operation also binds the plan's georeference to the picture in that same
+        # step (north-locked as set_georeference(north_lock=True) stores it), for the menu
+        # and the agent alike, so one Ctrl+Z brings back the old images, canvas size and
+        # georeference (#1041).
         from open_garden_planner.core.operations import OperationRefused
         from open_garden_planner.services.network_fetch import encode_satellite_image
         from open_garden_planner.ui.operations.network import apply_satellite_background
@@ -6837,7 +6845,7 @@ class GardenPlannerApp(QMainWindow):
                 self._agent_host.op_context,
                 image=encode_satellite_image(result),
                 document_generation=generation,
-                bind_georeference=True,
+                replace_georeference=replace_georeference,
             )
         except OperationRefused as refused:
             from open_garden_planner.core.tools.refusal_messages import message_for

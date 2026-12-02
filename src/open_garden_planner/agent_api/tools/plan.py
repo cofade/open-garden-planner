@@ -78,9 +78,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         report whether the conversion is locked to a north angle: a calibration, a
         satellite binding and set_georeference(north_lock=true) are, so changing the
         plan's north later does not move them; any other georeference follows the plan's
-        north. File > Load Satellite Background sets the anchor (load_satellite_background
-        does not); set_georeference and calibrate_georeference set it, clear_georeference
-        removes it.
+        north. A satellite import (File > Load Satellite Background or
+        load_satellite_background) sets the anchor; set_georeference and
+        calibrate_georeference set it, clear_georeference removes it.
         """
         view: dict[str, Any] = await anyio.to_thread.run_sync(
             lambda: providers.call("get_georeference")
@@ -111,11 +111,10 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             the plan's north applied on top.) north_lock=true stores the plan's north at
             this moment as fit_north_angle_deg: the conversion then keeps what it is now
             when the plan's north changes later (false: it follows the plan's north).
-            load_satellite_background binds nothing; to bind the north-up picture it adds
-            centred on the canvas, pass the picture's centre lat/lon at the canvas centre,
-            rotation_deg = minus the plan's north angle and north_lock=true: the same
-            georeference File > Load Satellite Background stores (there inside the
-            import's one undo step). Replaces any previous anchor and its calibration;
+            A satellite import (load_satellite_background, File > Load Satellite
+            Background) stores the same georeference as passing the picture's centre
+            lat/lon at the canvas centre, rotation_deg = minus the plan's north angle and
+            north_lock=true, inside the import's one undo step. Replaces any previous anchor and its calibration;
             clear_georeference removes it. Numbers must be finite; latitude
             within +-89.9, longitude within +-180. One undoable step.
 

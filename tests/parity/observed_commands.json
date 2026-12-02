@@ -247,7 +247,8 @@
     "CompoundCommand",
     "CreateItemCommand",
     "DeleteItemsCommand",
-    "ResizeCanvasCommand"
+    "ResizeCanvasCommand",
+    "SetGeoreferenceCommand"
   ],
   "lock_object_position": [
     "AddConstraintCommand"

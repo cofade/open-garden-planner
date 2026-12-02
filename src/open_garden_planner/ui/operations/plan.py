@@ -70,7 +70,7 @@ def georeference_command(
 
     ``north_lock`` stores the plan's north at this moment as ``fit_north_angle_deg``.
     The ``set_georeference`` operation and the satellite import's binding
-    (``network.apply_satellite_background(bind_georeference=True)``) both build their
+    (``network.apply_satellite_background``, from the menu and the agent) both build their
     command here, so a GUI binding and an agent's ``set_georeference(north_lock=true)``
     with the same arguments store the same georeference. Raises ``OperationRefused``
     (``invalid_georeference``) before anything is touched; executes nothing.

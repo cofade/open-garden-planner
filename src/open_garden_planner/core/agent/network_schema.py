@@ -8,7 +8,7 @@ them can hold an API key: the keys never leave the request objects of
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -106,7 +106,7 @@ class SatelliteBackgroundResult(BaseModel):
     )
     undo_description: str = Field(
         description="What one undo reverses: the new picture, the removal of the old "
-        "background images and the canvas resize, together."
+        "background images, the canvas resize and the georeference binding, together."
     )
     canvas_width_cm: float = Field(description="The canvas width now, in cm (the picture's).")
     canvas_height_cm: float = Field(description="The canvas height now, in cm.")
@@ -119,3 +119,10 @@ class SatelliteBackgroundResult(BaseModel):
     meters_per_pixel: float = Field(description="Ground size of one picture pixel, metres.")
     source: str = Field(description="How the picture was fetched ('google_static_maps').")
     attribution: str = Field(description="The picture's attribution line, kept on the image.")
+    georeference_bound: bool = Field(
+        description="True when the plan's georeference changed to the picture's; false "
+        "when it already was exactly that one."
+    )
+    georeference: dict[str, Any] | None = Field(
+        description="The plan's georeference now (get_georeference's 'georeference')."
+    )

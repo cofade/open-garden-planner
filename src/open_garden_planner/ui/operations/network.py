@@ -63,7 +63,9 @@ APPLY_SPECIES_CODES = frozenset({
     "constrained",
 })
 #: The refusal codes of the satellite apply, for the GUI's status text.
-SATELLITE_CODES = frozenset({"invalid_image", "invalid_area_size", "plan_changed"})
+SATELLITE_CODES = frozenset({
+    "invalid_image", "invalid_area_size", "plan_changed", "georeference_exists",
+})
 
 
 def _text(value: Any, name: str, code: str) -> str:
@@ -321,6 +323,23 @@ def store_companion_data(
 # ------------------------------------------------------------------ satellite
 
 
+def _require_georeference_consent(ctx: OpContext, replace_georeference: Any) -> None:
+    """Refuse a satellite import that would replace the plan's georeference unasked.
+
+    The import binds the plan's georeference to the picture (#1041). File > Load
+    Satellite Background asks the user first when the plan already has one; the answer
+    arrives here as ``replace_georeference``, and an agent passes it explicitly. Only
+    ``True`` is consent.
+    """
+    if ctx.project_manager.georeference is not None and replace_georeference is not True:
+        raise OperationRefused(
+            "georeference_exists",
+            "The plan already has a georeference, and a satellite import replaces it with "
+            "the picture's location. Ask the user, then call again with "
+            "replace_georeference=true (or clear_georeference first); nothing changed.",
+        )
+
+
 def _degrees(value: Any, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
         raise OperationRefused("invalid_area", f"{name} must be a finite number of degrees.")
@@ -332,14 +351,22 @@ def _degrees(value: Any, name: str) -> float:
     undo="not_undoable", reason=PREPARE_REASON,
 )
 def prepare_satellite_background(
-    ctx: OpContext, *, north: float, west: float, south: float, east: float
+    ctx: OpContext,
+    *,
+    north: float,
+    west: float,
+    south: float,
+    east: float,
+    replace_georeference: bool = False,
 ) -> dict[str, Any]:
     """Phase 1 of ``load_satellite_background``: check the area and find the key.
 
     The area must be a real rectangle (each side above the map picker's 1e-6 degree
     limit), inside Web Mercator's latitudes, not crossing the 180th meridian, and its
     picture must give a canvas the plan can have (``validate_canvas_size``): the canvas
-    is resized to the picture. All checked before a request is billed.
+    is resized to the picture. A plan that already has a georeference needs
+    ``replace_georeference=True`` (``georeference_exists``). All checked before a
+    request is billed.
     """
     from open_garden_planner.core.plan_io import (
         MAX_CANVAS_CM,
@@ -356,6 +383,7 @@ def prepare_satellite_background(
 
     n, w, s, e = (_degrees(north, "north"), _degrees(west, "west"),
                   _degrees(south, "south"), _degrees(east, "east"))
+    _require_georeference_consent(ctx, replace_georeference)
     if not (s >= -MAX_MERCATOR_LAT and n <= MAX_MERCATOR_LAT):
         raise OperationRefused(
             "invalid_area",
@@ -454,7 +482,7 @@ def apply_satellite_background(
     *,
     image: Any,
     document_generation: int | None = None,
-    bind_georeference: bool = False,
+    replace_georeference: bool = False,
 ) -> dict[str, Any]:
     """Phase 3 of a satellite import: replace the background and resize the canvas.
 
@@ -472,13 +500,15 @@ def apply_satellite_background(
     picture's real size is checked against the canvas limits too (a stitched mosaic can
     overshoot the requested area), so the plan stays loadable.
 
-    ``bind_georeference`` (File > Load Satellite Background passes True; the agent's
-    ``load_satellite_background`` does not, so it binds nothing) adds the plan's
-    georeference for the picture to the SAME compound: the picture's centre (lat, lon)
-    at the new canvas centre, ``rotation_deg`` cancelling the plan's north and locked to
-    that north, built by ``plan.georeference_command`` exactly as
-    ``set_georeference(..., north_lock=True)`` builds it. One undo then also brings the
-    previous georeference back (#1041, ADR-086).
+    The plan's georeference is bound to the picture in the SAME compound, from File >
+    Load Satellite Background and from the agent's ``load_satellite_background`` alike:
+    the picture's centre (lat, lon) at the new canvas centre, ``rotation_deg`` cancelling
+    the plan's north and locked to that north, built by ``plan.georeference_command``
+    exactly as ``set_georeference(..., north_lock=True)`` builds it. One undo then brings
+    back the old images, the old canvas size and the previous georeference (#1041,
+    ADR-086). A plan that already has a georeference is refused
+    (``georeference_exists``) unless ``replace_georeference`` is True: the GUI's answer
+    to its "Update georeference?" question, or the agent's explicit argument.
     """
     from datetime import UTC, datetime
 
@@ -506,6 +536,8 @@ def apply_satellite_background(
             "Another plan was opened or started while the picture was fetched; nothing "
             "changed. Call load_satellite_background again for the plan open now.",
         )
+    # Again here: a georeference may have been set while the picture was fetched.
+    _require_georeference_consent(ctx, replace_georeference)
     if not isinstance(image, SatelliteImage) or not image.png_bytes:
         raise OperationRefused("invalid_image", "image must be a fetched satellite picture.")
     try:
@@ -546,9 +578,7 @@ def apply_satellite_background(
     # size, whatever the scale.
     item.setPos(width_cm / 2 - rect.width() / 2, height_cm / 2 - rect.height() / 2)
     # Built (and refused) before anything changes, the calibration stop included.
-    georeference = (
-        _satellite_georeference(ctx, item, width_cm, height_cm) if bind_georeference else None
-    )
+    georeference = _satellite_georeference(ctx, item, width_cm, height_cm)
     old_images: list[Any] = [i for i in scene.items() if isinstance(i, BackgroundImageItem)]
     # An image being calibrated is about to go: stop the calibration first, as
     # remove_background_image does.
@@ -567,15 +597,10 @@ def apply_satellite_background(
         parts, description=QCoreApplication.translate("Commands", "Load satellite background")
     )
     ctx.command_manager.execute(command)
-    bound: dict[str, Any] = {}
-    if bind_georeference:
-        pm = ctx.project_manager
-        bound = {
-            "georeference_bound": georeference is not None,
-            "georeference": None if pm.georeference is None else pm.georeference.to_dict(),
-        }
+    pm = ctx.project_manager
     return {
-        **bound,
+        "georeference_bound": georeference is not None,
+        "georeference": None if pm.georeference is None else pm.georeference.to_dict(),
         "action": "load_satellite_background",
         "undo_description": command.description,
         "canvas_width_cm": width_cm,
