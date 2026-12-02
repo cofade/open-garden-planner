@@ -159,6 +159,11 @@
     "state": "MERGED",
     "title": "feat: agent parity burn-down group A — north, camera tours, reference points, plant grid, units (part of 826)"
   },
+  "1163": {
+    "is_pr": true,
+    "state": "MERGED",
+    "title": "refactor: agent parity burn-down group C — GUI wiring declared (part of 826)"
+  },
   "12": {
     "is_pr": true,
     "state": "MERGED",
