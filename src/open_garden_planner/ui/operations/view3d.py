@@ -3,15 +3,18 @@ switches, the plan date ahead, the weather, photo mode, a saved photo and a reco
 
 The 3D pane's own controls (the Plan / 3D / Split switch, the Analyze menu, the Weather
 menu, the Capture menu and the photo row, Save Photo) and the agent's tools run these
-bodies. Nothing here touches the plan's undo stack: they are session state of the view
-(the weather is also kept in the plan, as the menu always did), a picture and a video.
+bodies. None of those touches the plan's undo stack: they are session state of the view
+(the weather is also kept in the plan, as the menu always did), a picture and a video. The
+exception is the plan's saved camera tours at the end of the module (#826): saving,
+renaming and deleting one is ONE undo step each, they need no 3D engine, and a recording
+does not refuse them (a saved tour is plan data; the recording runs its own spec).
 
 **One guard.** Every operation that needs the 3D view running asks ``_engine`` first, which
 refuses with ``CaptureRefused``'s own code and sentence (``workspace_capture.BLOCKERS``)
 instead of calling a setter that would silently do nothing without an engine. While a
 camera tour is RECORDED (a run that writes a file) every operation here refuses with
-``recording``, except the read and the cancel: the recording drives the sim clock and the
-camera. A preview of a tour in the dialog does not count (the owner's own controls keep
+``recording``, except the reads, the cancel and the saved-tour writes: the recording drives
+the sim clock and the camera. A preview of a tour in the dialog does not count (the owner's own controls keep
 working as they always did); it still blocks a picture (``capture_blocker``).
 
 **One clock rule.** A write of the shared sun clock (``set_sun_clock``, a day sweep, the years

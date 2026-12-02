@@ -227,6 +227,30 @@ def test_edit_refuses_a_parent_for_a_constrained_point(rig: Any) -> None:
              parent_id=str(bed.item_id))
 
 
+def test_a_locked_point_whose_parent_is_gone_can_still_be_renamed(rig: Any) -> None:
+    """The editor hands a locked point's binding back as it is, a deleted parent's id
+    included; that is the binding the point has, not a new parent to check."""
+    from open_garden_planner.ui.operations.constraints import lock_object_position
+
+    ctx, bed = rig
+    item_id = _placed(ctx, parent_id=str(bed.item_id))
+    lock_object_position(ctx, item_id=item_id)
+    ctx.scene.removeItem(bed)
+    _one_step(ctx, ops.edit_reference_point, item_id=item_id, name="Renamed",
+              parent_id=str(bed.item_id))
+    assert ref.parent_id(_item(ctx, item_id).metadata) == bed.item_id
+
+
+def test_a_point_inside_a_group_is_edited_as_the_editor_does(rig: Any) -> None:
+    from open_garden_planner.ui.operations.selection import group_objects
+
+    ctx, bed = rig
+    first, second = _placed(ctx), _placed(ctx, x=600.0)
+    group_objects(ctx, item_ids=[first, second])
+    _one_step(ctx, ops.edit_reference_point, item_id=first, name="In a group", size=12)
+    assert _item(ctx, first).name == "In a group"
+
+
 def test_edit_refuses_a_point_on_a_locked_layer(rig: Any) -> None:
     ctx, _bed = rig
     item_id = _placed(ctx)

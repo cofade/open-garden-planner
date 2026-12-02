@@ -96,7 +96,7 @@ def test_a_grid_is_one_step_in_row_order_from_the_south_west(ctx: OpContext) -> 
     ]
 
 
-@pytest.mark.parametrize("angle", [27.0, 90.0, -142.0])
+@pytest.mark.parametrize("angle", [27.0, 90.0, -142.0, 725.0])
 def test_the_turn_is_the_tools_own_frame(ctx: OpContext, angle: float) -> None:
     """Pinned against ``PlantGridTool._transform`` (translate, then rotate): a positive
     angle turns east toward north in the Y-up scene."""
@@ -146,7 +146,7 @@ def test_a_species_record_from_the_search_dialog_is_used_as_it_is(ctx: OpContext
         ({"rows": 2.0}, "invalid_count"),
         ({"width_cm": 1.0}, "invalid_size"),
         ({"height_cm": float("nan")}, "invalid_size"),
-        ({"rotation_deg": 400.0}, "invalid_value"),
+        ({"rotation_deg": float("inf")}, "invalid_value"),
         ({"diameter_cm": 6000.0}, "invalid_diameter"),
         ({"x": 1950.0}, "outside_plan"),
         ({"group": "yes"}, "invalid_value"),
@@ -157,9 +157,12 @@ def test_refusals(ctx: OpContext, changes: dict[str, Any], code: str) -> None:
     _refuses(ctx, code, **{**GRID, **changes})
 
 
-def test_a_locked_layer_is_refused(ctx: OpContext) -> None:
+def test_a_locked_layer_is_refused_before_any_question(ctx: OpContext) -> None:
     ctx.scene.active_layer.locked = True
     _refuses(ctx, "locked_layer", **GRID)
+    with pytest.raises(OperationRefused) as caught:
+        ops.prepare_plant_grid(ctx, **GRID)   # what the tool runs before it asks
+    assert caught.value.code == "locked_layer"
 
 
 def test_prepare_changes_nothing(ctx: OpContext) -> None:

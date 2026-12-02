@@ -1760,7 +1760,12 @@ def test_the_scan_is_not_blind(real_scan: g7.Scan) -> None:
     counts = g7.counts(real_scan)
     assert real_scan.python_files > 400
     assert real_scan.qml_files >= 3
-    assert sum(v for k, v in counts.items() if k.startswith("connect:")) > 300
+    # Undeclared connections shrink as handlers move to bind_signal (#826 group A); the
+    # scan is blind only if it sees few connections in total, declared ones included.
+    declared_signals = sum(1 for d in real_scan.declarations if d.helper == "bind_signal")
+    connections = sum(v for k, v in counts.items() if k.startswith("connect:"))
+    assert connections + declared_signals > 300
+    assert connections >= 200, "the raw connections too, as for QAction below"
     # Undeclared QAction sites shrink as entries move to bind_action (#815, #824); the scan
     # is blind only if it sees few QAction constructions in total.
     declared_actions = sum(1 for d in real_scan.declarations if d.helper == "bind_action")

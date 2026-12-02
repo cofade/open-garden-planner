@@ -293,7 +293,8 @@ def place_reference_point(view: CanvasView, position: QPointF) -> bool:
 
     scene = view._canvas_scene
     if usable_layer(scene, None) is None:   # refused before the dialog asks anything
-        view.set_status_message(refusal_text("no_layer"))
+        view.set_status_message(QCoreApplication.translate(
+            "ReferencePoints", "Choose a visible, unlocked layer to place a reference point."))
         return False
     options = point_dialog(view, None, position)
     if options is None:
@@ -307,8 +308,8 @@ def place_reference_point(view: CanvasView, position: QPointF) -> bool:
     except OperationRefused as refused:
         view.set_status_message(refusal_text(refused.code))
         return False
-    item = cast("ReferencePointItem | None", scene.find_item_by_id(UUID(result["item_id"])))
-    if item is not None:
+    item = scene.find_item_by_id(UUID(result["item_id"]))
+    if isinstance(item, ReferencePointItem):
         scene.clearSelection()
         item.setSelected(True)
         view.set_status_message(reference_status(item))
@@ -330,7 +331,8 @@ def edit_reference_point(item: ReferencePointItem) -> None:
     view = cast("CanvasView", scene.views()[0])
     layer = scene.get_layer_by_id(item.layer_id) if item.layer_id else None
     if layer is not None and layer.locked:
-        view.set_status_message(refusal_text("locked_layer"))
+        view.set_status_message(QCoreApplication.translate(
+            "ReferencePoints", "Unlock the layer to edit this reference point."))
         return
     options = point_dialog(view, item)
     if options is None:

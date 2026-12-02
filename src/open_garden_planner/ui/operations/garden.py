@@ -2015,7 +2015,8 @@ def prepare_plant_grid(
     height = _grid_number(height_cm, "height_cm", MIN_SPAN_CM, MAX_SPAN_CM, "invalid_size")
     cx = _grid_number(x, "x", -MAX_SPAN_CM, 2 * MAX_SPAN_CM, "invalid_value")
     cy = _grid_number(y, "y", -MAX_SPAN_CM, 2 * MAX_SPAN_CM, "invalid_value")
-    angle = _grid_number(rotation_deg, "rotation_deg", -360.0, 360.0, "invalid_value")
+    # Any finite turn: the tool's rotate handle adds up turns without wrapping them.
+    angle = _grid_number(rotation_deg, "rotation_deg", -1e6, 1e6, "invalid_value")
     if diameter_cm is None:
         diameter, explicit = grid_plant_diameter(record)
     else:
@@ -2034,6 +2035,17 @@ def prepare_plant_grid(
         transform.map(QPointF(px, py))
         for px, py in cell_centers(counts[0], counts[1], width, height)
     ]
+    from open_garden_planner.core.permaculture_commands import placement_layer
+
+    # The layer ``build_plant`` puts the plants on (the species' food-forest layer or the
+    # active one): a locked one is refused here, before the tool's group question.
+    layer = placement_layer(ctx.scene, record, bool(ctx.view.auto_assign_permaculture_layers))
+    if layer is not None and layer.locked:
+        raise OperationRefused(
+            "locked_layer",
+            f"The plants would land on the locked layer {layer.name!r}; unlock it with "
+            "set_layer_property(layer_id, locked=False) or make another layer active.",
+        )
     canvas = ctx.scene.canvas_rect
     outside = [point for point in positions if not canvas.contains(point)]
     if outside:
@@ -2081,7 +2093,6 @@ def create_plant_grid(
         CreateItemsCommand,
         GroupCommand,
     )
-    from open_garden_planner.core.operations import OperationRefused
     from open_garden_planner.models.plant_data import species_key
     from open_garden_planner.ui.plant_creation import build_species_plant
 
@@ -2096,14 +2107,6 @@ def create_plant_grid(
                             diameter_cm=plan["diameter_cm"], auto_assign=auto_assign)
         for position in plan["positions"]
     ]
-    for layer_id in {item.layer_id for item in items}:
-        layer = ctx.scene.get_layer_by_id(layer_id) if layer_id is not None else None
-        if layer is not None and layer.locked:
-            raise OperationRefused(
-                "locked_layer",
-                f"The plants would land on the locked layer {layer.name!r}; unlock it with "
-                "set_layer_property(layer_id, locked=False) or make another layer active.",
-            )
     create = CreateItemsCommand(
         ctx.scene, items, QCoreApplication.translate("PlantGridTool", "plants"))
     command = CompoundCommand([create, GroupCommand(ctx.scene, items)]) if group else create

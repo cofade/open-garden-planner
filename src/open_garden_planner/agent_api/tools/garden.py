@@ -1572,8 +1572,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
             Fails, with nothing changed, if the species is not in the plant catalogue
             (search_plant_catalog), if rows or columns is not 1 to 20, if a side is not 2
-            to 100000 cm, if rotation_deg is not -360 to 360, if diameter_cm is not 2 to
-            5000, if any plant centre would lie outside the plan, if the plants' layer is
+            to 100000 cm, if rotation_deg is not a finite number, if diameter_cm is not 2
+            to 5000, if any plant centre would lie outside the plan, if the plants' layer is
             locked, or if group is true for a single plant.
 
             Args:

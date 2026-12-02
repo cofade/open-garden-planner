@@ -527,8 +527,8 @@ REFERENCE_POINT_CODES = frozenset({
 
 
 def _point_name(name: Any) -> str:
-    if not isinstance(name, str) or len(name) > 200:
-        raise OperationRefused("invalid_name", "name must be a text of at most 200 characters.")
+    if not isinstance(name, str):
+        raise OperationRefused("invalid_name", "name must be a text.")
     return name.strip()
 
 
@@ -698,7 +698,9 @@ def edit_reference_point(
         point_edit_command,
     )
 
-    item = resolve_item(ctx, item_id)
+    # A point inside a group is edited as the editor edits it (a double-click in the
+    # drill-down); the shared checks still refuse a locked layer and a scaled group.
+    item = resolve_item(ctx, item_id, allow_group_member=True)
     if not ref.is_reference_point(item):
         raise OperationRefused(
             "not_a_reference_point",
@@ -708,7 +710,9 @@ def edit_reference_point(
     text = previous.name if name is None else _point_name(name)
     if on_contour is not None and not isinstance(on_contour, bool):
         raise OperationRefused("invalid_value", "on_contour must be true or false.")
-    if parent_id is None:
+    if parent_id is None or (previous.parent_id is not None
+                             and parent_id == str(previous.parent_id)):
+        # The binding it has, even when that parent is gone (a locked point keeps it).
         parent_uuid = previous.parent_id
     elif parent_id == "":
         parent_uuid = None
