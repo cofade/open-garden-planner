@@ -133,7 +133,7 @@
     "qaction": 1,
     "qshortcut": 1,
     "add_action_text": 14,
-    "connect:clicked": 39,
+    "connect:clicked": 40,
     "connect:triggered": 4,
     "connect:toggled": 10,
     "connect:activated": 0,

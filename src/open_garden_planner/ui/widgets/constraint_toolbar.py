@@ -30,6 +30,18 @@ class _ToolEntry(NamedTuple):
 # Separator sentinel
 _SEP = None
 
+#: The tools whose activation from this toolbar opens a prompt that writes the tool's
+#: memory to the settings (Fillet's radius, Chamfer's distance): their buttons are not
+#: view-only, so they stay counted by gate G7 (#826 group C). A test keeps this set in
+#: step with every tool whose ``activate()`` reads ``prompts_allowed``.
+PROMPTING_TOOLS: frozenset[ToolType] = frozenset({ToolType.FILLET, ToolType.CHAMFER})
+
+#: The CAD editing tools (not constraints): each makes its edit by its own clicks.
+_CAD_EDIT_TOOLS: frozenset[ToolType] = frozenset({
+    ToolType.CONSTRUCTION_LINE, ToolType.CONSTRUCTION_CIRCLE, ToolType.TRIM_EXTEND,
+    ToolType.SPLIT, ToolType.OFFSET, ToolType.MIRROR,
+})
+
 # Full toolbar layout: implemented tools first, then grouped by category.
 _TOOLBAR_ENTRIES: list[_ToolEntry | None] = [
     # ── Dimensional ──────────────────────────────────────────────────────────
@@ -186,11 +198,20 @@ class ConstraintToolbar(QToolBar):
                 self._button_group.addButton(button)
                 self._buttons[entry.tool_type] = button  # type: ignore[index]
                 tool_type = entry.tool_type
-                bind_signal(
-                    button.clicked,
-                    lambda _checked, tt=tool_type: self.tool_selected.emit(tt),
-                    view_only="Arms a constraint tool; the constraint is added by the tool's clicks, an entry of its own.",
-                )
+                arm = lambda _checked, tt=tool_type: self.tool_selected.emit(tt)  # noqa: E731
+                if tool_type in PROMPTING_TOOLS:
+                    # Arming opens a prompt that writes the tool's memory to the settings.
+                    button.clicked.connect(arm)
+                elif tool_type in _CAD_EDIT_TOOLS:
+                    bind_signal(
+                        button.clicked, arm,
+                        view_only="Arms a CAD tool; the edit is made by the tool's clicks, an entry of its own.",
+                    )
+                else:
+                    bind_signal(
+                        button.clicked, arm,
+                        view_only="Arms a constraint tool; the constraint is added by the tool's clicks, an entry of its own.",
+                    )
 
             self.addWidget(button)
             self._icon_buttons.append((button, entry.icon_name))
