@@ -1541,8 +1541,11 @@ the operation it triggers, or why it changes no data. Build it through
 - **Exactly one of `op=` or `view_only=`, as a string literal.** `op` names an operation in
   `core.operations.OPERATIONS` (a test checks it); `view_only` is a non-empty English reason
   for reviewers, never translated. Both, neither, a blank reason or a computed value fails the
-  gate. An entry that opens a window or arms a tool is view-only; the window's own controls are
-  entries of their own.
+  gate. An entry that opens a window is view-only when the window's writes are declared or
+  counted at its own controls (Preferences: its Save is the counted write). Arming a tool is
+  view-only only for a tool that does not prompt on activation: Fillet and Chamfer open a
+  prompt that writes the tool's memory, so their buttons stay counted
+  (`tests/unit/test_tool_arming_declarations.py` finds every prompting tool from the source).
 - **Translate at the call site.** The helpers never call `tr`; keep `self.tr(...)` or
   `QCoreApplication.translate(...)` where it was, so the catalog key and its context do not
   change.
@@ -11884,9 +11887,9 @@ package 2 (#817-#820, #832; 127 tools). Before it, 18 tests with 9 domain tests 
 baseline is zero. The other baselines are NOT zero; #826's acceptance row asks for zero (apart
 from the live-preview entries), so that row is unmet (TD-043) and burns down in follow-up pull
 requests: G1 counts 52 constructions of 31 command classes and 59 pushes, G2 47 writes of 37
-kinds, G7 133 actions and connections, plus 14 key tables (19 key codes), after groups A and C
-below (it started from 60 and 36, 66, 48 and 38, and 378 with 57 key tables of 95 key codes).
-What they are, by kind:
+kinds, after group A below (it started from 60 and 36, 66, 48 and 38); G7 after group C is
+in the [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md) (it started from 378 actions and connections and
+57 key tables). What they are, by kind:
 
 - *A data-changing GUI action with NO operation* (16 of the 174 G1/G2 sites; none left): Set
   North Orientation, the saved camera tours (save, rename, delete), the Plant Grid tool's
@@ -11911,17 +11914,17 @@ What they are, by kind:
   switches (never exposed to an agent, §8.19), a tool's memory of its last value, the window
   geometry, the project lifecycle inside load/save/new and autosave recovery, and the plant
   library sync on load.
-- *G7 entry points* (group C, burnt down from 372 actions and connections and 57 key tables to
-  133 and 14): 299 sites were declared, 242 `view_only=` (camera keys, dialog drafts, list
-  filters, tool drafts' Esc and Backspace, windows that only open) and 57 `op=` where the
-  handler runs the operation or the body it shares (Delete reaches `delete_objects`, Edit >
-  Undo and Redo now call `undo` and `redo`). What stays counted changes data: a handler that
+- *G7 entry points* (group C, burnt down; the counts are in the snapshot): `view_only=` for
+  camera keys, dialog drafts, list filters, tool drafts' Esc and Backspace, windows that only
+  open and tools that do not prompt on activation; `op=` where the handler runs the operation
+  or the body it shares (Delete reaches `delete_objects`, Edit > Undo and Redo now call `undo`
+  and `redo`). What stays counted changes data, or is not yet proven not to: a handler that
   builds its own write (the Layers panel, the Properties and plant panels' fields, Show Area,
   Move to Layer, Arrange, the Tasks view, the welcome window, the exports of the shopping list
   and harvest), a write with no operation (photo attachment, the AI client's config, the
-  renderer flag, the update download), a key that finishes or commits (Return in the drawing
-  tools and the label editor, Esc in the text editors and the window's Esc rule, which can end
-  a text placement), and Exit. The list with a reason per site is in the group C section of the
+  renderer flag, the update download, the Fillet and Chamfer prompts), a key that finishes or
+  commits (Return in the drawing tools and the label editor, Esc in the text editors), and
+  Exit. The list with a reason per site is in the group C section of the
   [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).
 
 **Known holes.** Each is planted as an `xfail(strict=True)` test in

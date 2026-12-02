@@ -1,12 +1,10 @@
 # Agent parity G7 sites, December 2026 (#826)
 
-One line per site the G7 scan lists without a declaration (`file:line | kind | key`), measured 2026-12-02 after group C of [agent-parity-baseline-2026-12.md](agent-parity-baseline-2026-12.md) was burnt down (the first measurement listed 476 lines; group C declared 299 sites). Every line left changes data: the group C section of the baseline snapshot gives each one's operation or the reason it has none. The 154 lines are 133 actions and connections plus 21 key lines for 19 key codes (a key code can sit on several lines of one handler).
+One line per site the G7 scan lists without a declaration (`file:line | kind | key`), measured 2026-12-02 after group C of [agent-parity-baseline-2026-12.md](agent-parity-baseline-2026-12.md) was burnt down (the first measurement listed 476 lines). Every line left changes data, or is not yet proven not to: the group C section of the baseline snapshot gives each one's operation or the reason it has none. The 151 lines are 134 actions and connections plus 17 key lines (a key code can sit on several lines of one handler).
 
 ```text
 app/application.py:584 | qaction | 
 app/application.py:587 | connect:triggered | 
-app/application.py:5013 | key:GardenPlannerApp.keyPressEvent | Key_Escape
-app/application.py:5027 | key:GardenPlannerApp.keyPressEvent | Key_Escape
 core/tools/bezier_tool.py:141 | key:BezierTool.key_press | Key_Return
 core/tools/bezier_tool.py:141 | key:BezierTool.key_press | Key_Enter
 core/tools/callout_tool.py:101 | key:CalloutTool.key_press | Key_Escape
@@ -17,8 +15,6 @@ core/tools/polygon_tool.py:134 | key:PolygonTool.key_press | Key_Enter
 core/tools/polyline_tool.py:118 | key:PolylineTool.key_press | Key_Return
 core/tools/polyline_tool.py:118 | key:PolylineTool.key_press | Key_Enter
 core/tools/text_tool.py:72 | key:TextTool.key_press | Key_Escape
-ui/canvas/canvas_view.py:3681 | key:CanvasView.keyPressEvent | Key_Escape
-ui/canvas/canvas_view.py:3786 | key:CanvasView.keyPressEvent | Key_Escape
 ui/canvas/items/callout_item.py:55 | key:_CalloutTextChild.keyPressEvent | Key_Escape
 ui/canvas/items/circle_item.py:1221 | add_action_text | 
 ui/canvas/items/ellipse_item.py:277 | add_action_text | 
@@ -149,6 +145,7 @@ ui/views/tasks_view.py:167 | connect:clicked |
 ui/views/tasks_view.py:420 | connect:clicked | 
 ui/views/tasks_view.py:422 | connect:clicked | 
 ui/widgets/category_toolbar.py:83 | qshortcut | 
+ui/widgets/constraint_toolbar.py:204 | connect:clicked | 
 ui/widgets/dynamic_input_overlay.py:221 | key:DynamicInputOverlay._finalize_via_tool | Key_Return
 ui/widgets/dynamic_input_overlay.py:340 | key:_DynamicLineEdit.keyPressEvent | Key_Return
 ui/widgets/dynamic_input_overlay.py:340 | key:_DynamicLineEdit.keyPressEvent | Key_Enter

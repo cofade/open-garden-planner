@@ -22,7 +22,7 @@ after group C (#826 group C pull request, same day): the G7 entry points were de
 | G1 pushes | 66 (`execute` 51, `register_applied` 8, `register_applied_with_membership` 7) | 59 (`execute` 44, the others unchanged) | 59 (unchanged) |
 | G2 writes | 48 (38 keys) | 47 (37 keys) | 47 (unchanged) |
 | G3 | 0 | 0 | 0 |
-| G7 | 378 actions and connections, plus 57 key tables holding 95 key codes (the scan lists 476 lines: 378 plus 98 key lines, because one key code can sit on several lines) | 372 actions and connections (the north menu entry and the four tour buttons are declared), the same 57 key tables | 133 actions and connections, plus 14 key tables holding 19 key codes (299 declarations added: 242 `view_only=`, 57 `op=`) |
+| G7 | 378 actions and connections, plus 57 key tables holding 95 key codes (the scan lists 476 lines: 378 plus 98 key lines, because one key code can sit on several lines) | 372 actions and connections (the north menu entry and the four tour buttons are declared), the same 57 key tables | 134 actions and connections, plus 12 key tables holding 17 key codes (296 declarations added: 245 `view_only=`, 51 `op=`) |
 | Live-preview exceptions | 6 (resize and rotate handles, listed in the baseline file) | 6 | 6 |
 | Exemptions | 0 (`quality/agent-parity-exemptions.json` is empty) | 0 | 0 |
 
@@ -32,7 +32,7 @@ after group C (#826 group C pull request, same day): the G7 entry points were de
 |---|---|
 | A. Changes data, NO operation | **16** (G1/G2); burnt down, 0 left |
 | B. Operation exists; routing needs a policy decision or translated GUI refusal texts | 85 (G1/G2) |
-| C. G7 entry points needing an `op=` / `view_only=` / `declare_key` declaration | 476 scan lines; burnt down to 133 actions and connections and 14 key tables, each of which changes data (see the group C section) |
+| C. G7 entry points needing an `op=` / `view_only=` / `declare_key` declaration | 476 scan lines; burnt down to 134 actions and connections and 12 key tables, each of which changes data or is not yet proven not to (see the group C section) |
 | D. Allowed by design or must stay | 73 (G1/G2), plus the 6 live-preview entries |
 
 Group A, by action: Set North Orientation (2), the saved camera tours save/rename/delete (6),
@@ -47,13 +47,12 @@ with the operation it waits for or the reason it has none.
 ## G7 entry points (group C)
 
 Burnt down on 2026-12-02 (#826 group C pull request): every one of the 470 scan lines left
-after group A (of the 476 first measured) was classified by reading its handler. 299
-declarations were added, 242 `view_only=` and 57 `op=`, and 316 lines went (fewer
+after group A (of the 476 first measured) was classified by reading its handler. 296
+declarations were added, 245 `view_only=` and 51 `op=`, and 317 lines went (fewer
 declarations than lines: one `bind_action` replaces a `QAction` line and its connection line,
-and one `declare_key` covers every test of that key in its handler);
-`--update-baseline` lowered the G7 section from 372 actions and connections and 57 key tables
-(95 key codes) to **133** and **14** (19 key codes). What is left changes data and is listed
-below; [agent-parity-g7-sites-2026-12.md](agent-parity-g7-sites-2026-12.md) lists the counted
+and one `declare_key` covers every test of that key in its handler). The G7 section went from
+372 actions and connections and 57 key tables (95 key codes) to **134** and **12** (17 key
+codes). Every site left changes data, or is not yet proven not to, and is listed below; [agent-parity-g7-sites-2026-12.md](agent-parity-g7-sites-2026-12.md) lists the counted
 lines as they now stand.
 
 | Family | Before | After |
@@ -61,7 +60,7 @@ lines as they now stand.
 | `qaction` | 16 | 1 |
 | `qshortcut` | 1 | 1 |
 | `add_action_text` | 59 | 14 |
-| `connect:clicked` | 107 | 39 |
+| `connect:clicked` | 107 | 40 |
 | `connect:triggered` | 30 | 4 |
 | `connect:toggled` | 25 | 10 |
 | `connect:currentIndexChanged` | 46 | 19 |
@@ -74,17 +73,23 @@ lines as they now stand.
 | `connect:activated` | 2 | 0 |
 | `connect:currentTextChanged` | 1 | 0 |
 | `connect:sliderReleased` | 2 | 1 |
-| key tables (key codes) | 57 (95) | 14 (19) |
+| key tables (key codes) | 57 (95) | 12 (17) |
 
 **Outcome by area.** `view_only=`: the 3D camera keys (orbit, walk, the before/after wipe) and
 the Camera Tour dialog's draft controls and Preview; the toolbars, gallery, search field,
 minimap, sun clock controls (the clock is view state, as `set_sun_clock` declares), weather and
 reminder bars; dialog fields that edit an unsaved draft or a preview, clipboard copies, close
-buttons, key tests and the frost-date and plant searches; Preferences' fields until Save; list
+buttons, key tests and the frost-date and plant searches (they write only an on-disk lookup
+cache); Preferences' fields until Save, and the Preferences entry itself (a window whose
+writes are counted at its own Save); list
 filters and navigation in the panels and views; the canvas items' vertex-mode, label and
 text-edit entries and the split tool entry; the drawing and CAD tools' Esc and Backspace on a
-draft; the main window's Select All, Preferences, About and window-opening entries and the tab
-shortcuts. `op=` (the handler runs the operation or the body it shares): `delete_objects` (the
+draft; the constraint toolbar's constraint and CAD editing tools (arming a tool is view-only
+only for a tool that does not prompt on activation: Fillet and Chamfer do, so they stay
+counted, and `tests/unit/test_tool_arming_declarations.py` keeps every view-only arming entry
+off the prompting tools); the window's and the canvas's Esc rule (it ends the active tool as
+picking another tool does, and the agent's `set_active_tool` runs the same `deactivate`); the
+main window's Select All, About and window-opening entries and the tab shortcuts. `op=` (the handler runs the operation or the body it shares): `delete_objects` (the
 items' Delete entries and keys, the Edit menu's Delete connection, the reference point's
 Delete), `group_objects`, `ungroup_objects`, `change_object_type`, `copy_objects`,
 `duplicate_objects`, `edit_reference_point`, `add_to_guild`, `remove_from_guild`,
@@ -93,7 +98,8 @@ Delete), `group_objects`, `ungroup_objects`, `change_object_type`, `copy_objects
 `reset_propagation_dates`, `create_plant_grid`, `import_background_image`,
 `apply_satellite_background`, `set_garden_location`, and `undo` and `redo` (Edit > Undo and
 Redo called the command manager directly and now call the two operations; the can-undo check
-and the status texts stayed).
+and the status texts stayed). Each entry is declared once: a menu entry is one
+`bind_action(..., triggered=...)`.
 
 **Wiring.** `bind_signal(sig, slot)` is `sig.connect(slot)`; `bind_action(text, parent=menu,
 triggered=...)` plus `menu.addAction(action)` replaces `menu.addAction(text)` with the same
@@ -101,9 +107,13 @@ parent, so the menus' `action.parent() is submenu` tests hold. `bind_signal` now
 signal as its slot (three connections forward to a widget's own signal). Code under `core/`
 imports `declare_key` inside the key handler (the layering forbids a module-level `ui` import).
 
-### Undeclared and data-changing: what stays counted
+### Undeclared: what stays counted
+
+Each site below changes data, or is not yet proven not to.
 
 Group B: an operation exists, the handler builds its own write.
+
+- `app/application.py:387, 395, 401, 409, 425, 434, 3287`: declared before group C as `op="new_plan"`, `new_plan_from_template`, `open_plan` and `save_plan` (the File menu's New Project, New from example, New from template, Open, Save, Save As and the recent files), but their handlers (`_new_project_document` at 2908, `_load_project_file` at 3131, `_save_to_file` at 3449) do not run the operation yet. G7 does not count them, being declared; they are listed so group B routes them.
 
 - `ui/panels/layers_panel.py:93, 106, 123, 162, 295, 297, 308`: visibility, lock, rename commit, Delete Layer, the opacity slider (live, then committed) and Add: `set_layer_property`, `rename_layer`, `delete_layer` (policy: it refuses a locked layer), `create_layer`.
 - `ui/panels/properties_panel.py:212, 763, 816, 851, 876, 894, 912, 1163, 1266, 1326, 1329, 1358, 1394, 1397, 1442, 1445, 1507, 1508, 1563, 1695-1698, 1791, 1836, 1859, 1878, 1897, 1955, 2089, 2101, 2106, 2118, 2269, 2297, 2343, 2366, 2394, 2423, 2499, 2519`: every field that commits (PropertyEdits, the colour buttons' `color_changed`, unlink, arrange, position and size, transform): `set_object_properties`, `set_object_layer`, `change_object_type`, `set_parent_bed`, `arrange_object`, `move_objects`, `resize_object`, `set_object_height`.
@@ -131,14 +141,12 @@ No operation (a parity gap, or a write never offered to an agent).
 - `ui/dialogs/preferences_dialog.py:381, 424, 448`: the Agent API switches (reading the token creates and stores one) and Regenerate token (never exposed, section 8.19).
 - `ui/view3d/workspace.py:1019, 1028`: the renderer compatibility switches write the flag file for the next start.
 - `ui/widgets/update_bar.py:147`: Download and install the update (a process, not plan data).
-- `core/tools/chamfer_tool.py:70` (D), `fillet_tool.py:88` (R), `ui/canvas/plant_grid_tool.py:336` (the rows-and-columns button): the tool's memory in the settings (group D's `NOT_A_CHOICE`).
+- `core/tools/chamfer_tool.py:70` (D), `fillet_tool.py:88` (R), `ui/widgets/constraint_toolbar.py:204` (the Fillet and Chamfer buttons: arming either opens the same prompt), `ui/canvas/plant_grid_tool.py:336` (the rows-and-columns button): the tool's memory in the settings (group D's `NOT_A_CHOICE`).
 - `ui/widgets/category_toolbar.py:83`: the Ctrl+F `QShortcut` (focuses the search field; its `activated` connection is declared view_only, but `binding.py` has no helper for a `QShortcut` construction).
 
 Not sure it is view-only, so left counted.
 
 - `app/application.py:584, 587` (Exit): closing the window can save through the unsaved-changes prompt (`_save_to_file`, group B).
-- `app/application.py:5013, 5027` (`GardenPlannerApp.keyPressEvent`) and `ui/canvas/canvas_view.py:3681, 3786` (`CanvasView.keyPressEvent`), Esc: one declaration covers both branches of a handler, and ending the Text or Callout tool commits or withdraws its pending placement.
-- Side by side with that Esc rule, for one owner decision: picking another tool (the toolbars, a gallery item, a search result's Return, a context menu's Edit Vertices or the split entry) ends the active tool the same way (`TextTool.cancel` commits a note that has text and withdraws an empty one), yet those entries are declared `view_only=` under section 8.9.23's "an entry that arms a tool is view-only". If the owner rules that ending a tool is view-only, the two Esc handlers can be declared; if not, the tool-picking entries go back to undeclared.
 
 Declared, with a judgement worth a second look: `ui/widgets/unit_spin_box.py:119` (Return in
 a unit field is view-only; the field's owner writes on `editingFinished`, counted there),
@@ -148,13 +156,6 @@ a unit field is view-only; the field's owner writes on `editingFinished`, counte
 Garden menu's "Set default soil test" already was), Preferences (view-only: its Save is the
 counted write; the handler only applies the settings to the running app), and the online plant
 search (view-only: it spends the user's quota but writes nothing).
-
-Found, not changed: declarations older than group C that name an operation their handler
-does not run yet. The File menu's New Project, New from example/template, Open, the recent
-files, Save and Save As (`app/application.py`: `_setup_file_menu` and the recent-files menu) declare `op="new_plan"`,
-`new_plan_from_template`, `open_plan` and `save_plan`, while `_new_project_document`,
-`_load_project_file` and `_save_to_file` are group B sites above. They belong to group B's
-routing; group C left them as they are.
 
 ## Sites (G1/G2)
 

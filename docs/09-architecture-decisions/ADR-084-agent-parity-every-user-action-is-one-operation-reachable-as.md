@@ -1707,10 +1707,12 @@ was classified by reading its handler.
   after its own input (`delete_items` for `delete_objects`, `add_soil_record` for
   `record_soil_test`, `apply_propagation_steps` for the propagation dates), as the Garden
   menu's soil entry already did. A handler that builds its own write stays undeclared until
-  group B routes it; a write with no operation stays undeclared and is listed as a gap. Where
-  one declaration would have to cover a write and a non-write (the Esc rule of
-  `GardenPlannerApp` and `CanvasView`, which can end a text placement; a loop of Plant Grid
-  buttons), the site stays counted or the loop is split by button.
+  group B routes it; a write with no operation stays undeclared and is listed as a gap. A
+  loop whose buttons differ (the Plant Grid's, the constraint toolbar's) is split by button.
+  The Esc rule of `GardenPlannerApp` and `CanvasView` is view-only, like picking another
+  tool: both end the active tool through the `deactivate` the agent's `set_active_tool` runs;
+  the Esc inside the Text and Callout tools' own `key_press` settles the note and stays
+  counted.
 - **Edit > Undo and Redo run the operations.** Their handlers called the command manager
   directly; they now call `ui/operations/history.undo` and `redo` on the app's context, keeping
   the can-undo check and the status texts, so nothing visible changed.
@@ -1720,8 +1722,10 @@ was classified by reading its handler.
   `QAction` and belongs with the GUI.
 - **`bind_signal` takes a signal as the slot**, as `signal.connect` does (three connections
   forward to a widget's own signal).
-- **Result:** 299 declarations (242 `view_only=`, 57 `op=`); G7 from 372 actions and
-  connections and 57 key tables (95 key codes) to 133 and 14 (19); G1 and G2 unchanged. The
-  blind-scan floors of `test_the_scan_is_not_blind` were lowered to just below the new counts.
-  The per-site list of what stays: the group C section of
-  `docs/11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md`.
+- **Arming a tool is view-only only for a tool that does not prompt on activation.** Fillet
+  and Chamfer open a prompt that writes the tool's memory; their toolbar buttons stay counted,
+  and a test finds every prompting tool from the source and keeps view-only arming entries
+  off them.
+- **Result:** G1 and G2 unchanged; the counts, the blind-scan floors and the per-site list of
+  what stays are in the group C section of
+  [the baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).
