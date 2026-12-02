@@ -1698,7 +1698,8 @@ parity scenario; the G1, G2 and G7 counts went down with each.
 ## ADR-084 addendum: group C of the close-out baseline (#826)
 
 Group C is the G7 entry points: GUI actions, connections and key tables not declared through
-`ui/operations/binding.py`. Each of the 476 scan lines was classified by reading its handler.
+`ui/operations/binding.py`. Each of the 470 scan lines left after group A (476 first measured)
+was classified by reading its handler.
 
 - **What a declaration may say.** `view_only=` only when the handler changes nothing in the
   plan or in app data (a camera, a filter, a draft or preview held by a dialog or tool, a window

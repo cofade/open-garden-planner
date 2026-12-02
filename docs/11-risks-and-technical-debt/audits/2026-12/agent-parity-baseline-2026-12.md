@@ -46,8 +46,11 @@ with the operation it waits for or the reason it has none.
 
 ## G7 entry points (group C)
 
-Burnt down on 2026-12-02 (#826 group C pull request): every one of the 476 scan lines was
-classified by reading its handler. 299 declarations were added, 242 `view_only=` and 57 `op=`;
+Burnt down on 2026-12-02 (#826 group C pull request): every one of the 470 scan lines left
+after group A (of the 476 first measured) was classified by reading its handler. 299
+declarations were added, 242 `view_only=` and 57 `op=`, and 316 lines went (fewer
+declarations than lines: one `bind_action` replaces a `QAction` line and its connection line,
+and one `declare_key` covers every test of that key in its handler);
 `--update-baseline` lowered the G7 section from 372 actions and connections and 57 key tables
 (95 key codes) to **133** and **14** (19 key codes). What is left changes data and is listed
 below; [agent-parity-g7-sites-2026-12.md](agent-parity-g7-sites-2026-12.md) lists the counted
@@ -135,6 +138,7 @@ Not sure it is view-only, so left counted.
 
 - `app/application.py:584, 587` (Exit): closing the window can save through the unsaved-changes prompt (`_save_to_file`, group B).
 - `app/application.py:5013, 5027` (`GardenPlannerApp.keyPressEvent`) and `ui/canvas/canvas_view.py:3681, 3786` (`CanvasView.keyPressEvent`), Esc: one declaration covers both branches of a handler, and ending the Text or Callout tool commits or withdraws its pending placement.
+- Side by side with that Esc rule, for one owner decision: picking another tool (the toolbars, a gallery item, a search result's Return, a context menu's Edit Vertices or the split entry) ends the active tool the same way (`TextTool.cancel` commits a note that has text and withdraws an empty one), yet those entries are declared `view_only=` under section 8.9.23's "an entry that arms a tool is view-only". If the owner rules that ending a tool is view-only, the two Esc handlers can be declared; if not, the tool-picking entries go back to undeclared.
 
 Declared, with a judgement worth a second look: `ui/widgets/unit_spin_box.py:119` (Return in
 a unit field is view-only; the field's owner writes on `editingFinished`, counted there),
@@ -144,6 +148,13 @@ a unit field is view-only; the field's owner writes on `editingFinished`, counte
 Garden menu's "Set default soil test" already was), Preferences (view-only: its Save is the
 counted write; the handler only applies the settings to the running app), and the online plant
 search (view-only: it spends the user's quota but writes nothing).
+
+Found, not changed: declarations older than group C that name an operation their handler
+does not run yet. The File menu's New Project, New from example/template, Open, the recent
+files, Save and Save As (`app/application.py`: `_setup_file_menu` and the recent-files menu) declare `op="new_plan"`,
+`new_plan_from_template`, `open_plan` and `save_plan`, while `_new_project_document`,
+`_load_project_file` and `_save_to_file` are group B sites above. They belong to group B's
+routing; group C left them as they are.
 
 ## Sites (G1/G2)
 
