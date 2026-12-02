@@ -857,6 +857,20 @@ def test_known_hole_a_common_mutator_inside_the_stores_own_module(copy: Path) ->
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
+def test_known_hole_a_key_compared_by_its_text(copy: Path) -> None:
+    """G7 sees ``Qt.Key`` names, not ``event.text()``: the canvas's bare-letter tool
+    shortcuts (``CanvasView.keyPressEvent``, a tool's ``shortcut`` against the typed
+    letter) arm a tool without a counted or declared key (#826 group C)."""
+    plant(
+        copy, "ui/planted.py",
+        "class View:\n    def keyPressEvent(self, event):\n"
+        "        if event.text().upper() == 'F':\n"
+        "            self.set_active_tool('fillet')\n",
+    )
+    assert check(copy) != []
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
 def test_known_hole_a_net_zero_move_of_a_push(copy: Path) -> None:
     """Counts are keyed by method name, not by site: removing one old ``execute`` push
     and adding a new one elsewhere leaves the count, and the gate, unchanged."""

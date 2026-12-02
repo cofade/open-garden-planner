@@ -1,99 +1,213 @@
 """Arming a tool is view-only only for a tool that does not prompt on activation (#826 group C).
 
-A tool whose ``activate()`` reads ``prompts_allowed`` opens a prompt when the GUI arms it,
-and that prompt writes the tool's memory to the settings (Fillet's radius, Chamfer's
-distance). An entry that arms such a tool changes app data, so it may not be declared
-``view_only=`` (gate G7, section 8.9.23 of docs/08-crosscutting-concepts/README.md). The
-prompting tools are read from the source here, so a tool that starts prompting later fails
-this test until its arming entries are split off.
+A tool that opens a prompt when the GUI arms it (``prompts=True``) writes the tool's memory
+to the settings when the prompt is answered (Fillet's radius, Chamfer's distance). An entry
+that arms such a tool changes app data, so it may not be declared ``view_only=`` (gate G7,
+section 8.9.23 of docs/08-crosscutting-concepts/README.md).
+
+The prompting tools are found by running: every tool the canvas registers is activated with
+``prompts=True`` on a platform patched to look interactive, and a tool that opens a dialog or
+writes a setting counts as prompting. The wiring is then checked where it is made: the
+constraint toolbar is built with ``bind_signal`` replaced by a recorder that does NOT
+connect, so a button that still arms its tool when clicked was connected undeclared, and one
+that does not was declared. Menu entries declared ``view_only=`` are read from the source and
+every tool their handler arms is resolved.
 """
 
 from __future__ import annotations
 
 import ast
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+from PyQt6.QtCore import QSettings
+from PyQt6.QtWidgets import QDialog, QInputDialog, QMessageBox
 
 from open_garden_planner.core.tools import ToolType
 
-# It reads the tools' source from the repository.
+# It reads the package source from the repository.
 pytestmark = pytest.mark.guard
 
-TOOLS_DIR = Path(__file__).resolve().parents[2] / "src/open_garden_planner/core/tools"
+REPO = Path(__file__).resolve().parents[2]
+PACKAGE = REPO / "src/open_garden_planner"
+
+#: Arming helpers named by a declared menu entry's handler, and the tool each arms.
+ARMING_HELPERS = {"start_split_shape": ToolType.SPLIT}
 
 
-def _class_tool_type(cls: ast.ClassDef) -> str | None:
-    """``X`` for a class-level ``tool_type = ToolType.X``."""
-    for node in cls.body:
-        if (
-            isinstance(node, ast.Assign)
-            and any(isinstance(t, ast.Name) and t.id == "tool_type" for t in node.targets)
-            and isinstance(node.value, ast.Attribute)
+@pytest.fixture
+def prompting_tools(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> set[ToolType]:
+    """Every registered tool that prompts or writes a setting when the GUI arms it."""
+    from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+    from open_garden_planner.ui.canvas.canvas_view import CanvasView
+
+    for module in list(sys.modules.values()):
+        if getattr(module, "__name__", "").startswith("open_garden_planner") and hasattr(
+            module, "_is_interactive_platform"
         ):
-            return node.value.attr
-    return None
+            monkeypatch.setattr(module, "_is_interactive_platform", lambda: True)
+    events: list[str] = []
 
+    def record(what: str, result: Any) -> Any:
+        def fake(*_args: Any, **_kwargs: Any) -> Any:
+            events.append(what)
+            return result
+        return fake
 
-def prompting_tools() -> set[ToolType]:
-    """Every tool whose ``activate()`` reads ``prompts_allowed``, by its tool type."""
+    monkeypatch.setattr(QDialog, "exec", record("dialog", 0))
+    monkeypatch.setattr(QMessageBox, "exec", record("dialog", 0))
+    for name in ("getDouble", "getInt", "getText", "getItem"):
+        monkeypatch.setattr(QInputDialog, name, record("dialog", (0, False)))
+    monkeypatch.setattr(QSettings, "setValue", record("setting", None))
+
+    scene = CanvasScene()
+    view = CanvasView(scene=scene)
+    qtbot.addWidget(view)
+    manager = view._tool_manager
     found: set[ToolType] = set()
-    for path in sorted(TOOLS_DIR.glob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for cls in (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)):
-            for fn in cls.body:
-                if not (isinstance(fn, ast.FunctionDef) and fn.name == "activate"):
-                    continue
-                reads = any(
-                    isinstance(n, ast.Attribute) and n.attr == "prompts_allowed"
-                    for n in ast.walk(fn)
-                )
-                name = _class_tool_type(cls)
-                if reads and name is not None:
-                    found.add(ToolType[name])
+    for tool_type in sorted(manager.registered_types, key=lambda t: t.name):
+        if tool_type is ToolType.SELECT:
+            continue
+        events.clear()
+        manager.set_active_tool(tool_type, prompts=True)
+        qtbot.wait(20)   # an activation prompt is deferred to the next event-loop tick
+        if events:
+            found.add(tool_type)
+        manager.set_active_tool(ToolType.SELECT, prompts=True)
+        qtbot.wait(5)
+    assert len(manager.registered_types) > 20, "the canvas registers its tools"
     return found
 
 
-def test_the_prompting_tools_are_found() -> None:
-    """The scan is not blind: Fillet and Chamfer prompt on activation today."""
-    assert {ToolType.FILLET, ToolType.CHAMFER} <= prompting_tools()
+def test_fillet_and_chamfer_prompt_on_activation(prompting_tools: set[ToolType]) -> None:
+    """Not blind: the two tools known to prompt are found by running them."""
+    assert {ToolType.FILLET, ToolType.CHAMFER} <= prompting_tools
+    assert ToolType.PLANT_GRID not in prompting_tools   # it asks only when a grid is drawn
 
 
-def test_the_constraint_toolbar_keeps_every_prompting_tool_out_of_view_only() -> None:
+def test_constraint_toolbar_wiring(
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch, prompting_tools: set[ToolType]
+) -> None:
+    """Each prompting button is connected undeclared; every other button is declared."""
+    from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+    from open_garden_planner.ui.canvas.canvas_view import CanvasView
     from open_garden_planner.ui.widgets import constraint_toolbar
 
-    armed = {
-        entry.tool_type
-        for entry in constraint_toolbar._TOOLBAR_ENTRIES
-        if entry is not None and entry.tool_type is not None
-    }
-    prompting = prompting_tools()
-    # Every prompting tool this toolbar arms is in the set its loop leaves undeclared ...
-    assert armed & prompting <= constraint_toolbar.PROMPTING_TOOLS
-    # ... and the view_only branches arm none of them.
-    view_only_armed = armed - constraint_toolbar.PROMPTING_TOOLS
-    assert not view_only_armed & prompting
+    registered = CanvasView(scene=CanvasScene())._tool_manager.registered_types
+    declared_reasons: list[str | None] = []
+
+    def recorder(_signal: Any, _slot: Any, *, op: str | None = None,
+                 view_only: str | None = None) -> None:
+        declared_reasons.append(view_only)   # recorded, NOT connected
+
+    monkeypatch.setattr(constraint_toolbar, "bind_signal", recorder)
+    toolbar = constraint_toolbar.ConstraintToolbar()
+    qtbot.addWidget(toolbar)
+    assert toolbar._buttons, "the toolbar has tool buttons"
+    armed: list[ToolType] = []
+    toolbar.tool_selected.connect(armed.append)
+    for tool_type, button in toolbar._buttons.items():
+        assert tool_type in registered, f"{tool_type} has no registered tool"
+        armed.clear()
+        button.click()
+        connected_undeclared = armed == [tool_type]
+        if tool_type in prompting_tools:
+            assert connected_undeclared, f"{tool_type} prompts, its button may not be view_only"
+        else:
+            assert not connected_undeclared, f"{tool_type} is connected without a declaration"
+    assert declared_reasons and all(declared_reasons), "every declaration is view_only"
 
 
-def test_the_main_toolbar_arms_no_prompting_tool(qtbot: Any) -> None:
+def test_main_toolbar_and_gallery_arm_no_prompting_tool(
+    qtbot: Any, prompting_tools: set[ToolType]
+) -> None:
+    """Every main-toolbar button and gallery item (dropdowns, search) is declared view_only."""
     from open_garden_planner.ui.widgets import MainToolbar
+    from open_garden_planner.ui.widgets.gallery_data import all_items, build_toolbar_categories
 
     toolbar = MainToolbar()
     qtbot.addWidget(toolbar)
-    assert toolbar._buttons, "the toolbar has buttons"
-    assert not set(toolbar._buttons) & prompting_tools()
+    gallery = {item.tool_type for item in all_items(build_toolbar_categories())}
+    assert toolbar._buttons and gallery
+    assert not (set(toolbar._buttons) | gallery) & prompting_tools
 
 
-def test_gallery_items_arm_no_prompting_tool(qtbot: Any) -> None:
-    """The category dropdowns and the search field arm a gallery item's tool, view-only."""
-    from open_garden_planner.ui.widgets.gallery_data import all_items, build_toolbar_categories
+def _armed_by(node: ast.AST, functions: dict[str, ast.AST]) -> set[ToolType]:
+    """The tools an expression arms: ``ToolType.X`` in it, one level into a same-file
+    function it names, or an arming helper. An unknown ``ToolType`` name fails."""
+    armed: set[ToolType] = set()
+    names: set[str] = set()
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Attribute) and isinstance(sub.value, ast.Name) \
+                and sub.value.id == "ToolType":
+            armed.add(ToolType[sub.attr])
+        if isinstance(sub, ast.Attribute):
+            names.add(sub.attr)
+        elif isinstance(sub, ast.Name):
+            names.add(sub.id)
+        elif isinstance(sub, ast.Constant) and isinstance(sub.value, str):
+            names.add(sub.value)
+    for name in names:
+        if name in ARMING_HELPERS:
+            armed.add(ARMING_HELPERS[name])
+        target = functions.get(name)
+        if target is not None and target is not node:
+            for sub in ast.walk(target):
+                if isinstance(sub, ast.Attribute) and isinstance(sub.value, ast.Name) \
+                        and sub.value.id == "ToolType" and _arms(target):
+                    armed.add(ToolType[sub.attr])
+                if isinstance(sub, ast.Attribute) and sub.attr in ARMING_HELPERS:
+                    armed.add(ARMING_HELPERS[sub.attr])
+    return armed
 
-    tools = {item.tool_type for item in all_items(build_toolbar_categories())}
-    assert tools, "the gallery has items"
-    assert not tools & prompting_tools()
+
+def _arms(function: ast.AST) -> bool:
+    return any(
+        isinstance(sub, ast.Attribute) and sub.attr in {"set_active_tool", "start_split_shape"}
+        for sub in ast.walk(function)
+    )
 
 
-def test_the_menu_entries_that_arm_a_tool_arm_no_prompting_tool() -> None:
-    """The split entry of the shape menus and the Reference point entry are view_only."""
-    assert not {ToolType.SPLIT, ToolType.REFERENCE_POINT} & prompting_tools()
+def test_view_only_menu_entries_arm_no_prompting_tool(prompting_tools: set[ToolType]) -> None:
+    """Every ``view_only=`` action or connection whose handler arms a tool arms a tool that
+    does not prompt (the Reference point entry and the shapes' split entry today)."""
+    found: set[ToolType] = set()
+    for path in sorted(PACKAGE.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        functions = {
+            n.name: n for n in ast.walk(tree)
+            if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
+        }
+        enclosing: dict[ast.AST, list[ast.Assign]] = {}
+        for fn in functions.values():
+            assigns = [n for n in ast.walk(fn) if isinstance(n, ast.Assign)]
+            for sub in ast.walk(fn):
+                if isinstance(sub, ast.Call):
+                    enclosing[sub] = assigns
+        for call in (n for n in ast.walk(tree) if isinstance(n, ast.Call)):
+            name = call.func.attr if isinstance(call.func, ast.Attribute) else getattr(
+                call.func, "id", None)
+            keywords = {k.arg: k.value for k in call.keywords}
+            if name == "bind_action":
+                slot = keywords.get("triggered")
+            elif name == "bind_signal":
+                slot = call.args[1] if len(call.args) > 1 else None
+            else:
+                continue
+            if "view_only" not in keywords or slot is None:
+                continue
+            armed = _armed_by(slot, functions)
+            # A local the slot uses (``start = getattr(view, "start_split_shape")``) is read
+            # from its assignment in the enclosing function.
+            used = {n.id for n in ast.walk(slot) if isinstance(n, ast.Name)}
+            for assign in enclosing.get(call, ()):
+                if any(isinstance(t, ast.Name) and t.id in used for t in assign.targets):
+                    armed |= _armed_by(assign.value, functions)
+            assert not armed & prompting_tools, (
+                f"{path.relative_to(REPO)}:{call.lineno}: a view_only entry arms "
+                f"{sorted(t.name for t in armed & prompting_tools)}, which prompts"
+            )
+            found |= armed
+    assert {ToolType.REFERENCE_POINT, ToolType.SPLIT} <= found, "the scan resolves the entries"
