@@ -128,16 +128,16 @@ Group B: an operation exists, the handler builds its own write.
 - `ui/canvas/items/garden_item.py:1238` (Plan Succession): the app builds `SetSuccessionPlanCommand`: `set_succession_plan`.
 - `ui/canvas/items/garden_item.py:1891` (label editor Return/Enter): the name commit is a registered live edit: `set_object_properties`.
 - `ui/canvas/items/vertex_handles.py:275, 277, 280, 421`: insert, delete and add a vertex through `register_applied_with_membership`: `add_vertex`, `delete_vertex`.
-- `core/tools/polygon_tool.py:134`, `polyline_tool.py:118`, `bezier_tool.py:141` (Return/Enter) and `ui/widgets/dynamic_input_overlay.py:221, 340` (Return): finish the shape through `CanvasView.add_item`: `create_object`, `create_bezier`.
-- `core/tools/text_tool.py:72`, `callout_tool.py:101` (Esc), `ui/canvas/items/text_item.py:344` and `callout_item.py:55` (Esc): commit the text, or withdraw the pending placement with its command: `create_text`, `set_object_properties`.
+- `core/tools/polygon_tool.py:134`, `polyline_tool.py:118`, `bezier_tool.py:141` (Return/Enter) and `ui/widgets/dynamic_input_overlay.py:221, 340` (Return): finish the shape through `CanvasView.add_item`: `create_object`, `create_bezier`. **Group B3: moved to group D** with `add_item` (below): the drawing tools build their item interactively and hand it to `add_item`; `create_object` builds from a type and an extent through the file loader's factory, refuses a locked active layer and clamps to the canvas, and a house with its ridge is two GUI steps but one operation step. Owner decision.
+- `core/tools/text_tool.py:72`, `callout_tool.py:101` (Esc), `ui/canvas/items/text_item.py:344` and `callout_item.py:55` (Esc): commit the text, or withdraw the pending placement with its command: `create_text`, `set_object_properties`. **Group B3: moved to group D** with `add_cancellable_item`: the annotation is placed empty before its text is typed and withdrawn without a trace on cancel, while `create_text` takes the finished text. Owner decision.
 - `ui/views/tasks_view.py:167, 420, 422`: add, edit and delete a manual task: `add_manual_task`, `edit_manual_task`, `delete_manual_task`.
 - `ui/panels/find_replace_panel.py:105`: apply a layer to the matches: `set_object_layer`.
 - `ui/widgets/sun_sim_toolbar.py:747, 750`: reveal a plant hidden by the plan date (shows its layer): `set_layer_property`.
 - `ui/dialogs/welcome_dialog.py:152, 181, 188, 196, 222`, `ui/dialogs/season_manager_dialog.py:95`, `ui/widgets/template_gallery.py:53`: clear the recent list, new, open, open a season, open a template, the start-up switch: `clear_recent_plans`, `new_plan`, `open_plan`, `new_plan_from_template`, `set_app_setting`.
 - `ui/dialogs/preferences_dialog.py:533` (Save) and `ui/widgets/update_bar.py:152` (Skip this version): settings written directly: `set_app_setting` (the keys and Agent API switches among them stay never exposed).
-- `ui/dialogs/shopping_list_dialog.py:159` and `ui/views/harvest_view.py:79`: CSV exports written by the dialog: `export_csv`.
-- `ui/view3d/tour_dialog.py:494, 497, 500`: Save Video, Save PNG Sequence and Cancel: `record_3d_tour`, `cancel_3d_recording`.
-- `ui/dialogs/harvest_log_dialog.py:179`, `pest_log_dialog.py:172`, `journal_note_dialog.py:110`: Attach photo copies the file into the plan folder at once; the operations take `photo_file` and store it themselves.
+- `ui/dialogs/shopping_list_dialog.py:159` and `ui/views/harvest_view.py:79`: CSV exports written by the dialog: `export_csv`. **Group B3: routed** (`op="export_csv"`); the agent's shopping-list CSV now leaves out the rows ticked Have, as the dialog did; the Harvest view gets the app's context.
+- `ui/view3d/tour_dialog.py:494, 497, 500`: Save Video, Save PNG Sequence and Cancel: `record_3d_tour`, `cancel_3d_recording`. **Group B3: left counted** (#1158): `record_3d_tour` takes no date or time range, saved tour or video quality, and the dialog owns the recorder's progress signals; Cancel stops the dialog's own run (the same `recorder.cancel()` the operation reaches) and waits with them.
+- `ui/dialogs/harvest_log_dialog.py:179`, `pest_log_dialog.py:172`, `journal_note_dialog.py:110`: Attach photo copies the file into the plan folder at once; the operations take `photo_file` and store it themselves. **Group B3: routed** (`op=` `add_harvest_record`, `add_pest_log`, `add_journal_note`): the copy is `records.attach_photo`, the operations' own check and copy, still made at attach time; a file that is no readable image is now refused.
 
 No operation (a parity gap, or a write never offered to an agent).
 
@@ -222,18 +222,18 @@ Each site below now calls an operation; the lines are as measured, before the ch
 - `app/application.py:6357` G1 `SetSuccessionPlanCommand` in `GardenPlannerApp._open_succession_plan_dialog`: set_succession_plan
 - `app/application.py:6358` G1 `execute` in `GardenPlannerApp._open_succession_plan_dialog`: set_succession_plan
 - `app/application.py:6550` G1 `execute` in `GardenPlannerApp._on_journal_notes_batch_delete`: delete_journal_note (one note per call; the GUI deletes a batch in one step)
-- `core/auto_constraint.py:108` G1 `AddConstraintCommand` in `emit_for_polyline`: add_constraint (auto-constraints while drawing)
-- `core/auto_constraint.py:117` G1 `execute` in `emit_for_polyline`: add_constraint (auto-constraints while drawing)
+- `core/auto_constraint.py:108` G1 `AddConstraintCommand` in `emit_for_polyline`: add_constraint (auto-constraints while drawing). Group B3: moved to group D
+- `core/auto_constraint.py:117` G1 `execute` in `emit_for_polyline`: add_constraint (auto-constraints while drawing). Group B3: moved to group D
 - `main.py:617` G2 `AppSettings.show_welcome_on_startup=` in `main`: set_app_setting(show_welcome_on_startup)
-- `ui/canvas/canvas_view.py:1030` G1 `CreateItemCommand` in `CanvasView.add_item`: create_object (drawing tools hand over a built item)
-- `ui/canvas/canvas_view.py:1031` G1 `execute` in `CanvasView.add_item`: create_object (drawing tools hand over a built item)
-- `ui/canvas/canvas_view.py:1054` G1 `CreateItemCommand` in `CanvasView.add_cancellable_item`: create_object
-- `ui/canvas/canvas_view.py:1055` G1 `execute` in `CanvasView.add_cancellable_item`: create_object
-- `ui/canvas/canvas_view.py:2721` G1 `CreateItemCommand` in `CanvasView._create_plant_item_at_scene_pos`: create_object (plant drop)
-- `ui/canvas/canvas_view.py:2722` G1 `execute` in `CanvasView._create_plant_item_at_scene_pos`: create_object (plant drop)
-- `ui/canvas/canvas_view.py:4158` G1 `execute` in `CanvasView._move_selected_items`: move_objects (keyboard nudge, constrained)
-- `ui/canvas/canvas_view.py:4188` G1 `execute` in `CanvasView._move_selected_items`: move_objects (keyboard nudge, constrained)
-- `ui/canvas/canvas_view.py:4195` G1 `execute` in `CanvasView._move_selected_items`: move_objects (keyboard nudge, constrained)
+- `ui/canvas/canvas_view.py:1030` G1 `CreateItemCommand` in `CanvasView.add_item`: create_object (drawing tools hand over a built item). Group B3: moved to group D
+- `ui/canvas/canvas_view.py:1031` G1 `execute` in `CanvasView.add_item`: create_object (drawing tools hand over a built item). Group B3: moved to group D
+- `ui/canvas/canvas_view.py:1054` G1 `CreateItemCommand` in `CanvasView.add_cancellable_item`: create_object. Group B3: moved to group D
+- `ui/canvas/canvas_view.py:1055` G1 `execute` in `CanvasView.add_cancellable_item`: create_object. Group B3: moved to group D
+- `ui/canvas/canvas_view.py:2721` G1 `CreateItemCommand` in `CanvasView._create_plant_item_at_scene_pos`: create_object (plant drop). Group B3: moved to group D
+- `ui/canvas/canvas_view.py:2722` G1 `execute` in `CanvasView._create_plant_item_at_scene_pos`: create_object (plant drop). Group B3: moved to group D
+- `ui/canvas/canvas_view.py:4158` G1 `execute` in `CanvasView._move_selected_items`: move_objects (keyboard nudge, constrained). Group B3: left counted (now line 4181): the drill-down nudge of one group member, moved in its group's frame after `drill_down_movement_reason`; `move_object` takes a member but adds a bed-link reconcile and the constrained preflight this path does not run, so the two are not proven identical
+- `ui/canvas/canvas_view.py:4188` G1 `execute` in `CanvasView._move_selected_items`: move_objects (keyboard nudge, constrained). **Group B3: routed**: the top-level nudge is `move_objects` (`CanvasView._nudge_through_operation`)
+- `ui/canvas/canvas_view.py:4195` G1 `execute` in `CanvasView._move_selected_items`: move_objects (keyboard nudge, constrained). **Group B3: routed**, as the line above
 - `ui/canvas/items/circle_item.py:82` G1 `MoveToLayerCommand` in `_show_properties_dialog`: set_object_layer (item properties dialog)
 - `ui/canvas/items/circle_item.py:85` G1 `execute` in `_show_properties_dialog`: set_object_layer (item properties dialog)
 - `ui/canvas/items/garden_item.py:2039` G1 `MoveToLayerCommand` in `GardenItemMixin._dispatch_move_to_layer`: set_object_layer
@@ -287,6 +287,12 @@ Each site below now calls an operation; the lines are as measured, before the ch
 - `ui/widgets/sun_sim_toolbar.py:745` G1 `execute` in `SunSimToolbar._reveal`: set_layer_property(visible) (reveals a hidden layer)
 
 ### D. Allowed by design / must stay: 73 sites
+
+Moved here by group B3 (#826; owner decision items, the agent's call under the autonomous run):
+
+- `ui/canvas/canvas_view.py:1030, 1031` (`add_item`) and `1054, 1055` (`add_cancellable_item`), with the drawing tools' Return/Enter and the Text and Callout Esc keys (group C list): the drawing tools build their item interactively and hand it to `add_item`; `create_object` builds from a type and an extent through the file loader's factory, refuses a locked active layer and clamps to the canvas, and a house with its ridge is two GUI steps but one operation step; the Text and Callout tools place an empty annotation before its text is typed and withdraw it on cancel, while `create_text` takes the finished text. Routing means rebuilding every tool's item through a spec.
+- `ui/canvas/canvas_view.py:2725, 2726` (`_create_plant_item_at_scene_pos`, the plant drop): the drop builds with `build_plant` from a full species record (a Plant Lists entry can be an online or custom species), the gallery's plant category and `placement_layer` (the food-forest layer); `create_object` takes a catalogue name, the active layer and no category, and refuses a locked active layer the drop does not check. It needs internal keywords or a new operation.
+- `core/auto_constraint.py:108, 117` (`emit_for_polyline`): part of drawing a polyline: one `AddConstraintCommand` per snapped vertex, with no conflict scan and no solve (the vertex sits on the snap point); `add_constraint` runs `apply_constraint`'s conflict scan, fail-closed. It follows the drawing tools' decision.
 
 - `app/application.py:1900` G2 `ProjectManager.mark_dirty` in `GardenPlannerApp._setup_central_widget`: dirty flag hook
 - `app/application.py:2661` G2 `ProjectManager.load` in `GardenPlannerApp._load_recovery_file`: autosave recovery
