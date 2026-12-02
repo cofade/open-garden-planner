@@ -1545,7 +1545,7 @@ the operation it triggers, or why it changes no data. Build it through
   counted at its own controls (Preferences: its Save is the counted write). Arming a tool is
   view-only only for a tool that does not prompt on activation: Fillet and Chamfer open a
   prompt that writes the tool's memory, so their buttons stay counted
-  (`tests/unit/test_tool_arming_declarations.py` finds every prompting tool from the source).
+  (`tests/unit/test_tool_arming_declarations.py` activates every tool the canvas registers with prompts allowed and counts one that opens a dialog or writes a setting as prompting; builds the constraint toolbar with `bind_signal` replaced by a recorder that does not connect and clicks each button, so a prompting tool's button must still arm (connected undeclared) and every other button must not (declared); checks that no main-toolbar button or gallery item arms a prompting tool; and resolves, from the source, the tools armed by every `view_only=` action or connection whose handler names one).
 - **Translate at the call site.** The helpers never call `tr`; keep `self.tr(...)` or
   `QCoreApplication.translate(...)` where it was, so the catalog key and its context do not
   change.
@@ -11948,6 +11948,9 @@ in the [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-p
 - a factory parameter called as a class (`def f(cls): cls(...)`);
 - a dialog returned by a helper and opened with `show()`/`open()` inside an operation (G6
   refuses the package's dialog classes by construction or static call, and `exec()`).
+- a key compared by its typed text (`event.text()`) instead of a `Qt.Key` name: G7 sees
+  neither a counted nor a declared key. The canvas's bare-letter tool shortcuts
+  (`CanvasView.keyPressEvent`, each tool's `shortcut` against the typed letter) are such keys.
 
 **Runtime.** Serial (`-n 0`, one Windows machine, 2026-11-30, after #816): the two parity unit
 files take about 66 s (216 tests and 14 strict xfails; 322 s before G7 cached its per-file scan

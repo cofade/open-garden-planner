@@ -1712,7 +1712,8 @@ was classified by reading its handler.
   The Esc rule of `GardenPlannerApp` and `CanvasView` is view-only, like picking another
   tool: both end the active tool through the `deactivate` the agent's `set_active_tool` runs;
   the Esc inside the Text and Callout tools' own `key_press` settles the note and stays
-  counted.
+  counted. This classification is the agent's call under the owner's authorisation of the
+  autonomous #826 run, open to the owner's overruling.
 - **Edit > Undo and Redo run the operations.** Their handlers called the command manager
   directly; they now call `ui/operations/history.undo` and `redo` on the app's context, keeping
   the can-undo check and the status texts, so nothing visible changed.
@@ -1724,8 +1725,7 @@ was classified by reading its handler.
   forward to a widget's own signal).
 - **Arming a tool is view-only only for a tool that does not prompt on activation.** Fillet
   and Chamfer open a prompt that writes the tool's memory; their toolbar buttons stay counted,
-  and a test finds every prompting tool from the source and keeps view-only arming entries
-  off them.
+  and `tests/unit/test_tool_arming_declarations.py` activates every tool the canvas registers with prompts allowed and counts one that opens a dialog or writes a setting as prompting; builds the constraint toolbar with `bind_signal` replaced by a recorder that does not connect and clicks each button, so a prompting tool's button must still arm (connected undeclared) and every other button must not (declared); checks that no main-toolbar button or gallery item arms a prompting tool; and resolves, from the source, the tools armed by every `view_only=` action or connection whose handler names one.
 - **Result:** G1 and G2 unchanged; the counts, the blind-scan floors and the per-site list of
   what stays are in the group C section of
   [the baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).

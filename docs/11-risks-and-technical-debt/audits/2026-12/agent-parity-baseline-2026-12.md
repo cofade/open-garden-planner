@@ -86,9 +86,14 @@ filters and navigation in the panels and views; the canvas items' vertex-mode, l
 text-edit entries and the split tool entry; the drawing and CAD tools' Esc and Backspace on a
 draft; the constraint toolbar's constraint and CAD editing tools (arming a tool is view-only
 only for a tool that does not prompt on activation: Fillet and Chamfer do, so they stay
-counted, and `tests/unit/test_tool_arming_declarations.py` keeps every view-only arming entry
-off the prompting tools); the window's and the canvas's Esc rule (it ends the active tool as
-picking another tool does, and the agent's `set_active_tool` runs the same `deactivate`); the
+counted; `tests/unit/test_tool_arming_declarations.py` activates every tool the canvas registers with prompts allowed and counts one that opens a dialog or writes a setting as prompting; builds the constraint toolbar with `bind_signal` replaced by a recorder that does not connect and clicks each button, so a prompting tool's button must still arm (connected undeclared) and every other button must not (declared); checks that no main-toolbar button or gallery item arms a prompting tool; and resolves, from the source, the tools armed by every `view_only=` action or connection whose handler names one); the window's and the canvas's Esc rule (it leaves the preview or
+the innermost mode, or ends the active tool as picking another tool does, and the agent's
+`set_active_tool` runs the same `deactivate`; a pending text note is settled by that tool's
+`cancel()`, and the Esc inside the Text and Callout tools' own `key_press` stays counted. This
+Esc classification is the agent's call under the owner's authorisation of the autonomous
+#826 run, open to the owner's overruling); the sun clock controls (the plan date is not
+saved: the `as_of_date` in `ProjectManager`'s agent read is a read-time annotation in
+`agent_meta`, not part of the file); the
 main window's Select All, About and window-opening entries and the tab shortcuts. `op=` (the handler runs the operation or the body it shares): `delete_objects` (the
 items' Delete entries and keys, the Edit menu's Delete connection, the reference point's
 Delete), `group_objects`, `ungroup_objects`, `change_object_type`, `copy_objects`,
@@ -143,6 +148,11 @@ No operation (a parity gap, or a write never offered to an agent).
 - `ui/widgets/update_bar.py:147`: Download and install the update (a process, not plan data).
 - `core/tools/chamfer_tool.py:70` (D), `fillet_tool.py:88` (R), `ui/widgets/constraint_toolbar.py:204` (the Fillet and Chamfer buttons: arming either opens the same prompt), `ui/canvas/plant_grid_tool.py:336` (the rows-and-columns button): the tool's memory in the settings (group D's `NOT_A_CHOICE`).
 - `ui/widgets/category_toolbar.py:83`: the Ctrl+F `QShortcut` (focuses the search field; its `activated` connection is declared view_only, but `binding.py` has no helper for a `QShortcut` construction).
+
+A blind spot of G7: a key compared by its typed text is neither counted nor declared. The
+canvas's bare-letter tool shortcuts (`ui/canvas/canvas_view.py`, `CanvasView.keyPressEvent`,
+each tool's `shortcut` against `event.text()`) arm a tool that way; the hole is planted as an
+`xfail(strict=True)` test and listed in section 8.38's known holes.
 
 Not sure it is view-only, so left counted.
 
