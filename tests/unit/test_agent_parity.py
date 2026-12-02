@@ -1760,7 +1760,20 @@ def test_the_scan_is_not_blind(real_scan: g7.Scan) -> None:
     counts = g7.counts(real_scan)
     assert real_scan.python_files > 400
     assert real_scan.qml_files >= 3
-    assert sum(v for k, v in counts.items() if k.startswith("connect:")) > 300
+    # Undeclared connections shrink as handlers move to bind_signal (#826 group A); the
+    # scan is blind only if it sees few connections in total, declared ones included.
+    declared_signals = sum(1 for d in real_scan.declarations if d.helper == "bind_signal")
+    connections = sum(v for k, v in counts.items() if k.startswith("connect:"))
+    assert connections + declared_signals > 300
+    # Floors near the measured counts (#826 group A: 296 connections; clicked 107,
+    # currentIndexChanged 46, valueChanged 44, triggered 30, toggled 25), so a scanner
+    # that stops seeing one family cannot hide in the slack. A burn-down PR that declares
+    # sites lowers the floor it crosses, in the same change, never by more than it declared.
+    assert connections >= 280, "the raw connections too, as for QAction below"
+    floors = {"connect:clicked": 100, "connect:currentIndexChanged": 42,
+              "connect:valueChanged": 40, "connect:triggered": 27, "connect:toggled": 22}
+    seen = {family: counts.get(family, 0) for family in floors}
+    assert all(seen[family] >= floor for family, floor in floors.items()), seen
     # Undeclared QAction sites shrink as entries move to bind_action (#815, #824); the scan
     # is blind only if it sees few QAction constructions in total.
     declared_actions = sum(1 for d in real_scan.declarations if d.helper == "bind_action")

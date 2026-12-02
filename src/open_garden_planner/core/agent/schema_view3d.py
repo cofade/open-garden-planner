@@ -197,3 +197,86 @@ class TourCameraKey(BaseModel):
     fov_deg: float = Field(
         default=40.0, description="Vertical field of view in degrees, 5 to 120."
     )
+
+
+class TourOrbit(BaseModel):
+    """A saved drone orbit: the ground point it circles and where the camera starts."""
+
+    target: list[float] = Field(
+        description="The ground point circled: [east, north] in scene centimetres.",
+        min_length=2, max_length=2,
+    )
+    distance_cm: float = Field(description="Camera distance from the target, centimetres.")
+    yaw_deg: float = Field(
+        description="Compass direction the camera LOOKS at the start, degrees on the plan "
+        "(0 = looking north, +y; 90 = looking east)."
+    )
+    pitch_deg: float = Field(description="How far the camera looks down, degrees.")
+    fov_deg: float = Field(default=40.0, description="Vertical field of view in degrees, 5 to 120.")
+    turns: float = Field(default=1.0, description="Turns, 0.25 to 4, at most two decimals.")
+    clockwise: bool = Field(default=True, description="Orbit direction seen from above.")
+    ease: bool = Field(
+        default=False, description="Starts and ends gently (every orbit the dialog makes)."
+    )
+
+
+class SavedCameraTour(BaseModel):
+    """One camera tour kept in the plan, in the plan file's own shape (#737)."""
+
+    name: str = Field(description="The tour's name; names ignore case.")
+    motion: Literal["orbit", "path", "hold"] = Field(
+        description="'orbit' (see orbit), 'path' (through keys, in order) or 'hold' (one "
+        "still camera, see held)."
+    )
+    keys: list[TourCameraKey] = Field(
+        default_factory=list,
+        description="The camera keys of a 'path' tour; kept, unused, by the other motions.",
+    )
+    closed: bool = Field(default=False, description="A path returns to its first key.")
+    orbit: TourOrbit | None = Field(default=None, description="The orbit of an 'orbit' tour.")
+    held: TourCameraKey | None = Field(default=None, description="The camera of a 'hold' tour.")
+    date_range: list[str] | None = Field(
+        default=None,
+        description="A time-lapse over the year: [first, last] as 'YYYY-MM-DD', or null.",
+    )
+    time_range: list[str] | None = Field(
+        default=None,
+        description="A time-lapse over one day: [from, to] as 'HH:MM', or null. Not with "
+        "date_range.",
+    )
+    duration_s: float = Field(description="Length in seconds, 1 to 600.")
+    fps: int = Field(description="Frames per second: 24, 25, 30, 50 or 60.")
+    size: list[int] = Field(
+        description="Picture size [width, height]: [1280, 720], [1920, 1080], [2560, 1440] "
+        "or [3840, 2160].",
+        min_length=2, max_length=2,
+    )
+
+
+class CameraTourList(BaseModel):
+    """The camera tours kept in the plan (list_camera_tours)."""
+
+    tours: list[SavedCameraTour] = Field(description="The tours, in the order they were saved.")
+    max_tours: int = Field(description="The most tours a plan keeps.")
+
+
+class CameraTourChange(BaseModel):
+    """Outcome of save_camera_tour, rename_camera_tour or delete_camera_tour."""
+
+    action: Literal["save_camera_tour", "rename_camera_tour", "delete_camera_tour"] = Field(
+        description="The tool that ran."
+    )
+    undo_description: str = Field(
+        description="The label of the ONE undo step the call pushed (in the user's language)."
+    )
+    name: str = Field(description="The tour's name as it is kept now (deleted: as it was).")
+    previous_name: str | None = Field(
+        default=None, description="rename_camera_tour: the name before; else null."
+    )
+    replaced: bool | None = Field(
+        default=None,
+        description="save_camera_tour: true when a tour of that name was replaced; else null.",
+    )
+    tour: SavedCameraTour | None = Field(
+        default=None, description="save_camera_tour: the tour as kept; else null."
+    )

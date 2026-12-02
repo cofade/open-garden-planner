@@ -18,6 +18,7 @@ if __package__ in (None, ""):
 from scripts.i18n_catalog import Key
 from scripts.i18n_sources import inventory
 from scripts.translations_3d_backlog import FR as T_BACKLOG_3D
+from scripts.translations_826_group_a import FR as T_GROUP_A
 from scripts.translations_fr.app import TRANSLATIONS as T_APP
 from scripts.translations_fr.canvas import TRANSLATIONS as T_CANVAS
 from scripts.translations_fr.reference_points import TRANSLATIONS as T_REFERENCE
@@ -47,7 +48,7 @@ TS_FILE = (
 def get_french_translations() -> dict[str, dict[str, str]]:
     """Assemble the modular French translations into one dictionary."""
     assembled: dict[str, dict[str, str]] = {}
-    for module_trans in (T_WORKSPACE, T_APP, T_CANVAS, T_REFERENCE, T_UNITS_PREFS, T_SHOWCASE, T_BACKLOG_3D, T_GRAVEL, T_RECORDS, T_PLAN_SETUP, T_NETWORK, T_P3_REVIEW):
+    for module_trans in (T_WORKSPACE, T_APP, T_CANVAS, T_REFERENCE, T_UNITS_PREFS, T_SHOWCASE, T_BACKLOG_3D, T_GRAVEL, T_RECORDS, T_PLAN_SETUP, T_NETWORK, T_P3_REVIEW, T_GROUP_A):
         for context, mapping in module_trans.items():
             assembled.setdefault(context, {}).update(mapping)
     return assembled

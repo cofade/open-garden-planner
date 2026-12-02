@@ -25,6 +25,7 @@ from open_garden_planner.core.agent.schema import (
     EditWriteResult,
     ManualTaskResult,
     PlacementCheck,
+    PlantGridResult,
     SoilMismatchBedsView,
     SoilStatusListView,
     SuccessionGap,
@@ -1541,3 +1542,57 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 lambda: providers.call("delete_journal_note", note_id=note_id)
             )
             return RecordWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=True, idempotent=False)
+        async def create_plant_grid(
+            species: str,
+            x: float,
+            y: float,
+            rows: StrictInt,
+            columns: StrictInt,
+            width_cm: float,
+            height_cm: float,
+            rotation_deg: float = 0.0,
+            diameter_cm: float | None = None,
+            group: bool = False,
+        ) -> PlantGridResult:
+            """Plant a grid of one species as the Plant Grid tool does (one undoable step).
+
+            The grid is a width_cm x height_cm rectangle centred on (x, y), in scene
+            centimetres with a positive y NORTH. Before its turn, width_cm runs west to east
+            and holds the columns, height_cm runs south to north and holds the rows; one
+            plant stands at the centre of each cell, so the spacing is width_cm / columns
+            by height_cm / rows. rotation_deg turns the whole grid about its centre,
+            COUNTER-CLOCKWISE seen with north up (90 makes the columns run south to north).
+            Each plant is linked to the bed its centre stands in (as a dropped plant is);
+            with group=true the plants are also put in one group. diameter_cm is each
+            plant's footprint; leave it out for the species' own size. One Ctrl+Z removes
+            the whole grid (and its group).
+
+            Fails, with nothing changed, if the species is not in the plant catalogue
+            (search_plant_catalog), if rows or columns is not 1 to 20, if a side is not 2
+            to 100000 cm, if rotation_deg is not a finite number, if diameter_cm is not 2
+            to 5000, if any plant centre would lie outside the plan, if the plants' layer is
+            locked, or if group is true for a single plant.
+
+            Args:
+                species: A species_key, common name or alias from the plant catalogue.
+                x: The grid's centre, east, in scene cm.
+                y: The grid's centre, north, in scene cm.
+                rows: Number of rows (along height_cm), 1 to 20.
+                columns: Number of columns (along width_cm), 1 to 20.
+                width_cm: The grid's width, west to east before the turn.
+                height_cm: The grid's height, south to north before the turn.
+                rotation_deg: Counter-clockwise turn about the centre, in degrees.
+                diameter_cm: Each plant's footprint diameter; default the species' size.
+                group: Put all the plants in one group (in the same undo step).
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "create_plant_grid", species=species, x=x, y=y, rows=rows,
+                    columns=columns, width_cm=width_cm, height_cm=height_cm,
+                    rotation_deg=rotation_deg, diameter_cm=diameter_cm, group=group,
+                )
+            )
+            return PlantGridResult(**result)

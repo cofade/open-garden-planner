@@ -39,7 +39,7 @@ checks rather than reviewer memory to keep it that way.
 | Operations layer | Every user action is an **operation**: one plain function that receives ids and values, performs the change as exactly one undo step, and returns a result. It never reads the current selection and never opens a window. The registry of operations is the Qt-free module `core/operations.py`. The bodies live in `ui/operations/<domain>.py`: they need the scene, so they cannot be in `agent_api` (which may not import `ui`), and GUI code must call them, so they cannot be in `app`. A GUI handler collects input from the selection or a dialog and calls the operation; an MCP tool checks its input and calls the same operation. Because `agent_api` may not import `ui`, a tool reaches the operation by its id in the `core/operations.py` registry, and `app/agent_host.py`, shrunk to a dispatcher, runs the registered body on the main thread. Issue #813 builds this path once; no tool gets a private route. |
 | Tool metadata | Every tool has two separate fields: **`effect`** (read / plan write / app data / view / file / network) and **`gate`** (open / write token). They are separate because the effect does not determine the gate: today some tools write files without the token. Every tool also carries MCP `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so a client can ask the user before a risky call. `tests/unit/test_agent_api_sdk_contract.py` pins that the installed SDK accepts them. |
 | Naming | `verb_noun`. A plural noun means the tool takes `item_ids` and is still one undo step. `set_...` tools are idempotent (superseded by the #812 addendum below: idempotency is declared per tool, not read off the name). Parameters are flat and optional; no `oneOf` unions. |
-| Tool budget | About **110 tools** in total (confirmed by the owner, 2026-11-09). One table-driven tool (`set_object_properties`, `set_app_setting`, `set_view_state`) is preferred over many near-identical ones; elsewhere one tool per shape of parameters. (The built surface is 209 tools with writes on; the close-out addendum (#826) proposes amending this row, owner decision pending, TD-046.) |
+| Tool budget | About **110 tools** in total (confirmed by the owner, 2026-11-09). One table-driven tool (`set_object_properties`, `set_app_setting`, `set_view_state`) is preferred over many near-identical ones; elsewhere one tool per shape of parameters. (The built surface is 218 tools with writes on; the close-out addendum (#826) proposes amending this row, owner decision pending, TD-046.) |
 | Toolsets | Tools belong to named groups: **core, cad, garden, library, files, view, settings** (names confirmed by the owner, 2026-11-09). A client may ask for a subset in its connect URL; the default is all tools. This is a convenience for small clients, **not a security boundary**. |
 | Gates | Seven gates, each a test in the required "Test" check, each with a test proving it fails on a planted violation. **G1**: commands are constructed and pushed onto the undo stack only inside `ui/operations/`; old sites are counted and the count may only go down. **G2**: the same for changes that bypass the undo stack (`ProjectManager` setters, `mark_dirty`, writes to app-wide libraries and to settings). **G3**: the generic property command (`ChangePropertyCommand`) is constructed in one module only, the property table's applicator (a path rule since #816; see that addendum). **G4**: every operation has an MCP tool or a listed exemption; every tool's operation exists; unused exemptions fail. **G5**: every tool has a scenario run through a real MCP client; for writes the harness checks one undo step, that undo restores the plan, that redo re-applies it, and which commands really ran. **G6**: operations never reference dialogs or message boxes. **G7**: new menu entries, buttons, widget connections and key handlers declare the operation they trigger, or state that they are view-only and why; old undeclared sites are counted and the count may only go down. |
 | Limits of the gates | G1 to G6 anchor on where data **changes**, a small countable set of places, so they catch the ordinary mistake of shipping a data change without a tool. They **catch mistakes, not deliberate evasion**: the scan reads names, not types, and its known holes are listed in §8.38. An action that only changes the view (zoom, an overlay, the 3D camera) has no such chokepoint: **G7 only forces a declaration, it cannot prove the declaration true.** |
@@ -1647,3 +1647,50 @@ addenda stay as the record of what was built then.
   allowances) is recorded in §8.38 and in the dated snapshot
   [agent-parity-baseline-2026-12.md](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md);
   the remaining G1, G2 and G7 sites are listed there, site by site and by group.
+
+## ADR-084 addendum: group A of the close-out baseline (#826)
+
+Group A of the dated baseline snapshot is the user actions that changed data with no
+operation and no tool. Each now has one operation that the GUI calls, an MCP tool and a
+parity scenario; the G1, G2 and G7 counts went down with each.
+
+- **The saved camera tours are offered (reverses "Not offered: ... the plan's saved tours"
+  in the #835 addendum).** The reason is parity (#826): the Camera Tour dialog's Save Tour,
+  Save Tour As, Rename and Delete change the plan as one undo step each, so an assistant gets
+  the same four actions. `list_camera_tours` (open read), `save_camera_tour`,
+  `rename_camera_tour` and `delete_camera_tour` (toolset `view`, `plan_write`, one step each)
+  run the operations in `ui/operations/view3d.py`. They are plan data and need no 3D engine,
+  so `_engine` is not asked and a recording does not refuse them. The parameters are the
+  plan file's own fields (`SavedTour.to_dict`): the dialog saves with `**tour.to_dict()` and
+  an agent writes what `list_camera_tours` reads. A request is read by
+  `camera_tours.tour_from_request`, the strict twin of the file reader: the file reader
+  (`SavedTour.from_dict`) puts a setting back into its range, while a request outside it is
+  refused. Every tour `to_dict` writes comes back equal (pinned for every kind of tour). The
+  dialog's "Replace it?" question becomes `replace`; the dialog passes `replace=true` after
+  asking. The coordinator takes the app's operation context (`connect_tours(context)`) instead
+  of a plan and an undo stack, and the dialog maps each refusal code to its own text
+  (`TourDialog.tour_refusal_messages`). `record_3d_tour` is unchanged and does not play a
+  saved tour by name. An agent passes the saved camera instead: the keys of a `path`, the
+  `held` key (its motion `held`, the file's `hold`), and for an orbit one key whose eye it
+  computes from the pose. Neither a time-lapse range nor a saved tour's duration default is
+  taken by `record_3d_tour`; that would change an existing tool and needs an issue that names it.
+- **The other four actions.** North (`get_north_orientation`, `set_north_orientation`,
+  toolset `garden`) is the dialog's answer as a parameter; `normalize_north_angle` is the one
+  validity rule. No read reported north except inside `measure_points`, and `PlanSummary`
+  could not take a new field without changing an existing tool's output, so the read is its
+  own tool. A reference point (`create_reference_point`, `edit_reference_point`, toolset
+  `cad`) needs tools of its own: `create_object` carries no metadata and
+  `set_object_properties` has no row for a reference point (its `kind` is outside the generic
+  section), and changing either would change an existing tool. The dialog-free half moved to
+  `ui/reference_point_model.py`, so no operation imports the dialog. The Plant Grid tool's
+  commit is `create_plant_grid` (toolset `garden`, additive): the GUI's species record (an
+  online one too) is passed as it is, an agent names a catalogue species; its checks
+  (`prepare_plant_grid`) run before the tool asks whether to group, and the group question
+  became `group`. The units are seven `set_app_setting` rows over the stored profile
+  (`unit_preset` and six `unit_*`), each an `AppSettings` property, because the tool's value
+  is one scalar and a custom profile is six; `get_app_settings`' description, which names the
+  setting families, was left as it is (an existing tool's text).
+- **The surface after group A:** 218 tools with writes on, 63 without (toolsets core 56, cad
+  37, garden 62, library 20, files 17, view 24, settings 2). The baseline: G1 52 constructions
+  of 31 command classes and 59 pushes, G2 47 writes of 37 kinds, G7 372 actions and
+  connections plus the same 57 key tables.

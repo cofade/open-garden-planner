@@ -16,7 +16,7 @@ import ast
 import inspect
 import textwrap
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -207,6 +207,64 @@ def test_the_3d_panes_save_photo_and_cancel_have_a_text_for_every_code(qtbot: An
     cancel = literal_codes(view3d.cancel_3d_recording, view3d._workspace)
     assert cancel - view3d.CANCEL_RECORDING_CODES == set(), "cancel: raised but not declared"
     assert view3d.CANCEL_RECORDING_CODES - set(RecordingNotice.refusal_messages()) == set()
+
+
+def test_the_tour_dialog_has_a_text_for_every_tour_code(qtbot: Any) -> None:
+    """#826: the Camera Tour dialog's save, rename and delete run the tour operations and
+    show each refusal code in the user's language."""
+    from open_garden_planner.ui.operations import view3d
+    from open_garden_planner.ui.view3d.tour_dialog import TourDialog
+
+    raised = literal_codes(view3d.save_camera_tour, view3d.rename_camera_tour,
+                           view3d.delete_camera_tour, view3d._tour_named)
+    assert raised - view3d.TOUR_CODES == set(), "a tour operation raises an undeclared code"
+    messages = TourDialog.tour_refusal_messages(cast(Any, _Translator()), "Tour")
+    assert view3d.TOUR_CODES - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())
+
+
+def test_the_reference_point_tool_has_a_text_for_every_code(qtbot: Any) -> None:
+    """#826: placing and editing a reference point run the two operations; every code they
+    raise is declared, and each maps to a text (the three the GUI meets to their own)."""
+    from open_garden_planner.ui import reference_points
+    from open_garden_planner.ui.operations import curve_edits
+
+    raised = literal_codes(
+        curve_edits.create_reference_point, curve_edits.edit_reference_point,
+        curve_edits._point_name, curve_edits._point_parent, curve_edits._point_look,
+        resolve.resolve_item,
+    )
+    assert raised - curve_edits.REFERENCE_POINT_CODES == set()
+    texts = {code: reference_points.refusal_text(code) for code in curve_edits.REFERENCE_POINT_CODES}
+    assert all(isinstance(text, str) and text for text in texts.values())
+    generic = reference_points.refusal_text("brand_new")
+    for code in ("no_layer", "locked_layer", "constrained_attachment", "group_member",
+                 "outside_plan"):
+        assert texts[code] != generic, code
+    # only the beyond-plan case says "too far outside the plan" (#826 review)
+    assert texts["outside_plan"] != texts["invalid_value"]
+
+
+def test_the_plant_grid_tool_has_a_text_for_every_code(qtbot: Any) -> None:
+    """#826: the Plant Grid tool commits through ``create_plant_grid`` (its checks run in
+    ``prepare_plant_grid`` before the group question); every code has a text."""
+    from open_garden_planner.ui.canvas.plant_grid_tool import PlantGridTool
+    from open_garden_planner.ui.operations import garden
+
+    raised = literal_codes(garden.create_plant_grid, garden.prepare_plant_grid,
+                           garden._grid_species)
+    dynamic = {"invalid_size", "invalid_value", "invalid_diameter"}   # via _grid_number
+    assert (raised | dynamic) - garden.PLANT_GRID_CODES == set()
+    messages = PlantGridTool.refusal_messages()
+    assert garden.PLANT_GRID_CODES - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())
+
+
+class _Translator:
+    """Stands in for the dialog: ``tour_refusal_messages`` only needs ``tr``."""
+
+    def tr(self, text: str) -> str:
+        return text
 
 
 def test_the_file_menus_codes_have_a_text(qtbot: Any) -> None:

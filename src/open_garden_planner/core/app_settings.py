@@ -64,6 +64,18 @@ class SettingSpec:
     restart_required: bool = False
 
 
+#: The unit presets an agent may choose (``UnitPreset`` without ``custom``, which is not a
+#: profile of its own but the name of a mix of the six quantities).
+UNIT_PRESETS: tuple[str, ...] = ("metric", "imperial", "canada_mixed")
+#: The two display systems of one quantity.
+UNIT_SYSTEMS: tuple[str, ...] = ("metric", "imperial")
+#: The quantities whose units are chosen one by one (``Quantity``), with their words.
+UNIT_QUANTITIES: tuple[tuple[str, str], ...] = (
+    ("length", "lengths"), ("area", "areas"), ("volume", "volumes"),
+    ("temperature", "temperatures"), ("precipitation", "precipitation"),
+    ("mass", "masses"),
+)
+
 #: The auto-save intervals Edit > Auto-Save offers, in minutes: the only ones an agent
 #: may choose (#824 review), so the menu always has a tick for the stored value.
 AUTOSAVE_INTERVALS: tuple[int, ...] = (1, 2, 5, 10, 15, 30)
@@ -142,6 +154,18 @@ def _specs() -> tuple[SettingSpec, ...]:
         SettingSpec("view3d_sky_model", "choice",
                     "Which sky the 3D view draws (Preferences > 3D View).",
                     choices=AppSettings.VIEW3D_SKY_MODELS),
+        SettingSpec("unit_preset", "choice",
+                    "The measurement units as a whole (Preferences > Units): 'metric', "
+                    "'imperial' or 'canada_mixed' (lengths and areas imperial, the rest "
+                    "metric). Reads 'custom' when the six unit_ settings are mixed in no "
+                    "preset's way; setting a preset sets all six. Files and the Agent API "
+                    "stay in centimetres, kilograms and degrees Celsius.",
+                    choices=UNIT_PRESETS),
+        *(SettingSpec(f"unit_{quantity}", "choice",
+                      f"The display units of {label} (Preferences > Units): 'metric' or "
+                      "'imperial'.",
+                      choices=UNIT_SYSTEMS)
+          for quantity, label in UNIT_QUANTITIES),
         SettingSpec("skipped_version", "text",
                     "The release tag the update bar was told to skip, such as 'v1.46.0'; "
                     "an empty text makes the bar announce every release again."),
@@ -182,10 +206,10 @@ NOT_A_CHOICE: dict[str, str] = {
     "show_shadows": "Nothing in the app reads it.",
     "download_plant_images": "Nothing in the app reads it.",
     "fetch_companion_data": "Nothing in the app reads it.",
-    "unit_system": "Measurement units are chosen as a whole profile (ADR-078, ADR-081); "
-                   "no tool changes them yet.",
-    "unit_profile": "Measurement units are chosen as a whole profile (ADR-078, ADR-081); "
-                    "no tool changes them yet.",
+    "unit_system": "The pre-#907 length system; unit_preset and the six unit_ settings "
+                   "carry it (ADR-078, ADR-081).",
+    "unit_profile": "The whole profile object; unit_preset and the six unit_ settings read "
+                    "and write it one value at a time (ADR-078, ADR-081, #826).",
 }
 
 

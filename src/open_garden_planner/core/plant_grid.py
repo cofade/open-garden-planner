@@ -24,6 +24,10 @@ HANDLE_DIRECTIONS: tuple[tuple[int, int], ...] = (
 
 #: The smallest extent a draft may have, in cm.
 MIN_SPAN_CM = 2.0
+#: The largest extent a draft may have, in cm (the largest canvas).
+MAX_SPAN_CM = 100000.0
+#: The largest footprint a grid gives a plant, in cm.
+MAX_PLANT_DIAMETER_CM = 5000.0
 
 #: The step a snapped resize rounds the per-cell spacing to, in cm. A whole
 #: centimetre keeps the spacing readable and typable instead of leaving an

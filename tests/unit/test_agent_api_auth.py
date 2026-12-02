@@ -263,6 +263,17 @@ WRITE_TOOL_NAMES = frozenset(
         "set_selection",
         "set_active_tool",
         "set_sun_clock",
+        # #826: the same angle again is refused ("already lies at"), plan untouched
+        "set_north_orientation",
+        # #826: a repeat is refused (already kept, already named, no such tour), plan untouched
+        "save_camera_tour",
+        "rename_camera_tour",
+        "delete_camera_tour",
+        # #826: a reference point (create only adds one; an edit repeated is refused as unchanged)
+        "create_reference_point",
+        "edit_reference_point",
+        # #826: the Plant Grid tool's commit
+        "create_plant_grid",
     }
 )
 
@@ -329,8 +340,9 @@ def test_write_tool_names_count() -> None:
     # File-menu tools (#823; 115 + 10 + 4 + 11 = 140), the three reads that name files on
     # the owner's machine (list_seasons, list_background_images, list_guild_templates;
     # 143) and the five writes of #824 (settings, view state, selection, tool and sun
-    # clock; 148).
-    assert len(WRITE_TOOL_NAMES) == 148
+    # clock; 148). #826 group A: set_north_orientation (149), the three tour writes (152),
+    # the two reference-point writes (154), create_plant_grid (155).
+    assert len(WRITE_TOOL_NAMES) == 155
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

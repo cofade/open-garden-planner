@@ -1062,6 +1062,83 @@ class AppSettings:
         # The legacy key stays truthful for a reader that predates the profile.
         self._settings.setValue(self.KEY_UNIT_SYSTEM, profile.length.value)
 
+    # ``unit_profile`` read and written one value at a time (#826): the preset, or the
+    # system of one quantity. Each writes the whole profile through ``unit_profile``, so
+    # the stored keys stay the ones #907 reads.
+
+    @property
+    def unit_preset(self) -> str:
+        """The profile's preset name, ``custom`` when it is none of them (#826)."""
+        return self.unit_profile.preset.value
+
+    @unit_preset.setter
+    def unit_preset(self, value: str) -> None:
+        from open_garden_planner.core.unit_preference import UnitProfile
+
+        self.unit_profile = UnitProfile.for_preset(value)
+
+    def _unit_quantity(self, quantity: str) -> str:
+        return self.unit_profile.system_for(quantity).value
+
+    def _set_unit_quantity(self, quantity: str, value: str) -> None:
+        from open_garden_planner.core.units import UnitSystem
+
+        self.unit_profile = self.unit_profile.with_system(quantity, UnitSystem(value))
+
+    @property
+    def unit_length(self) -> str:
+        """The display system of lengths: ``metric`` or ``imperial`` (#826)."""
+        return self._unit_quantity("length")
+
+    @unit_length.setter
+    def unit_length(self, value: str) -> None:
+        self._set_unit_quantity("length", value)
+
+    @property
+    def unit_area(self) -> str:
+        """The display system of areas (#826)."""
+        return self._unit_quantity("area")
+
+    @unit_area.setter
+    def unit_area(self, value: str) -> None:
+        self._set_unit_quantity("area", value)
+
+    @property
+    def unit_volume(self) -> str:
+        """The display system of volumes (#826)."""
+        return self._unit_quantity("volume")
+
+    @unit_volume.setter
+    def unit_volume(self, value: str) -> None:
+        self._set_unit_quantity("volume", value)
+
+    @property
+    def unit_temperature(self) -> str:
+        """The display system of temperatures (#826)."""
+        return self._unit_quantity("temperature")
+
+    @unit_temperature.setter
+    def unit_temperature(self, value: str) -> None:
+        self._set_unit_quantity("temperature", value)
+
+    @property
+    def unit_precipitation(self) -> str:
+        """The display system of precipitation (#826)."""
+        return self._unit_quantity("precipitation")
+
+    @unit_precipitation.setter
+    def unit_precipitation(self, value: str) -> None:
+        self._set_unit_quantity("precipitation", value)
+
+    @property
+    def unit_mass(self) -> str:
+        """The display system of masses (#826)."""
+        return self._unit_quantity("mass")
+
+    @unit_mass.setter
+    def unit_mass(self, value: str) -> None:
+        self._set_unit_quantity("mass", value)
+
     @property
     def view3d_sky_model(self) -> str:
         """Which sky the 3D view draws: ``painted`` or ``atmosphere`` (L7, #391).

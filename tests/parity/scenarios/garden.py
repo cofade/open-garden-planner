@@ -147,6 +147,26 @@ def _held_plant(h: Harness, bag: Bag) -> None:
     hold_distance(h, bag["plant"], bag["rect"])
 
 
+_GRID = {"species": "Tomato", "x": 500.0, "y": 500.0, "rows": 2, "columns": 3,
+         "width_cm": 300.0, "height_cm": 200.0}
+
+
+def _a_bed(h: Harness, bag: Bag) -> None:
+    """A raised bed of 300 x 200 cm centred where the grid is: it holds all six plants."""
+    bed(h, bag)
+
+
+def _check_grid(bed_key: str | None, *, grouped: bool):  # type: ignore[no-untyped-def]
+    def check(h: Harness, bag: Bag, result: Result) -> None:
+        value = result.value()
+        assert len(value["item_ids"]) == 6
+        assert (value["group_id"] is not None) is grouped
+        wanted = bag[bed_key] if bed_key is not None else None
+        assert value["parent_bed_ids"] == [wanted] * 6, value["parent_bed_ids"]
+
+    return check
+
+
 SCENARIOS: dict[str, Scenario] = {
     # -- reads -----------------------------------------------------------------
     "suggest_companions": Scenario(call={"species_key": "Tomato"}, check=_check_value),
@@ -420,4 +440,17 @@ SCENARIOS: dict[str, Scenario] = {
                     setup=_journal_note_and_harvest),
         ),
     ),
+    # #826 group A: the Plant Grid tool's commit
+    "create_plant_grid": Scenario(
+        call=_GRID,
+        check=_check_grid(None, grouped=False),
+        variants=(
+            Variant({**_GRID, "group": True}, setup=_a_bed, check=_check_grid("bed", grouped=True)),
+        ),
+        refusals=(
+            Refusal({**_GRID, "x": 50.0}, "plant centres lie outside the plan", redo=True),
+            Refusal({**_GRID, "species": "Moon Cactus Of Nowhere"}, "in the plant catalogue"),
+        ),
+    ),
 }
+

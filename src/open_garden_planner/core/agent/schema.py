@@ -1879,3 +1879,23 @@ class PositionLockResult(BaseModel):
     constraint_id: str = Field(
         description="The FIXED constraint that was added (lock) or removed (unlock)."
     )
+
+
+class PlantGridResult(BaseModel):
+    """Result of create_plant_grid (#826)."""
+
+    action: str = Field(description="Always 'create_plant_grid'.")
+    undo_description: str = Field(description="What one undo reverses: the whole grid.")
+    item_ids: list[str] = Field(
+        description="The new plants, row by row from the grid's south-west corner (before "
+        "its turn), west to east within a row."
+    )
+    group_id: str | None = Field(
+        description="The group that holds them when group was true; else null."
+    )
+    species_key: str | None = Field(description="The species' catalogue key.")
+    species_name: str = Field(description="The species' common (or scientific) name.")
+    parent_bed_ids: list[str | None] = Field(
+        description="For each plant, in item_ids order, the bed it was linked to (the "
+        "smallest bed holding its centre), or null."
+    )

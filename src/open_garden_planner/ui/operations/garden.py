@@ -1907,3 +1907,230 @@ def delete_journal_note(ctx: OpContext, *, note_id: str) -> dict[str, Any]:
     from open_garden_planner.ui.operations import records
 
     return records.delete_journal_pin_note(ctx, records.require_text(note_id, "note_id"))
+
+
+# --------------------------------------------------------------------------- plant grid
+
+
+#: The refusal codes of ``create_plant_grid`` (and of ``prepare_plant_grid``, which the
+#: Plant Grid tool runs before it asks its group question); the tool maps each to a text.
+PLANT_GRID_CODES = frozenset({
+    "unknown_species", "invalid_species", "invalid_count", "invalid_size", "invalid_value",
+    "invalid_diameter", "outside_plan", "locked_layer", "group_needs_two",
+})
+
+
+def grid_plant_diameter(species: dict[str, Any]) -> tuple[float, bool]:
+    """The footprint a grid gives each plant of ``species`` until the user sets one: the
+    species' drop diameter in the grid's limits (100 cm when it has none), and whether
+    that is not the species' own value (then it is passed on as a drawn footprint)."""
+    import math
+
+    from open_garden_planner.core.plant_grid import MAX_PLANT_DIAMETER_CM, MIN_SPAN_CM
+    from open_garden_planner.core.plant_sizing import species_drop_diameter_cm
+    from open_garden_planner.ui.plant_creation import species_object_type
+
+    diameter = species_drop_diameter_cm(species, species_object_type(species).name)
+    used = (max(MIN_SPAN_CM, min(MAX_PLANT_DIAMETER_CM, diameter))
+            if math.isfinite(diameter) else 100.0)
+    return used, used != diameter
+
+
+def _grid_species(ctx: OpContext, species: Any, species_record_: Any) -> dict[str, Any]:
+    """The grid's species record: ``species``, a catalogue key, common name or alias (the
+    agent's way, merged with the planting calendar), or ``species_record_``, the record the
+    GUI's search dialog chose (online ones too), used as it is. Exactly one is given."""
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.services.bundled_species_db import merge_calendar_data
+    from open_garden_planner.ui.operations.libraries import species_record
+
+    if (species is None) == (species_record_ is None):
+        raise OperationRefused(
+            "invalid_species", "Pass the species as a catalogue key or name (species).")
+    if species_record_ is not None:
+        if not isinstance(species_record_, dict) or not (
+                str(species_record_.get("scientific_name") or "").strip()
+                or str(species_record_.get("common_name") or "").strip()):
+            raise OperationRefused(
+                "invalid_species", "species_record must have a scientific or common name.")
+        return dict(species_record_)
+    record = species_record(ctx, species) if isinstance(species, str) else None
+    if record is None:
+        raise OperationRefused(
+            "unknown_species",
+            f"No species {species!r} in the plant catalogue (the bundled species and the "
+            "user's custom plants). Search it with search_plant_catalog and pass its "
+            "species_key or common name.",
+        )
+    return merge_calendar_data(record.to_dict())
+
+
+def _grid_number(value: Any, name: str, low: float, high: float, code: str) -> float:
+    import math
+
+    from open_garden_planner.core.operations import OperationRefused
+
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(float(value)) or not low <= float(value) <= high):
+        raise OperationRefused(code, f"{name} must be a number from {low:g} to {high:g}.")
+    return float(value)
+
+
+def prepare_plant_grid(
+    ctx: OpContext,
+    *,
+    species: str | None = None,
+    species_record: dict[str, Any] | None = None,
+    x: Any,
+    y: Any,
+    rows: Any,
+    columns: Any,
+    width_cm: Any,
+    height_cm: Any,
+    rotation_deg: Any = 0.0,
+    diameter_cm: Any = None,
+    group: Any = False,
+) -> dict[str, Any]:
+    """Check a grid request and work out its plants; change nothing.
+
+    The first half of ``create_plant_grid``, and what the Plant Grid tool runs before it
+    asks whether to group the plants, so a refusal comes before that question. Returns the
+    species record, the plant centres (scene frame) and the footprint to pass on."""
+    from PyQt6.QtCore import QPointF
+    from PyQt6.QtGui import QTransform
+
+    from open_garden_planner.config.settings import AppSettings
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.core.plant_grid import (
+        MAX_PLANT_DIAMETER_CM,
+        MAX_SPAN_CM,
+        MIN_SPAN_CM,
+        cell_centers,
+    )
+
+    record = _grid_species(ctx, species, species_record)
+    counts = []
+    for name, value in (("rows", rows), ("columns", columns)):
+        if (isinstance(value, bool) or not isinstance(value, int)
+                or not 1 <= value <= AppSettings.PLANT_GRID_MAX_SIDE):
+            raise OperationRefused(
+                "invalid_count",
+                f"{name} must be a whole number from 1 to {AppSettings.PLANT_GRID_MAX_SIDE}.")
+        counts.append(value)
+    width = _grid_number(width_cm, "width_cm", MIN_SPAN_CM, MAX_SPAN_CM, "invalid_size")
+    height = _grid_number(height_cm, "height_cm", MIN_SPAN_CM, MAX_SPAN_CM, "invalid_size")
+    cx = _grid_number(x, "x", -MAX_SPAN_CM, 2 * MAX_SPAN_CM, "invalid_value")
+    cy = _grid_number(y, "y", -MAX_SPAN_CM, 2 * MAX_SPAN_CM, "invalid_value")
+    # Any finite turn: the tool's rotate handle adds up turns without wrapping them.
+    angle = _grid_number(rotation_deg, "rotation_deg", -1e6, 1e6, "invalid_value")
+    if diameter_cm is None:
+        diameter, explicit = grid_plant_diameter(record)
+    else:
+        diameter = _grid_number(diameter_cm, "diameter_cm", MIN_SPAN_CM, MAX_PLANT_DIAMETER_CM,
+                                "invalid_diameter")
+        explicit = True
+    if not isinstance(group, bool):
+        raise OperationRefused("invalid_value", "group must be true or false.")
+    if group and counts[0] * counts[1] < 2:
+        raise OperationRefused(
+            "group_needs_two", "A group needs at least two plants; pass group=false.")
+    # The tool's own frame (``PlantGridTool._transform``): the grid's centre, turned
+    # counter-clockwise by the angle in the scene's Y-up frame.
+    transform = QTransform().translate(cx, cy).rotate(angle)
+    positions = [
+        transform.map(QPointF(px, py))
+        for px, py in cell_centers(counts[0], counts[1], width, height)
+    ]
+    from open_garden_planner.core.permaculture_commands import placement_layer
+
+    # The layer ``build_plant`` puts the plants on (the species' food-forest layer or the
+    # active one): a locked one is refused here, before the tool's group question.
+    layer = placement_layer(ctx.scene, record, bool(ctx.view.auto_assign_permaculture_layers))
+    if layer is not None and layer.locked:
+        raise OperationRefused(
+            "locked_layer",
+            f"The plants would land on the locked layer {layer.name!r}; unlock it with "
+            "set_layer_property(layer_id, locked=False) or make another layer active.",
+        )
+    canvas = ctx.scene.canvas_rect
+    outside = [point for point in positions if not canvas.contains(point)]
+    if outside:
+        raise OperationRefused(
+            "outside_plan",
+            f"{len(outside)} of the {len(positions)} plant centres lie outside the plan "
+            f"(0..{canvas.width():g} cm east, 0..{canvas.height():g} cm north). Move or "
+            "shrink the grid.",
+        )
+    return {
+        "species": record,
+        "positions": positions,
+        "diameter_cm": diameter if explicit else None,
+        "group": group,
+    }
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token", timeout_s=30.0)
+def create_plant_grid(
+    ctx: OpContext,
+    *,
+    species: str | None = None,
+    species_record: dict[str, Any] | None = None,
+    x: float,
+    y: float,
+    rows: int,
+    columns: int,
+    width_cm: float,
+    height_cm: float,
+    rotation_deg: float = 0.0,
+    diameter_cm: float | None = None,
+    group: bool = False,
+) -> dict[str, Any]:
+    """Plant a grid of one species: ONE undo step (the Plant Grid tool's commit, #1005).
+
+    ``rows`` x ``columns`` plants at the centres of the cells of a ``width_cm`` x
+    ``height_cm`` rectangle centred on (``x``, ``y``) and turned ``rotation_deg``
+    counter-clockwise (``core/plant_grid.py`` owns the cells). ``species`` is a catalogue
+    key or name (the tool's only way); the Plant Grid tool passes the record its search
+    dialog chose as ``species_record`` instead (an online one too). One
+    ``CreateItemsCommand``, whose bed-membership reconcile links each plant to the bed it
+    stands in (``CanvasScene.decide_plant_link``); with ``group`` a ``GroupCommand`` joins
+    them in the same step (a ``CompoundCommand``).
+    """
+    from open_garden_planner.core.commands import (
+        CompoundCommand,
+        CreateItemsCommand,
+        GroupCommand,
+    )
+    from open_garden_planner.models.plant_data import species_key
+    from open_garden_planner.ui.plant_creation import build_species_plant
+
+    plan = prepare_plant_grid(
+        ctx, species=species, species_record=species_record, x=x, y=y, rows=rows,
+        columns=columns, width_cm=width_cm,
+        height_cm=height_cm, rotation_deg=rotation_deg, diameter_cm=diameter_cm, group=group,
+    )
+    # the view asks the plan, as a single drop does (False for a bare view)
+    auto_assign = bool(ctx.view.auto_assign_permaculture_layers)
+    items: list[Any] = [
+        build_species_plant(ctx.scene, position, plan["species"],
+                            diameter_cm=plan["diameter_cm"], auto_assign=auto_assign)
+        for position in plan["positions"]
+    ]
+    create = CreateItemsCommand(
+        ctx.scene, items, QCoreApplication.translate("PlantGridTool", "plants"))
+    command = CompoundCommand([create, GroupCommand(ctx.scene, items)]) if group else create
+    ctx.command_manager.execute(command)
+    parent = items[0].parentItem() if group else None
+    record = plan["species"]
+    return {
+        "action": "create_plant_grid",
+        "undo_description": command.description,
+        "item_ids": [str(item.item_id) for item in items],
+        "group_id": str(parent.item_id) if parent is not None else None,
+        "species_key": species_key(record) or None,
+        "species_name": str(record.get("common_name") or record.get("scientific_name") or ""),
+        "parent_bed_ids": [
+            str(item.parent_bed_id) if item.parent_bed_id is not None else None
+            for item in items
+        ],
+    }
