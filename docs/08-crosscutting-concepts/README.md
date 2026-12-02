@@ -11798,6 +11798,15 @@ mistakes, not deliberate evasion** (Known holes below).
 | G6 | inside `ui/operations/`: no Qt dialog class, no dialog class of the package (QDialog subclasses found by AST) and no `.exec(` | `scripts/check_agent_parity.py` |
 | G7 | new GUI entry points declare `op=` or `view_only=` (§8.9.23) | `scripts/agent_parity_gui_sources.py` |
 
+**The idempotent convention, once.** A changing tool is declared `idempotent=True` when the
+same call repeated right after the first changes nothing more, and the usual way a write
+achieves that is to **refuse the repeat** (`unchanged`, `already ...`, or an unknown id once
+the first call removed it), leaving the plan, the stacks and the files as the first call left
+them. The registry test's hand-written `IDEMPOTENT_WRITES` set and the integration test
+`tests/integration/test_agent_api_idempotent_hints.py` pin each one; a tool that adds again,
+moves on or accumulates on a repeat (`move_object`, `create_plant_grid`,
+`create_reference_point`, `set_3d_years_ahead`) is not idempotent.
+
 **Baselines only shrink.** `quality/agent-parity-baseline.json` holds G1-G3 and G7's counts of
 old sites, keyed by class or method name, never by file. A count above its number fails; a
 count below fails until `python scripts/check_agent_parity.py --update-baseline`, which never

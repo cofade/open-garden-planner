@@ -147,10 +147,14 @@ can then work with the plan that is open on screen.
 - The network tools (satellite background, online plant search, companion data) send
   requests to those services with your keys and may count against your quota; Google Maps
   requests can be billed to your account.
-- **Some GUI paths still build their own change** instead of the shared operation an
-  assistant uses; the build counts them and only lets that number shrink. No action is formally exempted
-  (`quality/agent-parity-exemptions.json` is empty), and the final coverage review is
-  still pending. The server is loopback-only with token-gated writes;
+- **Parity is not finished.** The GUI actions that changed data with no tool at all
+  (north, saved camera tours, the Plant Grid, reference points, the units) now have one. That
+  burn-down covered the counted command and write sites only: other GUI paths still build
+  their own change instead of the shared operation an assistant uses, and the GUI entry points
+  the G7 gate counts are not yet classified one by one, so an action without a tool can still
+  hide among them. The build counts both and only lets the numbers shrink. No action is
+  formally exempted (`quality/agent-parity-exemptions.json` is empty), and the final coverage
+  review is still pending. The server is loopback-only with token-gated writes;
   it strips the token from each request and keeps no access log, but your AI client stores
   the connect URL with the token in its own configuration.
 
