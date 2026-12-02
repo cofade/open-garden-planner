@@ -44,7 +44,7 @@ def test_site_measure_tools_over_the_real_transport(canvas: Any, qtbot: Any) -> 
         ObjectType.WALL, "Boundary wall", layer_id=layer))
     providers = _providers(scene)
 
-    snapshot = providers.snapshot()
+    snapshot = providers.call("snapshot")
     driveway = next(o for o in snapshot["objects"] if o.get("object_type") == "DRIVEWAY")
     house = next(o for o in snapshot["objects"] if o.get("object_type") == "HOUSE")
     wall = next(o for o in snapshot["objects"] if o.get("object_type") == "WALL")
@@ -144,7 +144,7 @@ def test_site_measure_tools_over_the_real_transport(canvas: Any, qtbot: Any) -> 
     assert out["bad_geo"].isError
     assert out["unknown"] is None
     # Read-only: the snapshot after the calls still holds exactly the three objects.
-    assert len(providers.snapshot()["objects"]) == 3
+    assert len(providers.call("snapshot")["objects"]) == 3
 
 
 # --- the measured geometry is the geometry Qt gives the item ----------------------------------

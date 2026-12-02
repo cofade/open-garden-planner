@@ -63,13 +63,6 @@ def test_the_optional_capabilities_read_as_absent_unless_named() -> None:
     assert named.call("get_plant_lists") == []
 
 
-def test_a_bundle_field_is_never_reached_directly() -> None:
-    """Every tool goes through call(); a field read as a provider fails loudly."""
-    stub = stub_dispatcher()
-    with pytest.raises(AssertionError, match="through call"):
-        stub.snapshot()
-
-
 def test_a_server_built_on_it_registers_every_tool_and_refuses_a_call() -> None:
     """The selftest's construction: every tool registered, none of them runs."""
     mcp = build_server(stub_dispatcher(), writes_enabled=True, write_token="tok")

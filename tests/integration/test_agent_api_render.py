@@ -49,7 +49,8 @@ from tests.agent_api_helpers import start_server
 from tests.integration.conftest import recolour
 
 
-def _providers(scene: Any) -> Any:
+def _providers(scene: Any, **answers: Any) -> Any:
+    """A stand-in plan's reads and exports; ``answers`` adds or replaces operations."""
     bridge = MainThreadBridge()
     project_manager = ProjectManager()
     soil_service = SoilService(project_manager)
@@ -75,6 +76,7 @@ def _providers(scene: Any) -> Any:
         export_csv=lambda kind, file_path: bridge.run_on_main(
             lambda: export_csv_file(scene, project_manager, soil_service, kind, file_path)
         ),
+        **answers,
     )
 
 

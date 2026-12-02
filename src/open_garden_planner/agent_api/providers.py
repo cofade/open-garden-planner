@@ -28,10 +28,11 @@ class OperationDispatcher:
     arguments are by name, the body's own parameter names; an unknown name is a
     ``TypeError`` before anything runs.
 
-    Its own class, not a bare callable, on purpose: tests and ``--selftest`` build
-    bundles field by field (``AgentProviders(**dict.fromkeys(fields, stub))``), which
-    fills ``operations`` with a stub as well. Only a real ``OperationDispatcher``
-    routes a call; a stub in that field is ignored and the bundle's own fields answer.
+    Its own class, not a bare callable, on purpose: a bundle built field by field
+    (``AgentProviders(**dict.fromkeys(fields, stub))``) fills ``operations`` with a
+    stub as well. Only a real ``OperationDispatcher`` routes a call; a stub in that
+    field is ignored and the bundle's own fields answer. The app's bundle and
+    :func:`stub_dispatcher` (``--selftest``, the tests) both set a real one (#826).
     """
 
     run: Callable[..., Any]
@@ -441,9 +442,10 @@ class AgentProviders:
 
         With the app's :class:`OperationDispatcher` in ``operations`` the call goes
         straight to the operation (``app/agent_host.AgentHost.dispatch``). Without
-        one (a bundle built by hand in a test, or ``--selftest``'s), the bundle's
+        one (a bundle built field by field; since #826 neither the tests nor
+        ``--selftest`` build one, they use :func:`stub_dispatcher`), the bundle's
         field of the same name answers with the same named arguments: the adapter
-        that keeps those bundles working until issue #826 removes the fields. An
+        that issue #826 removes with the fields. An
         operation added after #813 has no field; only :data:`STATIC_READS` (a read of
         a static, Qt-free table) answers for one there.
         """
@@ -508,10 +510,8 @@ def stub_dispatcher(**answers: Callable[..., Any]) -> AgentProviders:
             )
         return answer(**params)
 
-    def unused(*_args: Any, **_kwargs: Any) -> Any:
-        raise AssertionError("a stub dispatcher's bundle is reached through call() only")
-
-    fields: dict[str, Any] = dict.fromkeys(AgentProviders.__dataclass_fields__, unused)
+    # The bundle's own fields stay empty: with a dispatcher set, call() never reads them.
+    fields: dict[str, Any] = dict.fromkeys(AgentProviders.__dataclass_fields__)
     for name in _OPTIONAL_FIELDS:
         fields[name] = answers.get(name)
     fields["operations"] = OperationDispatcher(run=run)
