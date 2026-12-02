@@ -1769,9 +1769,9 @@ def test_the_scan_is_not_blind(real_scan: g7.Scan) -> None:
     # currentIndexChanged 46, valueChanged 44, triggered 30, toggled 25), so a scanner
     # that stops seeing one family cannot hide in the slack. A burn-down PR that declares
     # sites lowers the floor it crosses, in the same change, never by more than it declared.
-    assert connections >= 129, "the raw connections too, as for QAction below"
-    floors = {"connect:clicked": 41, "connect:currentIndexChanged": 19,
-              "connect:valueChanged": 25, "connect:triggered": 16, "connect:toggled": 9}
+    assert connections >= 114, "the raw connections too, as for QAction below"
+    floors = {"connect:clicked": 37, "connect:currentIndexChanged": 19,
+              "connect:valueChanged": 25, "connect:triggered": 4, "connect:toggled": 9}
     seen = {family: counts.get(family, 0) for family in floors}
     assert all(seen[family] >= floor for family, floor in floors.items()), seen
     # Undeclared QAction sites shrink as entries move to bind_action (#815, #824); the scan
@@ -1780,7 +1780,7 @@ def test_the_scan_is_not_blind(real_scan: g7.Scan) -> None:
     assert counts["qaction"] + declared_actions > 50
     # ... and the raw QAction count is checked on its own too: the sum alone would pass a
     # scanner that no longer sees a single bare ``QAction(...)`` (17 remain, #835 review).
-    assert counts["qaction"] >= 10
+    assert counts["qaction"] >= 3
     assert sum(1 for k in counts if k.startswith("key:")) > 11
 
 

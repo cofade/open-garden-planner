@@ -668,10 +668,14 @@ class GardenPlannerApp(QMainWindow):
         menu.addSeparator()
 
         # Select All
-        select_all_action = QAction(self.tr("Select &All"), self)
+        select_all_action = bind_action(
+            self.tr("Select &All"),
+            view_only="Selects every object; selection is view state.",
+            parent=self,
+            triggered=self._on_select_all,
+        )
         select_all_action.setShortcut(QKeySequence("Ctrl+A"))
         select_all_action.setStatusTip(self.tr("Select all objects"))
-        select_all_action.triggered.connect(self._on_select_all)
         self._set_action_icon(select_all_action, "select_all")
         menu.addAction(select_all_action)
 
@@ -875,9 +879,16 @@ class GardenPlannerApp(QMainWindow):
         menu.addSeparator()
 
         # Preferences
-        preferences_action = QAction(self.tr("Pr&eferences..."), self)
+        preferences_action = bind_action(
+            self.tr("Pr&eferences..."),
+            view_only=(
+                "Opens Preferences; its Save writes the settings (counted) and this "
+                "handler only applies them to the running app."
+            ),
+            parent=self,
+            triggered=self._on_preferences,
+        )
         preferences_action.setStatusTip(self.tr("Configure application settings and API keys"))
-        preferences_action.triggered.connect(self._on_preferences)
         self._set_action_icon(preferences_action, "preferences")
         menu.addAction(preferences_action)
 
@@ -1304,8 +1315,12 @@ class GardenPlannerApp(QMainWindow):
 
     def _setup_plants_menu(self, menu: QMenu) -> None:
         """Set up the Plants menu actions."""
-        insert_guild_action = QAction(self.tr("Insert guild…"), self)
-        insert_guild_action.triggered.connect(self._on_insert_guild)
+        insert_guild_action = bind_action(
+            self.tr("Insert guild…"),
+            op="insert_guild",
+            parent=self,
+            triggered=self._on_insert_guild,
+        )
         self._set_action_icon(insert_guild_action, "companion")
         menu.addAction(insert_guild_action)
         # Search Plant Database
@@ -1323,18 +1338,28 @@ class GardenPlannerApp(QMainWindow):
         menu.addSeparator()
 
         # Manage Custom Plants
-        manage_custom_action = QAction(self.tr("&Manage Custom Plants..."), self)
+        manage_custom_action = bind_action(
+            self.tr("&Manage Custom Plants..."),
+            view_only=(
+                "Opens the custom plants window; its own buttons declare their writes."
+            ),
+            parent=self,
+            triggered=self._on_manage_custom_plants,
+        )
         manage_custom_action.setStatusTip(self.tr("View, edit, and delete your custom plant species"))
-        manage_custom_action.triggered.connect(self._on_manage_custom_plants)
         self._set_action_icon(manage_custom_action, "plant_manage")
         menu.addAction(manage_custom_action)
 
         menu.addSeparator()
 
         # Check Companion Planting
-        check_companion_action = QAction(self.tr("Check &Companion Planting..."), self)
+        check_companion_action = bind_action(
+            self.tr("Check &Companion Planting..."),
+            view_only="Shows the companion planting report; nothing is written.",
+            parent=self,
+            triggered=self._on_check_companion_planting,
+        )
         check_companion_action.setStatusTip(self.tr("Analyse the whole plan for companion planting compatibility"))
-        check_companion_action.triggered.connect(self._on_check_companion_planting)
         self._set_action_icon(check_companion_action, "companion")
         menu.addAction(check_companion_action)
 
@@ -1406,34 +1431,52 @@ class GardenPlannerApp(QMainWindow):
     def _setup_help_menu(self, menu: QMenu) -> None:
         """Set up the Help menu actions."""
         # Keyboard Shortcuts
-        shortcuts_action = QAction(self.tr("&Keyboard Shortcuts"), self)
+        shortcuts_action = bind_action(
+            self.tr("&Keyboard Shortcuts"),
+            view_only="Shows the keyboard shortcuts reference.",
+            parent=self,
+            triggered=self._on_keyboard_shortcuts,
+        )
         shortcuts_action.setShortcut(QKeySequence("F1"))
         shortcuts_action.setStatusTip(self.tr("Show keyboard shortcuts reference"))
-        shortcuts_action.triggered.connect(self._on_keyboard_shortcuts)
         self._set_action_icon(shortcuts_action, "shortcuts")
         menu.addAction(shortcuts_action)
 
         # Connect AI Assistant (US-D1.6)
-        connect_ai_action = QAction(self.tr("Connect AI Assistant…"), self)
+        connect_ai_action = bind_action(
+            self.tr("Connect AI Assistant…"),
+            view_only=(
+                "Opens the Connect AI Assistant window; its own buttons are separate entries."
+            ),
+            parent=self,
+            triggered=self._on_connect_ai_assistant,
+        )
         connect_ai_action.setStatusTip(
             self.tr("Register this plan's MCP server with your AI assistant")
         )
-        connect_ai_action.triggered.connect(self._on_connect_ai_assistant)
         self._set_action_icon(connect_ai_action, "connect_ai")
         menu.addAction(connect_ai_action)
 
         menu.addSeparator()
 
         # About
-        about_action = QAction(self.tr("&About Open Garden Planner"), self)
+        about_action = bind_action(
+            self.tr("&About Open Garden Planner"),
+            view_only="Shows the About window.",
+            parent=self,
+            triggered=self._on_about,
+        )
         about_action.setStatusTip(self.tr("About this application"))
-        about_action.triggered.connect(self._on_about)
         self._set_action_icon(about_action, "about")
         menu.addAction(about_action)
 
         # About Qt
-        about_qt_action = QAction(self.tr("About &Qt"), self)
-        about_qt_action.triggered.connect(QApplication.aboutQt)
+        about_qt_action = bind_action(
+            self.tr("About &Qt"),
+            view_only="Shows the About Qt window.",
+            parent=self,
+            triggered=QApplication.aboutQt,
+        )
         self._set_action_icon(about_qt_action, "about_qt")
         menu.addAction(about_qt_action)
 
@@ -1889,7 +1932,11 @@ class GardenPlannerApp(QMainWindow):
         self._find_panel = FindReplacePanel(self.canvas_view, parent=self)
 
         # Connect delete action to canvas
-        self._delete_action.triggered.connect(self.canvas_view._delete_selected_items)
+        bind_signal(
+            self._delete_action.triggered,
+            self.canvas_view._delete_selected_items,
+            op="delete_objects",
+        )
 
         # Connect undo/redo action enable state to command manager
         cmd_mgr = self.canvas_view.command_manager
@@ -2031,7 +2078,11 @@ class GardenPlannerApp(QMainWindow):
         self._frost_badge.setFlat(True)
         self._frost_badge.setFixedHeight(24)
         self._frost_badge.setToolTip(self.tr("Frost alert — click to view details in Planting Calendar"))
-        self._frost_badge.clicked.connect(lambda: self._tab_widget.setCurrentIndex(1))
+        bind_signal(
+            self._frost_badge.clicked,
+            lambda: self._tab_widget.setCurrentIndex(1),
+            view_only="Shows the Planting Calendar tab.",
+        )
         self._frost_badge.hide()
         # The tab bar's corner holds the frost badge and, left of it, the
         # workspace's Plan / 3D / Split switch: on the tab row it covers nothing
@@ -2052,13 +2103,15 @@ class GardenPlannerApp(QMainWindow):
 
         # ── Tasks tab wiring (US-C2, #188) ───────────────────────────────────
         # Ctrl shortcut for the Tasks tab — resolve its index (don't hardcode).
-        tasks_shortcut = QAction(self)
-        tasks_shortcut.setShortcut(QKeySequence("Ctrl+4"))  # contiguous 1–5 (#310)
-        tasks_shortcut.triggered.connect(
-            lambda: self._tab_widget.setCurrentIndex(
+        tasks_shortcut = bind_action(
+            "",
+            view_only="Shows the Tasks tab.",
+            parent=self,
+            triggered=lambda: self._tab_widget.setCurrentIndex(
                 self._tab_widget.indexOf(self.tasks_view)
-            )
+            ),
         )
+        tasks_shortcut.setShortcut(QKeySequence("Ctrl+4"))  # contiguous 1–5 (#310)
         self.addAction(tasks_shortcut)
         # Reuse the calendar's single weather fetch for frost tasks.
         self.calendar_view.frost_alerts_ready.connect(self.tasks_view.set_frost_alerts)
@@ -2093,13 +2146,15 @@ class GardenPlannerApp(QMainWindow):
         self.tasks_view.navigate_to_items.connect(self._on_navigate_to_items)
 
         # ── Harvest tab wiring (US-C1, #188) ─────────────────────────────────
-        harvest_shortcut = QAction(self)
-        harvest_shortcut.setShortcut(QKeySequence("Ctrl+5"))  # contiguous 1–5 (#310)
-        harvest_shortcut.triggered.connect(
-            lambda: self._tab_widget.setCurrentIndex(
+        harvest_shortcut = bind_action(
+            "",
+            view_only="Shows the Harvest tab.",
+            parent=self,
+            triggered=lambda: self._tab_widget.setCurrentIndex(
                 self._tab_widget.indexOf(self.harvest_view)
-            )
+            ),
         )
+        harvest_shortcut.setShortcut(QKeySequence("Ctrl+5"))  # contiguous 1–5 (#310)
         self.addAction(harvest_shortcut)
         # Regenerate (debounced inside the view) when harvest logs change or on
         # undo/redo (stack_changed); skipped while the tab is hidden.
@@ -5788,7 +5843,11 @@ class GardenPlannerApp(QMainWindow):
         # Data sources button
         from PyQt6.QtWidgets import QPushButton
         data_sources_btn = QPushButton(self.tr("Data Sources && Licenses"))
-        data_sources_btn.clicked.connect(lambda: self._on_data_sources_about())
+        bind_signal(
+            data_sources_btn.clicked,
+            lambda: self._on_data_sources_about(),
+            view_only="Shows the data sources and licences.",
+        )
         layout.addWidget(data_sources_btn)
 
         dialog.exec()
