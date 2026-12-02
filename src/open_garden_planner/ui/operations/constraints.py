@@ -191,9 +191,9 @@ def _no_value(value: Any, constraint_type: ConstraintType, derived: str) -> None
 
 
 def _edge_points(edge: AnchorPoint) -> tuple[AnchorPoint, AnchorPoint]:
-    from open_garden_planner.core.tools.constraint_tool import _edge_anchor_to_endpoints
+    from open_garden_planner.ui.constraint_solving import edge_anchor_to_endpoints
 
-    endpoints = _edge_anchor_to_endpoints(edge)
+    endpoints = edge_anchor_to_endpoints(edge)
     if endpoints is None:
         raise OperationRefused(
             "not_an_edge",
@@ -363,15 +363,15 @@ def _plan_point_on_circle(a: AnchorPoint, b: AnchorPoint | None, value: float | 
 
 def _plan_edge_length(ctx: OpContext, edge: AnchorPoint, value: float | None) -> ConstraintPlan:
     """EdgeLengthConstraintTool: a rectangle is resized (probed first); a polygon solved."""
-    from open_garden_planner.core.tools.constraint_tool import (
-        _build_equal_resize_fn,
-        _compute_equal_dimension,
-    )
     from open_garden_planner.ui.canvas.geometry_apply import (
         apply_rect_like_geometry,
         capture_rect_like_geometry,
     )
     from open_garden_planner.ui.canvas.items import RectangleItem
+    from open_garden_planner.ui.constraint_solving import (
+        build_equal_resize_fn,
+        compute_equal_dimension,
+    )
 
     _require_edge_anchor(edge, "a")
     p1, p2 = _edge_points(edge)
@@ -399,8 +399,8 @@ def _plan_edge_length(ctx: OpContext, edge: AnchorPoint, value: float | None) ->
                               if p.anchor_type == ref.anchor_type
                               and p.anchor_index == ref.anchor_index), None)
             if candidate is not None:
-                equal_dimensions.append((candidate, _compute_equal_dimension(candidate)))
-    old_size, apply_size = _build_equal_resize_fn(item, edge.anchor_type)
+                equal_dimensions.append((candidate, compute_equal_dimension(candidate)))
+    old_size, apply_size = build_equal_resize_fn(item, edge.anchor_type)
     # No event loop or modal callback may observe this proposal.
     try:
         if old_size is not None and apply_size is not None:
@@ -417,7 +417,7 @@ def _plan_edge_length(ctx: OpContext, edge: AnchorPoint, value: float | None) ->
             # EQUAL is skipped by the solver. Refuse a changed shared dimension;
             # unrelated equal dimensions remain valid.
             violates_equal = any(
-                before != _compute_equal_dimension(candidate)
+                before != compute_equal_dimension(candidate)
                 for candidate, before in equal_dimensions
             )
             feasible = (
@@ -442,9 +442,9 @@ def _plan_edge_length(ctx: OpContext, edge: AnchorPoint, value: float | None) ->
 
 def _plan_equal(a: AnchorPoint, b: AnchorPoint, value: float | None) -> ConstraintPlan:
     """EqualConstraintTool: B's matching size is set to A's (a circle or rectangle)."""
-    from open_garden_planner.core.tools.constraint_tool import (
-        _build_equal_resize_fn,
-        _compute_equal_dimension,
+    from open_garden_planner.ui.constraint_solving import (
+        build_equal_resize_fn,
+        compute_equal_dimension,
     )
 
     _require_edge_anchor(a, "a")
@@ -454,12 +454,12 @@ def _plan_equal(a: AnchorPoint, b: AnchorPoint, value: float | None) -> Constrai
         raise OperationRefused(
             "same_edge", "Anchors a and b name the same edge; pick edges of two sizes."
         )
-    dim_a = _compute_equal_dimension(a)
+    dim_a = compute_equal_dimension(a)
     if dim_a is None:
         raise OperationRefused(
             "no_dimension", "The size of anchor a's object cannot be determined."
         )
-    old_size_b, apply_fn = _build_equal_resize_fn(b.item, b.anchor_type)
+    old_size_b, apply_fn = build_equal_resize_fn(b.item, b.anchor_type)
     item_sizes: list[Any] = []
     if apply_fn is not None and old_size_b is not None and abs(dim_a - old_size_b) > 0.01:
         item_sizes = [(b.item, old_size_b, dim_a, apply_fn)]
@@ -471,9 +471,9 @@ def _plan_orientation(
     ctx: OpContext, a: AnchorPoint, b: AnchorPoint, value: float | None, *, perpendicular: bool
 ) -> ConstraintPlan:
     """ParallelConstraintTool / PerpendicularConstraintTool."""
-    from open_garden_planner.core.tools.constraint_tool import (
-        _compute_edge_scene_angle,
-        _plan_edge_rotation,
+    from open_garden_planner.ui.constraint_solving import (
+        compute_edge_scene_angle,
+        plan_edge_rotation,
     )
 
     kind = _CT.PERPENDICULAR if perpendicular else _CT.PARALLEL
@@ -484,12 +484,12 @@ def _plan_orientation(
         raise OperationRefused(
             "same_edge", "Anchors a and b name the same edge; pick two different edges."
         )
-    alpha_a = _compute_edge_scene_angle(a)
+    alpha_a = compute_edge_scene_angle(a)
     if alpha_a is None:
         raise OperationRefused(
             "no_edge_angle_a", "The angle of anchor a's edge cannot be determined."
         )
-    alpha_b = _compute_edge_scene_angle(b)
+    alpha_b = compute_edge_scene_angle(b)
     if alpha_b is None:
         raise OperationRefused(
             "no_edge_angle_b", "The angle of anchor b's edge cannot be determined."
@@ -500,7 +500,7 @@ def _plan_orientation(
             # through an ANGLE(90) constraint instead.
             return _plan_intraobject_angle(a, b, 90.0)
         return _plan_intraobject_parallel(a, b)
-    plan = _plan_edge_rotation(ctx.view, a, b, alpha_a, alpha_b, perpendicular=perpendicular)
+    plan = plan_edge_rotation(ctx.view, a, b, alpha_a, alpha_b, perpendicular=perpendicular)
     if plan is None:
         raise OperationRefused(
             "rotation_blocked",
@@ -666,8 +666,11 @@ def find_conflicts(
         ConstructionCircleItem,
         ConstructionLineItem,
     )
+    from open_garden_planner.ui.constraint_solving import (
+        constraint_reference_pins,
+        gather_deformable_info,
+    )
 
-    view = ctx.view
     graph = ctx.scene.constraint_graph
     if not graph.constraints:
         return []
@@ -698,7 +701,7 @@ def find_conflicts(
             anchor_offsets[(uid, anchor_type, anchor_index)] = offset
         if is_construction:
             construction_ids.add(uid)
-    deformable_items, deformable_vertices = view._gather_deformable_info(item_map)
+    deformable_items, deformable_vertices = gather_deformable_info(item_map)
     try:
         conflict_ids = graph.find_conflicting_constraints(
             trial_constraint=trial,
@@ -709,7 +712,7 @@ def find_conflicts(
             tolerance=1.0,
             # #670 review P1: the scan must pin what the application pins.
             pinned_items=construction_ids | constraint_pins(item_map)
-            | view._constraint_reference_pins(plan.anchor_a, plan.anchor_b),
+            | constraint_reference_pins(ctx.scene, plan.anchor_a, plan.anchor_b),
         )
     except Exception:
         return [uuid.UUID(int=0)] if fail_closed else None
@@ -717,10 +720,7 @@ def find_conflicts(
 
 
 def _moved_ids(command: AddConstraintCommand) -> list[str]:
-    moved = {getattr(item, "item_id", None) for item, *_rest in command._item_moves}
-    moved |= {getattr(item, "item_id", None) for item, *_rest in command._item_rotations}
-    moved |= {getattr(item, "item_id", None) for item, *_rest in command._vertex_moves}
-    moved |= {getattr(item, "item_id", None) for item, *_rest in command._child_moves}
+    moved = {getattr(item, "item_id", None) for item in command.moved_items}
     return sorted(str(uid) for uid in moved if uid is not None)
 
 
@@ -880,6 +880,55 @@ def commit_plan(
                         "unknown_constraint", f"No constraint with id {cid} to replace."
                     )
 
+    from open_garden_planner.ui.constraint_solving import (
+        compute_constraint_solve_moves,
+        compute_edge_length_constraint_moves,
+        constraint_reference_pins,
+    )
+
+    removals = [RemoveConstraintCommand(graph, graph.constraints[cid]) for cid in remove_ids]
+    moves: list[Any] = list(plan.item_moves)
+    vertex_moves: list[Any] = list(plan.vertex_moves)
+    if plan.mode != "direct":
+        trial_command = AddConstraintCommand(
+            graph=graph,
+            anchor_a=plan.anchor_a,
+            anchor_b=plan.anchor_b,
+            target_distance=plan.target,
+            constraint_type=plan.constraint_type,
+            anchor_c=plan.anchor_c,
+            item_moves=list(plan.item_moves),
+            item_rotations=list(plan.item_rotations),
+            target_x=plan.target_x,
+            target_y=plan.target_y,
+            vertex_moves=list(plan.vertex_moves),
+        )
+        for removal in removals:
+            removal.execute()
+        try:
+            # CAD convention: A is constrained to B, so A moves and B stays. Asked
+            # after the replaced constraints are gone (one of them may be A's lock).
+            extra_pinned = (
+                constraint_reference_pins(ctx.scene, plan.anchor_a, plan.anchor_b) or None
+            )
+            trial_command.execute()
+            try:
+                # #670 review P0: solve only the component the trial answered for.
+                component = graph.get_connected_component(plan.anchor_a.item_id)
+                if plan.mode == "edge_length":
+                    moves, vertex_moves = compute_edge_length_constraint_moves(
+                        view, trial_command
+                    )
+                else:
+                    moves, vertex_moves = compute_constraint_solve_moves(
+                        view, extra_pinned=extra_pinned, scope_ids=component
+                    )
+            finally:
+                trial_command.undo()
+        finally:
+            for removal in reversed(removals):
+                removal.undo()
+
     command = AddConstraintCommand(
         graph=graph,
         anchor_a=plan.anchor_a,
@@ -887,46 +936,21 @@ def commit_plan(
         target_distance=plan.target,
         constraint_type=plan.constraint_type,
         anchor_c=plan.anchor_c,
-        item_moves=list(plan.item_moves),
+        item_moves=moves,
         item_rotations=list(plan.item_rotations),
         target_x=plan.target_x,
         target_y=plan.target_y,
+        vertex_moves=vertex_moves,
     )
-    command._vertex_moves = list(plan.vertex_moves)
-    removals = [RemoveConstraintCommand(graph, graph.constraints[cid]) for cid in remove_ids]
-    moves: list[Any] = []
-    vertex_moves: list[Any] = []
-    if plan.mode != "direct":
-        for removal in removals:
-            removal.execute()
-        try:
-            # CAD convention: A is constrained to B, so A moves and B stays. Asked
-            # after the replaced constraints are gone (one of them may be A's lock).
-            extra_pinned = view._constraint_reference_pins(plan.anchor_a, plan.anchor_b) or None
-            command.execute()
-            try:
-                # #670 review P0: solve only the component the trial answered for.
-                component = graph.get_connected_component(plan.anchor_a.item_id)
-                if plan.mode == "edge_length":
-                    moves, vertex_moves = view._compute_edge_length_constraint_moves(command)
-                else:
-                    moves, vertex_moves = view._compute_constraint_solve_moves(
-                        extra_pinned=extra_pinned, scope_ids=component
-                    )
-            finally:
-                command.undo()
-        finally:
-            for removal in reversed(removals):
-                removal.undo()
-        command._item_moves = moves
-        command._vertex_moves = vertex_moves
     step: Command = (
         CompoundCommand([*removals, command], description=command.description)
         if removals else command
     )
     ctx.command_manager.execute(step)
     ctx.scene.update_dimension_lines()
-    constraint = graph.constraints[command._constraint_id]  # type: ignore[index]
+    cid = command.constraint_id
+    assert cid is not None
+    constraint = graph.constraints[cid]
     return {
         "action": "add_constraint",
         "undo_description": step.description,
@@ -958,33 +982,6 @@ def apply_constraint(
     plan = plan_constraint(ctx, constraint_type, a, b, c, value=value)
     return commit_plan(ctx, plan, replace_conflicting=replace_conflicting,
                        remove_constraint_ids=remove_constraint_ids, fail_closed=fail_closed)
-
-
-def commit_command(
-    ctx: OpContext,
-    *,
-    command: AddConstraintCommand,
-    conflicts_checked: bool = False,
-    remove_constraint_ids: Sequence[uuid.UUID] | None = None,
-) -> dict[str, Any]:
-    """Commit a hand-built ``AddConstraintCommand``'s request (``CanvasView.
-    _execute_constraint_with_solve``, kept for callers that build one): its fields
-    become a plan with no feasibility check, as that method had."""
-    plan = ConstraintPlan(
-        constraint_type=command._constraint_type,
-        anchor_a=command._anchor_a,
-        anchor_b=command._anchor_b,
-        target=command._target_distance,
-        anchor_c=command._anchor_c,
-        target_x=command._target_x,
-        target_y=command._target_y,
-        item_moves=list(command._item_moves),
-        item_rotations=list(command._item_rotations),
-        vertex_moves=list(command._vertex_moves),
-        mode=_mode_for(command._constraint_type),
-        conflicts_checked=conflicts_checked,
-    )
-    return commit_plan(ctx, plan, remove_constraint_ids=remove_constraint_ids)
 
 
 # --------------------------------------------------------------------------- resolving
@@ -1277,6 +1274,11 @@ def edit_constraint_value(ctx: OpContext, *, constraint_id: str, value: float) -
     which keeps its dialog). Like it, no conflict scan runs.
     """
     from open_garden_planner.core.commands import EditConstraintDistanceCommand
+    from open_garden_planner.ui.constraint_solving import (
+        compute_constraint_solve_moves,
+        constraint_reference_pins,
+        find_any_item,
+    )
 
     view = ctx.view
     graph = ctx.scene.constraint_graph
@@ -1285,7 +1287,7 @@ def edit_constraint_value(ctx: OpContext, *, constraint_id: str, value: float) -
     if constraint.constraint_type == _CT.EDGE_LENGTH:
         # A rigid shape cannot change its own edge length through the positional
         # solver (round-4 review P0); a rectangle is resized instead.
-        item: Any = view._find_any_item(constraint.anchor_a.item_id)
+        item: Any = find_any_item(ctx.scene, constraint.anchor_a.item_id)
         if item is None or not is_vertex_deformable(item):
             raise OperationRefused(
                 "rigid_edge_length",
@@ -1307,20 +1309,25 @@ def edit_constraint_value(ctx: OpContext, *, constraint_id: str, value: float) -
         )
     # #670 round-3 P1: scope the solve to the edited constraint's component and use
     # the ONE pin rule.
-    extra_pinned = view._constraint_reference_pins(constraint.anchor_a, constraint.anchor_b) or None
+    extra_pinned = (
+        constraint_reference_pins(ctx.scene, constraint.anchor_a, constraint.anchor_b) or None
+    )
     scope_ids = graph.get_connected_component(constraint.anchor_a.item_id)
     constraint.target_distance = new_value
     try:
-        item_moves, vertex_moves = view._compute_constraint_solve_moves(
-            extra_pinned=extra_pinned, scope_ids=scope_ids, require_converged=True
+        item_moves, vertex_moves = compute_constraint_solve_moves(
+            view, extra_pinned=extra_pinned, scope_ids=scope_ids, require_converged=True
         )
     finally:
         constraint.target_distance = old_value  # the command sets it
     command = EditConstraintDistanceCommand(
-        graph=graph, constraint_id=cid, old_distance=old_value, new_distance=new_value,
+        graph=graph,
+        constraint_id=cid,
+        old_distance=old_value,
+        new_distance=new_value,
         item_moves=item_moves,
+        vertex_moves=vertex_moves,
     )
-    command._vertex_moves = vertex_moves
     ctx.command_manager.execute(command)
     moved = {getattr(item, "item_id", None) for item, *_rest in item_moves}
     moved |= {getattr(item, "item_id", None) for item, *_rest in vertex_moves}

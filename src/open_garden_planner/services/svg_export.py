@@ -411,6 +411,71 @@ def _cosmetic_to_device_pen(pen: QPen, cosmetic_scale: float) -> QPen:
     return device_pen
 
 
+def _clip_segment_to_rect(
+    x0: float, y0: float, x1: float, y1: float, rect: QRectF
+) -> tuple[float, float, float, float] | None:
+    """Liang-Barsky clip of one line segment to an axis-aligned rectangle (#1029)."""
+    dx = x1 - x0
+    dy = y1 - y0
+    t0, t1 = 0.0, 1.0
+    for p, q in (
+        (-dx, x0 - rect.left()),
+        (dx, rect.right() - x0),
+        (-dy, y0 - rect.top()),
+        (dy, rect.bottom() - y0),
+    ):
+        if p == 0.0:
+            if q < 0.0:
+                return None
+        else:
+            t = q / p
+            if p < 0.0:
+                if t > t1:
+                    return None
+                if t > t0:
+                    t0 = t
+            else:
+                if t < t0:
+                    return None
+                if t < t1:
+                    t1 = t
+    return (x0 + t0 * dx, y0 + t0 * dy, x0 + t1 * dx, y0 + t1 * dy)
+
+
+def _clip_polyline_to_rect(path: QPainterPath, rect: QRectF) -> QPainterPath | None:
+    """Clip a straight-segment *path* to *rect* as a stroked centre line (#1029).
+
+    Returns ``None`` if *path* contains curves (so the caller falls back to the
+    filled-outline intersection). Preserves editable SVG ``stroke`` paths for
+    axis-aligned clipped grid lines and glazing bars while staying valid in
+    ``QSvgRenderer`` (no ``<clipPath>`` needed).
+    """
+    n = path.elementCount()
+    if n == 0:
+        return QPainterPath()
+    clipped = QPainterPath()
+    cur_x = 0.0
+    cur_y = 0.0
+    has_current = False
+    for idx in range(n):
+        elem = path.elementAt(idx)
+        if elem.type == QPainterPath.ElementType.MoveToElement:
+            cur_x, cur_y = float(elem.x), float(elem.y)
+            has_current = True
+        elif elem.type == QPainterPath.ElementType.LineToElement:
+            nx, ny = float(elem.x), float(elem.y)
+            if has_current:
+                seg = _clip_segment_to_rect(cur_x, cur_y, nx, ny, rect)
+                if seg is not None:
+                    clipped.moveTo(seg[0], seg[1])
+                    clipped.lineTo(seg[2], seg[3])
+            cur_x, cur_y = nx, ny
+            has_current = True
+        else:
+            return None
+    return clipped
+
+
 def _replay_stroke(
     painter: QPainter,
     state: _State,
@@ -432,7 +497,28 @@ def _replay_stroke(
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawPath(path)
         return
-    # A clipped stroke: its outline, cut to the clip, as a fill.
+    # #1029: a straight-segment stroke clipped to an axis-aligned rectangle stays
+    # an editable SVG stroke by clipping its centre line directly.
+    if clip.rect is not None:
+        device_path = state.transform.map(path)
+        clipped_lines = _clip_polyline_to_rect(device_path, clip.rect)
+        if clipped_lines is not None:
+            if clipped_lines.isEmpty():
+                return
+            if pen.isCosmetic():
+                stroke_pen = _cosmetic_to_device_pen(pen, cosmetic_scale)
+            else:
+                sx = math.hypot(state.transform.m11(), state.transform.m12())
+                sy = math.hypot(state.transform.m21(), state.transform.m22())
+                scale = (sx + sy) * 0.5 if (sx > 0.0 and sy > 0.0) else 1.0
+                stroke_pen = QPen(pen)
+                stroke_pen.setWidthF(pen.widthF() * scale)
+            painter.setWorldTransform(QTransform())
+            painter.setPen(stroke_pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawPath(clipped_lines)
+            return
+    # A clipped stroke on a curved path or non-rect clip: its outline, cut to the clip, as a fill.
     if pen.isCosmetic():
         device_pen = _cosmetic_to_device_pen(pen, cosmetic_scale)
         outline = QPainterPathStroker(device_pen).createStroke(state.transform.map(path))
@@ -465,6 +551,8 @@ def _explicit_font(font: QFont) -> QFont:
         explicit.setPointSizeF(font.pointSizeF())
     explicit.setWeight(font.weight())
     explicit.setStyle(font.style())
+    explicit.setStyleHint(font.styleHint())
+    explicit.setHintingPreference(font.hintingPreference())
     if font.letterSpacing() != 0:
         explicit.setLetterSpacing(font.letterSpacingType(), font.letterSpacing())
     return explicit

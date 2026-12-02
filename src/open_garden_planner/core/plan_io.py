@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import json
 import math
-import os
-import tempfile
 from pathlib import Path
 from typing import Any, cast
 
@@ -19,6 +17,7 @@ from open_garden_planner.core.object_bounds import (
 from open_garden_planner.core.object_bounds import (
     object_bounds_parts as plan_object_bounds_parts,
 )
+from open_garden_planner.models.atomic_io import atomic_write_bytes
 
 MIN_CANVAS_CM = 50.0
 MAX_CANVAS_CM = 100_000.0
@@ -292,14 +291,11 @@ def write_plan(path: Path, data: dict[str, Any]) -> None:
     """Validate/encode first, then fsync and atomically replace the destination."""
     validate_plan_data(data)
     encoded = json.dumps(data, indent=2, allow_nan=False).encode("utf-8")
-    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(encoded)
-            stream.flush()
-            os.fsync(stream.fileno())
-        if path.exists():
-            os.chmod(temporary, path.stat().st_mode & 0o777)
-        os.replace(temporary, path)
-    finally:
-        Path(temporary).unlink(missing_ok=True)
+    atomic_write_bytes(
+        path,
+        encoded,
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+        fsync=True,
+        preserve_mode=True,
+    )

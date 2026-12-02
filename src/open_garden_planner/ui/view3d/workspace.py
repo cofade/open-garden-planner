@@ -506,6 +506,7 @@ class Workspace(QWidget):
         #: #736: the running engine was started UNSEEN for an agent (only the plan is
         #: shown): it renders pictures, shows nothing and goes after ``AGENT_WARM_MS``
         self._agent_engine = False
+        self._agent_unavailable = False
         #: the open document's camera was framed for a view the owner saw (#736): an
         #: engine started again for the same document keeps the owner's pose
         self._framed_document = False
@@ -903,6 +904,10 @@ class Workspace(QWidget):
     def reset_view(self) -> None:
         """Frame the whole plan again (the camera glides there). Asked while walking,
         it leaves walk mode first: "show the whole garden" is the orbit view's."""
+        if self._carried is not None:
+            # #1061: reset_view() during the build hold clears any carried walk.
+            self._carried["walking"] = False
+            self._carried["walk_state"] = None
         controller = self._controller
         if controller is None:
             return
@@ -1801,16 +1806,24 @@ class Workspace(QWidget):
 
     def _graphics_failed(self, error: str) -> None:
         """Qt could not create the graphics device: this host will never show a frame.
-        Not a crash — the marker goes; the view is closed for the session, no retry."""
+        Not a crash — the marker goes; the view is closed for the session, no retry.
+        An unseen agent engine's failure (#1061) tears down only the unseen engine so
+        the owner can still open 3D normally."""
         guard, pane = self.guard, self._pane
+        if self._agent_engine:
+            _LOG.error("3D unseen agent engine graphics failed: %s", log_text(error))
+            self._agent_engine = False
+            self._agent_unavailable = True
+            self._agent_warm_timer.stop()
+            self._set_agent_preparing(False)
+            self._stop_engine(keep_closed_dialog=True)
+            self._set_state(View3DState.NOT_STARTED)
+            guard.abandon()
+            return
         guard.graphics_failed()
         _LOG.error("3D is unavailable on this graphics device: %s", log_text(error))
         self._stop_engine()
         self._set_state(View3DState.UNAVAILABLE)
-        if self._agent_engine:   # #736: an unseen engine's device failed; nothing is warm now
-            self._agent_engine = False
-            self._agent_warm_timer.stop()
-            self._set_agent_preparing(False)
         if pane is None:
             return
         offer = guard.mode is RenderMode.HARDWARE and not guard.software_requested()
@@ -2113,7 +2126,7 @@ class Workspace(QWidget):
             return None
         if self._mode is not WorkspaceMode.PLAN:
             return "not_open"   # 3D or Split in a minimised window, as before #736
-        if self._state in (View3DState.UNAVAILABLE, View3DState.FAILED):
+        if self._state in (View3DState.UNAVAILABLE, View3DState.FAILED) or self._agent_unavailable:
             return "unavailable"
         if self._scene is None or self._clock is None:
             return "not_open"
@@ -2502,6 +2515,10 @@ class Workspace(QWidget):
         return self._selection_coordinator.has_model(item_id)
 
     def set_walking(self, on: bool) -> bool:
+        if not on and self._carried is not None:
+            # #1061: cancelling Walk during the build hold clears any carried walk.
+            self._carried["walking"] = False
+            self._carried["walk_state"] = None
         return self._walk_coordinator.set_walking(on)
 
     def _take_focus(self, host: EngineHost) -> None:

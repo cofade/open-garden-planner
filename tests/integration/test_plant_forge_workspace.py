@@ -424,7 +424,10 @@ def _run_forge_renderer(tmp_path, *, slow_refresh=False):
     proc = subprocess.run(arguments,
                           cwd=REPO, env=render_env(tmp_path), capture_output=True,
                           text=True, timeout=90)
-    assert proc.returncode == 0, proc.stdout[-1500:] + proc.stderr[-3000:]
+    fault_log = tmp_path / "faulthandler.log"
+    fault_text = fault_log.read_text(encoding="utf-8", errors="replace").strip() if fault_log.exists() else ""
+    fault_suffix = f"\n--- faulthandler.log ---\n{fault_text}" if fault_text else ""
+    assert proc.returncode == 0, proc.stdout[-1500:] + proc.stderr[-3000:] + fault_suffix
     result = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))
     result["qt"] = driver_messages(proc.stderr)
     assert result["qt"]["counts"]["error"] == result["qt"]["counts"]["warning"] == 0, result["qt"]

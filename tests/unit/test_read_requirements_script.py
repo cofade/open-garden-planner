@@ -1,0 +1,273 @@
+"""Unit tests for ``scripts/read_requirements.py`` and the reviewer definition (#1062).
+
+Covers all 12 required cases without touching the network or invoking real ``gh``.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+pytestmark = pytest.mark.guard
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT_PATH = REPO_ROOT / "scripts" / "read_requirements.py"
+
+
+def _load_module() -> Any:
+    spec = importlib.util.spec_from_file_location("read_requirements", SCRIPT_PATH)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["read_requirements"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+rr = _load_module()
+
+
+def test_reference_extraction_closing_mentioned_and_non_matches() -> None:
+    ck, mn = rr.extract_references(
+        "Closes #12, fixes: #34, Resolved #56, see #78, (#90), "
+        "#fff, abc#12, &#12;, owner/repo#99, https://github.com/a/b/issues/123"
+    )
+    assert ck == {12, 34, 56}
+    assert mn == {78, 90}
+
+
+def test_branch_name_extraction() -> None:
+    assert rr.extract_branch_number("feature/736-walk-mode") == 736
+    assert rr.extract_branch_number("fix/1030_shadow") == 1030
+    assert rr.extract_branch_number("feature/US-12.3-thing") is None
+    assert rr.extract_branch_number("feature/3d-backlog-package") is None
+
+
+def test_relation_precedence() -> None:
+    pr = rr.PrInfo(number=500, title="work (#42)", body="See #42", is_draft=True, closing_issues=[42])
+    commits = [rr.CommitEntry("abc1234", "fix: stuff (#42)", "")]
+    cands = rr.collect_candidates(requested=[], branch="fix/42-bug", pr=pr, commits=commits)
+    assert cands[42] == ["closing", "branch-name", "mentioned"]
+    assert rr.format_relation(cands[42]) == "closing (also: branch-name, mentioned)"
+
+
+def test_fallback_order_gh_to_rest(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(rr, "get_git_context", lambda _b, _h: ("deadbeef" * 5, "fix/7-x", []))
+    monkeypatch.setattr(rr, "fetch_pr_info", lambda _p, _r: None)
+
+    def _gh_fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("gh failed")
+
+    def _rest_ok(number: int, _repo: str, *, include_comments: bool = True) -> Any:
+        return rr.IssueRecord(
+            number=number,
+            title="Rest Title",
+            state="OPEN",
+            labels=["bug"],
+            url=f"https://github.com/cofade/open-garden-planner/issues/{number}",
+            body="Body text",
+            comments=[],
+            is_pr=False,
+            route="rest",
+        )
+
+    monkeypatch.setattr(rr, "fetch_via_gh", _gh_fail)
+    monkeypatch.setattr(rr, "fetch_via_rest", _rest_ok)
+
+    rc = rr.main(["--repo", "cofade/open-garden-planner"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "read through: rest" in out
+    assert "=== ISSUE #7 — Rest Title ===" in out
+
+
+def test_partial_unread_exits_3_and_prints_hint(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(rr, "get_git_context", lambda _b, _h: ("deadbeef" * 5, "master", []))
+    monkeypatch.setattr(rr, "fetch_pr_info", lambda _p, _r: None)
+
+    def _gh(number: int, _repo: str, *, include_comments: bool = True) -> Any:
+        if number == 10:
+            return rr.IssueRecord(
+                number=10,
+                title="Readable",
+                state="OPEN",
+                labels=[],
+                url="https://github.com/cofade/open-garden-planner/issues/10",
+                body="Full body",
+                comments=[],
+                is_pr=False,
+                route="gh",
+            )
+        raise RuntimeError("gh offline")
+
+    def _rest(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("rest offline")
+
+    monkeypatch.setattr(rr, "fetch_via_gh", _gh)
+    monkeypatch.setattr(rr, "fetch_via_rest", _rest)
+
+    rc = rr.main(["--repo", "cofade/open-garden-planner", "10", "20"])
+    out = capsys.readouterr().out
+    assert rc == 3
+    assert "=== ISSUE #10 — Readable ===" in out
+    assert "Full body" in out
+    assert "REQUIREMENTS NOT READ: #20" in out
+    assert rr.OFFLINE_HINT in out
+
+
+def test_no_candidates_exits_0_with_stated_intent(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        rr,
+        "get_git_context",
+        lambda _b, _h: ("1234567" * 5, "chore/cleanup", [rr.CommitEntry("1234567", "chore: tidy", "details")]),
+    )
+    monkeypatch.setattr(rr, "fetch_pr_info", lambda _p, _r: None)
+
+    rc = rr.main(["--repo", "cofade/open-garden-planner"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert rr.NO_LINKED_ISSUE_LINE in out
+    assert "=== AUTHOR'S STATED INTENT" in out
+    assert "1234567 chore: tidy" in out
+
+
+def test_referenced_pull_requests_detected_by_url_and_rest_key(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(rr, "get_git_context", lambda _b, _h: ("1234567" * 5, "master", []))
+    monkeypatch.setattr(rr, "fetch_pr_info", lambda _p, _r: None)
+
+    def _gh(number: int, _repo: str, *, include_comments: bool = True) -> Any:
+        if number == 101:
+            return rr.IssueRecord(
+                number=101,
+                title="PR via gh",
+                state="MERGED",
+                labels=[],
+                url="https://github.com/cofade/open-garden-planner/pull/101",
+                body="",
+                comments=[],
+                is_pr=True,
+                route="gh",
+            )
+        raise RuntimeError("fallback to rest")
+
+    def _rest_get(url: str) -> tuple[Any, str | None]:
+        return {
+            "number": 102,
+            "title": "PR via rest",
+            "state": "closed",
+            "labels": [],
+            "html_url": "https://github.com/cofade/open-garden-planner/issues/102",
+            "pull_request": {"url": "https://api.github.com/repos/x/y/pulls/102"},
+            "body": "",
+        }, None
+
+    monkeypatch.setattr(rr, "fetch_via_gh", _gh)
+    monkeypatch.setattr(rr, "_rest_get_json", _rest_get)
+
+    rc = rr.main(["--repo", "cofade/open-garden-planner", "101", "102"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "=== ISSUE #" not in out
+    assert "Referenced pull requests (not requirement sources): #101, #102" in out
+
+
+def test_verbatim_body_unicode_crlf_table_code_and_empty_body(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raw_body = "Line 1 — äöü\r\n| A | B |\r\n|---|---|\r\n```python\r\nx = 1\r\n```"
+    monkeypatch.setattr(rr, "get_git_context", lambda _b, _h: ("1234567" * 5, "master", []))
+    monkeypatch.setattr(rr, "fetch_pr_info", lambda _p, _r: None)
+
+    def _gh(number: int, _repo: str, *, include_comments: bool = True) -> Any:
+        return rr.IssueRecord(
+            number=number,
+            title=f"Issue {number}",
+            state="OPEN",
+            labels=[],
+            url=f"https://github.com/cofade/open-garden-planner/issues/{number}",
+            body=raw_body if number == 1 else "",
+            comments=[],
+            is_pr=False,
+            route="gh",
+        )
+
+    monkeypatch.setattr(rr, "fetch_via_gh", _gh)
+    rc = rr.main(["--repo", "cofade/open-garden-planner", "1", "2"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert raw_body in out
+    assert "(empty body)" in out
+
+
+def test_rest_comment_paging(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+
+    def _fake_get(url: str) -> tuple[Any, str | None]:
+        calls.append(url)
+        if url.endswith("/issues/5"):
+            return {
+                "number": 5,
+                "title": "Paged",
+                "state": "open",
+                "labels": [],
+                "html_url": "https://github.com/cofade/open-garden-planner/issues/5",
+                "body": "Body",
+            }, None
+        if "page=2" not in url:
+            return (
+                [{"user": {"login": "alice"}, "created_at": "2026-01-01T00:00:00Z", "body": "c1"}],
+                "https://api.github.com/repos/cofade/open-garden-planner/issues/5/comments?page=2",
+            )
+        return (
+            [{"user": {"login": "bob"}, "created_at": "2026-01-02T00:00:00Z", "body": "c2"}],
+            None,
+        )
+
+    monkeypatch.setattr(rr, "_rest_get_json", _fake_get)
+    rec = rr.fetch_via_rest(5, "cofade/open-garden-planner", include_comments=True)
+    assert [c.body for c in rec.comments] == ["c1", "c2"]
+    assert len(calls) == 3
+
+
+def test_failing_pr_lookup_is_non_fatal(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(rr, "get_git_context", lambda _b, _h: ("1234567" * 5, "master", []))
+    monkeypatch.setattr(rr, "fetch_pr_info", lambda _p, _r: None)
+    rc = rr.main(["--repo", "cofade/open-garden-planner"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "Pull request: none found" in out
+
+
+def test_script_never_touches_credentials() -> None:
+    source = SCRIPT_PATH.read_text(encoding="utf-8")
+    assert "GH_TOKEN" not in source
+    assert "GITHUB_TOKEN" not in source
+
+
+@pytest.mark.parametrize("bad_repo", ["a/b/c", "x y/z", "../evil", "onlyone"])
+def test_invalid_repo_returns_exit_code_2(bad_repo: str) -> None:
+    assert rr.main(["--repo", bad_repo]) == 2
+
+
+def test_reviewer_definition_pins_requirements_first_contract() -> None:
+    text = (REPO_ROOT / ".claude" / "agents" / "senior-reviewer.md").read_text(encoding="utf-8")
+    for token in (
+        "## Requirements first",
+        "scripts/read_requirements.py",
+        "REQUIREMENTS NOT READ",
+        "## Requirements coverage",
+        "github_fetch_issue",
+        "no issue",
+    ):
+        assert token in text, f"missing required contract marker: {token}"

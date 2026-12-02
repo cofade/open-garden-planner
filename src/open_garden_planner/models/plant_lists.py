@@ -12,10 +12,7 @@ Provides:
 
 from __future__ import annotations
 
-import contextlib
 import json
-import os
-import tempfile
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -24,6 +21,7 @@ from typing import Any
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
+from open_garden_planner.models.atomic_io import atomic_write_text
 from open_garden_planner.models.plant_data import PlantSpeciesData, species_key
 
 
@@ -269,17 +267,12 @@ class PlantListStore(QObject):
     def _atomic_write(self, text: str) -> None:
         """Write text to storage path atomically."""
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp_name = tempfile.mkstemp(
-            dir=self._path.parent, prefix=".ogp-plant-lists-", suffix=".tmp"
+        atomic_write_text(
+            self._path,
+            text,
+            prefix=".ogp-plant-lists-",
+            suffix=".tmp",
         )
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
-                f.write(text)
-            os.replace(tmp_name, self._path)
-        except BaseException:
-            with contextlib.suppress(OSError):
-                os.remove(tmp_name)
-            raise
 
     def save(self) -> None:
         """Persist lists to disk and emit changed signal."""

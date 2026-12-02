@@ -634,6 +634,9 @@ def _keepalive(ctx: base.Context, name: str, *, leak: bool = False, grab: bool =
             host.ground._retire = kept.append  # noqa: SLF001
         rig = _Rig(host)
         host.set_shot(KEEPALIVE_TOP)
+        # #1083: warm the first software-rasteriser presentation outside the
+        # measured loop so cycle 0 does not pay initial shader/pipeline setup.
+        present_releases(host, timeout_s=3.0)
         curve: list[float] = []
         held: list[int] = []
         alive: list[int] = []

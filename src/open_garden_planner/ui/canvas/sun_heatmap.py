@@ -34,7 +34,7 @@ pixel-band integration test.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date
 from typing import Any
 
@@ -174,6 +174,53 @@ def rasterize_polygons_qimage(
         grid.rows, image.bytesPerLine()
     )[:, : grid.cols]
     return (raw > 127).copy()
+
+
+def count_rasterize_polygons_qimage(
+    groups: Sequence[list[Polygon]], grid: HeatmapGrid
+) -> np.ndarray:
+    """Count how many caster polygon groups cover each grid cell (#855).
+
+    Paints each caster's odd-even path additively (``CompositionMode_Plus``)
+    with unit value ``1`` into an ARGB32 image in batches of up to 255 casters
+    so the 8-bit channel never saturates. Runs on the worker thread (QImage only).
+    """
+    counts = np.zeros((grid.rows, grid.cols), dtype=np.int32)
+    if not groups:
+        return counts
+    batch_size = 255
+    image = QImage(grid.cols, grid.rows, QImage.Format.Format_ARGB32_Premultiplied)
+    for start in range(0, len(groups), batch_size):
+        batch = groups[start : start + batch_size]
+        image.fill(0)
+        painter = QPainter(image)
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(0, 0, 1, 255))
+            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
+            painter.scale(1.0 / grid.cell_cm, 1.0 / grid.cell_cm)
+            painter.translate(-grid.x0_cm, -grid.y0_cm)
+            for polygons in batch:
+                if not polygons:
+                    continue
+                path = QPainterPath()
+                path.setFillRule(Qt.FillRule.OddEvenFill)
+                for polygon in polygons:
+                    path.addPolygon(QPolygonF([QPointF(x, y) for x, y in polygon]))
+                    path.closeSubpath()
+                painter.drawPath(path)
+        finally:
+            painter.end()
+        pointer = image.bits()
+        if pointer is None:
+            raise MemoryError("the heatmap counting mask could not be allocated")
+        pointer.setsize(image.sizeInBytes())
+        raw = np.frombuffer(pointer, np.uint8).reshape(
+            grid.rows, image.bytesPerLine() // 4, 4
+        )[:, : grid.cols, 0]
+        counts += raw
+    return counts
 
 
 #: #852: the fill is interpolated this many sub-cells per grid cell. A 10 cm
@@ -544,6 +591,7 @@ class HeatmapWorker(QThread):
             self._day,
             self._grid,
             rasterize_polygons_qimage,
+            count_rasterize=count_rasterize_polygons_qimage,
             include_sample_masks=self._include_sample_masks,
             north_angle_deg=self._north_angle_deg,
             progress=lambda done, total: self.progress.emit(done, total),

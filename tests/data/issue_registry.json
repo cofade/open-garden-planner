@@ -144,6 +144,11 @@
     "state": "OPEN",
     "title": "3D backlog package follow-ups: one LOD selector, carried owner state, memory pre-flight"
   },
+  "1062": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Senior reviewer reads the requirements itself and reports coverage per requirement"
+  },
   "1095": {
     "is_pr": false,
     "state": "CLOSED",

@@ -914,7 +914,17 @@ def scenario_pan(window: Any, args: dict[str, Any]) -> Iterator[Any]:
     steps = int(args.get("steps", 60))
     rounds = int(args.get("rounds", 6))
     window.showNormal()
-    window.resize(int(args.get("width", 2200)), int(args.get("height", 1100)))
+    req_w = int(args.get("width", 2200))
+    req_h = int(args.get("height", 1100))
+    # #1144: leave vertical headroom below the desktop work area so narrowing
+    # the window in Plan mode (which can wrap a toolbar row by ~40 px) can grow
+    # the window height to keep the 2D canvas pixel-identical without OS clamping.
+    screen = window.screen()
+    if screen is not None:
+        avail = screen.availableGeometry()
+        req_w = min(req_w, max(800, avail.width() - 40))
+        req_h = min(req_h, max(600, avail.height() - 120))
+    window.resize(req_w, req_h)
     yield 300
     yield from _enter_and_wait(window, "split")
     workspace, canvas = window._workspace, window.canvas_view
