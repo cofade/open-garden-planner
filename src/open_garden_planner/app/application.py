@@ -5533,7 +5533,7 @@ class GardenPlannerApp(QMainWindow):
             )
 
         before = _agent_api_state()
-        dialog = PreferencesDialog(self)
+        dialog = PreferencesDialog(self, operation_context=self._agent_host.op_context)
         try:
             accepted = dialog.exec()
         finally:

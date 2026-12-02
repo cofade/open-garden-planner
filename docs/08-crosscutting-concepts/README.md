@@ -4797,7 +4797,8 @@ record):
 `perenual_api_key`, `permapeople_key_id`, `permapeople_key_secret`, nor calls
 `NEVER_EXPOSED_METHODS` (`regenerate_agent_api_token`); a refusal says only that the key "is not
 an adjustable setting". Group C (`NOT_A_CHOICE`) is stored state no tool changes, each with its
-reason; among them `unit_system` and `unit_profile`, which no tool changes yet (ADR-078/081).
+reason; among them `unit_system` and `unit_profile`, the profile object, which Group A reads and
+writes one value at a time as `unit_preset` and the six `unit_*` settings (#826, ADR-078/081).
 The `quality/agent-parity-exemptions.json` list is empty: no GUI action is exempted. That does
 NOT mean every GUI action has a tool: the gates still count unmigrated GUI sites (§8.38, TD-043).
 

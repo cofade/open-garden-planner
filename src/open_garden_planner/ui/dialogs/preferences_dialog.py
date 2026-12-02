@@ -2,6 +2,7 @@
 
 import logging
 import os
+from typing import Any
 
 from PyQt6.QtCore import QSignalBlocker, Qt, QUrl
 from PyQt6.QtGui import QDesktopServices
@@ -74,8 +75,13 @@ class PreferencesDialog(QDialog):
     Agent API, and 3D View; #986).
     """
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, parent: QWidget | None = None, *, operation_context: Any = None
+    ) -> None:
         super().__init__(parent)
+        #: The app's operation context; the unit choice is saved through
+        #: ``set_app_setting`` with it (#826). None: the app's, found through the parent.
+        self._operation_context = operation_context
         self.setWindowTitle(self.tr("Preferences"))
         self.setMinimumSize(600, 400)
         self._setup_ui()
@@ -710,6 +716,40 @@ class PreferencesDialog(QDialog):
         )
         dialog.exec()
 
+    def _save_unit_profile(self, profile: UnitProfile) -> None:
+        """Store the unit choice through ``set_app_setting``, the operation an agent's tool
+        runs (#826): a preset as ``unit_preset``, a mix as each changed ``unit_*``."""
+        from open_garden_planner.app.settings import get_settings
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.unit_preference import Quantity
+        from open_garden_planner.ui.operations.context import (
+            app_operation_context,
+            required_context,
+        )
+        from open_garden_planner.ui.operations.settings import set_app_setting
+
+        current = get_settings().unit_profile
+        if profile == current:
+            return
+        context = required_context(
+            self._operation_context or app_operation_context(self), "PreferencesDialog")
+        if context is None:
+            return
+        if profile.preset != UnitPreset.CUSTOM:
+            changes = [("unit_preset", profile.preset.value)]
+        else:
+            changes = [
+                (f"unit_{quantity.value}", profile.system_for(quantity).value)
+                for quantity in Quantity
+                if profile.system_for(quantity) != current.system_for(quantity)
+            ]
+        for key, value in changes:
+            try:
+                set_app_setting(context, key=key, value=value)
+            except OperationRefused as refused:
+                # The combos offer only valid systems; a refusal is logged, never shown.
+                logger.warning("Unit setting %s refused: %s", key, refused.code)
+
     def _save_and_accept(self) -> None:
         from open_garden_planner.app.settings import get_settings
 
@@ -723,13 +763,12 @@ class PreferencesDialog(QDialog):
         frost_red_c = self._frost_red_spin.value()
 
         settings = get_settings()
-        profile = self._profile_from_combos()
-        settings.unit_profile = profile
+        self._save_unit_profile(self._profile_from_combos())
         # Apply now, so a surface that is open behind the dialog follows the
         # choice at once; the main window applies it again after exec().
         from open_garden_planner.core.unit_preference import get_unit_preference
 
-        get_unit_preference().set_profile(profile)
+        get_unit_preference().set_profile(settings.unit_profile)
         settings.trefle_api_token = self._trefle_token.text().strip()
         settings.perenual_api_key = self._perenual_key.text().strip()
         settings.permapeople_key_id = self._permapeople_key_id.text().strip()

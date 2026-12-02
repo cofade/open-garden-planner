@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+from types import SimpleNamespace
 
 import pytest
 from PyQt6.QtCore import Qt
@@ -18,6 +19,7 @@ from open_garden_planner.models.harvest_log import HarvestHistory, HarvestRecord
 from open_garden_planner.models.plant_data import PlantSpeciesData
 from open_garden_planner.services.weather_service import DayForecast, WeatherForecast
 from open_garden_planner.ui.dialogs.preferences_dialog import PreferencesDialog
+from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.views.planting_calendar_view import _DetailPanel
 from open_garden_planner.ui.widgets.unit_spin_box import TemperatureSpinBox
 from open_garden_planner.ui.widgets.weather_widget import WeatherWidget
@@ -41,7 +43,8 @@ def _forecast() -> WeatherForecast:
 def test_canada_preset_reaches_weather_and_germination_in_one_switch(qtbot) -> None:
     """One save in the dialog changes length, weather and the species card."""
     get_unit_preference().set_profile(UnitProfile.all(UnitSystem.METRIC))
-    dialog = PreferencesDialog()
+    # The app hands the dialog its operation context; the save runs set_app_setting (#826).
+    dialog = PreferencesDialog(operation_context=OpContext(SimpleNamespace()))
     qtbot.addWidget(dialog)
     dialog._unit_preset_combo.setCurrentIndex(
         dialog._unit_preset_combo.findData(UnitPreset.CANADA_MIXED.value)
@@ -259,7 +262,7 @@ def test_preferences_save_commits_uncommitted_frost_edit_before_unit_switch(qtbo
         settings.unit_profile = UnitProfile.all(UnitSystem.IMPERIAL)
         settings.frost_warning_orange_c = 5.0
 
-        dialog = PreferencesDialog()
+        dialog = PreferencesDialog(operation_context=OpContext(SimpleNamespace()))
         qtbot.addWidget(dialog)
         dialog._frost_orange_spin.lineEdit().selectAll()
         qtbot.keyClicks(dialog._frost_orange_spin, "35.0 °F")

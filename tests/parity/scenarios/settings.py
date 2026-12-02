@@ -33,6 +33,20 @@ def _check_theme(h: Harness, bag: Bag, result: Result) -> None:
     h.setup("set_app_setting", {"key": "theme_mode", "value": "system"})
 
 
+def _check_units(h: Harness, bag: Bag, result: Result) -> None:
+    from open_garden_planner.core.unit_preference import get_unit_preference
+
+    assert get_unit_preference().profile.preset.value == "imperial", "the displays follow"
+    assert _current(h, "unit_area") == "imperial"
+
+
+def _check_one_unit(h: Harness, bag: Bag, result: Result) -> None:
+    from open_garden_planner.core.unit_preference import get_unit_preference
+
+    assert get_unit_preference().profile.temperature.value == "imperial"
+    assert _current(h, "unit_preset") == "custom"
+
+
 def _check_interval(h: Harness, bag: Bag, result: Result) -> None:
     assert [a.data() for a in h.app._autosave_interval_actions if a.isChecked()] == [10]
     h.setup("set_app_setting", {"key": "autosave_interval_minutes", "value": 5})
@@ -47,6 +61,10 @@ SCENARIOS: dict[str, Scenario] = {
         variants=(
             Variant({"key": "theme_mode", "value": "dark"}, check=_check_theme),
             Variant({"key": "autosave_interval_minutes", "value": 10}, check=_check_interval),
+            # #826: the measurement units, a preset or one quantity
+            # (settings are not reset between variants: the quantity first, then the preset)
+            Variant({"key": "unit_temperature", "value": "imperial"}, check=_check_one_unit),
+            Variant({"key": "unit_preset", "value": "imperial"}, check=_check_units),
         ),
         refusals=(
             Refusal({"key": "agent_api_token", "value": "x"}, "is not an adjustable setting",
@@ -54,6 +72,7 @@ SCENARIOS: dict[str, Scenario] = {
             Refusal({"key": "agent_api_writes_enabled", "value": True},
                     "is not an adjustable setting"),
             Refusal({"key": "show_labels", "value": "yes"}, "is a switch: pass true or false"),
+            Refusal({"key": "unit_preset", "value": "custom"}, "unit_preset must be one of"),
             Refusal({"key": "autosave_interval_minutes", "value": 99},
                     "must be between 1 and 30"),
             Refusal(lambda bag: {"key": "show_labels", "value": bag["labels"]},
