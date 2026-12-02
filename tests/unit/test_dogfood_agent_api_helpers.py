@@ -6,10 +6,14 @@ that decide what it prints (redaction) and what it calls a pass.
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
+import subprocess
 from pathlib import Path
+from typing import Any
 
+import pytest
 from scripts import dogfood_agent_api as harness
 
 from open_garden_planner.agent_api.registry import TOOLSETS
@@ -64,7 +68,7 @@ def test_near_and_the_flip_helpers() -> None:
     assert harness.other_zoom(None) == 0.5
     assert harness.other_mode("plan") == "3d"
     assert harness.other_mode("split") == "3d"
-    assert harness.other_mode("3d") == "split"
+    assert harness.other_mode("3d") == "plan"  # never Split: it saves the splitter
 
 
 def test_every_toolset_has_exactly_one_pass() -> None:
@@ -120,16 +124,6 @@ def test_restore_library_files_puts_the_owner_bytes_back(tmp_path: Path) -> None
     assert ok and all("identical" in line for line in lines)
 
 
-def test_recent_backup_round_trip_and_refuses_a_damaged_file(tmp_path: Path) -> None:
-    assert harness.read_recent_backup(tmp_path) is None
-    harness.write_recent_backup(tmp_path, ["C:/a.ogp", "C:/b.ogp"])
-    assert harness.read_recent_backup(tmp_path) == ["C:/a.ogp", "C:/b.ogp"]
-    (tmp_path / harness.RECENT_BACKUP).write_text('{"recent": [1]}', encoding="utf-8")
-    assert harness.read_recent_backup(tmp_path) is None
-    (tmp_path / harness.RECENT_BACKUP).write_text("{", encoding="utf-8")
-    assert harness.read_recent_backup(tmp_path) is None
-
-
 def test_expected_toolsets_cover_the_whole_surface_snapshot() -> None:
     """Every tool of the golden surface (writes on) is in exactly one toolset, so the
     live run's per-toolset listing check covers the whole surface."""
@@ -142,3 +136,186 @@ def test_expected_toolsets_cover_the_whole_surface_snapshot() -> None:
     union = set().union(*per_set.values())
     assert union == names
     assert sum(len(v) for v in per_set.values()) == len(names)  # no tool in two sets
+
+
+class FakeStore:
+    """The four ``QSettings`` calls the backup uses, on a dict (a fake registry)."""
+
+    def __init__(self, values: dict[str, Any]) -> None:
+        self.values = dict(values)
+        self.synced = 0
+
+    def contains(self, key: str) -> bool:
+        return key in self.values
+
+    def value(self, key: str) -> Any:
+        return self.values.get(key)
+
+    def setValue(self, key: str, value: Any) -> None:
+        self.values[key] = value
+
+    def remove(self, key: str) -> None:
+        self.values.pop(key, None)
+
+    def sync(self) -> None:
+        self.synced += 1
+
+
+_KEYS = ("agent_api/enabled", "agent_api/writes_enabled", "agent_api/port", "recent_files",
+         "appearance/show_scale_bar", "UiState/splitter_workspace")
+
+
+def _owner_store() -> FakeStore:
+    from PyQt6.QtCore import QByteArray
+
+    return FakeStore({"agent_api/enabled": "true", "agent_api/writes_enabled": "false",
+                      "agent_api/port": 8765, "recent_files": ["C:/a.ogp", "C:/b.ogp"],
+                      "UiState/splitter_workspace": QByteArray(b"\x00\xff\x01split"),
+                      "agent_api/token": "never-touched-by-the-backup"})
+
+
+def test_raw_values_survive_the_json_backup() -> None:
+    from PyQt6.QtCore import QByteArray
+
+    for value in ("true", 8765, 1.5, True, None, ["a", "b"], [], harness.MISSING,
+                  QByteArray(b"\x00\xff")):
+        assert harness.decode_raw(json.loads(json.dumps(harness.encode_raw(value)))) == value
+    with pytest.raises(TypeError):
+        harness.encode_raw({"a": 1})
+
+
+def test_the_raw_keys_are_the_app_keys_and_never_the_token() -> None:
+    from open_garden_planner.app.settings import AppSettings
+
+    keys = harness.raw_setting_keys()
+    assert keys == _KEYS
+    assert AppSettings.KEY_AGENT_API_TOKEN not in keys
+    workspace = (Path(harness.REPO) / "src" / "open_garden_planner" / "ui" / "view3d"
+                 / "workspace.py").read_text(encoding="utf-8")
+    assert '_SPLITTER_KEY: Final = "workspace"' in workspace  # SPLITTER_SETTINGS_KEY's source
+
+
+def test_repair_puts_back_every_key_and_library_file(tmp_path: Path, monkeypatch) -> None:
+    owner = _owner_store()
+    library = tmp_path / "appdata"
+    library.mkdir()
+    (library / "plant_lists.json").write_bytes(b'{"owner": true}')
+    backups = tmp_path / "ogp-dogfood" / "backup"
+    harness.write_backup(backups, harness.capture_raw(owner, _KEYS),
+                         harness.backup_library_files(library))
+
+    # what a run killed mid-way leaves behind
+    damaged = FakeStore(owner.values)
+    damaged.values.update({"agent_api/writes_enabled": "true", "agent_api/port": 51234,
+                           "recent_files": [], "appearance/show_scale_bar": "false",
+                           "agent_api/token": "scratch"})
+    damaged.values.pop("UiState/splitter_workspace")
+    (library / "plant_lists.json").write_bytes(b'{"owner": true, "DOGFOOD-x": 1}')
+    (library / "custom_plants.json").write_bytes(b"{}")
+
+    monkeypatch.setenv("TEMP", str(tmp_path))
+    monkeypatch.setattr(harness, "list_processes", lambda: [{"ProcessId": 1, "Name": "x"}])
+    monkeypatch.setattr(harness, "_settings_store", lambda: damaged)
+    monkeypatch.setattr(harness, "_library_dir", lambda: library)
+    monkeypatch.setattr(harness, "_app_settings",
+                        lambda: pytest.fail("repair with a backup reset the defaults"))
+    monkeypatch.setattr("sys.argv", ["dogfood_agent_api.py", "--repair"])
+    assert harness.main() == 0
+
+    expected = dict(owner.values)
+    expected["agent_api/token"] = "scratch"  # the stated exception: never on disk
+    assert damaged.values == expected
+    assert "appearance/show_scale_bar" not in damaged.values  # absent before: removed
+    assert (library / "plant_lists.json").read_bytes() == b'{"owner": true}'
+    assert not (library / "custom_plants.json").exists()
+    assert not backups.exists()
+
+
+def test_the_backup_never_holds_the_token(tmp_path: Path) -> None:
+    owner = _owner_store()
+    harness.write_backup(tmp_path / "b", harness.capture_raw(owner, _KEYS), {})
+    assert "never-touched-by-the-backup" not in (tmp_path / "b" / "manifest.json").read_text()
+
+
+def test_an_incomplete_backup_is_only_removed(tmp_path: Path) -> None:
+    store = FakeStore({"k": "v"})
+    (tmp_path / "b" / "library").mkdir(parents=True)
+    lines, ok = harness.restore_backup(tmp_path / "b", store, tmp_path)
+    assert ok and store.values == {"k": "v"} and not (tmp_path / "b").exists()
+
+
+def test_a_failed_restore_keeps_the_backup(tmp_path: Path) -> None:
+    folder = tmp_path / "b"
+    folder.mkdir()
+    (folder / "manifest.json").write_text('{"settings": {"k": {"t": "nope"}}}', encoding="utf-8")
+    lines, ok = harness.restore_backup(folder, FakeStore({}), tmp_path)
+    assert not ok and folder.exists() and "kept" in lines[-1]
+
+
+def _refuse_any_launch(monkeypatch) -> None:
+    monkeypatch.setattr(harness, "snapshot_settings", lambda: pytest.fail("touched settings"))
+    monkeypatch.setattr(harness.subprocess, "Popen", lambda *_a, **_k: pytest.fail("launched"))
+    monkeypatch.setattr(harness, "write_backup", lambda *_a: pytest.fail("wrote a backup"))
+
+
+def test_a_run_refuses_to_start_while_a_backup_exists(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("TEMP", str(tmp_path))
+    (tmp_path / "ogp-dogfood" / "backup").mkdir(parents=True)
+    monkeypatch.setattr(harness, "list_processes", lambda: [{"ProcessId": 1, "Name": "x"}])
+    _refuse_any_launch(monkeypatch)
+    out = io.StringIO()
+    stream = harness.RedactingStream(out)
+    with contextlib.redirect_stdout(stream):
+        assert harness._live_run(tmp_path / "missing.exe", [stream]) == 2
+    assert "--repair" in out.getvalue()
+
+
+@pytest.mark.parametrize("failure", ["raise", "exit", "garbage", "empty"])
+def test_the_instance_check_fails_closed(failure: str, tmp_path: Path, monkeypatch) -> None:
+    def run(*_a: Any, **_k: Any) -> Any:
+        if failure == "raise":
+            raise OSError("no powershell")
+        stdout = {"exit": "", "garbage": "not json", "empty": "[]"}[failure]
+        return subprocess.CompletedProcess([], 1 if failure == "exit" else 0, stdout, "")
+
+    monkeypatch.setattr(harness.subprocess, "run", run)
+    with pytest.raises(harness.InstanceCheckError):
+        harness.list_processes()
+    assert harness.instance_refusal() is not None
+
+    monkeypatch.setenv("TEMP", str(tmp_path))
+    _refuse_any_launch(monkeypatch)
+    monkeypatch.setattr(harness, "_settings_store", lambda: pytest.fail("repair touched settings"))
+    monkeypatch.setattr(harness, "_app_settings", lambda: pytest.fail("repair touched settings"))
+    monkeypatch.setattr("sys.argv", ["dogfood_agent_api.py", "--repair"])
+    assert harness.main() == 2
+    out = io.StringIO()
+    stream = harness.RedactingStream(out)
+    with contextlib.redirect_stdout(stream):
+        assert harness._live_run(tmp_path / "missing.exe", [stream]) == 2
+
+
+def test_a_source_run_and_the_exe_are_both_seen() -> None:
+    procs = [
+        {"ProcessId": 10, "Name": "python.exe",
+         "CommandLine": r"C:\venv\Scripts\python.exe -m open_garden_planner"},
+        {"ProcessId": 11, "Name": "OpenGardenPlanner.exe", "CommandLine": None},
+        {"ProcessId": 12, "Name": "python.exe",
+         "CommandLine": r"python C:\repo\src\open_garden_planner\__main__.py plan.ogp"},
+        {"ProcessId": 13, "Name": "python.exe",
+         "CommandLine": r"python C:\open-garden-planner\scripts\dogfood_agent_api.py"},
+        {"ProcessId": 14, "Name": "python.exe", "CommandLine": "python -m pytest tests/"},
+        {"ProcessId": 15, "Name": "Code.exe",
+         "CommandLine": r"Code.exe c:\Users\x\VSCode\open-garden-planner"},
+        {"ProcessId": 99, "Name": "python.exe", "CommandLine": "python -m open_garden_planner"},
+    ]
+    assert harness.ogp_processes(procs, own_pid=99) == [10, 11, 12]
+
+
+def test_one_process_as_a_json_object_is_still_a_list(monkeypatch) -> None:
+    one = json.dumps({"ProcessId": 4, "Name": "System", "CommandLine": None})
+    monkeypatch.setattr(harness.sys, "platform", "win32")
+    monkeypatch.setattr(harness.subprocess, "run",
+                        lambda *_a, **_k: subprocess.CompletedProcess([], 0, one, ""))
+    assert harness.list_processes() == [{"ProcessId": 4, "Name": "System", "CommandLine": None}]
+    assert harness.instance_refusal() is None
