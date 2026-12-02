@@ -218,7 +218,8 @@ def _killed_run(tmp_path: Path, monkeypatch, backups: Path) -> tuple[FakeStore, 
                          harness.backup_library_files(library))
     for key, value in (("agent_api/enabled", "true"), ("agent_api/writes_enabled", "true"),
                        ("agent_api/port", 51234), ("appearance/show_scale_bar", "true"),
-                       ("appearance/show_scale_bar", "false"), ("recent_files", [])):
+                       ("appearance/show_scale_bar", "false"), ("recent_files", []),
+                       (harness.LIST_NAMES_KEY, "DOGFOOD-1")):
         harness.note_run_value(backups, key, value)
     damaged = FakeStore(owner.values)
     damaged.values.update({"agent_api/writes_enabled": "true", "agent_api/port": 51234,
@@ -303,14 +304,31 @@ def test_repair_refuses_newer_owner_work_until_forced(tmp_path: Path, monkeypatc
     assert not backups.exists()
 
 
-def test_repair_reads_a_backup_in_the_old_temp_location(tmp_path: Path, monkeypatch,
-                                                        capsys) -> None:
-    _root, legacy = _homes(tmp_path, monkeypatch)
-    owner, damaged, _library = _killed_run(tmp_path, monkeypatch, legacy / "backup")
+def test_a_legacy_temp_backup_always_needs_force(tmp_path: Path, monkeypatch,
+                                                 capsys) -> None:
+    """The old format: in %TEMP%, no run_values.json, no written_at. Nothing tells the
+    run's changes from the owner's, so it is refused; --force restores it, and the
+    copy-aside lands in the script's own folder, never in %TEMP%."""
+    root, legacy = _homes(tmp_path, monkeypatch)
+    backups = legacy / "backup"
+    owner, damaged, library = _killed_run(tmp_path, monkeypatch, backups)
+    (backups / "run_values.json").unlink()
+    manifest = json.loads((backups / "manifest.json").read_text(encoding="utf-8"))
+    del manifest["written_at"]
+    (backups / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    state = dict(damaged.values)
+
     code, out = _repair(monkeypatch, capsys)
+    assert code == 1 and "old format" in out and "REFUSED" in out
+    assert damaged.values == state and backups.exists()
+
+    code, out = _repair(monkeypatch, capsys, "--force")
     assert code == 0, out
     assert damaged.values["agent_api/port"] == owner.values["agent_api/port"]
-    assert not (legacy / "backup").exists()
+    assert (library / "plant_lists.json").read_bytes() == _lists("Favorites", "Herbs")
+    assert not backups.exists()
+    assert len(list(root.glob("replaced-*"))) == 1
+    assert not list(legacy.glob("replaced-*"))
 
 
 def test_the_backup_lives_outside_temp(tmp_path: Path, monkeypatch) -> None:
@@ -341,18 +359,27 @@ def test_repair_without_a_backup_offers_then_removes_dogfood_lists(
     monkeypatch.setattr(harness, "list_processes", lambda: [{"ProcessId": 1, "Name": "x"}])
     monkeypatch.setattr(harness, "_app_settings", lambda: (fake, None))
     monkeypatch.setattr(harness, "_library_dir", lambda: library)
+    store = FakeStore({"agent_api/writes_enabled": "true", "agent_api/port": 51234,
+                       "recent_files": list(fake.recent_files)})
+    monkeypatch.setattr(harness, "_settings_store", lambda: store)
 
     code, out = _repair(monkeypatch, capsys)
     assert code == 0
     assert "--remove-dogfood-lists" in out
     assert (library / "plant_lists.json").read_bytes() == old  # only offered
     assert fake.recent_files == ["C:/real.ogp"] and fake.agent_api_port == 8765
+    # the keys it reset were copied aside first
+    (aside,) = [d for d in root.glob("replaced-*") if not d.name.endswith("-lists")]
+    assert str(aside) in out
+    kept = json.loads((aside / "settings.json").read_text(encoding="utf-8"))
+    assert harness.decode_raw(kept["agent_api/port"]) == 51234
+    assert harness.decode_raw(kept["agent_api/writes_enabled"]) == "true"
 
     code, out = _repair(monkeypatch, capsys, "--remove-dogfood-lists")
     assert code == 0
     names = [pl["name"] for pl in json.loads((library / "plant_lists.json").read_text())["lists"]]
     assert names == ["Favorites", "Herbs"]
-    (copy,) = root.glob("replaced-*")
+    (copy,) = root.glob("replaced-*-lists")
     assert (copy / "plant_lists.json").read_bytes() == old
     assert str(copy) in out
 
@@ -365,8 +392,21 @@ def test_the_run_explains_only_its_own_values() -> None:
     assert harness.run_explains_key("agent_api/port", 51234, 8765, [51234])
     assert not harness.run_explains_key("agent_api/port", 9000, 8765, [51234])
     assert not harness.run_explains_key("UiState/splitter_workspace", "x", harness.MISSING, [])
+    # only the value the run LEFT: show_scale_bar flipped to true, then set back to false
+    assert harness.run_explains_key("appearance/show_scale_bar", "false", harness.MISSING,
+                                    ["true", "false"])
+    assert not harness.run_explains_key("appearance/show_scale_bar", "true", harness.MISSING,
+                                        ["true", "false"])
     old = _lists("A")
-    assert harness.run_explains_file("plant_lists.json", _lists("A", "DOGFOOD-z"), old)
+    assert harness.run_explains_file("plant_lists.json", _lists("A", "DOGFOOD-z"), old,
+                                     ["DOGFOOD-z"])
+    # only the journalled identities, not any DOGFOOD- prefix
+    assert not harness.run_explains_file("plant_lists.json", _lists("A", "DOGFOOD-z"), old,
+                                         ["DOGFOOD-y"])
+    assert not harness.run_explains_file("plant_lists.json", _lists("A", "DOGFOOD-z"), old)
+    # a list the run swept (an earlier run's leftover in the backup) is explained too
+    assert harness.run_explains_file("plant_lists.json", old, _lists("A", "DOGFOOD-old"),
+                                     ["DOGFOOD-old"])
     assert harness.run_explains_file("plant_lists.json", json.dumps(json.loads(old)).encode(), old)
     assert not harness.run_explains_file("plant_lists.json", _lists("A", "B"), old)
     assert not harness.run_explains_file("custom_plants.json", b"{}", None)
@@ -534,3 +574,33 @@ def test_one_process_as_a_json_object_is_still_a_list(monkeypatch) -> None:
                         lambda *_a, **_k: subprocess.CompletedProcess([], 0, one, ""))
     assert harness.list_processes() == [{"ProcessId": 4, "Name": "System", "CommandLine": None}]
     assert harness.instance_refusal() is None
+
+
+@pytest.mark.parametrize("flag", ["--force", "--remove-dogfood-lists"])
+def test_repair_only_flags_need_repair(flag: str, monkeypatch, capsys) -> None:
+    monkeypatch.setattr("sys.argv", ["dogfood_agent_api.py", flag])
+    monkeypatch.setattr(harness, "_live_run", lambda *_a: pytest.fail("ran"))
+    with pytest.raises(SystemExit) as exit_info:
+        harness.main()
+    assert exit_info.value.code == 2
+    assert "--repair" in capsys.readouterr().err
+
+
+def test_every_backed_up_key_has_a_repair_rule() -> None:
+    """Each key the run backs up is journalled when the run stores it, explained by a
+    documented rule, or stated as never changed by the run: otherwise --repair would
+    refuse a correct restore, or let the owner's change through unseen."""
+    from open_garden_planner.app.settings import AppSettings
+
+    rules = harness.key_explanations()
+    assert set(rules) == set(harness.raw_setting_keys())
+    assert set(rules.values()) <= {"journal", "journal+scratch", "never"}
+    source = Path(harness.__file__).read_text(encoding="utf-8")
+    constant = {getattr(AppSettings, n): n for n in dir(AppSettings) if n.startswith("KEY_")}
+    for key, rule in rules.items():
+        if rule == "never":
+            continue
+        if key in harness.RUN_SET_AGENT_KEYS:
+            assert "for key, value in capture_raw(_settings_store(), RUN_SET_AGENT_KEYS)" in source
+            continue
+        assert f"ctx.note(AppSettings.{constant[key]}," in source, key

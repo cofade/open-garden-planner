@@ -86,9 +86,11 @@ A hard kill (Ctrl-C at the wrong moment, machine shutdown) skips the restore
 and leaves the backup. Run this with ``--repair``: it puts back every backed-up
 settings key and library file and removes the backup. A backup can be old by
 then, so ``--repair`` first compares: a library file or key that differs from the
-backup in a way the run cannot explain (the run's journalled values, its scratch
-plans in the recent list, its ``DOGFOOD-`` lists) is the owner's newer work, and
-``--repair`` names it and refuses unless ``--force``. Before it overwrites
+backup in a way the run cannot explain (the last value the run journalled for the
+key, its scratch plans in the recent list, the plant lists it journalled by exact
+name) is the owner's newer work, and ``--repair`` names it and refuses unless
+``--force``. A legacy backup (an earlier version's, without the journal) ALWAYS
+needs ``--force``: nothing in it tells the run's changes from the owner's. Before it overwrites
 anything it copies the live keys and files to ``ogp-dogfood/replaced-<time>/``
 and prints where. Without a backup, ``--repair`` resets the documented defaults
 and reports ``DOGFOOD-`` lists an older run left; ``--remove-dogfood-lists``
@@ -1083,14 +1085,19 @@ async def pass_garden(a: Agent, r: PassReport, ctx: PassContext) -> None:
     r.check("history is back at its start depth", undo_delta(h0, await a.history()) == 0)
 
 
-async def _sweep_dogfood_lists(a: Agent) -> int:
-    """Delete every plant list whose name starts with ``DOGFOOD_PREFIX``; return how many."""
+async def _sweep_dogfood_lists(a: Agent, ctx: PassContext) -> int:
+    """Delete every plant list whose name starts with ``DOGFOOD_PREFIX``; return how many.
+
+    Each name is journalled before its delete, so ``--repair`` knows exactly which
+    lists the run removed."""
     lists = ((await a.call("list_plant_lists")).data or {}).get("lists") or []
     swept = 0
     for pl in lists:
-        if (str(pl.get("name", "")).startswith(DOGFOOD_PREFIX) and pl.get("list_id")
-                and not (await a.call("delete_plant_list", {"list_id": pl["list_id"]})).error):
-            swept += 1
+        name = str(pl.get("name", ""))
+        if name.startswith(DOGFOOD_PREFIX) and pl.get("list_id"):
+            ctx.note(LIST_NAMES_KEY, name)
+            if not (await a.call("delete_plant_list", {"list_id": pl["list_id"]})).error:
+                swept += 1
     return swept
 
 
@@ -1099,7 +1106,7 @@ async def pass_library(a: Agent, r: PassReport, ctx: PassContext) -> None:
     _check_listed(r, ctx, "library", ("create_plant_list", "add_plant_list_entry",
                                       "rename_plant_list", "list_plant_lists",
                                       "delete_plant_list"))
-    swept = await _sweep_dogfood_lists(a)
+    swept = await _sweep_dogfood_lists(a, ctx)
     r.check("no DOGFOOD- list was left by an earlier run", swept == 0,
             f"{swept} swept now. An earlier run left them: if one is still there, delete "
             f"the {DOGFOOD_PREFIX}... list in Plant Lists, or close the app and run "
@@ -1109,6 +1116,8 @@ async def pass_library(a: Agent, r: PassReport, ctx: PassContext) -> None:
     name1 = DOGFOOD_PREFIX + ctx.run_id
     name2 = DOGFOOD_PREFIX + ctx.run_id + "-renamed"
     list_id = None
+    for name in (name1, name2):  # the exact identities this run creates
+        ctx.note(LIST_NAMES_KEY, name)
     try:
         c = await a.call("create_plant_list", {"name": name1, "description": "dogfood run"})
         list_id = (c.data or {}).get("list_id") if isinstance(c.data, dict) else None
@@ -1139,7 +1148,7 @@ async def pass_library(a: Agent, r: PassReport, ctx: PassContext) -> None:
     finally:
         if list_id:  # a failure above: never leave the list behind
             await a.call("delete_plant_list", {"list_id": list_id})
-        await _sweep_dogfood_lists(a)
+        await _sweep_dogfood_lists(a, ctx)
     r.check("the plant lists read exactly as before the pass",
             (await a.call("list_plant_lists")).data == lists0)
 
@@ -1149,6 +1158,11 @@ def _setting(settings: Any, key: str) -> dict[str, Any] | None:
         if entry.get("key") == key:
             return dict(entry)
     return None
+
+
+def _stored_bool(value: bool) -> str:
+    """How ``QSettings`` keeps a bool in the registry (and reads it back)."""
+    return "true" if value else "false"
 
 
 async def pass_settings(a: Agent, r: PassReport, ctx: PassContext) -> None:
@@ -1172,10 +1186,9 @@ async def pass_settings(a: Agent, r: PassReport, ctx: PassContext) -> None:
     try:
         from open_garden_planner.app.settings import AppSettings
 
-        for value in ("true", "false"):  # flipped, then set back: both may be left
-            ctx.note(AppSettings.KEY_SHOW_SCALE_BAR, value)
         c = await a.call("set_app_setting", {"key": SETTINGS_PASS_KEY, "value": not v0})
-        r.check("set_app_setting accepted", not c.error, c.where())
+        if r.check("set_app_setting accepted", not c.error, c.where()):
+            ctx.note(AppSettings.KEY_SHOW_SCALE_BAR, _stored_bool(not v0))
         r.check("the result names the previous value",
                 (c.data or {}).get("previous_value") == v0 if isinstance(c.data, dict) else False)
         e1 = _setting((await a.call("get_app_settings")).data, SETTINGS_PASS_KEY) or {}
@@ -1185,14 +1198,19 @@ async def pass_settings(a: Agent, r: PassReport, ctx: PassContext) -> None:
                 (vs.get("toggles") or {}).get(SETTINGS_PASS_KEY) == (not v0))
         c = await a.call("set_app_setting", {"key": SETTINGS_PASS_KEY, "value": v0})
         restored = r.check("set_app_setting back to the old value accepted", not c.error, c.where())
+        if restored:
+            ctx.note(AppSettings.KEY_SHOW_SCALE_BAR, _stored_bool(v0))
         e2 = _setting((await a.call("get_app_settings")).data, SETTINGS_PASS_KEY) or {}
         r.check("the old value reads back", e2.get("value") == v0)
         c = await a.call("set_app_setting", {"key": "dogfood_no_such_setting", "value": True})
         r.check("an unknown key is refused", c.error, c.where())
         _check_no_step(r, "the settings writes", h0, await a.history())
     finally:
-        if not restored:
-            await a.call("set_app_setting", {"key": SETTINGS_PASS_KEY, "value": v0})
+        if not restored and not (await a.call(
+                "set_app_setting", {"key": SETTINGS_PASS_KEY, "value": v0})).error:
+            from open_garden_planner.app.settings import AppSettings
+
+            ctx.note(AppSettings.KEY_SHOW_SCALE_BAR, _stored_bool(v0))
 
 
 async def _wait_3d_ready(a: Agent, timeout: float) -> dict[str, Any]:
@@ -1324,9 +1342,9 @@ async def pass_files(a: Agent, r: PassReport, ctx: PassContext) -> None:
             bool(plans) and Path(str(plans[0].get("file_path"))).name == saved.name)
     from open_garden_planner.app.settings import AppSettings
 
-    ctx.note(AppSettings.KEY_RECENT_FILES, [])
     c = await a.call("clear_recent_plans")
-    r.check("clear_recent_plans accepted", not c.error, c.where())
+    if r.check("clear_recent_plans accepted", not c.error, c.where()):
+        ctx.note(AppSettings.KEY_RECENT_FILES, [])
     r.check("clear_recent_plans reports what it cleared",
             ((c.data or {}).get("cleared_count") or 0) >= 1 if isinstance(c.data, dict) else False)
     after = ((await a.call("list_recent_plans")).data or {}).get("plans")
@@ -1500,13 +1518,40 @@ def _is_scratch_path(path: object) -> bool:
     return "ogp-dogfood" in low or "ogp-verify" in low
 
 
-def run_explains_key(key: str, live: Any, backed_up: Any, run_values: list[Any]) -> bool:
-    """Whether a key's live value is the owner's backed-up value or one the run left.
+#: The journal entry for plant-list NAMES the run created or swept (not a settings key).
+LIST_NAMES_KEY = "@plant_list_names"
 
-    The recent-plans list is explained when every entry is either the owner's or one
-    of the run's scratch plans (the run only adds scratch plans, reorders and empties).
+#: The keys whose run value is journalled when the run stores it (the live run notes
+#: the Agent API keys around ``apply_settings``).
+RUN_SET_AGENT_KEYS: tuple[str, ...] = ("agent_api/enabled", "agent_api/writes_enabled",
+                                       "agent_api/port")
+
+
+def key_explanations() -> dict[str, str]:
+    """How ``--repair`` tells the run's value of each backed-up key from the owner's.
+
+    ``journal``: the value the run last stored is journalled. ``journal+scratch``: also
+    the run's own scratch plans may appear in it. ``never``: the run does not change
+    the key, so only the backed-up value is explained. A guard test checks this
+    covers every key in :func:`raw_setting_keys` and that each journal key is noted.
     """
-    if live == backed_up or any(live == v for v in run_values):
+    from open_garden_planner.app.settings import AppSettings
+
+    out = dict.fromkeys(RUN_SET_AGENT_KEYS, "journal")
+    out[AppSettings.KEY_SHOW_SCALE_BAR] = "journal"
+    out[AppSettings.KEY_RECENT_FILES] = "journal+scratch"
+    out[SPLITTER_SETTINGS_KEY] = "never"
+    return out
+
+
+def run_explains_key(key: str, live: Any, backed_up: Any, run_values: list[Any]) -> bool:
+    """Whether a key's live value is the owner's backed-up value or the one the run left.
+
+    Only the LAST journalled value counts: it is the one the run stored last. The
+    recent-plans list is also explained when every entry is either the owner's or one
+    of the run's scratch plans (opening and saving them is how the run adds them).
+    """
+    if live == backed_up or (run_values and live == run_values[-1]):
         return True
     if key.endswith("recent_files") and isinstance(live, list):
         owner = set(backed_up) if isinstance(backed_up, list) else set()
@@ -1514,17 +1559,23 @@ def run_explains_key(key: str, live: Any, backed_up: Any, run_values: list[Any])
     return False
 
 
-def _strip_dogfood_lists(data: Any) -> Any:
+def _strip_lists(data: Any, drop: Callable[[str], bool]) -> Any:
     if isinstance(data, dict) and isinstance(data.get("lists"), list):
         data = dict(data)
         data["lists"] = [pl for pl in data["lists"] if not (
-            isinstance(pl, dict) and str(pl.get("name", "")).startswith(DOGFOOD_PREFIX))]
+            isinstance(pl, dict) and drop(str(pl.get("name", ""))))]
     return data
 
 
-def run_explains_file(name: str, live: bytes | None, backed_up: bytes | None) -> bool:
+def _strip_dogfood_lists(data: Any) -> Any:
+    """Without every ``DOGFOOD-`` list (the owner's explicit clean-up, not a rule)."""
+    return _strip_lists(data, lambda n: n.startswith(DOGFOOD_PREFIX))
+
+
+def run_explains_file(name: str, live: bytes | None, backed_up: bytes | None,
+                      run_lists: Iterable[str] = ()) -> bool:
     """Whether a library file is the owner's backed-up content, give or take the
-    ``DOGFOOD-`` lists the library pass creates (in any formatting)."""
+    plant lists the run journalled by exact name (created or swept; any formatting)."""
     if live == backed_up:
         return True
     if live is None or backed_up is None:
@@ -1534,7 +1585,8 @@ def run_explains_file(name: str, live: bytes | None, backed_up: bytes | None) ->
     except ValueError:
         return False
     if name == "plant_lists.json":
-        a, b = _strip_dogfood_lists(a), _strip_dogfood_lists(b)
+        names = set(run_lists)
+        a, b = _strip_lists(a, names.__contains__), _strip_lists(b, names.__contains__)
     return bool(a == b)
 
 
@@ -1548,6 +1600,10 @@ def backup_conflicts(folder: Path, store: Any, library_dir: Path) -> list[str]:
         journal = {}
     written_at = float(manifest.get("written_at") or 0)
     out: list[str] = []
+    if "written_at" not in manifest:
+        out.append("the backup is in the old format (no journal of the run's own values), "
+                   "so the run's changes cannot be told from the owner's")
+    run_lists = [str(decode_raw(v)) for v in journal.get(LIST_NAMES_KEY) or []]
     for key, enc in (manifest.get("settings") or {}).items():
         live = store.value(key) if store.contains(key) else MISSING
         run_values = [decode_raw(v) for v in journal.get(key) or []]
@@ -1558,7 +1614,7 @@ def backup_conflicts(folder: Path, store: Any, library_dir: Path) -> list[str]:
         live = path.read_bytes() if path.is_file() else None
         old = (folder / "library" / name).read_bytes() if existed else None
         newer = path.is_file() and path.stat().st_mtime > written_at
-        if not run_explains_file(name, live, old):
+        if not run_explains_file(name, live, old, run_lists):
             out.append(f"library file {name} changed since the backup"
                        + (" (modified after it was written)" if newer else ""))
     return out
@@ -1590,7 +1646,7 @@ def restore_backup(folder: Path, store: Any, library_dir: Path,
     Refuses (changing nothing) when something changed since the backup that the run
     cannot explain, which is the owner's later work, unless ``force``. Before it
     overwrites anything it copies the live keys and files to a ``replaced-*`` folder
-    next to the backup. A backup without a manifest was cut off while it was
+    in :func:`dogfood_root` (also for a legacy ``%TEMP%`` backup). A backup without a manifest was cut off while it was
     written, before any setting changed: it is only removed. The backup is kept when
     anything fails. NEVER raises.
     """
@@ -1614,7 +1670,7 @@ def restore_backup(folder: Path, store: Any, library_dir: Path,
         names = list((manifest.get("library") or {}).keys())
         if any(Path(n).name != n for n in names):
             raise ValueError("a library entry is not a plain file name")
-        kept = save_replaced(folder.parent, store, settings.keys(), library_dir, names)
+        kept = save_replaced(dogfood_root(), store, settings.keys(), library_dir, names)
         lines.append(f"the state it replaces is copied to {kept}")
         raw = {k: decode_raw(v) for k, v in settings.items()}
         apply_raw(store, raw)
@@ -1947,6 +2003,8 @@ def main() -> int:
              "left (the file is copied aside first). The app must be closed.",
     )
     args = ap.parse_args()
+    if (args.force or args.remove_dogfood_lists) and not args.repair:
+        ap.error("--force and --remove-dogfood-lists only go with --repair")
 
     if args.repair:
         return repair(force=args.force, remove_lists=args.remove_dogfood_lists)
@@ -1978,7 +2036,7 @@ def main() -> int:
 def _library_dir() -> Path:
     from open_garden_planner.models.storage_paths import get_app_data_dir
 
-    return get_app_data_dir()
+    return Path(get_app_data_dir())
 
 
 def repair(force: bool = False, remove_lists: bool = False) -> int:
@@ -2002,6 +2060,9 @@ def repair(force: bool = False, remove_lists: bool = False) -> int:
             print(f"repair: another backup remains in {backups[1]}; run --repair again")
         return 0 if ok else 1
 
+    aside = save_replaced(dogfood_root(), _settings_store(),
+                          (*RUN_SET_AGENT_KEYS, "recent_files"), _library_dir(), ())
+    print(f"repair: the keys it resets are copied to {aside}")
     s, _app = _app_settings()
     print(f"no backup; resetting defaults (writes was {s.agent_api_writes_enabled})")
     s.agent_api_writes_enabled = False
@@ -2088,14 +2149,13 @@ def _live_run(exe: Path, streams: list[RedactingStream]) -> int:
     proc = None
     out: dict[str, Any] = {"errors": []}
     try:
-        for key, value in (("agent_api/enabled", "true"), ("agent_api/writes_enabled", "true"),
-                           ("agent_api/port", port)):
+        # Journalled before (what it is about to store) and after (as stored): the
+        # last entry is what the run left, whatever the moment of a hard kill.
+        for key, value in zip(RUN_SET_AGENT_KEYS, ("true", "true", port), strict=True):
             note_run_value(backups, key, value)
         token = apply_settings(port)
-        for key, value in capture_raw(_settings_store(), ("agent_api/enabled",
-                                                          "agent_api/writes_enabled",
-                                                          "agent_api/port")).items():
-            note_run_value(backups, key, value)  # the stored form, whatever it is
+        for key, value in capture_raw(_settings_store(), RUN_SET_AGENT_KEYS).items():
+            note_run_value(backups, key, value)
         for st in streams:
             st.secrets.add(token)
         # No redirection: the exe inherits this script's handles as it always
