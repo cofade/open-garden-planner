@@ -70,6 +70,7 @@ class IssueRecord:
     comments: list[IssueComment]
     is_pr: bool
     route: str
+    failed_routes: list[tuple[str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -77,6 +78,7 @@ class CommitEntry:
     sha7: str
     subject: str
     body: str
+    raw_message: str = ""
 
 
 @dataclass
@@ -146,19 +148,23 @@ def get_git_context(
                 branch = cur_branch.stdout.strip()
 
     log_proc = _run_git(
-        ["log", "--reverse", "--format=%h%x1f%s%x1f%b%x00", f"{base}..{head}"],
+        ["log", "--reverse", "--format=%h%x1f%B%x00", f"{base}..{head}"],
         cwd=cwd,
     )
     if log_proc.returncode != 0:
         raise ValueError(f"git log failed for {base}..{head}: {log_proc.stderr.strip()}")
     commits: list[CommitEntry] = []
     for raw in log_proc.stdout.split("\x00"):
-        chunk = raw.strip("\r\n")
-        if not chunk:
+        if not raw or "\x1f" not in raw:
             continue
-        parts = chunk.split("\x1f", 2)
-        if len(parts) == 3:
-            commits.append(CommitEntry(parts[0].strip(), parts[1], parts[2]))
+        sha_part, msg_raw = raw.split("\x1f", 1)
+        sha7 = sha_part.strip()
+        if not sha7:
+            continue
+        msg_lines = msg_raw.splitlines()
+        subject = msg_lines[0] if msg_lines else ""
+        body = "\n".join(msg_lines[1:]).lstrip("\r\n") if len(msg_lines) > 1 else ""
+        commits.append(CommitEntry(sha7, subject, body, raw_message=msg_raw))
     return head_proc.stdout.strip(), branch, commits
 
 
@@ -420,6 +426,8 @@ def render_text(
         lines.append(f"state: {rec.state}   labels: {lbl_text}")
         lines.append(f"url: {rec.url}")
         lines.append(f"read through: {rec.route}")
+        for failed_route, failed_err in rec.failed_routes:
+            lines.append(f"  failed route {failed_route}: {failed_err}")
         lines.append("--- body (verbatim) ---")
         lines.append(rec.body if rec.body else "(empty body)")
         total_c = len(rec.comments)
@@ -457,9 +465,12 @@ def render_text(
             lines.append(pr.body)
     lines.append(f"--- commit messages {base}..{head} (verbatim, oldest first) ---")
     for c in commits:
-        lines.append(f"{c.sha7} {c.subject}")
-        if c.body:
-            lines.append(c.body)
+        if c.raw_message:
+            lines.append(f"{c.sha7} {c.raw_message.rstrip()}")
+        else:
+            lines.append(f"{c.sha7} {c.subject}")
+            if c.body:
+                lines.append(c.body)
     lines.append("=== END AUTHOR'S STATED INTENT ===")
 
     if unread:
@@ -509,6 +520,9 @@ def render_json(
                 "labels": rec.labels,
                 "url": rec.url,
                 "route": rec.route,
+                "failed_routes": [
+                    {"route": r, "error": e} for r, e in rec.failed_routes
+                ],
                 "body": rec.body,
                 "comments": [
                     {"author": c.author, "created_at": c.created_at, "body": c.body}
@@ -551,7 +565,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace", newline="")
     try:
         args = parse_args(argv)
     except SystemExit as exc:
@@ -600,6 +614,7 @@ def main(argv: list[str] | None = None) -> int:
         elif record.is_pr:
             referenced_prs.append(record.number)
         else:
+            record.failed_routes = errors
             issues.append(record)
 
     renderer = render_json if args.format == "json" else render_text

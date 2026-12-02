@@ -3168,12 +3168,11 @@ class AddConstraintCommand(Command):
         return items
 
     def _prepare_membership(self) -> None:
-        """Build the link tracker from the payload as it is NOW.
+        """Build the link tracker from the command's geometry payload before execution.
 
-        The constraint tools construct the command with an EMPTY payload, run a
-        trial ``execute()``/``undo()`` and only then inject ``_item_moves`` (the
-        shipped ``CanvasView._execute_constraint_with_solve`` path). Building the
-        tracker in ``__init__`` therefore missed the real moves — review round 3.
+        Re-evaluated on first execute so bed-membership updates track the exact
+        item, rotation and vertex moves carried by the command and reverse them
+        atomically on undo.
         """
         moved = (
             [item for item, _old, _new in self._item_moves]

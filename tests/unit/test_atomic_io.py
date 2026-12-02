@@ -184,12 +184,104 @@ def test_video_writer_start_refuses_unwritable_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qtbot: Any
 ) -> None:
     writer = Mp4Writer(tmp_path / "tour.mp4", (640, 360), fps=30)
+    probe_called = False
+
+    def _deny_probe(path: Path, **_kw: Any) -> None:
+        nonlocal probe_called
+        probe_called = True
+        raise PermissionError(13, "Access is denied", str(path))
+
+    # Stub encoder discovery so this test always reaches probe_directory_writable
+    # even on headless runners without an MP4 encoder.
+    monkeypatch.setattr("open_garden_planner.ui.view3d.video_writer.best_codec", lambda: "H264")
+    monkeypatch.setattr("open_garden_planner.ui.view3d.video_writer._multimedia", MagicMock())
     monkeypatch.setattr(
         "open_garden_planner.ui.view3d.video_writer.probe_directory_writable",
-        lambda _p, **_kw: (_ for _ in ()).throw(PermissionError(13, "Access is denied")),
+        _deny_probe,
     )
-    with pytest.raises(VideoError):
+    with pytest.raises(VideoError) as exc_info:
         writer.start()
+    assert probe_called is True
+    assert "Access is denied" in str(exc_info.value)
+
+
+def test_combined_entry_edit_rolls_back_atomically_on_write_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qtbot: Any
+) -> None:
+    from open_garden_planner.ui.operations import libraries as lib_ops
+
+    storage = tmp_path / "plant_lists.json"
+    store = PlantListStore(storage_path=storage)
+    list_a = store.create_list("Herbs")
+    list_b = store.create_list("Perennials")
+    species = PlantSpeciesData(scientific_name="Ocimum basilicum", common_name="Basil")
+    entry = store.add_entry(list_a.id, species, note="initial")
+    assert entry is not None
+    file_before = storage.read_text(encoding="utf-8")
+
+    changed_calls = 0
+    store.changed.connect(lambda: globals().__setitem__("_unused_flag", True))
+
+    def _on_changed() -> None:
+        nonlocal changed_calls
+        changed_calls += 1
+
+    store.changed.connect(_on_changed)
+
+    monkeypatch.setattr(
+        store, "save", lambda: (_ for _ in ()).throw(PermissionError(13, "Access is denied"))
+    )
+    ctx = MagicMock()
+    ctx.plant_list_store = store
+    updated_species = PlantSpeciesData(
+        scientific_name="Ocimum basilicum", common_name="Sweet Basil"
+    )
+    with pytest.raises(OperationRefused) as exc_info:
+        lib_ops.update_plant_list_entry(
+            ctx,
+            list_id=list_a.id,
+            entry_id=entry.id,
+            note="changed",
+            move_to_list_id=list_b.id,
+            refresh_species=updated_species.to_dict(),
+        )
+    assert exc_info.value.code == "write_failed"
+    assert changed_calls == 0
+    assert storage.read_text(encoding="utf-8") == file_before
+    # Both lists and the entry's note/species are unchanged in memory
+    assert len(store.get_list(list_a.id).entries) == 1  # type: ignore[union-attr]
+    assert store.get_list(list_a.id).entries[0].note == "initial"  # type: ignore[union-attr]
+    assert store.get_list(list_a.id).entries[0].species.common_name == "Basil"  # type: ignore[union-attr]
+    assert len(store.get_list(list_b.id).entries) == 0  # type: ignore[union-attr]
+
+
+def test_import_plant_list_maps_oserror_to_write_failed_and_gui_warns(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qtbot: Any
+) -> None:
+    from PyQt6.QtWidgets import QMessageBox
+
+    from open_garden_planner.ui import library_actions
+    from open_garden_planner.ui.operations import libraries as lib_ops
+
+    store = PlantListStore(storage_path=tmp_path / "plant_lists.json")
+    src_list = store.create_list("ExportMe")
+    exported_json = store.export_list_to_json(src_list.id)
+
+    monkeypatch.setattr(
+        store, "save", lambda: (_ for _ in ()).throw(PermissionError(13, "Access is denied"))
+    )
+    ctx = MagicMock()
+    ctx.plant_list_store = store
+
+    with pytest.raises(OperationRefused) as exc_imp:
+        lib_ops.import_plant_list(ctx, json_text=exported_json)
+    assert exc_imp.value.code == "write_failed"
+
+    warnings: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **_kw: warnings.append(a))
+    species = PlantSpeciesData(scientific_name="Lavandula", common_name="Lavender")
+    library_actions.toggle_favorite(store, species)
+    assert len(warnings) == 1
 
 
 def test_plant_list_store_rolls_back_in_memory_state_on_save_error(

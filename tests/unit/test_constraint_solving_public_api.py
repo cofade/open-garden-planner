@@ -72,3 +72,41 @@ def test_constraint_solving_module_uses_public_interfaces() -> None:
 def test_commit_command_shim_is_removed() -> None:
     assert not hasattr(CanvasView, "commit_command")
     assert "commit_command" not in OPS_CONSTRAINTS.read_text(encoding="utf-8")
+
+
+def _function_node(path: Path, name: str) -> ast.FunctionDef:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name == name:
+            return node
+    raise AssertionError(f"{name} not found in {path}")
+
+
+def test_solver_implementations_do_not_reach_into_private_command_or_view_state() -> None:
+    drag_path = (
+        REPO_ROOT / "src" / "open_garden_planner" / "ui" / "canvas" / "drag_constraints.py"
+    )
+    fn = _function_node(drag_path, "compute_edge_length_constraint_moves")
+    bad = [
+        f"{n.value.id}.{n.attr} (line {n.lineno})"
+        for n in ast.walk(fn)
+        if isinstance(n, ast.Attribute)
+        and n.attr.startswith("_")
+        and isinstance(n.value, ast.Name)
+        and n.value.id in {"command", "host"}
+    ]
+    assert bad == [], f"Private accesses in compute_edge_length_constraint_moves: {bad}"
+
+    tool_path = (
+        REPO_ROOT / "src" / "open_garden_planner" / "core" / "tools" / "constraint_tool.py"
+    )
+    rot_fn = _function_node(tool_path, "plan_edge_rotation")
+    bad_rot = [
+        f"{n.value.id}.{n.attr} (line {n.lineno})"
+        for n in ast.walk(rot_fn)
+        if isinstance(n, ast.Attribute)
+        and n.attr.startswith("_")
+        and isinstance(n.value, ast.Name)
+        and n.value.id == "view"
+    ]
+    assert bad_rot == [], f"Private view accesses in plan_edge_rotation: {bad_rot}"

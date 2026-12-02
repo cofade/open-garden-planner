@@ -920,10 +920,15 @@ def scenario_pan(window: Any, args: dict[str, Any]) -> Iterator[Any]:
     # the window in Plan mode (which can wrap a toolbar row by ~40 px) can grow
     # the window height to keep the 2D canvas pixel-identical without OS clamping.
     screen = window.screen()
+    avail_geom: tuple[int, int] | None = None
     if screen is not None:
         avail = screen.availableGeometry()
-        req_w = min(req_w, max(800, avail.width() - 40))
-        req_h = min(req_h, max(600, avail.height() - 120))
+        avail_geom = (avail.width(), avail.height())
+        # Leave explicit vertical headroom without ever requesting the full work area.
+        max_w = max(320, avail.width() - 40)
+        max_h = max(240, avail.height() - 120)
+        req_w = min(req_w, max_w)
+        req_h = min(req_h, max_h)
     window.resize(req_w, req_h)
     yield 300
     yield from _enter_and_wait(window, "split")
@@ -953,7 +958,13 @@ def scenario_pan(window: Any, args: dict[str, Any]) -> Iterator[Any]:
         if dw or dh:
             window.resize(window.width() + dw, window.height() + dh)
             yield 200
-        sizes.add(("plan", canvas.width(), canvas.height()))
+        plan_w, plan_h = canvas.width(), canvas.height()
+        if (plan_w, plan_h) != (split_w, split_h):
+            raise AssertionError(
+                f"Cannot match Plan canvas {(plan_w, plan_h)} to Split {(split_w, split_h)} "
+                f"(desktop work area={avail_geom}, requested={(req_w, req_h)})"
+            )
+        sizes.add(("plan", plan_w, plan_h))
         _pan_steps(window, 15)
         in_plan = _pan_steps(window, steps)
         window.resize(orig_w, orig_h)

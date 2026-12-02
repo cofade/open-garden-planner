@@ -147,7 +147,7 @@ def build_equal_resize_fn(
 
 
 def compute_edge_scene_angle(anchor: AnchorPoint) -> float | None:
-    """Return the scene-space direction angle (radians) of *anchor*'s edge."""
+    """Return the scene-space direction angle (degrees in ``[0, 180)``) of *anchor*'s edge."""
     from open_garden_planner.core.tools.constraint_tool import compute_edge_scene_angle as _impl
 
     return _impl(anchor)

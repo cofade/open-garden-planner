@@ -1110,6 +1110,13 @@ class Workspace(QWidget):
                 orbit.deleteLater()
             if host is not None:
                 self._close_host(host)
+            if self._agent_engine:
+                # #1061: an unseen agent-only startup failure must never flip the
+                # owner's pane to FAILED or block the owner's first 3D open.
+                self._agent_unavailable = True
+                self._agent_engine = False
+                self._set_state(View3DState.NOT_STARTED)
+                return
             self._set_state(View3DState.FAILED)
             pane.show_message(
                 self.tr("The 3D view could not be started. The rest of the application "
@@ -2288,6 +2295,11 @@ class Workspace(QWidget):
     @property
     def walking(self) -> bool:
         return self._walk is not None and self._walk.active
+
+    @property
+    def walk_pending(self) -> bool:
+        """True while a carried walk is waiting for ``_on_document_shown`` (#1061)."""
+        return bool(self._carried is not None and self._carried.get("walking"))
 
     @property
     def info_card(self) -> View3DInfoCard | None:

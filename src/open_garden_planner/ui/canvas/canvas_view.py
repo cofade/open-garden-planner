@@ -3908,7 +3908,11 @@ class CanvasView(QGraphicsView):
     def _compute_edge_length_constraint_moves(
         self, command: AddConstraintCommand
     ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
-        return self._drag_constraints.compute_edge_length_constraint_moves(command)
+        from open_garden_planner.ui.constraint_solving import (
+            compute_edge_length_constraint_moves,
+        )
+
+        return compute_edge_length_constraint_moves(self, command)
 
     def _compute_constraint_solve_moves(
         self,
@@ -3917,8 +3921,12 @@ class CanvasView(QGraphicsView):
         *,
         require_converged: bool = False,
     ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
-        return self._drag_constraints.compute_constraint_solve_moves(
-            extra_pinned, scope_ids=scope_ids, require_converged=require_converged
+        from open_garden_planner.ui.constraint_solving import (
+            compute_constraint_solve_moves,
+        )
+
+        return compute_constraint_solve_moves(
+            self, extra_pinned, scope_ids=scope_ids, require_converged=require_converged
         )
 
     def constraint_solve(

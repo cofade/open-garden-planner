@@ -81,7 +81,17 @@ def test_fallback_order_gh_to_rest(monkeypatch: pytest.MonkeyPatch, capsys: pyte
     out = capsys.readouterr().out
     assert rc == 0
     assert "read through: rest" in out
+    assert "failed route gh: gh failed" in out
     assert "=== ISSUE #7 — Rest Title ===" in out
+
+    # JSON output also records the failed route alongside the succeeding route.
+    import json
+
+    rc_json = rr.main(["--repo", "cofade/open-garden-planner", "--format", "json"])
+    payload = json.loads(capsys.readouterr().out)
+    assert rc_json == 0
+    assert payload["issues"][0]["route"] == "rest"
+    assert payload["issues"][0]["failed_routes"] == [{"route": "gh", "error": "gh failed"}]
 
 
 def test_partial_unread_exits_3_and_prints_hint(
@@ -369,3 +379,36 @@ def test_get_git_context_resolves_checked_out_branch_for_full_sha(
     assert sha == full_sha
     assert branch == "fix/1062-read-reqs"
     assert commits == []
+
+
+def test_redirected_subprocess_preserves_crlf_bytes_verbatim(tmp_path: Path) -> None:
+    """Redirected Windows stdout must not double-translate CRLF into CRCRLF."""
+    import subprocess
+
+    harness = tmp_path / "run_rr.py"
+    harness.write_text(
+        f"""
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("read_requirements", {str(SCRIPT_PATH)!r})
+mod = importlib.util.module_from_spec(spec)
+sys.modules["read_requirements"] = mod
+spec.loader.exec_module(mod)
+mod.get_git_context = lambda _b, _h: ("1" * 40, "master", [])
+mod.fetch_pr_info = lambda _p, _r: None
+mod.fetch_via_gh = lambda n, _r, include_comments=True: mod.IssueRecord(
+    number=n, title="CRLF", state="OPEN", labels=[],
+    url=f"https://github.com/cofade/open-garden-planner/issues/{{n}}",
+    body="alpha\\r\\nbeta\\n", comments=[], is_pr=False, route="gh",
+)
+raise SystemExit(mod.main(["--repo", "cofade/open-garden-planner", "1"]))
+""",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [sys.executable, str(harness)],
+        capture_output=True,
+        check=False,
+    )
+    assert proc.returncode == 0
+    assert b"alpha\r\nbeta\n" in proc.stdout
+    assert b"alpha\r\r\nbeta" not in proc.stdout

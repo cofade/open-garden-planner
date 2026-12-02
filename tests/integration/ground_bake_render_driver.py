@@ -634,9 +634,14 @@ def _keepalive(ctx: base.Context, name: str, *, leak: bool = False, grab: bool =
             host.ground._retire = kept.append  # noqa: SLF001
         rig = _Rig(host)
         host.set_shot(KEEPALIVE_TOP)
-        # #1083: warm the first software-rasteriser presentation outside the
-        # measured loop so cycle 0 does not pay initial shader/pipeline setup.
-        present_releases(host, timeout_s=3.0)
+        # #1083: warm an unmeasured representative ground bake outside the
+        # measured loop so cycle 0 does not pay initial textured-ground shader
+        # and pipeline setup, and verify at least one frame actually presented.
+        rig.sync.apply(keepalive_records(0), sun=HIGH_SUN, ground=KEEPALIVE_PLAN)
+        warmup_frames = present_releases(host, timeout_s=3.0)
+        assert warmup_frames >= 1, (
+            f"WARP warm-up presented {warmup_frames} frames before measured soak"
+        )
         curve: list[float] = []
         held: list[int] = []
         alive: list[int] = []

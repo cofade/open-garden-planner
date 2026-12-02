@@ -29,6 +29,28 @@ def _context(store: PlantListStore, widget: Any) -> OpContext:
     return library_context(widget, plant_list_store=store)
 
 
+def show_write_failed_warning(parent: Any, code: str) -> bool:
+    """Show a translated warning when a plant-list write fails (#1148).
+
+    Returns ``True`` when *code* is ``"write_failed"`` and handled.
+    """
+    if code != "write_failed":
+        return False
+    from PyQt6.QtCore import QCoreApplication
+    from PyQt6.QtWidgets import QMessageBox, QWidget
+
+    dialog_parent = parent if isinstance(parent, QWidget) else None
+    QMessageBox.warning(
+        dialog_parent,
+        QCoreApplication.translate("PlantListsPanel", "Save Failed"),
+        QCoreApplication.translate(
+            "PlantListsPanel",
+            "Could not save plant lists. Check that the folder is writable.",
+        ),
+    )
+    return True
+
+
 def toggle_favorite(
     store: PlantListStore, species: PlantSpeciesData, widget: Any = None
 ) -> bool:
@@ -40,7 +62,8 @@ def toggle_favorite(
             species=species.to_dict(),
         )
     except OperationRefused as refused:
-        logger.warning("Favourite not changed: %s", refused)
+        if not show_write_failed_warning(widget, refused.code):
+            logger.warning("Favourite not changed: %s", refused)
     return store.is_favorite(species)
 
 
@@ -53,5 +76,5 @@ def add_to_list(
             _context(store, widget), list_id=list_id, species=species.to_dict()
         )
     except OperationRefused as refused:
-        if refused.code != "already_listed":
+        if not show_write_failed_warning(widget, refused.code) and refused.code != "already_listed":
             logger.warning("Plant not added to the list: %s", refused)

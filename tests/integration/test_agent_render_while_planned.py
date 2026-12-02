@@ -448,3 +448,57 @@ def test_the_window_shows_the_notice_in_its_status_bar_and_clears_only_its_own(q
     status.showMessage("Auto-saved")   # a newer message is not the notice's to clear
     window._workspace.agent_notice.emit("")
     assert status.currentMessage() == "Auto-saved"
+
+
+def test_set_3d_walk_off_cancels_carried_walk_before_document_shown(rig: Rig) -> None:
+    """#1061: set_3d_walk(on=False) during the build hold cancels a carried walk."""
+    from unittest.mock import MagicMock
+
+    from open_garden_planner.ui.operations import view3d as view3d_ops
+
+    rig.bed(100.0, 100.0)
+    rig.open_3d()
+    workspace, capture = rig.workspace, rig.workspace.capture
+    assert workspace.set_walking(True)
+    workspace.set_mode(WorkspaceMode.PLAN)
+    with pytest.raises(CaptureRefused):
+        capture.agent_picture((640, 360))
+    _ready_unseen(rig)
+    capture.agent_picture((640, 360))
+    # Enter 3D without settling: carried walk is pending while build holds.
+    workspace.set_mode(WorkspaceMode.VIEW3D)
+    assert workspace.walk_pending and not workspace.walking
+
+    ctx = MagicMock()
+    ctx.workspace = workspace
+    res = view3d_ops.set_3d_walk(ctx, on=False)
+    assert res["walking"] is False
+    assert not workspace.walk_pending
+
+    # After the document finishes building, walk stays off.
+    rig.open_3d()
+    assert not workspace.walking
+
+
+def test_unseen_startup_exception_does_not_fail_owners_first_open(rig: Rig) -> None:
+    """#1061: a synchronous unseen startup exception leaves owner's 3D open working."""
+    rig.bed(100.0, 100.0)
+    real_factory = rig.workspace.engine_factory
+    fail_once = [True]
+
+    def _flaky_factory(*args: Any, **kwargs: Any) -> Any:
+        if fail_once[0]:
+            fail_once[0] = False
+            raise RuntimeError("transient headless init error")
+        return real_factory(*args, **kwargs)
+
+    rig.workspace.engine_factory = _flaky_factory
+    with pytest.raises(CaptureRefused) as refused:
+        rig.workspace.capture.agent_picture((640, 360))
+    assert refused.value.code == "unavailable"
+    assert rig.workspace.view3d_state is View3DState.NOT_STARTED
+    assert not rig.workspace.agent_engine
+
+    # Owner's first 3D open still starts normally.
+    rig.open_3d()
+    assert rig.workspace.view3d_state is View3DState.RUNNING

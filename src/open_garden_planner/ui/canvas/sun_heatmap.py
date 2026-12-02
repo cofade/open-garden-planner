@@ -583,6 +583,9 @@ class HeatmapWorker(QThread):
         self._cancelled = True
 
     def run(self) -> None:  # worker thread
+        # #855: keep the production day map on the FR-SUN-16 seam-verified path
+        # until the seam integration test and food-forest before/after timings
+        # validate enabling ``count_rasterize_polygons_qimage`` by default.
         result = compute_sun_exposure(
             self._casters,
             self._receivers,
@@ -591,7 +594,6 @@ class HeatmapWorker(QThread):
             self._day,
             self._grid,
             rasterize_polygons_qimage,
-            count_rasterize=count_rasterize_polygons_qimage,
             include_sample_masks=self._include_sample_masks,
             north_angle_deg=self._north_angle_deg,
             progress=lambda done, total: self.progress.emit(done, total),

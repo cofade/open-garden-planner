@@ -1738,9 +1738,13 @@ def plan_edge_rotation(
     any FIXED member pins it. Try the other group before refusing the edit.
     Returns ``None`` when neither can turn; it opens no window (#819).
     """
+    from typing import Any
+
     from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
 
-    scene = view._canvas_scene
+    scene: Any = view.scene()
+    if scene is None:
+        return None
     graph = scene.constraint_graph
     offset = 90.0 if perpendicular else 0.0
     delta_b = (alpha_a + offset - alpha_b + 90.0) % 180.0 - 90.0

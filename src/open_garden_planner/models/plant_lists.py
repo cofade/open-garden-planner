@@ -475,6 +475,49 @@ class PlantListStore(QObject):
                 return True
         return False
 
+    def update_entry(
+        self,
+        list_id: str,
+        entry_id: str,
+        *,
+        note: str | None = None,
+        species: PlantSpeciesData | None = None,
+        move_to_list_id: str | None = None,
+    ) -> bool:
+        """Atomically update note, species snapshot, and/or destination list in one save."""
+        pl = self._lists.get(list_id)
+        if not pl:
+            return False
+        target_list: PlantList | None = None
+        if move_to_list_id is not None:
+            if move_to_list_id == list_id:
+                return False
+            target_list = self._lists.get(move_to_list_id)
+            if not target_list:
+                return False
+        entry: PlantListEntry | None = None
+        for candidate in pl.entries:
+            if candidate.id == entry_id:
+                entry = candidate
+                break
+        if entry is None:
+            return False
+
+        with self._rollback_on_save_error():
+            if note is not None:
+                entry.note = note.strip()
+            if species is not None:
+                entry.species = species
+                entry.species_key = _get_species_key(species)
+            if target_list is not None:
+                pl.entries = [e for e in pl.entries if e.id != entry_id]
+                target_list.entries = [
+                    e for e in target_list.entries if e.species_key != entry.species_key
+                ]
+                target_list.entries.append(entry)
+            self.save()
+        return True
+
     # ── Favorites shortcuts ───────────────────────────────────────────────────
 
     def is_favorite(self, species_or_key: PlantSpeciesData | dict[str, Any] | str) -> bool:
