@@ -1556,6 +1556,20 @@ the operation it triggers, or why it changes no data. Build it through
   parity issue is done, not all at once.
 - **What it cannot do.** The declaration is forced, not proven true; the scanner decides by
   names, not types (see the ADR-084 addendum for the accepted over-counts and holes).
+- **Wiring stays the same.** `bind_signal(sig, slot)` is `sig.connect(slot)` (a signal as the
+  slot too); `bind_action(text, parent=menu, triggered=...)` plus `menu.addAction(action)`
+  replaces `menu.addAction(text)` and keeps the menu as the action's parent, so a later
+  `action.parent() is submenu` test still holds. Keep a menu entry's object in a local (an
+  attribute target such as `actions.add_soil_test` passed to `addAction` is counted as text).
+  A key table outside a function wraps each key: `frozenset({declare_key("_AHEAD", Qt.Key.Key_W,
+  view_only=...), ...})`. Code under `core/` may not import `ui/` at module level, so a tool's
+  `key_press` imports `declare_key` locally, as `core/tools` already does for its ui adapters
+  (#826 group C).
+- **`op=` means the handler runs it.** Declare `op=` only when the slot ends in the operation or
+  the body it shares (`delete_items`, `add_soil_record`, `apply_propagation_steps`); a handler
+  that builds its own command stays undeclared until it is routed (group B of #826), and a
+  write with no operation stays undeclared and is a parity gap. `view_only=` on a write is never
+  right.
 
 The Garden menu (`_setup_garden_menu` in `app/application.py`) is the worked example. Tests:
 `tests/unit/test_agent_parity.py` (its G7 half: counts, planted violations, operation names),
@@ -11870,8 +11884,9 @@ package 2 (#817-#820, #832; 127 tools). Before it, 18 tests with 9 domain tests 
 baseline is zero. The other baselines are NOT zero; #826's acceptance row asks for zero (apart
 from the live-preview entries), so that row is unmet (TD-043) and burns down in follow-up pull
 requests: G1 counts 52 constructions of 31 command classes and 59 pushes, G2 47 writes of 37
-kinds, G7 372 actions and connections, plus 57 key tables (95 key codes), after group A below
-(it started from 60 and 36, 66, 48 and 38, and 378). What they are, by kind:
+kinds, G7 133 actions and connections, plus 14 key tables (19 key codes), after groups A and C
+below (it started from 60 and 36, 66, 48 and 38, and 378 with 57 key tables of 95 key codes).
+What they are, by kind:
 
 - *A data-changing GUI action with NO operation* (16 of the 174 G1/G2 sites; none left): Set
   North Orientation, the saved camera tours (save, rename, delete), the Plant Grid tool's
@@ -11896,6 +11911,18 @@ kinds, G7 372 actions and connections, plus 57 key tables (95 key codes), after 
   switches (never exposed to an agent, §8.19), a tool's memory of its last value, the window
   geometry, the project lifecycle inside load/save/new and autosave recovery, and the plant
   library sync on load.
+- *G7 entry points* (group C, burnt down from 372 actions and connections and 57 key tables to
+  133 and 14): 299 sites were declared, 242 `view_only=` (camera keys, dialog drafts, list
+  filters, tool drafts' Esc and Backspace, windows that only open) and 57 `op=` where the
+  handler runs the operation or the body it shares (Delete reaches `delete_objects`, Edit >
+  Undo and Redo now call `undo` and `redo`). What stays counted changes data: a handler that
+  builds its own write (the Layers panel, the Properties and plant panels' fields, Show Area,
+  Move to Layer, Arrange, the Tasks view, the welcome window, the exports of the shopping list
+  and harvest), a write with no operation (photo attachment, the AI client's config, the
+  renderer flag, the update download), a key that finishes or commits (Return in the drawing
+  tools and the label editor, Esc in the text editors and the window's Esc rule, which can end
+  a text placement), and Exit. The list with a reason per site is in the group C section of the
+  [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).
 
 **Known holes.** Each is planted as an `xfail(strict=True)` test in
 `tests/unit/test_agent_parity.py`; the day one closes, its test fails and this list is updated

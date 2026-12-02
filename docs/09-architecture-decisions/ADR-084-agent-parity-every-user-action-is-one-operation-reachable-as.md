@@ -1694,3 +1694,33 @@ parity scenario; the G1, G2 and G7 counts went down with each.
   37, garden 62, library 20, files 17, view 24, settings 2). The baseline: G1 52 constructions
   of 31 command classes and 59 pushes, G2 47 writes of 37 kinds, G7 372 actions and
   connections plus the same 57 key tables.
+
+## ADR-084 addendum: group C of the close-out baseline (#826)
+
+Group C is the G7 entry points: GUI actions, connections and key tables not declared through
+`ui/operations/binding.py`. Each of the 476 scan lines was classified by reading its handler.
+
+- **What a declaration may say.** `view_only=` only when the handler changes nothing in the
+  plan or in app data (a camera, a filter, a draft or preview held by a dialog or tool, a window
+  that only opens). `op=` only when the slot ends in that operation or in the body it shares
+  after its own input (`delete_items` for `delete_objects`, `add_soil_record` for
+  `record_soil_test`, `apply_propagation_steps` for the propagation dates), as the Garden
+  menu's soil entry already did. A handler that builds its own write stays undeclared until
+  group B routes it; a write with no operation stays undeclared and is listed as a gap. Where
+  one declaration would have to cover a write and a non-write (the Esc rule of
+  `GardenPlannerApp` and `CanvasView`, which can end a text placement; a loop of Plant Grid
+  buttons), the site stays counted or the loop is split by button.
+- **Edit > Undo and Redo run the operations.** Their handlers called the command manager
+  directly; they now call `ui/operations/history.undo` and `redo` on the app's context, keeping
+  the can-undo check and the status texts, so nothing visible changed.
+- **`core/` imports the helper locally.** The layer rule forbids a module-level `ui` import in
+  `core/`, so a tool's `key_press` imports `declare_key` inside the function, as `core/tools`
+  already imports its ui adapters. Moving `binding.py` to `core/` was not chosen: it builds a
+  `QAction` and belongs with the GUI.
+- **`bind_signal` takes a signal as the slot**, as `signal.connect` does (three connections
+  forward to a widget's own signal).
+- **Result:** 299 declarations (242 `view_only=`, 57 `op=`); G7 from 372 actions and
+  connections and 57 key tables (95 key codes) to 133 and 14 (19); G1 and G2 unchanged. The
+  blind-scan floors of `test_the_scan_is_not_blind` were lowered to just below the new counts.
+  The per-site list of what stays: the group C section of
+  `docs/11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md`.
