@@ -407,6 +407,23 @@ def test_choosing_another_tour_asks_before_it_throws_a_draft_away(
     dialog.close()
 
 
+def test_a_refused_save_leaves_the_draft_unbound_and_unpinned(
+        rig: TourRig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#826 review: the dialog binds and pins its draft before ``save_camera_tour`` runs
+    (the list comes back during the save); a refusal puts both back and says why."""
+    dialog = rig.dialog()
+    dialog.motion_combo.setCurrentIndex(dialog.motion_combo.findData("orbit"))
+    before = (dialog._bound, dialog._orbit_start, dialog._orbit_pitch, dialog._held_view)
+    monkeypatch.setattr(rig.workspace.capture, "save_tour", lambda _tour: "too_many_tours")
+    depth = rig.commands.undo_depth
+    save_as(dialog, monkeypatch, "Refused Orbit")
+    assert (dialog._bound, dialog._orbit_start, dialog._orbit_pitch, dialog._held_view) == before
+    assert dialog._orbit_start is None, "the orbit still starts at the view"
+    assert "Delete one first" in dialog._status.text()
+    assert rig.commands.undo_depth == depth and rig.plan.camera_tours == ()
+    dialog.close()
+
+
 def test_a_tour_holds_at_most_a_hundred_views_and_a_plan_at_most_fifty_tours(
         rig: TourRig, monkeypatch: pytest.MonkeyPatch) -> None:
     dialog = rig.dialog()
@@ -617,7 +634,6 @@ def _previous_release(folder: Path) -> Path | None:
 _OLD_RELEASE_OPENS_IT = """
 import json, sys
 from pathlib import Path
-from types import SimpleNamespace
 sys.path.insert(0, sys.argv[1])
 import script_isolation
 script_isolation.isolate_profile()
