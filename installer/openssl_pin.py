@@ -75,6 +75,16 @@ def pe_imported_dlls(path: Path) -> list[str]:
     (size_of_headers,) = struct.unpack_from("<I", data, opt_off + 60)
     if size_of_image == 0:
         raise ValueError(f"{path} has zero SizeOfImage")
+    if size_of_image % sec_align != 0:
+        raise ValueError(
+            f"{path} has SizeOfImage (0x{size_of_image:x}) not aligned to "
+            f"SectionAlignment (0x{sec_align:x})"
+        )
+    if size_of_headers % file_align != 0:
+        raise ValueError(
+            f"{path} has SizeOfHeaders (0x{size_of_headers:x}) not aligned to "
+            f"FileAlignment (0x{file_align:x})"
+        )
     (num_rva,) = struct.unpack_from("<I", data, num_rva_off)
     if dd_off + num_rva * 8 > opt_off + opt_size:
         raise ValueError(

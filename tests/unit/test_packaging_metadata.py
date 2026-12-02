@@ -13,6 +13,7 @@ the build group's pin. The manifest is therefore an SPDX expression plus
 
 from __future__ import annotations
 
+import ast
 import posixpath
 import re
 import struct
@@ -170,8 +171,9 @@ def _minimal_pe_with_imports(dll_names: tuple[str, ...], *, pe32: bool = False) 
     struct.pack_into("<HHIIIHH", image, pe_off + 4, machine, 1, 0, 0, 0, opt_size, 0x2022)
 
     opt_off = pe_off + 24
+    aligned_image_size = sec_rva + ((raw_size + 0xFFF) // 0x1000) * 0x1000
     struct.pack_into("<II", image, opt_off + 32, 0x1000, 0x200)  # SectionAlignment, FileAlignment
-    struct.pack_into("<I", image, opt_off + 56, sec_rva + raw_size)  # SizeOfImage
+    struct.pack_into("<I", image, opt_off + 56, aligned_image_size)  # SizeOfImage
     struct.pack_into("<I", image, opt_off + 60, sec_raw_ptr)  # SizeOfHeaders
     if pe32:
         struct.pack_into("<H", image, opt_off, 0x10B)  # PE32
@@ -222,7 +224,7 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
     stray_symlink = ("libssl-3.dll", str(stray / "libssl-3.dll"), "SYMLINK")
     unrelated_symlink = ("unrelated.link", str(tmp_path / "unrelated.link"), "SYMLINK")
     sample_data = ("resources/sample.qm", str(tmp_path / "sample.qm"), "DATA")
-    exe_sentinel = object()
+    exe_sentinel = SimpleNamespace(dependencies=[])
     analysis_holder: list[SimpleNamespace] = []
     collect_args_seen: list[tuple[object, ...]] = []
     collected_entries: dict[str, tuple[str, str, str]] = {}
@@ -232,6 +234,17 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
     collect_calls = 0
     # PyInstaller 6.22.3 TOC normalization priority: SYMLINK outranks BINARY/EXTENSION.
     toc_priority = {"SYMLINK": 2, "BINARY": 1, "EXTENSION": 1}
+
+    def fake_exe(*args: object, **_kwargs: object) -> SimpleNamespace:
+        deps: list[tuple[str, str, str]] = []
+        for arg in args:
+            if isinstance(arg, (str, bytes)) or not isinstance(arg, Iterable):
+                continue
+            for entry in arg:
+                if isinstance(entry, tuple) and len(entry) == 3:
+                    deps.append(entry)
+        exe_sentinel.dependencies = deps
+        return exe_sentinel
 
     def fake_analysis(*_args: object, **_kwargs: object) -> SimpleNamespace:
         obj = SimpleNamespace(
@@ -245,26 +258,30 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
         analysis_holder.append(obj)
         return obj
 
+    def _consume_toc_entries(entries: Iterable[object]) -> None:
+        for entry in entries:
+            if isinstance(entry, tuple) and len(entry) == 3:
+                norm_key = posixpath.normpath(entry[0].replace("\\", "/")).lower()
+                if norm_key in openssl_lower:
+                    raw_openssl_rows.append(entry)
+                if entry[2] in toc_priority:
+                    prev = collected_entries.get(norm_key)
+                    if prev is None or toc_priority[entry[2]] > toc_priority[prev[2]]:
+                        collected_entries[norm_key] = entry
+                elif entry[2] == "DATA":
+                    collected_datas.append(entry)
+
     def fake_collect(*args: object, **_kwargs: object) -> SimpleNamespace:
         nonlocal collect_calls
         collect_calls += 1
         collect_args_seen.append(args)
         for arg in args:
             if arg is exe_sentinel:
+                _consume_toc_entries(exe_sentinel.dependencies)
                 continue
             if isinstance(arg, (str, bytes)) or not isinstance(arg, Iterable):
                 raise AssertionError(f"COLLECT received invalid non-TOC argument: {arg!r}")
-            for entry in arg:
-                if isinstance(entry, tuple) and len(entry) == 3:
-                    norm_key = posixpath.normpath(entry[0].replace("\\", "/")).lower()
-                    if norm_key in openssl_lower:
-                        raw_openssl_rows.append(entry)
-                    if entry[2] in toc_priority:
-                        prev = collected_entries.get(norm_key)
-                        if prev is None or toc_priority[entry[2]] > toc_priority[prev[2]]:
-                            collected_entries[norm_key] = entry
-                    elif entry[2] == "DATA":
-                        collected_datas.append(entry)
+            _consume_toc_entries(arg)
         return SimpleNamespace()
 
     hooks_mod = ModuleType("PyInstaller.utils.hooks")
@@ -291,7 +308,7 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
         "workpath": str(work),
         "Analysis": fake_analysis,
         "PYZ": lambda *_a, **_kw: SimpleNamespace(toc=[]),
-        "EXE": lambda *_a, **_kw: exe_sentinel,
+        "EXE": fake_exe,
         "COLLECT": fake_collect,
     }
     stub_modules = {
@@ -307,10 +324,33 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
 
     assert collect_calls == 1, f"expected 1 COLLECT call, got {collect_calls}"
     assert len(analysis_holder) == 1
+    collect_ast_calls = [
+        n
+        for n in ast.walk(ast.parse(source))
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "COLLECT"
+    ]
+    assert len(collect_ast_calls) == 1
+    assert any(
+        isinstance(arg, ast.Attribute)
+        and isinstance(arg.value, ast.Name)
+        and arg.value.id == "a"
+        and arg.attr == "binaries"
+        for arg in collect_ast_calls[0].args
+    ), "COLLECT(...) must literally pass `a.binaries`"
     assert any(arg is analysis_holder[0].binaries for arg in collect_args_seen[0]), (
         "COLLECT must receive `a.binaries` directly"
     )
     expected_openssl = [(name, str(dlls / name), "BINARY") for name in names]
+    a_binaries_openssl = [
+        entry
+        for entry in analysis_holder[0].binaries
+        if isinstance(entry, tuple)
+        and len(entry) == 3
+        and posixpath.normpath(entry[0].replace("\\", "/")).lower() in openssl_lower
+    ]
+    assert sorted(a_binaries_openssl) == sorted(expected_openssl), (
+        f"`a.binaries` itself must contain the pinned OpenSSL pair: got {a_binaries_openssl}"
+    )
     assert sorted(raw_openssl_rows) == sorted(expected_openssl), (
         f"COLLECT received unexpected raw OpenSSL rows: {raw_openssl_rows}"
     )
@@ -357,6 +397,8 @@ def test_the_spec_pins_the_openssl_pair_at_the_right_place(tmp_path: Path) -> No
         "dependency_row_appended",
         "dot_slash_dependency_row_appended",
         "saved_pinned_and_restored_a_binaries",
+        "moved_to_datas_before_collect",
+        "exe_receives_original_binaries",
         "collect_uses_other_binaries",
         "collect_extra_binaries_arg",
         "collect_extra_tuple_arg",
@@ -447,6 +489,18 @@ def test_the_call_site_check_fails_for_a_broken_spec(mutant: str, tmp_path: Path
             PIN_LINE,
             f"_orig_bins = list(a.binaries)\n{PIN_LINE}_pinned_bins = a.binaries\na.binaries = _orig_bins\n",
         ).replace("    a.binaries,\n", "    _pinned_bins,\n", 1)
+    elif mutant == "moved_to_datas_before_collect":
+        broken = source.replace(
+            PIN_LINE,
+            f"{PIN_LINE}_moved = [b for b in a.binaries if b[0].startswith('lib')]\n"
+            "a.binaries = [b for b in a.binaries if not b[0].startswith('lib')]\n"
+            "a.datas.extend(_moved)\n",
+        )
+    elif mutant == "exe_receives_original_binaries":
+        broken = source.replace(
+            PIN_LINE,
+            f"_orig_bins = list(a.binaries)\n{PIN_LINE}",
+        ).replace("    [],\n", "    _orig_bins,\n", 1)
     elif mutant == "collect_uses_other_binaries":
         broken = source.replace(
             PIN_LINE,
@@ -549,7 +603,7 @@ def test_pe_imported_dlls_rejects_oversized_import_directory(tmp_path: Path) -> 
     struct.pack_into("<I", pe_bytes, pe_off + 24 + 112 + 12, len(pe_bytes) * 4)
     pe_path = tmp_path / "_ssl.pyd"
     pe_path.write_bytes(pe_bytes)
-    with pytest.raises(ValueError, match="exceeding SizeOfImage"):
+    with pytest.raises(ValueError, match="exceeding file-backed section data"):
         pe_imported_dlls(pe_path)
 
 
@@ -575,6 +629,17 @@ def test_pe_imported_dlls_rejects_zero_size_of_image(tmp_path: Path) -> None:
     pe_path = tmp_path / "_ssl.pyd"
     pe_path.write_bytes(pe_bytes)
     with pytest.raises(ValueError, match="zero SizeOfImage"):
+        pe_imported_dlls(pe_path)
+
+
+def test_pe_imported_dlls_rejects_misaligned_size_of_image(tmp_path: Path) -> None:
+    pe_bytes = bytearray(_minimal_pe_with_imports(("libssl-3.dll", "libcrypto-3.dll")))
+    pe_off = struct.unpack_from("<I", pe_bytes, 0x3C)[0]
+    (size_of_image,) = struct.unpack_from("<I", pe_bytes, pe_off + 24 + 56)
+    struct.pack_into("<I", pe_bytes, pe_off + 24 + 56, size_of_image - 1)
+    pe_path = tmp_path / "_ssl.pyd"
+    pe_path.write_bytes(pe_bytes)
+    with pytest.raises(ValueError, match="not aligned to SectionAlignment"):
         pe_imported_dlls(pe_path)
 
 
