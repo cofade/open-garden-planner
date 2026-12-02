@@ -537,6 +537,7 @@ def test_author_abbreviations_are_never_read_as_ranks(imp: ModuleType) -> None:
     assert n("Genus species Hook. f. var. alba Hook. f.") == "genus species var. alba"
 
 
+@pytest.mark.guard
 def test_the_acleisanthes_checklist_row_parses_to_its_binomial(imp: ModuleType) -> None:
     header = PLANTS_CSV.split("\n", 1)[0]
     plants = imp.parse_plants(header + "\n" + ACLEISANTHES + "\n")
