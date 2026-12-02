@@ -130,22 +130,22 @@
   },
   "G3_constructions": {},
   "g7": {
-    "qaction": 16,
+    "qaction": 14,
     "qshortcut": 1,
-    "add_action_text": 59,
-    "connect:clicked": 99,
-    "connect:triggered": 30,
-    "connect:toggled": 22,
-    "connect:activated": 2,
+    "add_action_text": 56,
+    "connect:clicked": 88,
+    "connect:triggered": 25,
+    "connect:toggled": 19,
+    "connect:activated": 1,
     "connect:currentIndexChanged": 41,
-    "connect:valueChanged": 41,
+    "connect:valueChanged": 36,
     "connect:editingFinished": 16,
     "connect:stateChanged": 6,
-    "connect:textEdited": 4,
+    "connect:textEdited": 1,
     "connect:currentTextChanged": 1,
-    "connect:dateChanged": 8,
-    "connect:timeChanged": 1,
-    "connect:sliderReleased": 2,
+    "connect:dateChanged": 7,
+    "connect:timeChanged": 0,
+    "connect:sliderReleased": 1,
     "qml_input": 0,
     "key:AngleConstraintTool.key_press": [
       "Key_Escape"
@@ -221,13 +221,6 @@
     "key:GardenPlannerApp.keyPressEvent": [
       "Key_Escape"
     ],
-    "key:GlobalSearchField.keyPressEvent": [
-      "Key_Down",
-      "Key_Enter",
-      "Key_Escape",
-      "Key_Return",
-      "Key_Up"
-    ],
     "key:JournalPinTool.key_press": [
       "Key_Escape"
     ],
@@ -295,12 +288,6 @@
       "Key_Escape"
     ],
     "key:_DynamicLineEdit.keyPressEvent": [
-      "Key_Enter",
-      "Key_Escape",
-      "Key_Return",
-      "Key_Tab"
-    ],
-    "key:_UnitSpinBox.keyPressEvent": [
       "Key_Enter",
       "Key_Return"
     ]
