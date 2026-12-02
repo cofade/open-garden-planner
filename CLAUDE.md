@@ -280,7 +280,7 @@ powershell -File smoke.ps1
 
 - The issue tracker is the only work list. Read the issue and the roadmap's
   "Current work" section, then `git status` and `git log --oneline -20`.
-- Current release: **v1.50.0** (2026-12-02). No roadmap phase is active.
+- Current release: **v1.50.1** (2026-12-02). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
 - Open follow-ups: #1061 (3D backlog smells, `priority: high`), #804 (a year lapse;
   a recorded tour costs ~11-17 MB a date), #855 (open-frame path cost at a grazing
