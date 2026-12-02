@@ -44,6 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.services import ai_client_onboarding as onboarding
+from open_garden_planner.ui.operations.binding import bind_signal
 
 
 class ConnectAiAssistantDialog(QDialog):
@@ -138,7 +139,11 @@ class ConnectAiAssistantDialog(QDialog):
         row.addWidget(label, 1)
 
         copy_read = QPushButton(self.tr("Copy read-only URL"))
-        copy_read.clicked.connect(self._on_copy_read_only_url)
+        bind_signal(
+            copy_read.clicked,
+            self._on_copy_read_only_url,
+            view_only="Copies the read-only address to the clipboard.",
+        )
         row.addWidget(copy_read)
 
         if self._token:
@@ -149,7 +154,11 @@ class ConnectAiAssistantDialog(QDialog):
                     "your plan. Do not paste it into a shared chat."
                 )
             )
-            copy_write.clicked.connect(self._on_copy_write_url)
+            bind_signal(
+                copy_write.clicked,
+                self._on_copy_write_url,
+                view_only="Copies the address with the write token to the clipboard.",
+            )
             row.addWidget(copy_write)
 
         return group
@@ -198,7 +207,7 @@ class ConnectAiAssistantDialog(QDialog):
         row.addStretch()
         close_btn = QPushButton(self.tr("Close"))
         close_btn.setDefault(True)
-        close_btn.clicked.connect(self.accept)
+        bind_signal(close_btn.clicked, self.accept, view_only="Closes the window.")
         row.addWidget(close_btn)
         return row
 
@@ -270,7 +279,11 @@ class ConnectAiAssistantDialog(QDialog):
                 if self._clients_scroll is not None:
                     self._clients_scroll.ensureWidgetVisible(snippet_text)
 
-        snippet_toggle.toggled.connect(_reveal)
+        bind_signal(
+            snippet_toggle.toggled,
+            _reveal,
+            view_only="Shows or hides the manual configuration snippet.",
+        )
 
         return group
 

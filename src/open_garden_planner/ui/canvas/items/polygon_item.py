@@ -31,7 +31,7 @@ from open_garden_planner.core.polygon_limits import (  # an explicit re-export
     MAX_POLYGON_VERTICES as MAX_POLYGON_VERTICES,
 )
 from open_garden_planner.ui.canvas.roof_ridge_link import ridge_points_local
-from open_garden_planner.ui.operations.binding import bind_action
+from open_garden_planner.ui.operations.binding import bind_action, declare_key
 
 from .fill_paint import paint_shape
 from .garden_item import GardenItemMixin, is_interactive_paint
@@ -755,7 +755,11 @@ class PolygonItem(VertexEditMixin, RotationHandleMixin, ResizeHandlesMixin, Gard
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """Handle key presses - Escape exits vertex edit mode."""
-        if event.key() == Qt.Key.Key_Escape and self.is_vertex_edit_mode:
+        if event.key() == declare_key(
+            "PolygonItem.keyPressEvent",
+            Qt.Key.Key_Escape,
+            view_only="Leaves vertex editing; the vertex edits were written when made.",
+        ) and self.is_vertex_edit_mode:
             self.exit_vertex_edit_mode()
             event.accept()
         else:
@@ -774,14 +778,29 @@ class PolygonItem(VertexEditMixin, RotationHandleMixin, ResizeHandlesMixin, Gard
 
         # Edit vertices action
         if self.is_vertex_edit_mode:
-            exit_edit_action = menu.addAction(_("PolygonItem", "Exit Vertex Edit Mode"))
+            exit_edit_action = bind_action(
+                _("PolygonItem", "Exit Vertex Edit Mode"),
+                view_only="Leaves vertex editing; the vertex edits were written when made.",
+                parent=menu,
+            )
+            menu.addAction(exit_edit_action)
             edit_vertices_action = None
         else:
-            edit_vertices_action = menu.addAction(_("PolygonItem", "Edit Vertices"))
+            edit_vertices_action = bind_action(
+                _("PolygonItem", "Edit Vertices"),
+                view_only="Shows the vertex handles; each handle edit is its own entry.",
+                parent=menu,
+            )
+            menu.addAction(edit_vertices_action)
             exit_edit_action = None
 
         # Edit label action
-        edit_label_action = menu.addAction(_("PolygonItem", "Edit Label"))
+        edit_label_action = bind_action(
+            _("PolygonItem", "Edit Label"),
+            view_only="Starts editing the label; the edit's end is what writes.",
+            parent=menu,
+        )
+        menu.addAction(edit_label_action)
 
         # Bed-specific actions (grid toggle, soil test, pest log, succession)
         # are built centrally on GardenItemMixin — see ADR-017 / §8.12.
@@ -817,7 +836,8 @@ class PolygonItem(VertexEditMixin, RotationHandleMixin, ResizeHandlesMixin, Gard
         menu.addSeparator()
 
         # Delete action
-        delete_action = menu.addAction(_("PolygonItem", "Delete"))
+        delete_action = bind_action(_("PolygonItem", "Delete"), op="delete_objects", parent=menu)
+        menu.addAction(delete_action)
 
         menu.addSeparator()
 

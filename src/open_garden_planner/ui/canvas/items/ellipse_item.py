@@ -244,7 +244,12 @@ class EllipseItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGra
         if group_actions.offered:
             menu.addSeparator()
 
-        edit_label_action = menu.addAction(_("EllipseItem", "Edit Label"))
+        edit_label_action = bind_action(
+            _("EllipseItem", "Edit Label"),
+            view_only="Starts editing the label; the edit's end is what writes.",
+            parent=menu,
+        )
+        menu.addAction(edit_label_action)
 
         # Bed-specific actions are built centrally — see ADR-017 / §8.12.
         from open_garden_planner.core.object_types import is_bed_type, is_plant_parent_type
@@ -275,7 +280,8 @@ class EllipseItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGra
 
         menu.addSeparator()
 
-        delete_action = menu.addAction(_("EllipseItem", "Delete"))
+        delete_action = bind_action(_("EllipseItem", "Delete"), op="delete_objects", parent=menu)
+        menu.addAction(delete_action)
 
         menu.addSeparator()
 

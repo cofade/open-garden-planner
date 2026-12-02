@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.app.settings import get_settings
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import theme_qcolor
 
 
@@ -225,7 +226,7 @@ class WelcomeDialog(QDialog):
 
         # Close button - use native styling
         close_btn = QPushButton(self.tr("Close"))
-        close_btn.clicked.connect(self.reject)
+        bind_signal(close_btn.clicked, self.reject, view_only="Closes the welcome window.")
         footer_layout.addWidget(close_btn)
 
         layout.addLayout(footer_layout)

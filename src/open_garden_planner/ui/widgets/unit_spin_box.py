@@ -38,6 +38,7 @@ from open_garden_planner.core.units import (
     parse_temperature,
     parse_volume,
 )
+from open_garden_planner.ui.operations.binding import bind_signal, declare_key
 from open_garden_planner.ui.units_notifier import units_notifier
 
 
@@ -53,7 +54,11 @@ class _UnitSpinBox(QDoubleSpinBox):
         self._metric_step = 1.0
         self._exact = 0.0
         super().__init__(parent)
-        self.valueChanged.connect(self._remember_exact)
+        bind_signal(
+            self.valueChanged,
+            self._remember_exact,
+            view_only="Keeps the field's exact value; the field's owner declares its own write.",
+        )
         units_notifier().profile_changed.connect(self._on_profile_changed)
         self._on_units_changed(active_unit_system(self._quantity))
 
@@ -116,7 +121,12 @@ class _UnitSpinBox(QDoubleSpinBox):
         rendered = self.prefix() + self.textFromValue(super().value()) + self.suffix()
         editor = self.lineEdit()
         if (
-            event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+            event.key() in (
+                declare_key("_UnitSpinBox.keyPressEvent", Qt.Key.Key_Return,
+                            view_only="Keeps the exact value when Return re-renders the field; the field's owner writes."),
+                declare_key("_UnitSpinBox.keyPressEvent", Qt.Key.Key_Enter,
+                            view_only="Keeps the exact value when Return re-renders the field; the field's owner writes."),
+            )
             and editor is not None
             and editor.text() == rendered
         ):

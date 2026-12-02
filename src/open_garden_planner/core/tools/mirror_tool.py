@@ -134,7 +134,13 @@ class MirrorTool(BaseTool):
         return False
 
     def key_press(self, event: QKeyEvent) -> bool:
-        if event.key() == Qt.Key.Key_Escape and self._axis_start is not None:
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        if event.key() == declare_key(
+            "MirrorTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Clears the picked mirror axis; nothing was changed yet.",
+        ) and self._axis_start is not None:
             self.cancel()
             return True
         return False

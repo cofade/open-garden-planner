@@ -17,6 +17,8 @@ from PyQt6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer
 from PyQt6.QtGui import QBrush, QColor, QMouseEvent, QPainter, QPen, QPixmap, QTransform
 from PyQt6.QtWidgets import QGraphicsItem, QWidget
 
+from open_garden_planner.ui.operations.binding import bind_signal
+
 if TYPE_CHECKING:
     from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
     from open_garden_planner.ui.canvas.canvas_view import CanvasView
@@ -87,8 +89,16 @@ class MinimapWidget(QWidget):
 
         # A viewport change moves the frame; only a scene change renders.
         canvas_view.zoom_changed.connect(self._on_viewport_changed)
-        canvas_view.horizontalScrollBar().valueChanged.connect(self._on_viewport_changed)
-        canvas_view.verticalScrollBar().valueChanged.connect(self._on_viewport_changed)
+        bind_signal(
+            canvas_view.horizontalScrollBar().valueChanged,
+            self._on_viewport_changed,
+            view_only="Follows the canvas scroll position in the minimap.",
+        )
+        bind_signal(
+            canvas_view.verticalScrollBar().valueChanged,
+            self._on_viewport_changed,
+            view_only="Follows the canvas scroll position in the minimap.",
+        )
         canvas_scene.changed.connect(self._on_scene_changed)
 
         # Install event filter on the *view* to catch resize, and on its

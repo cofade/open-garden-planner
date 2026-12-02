@@ -321,7 +321,11 @@ class _DashboardPanel(QFrame):
         set_compact(self._toggle_btn)
         self._toggle_btn.setToolTip(self.tr("Collapse/expand"))
         self._set_toggle_icon()
-        self._toggle_btn.clicked.connect(self._toggle)
+        bind_signal(
+            self._toggle_btn.clicked,
+            self._toggle,
+            view_only="Collapses or expands the task dashboard.",
+        )
         header_layout.addWidget(self._toggle_btn)
         outer.addWidget(header)
 
@@ -478,7 +482,11 @@ class _DashboardPanel(QFrame):
         goto_btn.setFixedSize(26, 20)
         set_compact(goto_btn)
         species_key = task.species_key
-        goto_btn.clicked.connect(lambda: self.highlight_requested.emit(species_key))
+        bind_signal(
+            goto_btn.clicked,
+            lambda: self.highlight_requested.emit(species_key),
+            view_only="Highlights the species on the canvas.",
+        )
         layout.addWidget(goto_btn)
 
         # Every row has the button, so the date and the arrow stand in one
@@ -1046,12 +1054,32 @@ class _DetailPanel(QFrame):
                     self.step_date_reset.emit(self._current_species_key, sid)
                 return handler
 
-            start_edit.dateChanged.connect(make_changed_handler(step_id))
-            start_edit.editingFinished.connect(make_commit_handler(step_id))
+            bind_signal(
+                start_edit.dateChanged,
+                make_changed_handler(step_id),
+                op="set_propagation_dates",
+            )
+            bind_signal(
+                start_edit.editingFinished,
+                make_commit_handler(step_id),
+                op="set_propagation_dates",
+            )
             if end_edit is not None:
-                end_edit.dateChanged.connect(make_changed_handler(step_id))
-                end_edit.editingFinished.connect(make_commit_handler(step_id))
-            reset_btn.clicked.connect(make_reset_handler(step_id))
+                bind_signal(
+                    end_edit.dateChanged,
+                    make_changed_handler(step_id),
+                    op="set_propagation_dates",
+                )
+                bind_signal(
+                    end_edit.editingFinished,
+                    make_commit_handler(step_id),
+                    op="set_propagation_dates",
+                )
+            bind_signal(
+                reset_btn.clicked,
+                make_reset_handler(step_id),
+                op="reset_propagation_dates",
+            )
 
     def _flush_pending_steps(self) -> None:
         """Commit every armed step's override, in ONE batch, then clear.
@@ -1404,7 +1432,11 @@ class PlantingCalendarView(QWidget):
         self._prop_toggle = QCheckBox(self.tr("Show propagation steps"))
         self._prop_toggle.setStyleSheet("font-size: 9pt;")
         self._prop_toggle.setChecked(False)
-        self._prop_toggle.toggled.connect(self._on_propagation_toggled)
+        bind_signal(
+            self._prop_toggle.toggled,
+            self._on_propagation_toggled,
+            view_only="Shows or hides the propagation rows.",
+        )
         layout.addWidget(self._prop_toggle)
 
         self._restyle_legend()

@@ -30,6 +30,7 @@ from open_garden_planner.services.verified_update import (
     VerifiedInstaller,
     download_verified_installer,
 )
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import theme_color
 
 logger = logging.getLogger(__name__)
@@ -153,7 +154,11 @@ class UpdateBar(QFrame):
 
         remind_btn = QPushButton(self.tr("Remind me later"))
         remind_btn.setFixedHeight(28)
-        remind_btn.clicked.connect(self.hide)
+        bind_signal(
+            remind_btn.clicked,
+            self.hide,
+            view_only="Hides the update bar until the next start.",
+        )
         layout.addWidget(remind_btn)
 
         # Styling lives in theme.py's global stylesheet (#UpdateBar rules,

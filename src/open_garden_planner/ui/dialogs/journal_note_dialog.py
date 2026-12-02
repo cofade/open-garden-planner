@@ -34,6 +34,7 @@ from open_garden_planner.app.paths import default_dialog_dir
 from open_garden_planner.core.record_photos import copy_photo_into_project
 from open_garden_planner.models.journal_note import JournalNote
 from open_garden_planner.ui.date_fields import as_date_field
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import theme_color
 
 
@@ -110,7 +111,11 @@ class JournalNoteDialog(QDialog):
         btn_col.addWidget(self._attach_photo_btn)
 
         self._remove_photo_btn = QPushButton(self.tr("Remove Photo"))
-        self._remove_photo_btn.clicked.connect(self._on_remove_photo)
+        bind_signal(
+            self._remove_photo_btn.clicked,
+            self._on_remove_photo,
+            view_only="Clears the photo from the dialog's unsaved note.",
+        )
         self._remove_photo_btn.setEnabled(False)
         btn_col.addWidget(self._remove_photo_btn)
 

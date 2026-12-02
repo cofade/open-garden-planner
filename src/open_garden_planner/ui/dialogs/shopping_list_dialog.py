@@ -45,6 +45,7 @@ from open_garden_planner.models.shopping_list import (
 )
 from open_garden_planner.services.export_service import ExportService
 from open_garden_planner.services.pdf_report_service import PdfReportService
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import ThemeColors
 
 logger = logging.getLogger(__name__)
@@ -147,7 +148,11 @@ class ShoppingListDialog(QDialog):
         button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
 
         self._copy_button = QPushButton(self.tr("Copy to clipboard"))
-        self._copy_button.clicked.connect(self._on_copy_clicked)
+        bind_signal(
+            self._copy_button.clicked,
+            self._on_copy_clicked,
+            view_only="Copies the list to the clipboard.",
+        )
         button_box.addButton(self._copy_button, QDialogButtonBox.ButtonRole.ActionRole)
 
         self._csv_button = QPushButton(self.tr("Export CSV…"))

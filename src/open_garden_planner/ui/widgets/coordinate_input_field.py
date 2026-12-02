@@ -13,6 +13,7 @@ from PyQt6.QtGui import QFocusEvent
 from PyQt6.QtWidgets import QLineEdit
 
 from open_garden_planner.core.coordinate_input import CoordinateInputBuffer
+from open_garden_planner.ui.operations.binding import bind_signal
 
 
 class CoordinateInputField(QLineEdit):
@@ -46,7 +47,11 @@ class CoordinateInputField(QLineEdit):
         self.setMaximumWidth(220)
 
         self._suppress_buffer_signal = False
-        self.textEdited.connect(self._on_text_edited)
+        bind_signal(
+            self.textEdited,
+            self._on_text_edited,
+            view_only="Mirrors the typed coordinate into the input buffer; nothing is written.",
+        )
         self.returnPressed.connect(self._on_return)
         buffer.text_changed.connect(self._on_buffer_text_changed)
         buffer.parse_error.connect(self._on_parse_error)

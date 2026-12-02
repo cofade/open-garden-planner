@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.core.measurement_display import length_text
+from open_garden_planner.ui.operations.binding import bind_signal
 
 # Scale presets: display name -> scale denominator (0 = fit to page)
 SCALE_PRESETS = [
@@ -131,7 +132,11 @@ class PrintOptionsDialog(QDialog):
         for display_name, _denom in SCALE_PRESETS:
             self._scale_combo.addItem(self.tr(display_name))
         self._scale_combo.setCurrentIndex(0)  # Default: Fit to Page
-        self._scale_combo.currentIndexChanged.connect(self._update_page_info)
+        bind_signal(
+            self._scale_combo.currentIndexChanged,
+            self._update_page_info,
+            view_only="Updates the page count shown in the print options.",
+        )
         scale_row.addWidget(self._scale_combo)
         scale_layout.addLayout(scale_row)
 
@@ -157,7 +162,11 @@ class PrintOptionsDialog(QDialog):
         self._legend_check = QCheckBox(self.tr("Legend (project name, scale, date)"))
         self._legend_check.setChecked(True)
         # The legend takes its height from every sheet, so it changes the count.
-        self._legend_check.toggled.connect(self._update_page_info)
+        bind_signal(
+            self._legend_check.toggled,
+            self._update_page_info,
+            view_only="Updates the page count shown in the print options.",
+        )
         include_layout.addWidget(self._legend_check)
 
         layout.addWidget(include_group)

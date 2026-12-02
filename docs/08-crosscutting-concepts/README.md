@@ -1541,8 +1541,11 @@ the operation it triggers, or why it changes no data. Build it through
 - **Exactly one of `op=` or `view_only=`, as a string literal.** `op` names an operation in
   `core.operations.OPERATIONS` (a test checks it); `view_only` is a non-empty English reason
   for reviewers, never translated. Both, neither, a blank reason or a computed value fails the
-  gate. An entry that opens a window or arms a tool is view-only; the window's own controls are
-  entries of their own.
+  gate. An entry that opens a window is view-only when the window's writes are declared or
+  counted at its own controls (Preferences: its Save is the counted write). Arming a tool is
+  view-only only for a tool that does not prompt on activation: Fillet and Chamfer open a
+  prompt that writes the tool's memory, so their buttons stay counted
+  (`tests/unit/test_tool_arming_declarations.py` activates every tool the canvas registers with prompts allowed and counts one that opens a dialog or writes a setting as prompting; builds the constraint toolbar with `bind_signal` replaced by a recorder that does not connect and clicks each button, so a prompting tool's button must still arm (connected undeclared) and every other button must not (declared); checks that no main-toolbar button or gallery item arms a prompting tool; and resolves, from the source, the tools armed by every `view_only=` action or connection whose handler names one).
 - **Translate at the call site.** The helpers never call `tr`; keep `self.tr(...)` or
   `QCoreApplication.translate(...)` where it was, so the catalog key and its context do not
   change.
@@ -1556,6 +1559,20 @@ the operation it triggers, or why it changes no data. Build it through
   parity issue is done, not all at once.
 - **What it cannot do.** The declaration is forced, not proven true; the scanner decides by
   names, not types (see the ADR-084 addendum for the accepted over-counts and holes).
+- **Wiring stays the same.** `bind_signal(sig, slot)` is `sig.connect(slot)` (a signal as the
+  slot too); `bind_action(text, parent=menu, triggered=...)` plus `menu.addAction(action)`
+  replaces `menu.addAction(text)` and keeps the menu as the action's parent, so a later
+  `action.parent() is submenu` test still holds. Keep a menu entry's object in a local (an
+  attribute target such as `actions.add_soil_test` passed to `addAction` is counted as text).
+  A key table outside a function wraps each key: `frozenset({declare_key("_AHEAD", Qt.Key.Key_W,
+  view_only=...), ...})`. Code under `core/` may not import `ui/` at module level, so a tool's
+  `key_press` imports `declare_key` locally, as `core/tools` already does for its ui adapters
+  (#826 group C).
+- **`op=` means the handler runs it.** Declare `op=` only when the slot ends in the operation or
+  the body it shares (`delete_items`, `add_soil_record`, `apply_propagation_steps`); a handler
+  that builds its own command stays undeclared until it is routed (group B of #826), and a
+  write with no operation stays undeclared and is a parity gap. `view_only=` on a write is never
+  right.
 
 The Garden menu (`_setup_garden_menu` in `app/application.py`) is the worked example. Tests:
 `tests/unit/test_agent_parity.py` (its G7 half: counts, planted violations, operation names),
@@ -11870,8 +11887,9 @@ package 2 (#817-#820, #832; 127 tools). Before it, 18 tests with 9 domain tests 
 baseline is zero. The other baselines are NOT zero; #826's acceptance row asks for zero (apart
 from the live-preview entries), so that row is unmet (TD-043) and burns down in follow-up pull
 requests: G1 counts 52 constructions of 31 command classes and 59 pushes, G2 47 writes of 37
-kinds, G7 372 actions and connections, plus 57 key tables (95 key codes), after group A below
-(it started from 60 and 36, 66, 48 and 38, and 378). What they are, by kind:
+kinds, after group A below (it started from 60 and 36, 66, 48 and 38); G7 after group C is
+in the [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md) (it started from 378 actions and connections and
+57 key tables). What they are, by kind:
 
 - *A data-changing GUI action with NO operation* (16 of the 174 G1/G2 sites; none left): Set
   North Orientation, the saved camera tours (save, rename, delete), the Plant Grid tool's
@@ -11896,6 +11914,18 @@ kinds, G7 372 actions and connections, plus 57 key tables (95 key codes), after 
   switches (never exposed to an agent, §8.19), a tool's memory of its last value, the window
   geometry, the project lifecycle inside load/save/new and autosave recovery, and the plant
   library sync on load.
+- *G7 entry points* (group C, burnt down; the counts are in the snapshot): `view_only=` for
+  camera keys, dialog drafts, list filters, tool drafts' Esc and Backspace, windows that only
+  open and tools that do not prompt on activation; `op=` where the handler runs the operation
+  or the body it shares (Delete reaches `delete_objects`, Edit > Undo and Redo now call `undo`
+  and `redo`). What stays counted changes data, or is not yet proven not to: a handler that
+  builds its own write (the Layers panel, the Properties and plant panels' fields, Show Area,
+  Move to Layer, Arrange, the Tasks view, the welcome window, the exports of the shopping list
+  and harvest), a write with no operation (photo attachment, the AI client's config, the
+  renderer flag, the update download, the Fillet and Chamfer prompts), a key that finishes or
+  commits (Return in the drawing tools and the label editor, Esc in the text editors), and
+  Exit. The list with a reason per site is in the group C section of the
+  [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).
 
 **Known holes.** Each is planted as an `xfail(strict=True)` test in
 `tests/unit/test_agent_parity.py`; the day one closes, its test fails and this list is updated
@@ -11918,6 +11948,9 @@ kinds, G7 372 actions and connections, plus 57 key tables (95 key codes), after 
 - a factory parameter called as a class (`def f(cls): cls(...)`);
 - a dialog returned by a helper and opened with `show()`/`open()` inside an operation (G6
   refuses the package's dialog classes by construction or static call, and `exec()`).
+- a key compared by its typed text (`event.text()`) instead of a `Qt.Key` name: G7 sees
+  neither a counted nor a declared key. The canvas's bare-letter tool shortcuts
+  (`CanvasView.keyPressEvent`, each tool's `shortcut` against the typed letter) are such keys.
 
 **Runtime.** Serial (`-n 0`, one Windows machine, 2026-11-30, after #816): the two parity unit
 files take about 66 s (216 tests and 14 strict xfails; 322 s before G7 cached its per-file scan

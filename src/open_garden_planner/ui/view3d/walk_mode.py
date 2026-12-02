@@ -62,6 +62,7 @@ from open_garden_planner.core.scene3d.walk import (
     start_state,
     turned,
 )
+from open_garden_planner.ui.operations.binding import declare_key
 
 from .orbit_input import CLICK_SLOP_PX
 
@@ -70,22 +71,44 @@ WALK_STEP_MS: Final = 16
 #: Degrees of turn per pixel of a drag (the orbit drag's, so the two feel alike).
 LOOK_DEG_PER_PX: Final = 0.3
 
-_AHEAD: Final = frozenset({Qt.Key.Key_W, Qt.Key.Key_Up})
-_BACK: Final = frozenset({Qt.Key.Key_S, Qt.Key.Key_Down})
-_LEFT: Final = frozenset({Qt.Key.Key_A, Qt.Key.Key_Left})
-_RIGHT: Final = frozenset({Qt.Key.Key_D, Qt.Key.Key_Right})
+_AHEAD: Final = frozenset({
+    declare_key("_AHEAD", Qt.Key.Key_W, view_only="Walks the 3D camera ahead."),
+    declare_key("_AHEAD", Qt.Key.Key_Up, view_only="Walks the 3D camera ahead."),
+})
+_BACK: Final = frozenset({
+    declare_key("_BACK", Qt.Key.Key_S, view_only="Walks the 3D camera back."),
+    declare_key("_BACK", Qt.Key.Key_Down, view_only="Walks the 3D camera back."),
+})
+_LEFT: Final = frozenset({
+    declare_key("_LEFT", Qt.Key.Key_A, view_only="Walks the 3D camera to the left."),
+    declare_key("_LEFT", Qt.Key.Key_Left, view_only="Walks the 3D camera to the left."),
+})
+_RIGHT: Final = frozenset({
+    declare_key("_RIGHT", Qt.Key.Key_D, view_only="Walks the 3D camera to the right."),
+    declare_key("_RIGHT", Qt.Key.Key_Right, view_only="Walks the 3D camera to the right."),
+})
 _WALK_KEYS: Final = _AHEAD | _BACK | _LEFT | _RIGHT
 #: THE keys that belong to the walker while walking — stated once (ADR-060, L1.8): claimed
 #: at ``ShortcutOverride`` and taken at the key press, unless Ctrl, Alt or Meta is held.
-WALKER_KEYS: Final = frozenset(_WALK_KEYS | {Qt.Key.Key_Shift, Qt.Key.Key_Escape})
+WALKER_KEYS: Final = frozenset(_WALK_KEYS | {
+    declare_key("WALKER_KEYS", Qt.Key.Key_Shift, view_only="Runs instead of walking while held; the camera only."),
+    declare_key("WALKER_KEYS", Qt.Key.Key_Escape, view_only="Leaves walk mode; the camera only."),
+})
 #: A key with one of these held is passed on (Ctrl+Z undoes while walking).
 PASSED_ON_MODIFIERS: Final = (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier
                               | Qt.KeyboardModifier.MetaModifier)
 #: Keys of the orbit camera that must not reach it while walking (``OrbitInput`` sits
 #: behind this filter): taken at the key press whatever is held, never claimed from the
 #: app's shortcuts.
-_SWALLOWED: Final = frozenset({Qt.Key.Key_PageUp, Qt.Key.Key_PageDown, Qt.Key.Key_Home,
-                               Qt.Key.Key_Up, Qt.Key.Key_Down, Qt.Key.Key_Left, Qt.Key.Key_Right})
+_SWALLOWED: Final = frozenset({
+    declare_key("_SWALLOWED", Qt.Key.Key_PageUp, view_only="Kept from the orbit camera while walking; it does nothing."),
+    declare_key("_SWALLOWED", Qt.Key.Key_PageDown, view_only="Kept from the orbit camera while walking; it does nothing."),
+    declare_key("_SWALLOWED", Qt.Key.Key_Home, view_only="Kept from the orbit camera while walking; it does nothing."),
+    declare_key("_SWALLOWED", Qt.Key.Key_Up, view_only="Kept from the orbit camera while walking; it does nothing."),
+    declare_key("_SWALLOWED", Qt.Key.Key_Down, view_only="Kept from the orbit camera while walking; it does nothing."),
+    declare_key("_SWALLOWED", Qt.Key.Key_Left, view_only="Kept from the orbit camera while walking; it does nothing."),
+    declare_key("_SWALLOWED", Qt.Key.Key_Right, view_only="Kept from the orbit camera while walking; it does nothing."),
+})
 _LEFT_BUTTON: Final = Qt.MouseButton.LeftButton
 
 
@@ -272,12 +295,15 @@ class WalkMode(QObject):
 
     def _key(self, event: QKeyEvent, *, pressed: bool) -> bool:
         key = event.key()
-        held = key in self._held or (key == Qt.Key.Key_Shift and self._run)
+        held = key in self._held or (key == declare_key(
+            "WalkMode._key", Qt.Key.Key_Shift,
+            view_only="Runs instead of walking while held; the camera only.") and self._run)
         if not claims(event) and not (held and not pressed):
             # not the walker's — but the orbit camera's keys must not reach the orbit
             # filter behind this one (a release of a held key is always the walker's)
             return key in _SWALLOWED
-        if key == Qt.Key.Key_Escape:
+        if key == declare_key("WalkMode._key", Qt.Key.Key_Escape,
+                              view_only="Leaves walk mode; the camera only."):
             if pressed and not event.isAutoRepeat():
                 self.left.emit()
             return True

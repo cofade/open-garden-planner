@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.core.plan_north import normalize_north_angle
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import theme_color
 
 
@@ -201,7 +202,11 @@ class NorthOrientationDialog(QDialog):
         layout.addWidget(buttons)
 
         self._compass.angle_changed.connect(self._on_compass_changed)
-        self._angle_field.valueChanged.connect(self._on_field_changed)
+        bind_signal(
+            self._angle_field.valueChanged,
+            self._on_field_changed,
+            view_only="Turns the dialog's compass preview; OK writes the angle through set_north_orientation.",
+        )
 
     @property
     def angle_deg(self) -> float:

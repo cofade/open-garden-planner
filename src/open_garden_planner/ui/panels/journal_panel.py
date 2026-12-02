@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import (
 from open_garden_planner.models.journal_note import JournalNote
 from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.icons import get_icon
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import set_text_role
 
 _HAS_PHOTO_ROLE = Qt.ItemDataRole.UserRole + 1  # bool: row carries the camera icon
@@ -62,21 +63,33 @@ class JournalPanel(QWidget):
         range_row = QHBoxLayout()
         range_row.setSpacing(4)
         self._range_check = QCheckBox(self.tr("Date range"))
-        self._range_check.toggled.connect(self._on_range_toggled)
+        bind_signal(
+            self._range_check.toggled,
+            self._on_range_toggled,
+            view_only="Filters the journal list by date.",
+        )
         range_row.addWidget(self._range_check)
 
         today = _date.today()
         first = QDate(today.year, today.month, 1)
         self._date_from = as_date_field(QDateEdit(first))
         self._date_from.setEnabled(False)
-        self._date_from.dateChanged.connect(self._rebuild_list)
+        bind_signal(
+            self._date_from.dateChanged,
+            self._rebuild_list,
+            view_only="Filters the journal list by date.",
+        )
         range_row.addWidget(self._date_from)
 
         range_row.addWidget(QLabel("–"))
 
         self._date_to = as_date_field(QDateEdit(QDate(today.year, today.month, today.day)))
         self._date_to.setEnabled(False)
-        self._date_to.dateChanged.connect(self._rebuild_list)
+        bind_signal(
+            self._date_to.dateChanged,
+            self._rebuild_list,
+            view_only="Filters the journal list by date.",
+        )
         range_row.addWidget(self._date_to)
         layout.addLayout(range_row)
 

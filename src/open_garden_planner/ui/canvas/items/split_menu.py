@@ -13,6 +13,8 @@ from PyQt6.QtCore import QCoreApplication
 from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import QGraphicsItem, QMenu
 
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal
+
 
 def build_split_action(menu: QMenu, item: QGraphicsItem) -> QAction | None:
     """Append the split entry for *item* when it is a closed shape.
@@ -36,9 +38,12 @@ def build_split_action(menu: QMenu, item: QGraphicsItem) -> QAction | None:
         (candidate for candidate in scene.views() if hasattr(candidate, "start_split_shape")),
         None,
     )
-    action = menu.addAction(
-        QCoreApplication.translate("SplitShapeMenu", "Split Along Line…")
+    action = bind_action(
+        QCoreApplication.translate("SplitShapeMenu", "Split Along Line…"),
+        view_only="Arms the split tool; the cut is made by the tool's two clicks, an entry of its own.",
+        parent=menu,
     )
+    menu.addAction(action)
     if action is None:
         return None
     action.setObjectName("split_shape")
@@ -52,8 +57,10 @@ def build_split_action(menu: QMenu, item: QGraphicsItem) -> QAction | None:
     if reason is not None:
         action.setToolTip(reason)
         action.setStatusTip(reason)
-    action.triggered.connect(
-        lambda _checked=False, source=item, start=start_fn: start(source)
+    bind_signal(
+        action.triggered,
+        lambda _checked=False, source=item, start=start_fn: start(source),
+        view_only="Arms the split tool; the cut is made by the tool's two clicks, an entry of its own.",
     )
     return action
 

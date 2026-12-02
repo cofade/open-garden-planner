@@ -184,7 +184,7 @@ from open_garden_planner.ui.canvas.sun_legend import (
     sun_legend_picture,
     sun_legend_size,
 )
-from open_garden_planner.ui.operations.binding import declare_key
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal, declare_key
 from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.operations.objects import (
     bed_link_command,
@@ -1808,7 +1808,11 @@ class CanvasView(QGraphicsView):
 
             if overdue and existing is None:
                 badge = SoilBadgeItem(item, bed_id)
-                badge.clicked.connect(self.soil_test_badge_clicked.emit)
+                bind_signal(
+                    badge.clicked,
+                    self.soil_test_badge_clicked.emit,
+                    op="record_soil_test",
+                )
                 self._canvas_scene.addItem(badge)
                 badge.update_position()
                 self._soil_badges[bed_id] = badge
@@ -2886,7 +2890,12 @@ class CanvasView(QGraphicsView):
             super().contextMenuEvent(event)
             return
         menu = QMenu(self)
-        import_action = menu.addAction(self.tr("Import Background Image..."))
+        import_action = bind_action(
+            self.tr("Import Background Image..."),
+            op="import_background_image",
+            parent=menu,
+        )
+        menu.addAction(import_action)
         selected = menu.exec(event.globalPos())
         if selected == import_action:
             self.import_background_image_requested.emit()
@@ -3667,9 +3676,20 @@ class CanvasView(QGraphicsView):
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """Handle key press for tool operations and editing."""
+        # One declaration for both Esc tests in this handler (gate G7 counts a key per
+        # handler): the inner-mode branch here and ``escape_ends_tool`` below.
+        is_escape = event.key() == declare_key(
+            "CanvasView.keyPressEvent", Qt.Key.Key_Escape,
+            view_only=(
+                "Leaves the innermost mode, or ends the active tool as picking another tool "
+                "does (the agent's set_active_tool runs the same deactivate). The active "
+                "tool's own key_press sees the Esc first; the Text and Callout tools' Esc "
+                "settles a pending note there and is counted at those tools."
+            ),
+        )
         # Esc's narrower meanings (calibration, vertex editing, group
         # drill-down) take an Esc of their own before a tool is ended.
-        if event.key() == Qt.Key.Key_Escape and self._escape_inner_mode():
+        if is_escape and self._escape_inner_mode():
             event.accept()
             return
 
@@ -3774,7 +3794,7 @@ class CanvasView(QGraphicsView):
         # Delegate to active tool first
         tool = self._tool_manager.active_tool
         escape_ends_tool = (
-            event.key() == Qt.Key.Key_Escape
+            is_escape   # declared at the top of this handler
             and getattr(tool, "tool_type", None) is not ToolType.SELECT
         )
         if escape_ends_tool and _in_text_edit:

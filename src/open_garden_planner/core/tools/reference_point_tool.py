@@ -37,7 +37,13 @@ class ReferencePointTool(BaseTool):
         return False
 
     def key_press(self, event: QKeyEvent) -> bool:
-        if event.key() == Qt.Key.Key_Escape:
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        if event.key() == declare_key(
+            "ReferencePointTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Returns to the Select tool; nothing is written.",
+        ):
             self.view.set_active_tool(ToolType.SELECT)
             return True
         return False

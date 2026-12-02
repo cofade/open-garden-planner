@@ -1694,3 +1694,38 @@ parity scenario; the G1, G2 and G7 counts went down with each.
   37, garden 62, library 20, files 17, view 24, settings 2). The baseline: G1 52 constructions
   of 31 command classes and 59 pushes, G2 47 writes of 37 kinds, G7 372 actions and
   connections plus the same 57 key tables.
+
+## ADR-084 addendum: group C of the close-out baseline (#826)
+
+Group C is the G7 entry points: GUI actions, connections and key tables not declared through
+`ui/operations/binding.py`. Each of the 470 scan lines left after group A (476 first measured)
+was classified by reading its handler.
+
+- **What a declaration may say.** `view_only=` only when the handler changes nothing in the
+  plan or in app data (a camera, a filter, a draft or preview held by a dialog or tool, a window
+  that only opens). `op=` only when the slot ends in that operation or in the body it shares
+  after its own input (`delete_items` for `delete_objects`, `add_soil_record` for
+  `record_soil_test`, `apply_propagation_steps` for the propagation dates), as the Garden
+  menu's soil entry already did. A handler that builds its own write stays undeclared until
+  group B routes it; a write with no operation stays undeclared and is listed as a gap. A
+  loop whose buttons differ (the Plant Grid's, the constraint toolbar's) is split by button.
+  The Esc rule of `GardenPlannerApp` and `CanvasView` is view-only, like picking another
+  tool: both end the active tool through the `deactivate` the agent's `set_active_tool` runs;
+  the Esc inside the Text and Callout tools' own `key_press` settles the note and stays
+  counted. This classification is the agent's call under the owner's authorisation of the
+  autonomous #826 run, open to the owner's overruling.
+- **Edit > Undo and Redo run the operations.** Their handlers called the command manager
+  directly; they now call `ui/operations/history.undo` and `redo` on the app's context, keeping
+  the can-undo check and the status texts, so nothing visible changed.
+- **`core/` imports the helper locally.** The layer rule forbids a module-level `ui` import in
+  `core/`, so a tool's `key_press` imports `declare_key` inside the function, as `core/tools`
+  already imports its ui adapters. Moving `binding.py` to `core/` was not chosen: it builds a
+  `QAction` and belongs with the GUI.
+- **`bind_signal` takes a signal as the slot**, as `signal.connect` does (three connections
+  forward to a widget's own signal).
+- **Arming a tool is view-only only for a tool that does not prompt on activation.** Fillet
+  and Chamfer open a prompt that writes the tool's memory; their toolbar buttons stay counted,
+  and `tests/unit/test_tool_arming_declarations.py` activates every tool the canvas registers with prompts allowed and counts one that opens a dialog or writes a setting as prompting; builds the constraint toolbar with `bind_signal` replaced by a recorder that does not connect and clicks each button, so a prompting tool's button must still arm (connected undeclared) and every other button must not (declared); checks that no main-toolbar button or gallery item arms a prompting tool; and resolves, from the source, the tools armed by every `view_only=` action or connection whose handler names one.
+- **Result:** G1 and G2 unchanged; the counts, the blind-scan floors and the per-site list of
+  what stays are in the group C section of
+  [the baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).

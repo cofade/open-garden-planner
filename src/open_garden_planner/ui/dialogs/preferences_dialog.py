@@ -28,6 +28,7 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.unit_preference import UnitPreset, UnitProfile
 from open_garden_planner.core.units import UnitSystem
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.widgets.unit_spin_box import TemperatureSpinBox
 
 logger = logging.getLogger(__name__)
@@ -49,7 +50,11 @@ class _PasswordLineEdit(QWidget):
         self._toggle_btn = QPushButton(self.tr("Show"))
         self._toggle_btn.setFixedWidth(60)
         self._toggle_btn.setCheckable(True)
-        self._toggle_btn.toggled.connect(self._on_toggle)
+        bind_signal(
+            self._toggle_btn.toggled,
+            self._on_toggle,
+            view_only="Shows or hides the typed key.",
+        )
         layout.addWidget(self._toggle_btn)
 
     def _on_toggle(self, checked: bool) -> None:
@@ -141,11 +146,17 @@ class PreferencesDialog(QDialog):
         trefle_links = QHBoxLayout()
         trefle_signup = QPushButton(self.tr("Get API Key"))
         trefle_signup.setToolTip("https://trefle.io/users/sign_up")
-        trefle_signup.clicked.connect(
-            lambda: QDesktopServices.openUrl(QUrl("https://trefle.io/users/sign_up"))
+        bind_signal(
+            trefle_signup.clicked,
+            lambda: QDesktopServices.openUrl(QUrl("https://trefle.io/users/sign_up")),
+            view_only="Opens the provider's sign-up page in the browser.",
         )
         trefle_test = QPushButton(self.tr("Test"))
-        trefle_test.clicked.connect(lambda: self._test_api("trefle"))
+        bind_signal(
+            trefle_test.clicked,
+            lambda: self._test_api("trefle"),
+            view_only="Tests the typed key against the provider; nothing is saved.",
+        )
         trefle_links.addWidget(trefle_signup)
         trefle_links.addWidget(trefle_test)
         trefle_links.addStretch()
@@ -164,11 +175,17 @@ class PreferencesDialog(QDialog):
         perenual_links = QHBoxLayout()
         perenual_signup = QPushButton(self.tr("Get API Key"))
         perenual_signup.setToolTip("https://perenual.com/docs/api")
-        perenual_signup.clicked.connect(
-            lambda: QDesktopServices.openUrl(QUrl("https://perenual.com/docs/api"))
+        bind_signal(
+            perenual_signup.clicked,
+            lambda: QDesktopServices.openUrl(QUrl("https://perenual.com/docs/api")),
+            view_only="Opens the provider's sign-up page in the browser.",
         )
         perenual_test = QPushButton(self.tr("Test"))
-        perenual_test.clicked.connect(lambda: self._test_api("perenual"))
+        bind_signal(
+            perenual_test.clicked,
+            lambda: self._test_api("perenual"),
+            view_only="Tests the typed key against the provider; nothing is saved.",
+        )
         perenual_links.addWidget(perenual_signup)
         perenual_links.addWidget(perenual_test)
         perenual_links.addStretch()
@@ -191,13 +208,19 @@ class PreferencesDialog(QDialog):
         permapeople_links = QHBoxLayout()
         permapeople_signup = QPushButton(self.tr("Get API Key"))
         permapeople_signup.setToolTip("https://permapeople.org/knowledgebase/api-docs.html")
-        permapeople_signup.clicked.connect(
+        bind_signal(
+            permapeople_signup.clicked,
             lambda: QDesktopServices.openUrl(
                 QUrl("https://permapeople.org/knowledgebase/api-docs.html")
-            )
+            ),
+            view_only="Opens the provider's sign-up page in the browser.",
         )
         permapeople_test = QPushButton(self.tr("Test"))
-        permapeople_test.clicked.connect(lambda: self._test_api("permapeople"))
+        bind_signal(
+            permapeople_test.clicked,
+            lambda: self._test_api("permapeople"),
+            view_only="Tests the typed key against the provider; nothing is saved.",
+        )
         permapeople_links.addWidget(permapeople_signup)
         permapeople_links.addWidget(permapeople_test)
         permapeople_links.addStretch()
@@ -292,7 +315,11 @@ class PreferencesDialog(QDialog):
                 "weather and harvest in metric units. Change any row to make it Custom."
             )
         )
-        self._unit_preset_combo.currentIndexChanged.connect(self._on_unit_preset_changed)
+        bind_signal(
+            self._unit_preset_combo.currentIndexChanged,
+            self._on_unit_preset_changed,
+            view_only="Fills the dialog's unit fields from a preset; Save writes them.",
+        )
         units_layout.addRow(self.tr("Preset:"), self._unit_preset_combo)
 
         self._unit_system_combo = quantity_combo()  # length; kept for the old API
@@ -309,7 +336,11 @@ class PreferencesDialog(QDialog):
             (self.tr("Precipitation:"), self._unit_precipitation_combo),
             (self.tr("Harvest mass:"), self._unit_mass_combo),
         ):
-            combo.currentIndexChanged.connect(self._on_unit_quantity_changed)
+            bind_signal(
+                combo.currentIndexChanged,
+                self._on_unit_quantity_changed,
+                view_only="Shows the preset that matches the dialog's unit fields; Save writes them.",
+            )
             units_layout.addRow(label, combo)
         general.addWidget(units_group)
 
@@ -354,7 +385,11 @@ class PreferencesDialog(QDialog):
         self._agent_api_port_spin.setRange(
             AppSettings.MIN_AGENT_API_PORT, AppSettings.MAX_AGENT_API_PORT
         )
-        self._agent_api_port_spin.valueChanged.connect(self._update_agent_api_url)
+        bind_signal(
+            self._agent_api_port_spin.valueChanged,
+            self._update_agent_api_url,
+            view_only="Shows the server address for the typed port; Save writes it.",
+        )
         agent_layout.addRow(self.tr("Port:"), self._agent_api_port_spin)
 
         self._agent_api_url_label = QLabel()
@@ -367,7 +402,11 @@ class PreferencesDialog(QDialog):
         self._agent_api_connect_btn.setToolTip(
             self.tr("Show this URL and help register it with an AI assistant")
         )
-        self._agent_api_connect_btn.clicked.connect(self._on_connect_ai_assistant)
+        bind_signal(
+            self._agent_api_connect_btn.clicked,
+            self._on_connect_ai_assistant,
+            view_only="Opens the Connect AI Assistant window; its own buttons are separate entries.",
+        )
         agent_layout.addRow("", self._agent_api_connect_btn)
 
         # --- Agent API writes (US-D2.0) ---
@@ -396,7 +435,11 @@ class PreferencesDialog(QDialog):
         token_row = QHBoxLayout()
         token_row.addWidget(self._agent_api_token_edit, 1)
         self._agent_api_token_copy_btn = QPushButton(self.tr("Copy"))
-        self._agent_api_token_copy_btn.clicked.connect(self._on_copy_agent_api_token)
+        bind_signal(
+            self._agent_api_token_copy_btn.clicked,
+            self._on_copy_agent_api_token,
+            view_only="Copies the token to the clipboard.",
+        )
         token_row.addWidget(self._agent_api_token_copy_btn)
         self._agent_api_token_regen_btn = QPushButton(self.tr("Regenerate"))
         self._agent_api_token_regen_btn.setToolTip(
@@ -478,7 +521,11 @@ class PreferencesDialog(QDialog):
         btn_layout.addStretch()
 
         cancel_btn = QPushButton(self.tr("Cancel"))
-        cancel_btn.clicked.connect(self.reject)
+        bind_signal(
+            cancel_btn.clicked,
+            self.reject,
+            view_only="Closes Preferences without saving.",
+        )
         btn_layout.addWidget(cancel_btn)
 
         save_btn = QPushButton(self.tr("Save"))

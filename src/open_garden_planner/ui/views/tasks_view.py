@@ -372,7 +372,11 @@ class TasksView(QWidget):
         go.setSizePolicy(policy)
         layout.addWidget(go)
         if task.bed_id or task.species_key or task.item_ids:
-            go.clicked.connect(lambda _=False, t=task: self._navigate(t))
+            bind_signal(
+                go.clicked,
+                lambda _=False, t=task: self._navigate(t),
+                view_only="Shows the task's bed or plants on the canvas.",
+            )
         else:
             go.hide()
 
@@ -405,7 +409,11 @@ class TasksView(QWidget):
             )
 
             snooze_btn = add_action(self.tr("Snooze"))
-            snooze_btn.clicked.connect(lambda _=False, t=task, b=snooze_btn: self._snooze_menu(t, b))
+            bind_signal(
+                snooze_btn.clicked,
+                lambda _=False, t=task, b=snooze_btn: self._snooze_menu(t, b),
+                view_only="Opens the snooze menu; its entries declare set_task_status.",
+            )
 
             if task.source == "manual":
                 edit_btn = add_action(self.tr("Edit"))

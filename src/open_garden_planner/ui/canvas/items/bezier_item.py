@@ -31,6 +31,8 @@ from PyQt6.QtWidgets import (
     QMenu,
 )
 
+from open_garden_planner.ui.operations.binding import bind_action, declare_key
+
 from .garden_item import (
     enable_device_coordinate_cache,
     handle_item_change,
@@ -305,7 +307,12 @@ class BezierItem(CurveEditMixin, QGraphicsPathItem):
         group_actions = build_group_context_menu(menu, self)
         if group_actions.offered:
             menu.addSeparator()
-        delete_action = menu.addAction(_("BezierItem", "Delete Bezier"))
+        delete_action = bind_action(
+            _("BezierItem", "Delete Bezier"),
+            op="delete_objects",
+            parent=menu,
+        )
+        menu.addAction(delete_action)
         lock_action = self.build_lock_context_menu(menu)
         action = menu.exec(event.screenPos())
         if group_actions.dispatch(action, self.scene()):
@@ -319,7 +326,11 @@ class BezierItem(CurveEditMixin, QGraphicsPathItem):
             dispatch_delete_selection(self.scene())
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        if event.key() == Qt.Key.Key_Delete and self.scene():
+        if event.key() == declare_key(
+            "BezierItem.keyPressEvent",
+            Qt.Key.Key_Delete,
+            op="delete_objects",
+        ) and self.scene():
             self.setSelected(True)
             from .common_menu import dispatch_delete_selection
 

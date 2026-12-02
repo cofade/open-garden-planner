@@ -120,7 +120,11 @@ class MainToolbar(QToolBar):
                     view_only="The Measure tool only reports a distance and changes no data",
                 )
             else:
-                button.clicked.connect(select)
+                bind_signal(
+                    button.clicked,
+                    select,
+                    view_only="Arms a drawing tool; the object is created by the tool's clicks, an entry of its own.",
+                )
 
     def set_active_tool(self, tool_type: ToolType) -> None:
         if tool_type in self._buttons:

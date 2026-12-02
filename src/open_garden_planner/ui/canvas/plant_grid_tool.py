@@ -60,6 +60,7 @@ from open_garden_planner.ui.canvas.items.resize_handle import (
 from open_garden_planner.ui.canvas.viewport_overlay import ViewportOverlay
 from open_garden_planner.ui.dialogs.plant_search_dialog import PlantSearchDialog
 from open_garden_planner.ui.icons import get_icon
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.plant_creation import species_object_type
 from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
 
@@ -211,14 +212,20 @@ class PlantGridTool(BaseTool):
             "PlantGridTool",
             "Typing a value updates the draft. Units follow Preferences.",
         ))
-        field.valueChanged.connect(
-            lambda value, name=key: self._field_changed(name, value)
+        bind_signal(
+            field.valueChanged,
+            lambda value, name=key: self._field_changed(name, value),
+            view_only="Updates the grid draft; the Place plants button writes.",
         )
         # A focus-out or Return is the moment a field stops being the editor.
         # Clamping happens in the handler, so the model value can differ from
         # what was typed; without this the field kept showing the unclamped
         # number (a 1 cm spacing on a grid clamped to 2 cm wide, #1021 review).
-        field.editingFinished.connect(lambda name=key: self._field_finished(name))
+        bind_signal(
+            field.editingFinished,
+            lambda name=key: self._field_finished(name),
+            view_only="Shows the clamped draft value in the field; the Place plants button writes.",
+        )
         return field
 
     def _field_values(self) -> dict[str, float]:
@@ -322,7 +329,14 @@ class PlantGridTool(BaseTool):
                 button.setIcon(icon)
             else:
                 button.setText(tip)
-            button.clicked.connect(action)
+            if name == "check":
+                bind_signal(button.clicked, action, op="create_plant_grid")
+            elif name == "grid":
+                # Remembers the rows and columns in the settings (the tool's memory).
+                button.clicked.connect(action)
+            else:
+                bind_signal(button.clicked, action,
+                            view_only="Cancels, previews or edits the grid draft; Place plants writes.")
             buttons.addWidget(button)
         values = QGridLayout()
         values.setContentsMargins(0, 0, 0, 0)
@@ -354,7 +368,11 @@ class PlantGridTool(BaseTool):
         slider = QSlider(Qt.Orientation.Horizontal, controls)
         slider.setAccessibleName(QCoreApplication.translate("PlantGridTool", "Plant size slider"))
         slider.setMinimum(round(_MIN_SPAN))
-        slider.valueChanged.connect(self._slide_plant_size)
+        bind_signal(
+            slider.valueChanged,
+            self._slide_plant_size,
+            view_only="Resizes the draft's plants; the Place plants button writes.",
+        )
         slider.hide()
         layout.addWidget(slider)
         self._size_slider = slider

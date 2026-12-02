@@ -166,7 +166,11 @@ class SoilTestDialog(QDialog):
         self._mode_combo = QComboBox()
         self._mode_combo.addItem(self.tr("Kit (categorical)"), userData="kit")
         self._mode_combo.addItem(self.tr("Lab (ppm)"), userData="lab")
-        self._mode_combo.currentIndexChanged.connect(self._on_mode_changed)
+        bind_signal(
+            self._mode_combo.currentIndexChanged,
+            self._on_mode_changed,
+            view_only="Switches the dialog's input page.",
+        )
         meta_form.addRow(self.tr("Mode"), self._mode_combo)
 
         # Soil texture (US-12.11) — drives structural amendment recommendations.
@@ -204,14 +208,26 @@ class SoilTestDialog(QDialog):
             self._amendments_box.setVisible(False)
 
         # Wire any field that affects the recommendation list.
-        self._ph_spin.valueChanged.connect(self._refresh_amendments)
+        bind_signal(
+            self._ph_spin.valueChanged,
+            self._refresh_amendments,
+            view_only="Recomputes the amendment preview in the dialog.",
+        )
         for combo in (
             self._n_combo, self._p_combo, self._k_combo,
             self._ca_combo, self._mg_combo, self._s_combo,
         ):
-            combo.currentIndexChanged.connect(self._refresh_amendments)
+            bind_signal(
+                combo.currentIndexChanged,
+                self._refresh_amendments,
+                view_only="Recomputes the amendment preview in the dialog.",
+            )
         # US-12.11: structural picks update when texture changes.
-        self._soil_texture_combo.currentIndexChanged.connect(self._refresh_amendments)
+        bind_signal(
+            self._soil_texture_combo.currentIndexChanged,
+            self._refresh_amendments,
+            view_only="Recomputes the amendment preview in the dialog.",
+        )
 
         # Notes
         notes_label = QLabel(self.tr("Notes"))
@@ -502,7 +518,11 @@ class SoilTestDialog(QDialog):
         self._target_ph_spin.setDecimals(1)
         self._target_ph_spin.setSingleStep(0.1)
         self._target_ph_spin.setValue(6.5)
-        self._target_ph_spin.valueChanged.connect(self._refresh_amendments)
+        bind_signal(
+            self._target_ph_spin.valueChanged,
+            self._refresh_amendments,
+            view_only="Recomputes the amendment preview in the dialog.",
+        )
         targets_form.addRow(self.tr("Target pH"), self._target_ph_spin)
 
         self._target_n_combo = self._make_target_level_combo()
@@ -529,7 +549,11 @@ class SoilTestDialog(QDialog):
             combo.addItem(self.tr(label), userData=idx)
         # Default to "Sufficient" (index 3).
         combo.setCurrentIndex(3)
-        combo.currentIndexChanged.connect(self._refresh_amendments)
+        bind_signal(
+            combo.currentIndexChanged,
+            self._refresh_amendments,
+            view_only="Recomputes the amendment preview in the dialog.",
+        )
         return combo
 
     @staticmethod

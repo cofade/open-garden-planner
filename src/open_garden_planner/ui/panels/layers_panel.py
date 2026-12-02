@@ -30,7 +30,7 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.models.layer import Layer
 from open_garden_planner.ui.icons import get_icon
-from open_garden_planner.ui.operations.binding import bind_signal
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal
 from open_garden_planner.ui.theme import theme_color
 
 
@@ -154,7 +154,11 @@ class LayerListItem(QWidget):
         """Show context menu for layer operations."""
         from PyQt6.QtWidgets import QMenu
         menu = QMenu(self)
-        rename_action = menu.addAction(self.tr("Rename Layer"))
+        rename_action = bind_action(
+            self.tr("Rename Layer"), parent=menu,
+            view_only="Starts editing the layer's name; the edit's end is its own entry.",
+        )
+        menu.addAction(rename_action)
         delete_action = menu.addAction(self.tr("Delete Layer"))
         action = menu.exec(event.globalPos())
         if action == rename_action:

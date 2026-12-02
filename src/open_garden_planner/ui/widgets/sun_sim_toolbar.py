@@ -39,6 +39,7 @@ from open_garden_planner.core.playback import (
 from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE
 from open_garden_planner.ui.date_fields import as_date_field, as_time_field
 from open_garden_planner.ui.icons import get_icon
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal
 
 _ANIMATE_INTERVAL_MS = STEP_MS
 #: The shortest the two sliders get while the strip makes room to stay within two
@@ -254,8 +255,10 @@ class SunSimToolbar(QToolBar):
         # the text says where the plan date is; what the button does stays the same
         self._today_button.setAccessibleName(self.tr("Go to the current date and time"))
         self._today_button.setToolTip(self._today_button.accessibleName())
-        self._today_button.clicked.connect(
-            lambda: self.datetime_changed.emit(self._now())
+        bind_signal(
+            self._today_button.clicked,
+            lambda: self.datetime_changed.emit(self._now()),
+            view_only="Moves the shared sun clock to now; the clock is view state, as for set_sun_clock.",
         )
 
         group = self._group()
@@ -289,7 +292,11 @@ class SunSimToolbar(QToolBar):
         self._location_button.setFont(font)
         self._location_button.setToolTip(self.tr(
             "Sun shadows and Hours of Sun need a garden location. Opens File → Set Garden Location…"))
-        self._location_button.clicked.connect(self.location_requested)
+        bind_signal(
+            self._location_button.clicked,
+            self.location_requested,
+            op="set_garden_location",
+        )
         self._location_button.hide()
         self._map_label = QLabel(self)
         self._map_label.setWordWrap(True)
@@ -307,13 +314,41 @@ class SunSimToolbar(QToolBar):
         self._animate_timer = QTimer(self)
         self._animate_timer.setInterval(_ANIMATE_INTERVAL_MS)
         self._animate_timer.timeout.connect(self._on_animate_tick)
-        self._date_edit.dateChanged.connect(self._on_calendar_changed)
-        self._time_edit.timeChanged.connect(self._on_time_edited)
-        self._slider.valueChanged.connect(self._on_time_slid)
-        self._month_slider.valueChanged.connect(self._request_month)
-        self._month_slider.sliderReleased.connect(self._finish_month_drag)
-        self._animate_button.toggled.connect(self._on_animate_toggled)
-        self._heatmap_button.toggled.connect(self._on_heatmap_toggled)
+        bind_signal(
+            self._date_edit.dateChanged,
+            self._on_calendar_changed,
+            view_only="Moves the shared sun clock; the clock is view state, as for set_sun_clock.",
+        )
+        bind_signal(
+            self._time_edit.timeChanged,
+            self._on_time_edited,
+            view_only="Moves the shared sun clock; the clock is view state, as for set_sun_clock.",
+        )
+        bind_signal(
+            self._slider.valueChanged,
+            self._on_time_slid,
+            view_only="Moves the shared sun clock; the clock is view state, as for set_sun_clock.",
+        )
+        bind_signal(
+            self._month_slider.valueChanged,
+            self._request_month,
+            view_only="Moves the shared sun clock; the clock is view state, as for set_sun_clock.",
+        )
+        bind_signal(
+            self._month_slider.sliderReleased,
+            self._finish_month_drag,
+            view_only="Remembers the day of the month after a month drag; nothing is written.",
+        )
+        bind_signal(
+            self._animate_button.toggled,
+            self._on_animate_toggled,
+            view_only="Starts or stops the sun animation; view state, as for set_sun_clock.",
+        )
+        bind_signal(
+            self._heatmap_button.toggled,
+            self._on_heatmap_toggled,
+            view_only="Shows or hides the Hours of Sun map; view state, as for set_sun_clock.",
+        )
         if scene is not None:
             scene.timeline_changed.connect(self.refresh)
         self.set_datetime_local(
@@ -338,11 +373,12 @@ class SunSimToolbar(QToolBar):
             (PlaybackMode.YEAR, self.tr("The Year"),
              self.tr("Play the plan date through its year at this time of day")),
         ):
-            action = QAction(text, menu)
+            action = bind_action(
+                text, view_only="Picks what the sun animation plays; view state, as for set_sun_clock.",
+                parent=menu, triggered=lambda _checked=False, m=mode: self.set_playback_mode(m))
             action.setCheckable(True)
             action.setStatusTip(tip)
             action.setToolTip(tip)
-            action.triggered.connect(lambda _checked=False, m=mode: self.set_playback_mode(m))
             modes.addAction(action)
             menu.addAction(action)
             self._mode_actions[mode] = action
@@ -352,9 +388,10 @@ class SunSimToolbar(QToolBar):
         self._speed_actions: dict[str, QAction] = {}
         for speed, text in zip(SPEEDS, (self.tr("Slow"), self.tr("Normal"), self.tr("Fast")),
                                strict=True):
-            action = QAction(text, menu)
+            action = bind_action(
+                text, view_only="Picks the sun animation's speed; view state, as for set_sun_clock.",
+                parent=menu, triggered=lambda _checked=False, v=speed: self.set_playback_speed(v))
             action.setCheckable(True)
-            action.triggered.connect(lambda _checked=False, v=speed: self.set_playback_speed(v))
             speeds.addAction(action)
             menu.addAction(action)
             self._speed_actions[speed] = action

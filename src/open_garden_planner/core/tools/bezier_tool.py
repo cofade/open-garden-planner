@@ -135,16 +135,26 @@ class BezierTool(BaseTool):
         return False
 
     def key_press(self, event: QKeyEvent) -> bool:
+        from open_garden_planner.ui.operations.binding import declare_key
+
         key = event.key()
         if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             if len(self._anchors) >= 2:
                 self._finalize()
                 return True
             return False
-        if key == Qt.Key.Key_Escape and self._anchors:
+        if key == declare_key(
+            "BezierTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Cancels the curve draft; nothing was added to the plan yet.",
+        ) and self._anchors:
             self.cancel()
             return True
-        if key == Qt.Key.Key_Backspace and self._anchors:
+        if key == declare_key(
+            "BezierTool.key_press",
+            Qt.Key.Key_Backspace,
+            view_only="Removes the draft's last anchor; nothing was added to the plan yet.",
+        ) and self._anchors:
             self._anchors.pop()
             self._handles_in.pop()
             self._handles_out.pop()

@@ -274,7 +274,7 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
   wait on #806 (eye-level night), #809, #831 (pane AO) and #1012 (`aoBias` swim).
 - Live decisions that constrain the next change:
   - Agent parity (epic #810, ADR-084): P1-P4 and #826 parts 1–2 shipped;
-    group A of the baseline burnt down (#1160); next groups B/C, then the Fable review.
+    group A of the baseline burnt down (#1160); next group B, then the Fable review.
     Rules: ADR-084/036 addenda, §8.19, §8.11.8.
   - 3D Model reuse (#531, ADR-069 addendum): a regrown part loads new buffers into the
     geometry object its live Model already has (`BufferGeometry.reload`); never a new
