@@ -195,40 +195,181 @@ def test_the_raw_keys_are_the_app_keys_and_never_the_token() -> None:
     assert '_SPLITTER_KEY: Final = "workspace"' in workspace  # SPLITTER_SETTINGS_KEY's source
 
 
-def test_repair_puts_back_every_key_and_library_file(tmp_path: Path, monkeypatch) -> None:
+def _homes(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
+    """The script's per-user folder and the legacy %TEMP% folder, both under tmp_path."""
+    local, temp = tmp_path / "local", tmp_path / "temp"
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+    monkeypatch.setenv("TEMP", str(temp))
+    return local / "ogp-dogfood", temp / "ogp-dogfood"
+
+
+def _lists(*names: str) -> bytes:
+    return json.dumps({"version": "1.0", "lists": [
+        {"list_id": n, "name": n, "entries": []} for n in names]}, indent=2).encode()
+
+
+def _killed_run(tmp_path: Path, monkeypatch, backups: Path) -> tuple[FakeStore, FakeStore, Path]:
+    """A backup, then what a run killed in its files pass leaves: its own values only."""
     owner = _owner_store()
     library = tmp_path / "appdata"
     library.mkdir()
-    (library / "plant_lists.json").write_bytes(b'{"owner": true}')
-    backups = tmp_path / "ogp-dogfood" / "backup"
+    (library / "plant_lists.json").write_bytes(_lists("Favorites", "Herbs"))
     harness.write_backup(backups, harness.capture_raw(owner, _KEYS),
                          harness.backup_library_files(library))
-
-    # what a run killed mid-way leaves behind
+    for key, value in (("agent_api/enabled", "true"), ("agent_api/writes_enabled", "true"),
+                       ("agent_api/port", 51234), ("appearance/show_scale_bar", "true"),
+                       ("appearance/show_scale_bar", "false"), ("recent_files", [])):
+        harness.note_run_value(backups, key, value)
     damaged = FakeStore(owner.values)
     damaged.values.update({"agent_api/writes_enabled": "true", "agent_api/port": 51234,
-                           "recent_files": [], "appearance/show_scale_bar": "false",
+                           "recent_files": ["C:/Temp/ogp-dogfood/run-1/dogfood-saved.ogp"],
+                           "appearance/show_scale_bar": "false",
                            "agent_api/token": "scratch"})
-    damaged.values.pop("UiState/splitter_workspace")
-    (library / "plant_lists.json").write_bytes(b'{"owner": true, "DOGFOOD-x": 1}')
-    (library / "custom_plants.json").write_bytes(b"{}")
-
-    monkeypatch.setenv("TEMP", str(tmp_path))
+    # the library pass's own list, in the app's formatting
+    (library / "plant_lists.json").write_bytes(_lists("Favorites", "Herbs", "DOGFOOD-1"))
     monkeypatch.setattr(harness, "list_processes", lambda: [{"ProcessId": 1, "Name": "x"}])
     monkeypatch.setattr(harness, "_settings_store", lambda: damaged)
     monkeypatch.setattr(harness, "_library_dir", lambda: library)
     monkeypatch.setattr(harness, "_app_settings",
                         lambda: pytest.fail("repair with a backup reset the defaults"))
-    monkeypatch.setattr("sys.argv", ["dogfood_agent_api.py", "--repair"])
-    assert harness.main() == 0
+    return owner, damaged, library
+
+
+def _repair(monkeypatch, capsys, *flags: str) -> tuple[int, str]:
+    monkeypatch.setattr("sys.argv", ["dogfood_agent_api.py", "--repair", *flags])
+    code = harness.main()
+    return code, capsys.readouterr().out
+
+
+def test_repair_puts_back_every_key_and_library_file(tmp_path: Path, monkeypatch,
+                                                     capsys) -> None:
+    root, _legacy = _homes(tmp_path, monkeypatch)
+    backups = root / "backup"
+    owner, damaged, library = _killed_run(tmp_path, monkeypatch, backups)
+    left_by_run = dict(damaged.values)
+
+    code, out = _repair(monkeypatch, capsys)
+    assert code == 0, out
 
     expected = dict(owner.values)
     expected["agent_api/token"] = "scratch"  # the stated exception: never on disk
     assert damaged.values == expected
     assert "appearance/show_scale_bar" not in damaged.values  # absent before: removed
-    assert (library / "plant_lists.json").read_bytes() == b'{"owner": true}'
+    assert (library / "plant_lists.json").read_bytes() == _lists("Favorites", "Herbs")
     assert not (library / "custom_plants.json").exists()
     assert not backups.exists()
+    # what it overwrote is kept, and said where
+    (replaced,) = root.glob("replaced-*")
+    assert str(replaced) in out
+    kept = json.loads((replaced / "settings.json").read_text(encoding="utf-8"))
+    assert harness.decode_raw(kept["agent_api/port"]) == left_by_run["agent_api/port"]
+    assert "agent_api/token" not in kept
+    assert b"DOGFOOD-1" in (replaced / "library" / "plant_lists.json").read_bytes()
+
+
+def test_repair_refuses_newer_owner_work_until_forced(tmp_path: Path, monkeypatch,
+                                                      capsys) -> None:
+    """Killed on Monday, the app used all week, --repair on Friday: it must not
+    silently put Monday's library and recent plans over the week's work."""
+    root, _legacy = _homes(tmp_path, monkeypatch)
+    backups = root / "backup"
+    owner, damaged, library = _killed_run(tmp_path, monkeypatch, backups)
+    week = _lists("Favorites", "Herbs", "Tomatoes 2027")
+    (library / "plant_lists.json").write_bytes(week)
+    (library / "custom_plants.json").write_bytes(b'{"plants": ["my rose"]}')
+    damaged.values["recent_files"] = ["C:/Plans/allotment.ogp", "C:/a.ogp"]
+    state = dict(damaged.values)
+
+    code, out = _repair(monkeypatch, capsys)
+    assert code == 1
+    assert "REFUSED" in out and "--force" in out
+    assert "plant_lists.json" in out and "custom_plants.json" in out
+    assert "recent_files" in out
+    assert "C:/Plans/allotment.ogp" not in out  # names only, never values
+    assert damaged.values == state  # nothing changed
+    assert (library / "plant_lists.json").read_bytes() == week
+    assert backups.exists() and not list(root.glob("replaced-*"))
+
+    code, out = _repair(monkeypatch, capsys, "--force")
+    assert code == 0, out
+    assert damaged.values["recent_files"] == owner.values["recent_files"]
+    assert (library / "plant_lists.json").read_bytes() == _lists("Favorites", "Herbs")
+    assert not (library / "custom_plants.json").exists()
+    (replaced,) = root.glob("replaced-*")
+    assert (replaced / "library" / "plant_lists.json").read_bytes() == week
+    assert (replaced / "library" / "custom_plants.json").read_bytes() == b'{"plants": ["my rose"]}'
+    kept = json.loads((replaced / "settings.json").read_text(encoding="utf-8"))
+    assert harness.decode_raw(kept["recent_files"]) == ["C:/Plans/allotment.ogp", "C:/a.ogp"]
+    assert not backups.exists()
+
+
+def test_repair_reads_a_backup_in_the_old_temp_location(tmp_path: Path, monkeypatch,
+                                                        capsys) -> None:
+    _root, legacy = _homes(tmp_path, monkeypatch)
+    owner, damaged, _library = _killed_run(tmp_path, monkeypatch, legacy / "backup")
+    code, out = _repair(monkeypatch, capsys)
+    assert code == 0, out
+    assert damaged.values["agent_api/port"] == owner.values["agent_api/port"]
+    assert not (legacy / "backup").exists()
+
+
+def test_the_backup_lives_outside_temp(tmp_path: Path, monkeypatch) -> None:
+    root, legacy = _homes(tmp_path, monkeypatch)
+    assert harness.backup_dir() == root / "backup"
+    assert harness.legacy_backup_dir() == legacy / "backup"
+    assert harness.dogfood_root().parent == tmp_path / "local"
+
+
+class FakeAppSettings:
+    def __init__(self) -> None:
+        self.agent_api_writes_enabled = True
+        self.agent_api_port = 51234
+        self.recent_files = ["C:/real.ogp", "C:/Temp/ogp-dogfood/dogfood.ogp"]
+
+    def sync(self) -> None:
+        pass
+
+
+def test_repair_without_a_backup_offers_then_removes_dogfood_lists(
+        tmp_path: Path, monkeypatch, capsys) -> None:
+    root, _legacy = _homes(tmp_path, monkeypatch)
+    library = tmp_path / "appdata"
+    library.mkdir()
+    old = _lists("Favorites", "DOGFOOD-1a2b", "Herbs")
+    (library / "plant_lists.json").write_bytes(old)
+    fake = FakeAppSettings()
+    monkeypatch.setattr(harness, "list_processes", lambda: [{"ProcessId": 1, "Name": "x"}])
+    monkeypatch.setattr(harness, "_app_settings", lambda: (fake, None))
+    monkeypatch.setattr(harness, "_library_dir", lambda: library)
+
+    code, out = _repair(monkeypatch, capsys)
+    assert code == 0
+    assert "--remove-dogfood-lists" in out
+    assert (library / "plant_lists.json").read_bytes() == old  # only offered
+    assert fake.recent_files == ["C:/real.ogp"] and fake.agent_api_port == 8765
+
+    code, out = _repair(monkeypatch, capsys, "--remove-dogfood-lists")
+    assert code == 0
+    names = [pl["name"] for pl in json.loads((library / "plant_lists.json").read_text())["lists"]]
+    assert names == ["Favorites", "Herbs"]
+    (copy,) = root.glob("replaced-*")
+    assert (copy / "plant_lists.json").read_bytes() == old
+    assert str(copy) in out
+
+
+def test_the_run_explains_only_its_own_values() -> None:
+    assert harness.run_explains_key("recent_files", [], ["C:/a.ogp"], [[]])
+    assert harness.run_explains_key(
+        "recent_files", ["C:/Temp/ogp-dogfood/x.ogp", "C:/a.ogp"], ["C:/a.ogp"], [])
+    assert not harness.run_explains_key("recent_files", ["C:/new.ogp"], ["C:/a.ogp"], [])
+    assert harness.run_explains_key("agent_api/port", 51234, 8765, [51234])
+    assert not harness.run_explains_key("agent_api/port", 9000, 8765, [51234])
+    assert not harness.run_explains_key("UiState/splitter_workspace", "x", harness.MISSING, [])
+    old = _lists("A")
+    assert harness.run_explains_file("plant_lists.json", _lists("A", "DOGFOOD-z"), old)
+    assert harness.run_explains_file("plant_lists.json", json.dumps(json.loads(old)).encode(), old)
+    assert not harness.run_explains_file("plant_lists.json", _lists("A", "B"), old)
+    assert not harness.run_explains_file("custom_plants.json", b"{}", None)
 
 
 def test_the_backup_never_holds_the_token(tmp_path: Path) -> None:
@@ -258,9 +399,11 @@ def _refuse_any_launch(monkeypatch) -> None:
     monkeypatch.setattr(harness, "write_backup", lambda *_a: pytest.fail("wrote a backup"))
 
 
-def test_a_run_refuses_to_start_while_a_backup_exists(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setenv("TEMP", str(tmp_path))
-    (tmp_path / "ogp-dogfood" / "backup").mkdir(parents=True)
+@pytest.mark.parametrize("where", ["new", "legacy"])
+def test_a_run_refuses_to_start_while_a_backup_exists(where: str, tmp_path: Path,
+                                                      monkeypatch) -> None:
+    root, legacy = _homes(tmp_path, monkeypatch)
+    ((root if where == "new" else legacy) / "backup").mkdir(parents=True)
     monkeypatch.setattr(harness, "list_processes", lambda: [{"ProcessId": 1, "Name": "x"}])
     _refuse_any_launch(monkeypatch)
     out = io.StringIO()
@@ -268,6 +411,32 @@ def test_a_run_refuses_to_start_while_a_backup_exists(tmp_path: Path, monkeypatc
     with contextlib.redirect_stdout(stream):
         assert harness._live_run(tmp_path / "missing.exe", [stream]) == 2
     assert "--repair" in out.getvalue()
+
+
+@pytest.mark.parametrize(("cmd", "expected"), [
+    ("python -um open_garden_planner", True),
+    ("python -Bum open_garden_planner", True),
+    ("python -umopen_garden_planner", True),
+    ("python -Xutf8 -m open_garden_planner", True),
+    ("python -W ignore -m open_garden_planner", True),
+    ("python -m open_garden_planner.main", True),
+    ("python -m open_garden_planner.__main__", True),
+    ("python -m open_garden_planner.agent_api.probe", False),  # a dev tool, not the app
+    ("python -m scripts.capture -m open_garden_planner", False),
+    ("python -m debugpy --listen 5678 --wait-for-client -m open_garden_planner", True),
+    (r"python c:\ext\debugpy\launcher 51234 -- -m open_garden_planner", True),
+    (r"python c:\ext\debugpy\launcher 51234 -- -m pytest tests", False),
+    ("python -m debugpy --listen 5678 scripts/x.py", False),
+])
+def test_combined_flags_debuggers_and_dev_tools(cmd: str, expected: bool) -> None:
+    assert harness.is_source_run(harness.command_tokens(cmd)) is expected
+
+
+def test_an_installed_entry_script_is_the_app() -> None:
+    procs = [{"ProcessId": 40, "Name": "open-garden-planner.exe",
+              "CommandLine": r"C:\venv\Scripts\open-garden-planner.exe"},
+             {"ProcessId": 41, "Name": "python.exe", "CommandLine": None}]  # elevated: unseen
+    assert harness.ogp_processes(procs, own_pid=1) == [40]
 
 
 @pytest.mark.parametrize("failure", ["raise", "exit", "garbage", "empty"])
@@ -283,7 +452,7 @@ def test_the_instance_check_fails_closed(failure: str, tmp_path: Path, monkeypat
         harness.list_processes()
     assert harness.instance_refusal() is not None
 
-    monkeypatch.setenv("TEMP", str(tmp_path))
+    _homes(tmp_path, monkeypatch)
     _refuse_any_launch(monkeypatch)
     monkeypatch.setattr(harness, "_settings_store", lambda: pytest.fail("repair touched settings"))
     monkeypatch.setattr(harness, "_app_settings", lambda: pytest.fail("repair touched settings"))
@@ -343,7 +512,7 @@ def test_a_quoted_exe_path_with_spaces_is_the_program() -> None:
 
 @pytest.mark.parametrize(("cmd", "expected"), [
     (r'"C:\Program Files\Python311\python.exe" -m open_garden_planner', True),
-    ("python -X utf8 -m open_garden_planner.app", True),
+    ("python -X utf8 -m open_garden_planner.main", True),
     ("pythonw.exe -mopen_garden_planner", True),
     ("py -3.11 -m open_garden_planner", True),
     ("python -m pytest tests -m open_garden_planner", False),  # an argument of pytest
