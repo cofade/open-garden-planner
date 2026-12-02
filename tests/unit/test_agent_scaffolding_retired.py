@@ -24,6 +24,7 @@ issue #826 (the adapter class, the ``_do``-prefixed shims) finds no hit in this 
 from __future__ import annotations
 
 import ast
+import re
 from pathlib import Path
 
 import pytest
@@ -104,16 +105,42 @@ def _references(source: str) -> int:
     return count
 
 
+#: Every reference the scan counts spells a scaffolding name out in full, so a file
+#: whose text contains none of the names cannot hold a reference and need not be
+#: parsed (the scan's cost is the parse; this keeps the gate inside the 20 s duration
+#: budget on CI). Longest names first, so the alternation never stops on a prefix.
+_ANY_NAME = re.compile(
+    "|".join(re.escape(name) for name in sorted(SCAFFOLDING, key=len, reverse=True))
+)
+
+
 def _counts() -> dict[str, int]:
     table: dict[str, int] = {}
     for folder in FOLDERS:
         for path in sorted((ROOT / folder).rglob("*.py")):
             if path == _THIS_FILE:   # the gate's own name lists are data, not references
                 continue
-            found = _references(path.read_text(encoding="utf-8"))
+            text = path.read_text(encoding="utf-8")
+            if _ANY_NAME.search(text) is None:
+                continue
+            found = _references(text)
             if found:
                 table[path.relative_to(ROOT).as_posix()] = found
     return table
+
+
+def test_the_text_filter_keeps_every_file_the_scan_would_count() -> None:
+    """The text pre-filter in ``_counts`` must never skip a file the parse would count:
+    every planted reference form passes the filter, and a file without a name does not."""
+    for source in (
+        f"from x import {ADAPTER}\n",
+        f"def {_INLINE}move_object(self): pass\n",
+        f"app.{_HOP}undo()\n",
+        f"getattr(app, '{_HOP}undo')\n",
+        "_clamp_agent_items_to_canvas = 1\n",
+    ):
+        assert _references(source) and _ANY_NAME.search(source)
+    assert _ANY_NAME.search("host._agent_host.dispatch('undo')\n") is None
 
 
 def test_no_scaffolding_is_left() -> None:
