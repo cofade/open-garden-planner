@@ -42,7 +42,7 @@ class OperationDispatcher:
             arguments are by name, the body's own parameter names; an unknown name is a
             ``TypeError`` before anything runs.
         capabilities: The names of :data:`CAPABILITIES` this server has.
-        plan_date: Returns the plan's date as ISO text, for the ``weekly_garden_brief``
+        plan_date: Returns the plan's date as ISO text, for the ``plan-my-week``
             prompt (not an operation: the prompt needs only the date). ``None``: the
             prompt uses today's date.
     """

@@ -54,9 +54,9 @@ Hard rules for using this file:
 ## Frontier 1 — Agent-native CAD co-editing (Package D2/D3, epic #237)
 
 Status: **OPEN, moved.** As of 2026-12-02 the read surface (D1), the token-gated writes
-(D2) and the parity epic #810 (ADR-084) have shipped: every user action is one operation
-the GUI and its MCP tool share (209 tools with editing on, one parity scenario each,
-gates G1-G7, the #813 scaffolding deleted in #826). What is still open is no longer
+(D2) and the parity epic #810 (ADR-084, close-out #826 in review) have shipped: every
+tool runs one operation the GUI also calls (209 tools with editing on, one parity
+scenario each, gates G1-G7; GUI sites still counted by the gates are TD-043). What is still open is no longer
 "can an agent edit": it is the evaluation of mixed human/agent sessions and the size of
 the surface (209 tools against the budget of about 110, TD-046).
 

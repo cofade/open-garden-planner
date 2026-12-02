@@ -1601,9 +1601,9 @@ addenda stay as the record of what was built then.
   `providers.call("<operation>", ...)`, so renaming them would have touched every handler and
   both scanners for no change in behaviour.
 - **What was deleted.** The adapter class with its field Protocols, `STATIC_READS` and the
-  field fallback; 129 shim methods on `AgentHost` and 128 forwarders on `GardenPlannerApp`
-  (with the helper re-exports `application.py` carried); `_build_agent_providers`, replaced
-  by `AgentHost.build_dispatcher()`. The frost-alert slot, which had a real body, is
+  field fallback; 127 one-line shims on `AgentHost` and 126 forwarders on `GardenPlannerApp`
+  (with the helper re-exports `application.py` carried); `_build_agent_providers` and its
+  forwarder, replaced by `AgentHost.build_dispatcher()`. The frost-alert slot, which had a real body, is
   re-homed as `GardenPlannerApp._on_frost_alerts_ready` (same body). `AgentHost` keeps
   `dispatch`, `call_operation`, `run_operation`, `build_dispatcher`, `op_context` and the
   server lifecycle; the window keeps `_setup_agent_api`, `_maybe_start_agent_api`,

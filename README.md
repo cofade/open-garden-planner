@@ -148,7 +148,8 @@ can then work with the plan that is open on screen.
   requests to those services with your keys and may count against your quota; Google Maps
   requests can be billed to your account.
 - Gaps, stated plainly: no GUI action is exempted from having a tool
-  (`quality/agent-parity-exemptions.json` is empty), but measurement units have no tool
+  (`quality/agent-parity-exemptions.json` is empty, and a final coverage audit is still
+  pending), but measurement units have no tool
   yet, drags preview live and register the same command a tool pushes, and a few GUI
   paths still build their command outside the shared operations layer (counted, and only
   allowed to shrink, in `quality/agent-parity-baseline.json`). The server is loopback-only
