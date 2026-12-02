@@ -312,7 +312,7 @@ class FindReplacePanel(QWidget):
             )
             return
         try:
-            set_objects_layer(
+            result = set_objects_layer(
                 ctx,
                 item_ids=[str(i.item_id) for i in items],
                 layer_id=str(target_layer_id),
@@ -328,7 +328,10 @@ class FindReplacePanel(QWidget):
                 self.tr(
                     "Moved {count} object(s) to the layer (skipped {members} inside groups "
                     "and {locked} on locked layers)"
-                ).format(count=len(items), members=len(members), locked=len(locked))
+                ).format(
+                    count=len(result["changed_item_ids"]), members=len(members),
+                    locked=len(locked),
+                )
             )
 
     def _on_replace_species(self) -> None:

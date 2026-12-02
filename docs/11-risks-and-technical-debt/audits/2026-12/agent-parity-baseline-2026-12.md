@@ -191,7 +191,7 @@ autonomous #826 run; each is open to the owner's overruling.
 Policy calls that change what the user or an agent sees:
 
 1. A locked layer is not deleted from the Layers panel either; the user unlocks it first
-   (before: the panel deleted it and its objects).
+   (before: the panel deleted it and moved its objects to a replacement layer).
 2. Renaming a layer to its own name, and any other request that changes nothing, is silent in
    the GUI (the operation's coded `unchanged` refusal).
 3. A live slider (layer opacity) previews; the commit runs the operation with the drag's
@@ -212,31 +212,37 @@ Policy calls that change what the user or an agent sees:
 9. The arrow-key nudge of a top-level selection is `move_objects`: a constraint that reaches
    into a group is refused and a deformable partner keeps its vertex corrections (the nudge
    defects pinned in #825's matrix).
-10. Smaller GUI changes from B1's routing: a layer, task or bed removed while its control was
+10. `set_succession_plan(plan=)` stores the dialog's plan as it is, species outside the
+    roster the agent's entry builder accepts included; the agent stays held to the roster.
+11. Smaller GUI changes from B1's routing: a layer, task or bed removed while its control was
     open is said in words; File > Open refuses a missing path before the load; Preferences
     stores its settings at Save; Save ends a showcase inside the operation, so a clock
     listener's error reads as a failed save.
 
 Sites moved to group D or left counted, each waiting for a decision:
 
-11. The document path's `ProjectManager.new_project`, `set_season` and `load` stay in the
+12. The document path's `ProjectManager.new_project`, `set_season` and `load` stay in the
     window (`_new_project_document`, `_load_project_file`): move them into the operations with
     before and after hooks, or keep them.
-12. `main.py`'s `--benchmark-startup` switch (not a user action).
-13. The Properties panel's Position fields: the panel moves the one object (a bed without its
+13. `main.py`'s `--benchmark-startup` switch (not a user action).
+14. The Properties panel's Position fields: the panel moves the one object (a bed without its
     plants, no bed relink); `move_object` moves like a drag. Should the panel move like a drag?
-14. Plant Details' species fields: ADR-084 answered #816's option (c) with "no tool edits a
+15. Plant Details' species fields: ADR-084 answered #816's option (c) with "no tool edits a
     placed plant's species fields"; routing needs that reversed and a new operation.
-15. `build_species_command`, the shared builder of `set_species`, `apply_species_record` and
+16. `build_species_command`, the shared builder of `set_species`, `apply_species_record` and
     `replace_species`.
-16. The drawing tools' handover (`add_item`, `add_cancellable_item`, the Return/Enter and the
+17. The drawing tools' handover (`add_item`, `add_cancellable_item`, the Return/Enter and the
     Text and Callout Esc keys), the plant drop and the polyline auto-constraints: routing means
     rebuilding every tool's item through a spec, or new internal keywords.
-17. The drill-down nudge of one group member (left counted): `move_object` adds a bed-link
+18. The drill-down nudge of one group member (left counted): `move_object` adds a bed-link
     reconcile and the constrained preflight this path does not run.
-18. The Camera Tour dialog's Save Video, Save PNG Sequence and Cancel (left counted, #1158):
+19. The Camera Tour dialog's Save Video, Save PNG Sequence and Cancel (left counted, #1158):
     `record_3d_tour` takes no date or time range, saved tour or quality.
-19. `delete_layer` does not refuse a locked REPLACEMENT layer, so an agent can move a layer's
+20. The Properties panel's live edits (Name, diameter, width, height, radii) stay registered
+    at commit (G7 counted, group D: a live preview, as the resize handles).
+21. Preferences' API keys and Agent API switches stay direct writes (group D, never exposed
+    to an agent, section 8.19); Save stores the other settings through `set_app_setting`.
+22. `delete_layer` does not refuse a locked REPLACEMENT layer, so an agent can move a layer's
     objects onto one (the panel checks it); closing that gap changes an existing tool.
 
 ## Sites (G1/G2)
@@ -421,7 +427,7 @@ Moved here by group B3 (#826; owner decision items, the agent's call under the a
 - `ui/dialogs/preferences_dialog.py:743` G2 `AppSettings.agent_api_port=` in `PreferencesDialog._save_and_accept`: never exposed
 - `ui/dialogs/preferences_dialog.py:744` G2 `AppSettings.agent_api_writes_enabled=` in `PreferencesDialog._save_and_accept`: never exposed
 - `ui/object_property_apply.py:570` G1 `ChangePropertyCommand` in `_command`: G3 applicator
-- `ui/object_property_apply.py:653` G1 `execute` in `run_property`: G3 applicator
+- `ui/object_property_apply.py:653` G1 `execute` in `run_property`: G3 applicator. **Deleted (#826 group B2)**: the Show Area and Show Grid entries run `set_object_properties`' applicator; not counted in the 93.
 - `ui/object_property_apply.py:669` G1 `register_applied` in `register_live_edit`: G3 applicator, live edit
 - `ui/object_property_apply.py:799` G1 `CompoundCommand` in `apply_object_properties`: G3 applicator
 - `ui/object_property_apply.py:871` G1 `ChangePropertyCommand` in `object_type_command`: G3 applicator
