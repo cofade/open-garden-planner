@@ -64,7 +64,7 @@ def test_reorder_layers_over_mcp_is_one_undo_step(window: GardenPlannerApp, qtbo
     wanted = [before[-1], *before[:-1]]  # the top layer goes to the bottom
     manager = window.canvas_view.command_manager
     depth = manager.undo_depth
-    server, _ = start_server(window._build_agent_providers(), write_token=TOKEN,
+    server, _ = start_server(window._agent_host.build_dispatcher(), write_token=TOKEN,
                              writes_enabled=True)
 
     async def body(ctx: Any) -> None:
@@ -124,7 +124,7 @@ def test_list_layers_reversed_is_the_current_order_for_reorder_layers(
     before = _bottom_to_top(window)
     manager = window.canvas_view.command_manager
     depth = manager.undo_depth
-    server, _ = start_server(window._build_agent_providers(), write_token=TOKEN,
+    server, _ = start_server(window._agent_host.build_dispatcher(), write_token=TOKEN,
                              writes_enabled=True)
 
     async def body(ctx: Any) -> None:

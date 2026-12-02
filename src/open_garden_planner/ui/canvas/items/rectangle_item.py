@@ -36,7 +36,7 @@ from open_garden_planner.ui.canvas.roof_ridge_link import (
     outline_polygon,
     ridge_points_local,
 )
-from open_garden_planner.ui.operations.binding import bind_action
+from open_garden_planner.ui.operations.binding import bind_action, declare_key
 
 from .fill_paint import paint_shape
 from .garden_item import GardenItemMixin
@@ -60,30 +60,15 @@ def _show_properties_dialog(item: QGraphicsRectItem) -> None:
             if hasattr(item, '_update_label'):
                 item._update_label()
 
-        # Apply layer change — consolidated onto MoveToLayerCommand (issue
-        # #338); z is derived from the scene's normalized stacking order,
-        # not set directly here.
+        # Apply layer change — one MoveToLayerCommand step (issue #338, #826);
+        # z is derived from the scene's normalized stacking order, not set here.
         if hasattr(item, 'layer_id'):
             new_layer_id = dialog.get_layer_id()
             if new_layer_id is not None and new_layer_id != item.layer_id:
-                from open_garden_planner.core.commands import MoveToLayerCommand
+                # The agent's set_objects_layer (#826): one undoable step.
+                from open_garden_planner.ui.operations.layers import move_items_to_layer
 
-                scene = item.scene()
-                if scene is not None:
-                    target_layer = (
-                        scene.get_layer_by_id(new_layer_id)
-                        if hasattr(scene, 'get_layer_by_id')
-                        else None
-                    )
-                    layer_name = target_layer.name if target_layer else str(new_layer_id)
-                    cmd = MoveToLayerCommand([item], new_layer_id, scene, layer_name)
-                    command_manager = getattr(scene, '_command_manager', None)
-                    if command_manager:
-                        command_manager.execute(cmd)
-                    else:
-                        cmd.execute()
-                else:
-                    item.layer_id = new_layer_id
+                move_items_to_layer(None, [item], new_layer_id)
 
         # Apply object type change (updates styling)
         new_object_type = dialog.get_object_type()
@@ -585,7 +570,11 @@ class RectangleItem(RectVertexEditMixin, RotationHandleMixin, ResizeHandlesMixin
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """Handle key presses - Escape exits vertex edit mode."""
-        if event.key() == Qt.Key.Key_Escape and self.is_vertex_edit_mode:
+        if event.key() == declare_key(
+            "RectangleItem.keyPressEvent",
+            Qt.Key.Key_Escape,
+            view_only="Leaves vertex editing; the vertex edits were written when made.",
+        ) and self.is_vertex_edit_mode:
             self.exit_vertex_edit_mode()
             event.accept()
         else:
@@ -604,14 +593,29 @@ class RectangleItem(RectVertexEditMixin, RotationHandleMixin, ResizeHandlesMixin
 
         # Edit vertices action
         if self.is_vertex_edit_mode:
-            exit_edit_action = menu.addAction(_("RectangleItem", "Exit Vertex Edit Mode"))
+            exit_edit_action = bind_action(
+                _("RectangleItem", "Exit Vertex Edit Mode"),
+                view_only="Leaves vertex editing; the vertex edits were written when made.",
+                parent=menu,
+            )
+            menu.addAction(exit_edit_action)
             edit_vertices_action = None
         else:
-            edit_vertices_action = menu.addAction(_("RectangleItem", "Edit Vertices"))
+            edit_vertices_action = bind_action(
+                _("RectangleItem", "Edit Vertices"),
+                view_only="Shows the vertex handles; each handle edit is its own entry.",
+                parent=menu,
+            )
+            menu.addAction(edit_vertices_action)
             exit_edit_action = None
 
         # Edit label action
-        edit_label_action = menu.addAction(_("RectangleItem", "Edit Label"))
+        edit_label_action = bind_action(
+            _("RectangleItem", "Edit Label"),
+            view_only="Starts editing the label; the edit's end is what writes.",
+            parent=menu,
+        )
+        menu.addAction(edit_label_action)
 
         # Bed-specific actions (grid toggle, soil test, pest log, succession)
         # are built centrally on GardenItemMixin — see ADR-017 / §8.12.
@@ -642,14 +646,18 @@ class RectangleItem(RectVertexEditMixin, RotationHandleMixin, ResizeHandlesMixin
         change_type_menu = self._build_change_type_menu(menu, get_valid_types_for_shape("rectangle"))
 
         # Show Area toggle
-        show_area_action = menu.addAction(_("RectangleItem", "Show Area"))
+        show_area_action = bind_action(
+            _("RectangleItem", "Show Area"), op="set_object_properties", parent=menu
+        )
+        menu.addAction(show_area_action)
         show_area_action.setCheckable(True)
         show_area_action.setChecked(self._area_label_visible)
 
         menu.addSeparator()
 
         # Delete action
-        delete_action = menu.addAction(_("RectangleItem", "Delete"))
+        delete_action = bind_action(_("RectangleItem", "Delete"), op="delete_objects", parent=menu)
+        menu.addAction(delete_action)
 
         menu.addSeparator()
 

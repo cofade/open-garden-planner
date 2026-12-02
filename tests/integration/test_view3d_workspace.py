@@ -68,6 +68,7 @@ from tests.integration.test_view3d_workspace_widget import (
     pipeline_settled,
     wait_for_pipeline,
 )
+from tests.operation_calls import call_op
 
 REPO = Path(__file__).resolve().parents[2]
 PLANS = REPO / "tests" / "fixtures" / "plans"
@@ -860,7 +861,7 @@ def _open_a_recent_file_that_moved(window: GardenPlannerApp, tmp_path: Path) -> 
 
 def _open_through_the_agent(window: GardenPlannerApp, tmp_path: Path) -> None:
     with pytest.raises(ValueError):
-        window._do_agent_open_plan(str(_bad_file(tmp_path)), force=True)
+        call_op(window, "open_plan", file_path=str(_bad_file(tmp_path)), force=True)
 
 
 @pytest.mark.parametrize("failing_open", [
@@ -948,7 +949,7 @@ def test_a_replaced_document_reaches_the_workspace_through_the_scenes_signal_alo
         lambda: window._new_project_document(width_cm=2000.0, height_cm=1000.0),
         lambda: window._open_project_file(str(PLANS / "bench_small.ogp")),
         lambda: window._load_recovery_file(recovery),
-        lambda: window._do_agent_open_plan(str(PLANS / "bench_small.ogp"), force=True),
+        lambda: call_op(window, "open_plan", file_path=str(PLANS / "bench_small.ogp"), force=True),
     ]
     for count, replace in enumerate(ways, start=1):
         sent = len(engines.host.cameras)

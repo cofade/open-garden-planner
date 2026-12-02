@@ -2,8 +2,8 @@
 
 Lets AI agents (Claude, Cursor, any MCP client) read and, behind the explicit
 write gate, edit the garden plan currently open in Open Garden Planner. See
-Package D / epic #237. The package exposes the D1 read surface plus the D2
-command-backed write and global history providers.
+Package D / epic #237 and the parity epic #810 (ADR-084): every tool reaches its
+operation through the app's :class:`OperationDispatcher`.
 
 ``AgentApiServer``/``build_server`` are imported lazily so merely importing this
 package never pulls in ``mcp``/``uvicorn``.
@@ -20,7 +20,7 @@ from open_garden_planner.agent_api import mapping as mapping
 from open_garden_planner.agent_api import schema as schema
 from open_garden_planner.agent_api.bridge import MainThreadBridge
 from open_garden_planner.agent_api.diagnostics import diagnostics_from_records
-from open_garden_planner.agent_api.providers import AgentProviders
+from open_garden_planner.agent_api.providers import OperationDispatcher
 from open_garden_planner.core.agent.mapping import plan_summary_from_snapshot
 from open_garden_planner.core.agent.schema import (
     CurveGeometry,
@@ -48,7 +48,6 @@ if TYPE_CHECKING:
 
 __all__ = [
     "AgentApiServer",
-    "AgentProviders",
     "CurveGeometry",
     "Diagnostic",
     "ExportResult",
@@ -58,6 +57,7 @@ __all__ = [
     "GeometryResult",
     "LeaderGeometry",
     "MainThreadBridge",
+    "OperationDispatcher",
     "Measurement",
     "ObjectDetail",
     "ObjectRef",

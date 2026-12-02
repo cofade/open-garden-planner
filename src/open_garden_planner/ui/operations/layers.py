@@ -13,6 +13,7 @@ from uuid import UUID
 
 from open_garden_planner.core.operations import OperationRefused, operation
 from open_garden_planner.ui.operations.resolve import (
+    RESOLVE_IDS_CODES,
     item_center,
     require_layer_name,
     resolve_item,
@@ -21,6 +22,17 @@ from open_garden_planner.ui.operations.resolve import (
 
 if TYPE_CHECKING:
     from open_garden_planner.ui.operations.context import OpContext
+
+#: The refusal codes the Layers panel's writes can meet (create, rename, delete and the
+#: visibility, lock and opacity controls); the app maps each to a text (#826 group B).
+LAYER_PANEL_CODES = frozenset({
+    "invalid_layer_id", "unknown_layer", "empty_name", "unchanged", "locked_layer",
+    "last_layer",
+})
+
+#: The refusal codes ``set_objects_layer`` can raise: the id-list rule's, the target
+#: layer's and ``unchanged``; the Find & Replace panel's Apply maps each to a text (#826).
+SET_OBJECTS_LAYER_CODES = RESOLVE_IDS_CODES | {"invalid_layer_id", "unknown_layer", "unchanged"}
 
 #: Why set_active_layer pushes no undo step.
 ACTIVE_LAYER_REASON = (
@@ -53,15 +65,10 @@ def set_object_layer(ctx: OpContext, *, item_id: str, layer_id: str) -> dict[str
 
     item = resolve_item(ctx, item_id)
     layer = resolve_layer(ctx, layer_id)
-    if layer.locked:
-        raise ValueError(
-            f"The target layer {layer.name!r} is locked; objects cannot be "
-            "moved onto a locked layer. Unlock it first with "
-            "set_layer_property(layer_id, locked=False)."
-        )
+    _require_unlocked_target(layer)
     if getattr(item, "layer_id", None) == layer.id:
-        raise ValueError(
-            f"{item_id} is already on layer {layer.name!r}; nothing to do."
+        raise OperationRefused(
+            "unchanged", f"{item_id} is already on layer {layer.name!r}; nothing to do."
         )
     cmd = MoveToLayerCommand([item], layer.id, ctx.scene, layer.name)
     ctx.command_manager.execute(cmd)
@@ -74,6 +81,115 @@ def set_object_layer(ctx: OpContext, *, item_id: str, layer_id: str) -> dict[str
         "y": cy,
         "layer_id": str(layer.id),
     }
+
+
+def _require_unlocked_target(layer: Any) -> None:
+    """Refuse a locked target layer (``locked_layer``); the agent's text of #813."""
+    if layer.locked:
+        raise OperationRefused(
+            "locked_layer",
+            f"The target layer {layer.name!r} is locked; objects cannot be "
+            "moved onto a locked layer. Unlock it first with "
+            "set_layer_property(layer_id, locked=False).",
+        )
+
+
+@operation(domain="layers", effect="plan_write", gate="write_token")
+def set_objects_layer(
+    ctx: OpContext,
+    *,
+    item_ids: list[str],
+    layer_id: str,
+    onto_locked: bool = False,
+    allow_journal_pin: bool = False,
+) -> dict[str, Any]:
+    """Move several objects onto one layer as ONE ``MoveToLayerCommand`` step (#826).
+
+    The canvas context menu's "Move to Layer" moves the whole selection in one step,
+    and the Properties panel's Layer field moves the one object it shows; both run
+    this body. The ids follow the list rule of every multi-object tool
+    (``resolve.resolve_ids``: a group member, a journal pin, an object on a locked
+    layer, an unknown or repeated id are refused, as ``set_object_layer`` refuses
+    them). Objects already on the layer are left out of
+    the change (the command skips them); when every one is, the request is refused
+    (``unchanged``).
+
+    ``onto_locked`` and ``allow_journal_pin`` are the GUI's alone (the agent's tool
+    never passes them): the context menu and the panel list every layer, a locked one
+    too, and a user may file objects away onto a locked layer; and the selection's
+    layer move has always carried a selected journal pin along (only its layer
+    attribute changes, never its note). An agent is refused both, as
+    ``set_object_layer`` refuses them.
+
+    ``onto_locked``, ``allow_journal_pin`` are GUI-only: ``core.operations.GUI_ONLY_KWARGS``
+    lists them and gate G4 fails a tool that passes one.
+    """
+    from open_garden_planner.core.commands import MoveToLayerCommand
+    from open_garden_planner.ui.operations.resolve import resolve_ids
+
+    def _resolve(context: OpContext, text: str) -> Any:
+        return resolve_item(
+            context, text, include_curves=True, allow_journal_pin=allow_journal_pin
+        )
+
+    items = resolve_ids(ctx, item_ids, tool="set_objects_layer", resolver=_resolve)
+    layer = resolve_layer(ctx, layer_id)
+    if not onto_locked:
+        _require_unlocked_target(layer)
+    moving = [item for item in items if getattr(item, "layer_id", None) != layer.id]
+    if not moving:
+        raise OperationRefused(
+            "unchanged", f"Every object is already on layer {layer.name!r}; nothing to do."
+        )
+    # every named object, as the GUI always passed them: the command leaves one already
+    # on the layer alone, and its undo label counts what the user selected
+    cmd = MoveToLayerCommand(items, layer.id, ctx.scene, layer.name)
+    ctx.command_manager.execute(cmd)
+    return {
+        "action": "set_objects_layer",
+        "undo_description": cmd.description,
+        "item_ids": [str(item.item_id) for item in items],
+        "changed_item_ids": [str(item.item_id) for item in moving],
+        "layer_id": str(layer.id),
+    }
+
+
+def move_items_to_layer(widget: Any, items: list[Any], layer_id: Any) -> bool:
+    """A GUI layer move of ``items``: ``set_objects_layer`` as ONE step (#826).
+
+    The canvas context menu's Move to Layer, the Properties panel's Layer field and
+    the item Properties dialog run it with the app's context (``item_context``). They
+    list every layer, a locked one too, as they always did (``onto_locked``). Returns
+    ``False`` when nothing moved. A refusal is not one these surfaces produce (they
+    offer the plan's layers for a selectable object): it is logged, never raised out
+    of a Qt handler. Items in no plan's scene (a loose item a test builds) take the
+    layer id directly: no plan holds them.
+    """
+    import logging
+
+    from open_garden_planner.ui.operations.context import in_plan_scene, item_context
+
+    if not items or layer_id is None:
+        return False
+    if not in_plan_scene(items[0]):
+        for item in items:
+            item.layer_id = layer_id
+        return True
+    context = item_context(widget, items[0])
+    if context is None:  # pragma: no cover - an item in a plan's scene has a context
+        return False
+    try:
+        set_objects_layer(
+            context,
+            item_ids=[str(item.item_id) for item in items],
+            layer_id=str(layer_id),
+            onto_locked=True,
+            allow_journal_pin=True,
+        )
+    except OperationRefused as refused:
+        logging.getLogger(__name__).warning("Layer change refused: %s", refused)
+        return False
+    return True
 
 
 @operation(domain="layers", effect="plan_write", gate="write_token")
@@ -113,8 +229,8 @@ def rename_layer(ctx: OpContext, *, layer_id: str, name: str) -> dict[str, Any]:
     layer = resolve_layer(ctx, layer_id)
     clean = require_layer_name(name)
     if layer.name == clean:
-        raise ValueError(
-            f"Layer {layer.name!r} already has that name; nothing to do."
+        raise OperationRefused(
+            "unchanged", f"Layer {layer.name!r} already has that name; nothing to do."
         )
     cmd = RenameLayerCommand(ctx.scene, layer, clean)
     ctx.command_manager.execute(cmd)
@@ -146,13 +262,15 @@ def delete_layer(ctx: OpContext, *, layer_id: str) -> dict[str, Any]:
 
     layer = resolve_layer(ctx, layer_id)
     if layer.locked:
-        raise ValueError(
+        raise OperationRefused(
+            "locked_layer",
             f"The layer {layer.name!r} is locked, so it cannot be deleted. "
             "Unlock it first with set_layer_property(layer_id, "
             "locked=False) and then delete it."
         )
     if len(ctx.scene.layers) <= 1:
-        raise ValueError(
+        raise OperationRefused(
+            "last_layer",
             f"Cannot delete {layer.name!r}: it is the plan's only layer. "
             "A plan always keeps at least one layer."
         )
@@ -187,7 +305,7 @@ def set_active_layer(ctx: OpContext, *, layer_id: str) -> dict[str, Any]:
 
     Works on a locked layer: activating changes where NEW objects would
     land, and creating onto a locked layer is refused separately
-    (``_agent_creation_target_layer``) — the lock stays load-bearing.
+    (``resolve.creation_target_layer``) — the lock stays load-bearing.
     """
     layer = resolve_layer(ctx, layer_id)
     active = ctx.scene.active_layer
@@ -218,8 +336,14 @@ def set_layer_property(
     visible: bool | None = None,
     opacity: float | None = None,
     locked: bool | None = None,
+    previous_opacity: float | None = None,
 ) -> dict[str, Any]:
     """Main-thread body of ``set_layer_property`` — one command, one property.
+
+    ``previous_opacity`` is the Layers panel's (GUI-only; the agent's tool never passes
+    it): the slider previews the opacity live, so when the drag is committed the layer
+    already shows the new value; the panel passes the value snapshotted at the drag's
+    start, which the step restores on undo (#826 group B).
 
     ``locked`` IS changeable in both directions (issue #365, a deliberate
     policy reversal of ADR-036's D2.4 addendum): the project owner decided
@@ -244,6 +368,9 @@ def set_layer_property(
     protects the layer's objects from editing, not the layer's own display
     properties — same as the Layers panel, which keeps both controls live
     on a locked layer.
+
+    ``previous_opacity`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4
+    fails a tool that passes one.
     """
     from open_garden_planner.core.commands import SetLayerPropertyCommand
 
@@ -271,7 +398,8 @@ def set_layer_property(
     if visible is not None:
         new_visible = bool(visible)
         if layer.visible == new_visible:
-            raise ValueError(
+            raise OperationRefused(
+                "unchanged",
                 f"Layer {layer.name!r} is already "
                 f"{'visible' if new_visible else 'hidden'}; nothing to do."
             )
@@ -281,7 +409,8 @@ def set_layer_property(
     elif locked is not None:
         new_locked = bool(locked)
         if layer.locked == new_locked:
-            raise ValueError(
+            raise OperationRefused(
+                "unchanged",
                 f"Layer {layer.name!r} is already "
                 f"{'locked' if new_locked else 'unlocked'}; nothing to do."
             )
@@ -289,20 +418,23 @@ def set_layer_property(
             ctx.scene, layer, "locked", layer.locked, new_locked
         )
     else:
-
-        new_opacity = float(opacity)  # type: ignore[arg-type]
+        if opacity is None:  # unreachable: exactly one property was given
+            raise ValueError("Pass 'visible', 'opacity' or 'locked'.")
+        new_opacity = float(opacity)
         if not math.isfinite(new_opacity) or not (0.0 <= new_opacity <= 1.0):
             raise ValueError(
                 f"opacity must be a number between 0.0 and 1.0, got "
                 f"{opacity!r}"
             )
-        if abs(layer.opacity - new_opacity) < 1e-9:
-            raise ValueError(
+        old_opacity = layer.opacity if previous_opacity is None else float(previous_opacity)
+        if abs(old_opacity - new_opacity) < 1e-9:
+            raise OperationRefused(
+                "unchanged",
                 f"Layer {layer.name!r} already has opacity "
-                f"{new_opacity:g}; nothing to do."
+                f"{new_opacity:g}; nothing to do.",
             )
         cmd = SetLayerPropertyCommand(
-            ctx.scene, layer, "opacity", layer.opacity, new_opacity
+            ctx.scene, layer, "opacity", old_opacity, new_opacity
         )
     ctx.command_manager.execute(cmd)
     return {

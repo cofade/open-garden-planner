@@ -16,6 +16,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from open_garden_planner.ui.operations.binding import bind_signal
+
 
 class TaskReminderBar(QFrame):
     """Horizontal notification bar for overdue tasks.
@@ -67,12 +69,12 @@ class TaskReminderBar(QFrame):
 
         show_btn = QPushButton(self.tr("Show Tasks"))
         show_btn.setFixedHeight(28)
-        show_btn.clicked.connect(self._on_show_tasks)
+        bind_signal(show_btn.clicked, self._on_show_tasks, view_only="Shows the Tasks tab.")
         layout.addWidget(show_btn)
 
         dismiss_btn = QPushButton(self.tr("Dismiss"))
         dismiss_btn.setFixedHeight(28)
-        dismiss_btn.clicked.connect(self.hide)
+        bind_signal(dismiss_btn.clicked, self.hide, view_only="Hides the reminder bar.")
         layout.addWidget(dismiss_btn)
 
         # Styling lives in theme.py's global stylesheet (#TaskReminderBar

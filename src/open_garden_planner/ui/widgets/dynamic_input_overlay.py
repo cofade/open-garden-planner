@@ -36,6 +36,7 @@ from open_garden_planner.core.coordinate_input import (
     CoordinateInputBuffer,
     looks_like_explicit_coord,
 )
+from open_garden_planner.ui.operations.binding import bind_signal, declare_key
 from open_garden_planner.ui.theme import rgba, theme_color
 
 if TYPE_CHECKING:
@@ -99,8 +100,16 @@ class DynamicInputOverlay(QFrame):
         # (so the Enter cannot bubble to the canvas and finalize the active
         # tool — see § 11.4) — that interceptor calls ``_on_return`` directly,
         # so we deliberately do NOT connect to ``returnPressed`` here.
-        self._distance_edit.textEdited.connect(self._on_field_changed)
-        self._angle_edit.textEdited.connect(self._on_field_changed)
+        bind_signal(
+            self._distance_edit.textEdited,
+            self._on_field_changed,
+            view_only="Mirrors the typed distance into the tool's preview; nothing is written.",
+        )
+        bind_signal(
+            self._angle_edit.textEdited,
+            self._on_field_changed,
+            view_only="Mirrors the typed angle into the tool's preview; nothing is written.",
+        )
 
         buffer.text_changed.connect(self._on_buffer_text_changed)
         buffer.anchor_changed.connect(self._on_anchor_changed)
@@ -304,13 +313,21 @@ class _DynamicLineEdit(QLineEdit):
         self._overlay = parent
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        if event.key() == Qt.Key.Key_Escape:
+        if event.key() == declare_key(
+            "_DynamicLineEdit.keyPressEvent",
+            Qt.Key.Key_Escape,
+            view_only="Hides the typed-input overlay and gives the canvas the focus.",
+        ):
             self._overlay.hide_overlay()
             view = self._overlay._view
             view.setFocus(Qt.FocusReason.OtherFocusReason)
             event.accept()
             return
-        if event.key() == Qt.Key.Key_Tab:
+        if event.key() == declare_key(
+            "_DynamicLineEdit.keyPressEvent",
+            Qt.Key.Key_Tab,
+            view_only="Moves the focus between the distance and angle fields.",
+        ):
             other = (
                 self._overlay._angle_edit
                 if self is self._overlay._distance_edit

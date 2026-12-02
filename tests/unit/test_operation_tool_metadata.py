@@ -9,18 +9,14 @@ other way round.
 
 from __future__ import annotations
 
-import dataclasses
 from typing import Any
 
-from open_garden_planner.agent_api.providers import AgentProviders
+from open_garden_planner.agent_api.providers import stub_dispatcher
 from open_garden_planner.agent_api.server import build_server
 
 
 def _surface() -> Any:
-    def _never(*_a: Any, **_k: Any) -> Any:
-        raise AssertionError("no provider runs while the surface is listed")
-
-    providers = AgentProviders(**{f.name: _never for f in dataclasses.fields(AgentProviders)})
+    providers = stub_dispatcher()
     return build_server(providers, writes_enabled=True, write_token="tok")
 
 

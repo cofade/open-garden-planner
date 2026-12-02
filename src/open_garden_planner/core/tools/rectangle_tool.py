@@ -126,7 +126,13 @@ class RectangleTool(BaseTool):
 
     def key_press(self, event: QKeyEvent) -> bool:
         """Handle Escape to cancel drawing."""
-        if event.key() == Qt.Key.Key_Escape and self._is_drawing:
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        if event.key() == declare_key(
+            "RectangleTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Cancels the rectangle draft; nothing was added to the plan yet.",
+        ) and self._is_drawing:
             self.cancel()
             return True
         return False

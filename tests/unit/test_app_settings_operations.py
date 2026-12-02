@@ -316,3 +316,86 @@ def test_the_two_frost_thresholds_are_stored_as_given(
     set_app_setting(ctx, key="frost_warning_orange_c", value=1.5)
     set_app_setting(ctx, key="frost_warning_red_c", value=4.0)
     assert (get_settings().frost_warning_orange_c, get_settings().frost_warning_red_c) == (1.5, 4.0)
+
+
+# ── measurement units (#826 group A) ────────────────────────────────────────────────
+
+
+def test_a_unit_preset_sets_every_quantity_and_the_displays_follow(
+    window: GardenPlannerApp, ctx: OpContext
+) -> None:
+    from open_garden_planner.core.unit_preference import Quantity, get_unit_preference
+
+    heard: list[Any] = []
+    get_unit_preference().profile_changed.connect(heard.append)
+    result = set_app_setting(ctx, key="unit_preset", value="canada_mixed")
+    assert (result["value"], result["previous_value"]) == ("canada_mixed", "metric")
+    rows = {row["key"]: row["value"] for row in get_app_settings(ctx)["settings"]}
+    assert (rows["unit_length"], rows["unit_area"], rows["unit_temperature"]) == (
+        "imperial", "imperial", "metric")
+    profile = get_unit_preference().profile
+    assert profile == get_settings().unit_profile, "the live profile is the stored one"
+    assert profile.system_for(Quantity.LENGTH).value == "imperial"
+    assert heard and heard[-1] == profile, "profile_changed told every open display"
+
+
+def test_one_quantity_makes_the_preset_custom_and_custom_is_not_a_choice(
+    ctx: OpContext,
+) -> None:
+    set_app_setting(ctx, key="unit_mass", value="imperial")
+    rows = {row["key"]: row["value"] for row in get_app_settings(ctx)["settings"]}
+    assert rows["unit_preset"] == "custom" and rows["unit_mass"] == "imperial"
+    assert rows["unit_length"] == "metric"
+    with pytest.raises(OperationRefused) as caught:
+        set_app_setting(ctx, key="unit_preset", value="custom")
+    assert caught.value.code == "not_allowed"
+    with pytest.raises(OperationRefused) as caught:
+        set_app_setting(ctx, key="unit_volume", value="cups")
+    assert caught.value.code == "not_allowed"
+
+
+def test_the_preferences_dialog_saves_every_unit_choice_through_set_app_setting(
+    window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from open_garden_planner.core.unit_preference import UnitPreset, get_unit_preference
+    from open_garden_planner.core.units import UnitSystem
+    from open_garden_planner.ui.dialogs.preferences_dialog import PreferencesDialog
+    from open_garden_planner.ui.operations import settings as settings_ops
+
+    calls: list[tuple[str, Any]] = []
+    real = settings_ops.set_app_setting
+
+    def spy(context: OpContext, *, key: str, value: Any) -> dict[str, Any]:
+        # Save stores its other settings through the operation too (#826 group B1).
+        if key.startswith("unit_"):
+            calls.append((key, value))
+        return real(context, key=key, value=value)
+
+    monkeypatch.setattr(settings_ops, "set_app_setting", spy)
+    heard: list[Any] = []
+    get_unit_preference().profile_changed.connect(heard.append)
+
+    # A preset: the operation an agent's set_app_setting runs.
+    dialog = PreferencesDialog(window, operation_context=window._agent_host.op_context)
+    dialog._unit_preset_combo.setCurrentIndex(
+        dialog._unit_preset_combo.findData(UnitPreset.IMPERIAL.value))
+    dialog._save_and_accept()
+    assert calls == [("unit_preset", "imperial")]
+    dialog.deleteLater()
+
+    # A mix: each changed quantity through set_app_setting too (the GUI has no unit write
+    # of its own; each call applies the profile, the extra applies are accepted).
+    calls.clear()
+    heard.clear()
+    dialog = PreferencesDialog(window, operation_context=window._agent_host.op_context)
+    dialog._unit_temperature_combo.setCurrentIndex(
+        dialog._unit_temperature_combo.findData(UnitSystem.METRIC.value))
+    dialog._unit_mass_combo.setCurrentIndex(
+        dialog._unit_mass_combo.findData(UnitSystem.METRIC.value))
+    dialog._save_and_accept()
+    assert calls == [("unit_temperature", "metric"), ("unit_mass", "metric")]
+    assert len(heard) == 2, "one apply per set_app_setting call"
+    assert get_settings().unit_profile.length == UnitSystem.IMPERIAL
+    assert get_settings().unit_temperature == "metric" and get_settings().unit_mass == "metric"
+    assert get_settings().unit_preset == "custom"
+    dialog.deleteLater()

@@ -3,15 +3,18 @@ switches, the plan date ahead, the weather, photo mode, a saved photo and a reco
 
 The 3D pane's own controls (the Plan / 3D / Split switch, the Analyze menu, the Weather
 menu, the Capture menu and the photo row, Save Photo) and the agent's tools run these
-bodies. Nothing here touches the plan's undo stack: they are session state of the view
-(the weather is also kept in the plan, as the menu always did), a picture and a video.
+bodies. None of those touches the plan's undo stack: they are session state of the view
+(the weather is also kept in the plan, as the menu always did), a picture and a video. The
+exception is the plan's saved camera tours at the end of the module (#826): saving,
+renaming and deleting one is ONE undo step each, they need no 3D engine, and a recording
+does not refuse them (a saved tour is plan data; the recording runs its own spec).
 
 **One guard.** Every operation that needs the 3D view running asks ``_engine`` first, which
 refuses with ``CaptureRefused``'s own code and sentence (``workspace_capture.BLOCKERS``)
 instead of calling a setter that would silently do nothing without an engine. While a
 camera tour is RECORDED (a run that writes a file) every operation here refuses with
-``recording``, except the read and the cancel: the recording drives the sim clock and the
-camera. A preview of a tour in the dialog does not count (the owner's own controls keep
+``recording``, except the reads, the cancel and the saved-tour writes: the recording drives
+the sim clock and the camera. A preview of a tour in the dialog does not count (the owner's own controls keep
 working as they always did); it still blocks a picture (``capture_blocker``).
 
 **One clock rule.** A write of the shared sun clock (``set_sun_clock``, a day sweep, the years
@@ -442,8 +445,14 @@ def set_3d_years_ahead(ctx: OpContext, *, years: int) -> dict[str, Any]:
 def set_3d_weather(
     ctx: OpContext, *, weather: str | None = None, wildlife: bool | None = None
 ) -> dict[str, Any]:
-    """Choose the weather (the Weather menu) and whether wildlife and leaves show."""
-    from open_garden_planner.core.scene3d.weather import WEATHER_CHOICES
+    """Choose the weather (the Weather menu) and whether wildlife and leaves show.
+
+    A concrete weather becomes the plan's own (#944): it is stored in the plan, which
+    then counts as changed. Today's Weather is a live forecast choice, not a plan fact,
+    and is not stored. The store was a listener of the window's; it is this body's own
+    since #826 group B, so a choice that does not come through here is not stored.
+    """
+    from open_garden_planner.core.scene3d.weather import WEATHER_CHOICES, WEATHERS
 
     if weather is None and wildlife is None:
         raise OperationRefused(
@@ -465,10 +474,23 @@ def set_3d_weather(
             "unchanged", "The weather and the wildlife are already as asked. Nothing was changed.")
     if weather is not None and weather != living.weather_choice:
         living.set_weather(weather)
+        manager = _plan_manager(ctx)
+        if manager is not None and weather in WEATHERS:
+            manager.set_plan_weather(weather)
     if wildlife is not None and wildlife != living.life_enabled:
         living.set_life_enabled(wildlife)
     return {"action": "set_3d_weather", "weather": living.weather_choice,
             "wildlife": bool(living.life_enabled)}
+
+
+def _plan_manager(ctx: OpContext) -> Any:
+    """The open document's manager, or ``None`` for a workspace built on its own (or a
+    stand-in source without a document)."""
+    try:
+        manager = ctx.project_manager
+    except AttributeError:
+        return None
+    return manager if callable(getattr(manager, "set_plan_weather", None)) else None
 
 
 def _photo_settings(current: Any, **given: Any) -> Any:
@@ -605,6 +627,9 @@ def save_3d_photo(
     pipeline is busy (``warming_up``: the date or season animates, plants are still forged)
     or a tour is only previewed. An agent's photo waits for an idle pipeline, as
     ``render_3d`` does, so its picture is the settled view.
+
+    ``while_busy`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4 fails
+    a tool that passes one.
     """
     from PyQt6.QtGui import QImageReader
 
@@ -951,3 +976,165 @@ def cancel_3d_recording(ctx: OpContext) -> dict[str, Any]:
             "The last frame is already out and the file is being closed, so the recording "
             "cannot be cancelled any more; get_3d_state reports how it ended.")
     return {"action": "cancel_3d_recording", "cancelling": True}
+
+
+# ── tours kept in the plan (#737; #826 group A) ───────────────────────────────────────
+
+#: The refusal codes of the three tour writes. The Camera Tour dialog maps each to its own
+#: text (``TourDialog.tour_refusal_messages``, pinned by ``test_gui_refusal_messages``).
+TOUR_CODES = frozenset({
+    "invalid_tour", "name_taken", "too_many_tours", "unchanged", "unknown_tour", "invalid_name",
+})
+
+
+def _plan_tours(ctx: OpContext) -> tuple[Any, ...]:
+    return tuple(ctx.project_manager.camera_tours)
+
+
+def _tour_named(ctx: OpContext, name: Any) -> Any:
+    from open_garden_planner.core.camera_tours import find_tour
+
+    found = find_tour(_plan_tours(ctx), name) if isinstance(name, str) else None
+    if found is None:
+        raise OperationRefused(
+            "unknown_tour",
+            f"The plan has no camera tour named {name!r}; list_camera_tours lists them "
+            "(names ignore case). Nothing was changed.")
+    return found
+
+
+@operation(domain="view3d", effect="read", gate="open")
+def list_camera_tours(ctx: OpContext) -> dict[str, Any]:
+    """The camera tours saved in the plan, in the plan file's own shape (#737)."""
+    from open_garden_planner.core.camera_tours import MAX_TOURS
+
+    return {"tours": [tour.to_dict() for tour in _plan_tours(ctx)], "max_tours": MAX_TOURS}
+
+
+@operation(domain="view3d", effect="plan_write", gate="write_token")
+def save_camera_tour(
+    ctx: OpContext,
+    *,
+    name: str,
+    motion: str,
+    keys: list[dict[str, Any]] | None = None,
+    held: dict[str, Any] | None = None,
+    orbit: dict[str, Any] | None = None,
+    closed: bool = False,
+    date_range: list[str] | None = None,
+    time_range: list[str] | None = None,
+    duration_s: float = 12.0,
+    fps: int = 30,
+    size: list[int] | None = None,
+    replace: bool = False,
+) -> dict[str, Any]:
+    """Keep a camera tour in the plan: ONE ``SaveCameraTourCommand`` (#737, #826).
+
+    The parameters are the plan file's own fields (``SavedTour.to_dict``), so the Camera
+    Tour dialog saves its draft with ``**tour.to_dict()`` and an agent writes what
+    ``list_camera_tours`` reads. The request is checked strictly
+    (``camera_tours.tour_from_request``): a setting outside its range is refused, never put
+    back into it. A tour of a name the plan has (whatever its case) is replaced in place
+    only with ``replace`` (the dialog asks the user first); a new one is added at the end.
+    Nothing of the 3D view is needed: a tour is plan data.
+    """
+    from open_garden_planner.core.camera_tours import (
+        DEFAULT_SIZE,
+        MAX_TOURS,
+        find_tour,
+        tour_from_request,
+    )
+    from open_garden_planner.core.commands import SaveCameraTourCommand
+
+    if not isinstance(replace, bool):
+        raise OperationRefused("invalid_tour", "replace must be true or false.")
+    raw: dict[str, Any] = {
+        "name": name, "motion": motion, "keys": keys, "held": held, "orbit": orbit,
+        "closed": closed, "date_range": date_range, "time_range": time_range,
+        "duration_s": duration_s, "fps": fps,
+        "size": list(DEFAULT_SIZE) if size is None else size,
+    }
+    try:
+        tour = tour_from_request(raw)
+    except ValueError as error:
+        raise OperationRefused(
+            "invalid_tour", f"{error}. Nothing was changed.") from None
+    tours = _plan_tours(ctx)
+    existing = find_tour(tours, tour.name)
+    if existing is None and len(tours) >= MAX_TOURS:
+        raise OperationRefused(
+            "too_many_tours",
+            f"A plan keeps at most {MAX_TOURS} camera tours; delete one first with "
+            "delete_camera_tour. Nothing was changed.")
+    if existing is not None and existing == tour:
+        raise OperationRefused(
+            "unchanged", f"The plan already keeps exactly this tour as {tour.name!r}; "
+            "nothing to change.")
+    if existing is not None and not replace:
+        raise OperationRefused(
+            "name_taken",
+            f"The plan already has a camera tour named {existing.name!r}. Pass replace=true "
+            "to replace it, or choose another name. Nothing was changed.")
+    command = SaveCameraTourCommand(ctx.project_manager, tour)
+    ctx.command_manager.execute(command)
+    return {
+        "action": "save_camera_tour",
+        "undo_description": command.description,
+        "name": tour.name,
+        "replaced": existing is not None,
+        "tour": tour.to_dict(),
+    }
+
+
+@operation(domain="view3d", effect="plan_write", gate="write_token")
+def rename_camera_tour(ctx: OpContext, *, name: str, new_name: str) -> dict[str, Any]:
+    """Rename a saved camera tour: ONE ``RenameCameraTourCommand`` (#737, #826).
+
+    A change of case alone is a rename; a name another tour has (whatever its case) is
+    refused, as the dialog refuses it."""
+    from open_garden_planner.core.camera_tours import (
+        MAX_NAME_LENGTH,
+        clean_tour_name,
+        find_tour,
+    )
+    from open_garden_planner.core.commands import RenameCameraTourCommand
+
+    tour = _tour_named(ctx, name)
+    cleaned = clean_tour_name(new_name)
+    if not cleaned:
+        raise OperationRefused(
+            "invalid_name",
+            f"new_name must be a non-empty text of at most {MAX_NAME_LENGTH} characters. "
+            "Nothing was changed.")
+    if cleaned == tour.name:
+        raise OperationRefused(
+            "unchanged", f"The tour is already named {tour.name!r}; nothing to change.")
+    other = find_tour(_plan_tours(ctx), cleaned)
+    if other is not None and other is not tour:
+        raise OperationRefused(
+            "name_taken",
+            f"The plan already has a camera tour named {other.name!r}; choose another "
+            "name. Nothing was changed.")
+    command = RenameCameraTourCommand(ctx.project_manager, tour.name, cleaned)
+    ctx.command_manager.execute(command)
+    return {
+        "action": "rename_camera_tour",
+        "undo_description": command.description,
+        "name": cleaned,
+        "previous_name": tour.name,
+    }
+
+
+@operation(domain="view3d", effect="plan_write", gate="write_token")
+def delete_camera_tour(ctx: OpContext, *, name: str) -> dict[str, Any]:
+    """Remove a saved camera tour from the plan: ONE ``DeleteCameraTourCommand``."""
+    from open_garden_planner.core.commands import DeleteCameraTourCommand
+
+    tour = _tour_named(ctx, name)
+    command = DeleteCameraTourCommand(ctx.project_manager, tour.name)
+    ctx.command_manager.execute(command)
+    return {
+        "action": "delete_camera_tour",
+        "undo_description": command.description,
+        "name": tour.name,
+    }

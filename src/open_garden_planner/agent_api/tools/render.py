@@ -21,7 +21,7 @@ from open_garden_planner.services.agent.render import (
 )
 
 if TYPE_CHECKING:
-    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.providers import OperationDispatcher
     from open_garden_planner.agent_api.registry import Registrar
 
 #: How far from the plan's origin ``render_3d_view`` lets a camera stand, cm: the orbit
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 _MAX_CAMERA_CM = 1_000_000.0
 
 
-def register(r: Registrar, providers: AgentProviders) -> None:
+def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the render tools on ``r``."""
 
     # structured_output=False: Image is not pydantic-representable, so the
@@ -132,7 +132,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             image_width_px: Output width, clamped to [128, 2048]; default 1280.
             image_height_px: Output height, clamped to [128, 2048]; default 720.
         """
-        if providers.render_3d is None:
+        if not providers.has("render_3d"):
             raise RuntimeError("This server has no 3D view to render. Nothing was changed.")
         camera = (eye_x, eye_y, eye_z, target_x, target_y, target_z)
         shot: tuple[tuple[float, float, float], tuple[float, float, float], float] | None

@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import QSizePolicy, QToolBar, QToolButton, QWidget
 
 from open_garden_planner.core.tools import ToolType
 from open_garden_planner.ui.icons import get_icon
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import CATEGORY_ICON_TINTS, is_dark_theme
 from open_garden_planner.ui.widgets.category_dropdown import CategoryDropdown
 from open_garden_planner.ui.widgets.gallery_data import (
@@ -80,7 +81,11 @@ class CategoryToolbar(QToolBar):
         self.addWidget(self._search_field)
 
         self._focus_shortcut = QShortcut(QKeySequence("Ctrl+F"), self)
-        self._focus_shortcut.activated.connect(self._focus_search)
+        bind_signal(
+            self._focus_shortcut.activated,
+            self._focus_search,
+            view_only="Moves the keyboard focus to the search field.",
+        )
 
     def _add_category_button(self, category: GalleryCategory) -> None:
         button = QToolButton()
@@ -100,7 +105,11 @@ class CategoryToolbar(QToolBar):
         dropdown.tool_selected.connect(self.tool_selected)
         dropdown.item_selected.connect(self.item_selected)
 
-        button.clicked.connect(lambda _checked, b=button, d=dropdown: d.show_below(b))
+        bind_signal(
+            button.clicked,
+            lambda _checked, b=button, d=dropdown: d.show_below(b),
+            view_only="Opens the category's item gallery.",
+        )
         # The pointer entering the button queues the category's deferred
         # thumbnails for idle time (#1057), so a click a moment later finds them.
         self._hover_categories[button] = category

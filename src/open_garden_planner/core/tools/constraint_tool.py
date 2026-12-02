@@ -431,7 +431,13 @@ class ConstraintTool(BaseTool):
         return False
 
     def key_press(self, event: QKeyEvent) -> bool:
-        if event.key() == Qt.Key.Key_Escape:
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        if event.key() == declare_key(
+            "ConstraintTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Clears the tool's picked points; no constraint was added yet.",
+        ):
             self._reset()
             return True
         return False
@@ -999,6 +1005,8 @@ class AngleInputDialog(QDialog):
     _PRESETS = [45.0, 60.0, 90.0, 120.0]
 
     def __init__(self, current_angle_deg: float, parent=None) -> None:
+        from open_garden_planner.ui.operations.binding import bind_signal
+
         super().__init__(parent)
         self.setWindowTitle(
             QCoreApplication.translate("AngleInputDialog", "Set Angle Constraint")
@@ -1040,7 +1048,11 @@ class AngleInputDialog(QDialog):
         for angle in self._PRESETS:
             btn = QPushButton(f"{angle:.0f}°")
             btn.setFixedWidth(50)
-            btn.clicked.connect(lambda _checked, a=angle: self._spin.setValue(a))
+            bind_signal(
+                btn.clicked,
+                lambda _checked, a=angle: self._spin.setValue(a),
+                view_only="Puts a preset angle into the dialog's field; the caller writes on OK.",
+            )
             preset_layout.addWidget(btn)
         layout.addLayout(preset_layout)
 
@@ -1377,7 +1389,13 @@ class AngleConstraintTool(BaseTool):
         return False
 
     def key_press(self, event: QKeyEvent) -> bool:
-        if event.key() == Qt.Key.Key_Escape:
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        if event.key() == declare_key(
+            "AngleConstraintTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Clears the tool's picked points; no constraint was added yet.",
+        ):
             self._reset()
             return True
         return False
@@ -1663,7 +1681,13 @@ class SymmetryConstraintTool(BaseTool):
         return False
 
     def key_press(self, event: QKeyEvent) -> bool:
-        if event.key() == Qt.Key.Key_Escape:
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        if event.key() == declare_key(
+            "SymmetryConstraintTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Clears the tool's picked points; no constraint was added yet.",
+        ):
             self._reset()
             return True
         return False
@@ -2356,7 +2380,13 @@ class EdgeLengthConstraintTool(BaseTool):
         return False
 
     def key_press(self, event: QKeyEvent) -> bool:
-        if event.key() == Qt.Key.Key_Escape:
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        if event.key() == declare_key(
+            "EdgeLengthConstraintTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Clears the tool's picked points; no constraint was added yet.",
+        ):
             self._reset()
             return True
         return False
@@ -2604,7 +2634,13 @@ class EqualConstraintTool(BaseTool):
         return False
 
     def key_press(self, event: QKeyEvent) -> bool:
-        if event.key() == Qt.Key.Key_Escape:
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        if event.key() == declare_key(
+            "EqualConstraintTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Clears the tool's picked points; no constraint was added yet.",
+        ):
             self._reset()
             return True
         return False
@@ -2864,7 +2900,13 @@ class ParallelConstraintTool(BaseTool):
         return False
 
     def key_press(self, event: QKeyEvent) -> bool:
-        if event.key() == Qt.Key.Key_Escape:
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        if event.key() == declare_key(
+            "ParallelConstraintTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Clears the tool's picked points; no constraint was added yet.",
+        ):
             self._reset()
             return True
         return False
@@ -3130,7 +3172,13 @@ class PerpendicularConstraintTool(BaseTool):
         return False
 
     def key_press(self, event: QKeyEvent) -> bool:
-        if event.key() == Qt.Key.Key_Escape:
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        if event.key() == declare_key(
+            "PerpendicularConstraintTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Clears the tool's picked points; no constraint was added yet.",
+        ):
             self._reset()
             return True
         return False
@@ -3293,7 +3341,13 @@ class FixedConstraintTool(BaseTool):
         return False
 
     def key_press(self, event: QKeyEvent) -> bool:
-        if event.key() == Qt.Key.Key_Escape:
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        if event.key() == declare_key(
+            "FixedConstraintTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Clears the tool's highlight; no constraint was added yet.",
+        ):
             self._clear_graphics()
             return True
         return False

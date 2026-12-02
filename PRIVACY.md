@@ -57,8 +57,9 @@ cannot reach it. An AI assistant **you connect** to it (*Help > Connect AI Assis
 by hand) can read your whole plan - including its location, plants, tasks and notes. It
 can change the plan, save it and export it to files on your computer only if you turn on
 *Allow AI assistants to edit the plan* in the preferences; only then can it also start the
-online plant search, a companion fetch or a satellite import listed above, with your keys.
-It never sees the keys themselves. What
+online plant search, a companion fetch or a satellite import listed above, with your keys
+(each request counts against that key's quota, and a satellite import can be billed by
+Google). It never sees the keys themselves, nor the Agent API's own settings. What
 the assistant then sends to its own provider is decided by that assistant, under its
 provider's privacy terms, not by Open Garden Planner.
 

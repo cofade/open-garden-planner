@@ -256,8 +256,8 @@ def require_reachable_position(
     This is the gross-input guard only: it rejects a coordinate no GUI gesture
     could produce (an object at 1e9 is invisible, unselectable, and
     un-deletable). Positions up to one canvas beyond each edge are accepted
-    HERE, but the caller (``application._do_agent_create_object`` /
-    ``_agent_apply_object_move``) then clamps the object back onto the canvas
+    HERE, but the caller (the ``create_object`` operation /
+    ``ui.operations.objects.apply_object_move``) then clamps the object back onto the canvas
     with ``core.canvas_bounds`` — issue #380. So an accepted-but-outside
     position is always brought on-plan before the object is committed; it is no
     longer staged off-plan.
@@ -467,7 +467,7 @@ def build_create_dict(
         canvas_width_cm: The plan's canvas width, for the sanity bounds below.
         canvas_height_cm: The plan's canvas height, likewise. Both are required
             rather than optional so a caller cannot silently skip the bounds
-            check (the same no-defaults reasoning as ``AgentProviders``).
+            check.
         width: Width in cm — required for rectangle/ellipse types, part of the
             polygon rectangular-footprint convenience, refused elsewhere.
         height: Height in cm — same rule as ``width``.

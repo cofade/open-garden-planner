@@ -114,3 +114,20 @@ class DrawResult(BaseModel):
         description="Text: the height of the font's em on the plan, in centimetres "
         "(the unit create_text and the Properties panel's Size field take).",
     )
+
+
+class ReferencePointResult(BaseModel):
+    """Result of create_reference_point and edit_reference_point (#826)."""
+
+    action: Literal["create_reference_point", "edit_reference_point"] = Field(
+        description="The change performed."
+    )
+    undo_description: str = Field(description="What one undo (Ctrl+Z, or the undo tool) reverses.")
+    item_id: str = Field(description="Stable UUID of the reference point.")
+    x: float = Field(description="The point's exact position, east, in scene cm.")
+    y: float = Field(description="The point's exact position, north (+y), in scene cm.")
+    parent_id: str | None = Field(
+        description="The rectangle or polygon whose outline it is attached to; null when "
+        "the point is independent."
+    )
+    on_contour: bool = Field(description="True when the point is kept on its parent's outline.")

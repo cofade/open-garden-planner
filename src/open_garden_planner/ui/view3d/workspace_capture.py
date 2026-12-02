@@ -19,7 +19,8 @@ selecting: the click is the camera's, and selection has its 2D side.
 
 A tour can be kept in the plan under a name (issue #737, ``core/camera_tours.py``). The plan
 owns the list (``ProjectManager.camera_tours``); this coordinator is the dialog's way to it,
-and every edit it makes is ONE command on the undo stack (``connect_tours``).
+and every edit it makes is ONE undo step through the operations an agent's tour tools run
+(``save_camera_tour``, ``rename_camera_tour``, ``delete_camera_tour``, #826).
 """
 
 from __future__ import annotations
@@ -57,12 +58,8 @@ from open_garden_planner.core.camera_path import (
     path_eyes,
 )
 from open_garden_planner.core.camera_tours import SavedTour
-from open_garden_planner.core.commands import (
-    DeleteCameraTourCommand,
-    RenameCameraTourCommand,
-    SaveCameraTourCommand,
-)
 from open_garden_planner.core.measurement_display import length_text
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.plain_text import log_text
 from open_garden_planner.core.scene3d.photo import (
     DEFAULT_BLUR,
@@ -295,10 +292,9 @@ class WorkspaceCaptureCoordinator(QObject):
         self._tour_size: tuple[int, int] = (16, 16)
         self._tour_still = False   # a held camera's tour fits its shadows (#734)
         self._dialog: TourDialog | None = None
-        #: Where the plan's saved tours live (a ``ProjectManager``) and the undo stack
-        #: their edits go through (``connect_tours``). None: tours cannot be kept.
-        self._tour_plan: Any = None
-        self._tour_commands: Any = None
+        #: The app's operation context (``connect_tours``): the plan whose saved tours the
+        #: dialog shows and the undo stack their edits go through. None: none can be kept.
+        self._tour_context: Any = None
         #: A dialog whose engine stopped while its file was still closing. It is not the
         #: session's any more; it is forgotten when it really closes.
         self._dialog_closing: TourDialog | None = None
@@ -783,38 +779,58 @@ class WorkspaceCaptureCoordinator(QObject):
 
     # ── tours kept in the plan (#737) ────────────────────────────────────────
 
-    def connect_tours(self, project_manager: Any, command_manager: Any) -> None:
-        """Where the plan keeps its tours, and the undo stack every edit of them goes
-        through. Without this call the dialog offers no saved tours."""
-        self._tour_plan, self._tour_commands = project_manager, command_manager
-        project_manager.camera_tours_changed.connect(self._on_plan_tours_changed)
+    def connect_tours(self, context: Any) -> None:
+        """The app's operation context (``AgentHost.op_context``): the plan that keeps the
+        tours and the undo stack every edit of them goes through, as the agent's tools do.
+        Without this call the dialog offers no saved tours."""
+        self._tour_context = context
+        context.project_manager.camera_tours_changed.connect(self._on_plan_tours_changed)
 
     def _on_plan_tours_changed(self, _tours: object) -> None:
         self.tours_changed.emit()
 
     @property
     def tours_connected(self) -> bool:
-        return self._tour_plan is not None and self._tour_commands is not None
+        return self._tour_context is not None
 
     def saved_tours(self) -> tuple[SavedTour, ...]:
         """The plan's saved tours, in the order they were saved."""
-        if self._tour_plan is None:
+        if self._tour_context is None:
             return ()
-        tours: tuple[SavedTour, ...] = self._tour_plan.camera_tours
+        tours: tuple[SavedTour, ...] = self._tour_context.project_manager.camera_tours
         return tours
 
-    def save_tour(self, tour: SavedTour) -> None:
-        """Keep ``tour`` in the plan, in place of one of its name if there is one. One
-        undo step."""
-        self._tour_commands.execute(SaveCameraTourCommand(self._tour_plan, tour))
+    def save_tour(self, tour: SavedTour) -> str | None:
+        """Keep ``tour`` in the plan, in place of one of its name if there is one (the
+        dialog has asked): one undo step. The refusal's code, or None when it is kept
+        (``unchanged`` too: the plan already keeps exactly this tour)."""
+        from open_garden_planner.ui.operations.view3d import save_camera_tour
 
-    def rename_tour(self, name: str, new_name: str) -> None:
-        """One undo step. ``ValueError``: no such tour, or the new name is taken."""
-        self._tour_commands.execute(RenameCameraTourCommand(self._tour_plan, name, new_name))
+        try:
+            save_camera_tour(self._tour_context, **tour.to_dict(), replace=True)
+        except OperationRefused as refused:
+            return None if refused.code == "unchanged" else refused.code
+        return None
 
-    def delete_tour(self, name: str) -> None:
-        """One undo step. ``ValueError``: no such tour."""
-        self._tour_commands.execute(DeleteCameraTourCommand(self._tour_plan, name))
+    def rename_tour(self, name: str, new_name: str) -> str | None:
+        """One undo step; the refusal's code, or None when renamed."""
+        from open_garden_planner.ui.operations.view3d import rename_camera_tour
+
+        try:
+            rename_camera_tour(self._tour_context, name=name, new_name=new_name)
+        except OperationRefused as refused:
+            return refused.code
+        return None
+
+    def delete_tour(self, name: str) -> str | None:
+        """One undo step; the refusal's code, or None when deleted."""
+        from open_garden_planner.ui.operations.view3d import delete_camera_tour
+
+        try:
+            delete_camera_tour(self._tour_context, name=name)
+        except OperationRefused as refused:
+            return refused.code
+        return None
 
     @property
     def recording(self) -> bool:

@@ -1,11 +1,14 @@
 """Unit choice must reach existing surfaces without recreating the plan."""
 
+from types import SimpleNamespace
+
 import pytest
 
 from open_garden_planner.app.application import GardenPlannerApp
 from open_garden_planner.config.settings import get_settings
 from open_garden_planner.ui.canvas.items import RectangleItem
 from open_garden_planner.ui.dialogs.preferences_dialog import PreferencesDialog
+from open_garden_planner.ui.operations.context import OpContext
 
 
 @pytest.fixture
@@ -17,7 +20,9 @@ def window(qtbot, monkeypatch):
 
 
 def test_preferences_saves_unit_system(qtbot):
-    dialog = PreferencesDialog()
+    # The app hands the dialog its operation context: the unit choice is saved through
+    # set_app_setting with it (#826 group A); a dialog without one drops the write.
+    dialog = PreferencesDialog(operation_context=OpContext(SimpleNamespace()))
     qtbot.addWidget(dialog)
     dialog._unit_system_combo.setCurrentIndex(dialog._unit_system_combo.findData("imperial"))
     dialog._save_and_accept()

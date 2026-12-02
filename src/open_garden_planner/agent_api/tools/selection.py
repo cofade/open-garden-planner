@@ -19,7 +19,7 @@ import anyio
 from open_garden_planner.core.agent.schema import ObjectsMoveResult, ObjectsWriteResult
 
 if TYPE_CHECKING:
-    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.providers import OperationDispatcher
     from open_garden_planner.agent_api.registry import Registrar
 
 # The names of core.alignment.AlignMode / DistributeMode and the values of
@@ -32,7 +32,7 @@ ArrangeAction = Literal["bring_to_front", "bring_forward", "send_backward", "sen
 ContainedPlants = Literal["keep", "delete"]
 
 
-def register(r: Registrar, providers: AgentProviders) -> None:
+def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the multi-object write tools on ``r``."""
     if not r.writes_active:
         return

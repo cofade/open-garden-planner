@@ -121,7 +121,13 @@ class PolygonTool(BaseTool):
 
     def key_press(self, event: QKeyEvent) -> bool:
         """Handle keyboard input."""
-        if event.key() == Qt.Key.Key_Escape and self._is_drawing:
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        if event.key() == declare_key(
+            "PolygonTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Cancels the polygon draft; nothing was added to the plan yet.",
+        ) and self._is_drawing:
             self.cancel()
             return True
         if (
@@ -131,7 +137,11 @@ class PolygonTool(BaseTool):
         ):
             self._close_polygon()
             return True
-        if event.key() == Qt.Key.Key_Backspace and self._is_drawing and self._vertices:
+        if event.key() == declare_key(
+            "PolygonTool.key_press",
+            Qt.Key.Key_Backspace,
+            view_only="Removes the draft's last vertex; nothing was added to the plan yet.",
+        ) and self._is_drawing and self._vertices:
             self._remove_last_vertex()
             return True
         return False

@@ -47,7 +47,7 @@ def window(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
 def _session(window: GardenPlannerApp, qtbot: Any, calls: list[tuple[str, dict[str, Any]]],
              *, writes: bool = True) -> list[Any]:
     """Run ``calls`` in order through a real MCP client; return every raw result."""
-    server, _ = start_server(window._build_agent_providers(), write_token=TOKEN,
+    server, _ = start_server(window._agent_host.build_dispatcher(), write_token=TOKEN,
                              writes_enabled=writes)
     results: list[Any] = []
 
@@ -74,7 +74,7 @@ def _value(result: Any) -> Any:
 
 
 def test_the_tools_are_listed_with_their_toolsets_and_hints(window: GardenPlannerApp, qtbot: Any) -> None:
-    server, _ = start_server(window._build_agent_providers(), write_token=TOKEN,
+    server, _ = start_server(window._agent_host.build_dispatcher(), write_token=TOKEN,
                              writes_enabled=True)
     listed: dict[str, Any] = {}
 
@@ -104,7 +104,7 @@ def test_the_tools_are_listed_with_their_toolsets_and_hints(window: GardenPlanne
 
 
 def test_with_writes_off_only_the_reads_are_there(window: GardenPlannerApp, qtbot: Any) -> None:
-    server, _ = start_server(window._build_agent_providers(), write_token=None,
+    server, _ = start_server(window._agent_host.build_dispatcher(), write_token=None,
                              writes_enabled=False)
     names: set[str] = set()
 

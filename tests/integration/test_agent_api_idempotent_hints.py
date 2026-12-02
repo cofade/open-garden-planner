@@ -25,7 +25,7 @@ from typing import Any
 import pytest
 from PyQt6.QtWidgets import QMessageBox
 
-from open_garden_planner.agent_api.providers import AgentProviders
+from open_garden_planner.agent_api.providers import stub_dispatcher
 from open_garden_planner.agent_api.server import build_server
 from open_garden_planner.app.application import GardenPlannerApp
 from open_garden_planner.app.settings import get_settings
@@ -85,7 +85,7 @@ def _drive(url: str, body: Body, out: dict[str, Any]) -> None:
 
 def _run(app: GardenPlannerApp, body: Body, qtbot: Any) -> dict[str, Any]:
     server, _ = start_server(
-        app._build_agent_providers(), write_token=_TOKEN, writes_enabled=True
+        app._agent_host.build_dispatcher(), write_token=_TOKEN, writes_enabled=True
     )
     out: dict[str, Any] = {}
     try:
@@ -115,12 +115,7 @@ async def _ok(session: Any, name: str, args: dict[str, Any]) -> dict[str, Any]:
 def _idempotent_tools_of(module: str | None) -> set[str]:
     """The idempotent changing tools a module declares (every module's for ``None``),
     from the registrar's record."""
-    def _never(*_a: Any, **_k: Any) -> Any:
-        raise AssertionError("no provider runs while the record is read")
-
-    import dataclasses
-
-    inert = AgentProviders(**{f.name: _never for f in dataclasses.fields(AgentProviders)})
+    inert = stub_dispatcher()
     mcp = build_server(inert, writes_enabled=True, write_token=_TOKEN)
     return {
         x.name
@@ -151,6 +146,9 @@ def test_each_idempotent_layer_and_object_tool_changes_nothing_on_a_repeat(
         top_first = [x["layer_id"] for x in (await _state(session))[0]["result"]]
 
         repeats: list[tuple[str, dict[str, Any]]] = [
+            ("set_object_layer", {"item_id": item, "layer_id": base_layer}),
+            # #826: the selection's Move to Layer; then back, before the layer goes
+            ("set_objects_layer", {"item_ids": [item], "layer_id": layer}),
             ("set_object_layer", {"item_id": item, "layer_id": base_layer}),
             ("rename_layer", {"layer_id": layer, "name": "Renamed"}),
             ("set_layer_property", {"layer_id": layer, "opacity": 0.5}),
@@ -283,6 +281,11 @@ async def _plan_state(session: Any, ids: list[str]) -> tuple[Any, ...]:
     georef = await session.call_tool("get_georeference", {})
     assert not georef.isError, georef.content
     parts.append(georef.structuredContent)
+    # #826 group A: the plan's north and its saved camera tours
+    for group_a_read in ("get_north_orientation", "list_camera_tours"):
+        answer = await session.call_tool(group_a_read, {})
+        assert not answer.isError, answer.content
+        parts.append(answer.structuredContent)
     return tuple(parts)
 
 
@@ -367,6 +370,39 @@ async def _case_delete_soil_test(session: Any, _tmp: Path, _gui: Gui) -> Case:
 async def _case_delete_journal_note(session: Any, _tmp: Path, _gui: Gui) -> Case:
     note = await _ok(session, "add_journal_note", {"x": 500.0, "y": 400.0, "text": "Frogs"})
     return "delete_journal_note", {"note_id": note["record_id"]}, [], []
+
+
+# -- #826 group A --------------------------------------------------------------------
+
+_TOUR_KEYS = [
+    {"eye": [0.0, -500.0, 300.0], "target": [500.0, 500.0, 0.0], "fov_deg": 40.0},
+    {"eye": [1000.0, -500.0, 300.0], "target": [500.0, 500.0, 0.0], "fov_deg": 40.0},
+]
+_TOUR = {"name": "Idempotent Flight", "motion": "path", "keys": _TOUR_KEYS, "duration_s": 12.0}
+
+
+async def _case_set_north_orientation(_session: Any, _tmp: Path, _gui: Gui) -> Case:
+    return "set_north_orientation", {"angle_deg": 30.0}, [], []
+
+
+async def _case_save_camera_tour(_session: Any, _tmp: Path, _gui: Gui) -> Case:
+    return "save_camera_tour", {**_TOUR, "replace": True}, [], []
+
+
+async def _case_rename_camera_tour(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    await _ok(session, "save_camera_tour", _TOUR)
+    return "rename_camera_tour", {"name": "Idempotent Flight", "new_name": "Renamed"}, [], []
+
+
+async def _case_delete_camera_tour(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    await _ok(session, "save_camera_tour", _TOUR)
+    return "delete_camera_tour", {"name": "Idempotent Flight"}, [], []
+
+
+async def _case_edit_reference_point(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    point = await _ok(session, "create_reference_point", {"x": 500.0, "y": 400.0, "name": "A"})
+    item = str(point["item_id"])
+    return "edit_reference_point", {"item_id": item, "name": "B", "size": 10.0}, [item], []
 
 
 async def _file_case(session: Any, tmp: Path, tool: str, name: str, **extra: Any) -> Case:
@@ -683,6 +719,12 @@ _REST: dict[str, Setup] = {
     "remove_background_image": _case_remove_background_image,
     "set_georeference": _case_set_georeference,
     "clear_georeference": _case_clear_georeference,
+    # #826 group A
+    "set_north_orientation": _case_set_north_orientation,
+    "save_camera_tour": _case_save_camera_tour,
+    "rename_camera_tour": _case_rename_camera_tour,
+    "delete_camera_tour": _case_delete_camera_tour,
+    "edit_reference_point": _case_edit_reference_point,
 }
 #: The property tools refuse a repeat as ``unchanged`` (ADR-084 addendum, #816).
 _REFUSES_REPEAT = {
@@ -696,6 +738,8 @@ _REFUSES_REPEAT = {
     # #1041: the same georeference again is refused ("already has this georeference");
     # clear_georeference is not listed: its repeat finds nothing to clear (no "already")
     "set_georeference",
+    # #826 group A: "already lies at", "already keeps exactly", "already looks and sits"
+    "set_north_orientation", "save_camera_tour", "edit_reference_point",
 }
 
 
@@ -899,7 +943,8 @@ def test_the_parametrised_cases_cover_every_remaining_idempotent_tool() -> None:
     The modules are not listed: a new one is covered the day it registers a tool."""
     declared = _idempotent_tools_of(None)
     layer_and_object = {
-        "set_object_layer", "rename_layer", "set_layer_property", "set_active_layer",
-        "reorder_layers", "set_object_position", "delete_layer", "delete_object",
+        "set_object_layer", "set_objects_layer", "rename_layer", "set_layer_property",
+        "set_active_layer", "reorder_layers", "set_object_position", "delete_layer",
+        "delete_object",
     }
     assert declared - layer_and_object - _OWN_TESTS == {_tool(case) for case in _REST}

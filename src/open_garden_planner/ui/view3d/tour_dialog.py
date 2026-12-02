@@ -93,6 +93,7 @@ from open_garden_planner.core.scene3d.camera import (
     CameraPose,
 )
 from open_garden_planner.ui.date_fields import as_date_field, as_time_field
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.units_notifier import units_notifier
 
 from .tour_recorder import TourRecorder, TourResult, translated_failure
@@ -202,17 +203,21 @@ class TourDialog(QDialog):
         self.tour_combo = QComboBox(group)
         self.tour_combo.setToolTip(self.tr(
             "The tours kept in this plan. They are saved with the plan file."))
-        self.tour_combo.currentIndexChanged.connect(self._on_tour_chosen)
+        bind_signal(
+            self.tour_combo.currentIndexChanged,
+            self._on_tour_chosen,
+            view_only="Loads a saved tour into the dialog's controls; nothing is written until Save Tour.",
+        )
         layout.addWidget(self.tour_combo)
         row = QHBoxLayout()
         self.save_tour_button = QPushButton(self.tr("Save Tour"), group)
-        self.save_tour_button.clicked.connect(self.save_tour)
+        bind_signal(self.save_tour_button.clicked, self.save_tour, op="save_camera_tour")
         self.save_tour_as_button = QPushButton(self.tr("Save Tour As..."), group)
-        self.save_tour_as_button.clicked.connect(self._ask_save_as)
+        bind_signal(self.save_tour_as_button.clicked, self._ask_save_as, op="save_camera_tour")
         self.rename_tour_button = QPushButton(self.tr("Rename..."), group)
-        self.rename_tour_button.clicked.connect(self._ask_rename)
+        bind_signal(self.rename_tour_button.clicked, self._ask_rename, op="rename_camera_tour")
         self.delete_tour_button = QPushButton(self.tr("Delete"), group)
-        self.delete_tour_button.clicked.connect(self.delete_tour)
+        bind_signal(self.delete_tour_button.clicked, self.delete_tour, op="delete_camera_tour")
         for button in (self.save_tour_button, self.save_tour_as_button,
                        self.rename_tour_button, self.delete_tour_button):
             button.setAutoDefault(False)   # Enter in a field must not save or delete a tour
@@ -229,7 +234,11 @@ class TourDialog(QDialog):
         self.motion_combo.addItem(self.tr("Drone Orbit Around the Plan"), "orbit")
         self.motion_combo.addItem(self.tr("Fly Through My Keyframes"), "path")
         self.motion_combo.addItem(self.tr("Keep the Current View"), "hold")
-        self.motion_combo.currentIndexChanged.connect(self._sync_controls)
+        bind_signal(
+            self.motion_combo.currentIndexChanged,
+            self._sync_controls,
+            view_only="Edits the dialog's unsaved tour draft only.",
+        )
         layout.addWidget(self.motion_combo)
         self._motion_pages = QStackedWidget(group)
         # the orbit
@@ -244,11 +253,19 @@ class TourDialog(QDialog):
         self.turns_spin.setToolTip(self.tr(
             "How much of a turn the drone makes. Less than a full turn keeps a garden "
             "with a house on one side on its garden side."))
-        self.turns_spin.valueChanged.connect(self._sync_controls)
+        bind_signal(
+            self.turns_spin.valueChanged,
+            self._sync_controls,
+            view_only="Edits the dialog's unsaved tour draft only.",
+        )
         orbit_form.addRow(self.tr("Turns:"), self.turns_spin)
         self.clockwise_check = QCheckBox(self.tr("Clockwise"), orbit)
         self.clockwise_check.setChecked(True)
-        self.clockwise_check.toggled.connect(self._sync_controls)
+        bind_signal(
+            self.clockwise_check.toggled,
+            self._sync_controls,
+            view_only="Edits the dialog's unsaved tour draft only.",
+        )
         orbit_form.addRow("", self.clockwise_check)
         self.pitch_spin = QDoubleSpinBox(orbit)
         self.pitch_spin.setDecimals(1)
@@ -259,7 +276,11 @@ class TourDialog(QDialog):
         self.pitch_spin.setToolTip(self.tr(
             "How steeply the camera looks down at the garden. A low tilt shows the horizon "
             "and the sky; a high one looks down into the beds."))
-        self.pitch_spin.valueChanged.connect(self._pitch_edited)
+        bind_signal(
+            self.pitch_spin.valueChanged,
+            self._pitch_edited,
+            view_only="Edits the dialog's unsaved tour draft only.",
+        )
         orbit_form.addRow(self.tr("Camera tilt:"), self.pitch_spin)
         self.ease_check = QCheckBox(self.tr("Start and stop smoothly"), orbit)
         self.ease_check.setChecked(True)
@@ -267,7 +288,11 @@ class TourDialog(QDialog):
             "The camera speeds up gently at the start and slows down to a stop at the end. "
             "Turn it off for a video that plays in a loop: then the end leads straight back "
             "into the start."))
-        self.ease_check.toggled.connect(self._sync_controls)
+        bind_signal(
+            self.ease_check.toggled,
+            self._sync_controls,
+            view_only="Edits the dialog's unsaved tour draft only.",
+        )
         orbit_form.addRow("", self.ease_check)
         self._orbit_hint = QLabel(orbit)
         self._orbit_hint.setWordWrap(True)
@@ -276,7 +301,11 @@ class TourDialog(QDialog):
         self.orbit_view_button.setAutoDefault(False)
         self.orbit_view_button.setToolTip(self.tr(
             "Start the orbit exactly where the 3D view is now, with the view's own tilt."))
-        self.orbit_view_button.clicked.connect(self._use_current_view)
+        bind_signal(
+            self.orbit_view_button.clicked,
+            self._use_current_view,
+            view_only="Starts the draft at the view's camera again; nothing is written.",
+        )
         orbit_row = QHBoxLayout()
         orbit_row.addWidget(self.orbit_view_button)
         orbit_row.addStretch(1)
@@ -291,13 +320,25 @@ class TourDialog(QDialog):
         self.keys_list.setMaximumHeight(110)
         keys_layout.addWidget(self.keys_list, 0, 0, 3, 1)
         self.add_key_button = QPushButton(self.tr("Add Current View"), keys)
-        self.add_key_button.clicked.connect(self.add_key)
+        bind_signal(
+            self.add_key_button.clicked,
+            self.add_key,
+            view_only="Adds the view's camera to the dialog's unsaved draft only.",
+        )
         keys_layout.addWidget(self.add_key_button, 0, 1)
         self.remove_key_button = QPushButton(self.tr("Remove"), keys)
-        self.remove_key_button.clicked.connect(self._remove_key)
+        bind_signal(
+            self.remove_key_button.clicked,
+            self._remove_key,
+            view_only="Removes a camera key from the dialog's unsaved draft only.",
+        )
         keys_layout.addWidget(self.remove_key_button, 1, 1)
         self.loop_check = QCheckBox(self.tr("Fly back to the start"), keys)
-        self.loop_check.toggled.connect(self._sync_controls)
+        bind_signal(
+            self.loop_check.toggled,
+            self._sync_controls,
+            view_only="Edits the dialog's unsaved tour draft only.",
+        )
         keys_layout.addWidget(self.loop_check, 2, 1)
         self._motion_pages.addWidget(keys)
         # the held view
@@ -309,7 +350,11 @@ class TourDialog(QDialog):
         held_layout.addWidget(self._held_hint)
         self.held_view_button = QPushButton(self.tr("Use Current View"), held)
         self.held_view_button.setAutoDefault(False)
-        self.held_view_button.clicked.connect(self._use_current_view)
+        bind_signal(
+            self.held_view_button.clicked,
+            self._use_current_view,
+            view_only="Starts the draft at the view's camera again; nothing is written.",
+        )
         held_layout.addWidget(self.held_view_button, 0, Qt.AlignmentFlag.AlignLeft)
         held_layout.addStretch(1)
         self._motion_pages.addWidget(held)
@@ -323,7 +368,11 @@ class TourDialog(QDialog):
         self.time_combo.addItem(self.tr("Stay at the Plan's Date and Time"), "none")
         self.time_combo.addItem(self.tr("Time-Lapse of a Day"), "day")
         self.time_combo.addItem(self.tr("Time-Lapse Through the Year"), "year")
-        self.time_combo.currentIndexChanged.connect(self._sync_controls)
+        bind_signal(
+            self.time_combo.currentIndexChanged,
+            self._sync_controls,
+            view_only="Edits the dialog's unsaved tour draft only.",
+        )
         layout.addWidget(self.time_combo)
         self._time_pages = QStackedWidget(group)
         self._time_pages.addWidget(QWidget(group))
@@ -352,10 +401,26 @@ class TourDialog(QDialog):
         year_form.addStretch(1)
         self._time_pages.addWidget(year)
         layout.addWidget(self._time_pages)
-        self.time_from.timeChanged.connect(self._sync_controls)
-        self.time_to.timeChanged.connect(self._sync_controls)
-        self.date_from.dateChanged.connect(self._dates_changed)
-        self.date_to.dateChanged.connect(self._dates_changed)
+        bind_signal(
+            self.time_from.timeChanged,
+            self._sync_controls,
+            view_only="Edits the dialog's unsaved tour draft only.",
+        )
+        bind_signal(
+            self.time_to.timeChanged,
+            self._sync_controls,
+            view_only="Edits the dialog's unsaved tour draft only.",
+        )
+        bind_signal(
+            self.date_from.dateChanged,
+            self._dates_changed,
+            view_only="Edits the dialog's unsaved tour draft only.",
+        )
+        bind_signal(
+            self.date_to.dateChanged,
+            self._dates_changed,
+            view_only="Edits the dialog's unsaved tour draft only.",
+        )
         return group
 
     def _dates_changed(self, *_arguments: object) -> None:
@@ -375,19 +440,31 @@ class TourDialog(QDialog):
         self.duration_spin.setToolTip(self.tr(
             "How long the video lasts. A drone orbit takes 30 s a turn until you set a "
             "length here."))
-        self.duration_spin.valueChanged.connect(self._duration_edited)
+        bind_signal(
+            self.duration_spin.valueChanged,
+            self._duration_edited,
+            view_only="Edits the dialog's unsaved tour draft only.",
+        )
         form.addRow(self.tr("Duration:"), self.duration_spin)
         self.fps_combo = QComboBox(group)
         for rate in FRAME_RATES:
             self.fps_combo.addItem(self.tr("{rate} frames per second").format(rate=rate), rate)
         self.fps_combo.setCurrentIndex(self.fps_combo.findData(DEFAULT_FPS))
-        self.fps_combo.currentIndexChanged.connect(self._sync_controls)
+        bind_signal(
+            self.fps_combo.currentIndexChanged,
+            self._sync_controls,
+            view_only="Edits the dialog's unsaved tour draft only.",
+        )
         form.addRow(self.tr("Frame rate:"), self.fps_combo)
         self.size_combo = QComboBox(group)
         for width, height in TOUR_SIZES:
             self.size_combo.addItem(f"{width} x {height}")
         self.size_combo.setCurrentIndex(TOUR_SIZES.index(DEFAULT_SIZE))
-        self.size_combo.currentIndexChanged.connect(self._sync_controls)
+        bind_signal(
+            self.size_combo.currentIndexChanged,
+            self._sync_controls,
+            view_only="Edits the dialog's unsaved tour draft only.",
+        )
         form.addRow(self.tr("Size:"), self.size_combo)
         # How the video is encoded: not part of a saved tour, like the look (#807)
         self.quality_combo = QComboBox(group)
@@ -406,7 +483,11 @@ class TourDialog(QDialog):
         self.preview_button = QPushButton(self.tr("Preview"), self)
         self.preview_button.setToolTip(self.tr(
             "Play the tour small and in real time, here in this window. Saves nothing."))
-        self.preview_button.clicked.connect(self.preview)
+        bind_signal(
+            self.preview_button.clicked,
+            self.preview,
+            view_only="Plays the tour small in the dialog; it writes no file and nothing in the plan.",
+        )
         row.addWidget(self.preview_button)
         row.addStretch(1)
         self.video_button = QPushButton(self.tr("Save Video..."), self)
@@ -420,7 +501,7 @@ class TourDialog(QDialog):
         self.cancel_button.hide()
         row.addWidget(self.cancel_button)
         self.close_button = QPushButton(self.tr("Close"), self)
-        self.close_button.clicked.connect(self.close)
+        bind_signal(self.close_button.clicked, self.close, view_only="Closes the dialog.")
         row.addWidget(self.close_button)
         return row
 
@@ -749,11 +830,34 @@ class TourDialog(QDialog):
         tour = self._draft(name)
         if tour is None or self._recorder is not None or not self._capture.tours_connected:
             return False
+        # The binding and the pinned views as they are, put back if the save is refused.
+        before = (self._bound, self._orbit_start, self._orbit_pitch, self._held_view)
         self._bound = tour.name   # before the list comes back (``_refresh_tours``)
         self._pin(tour)
-        self._capture.save_tour(tour)
+        refused = self._capture.save_tour(tour)   # the operation ``save_camera_tour`` (#826)
+        if refused is not None:
+            self._bound, self._orbit_start, self._orbit_pitch, self._held_view = before
+            self._note(self.tour_refusal_messages(tour.name).get(
+                refused, self.tr("The tour could not be saved in the plan.")))
+            return False
         self._note(self.tr("Saved the tour '{name}' in the plan.").format(name=tour.name))
         return True
+
+    def tour_refusal_messages(self, name: str) -> dict[str, str]:
+        """The text for each refusal code of the tour operations (``view3d.TOUR_CODES``),
+        in the user's language; ``name`` is the tour the request names."""
+        from open_garden_planner.core.camera_tours import MAX_TOURS
+
+        failed = self.tr("The tour could not be saved in the plan.")
+        return {
+            "invalid_tour": failed,
+            "invalid_name": failed,
+            "unchanged": self.tr("Saved the tour '{name}' in the plan.").format(name=name),
+            "name_taken": self.tr("A tour named '{name}' already exists.").format(name=name),
+            "too_many_tours": self.tr(
+                "A plan keeps at most {count} tours. Delete one first.").format(count=MAX_TOURS),
+            "unknown_tour": self.tr("The tour is no longer in the plan."),
+        }
 
     def _note(self, text: str) -> None:
         self._tour_note = text
@@ -792,7 +896,12 @@ class TourDialog(QDialog):
             self._note(self.tr("A tour named '{name}' already exists.").format(name=other.name))
             return False
         old, self._bound = self._bound, name
-        self._capture.rename_tour(old, name)
+        refused = self._capture.rename_tour(old, name)   # ``rename_camera_tour`` (#826)
+        if refused is not None:
+            self._bound = old
+            self._note(self.tour_refusal_messages(name).get(
+                refused, self.tr("The tour could not be saved in the plan.")))
+            return False
         self._status.setText("")
         return True
 
@@ -801,7 +910,11 @@ class TourDialog(QDialog):
         if self._bound is None or self._recorder is not None:
             return False
         name, self._bound = self._bound, None
-        self._capture.delete_tour(name)
+        refused = self._capture.delete_tour(name)   # ``delete_camera_tour`` (#826)
+        if refused is not None:
+            self._note(self.tour_refusal_messages(name).get(
+                refused, self.tr("The tour could not be saved in the plan.")))
+            return False
         self._note(self.tr("Deleted the tour '{name}'. Undo brings it back.").format(name=name))
         return True
 

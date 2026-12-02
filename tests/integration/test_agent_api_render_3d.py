@@ -58,9 +58,9 @@ class Stand:
 
 
 def call(canvas: Any, qtbot: Any, stand: Stand | None, arguments: dict[str, Any]) -> dict[str, Any]:
-    from dataclasses import replace
-
-    server, _ = start_server(replace(_providers(canvas.scene()), render_3d=stand))
+    # ``stand=None`` names no 3D view: the bundle then states it has none.
+    answers = {} if stand is None else {"render_3d": stand}
+    server, _ = start_server(_providers(canvas.scene(), **answers))
     result: dict[str, Any] = {}
 
     async def body(session: Any) -> None:
@@ -185,9 +185,9 @@ def test_the_application_builds_its_provider_with_the_tool(
     monkeypatch.setattr(workspace_module, "_platform_draws_no_window", lambda: True)
     window = GardenPlannerApp()
     qtbot.addWidget(window)
-    providers = window._agent_host._build_agent_providers()
-    assert providers.render_3d is not None
+    providers = window._agent_host.build_dispatcher()
+    assert providers.has("render_3d")
     with pytest.raises(CaptureRefused) as refused:
-        providers.render_3d(None, (640, 360))   # no 3D view was ever opened in this window
+        providers.call("render_3d", camera=None, size=(640, 360))   # no 3D view was ever opened
     assert refused.value.code == "unavailable"
     assert window._workspace.host is None, "and it built none"

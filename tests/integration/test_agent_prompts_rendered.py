@@ -21,6 +21,7 @@ from open_garden_planner.app.settings import get_settings
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.ui.canvas.items import CircleItem, RectangleItem
 from tests.agent_api_helpers import start_server
+from tests.operation_calls import call_op
 
 
 @pytest.fixture
@@ -38,8 +39,13 @@ def garden(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
         plant = CircleItem(x, 150, 20, object_type=ObjectType.PERENNIAL,
                            layer_id=scene.active_layer.id)
         scene.addItem(plant)
-        win._do_agent_set_parent_bed(str(plant.item_id), str(bed.item_id))
-        win._do_agent_set_species(str(plant.item_id), species, True)
+        call_op(win, "set_parent_bed", item_id=str(plant.item_id), bed_id=str(bed.item_id))
+        call_op(
+            win, "set_species",
+            item_id=str(plant.item_id),
+            species=species,
+            apply_database_size=True,
+        )
     try:
         yield win, str(bed.item_id)
     finally:
@@ -48,7 +54,7 @@ def garden(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
 
 def _render(win: GardenPlannerApp, calls: list[tuple[str, dict[str, Any]]],
             qtbot: Any) -> dict[str, Any]:
-    server, _ = start_server(win._build_agent_providers())
+    server, _ = start_server(win._agent_host.build_dispatcher())
     out: dict[str, Any] = {}
 
     async def body() -> None:

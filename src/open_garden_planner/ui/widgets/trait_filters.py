@@ -4,6 +4,7 @@ from PyQt6.QtCore import QT_TR_NOOP, QCoreApplication, QSignalBlocker, pyqtSigna
 from PyQt6.QtWidgets import QGridLayout, QToolButton, QWidget
 
 from open_garden_planner.models.plant_data import PermacultureLayer, PlantFunction
+from open_garden_planner.ui.operations.binding import bind_signal
 
 
 def trait_label(value: str) -> str:
@@ -36,7 +37,7 @@ class TraitFilters(QWidget):
                 button = QToolButton(self)
                 button.setText(trait_label(value.value))
                 button.setCheckable(True)
-                button.toggled.connect(self.changed)
+                bind_signal(button.toggled, self.changed, view_only="Filters the gallery list.")
                 buttons[value.value] = button
         self._columns = 0
         self._arrange(4)

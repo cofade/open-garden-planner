@@ -4,20 +4,13 @@ from typing import Any
 
 
 def change_lifetime_date(item: Any, field: str, value: str | None) -> bool:
-    """One date edit = one command. Reject inverted intervals before mutation.
+    """One date edit = one undo step: the agent's ``set_plant_details`` (#816, #826).
 
-    The command and its checks come from
-    ``object_property_apply.lifetime_date_command`` (#816); a refusal is a
-    ``ValueError`` (``PropertyRefused``) whose message says what to send instead.
+    The command and its checks come from ``object_property_apply.lifetime_date_command``
+    through the operation; a refusal (an inverted interval, a date out of the plan's
+    range) is a ``ValueError`` (``PropertyRefused``) whose message says what to send
+    instead, raised before anything changes. Returns ``False`` when nothing changed.
     """
-    from open_garden_planner.ui.object_property_apply import lifetime_date_command
+    from open_garden_planner.ui.operations.properties import edit_plant_details
 
-    command = lifetime_date_command(item, field, value)
-    if command is None:
-        return False
-    scene = item.scene()
-    manager = getattr(scene, "_command_manager", None)
-    if manager is None:
-        return False
-    manager.execute(command)
-    return True
+    return edit_plant_details(None, item, {field: value})

@@ -24,6 +24,7 @@ import sys
 import tarfile
 from datetime import date, time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -43,6 +44,7 @@ from open_garden_planner.core.plan_io import PlanValidationError, validate_plan_
 from open_garden_planner.core.project import FILE_VERSION, ProjectData, ProjectManager
 from open_garden_planner.core.scene3d.camera import CameraPose
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
+from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.view3d.tour_dialog import TourDialog
 from tests.integration.test_directors_cut import Rig
 from tests.integration.test_view3d_workspace import build_app3d, first_pass
@@ -63,7 +65,9 @@ class TourRig(Rig):
         super().__init__(view, qtbot, folder)
         self.plan = ProjectManager()
         self.commands.stack_changed.connect(self.plan.mark_dirty)
-        self.workspace.capture.connect_tours(self.plan, self.commands)
+        # the app's one context: its plan and its undo stack (``AgentHost.op_context``)
+        self.workspace.capture.connect_tours(OpContext(SimpleNamespace(
+            canvas_scene=self.scene, canvas_view=view, _project_manager=self.plan)))
 
     def dialog(self) -> TourDialog:
         self.open_3d()
@@ -400,6 +404,23 @@ def test_choosing_another_tour_asks_before_it_throws_a_draft_away(
     choose(dialog, None)                                            # letting go loses nothing
     choose(dialog, "Drone")                                         # and nothing was changed
     assert asked == []
+    dialog.close()
+
+
+def test_a_refused_save_leaves_the_draft_unbound_and_unpinned(
+        rig: TourRig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#826 review: the dialog binds and pins its draft before ``save_camera_tour`` runs
+    (the list comes back during the save); a refusal puts both back and says why."""
+    dialog = rig.dialog()
+    dialog.motion_combo.setCurrentIndex(dialog.motion_combo.findData("orbit"))
+    before = (dialog._bound, dialog._orbit_start, dialog._orbit_pitch, dialog._held_view)
+    monkeypatch.setattr(rig.workspace.capture, "save_tour", lambda _tour: "too_many_tours")
+    depth = rig.commands.undo_depth
+    save_as(dialog, monkeypatch, "Refused Orbit")
+    assert (dialog._bound, dialog._orbit_start, dialog._orbit_pitch, dialog._held_view) == before
+    assert dialog._orbit_start is None, "the orbit still starts at the view"
+    assert "Delete one first" in dialog._status.text()
+    assert rig.commands.undo_depth == depth and rig.plan.camera_tours == ()
     dialog.close()
 
 

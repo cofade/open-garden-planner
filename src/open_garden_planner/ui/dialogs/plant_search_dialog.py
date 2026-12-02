@@ -34,6 +34,7 @@ from open_garden_planner.services.plant_api import (
 )
 from open_garden_planner.ui.edible_parts import display_edible_parts
 from open_garden_planner.ui.library_actions import toggle_favorite
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.plant_species_assignment import plant_source_label
 from open_garden_planner.ui.theme import set_text_role, theme_color
 
@@ -107,14 +108,22 @@ class PlantSearchDialog(QDialog):
         self.search_input.returnPressed.connect(self._perform_search)
 
         self.search_button = QPushButton(self.tr("Search"))
-        self.search_button.clicked.connect(self._perform_search)
+        bind_signal(
+            self.search_button.clicked,
+            self._perform_search,
+            view_only="Searches the plant catalogue and lists the results; nothing is written.",
+        )
 
         search_layout.addWidget(search_label)
         search_layout.addWidget(self.search_input)
         search_layout.addWidget(self.search_button)
         layout.addLayout(search_layout)
         self.online_button = QPushButton(self.tr("Search online"))
-        self.online_button.clicked.connect(lambda: self._perform_search(online=True))
+        bind_signal(
+            self.online_button.clicked,
+            lambda: self._perform_search(online=True),
+            view_only="Searches the online plant databases and lists the results; nothing is written.",
+        )
         search_layout.addWidget(self.online_button)
         from open_garden_planner.ui.widgets.trait_filters import TraitFilters
 
@@ -157,7 +166,7 @@ class PlantSearchDialog(QDialog):
         self.favorite_btn.setEnabled(False)
         self.favorite_btn.setCheckable(True)
         self.favorite_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.favorite_btn.clicked.connect(self._on_toggle_favorite)
+        bind_signal(self.favorite_btn.clicked, self._on_toggle_favorite, op="set_favorite")
         details_header.addWidget(self.favorite_btn)
 
         details_layout.addLayout(details_header)

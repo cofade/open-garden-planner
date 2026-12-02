@@ -184,7 +184,7 @@ from open_garden_planner.ui.canvas.sun_legend import (
     sun_legend_picture,
     sun_legend_size,
 )
-from open_garden_planner.ui.operations.binding import declare_key
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal, declare_key
 from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.operations.objects import (
     bed_link_command,
@@ -1808,7 +1808,11 @@ class CanvasView(QGraphicsView):
 
             if overdue and existing is None:
                 badge = SoilBadgeItem(item, bed_id)
-                badge.clicked.connect(self.soil_test_badge_clicked.emit)
+                bind_signal(
+                    badge.clicked,
+                    self.soil_test_badge_clicked.emit,
+                    op="record_soil_test",
+                )
                 self._canvas_scene.addItem(badge)
                 badge.update_position()
                 self._soil_badges[bed_id] = badge
@@ -2886,7 +2890,12 @@ class CanvasView(QGraphicsView):
             super().contextMenuEvent(event)
             return
         menu = QMenu(self)
-        import_action = menu.addAction(self.tr("Import Background Image..."))
+        import_action = bind_action(
+            self.tr("Import Background Image..."),
+            op="import_background_image",
+            parent=menu,
+        )
+        menu.addAction(import_action)
         selected = menu.exec(event.globalPos())
         if selected == import_action:
             self.import_background_image_requested.emit()
@@ -3667,9 +3676,20 @@ class CanvasView(QGraphicsView):
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """Handle key press for tool operations and editing."""
+        # One declaration for both Esc tests in this handler (gate G7 counts a key per
+        # handler): the inner-mode branch here and ``escape_ends_tool`` below.
+        is_escape = event.key() == declare_key(
+            "CanvasView.keyPressEvent", Qt.Key.Key_Escape,
+            view_only=(
+                "Leaves the innermost mode, or ends the active tool as picking another tool "
+                "does (the agent's set_active_tool runs the same deactivate). The active "
+                "tool's own key_press sees the Esc first; the Text and Callout tools' Esc "
+                "settles a pending note there and is counted at those tools."
+            ),
+        )
         # Esc's narrower meanings (calibration, vertex editing, group
         # drill-down) take an Esc of their own before a tool is ended.
-        if event.key() == Qt.Key.Key_Escape and self._escape_inner_mode():
+        if is_escape and self._escape_inner_mode():
             event.accept()
             return
 
@@ -3774,7 +3794,7 @@ class CanvasView(QGraphicsView):
         # Delegate to active tool first
         tool = self._tool_manager.active_tool
         escape_ends_tool = (
-            event.key() == Qt.Key.Key_Escape
+            is_escape   # declared at the top of this handler
             and getattr(tool, "tool_type", None) is not ToolType.SELECT
         )
         if escape_ends_tool and _in_text_edit:
@@ -4061,7 +4081,8 @@ class CanvasView(QGraphicsView):
         from open_garden_planner.core.operations import OPERATIONS
         from open_garden_planner.ui.operations import geometry  # noqa: F401  (registers them)
 
-        return OPERATIONS[name].fn(self.operation_context, **params)  # type: ignore[no-any-return]
+        result: dict[str, Any] = OPERATIONS[name].fn(self.operation_context, **params)
+        return result
 
     def _move_selected_items(self, event: QKeyEvent) -> None:
         """Move selected items based on arrow key with undo support.
@@ -4105,12 +4126,6 @@ class CanvasView(QGraphicsView):
         if not selected:
             return
 
-        # Include child plants of any selected beds (including group child beds):
-        # the same answer the drag and the agent's moves use (#813).
-        selected.extend(
-            carried_plants(self.operation_context, selected, skip_constrained=True)
-        )
-
         # Determine move distance: 1cm precision with Shift, otherwise grid size
         distance = (
             nudge_fine_cm(active_unit_system())
@@ -4138,61 +4153,101 @@ class CanvasView(QGraphicsView):
         ):
             dy = -distance  # Down arrow = negative Y (down in our flipped view)
 
+        if self._drill_down_item is None:
+            self._nudge_through_operation(selected, dx, dy)
+            return
+
+        # Include child plants of the focused member (a bed inside the group):
+        # the same answer the drag and the agent's moves use (#813).
+        selected.extend(
+            carried_plants(self.operation_context, selected, skip_constrained=True)
+        )
         # Clamp delta to keep items inside the canvas
         delta = self._clamp_delta_to_canvas(selected, QPointF(dx, dy))
         if delta.x() == 0 and delta.y() == 0:
             return
 
-        if self._drill_down_item is not None:
-            reason = self.drill_down_movement_reason()
-            if reason is not None:
-                self.set_status_message(reason)
-                return
-            # A group member lives in the group frame; the scene arrow delta
-            # must turn with a rotated group before it is applied to pos().
-            # Only the focused member is listed: the command's own expansion
-            # carries its bed children with the member's NET scene delta, so a
-            # top-level plant linked to it is not given a rotated local delta
-            # (#1021 review).
-            member = self._drill_down_item
-            self._command_manager.execute(
-                move_command(
-                    [(member, self._delta_in_parent_frame(member, delta))],
-                    delta_frame="local",
-                    uniform=True,
-                )
-            )
+        reason = self.drill_down_movement_reason()
+        if reason is not None:
+            self.set_status_message(reason)
             return
-
-        # Check for constraint propagation
-        graph = self._canvas_scene.constraint_graph
-        if graph.constraints:
-            propagated_deltas = self._compute_constraint_propagation(
-                selected,
-                delta,
+        # A group member lives in the group frame; the scene arrow delta
+        # must turn with a rotated group before it is applied to pos().
+        # Only the focused member is listed: the command's own expansion
+        # carries its bed children with the member's NET scene delta, so a
+        # top-level plant linked to it is not given a rotated local delta
+        # (#1021 review).
+        member = self._drill_down_item
+        self._command_manager.execute(
+            move_command(
+                [(member, self._delta_in_parent_frame(member, delta))],
+                delta_frame="local",
+                uniform=True,
             )
-            if propagated_deltas:
-                # Combine dragged + propagated into per-item deltas
-                all_deltas: list[tuple[QGraphicsItem, QPointF]] = [
-                    (item, delta) for item in selected
-                ]
-                all_deltas.extend(propagated_deltas)
-                command = move_command(
-                    all_deltas,
-                    delta_frame="local",
-                    uniform=False,
-                    description=QCoreApplication.translate(
-                        "Commands", "Move items (constrained)"
-                    ),
-                )
-                self._command_manager.execute(command)
-                return
-
-        # Move with undo support (no constraints)
-        command = move_command(
-            [(item, delta) for item in selected], delta_frame="scene", uniform=True
         )
-        self._command_manager.execute(command)
+
+    def _nudge_through_operation(
+        self, selected: list[QGraphicsItem], dx: float, dy: float
+    ) -> None:
+        """The arrow-key nudge of a top-level selection: the agent's ``move_objects``.
+
+        One body for both (#826 group B): the plants a moved bed holds ride along, one
+        common offset is clamped to the canvas, and a constrained object's partners follow
+        in the same undo step (``plan_constrained``). The GUI's own keywords: a selected
+        journal pin moves too, and a selected item without an object id (a background
+        image) rides along by the same offset. A move the canvas edge cancels stays
+        silent, as it always was; any other refusal is said in the status bar.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.resolve import item_uuid
+        from open_garden_planner.ui.operations.selection import move_objects
+
+        addressed = [item for item in selected if item_uuid(item) is not None]
+        riders = [item for item in selected if item_uuid(item) is None]
+        try:
+            move_objects(
+                self.operation_context,
+                item_ids=[str(item_uuid(item)) for item in addressed],
+                dx=dx,
+                dy=dy,
+                allow_journal_pins=True,
+                riders=riders,
+            )
+        except OperationRefused as refused:
+            if refused.code in ("at_edge", "no_offset"):
+                return
+            self.set_status_message(message_for(self.nudge_refusal_messages(), refused))
+
+    @staticmethod
+    def nudge_refusal_messages() -> dict[str, str]:
+        """The status text for each code ``move_objects`` can raise at the nudge
+        (``selection.MOVE_OBJECTS_CODES``; ``test_gui_refusal_messages``)."""
+        from open_garden_planner.core.tools.refusal_messages import common_messages
+
+        gone = QCoreApplication.translate("CanvasView", "An object of the selection is no longer in the plan")
+        unkept = QCoreApplication.translate("CanvasView", "The move would break a constraint that cannot be kept; nothing was moved")
+        return {
+            **common_messages(),
+            "not_a_list": gone,
+            "empty_list": gone,
+            "repeated_id": gone,
+            "duplicate_uuid": QCoreApplication.translate("CanvasView", "Two objects of the plan share one id; nothing was moved"),
+            "bad_offset": QCoreApplication.translate("CanvasView", "The step is not a number; nothing was moved"),
+            "no_offset": QCoreApplication.translate("CanvasView", "The step is zero; nothing was moved"),
+            "at_edge": QCoreApplication.translate("CanvasView", "The selection is already at the edge of the plan"),
+            "fixed": QCoreApplication.translate("CanvasView", "An object of the selection is locked in place; nothing was moved"),
+            "constrained_group_member": QCoreApplication.translate(
+                "CanvasView",
+                "A constraint reaches into a group; remove it or ungroup first. Nothing was moved",
+            ),
+            "constraint_unverifiable": QCoreApplication.translate(
+                "CanvasView",
+                "A constraint holds an object that cannot follow the move; nothing was moved",
+            ),
+            "constraints_unsatisfiable": unkept,
+            "constraint_broken": unkept,
+        }
 
     def _finalize_drag_move(self) -> None:
         """Create undo command for mouse drag movement if items moved.

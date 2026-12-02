@@ -3,7 +3,8 @@
 Eleven tools, one operation each (``ui/operations/view3d.py``): the state, the mode, the
 camera, the walk, the analysis switches, the years ahead, the weather, photo mode, a saved
 photo, a recorded tour and its cancel. None is an undo step: they change what the 3D view
-shows, or write a file. Every model is a module-level name because the SDK evaluates a
+shows, or write a file. Four more read and edit the camera tours KEPT IN THE PLAN (#826):
+``list_camera_tours`` and three writes that are one undo step each. Every model is a module-level name because the SDK evaluates a
 tool's annotations with this module's globals.
 """
 
@@ -15,19 +16,22 @@ import anyio
 from pydantic import StrictBool
 
 from open_garden_planner.core.agent.schema_view3d import (
+    CameraTourChange,
+    CameraTourList,
     PhotoSaved,
     ThreeDChange,
     ThreeDState,
     TourCameraKey,
+    TourOrbit,
     TourStarted,
 )
 
 if TYPE_CHECKING:
-    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.providers import OperationDispatcher
     from open_garden_planner.agent_api.registry import Registrar
 
 
-def register(r: Registrar, providers: AgentProviders) -> None:
+def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the 3D workspace tools on ``r``."""
 
     @r.tool(effect="read", gate="open", toolset="view")
@@ -49,6 +53,20 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         """
         result = await anyio.to_thread.run_sync(lambda: providers.call("get_3d_state"))
         return ThreeDState(**result)
+
+    @r.tool(effect="read", gate="open", toolset="view")
+    async def list_camera_tours() -> CameraTourList:
+        """List the camera tours kept in the plan (the Camera Tour dialog's saved tours).
+
+        Each tour has its name, its motion ('orbit', 'path' or 'hold') with the keys,
+        orbit or held camera it flies, whether a path is closed, an optional time-lapse
+        range (date_range over the year or time_range over a day), its duration, frame
+        rate and picture size. Positions are scene centimetres: east, north (+y), height.
+        Change one with save_camera_tour (replace=true), rename_camera_tour or
+        delete_camera_tour. Reading needs no 3D view.
+        """
+        result = await anyio.to_thread.run_sync(lambda: providers.call("list_camera_tours"))
+        return CameraTourList(**result)
 
     if r.writes_active:
 
@@ -360,3 +378,110 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 lambda: providers.call("cancel_3d_recording")
             )
             return ThreeDChange(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="view",
+                additive=False, idempotent=True)
+        async def save_camera_tour(
+            name: str,
+            motion: Literal["orbit", "path", "hold"],
+            duration_s: float = 12.0,
+            fps: Literal[24, 25, 30, 50, 60] = 30,
+            size: list[int] | None = None,
+            keys: list[TourCameraKey] | None = None,
+            closed: StrictBool = False,
+            orbit: TourOrbit | None = None,
+            held: TourCameraKey | None = None,
+            date_range: list[str] | None = None,
+            time_range: list[str] | None = None,
+            replace: StrictBool = False,
+        ) -> CameraTourChange:
+            """Keep a camera tour in the plan under a name (one undoable step).
+
+            The same as Save Tour / Save Tour As in the Camera Tour dialog: the plan file
+            keeps the tour, and the dialog offers it under 'Tours in This Plan'. The
+            parameters are the fields list_camera_tours returns, so a listed tour can be
+            changed and saved back. Positions are scene centimetres: east, north (+y),
+            height. motion 'path' flies through two or more keys in order (closed returns
+            to the first); 'orbit' needs orbit (the ground point circled, the start
+            distance, yaw and pitch, turns, clockwise, ease); 'hold' needs held (one still
+            camera). date_range ['YYYY-MM-DD', 'YYYY-MM-DD'] makes a time-lapse over the
+            year, time_range ['HH:MM', 'HH:MM'] one over a day (not both). Nothing of the 3D
+            view is needed; to make a video, pass the tour's camera to record_3d_tour (it
+            names a held camera motion 'held' and takes an orbit as one key, eye and ground
+            target, and records the plan's date and time as they are). One Ctrl+Z restores
+            the plan's tours as they were.
+
+            Fails, with nothing changed, if a value is outside its limits (a name of 1 to
+            60 characters, duration_s 1 to 600, turns 0.25 to 4 with two decimals at most,
+            the fps and size listed, a key's eye and target apart and within 10 km), if the
+            keys, orbit or held do not fit the motion, if the plan already has a tour of
+            that name (names ignore case) and replace is false, if the plan already keeps
+            50 tours, or if it already keeps exactly this tour.
+
+            Args:
+                name: The tour's name; a tour of the same name is replaced only with
+                    replace=true.
+                motion: 'orbit', 'path' or 'hold'.
+                duration_s: Length in seconds, 1 to 600; default 12.
+                fps: Frames per second.
+                size: Picture size [width, height]; default [1920, 1080].
+                keys: Camera keys {eye, target, fov_deg} of a 'path' tour.
+                closed: A path returns to its first key.
+                orbit: The orbit of an 'orbit' tour.
+                held: The camera {eye, target, fov_deg} of a 'hold' tour.
+                date_range: First and last day of a year time-lapse, 'YYYY-MM-DD'.
+                time_range: Start and end time of a day time-lapse, 'HH:MM'.
+                replace: Replace a tour the plan has under this name.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "save_camera_tour", name=name, motion=motion,
+                    keys=None if keys is None else [key.model_dump() for key in keys],
+                    held=None if held is None else held.model_dump(),
+                    orbit=None if orbit is None else orbit.model_dump(),
+                    closed=closed, date_range=date_range, time_range=time_range,
+                    duration_s=duration_s, fps=fps, size=size, replace=replace)
+            )
+            return CameraTourChange(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="view",
+                additive=False, idempotent=True)
+        async def rename_camera_tour(name: str, new_name: str) -> CameraTourChange:
+            """Rename a camera tour kept in the plan (one undoable step).
+
+            The same as Rename... in the Camera Tour dialog. Names ignore case when a tour
+            is looked up, and a change of case alone is a rename. One Ctrl+Z restores the
+            old name.
+
+            Fails, with nothing changed, if the plan has no tour named name (see
+            list_camera_tours), if new_name is empty after cleaning (one line, at most 60
+            characters), if it is the tour's name already, or if another tour has it.
+
+            Args:
+                name: The tour's current name.
+                new_name: Its new name.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call("rename_camera_tour", name=name, new_name=new_name)
+            )
+            return CameraTourChange(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="view",
+                additive=False, idempotent=True)
+        async def delete_camera_tour(name: str) -> CameraTourChange:
+            """Remove a camera tour from the plan (one undoable step).
+
+            The same as Delete in the Camera Tour dialog. Names ignore case. One Ctrl+Z
+            brings the tour back in its place. A video already recorded from it is not
+            touched.
+
+            Fails, with nothing changed, if the plan has no tour of that name (see
+            list_camera_tours).
+
+            Args:
+                name: The tour's name.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call("delete_camera_tour", name=name)
+            )
+            return CameraTourChange(**result)

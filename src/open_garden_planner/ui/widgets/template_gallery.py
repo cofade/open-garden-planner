@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.app.settings import active_language
 from open_garden_planner.services.example_library import gallery_entries
+from open_garden_planner.ui.operations.binding import bind_signal
 
 
 class TemplateGallery(QWidget):
@@ -50,7 +51,8 @@ class TemplateGallery(QWidget):
         layout.addWidget(self.description)
         self.open_button = QPushButton(self.tr("Open Selected"))
         self.open_button.setEnabled(False)
-        self.open_button.clicked.connect(self._open)
+        # The window runs new_plan_from_template with the chosen file.
+        bind_signal(self.open_button.clicked, self._open, op="new_plan_from_template")
         layout.addWidget(self.open_button)
         self.list.currentItemChanged.connect(self._selection_changed)
         self.list.itemDoubleClicked.connect(self._open)

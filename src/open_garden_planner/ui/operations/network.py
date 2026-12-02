@@ -136,16 +136,25 @@ def prepare_plant_search(
     return {"request": PlantSearchRequest(manager, text, count, configured)}
 
 
-def require_species_target(ctx: OpContext, item_id: str) -> Any:
+def require_species_target(
+    ctx: OpContext, item_id: str, *, allow_constrained: bool = False,
+    allow_group_member: bool = False,
+) -> Any:
     """The plant a species is applied to: a plant, editable, without a constraint.
 
     A species assignment resizes the plant's footprint, so it clears the same
     constraint gate ``set_species`` and ``resize_object`` do. The GUI asks it before its
     "apply the database values?" question, so a plant that cannot take the species is
-    refused before the user is asked anything.
+    refused before the user is asked anything. ``allow_constrained`` is the Plant
+    Details panel's alone (#826): its Load and Create Custom Plant always applied a
+    record to a constrained plant, and still do; ``allow_group_member`` likewise, for a
+    plant drilled into in its group (FR-DRILL-02, as ``set_species`` allows).
     """
-    item = resolve_plant(ctx, item_id, "apply_online_species")
-    require_unconstrained(ctx, item, item_id, "apply_online_species")
+    item = resolve_plant(
+        ctx, item_id, "apply_online_species", allow_group_member=allow_group_member
+    )
+    if not allow_constrained:
+        require_unconstrained(ctx, item, item_id, "apply_online_species")
     return item
 
 
@@ -194,6 +203,8 @@ def apply_species_record(
     item_id: str,
     species: dict[str, Any],
     apply_database_size: bool = True,
+    allow_constrained: bool = False,
+    allow_group_member: bool = False,
 ) -> dict[str, Any]:
     """Give a plant a species record (an online or a catalog one): one undo step.
 
@@ -209,6 +220,13 @@ def apply_species_record(
     Refuses when the plant is gone or no longer a plant (the user may have changed the
     plan during the fetch), when it is locked or constrained, and when applying it
     would change nothing (the same record and footprint).
+
+    ``allow_constrained`` is GUI-only; the agent's tool never passes it: Load and Create
+    Custom Plant in Plant Details give a constrained plant the record as they always did
+    (a species change resizes the footprint, which the agent is refused).
+    ``allow_group_member`` is GUI-only; the agent's tool never passes it: the same entries
+    reach a member of a group the user drilled into (FR-DRILL-02).
+    ``core.operations.GUI_ONLY_KWARGS`` lists both and gate G4 fails a tool that passes one.
     """
     from open_garden_planner.services.bundled_species_db import merge_calendar_data
     from open_garden_planner.ui.plant_species_assignment import build_species_command
@@ -222,7 +240,10 @@ def apply_species_record(
         )
     if not isinstance(apply_database_size, bool):
         raise OperationRefused("not_a_bool", "apply_database_size must be true or false.")
-    item = require_species_target(ctx, item_id)
+    item = require_species_target(
+        ctx, item_id, allow_constrained=allow_constrained,
+        allow_group_member=allow_group_member,
+    )
     merged = merge_calendar_data(dict(species))
     command = build_species_command(item, merged, confirm=lambda: apply_database_size)
     # The same record again still applies when it would reset a resized footprint (the

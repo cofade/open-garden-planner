@@ -94,13 +94,13 @@ Held in [ADR: ADR-035: AI Client Onboarding — Safe Cross-App Config Registrati
 
 ### PF-API-10
 
-- **Rule:** A required field on a dataclass such as `AgentProviders` is a contract with every constructor, including the providers `--selftest` builds, so an extension is checked by `--selftest`, not only pytest.
+- **Rule:** A construction contract of the Agent API server is a contract with every builder, including the one `--selftest` builds, so an extension is checked by `--selftest`, not only pytest (since #826 the selftest serves `stub_dispatcher()`, which names no operation, so a new tool cannot break it).
 - **Pinned by:** none — the body names only the frozen exe's `--selftest` run, which is not a pytest test.
 - **Source:** #277, #291, #365
 - **Status:** standing
 - **Legacy:** b1faaa9 README L195
 
-- **A required dataclass field is a contract with an explicit consumer list, not a struct you can extend freely.** (Issue #365): adding `new_plan`/`open_plan` to `agent_api.providers.AgentProviders` is two lines that five test harnesses and one production path pick up automatically *only if you go and edit them*. The one that bites is `main.py`'s `--selftest`, which builds its own throwaway `AgentProviders` to prove the Agent API can bind. All 6304 ordinary tests passed while `--selftest` failed with `TypeError: missing 2 required positional arguments` — the product path constructs the real providers from the application, and every harness that touches it had been updated. Same class as #277 and #291: a subsystem dead while the process is alive. When you extend it, run `--selftest` (exit 0) rather than trusting a green `pytest`.
+- **A required dataclass field is a contract with an explicit consumer list, not a struct you can extend freely.** (Issue #365): adding `new_plan`/`open_plan` to `agent_api.providers.AgentProviders` is two lines that five test harnesses and one production path pick up automatically *only if you go and edit them*. The one that bites is `main.py`'s `--selftest`, which builds its own throwaway `AgentProviders` to prove the Agent API can bind. All 6304 ordinary tests passed while `--selftest` failed with `TypeError: missing 2 required positional arguments` — the product path constructs the real providers from the application, and every harness that touches it had been updated. Same class as #277 and #291: a subsystem dead while the process is alive. When you extend it, run `--selftest` (exit 0) rather than trusting a green `pytest`. The per-field bundle is gone since #826 (`AgentProviders` was replaced by `OperationDispatcher`; `main.py` builds `stub_dispatcher()`), but the lesson stands for any change to how the server is built.
 
 ### PF-API-11
 
@@ -268,7 +268,8 @@ dogfood harness found none of them.
   provider methods and prompt renderers directly. Explicit aggregate schemas
   now preserve per-bed coverage; the prompt extracts its requested bed.
   `TestRealMcpTransport` in `tests/integration/test_agent_task_soil_tools.py`
-  calls all nine tools and both prompts using `app._build_agent_providers()`.
+  calls all nine tools and both prompts through the app's own dispatcher
+  (`app._agent_host.build_dispatcher()`).
   Four status/prompt tests and a separate mismatch test were observed failing
   before the fix. Stub registration and direct provider success are evidence
   about different boundaries.
@@ -400,3 +401,43 @@ check from every other client's calls. Pinned by `tests/integration/test_agent_a
 test_a_filtered_client_does_not_switch_off_validation_for_an_unfiltered_one`, which watches the
 SDK's own "not listed" warning: the filtered client's call logs it, the unfiltered client's
 call, made after the filtered one listed, does not.
+
+### PF-API-26
+
+- **Rule:** Put a rule the GUI and the agent share in the shared object (the operation, a `ui/operations/resolve.py` helper, the command or the widget state the GUI also drives), never only in the agent's path: an agent-only rule makes the two surfaces give different outcomes for one action, and an agent-only special case for state the GUI also changes is skipped by the GUI's path.
+- **Pinned by:** `tests/unit/test_app_settings_operations.py::test_the_two_frost_thresholds_are_stored_as_given`; `tests/integration/test_agent_3d_control.py::test_a_date_set_on_the_sun_clock_ends_the_years_ahead_jump`; `tests/integration/test_agent_3d_control.py::test_the_owners_date_edit_ends_the_years_ahead_jump_too`
+- **Source:** #835 (review rounds 5 and 6), #825, epic #810, ADR-084 addendum (#835, "each rule in the shared object"), ADR-036 addendum (#825)
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Two incidents in agent parity P4. A frost-threshold order check (red warmer than orange refused) was added to both paths, then kept only in the agent's `set_app_setting`, so the agent was refused a pair Preferences stores; it was removed from both. The years-ahead jump's origin was forgotten by a special case in the `set_sun_clock` operation only, so the owner's own date edit kept a stale jump; the rule moved into `GrowthJump._on_date`, which every date change reaches. #825 replaced two agent-only refusals of constrained objects and group members with the GUI's own rules (`ui/operations/constrained.py`). Contract: when a review finds a rule missing on one path, fix it where both paths pass; a rule that stays agent-only (a refusal the GUI cannot produce) is stated as such in the ADR.
+
+### PF-API-27
+
+- **Rule:** A trial that applies an edit to measure it and then puts the plan back must restore every item's stored state exactly (position, rect, points, angle, the constraint list), compared to 1e-9 cm, and fail loudly when it does not: a command whose undo leaves derived geometry in another stored form looks restored and is not.
+- **Pinned by:** `tests/integration/test_constrained_agent_tools.py::test_a_trial_that_does_not_restore_fails_loudly`; `tests/integration/test_constrained_agent_tools.py::test_an_error_in_the_trial_is_not_masked_by_the_restore_check`; `tests/integration/test_constrained_agent_tools.py::test_the_gui_species_undo_is_exact`
+- **Source:** #825, ADR-036 addendum (#825, "The trial puts the plan back exactly"), ADR-084 addendum (#825)
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+`plan_constrained` (`ui/operations/constrained.py`) applies the edit and its solve directly, measures each constraint, undoes each step on its own and writes back the captured state. The exact comparison found a real defect: `ApplySpeciesCommand` resized with `set_radius_centered` and its undo left the circle in its centred form, so a plant drawn with its rect away from the origin looked the same after an undo but was stored differently; `set_species` failed on every fresh constrained plant until `build_species_command` handed the command the exact geometry (a GUI fix too). A ridge linked to an owner the edit changes is written back last and not compared (ADR-046 re-derives it). Only after the restore check does the one command run through the stack, so a refusal leaves both stacks untouched.
+
+### PF-API-28
+
+- **Rule:** A GUI handler never shows `str(refused)` of an `OperationRefused`: that is the agent's English sentence and names tools. Map `refused.code` with `core/tools/refusal_messages.message_for` over an exhaustive `code -> self.tr(...)` map kept in the class whose context the texts already have; log and drop a refusal only where the GUI cannot produce it.
+- **Pinned by:** `tests/unit/test_gui_refusal_messages.py::test_no_gui_handler_shows_a_refusals_agent_text`; `tests/unit/test_gui_refusal_messages.py::test_the_guard_catches_a_leak`; `tests/unit/test_gui_refusal_messages.py::test_every_declared_code_has_a_status_text`
+- **Source:** #821-#834 (agent parity P3), epic #810, section 8.19 "A refusal in the GUI"
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+When the GUI and the agent share an operation, the refusal text is written for the agent ("Unlock it first with set_layer_property(...)") and is never translated; shown in a status bar it leaks English and tool names into every locale. The resolve helpers raise `OperationRefused` with a code at the source (`constrained`, `invalid_layer_id`, `locked_layer`), so a GUI path maps the code; a plain `ValueError` from a check a GUI path reaches is a bug. Moving a `tr()` string to another class changes its translation context and fails `scripts/check_translations.py`, so the map stays where the text lived. The full rule and the scan are in section 8.19.
+
+### PF-API-29
+
+- **Rule:** A tool whose result names a file or a path on the owner's computer is behind the write token, reads included; an open read returns ids and values only. A path a tool takes is never resolved against the process's working folder: join it through `resolve_plan_relative`, `resolve_export_path` (an output) or `resolve_input_path` (an input), never `Path(text).resolve()`.
+- **Pinned by:** `tests/unit/test_agent_api_auth.py::test_registry_gates_exactly_the_hand_written_write_tools`; `tests/unit/test_plan_setup_operations.py::test_relative_paths_are_taken_from_the_plans_folder_not_the_working_folder`
+- **Source:** #821-#834 (agent parity P3), #199, epic #810, section 8.19 "Paths and the token"
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+An agent on loopback without the token may read; a file name of the owner's machine (a season's file, a background image, a template, a recent plan) is information about the owner and is gated like a write (`list_seasons`, `list_background_images`, `list_guild_templates`, `list_plan_templates`, `list_recent_plans`, `list_dxf_layers`). In the frozen build the working folder is the install folder (#199), so a relative path resolved there reads or writes in the wrong place; `default_dialog_dir`, the folder the GUI's dialogs open in, is the base. Tools that existed before P3 keep the gate they shipped with.

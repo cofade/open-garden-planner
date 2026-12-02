@@ -60,13 +60,13 @@ from open_garden_planner.services.bundled_species_db import lookup_species, merg
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.canvas.footprints import plant_canopy_radius_cm
 from open_garden_planner.ui.canvas.items.circle_item import CircleItem
-from open_garden_planner.ui.plant_species_assignment import apply_species_to_item
 from open_garden_planner.ui.view3d.snapshot import SkippedItem, SkipReason, snapshot_records
 from open_garden_planner.ui.widgets.gallery_data import (
     GalleryItem,
     all_items,
     build_toolbar_categories,
 )
+from tests.species_helpers import assign_species
 
 REPO = Path(__file__).resolve().parents[2]
 JUNE_2026, JUNE_2027 = date(2026, 6, 21), date(2027, 6, 21)
@@ -360,7 +360,7 @@ def test_a_species_assigned_from_the_database_is_built_as_the_canvas_draws_it(
     unknown, item_id = garden.plants["unknown"], garden.item_id("unknown")
     oak = lookup_species("oak")
     assert oak is not None
-    apply_species_to_item(unknown, merge_calendar_data(dict(oak)))   # the app's own path
+    assign_species(unknown, merge_calendar_data(dict(oak)))   # the app's own path
     assert unknown.plant_species == "Oak"
     assert unknown.metadata["plant_species"]["common_name"] == "Oak"
     _changes, _calls, records = garden.tick(JUNE_2026)

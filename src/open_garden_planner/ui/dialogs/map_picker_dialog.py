@@ -89,6 +89,7 @@ from open_garden_planner.services.google_maps_service import (
     get_api_key,
     has_api_key,
 )
+from open_garden_planner.ui.operations.binding import bind_signal
 
 _KEY_MISSING_FAILURE = "google_maps_key_missing"
 _UNEXPECTED_FETCH_FAILURE = "unexpected_satellite_fetch_failure"
@@ -374,7 +375,11 @@ class MapPickerDialog(QDialog):
         # time the user prefers it.
         self._capture_button = QPushButton(self.tr("Capture view"), self)
         self._capture_button.setEnabled(False)
-        self._capture_button.clicked.connect(self._on_capture_clicked)
+        bind_signal(
+            self._capture_button.clicked,
+            self._on_capture_clicked,
+            op="apply_satellite_background",
+        )
         self._buttons.addButton(
             self._capture_button, QDialogButtonBox.ButtonRole.ActionRole
         )

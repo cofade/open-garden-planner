@@ -76,7 +76,7 @@ def create_object(
     so a placeholder that gains a species later is not left permanently
     undated, which would break the growth model), and assign the active
     layer. While a camera tour moves the clock, the stamp is the OWNER's
-    held date, not the frame being rendered (issue #730, ``_agent_plan_date``).
+    held date, not the frame being rendered (issue #730, ``OpContext.plan_date``).
 
     The item itself is built by ``_deserialize_item_core`` — the file
     loader's own factory — so an agent-created object is constructed by
@@ -178,7 +178,7 @@ def create_object(
     ctx.command_manager.execute(create_cmd)
 
     # Read back whatever _auto_parent_plant established inside the command.
-    # (See _agent_creation_target_layer for what creation validates; the
+    # (See resolve.creation_target_layer for what creation validates; the
     # shape/size/position half lives in the Qt-free core.agent.creates.)
     parent_bed_id = getattr(item, "parent_bed_id", None)
 
@@ -340,7 +340,7 @@ def apply_object_move(
     # a move. Without this it still executed a MoveItemsCommand that changed
     # nothing but pushed a dead undo step — a Ctrl+Z that visibly does nothing
     # (issue #380 review). Refuse instead, matching the existing unclamped
-    # no-op guard in _do_agent_set_object_position, so the stack stays
+    # no-op guard in set_object_position, so the stack stays
     # untouched.
     #
     # A requested delta that is ALREADY zero is deliberately left alone: it is

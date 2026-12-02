@@ -43,8 +43,8 @@ from open_garden_planner.models.shopping_list import (
     ShoppingListCategory,
     ShoppingListItem,
 )
-from open_garden_planner.services.export_service import ExportService
 from open_garden_planner.services.pdf_report_service import PdfReportService
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import ThemeColors
 
 logger = logging.getLogger(__name__)
@@ -147,11 +147,15 @@ class ShoppingListDialog(QDialog):
         button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
 
         self._copy_button = QPushButton(self.tr("Copy to clipboard"))
-        self._copy_button.clicked.connect(self._on_copy_clicked)
+        bind_signal(
+            self._copy_button.clicked,
+            self._on_copy_clicked,
+            view_only="Copies the list to the clipboard.",
+        )
         button_box.addButton(self._copy_button, QDialogButtonBox.ButtonRole.ActionRole)
 
         self._csv_button = QPushButton(self.tr("Export CSV…"))
-        self._csv_button.clicked.connect(self._on_export_csv)
+        bind_signal(self._csv_button.clicked, self._on_export_csv, op="export_csv")
         button_box.addButton(self._csv_button, QDialogButtonBox.ButtonRole.ActionRole)
 
         self._pdf_button = QPushButton(self.tr("Export PDF…"))
@@ -502,15 +506,28 @@ class ShoppingListDialog(QDialog):
         )
         if not path:
             return
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.files import export_csv, refusal_messages
+
+        context = self._context()
+        if context is None:
+            return
         try:
-            count = ExportService.export_shopping_list_to_csv(
-                self._exportable_items(), path
+            # The agent's export_csv(kind="shopping_list"): the rows not ticked "Have",
+            # with the prices this dialog stored through set_shopping_item's body.
+            written = export_csv(context, kind="shopping_list", file_path=path)
+        except OperationRefused as refused:
+            QMessageBox.critical(
+                self, self.tr("Export failed"), message_for(refusal_messages(), refused)
             )
-        except ValueError as exc:
+            return
+        except (ValueError, OSError) as exc:
             QMessageBox.critical(self, self.tr("Export failed"), str(exc))
             return
         self._status_label.setText(
-            self.tr("Wrote {count} rows to {path}").format(count=count, path=Path(path).name)
+            self.tr("Wrote {count} rows to {path}").format(
+                count=written["row_count"], path=Path(written["file_path"]).name
+            )
         )
 
     def _on_export_pdf(self) -> None:

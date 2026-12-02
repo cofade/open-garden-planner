@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from tests.parity.harness import Harness, Result
 from tests.parity.scenario import Bag, Refusal, Scenario, Variant
 from tests.parity.scenarios._common import bed, layer_ids, new_layer, plant, rectangle
@@ -26,6 +28,27 @@ def _garden_on_first_layer(h: Harness, bag: Bag) -> None:
     plant(h, bag)
     new_layer(h, bag, name="Paths")
     bag["first"] = layer_ids(h)[-1]
+
+
+def _objects_and_layer(h: Harness, bag: Bag) -> None:
+    rectangle(h, bag)
+    bed(h, bag)
+    plant(h, bag)
+    new_layer(h, bag, name="Paths")
+    bag["first"] = layer_ids(h)[-1]
+
+
+def _objects_and_locked_layer(h: Harness, bag: Bag) -> None:
+    _objects_and_layer(h, bag)
+    h.setup("set_layer_property", {"layer_id": bag["layer"], "locked": True})
+
+
+def _check_objects_layer(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert value["changed_item_ids"] == [bag["rect"], bag["bed"]]
+    # only the named objects move: the bed's plant keeps its own layer
+    held = h.scene.find_item_by_id(UUID(bag["plant"]))
+    assert held is not None and str(held.layer_id) == bag["first"]
 
 
 def _only_layer(h: Harness, bag: Bag) -> None:
@@ -110,6 +133,22 @@ SCENARIOS: dict[str, Scenario] = {
                     "The layers are already in that order; nothing to change"),
             Refusal(lambda bag: {"layer_ids": bag["layers"][:1]},
                     "layer_ids must list EVERY layer of the plan"),
+        ),
+    ),
+    "set_objects_layer": Scenario(
+        setup=_objects_and_layer,
+        call=lambda bag: {"item_ids": [bag["rect"], bag["bed"]], "layer_id": bag["layer"]},
+        check=_check_objects_layer,
+        refusals=(
+            Refusal(lambda bag: {"item_ids": [bag["rect"], bag["bed"]], "layer_id": bag["first"]},
+                    "Every object is already on layer 'Layer 1'; nothing to do"),
+            Refusal(lambda bag: {"item_ids": [bag["rect"]], "layer_id": bag["layer"]},
+                    "objects cannot be moved onto a locked layer",
+                    setup=_objects_and_locked_layer),
+            Refusal(lambda bag: {"item_ids": [bag["rect"], bag["rect"]], "layer_id": bag["layer"]},
+                    "more than once (ids are compared as UUIDs"),
+            Refusal(lambda bag: {"item_ids": [UNKNOWN], "layer_id": bag["layer"]},
+                    f"No object with id {UNKNOWN}"),
         ),
     ),
     "set_object_layer": Scenario(

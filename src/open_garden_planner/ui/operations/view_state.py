@@ -157,6 +157,9 @@ def set_view_state(
     A ``zoom`` alone keeps the middle of the screen where it was. ``zoom_at_cursor`` is
     the View menu's Zoom In / Out (GUI-only): the view's own anchor decides, so with the
     cursor on the canvas the point under it stays put, as ``CanvasView.zoom_in`` does.
+
+    ``hide_recording``, ``zoom_at_cursor`` are GUI-only: ``core.operations.GUI_ONLY_KWARGS``
+    lists them and gate G4 fails a tool that passes one.
     """
     controls = _controls(ctx)
     toggles = {

@@ -21,7 +21,6 @@ from typing import Any
 
 from open_garden_planner.agent_api import (
     AgentApiServer,
-    AgentProviders,
     MainThreadBridge,
 )
 from open_garden_planner.agent_api.domain import (
@@ -32,6 +31,7 @@ from open_garden_planner.agent_api.domain import (
     suggest_succession_for_agent,
 )
 from open_garden_planner.agent_api.history import history_from_command_manager
+from open_garden_planner.agent_api.providers import stub_dispatcher
 from open_garden_planner.agent_api.schema import WriteResult
 from open_garden_planner.core import ProjectManager
 from open_garden_planner.core.commands import CommandManager, SetSuccessionPlanCommand
@@ -40,7 +40,6 @@ from open_garden_planner.models.plant_data import species_key
 from open_garden_planner.services.bundled_species_db import get_species_db, lookup_species
 from open_garden_planner.ui.canvas.items import RectangleItem
 from tests.agent_api_helpers import start_server
-from tests.integration.agent_task_soil_stubs import TASK_SOIL_STUBS
 
 LOCATION: dict[str, Any] = {
     "latitude": 52.5,
@@ -187,62 +186,34 @@ class SuccessionHarness:
             ),
         ).model_dump()
 
-    def _build_providers(self) -> AgentProviders:
+    def _build_providers(self) -> Any:
         bridge = self.bridge
         pm = self.pm
         scene = self.scene
         cm = self.cm
 
-        return AgentProviders(
+        return stub_dispatcher(
             snapshot=lambda: bridge.run_on_main(lambda: pm.snapshot_dict(scene)),
             diagnostics=lambda: bridge.run_on_main(lambda: pm.diagnostics_snapshot(scene)),
             render=lambda **_k: bridge.run_on_main(lambda: {}),
             save_plan=lambda **_k: bridge.run_on_main(lambda: {}),
-            new_plan=lambda *_a, **_k: {},
-            open_plan=lambda *_a, **_k: {},
             export_pdf=lambda *_a, **_k: bridge.run_on_main(lambda: {}),
             export_dxf=lambda *_a, **_k: bridge.run_on_main(lambda: {}),
             export_csv=lambda *_a, **_k: bridge.run_on_main(lambda: {}),
-            create_object=lambda **_kw: {},
-            get_geometry=lambda **_k: {},
-            move_object=lambda *_a, **_k: {},
-            set_object_position=lambda *_a, **_k: {},
-            delete_object=lambda *_a, **_k: {},
-            resize_object=lambda *_a, **_k: {},
-            rotate_object=lambda *_a, **_k: {},
-            set_vertex=lambda *_a, **_k: {},
-            add_vertex=lambda *_a, **_k: {},
-            delete_vertex=lambda *_a, **_k: {},
-            set_species=lambda *_a, **_k: {},
-            set_parent_bed=lambda *_a, **_k: {},
-            arrange_object=lambda *_a, **_k: {},
-            set_object_layer=lambda *_a, **_k: {},
-            create_layer=lambda *_a, **_k: {},
-            rename_layer=lambda *_a, **_k: {},
-            delete_layer=lambda *_a, **_k: {},
-            set_active_layer=lambda *_a, **_k: {},
-            set_layer_property=lambda *_a, **_k: {},
             undo=lambda: bridge.run_on_main(lambda: {}),
             redo=lambda: bridge.run_on_main(lambda: {}),
-            **TASK_SOIL_STUBS,
             get_history=lambda: bridge.run_on_main(
                 lambda: history_from_command_manager(cm).model_dump()
             ),
-            suggest_companions=lambda *_a, **_k: [],
-            find_compatible_sets=lambda *_a, **_k: [],
-            find_sets_for_bed=lambda *_a, **_k: {},
-            check_placement=lambda *_a, **_k: {},
             get_succession_plan=lambda bed_id, year=None, today=None: bridge.run_on_main(
                 lambda: self.get_plan(bed_id, year, today)
             ),
             find_succession_gaps=lambda bed_id, year=None, today=None: bridge.run_on_main(
                 lambda: self.gaps(bed_id, year, today)
             ),
-            suggest_succession=(
-                lambda bed_id, gap_start, gap_end, candidates=None: bridge.run_on_main(
+            suggest_succession=lambda bed_id, gap_start, gap_end, candidates=None: bridge.run_on_main(
                     lambda: self.suggest(bed_id, gap_start, gap_end, candidates)
-                )
-            ),
+                ),
             set_succession_plan=lambda bed_id, entries, year=None: bridge.run_on_main(
                 lambda: self._write(bed_id, entries, year)
             ),

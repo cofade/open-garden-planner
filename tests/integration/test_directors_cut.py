@@ -51,6 +51,7 @@ from open_garden_planner.ui.view3d.workspace_capture import (
 )
 from tests.integration.quick3d_render_support import EU_DST
 from tests.integration.test_view3d_workspace_widget import Bench, FakeHost
+from tests.operation_calls import call_op
 
 
 class CapturingHost(FakeHost):
@@ -1720,10 +1721,19 @@ def test_an_agent_uses_the_owners_date_while_a_tour_moves_the_clock(
         capture = app._workspace.capture
         capture._clock_hold = datetime(2026, 5, 1, 15, 0)
         app._sim_clock.set_datetime(datetime(2026, 9, 9, 12, 0))
-        snapshot = app._agent_host._agent_snapshot()
+        snapshot = call_op(app._agent_host, "snapshot")
         assert snapshot["agent_meta"]["as_of_date"] == "2026-05-01"
-        created = app._agent_host._do_agent_create_object(
-            "TREE", 400.0, 300.0, None, None, 40.0, "Owner's tree", None)
+        created = call_op(
+            app._agent_host, "create_object",
+            object_type="TREE",
+            x=400.0,
+            y=300.0,
+            width=None,
+            height=None,
+            radius=40.0,
+            name="Owner's tree",
+            species=None,
+        )
         from uuid import UUID
 
         item = app.canvas_scene.find_item_by_id(UUID(created["item_id"]))
@@ -1733,12 +1743,12 @@ def test_an_agent_uses_the_owners_date_while_a_tour_moves_the_clock(
         item.metadata["plant_instance"]["planting_date"] = "2026-06-01"
         from open_garden_planner.agent_api import queries
 
-        held = app._agent_host._agent_snapshot()
+        held = call_op(app._agent_host, "snapshot")
         tree = next(obj for obj in queries.list_objects(held)
                     if obj.item_id == created["item_id"])
         assert tree.present is False and tree.as_of_date == "2026-05-01"
         capture._clock_hold = None
-        later = app._agent_host._agent_snapshot()
+        later = call_op(app._agent_host, "snapshot")
         tree = next(obj for obj in queries.list_objects(later)
                     if obj.item_id == created["item_id"])
         assert tree.present is True and tree.as_of_date == "2026-09-09"

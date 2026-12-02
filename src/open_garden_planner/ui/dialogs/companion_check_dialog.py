@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.measurement_display import length_text
 from open_garden_planner.core.units import LengthStyle
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import rgba, theme_color, theme_qcolor
 
 if TYPE_CHECKING:
@@ -211,7 +212,7 @@ class CompanionCheckDialog(QDialog):
         btn_row.addStretch()
         close_btn = QPushButton(self.tr("Close"))
         close_btn.setDefault(True)
-        close_btn.clicked.connect(self.accept)
+        bind_signal(close_btn.clicked, self.accept, view_only="Closes the report window.")
         btn_row.addWidget(close_btn)
         layout.addLayout(btn_row)
 

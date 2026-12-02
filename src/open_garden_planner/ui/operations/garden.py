@@ -15,7 +15,7 @@ from uuid import UUID
 
 from PyQt6.QtCore import QCoreApplication
 
-from open_garden_planner.core.operations import operation
+from open_garden_planner.core.operations import OperationRefused, operation
 from open_garden_planner.services.soil_service import SoilService
 from open_garden_planner.ui.operations.resolve import (
     item_center,
@@ -81,7 +81,9 @@ def _read_crop_rotation_record(raw: object) -> Any:
     from open_garden_planner.models.crop_rotation import PlantingRecord
 
     try:
-        record = PlantingRecord.from_dict(raw)  # type: ignore[arg-type]
+        if not isinstance(raw, dict):
+            raise TypeError(f"a crop rotation row is not an object: {type(raw).__name__}")
+        record = PlantingRecord.from_dict(raw)
         if not isinstance(record.year, int) or isinstance(record.year, bool):
             raise ValueError(f"year is not an int: {record.year!r}")
         return record
@@ -318,19 +320,22 @@ def resolve_soil_bed(ctx: OpContext, bed_id: str) -> Any:
     try:
         target = UUID(bed_id)
     except (ValueError, TypeError, AttributeError):
-        raise ValueError(
+        raise OperationRefused(
+            "invalid_bed_id",
             f"{bed_id!r} is not a valid bed id. Use the stable UUID from "
             "list_objects or get_object."
         ) from None
 
     item = ctx.scene.find_item_by_id(target)
     if item is None:
-        raise ValueError(
+        raise OperationRefused(
+            "unknown_bed",
             f"No object with id {bed_id!r} exists in this plan. Read "
             "list_objects for the beds it contains."
         )
     if not is_bed_type(getattr(item, "object_type", None)):
-        raise ValueError(
+        raise OperationRefused(
+            "not_a_bed",
             f"{bed_id!r} is a "
             f"{getattr(item, 'object_type', None)} — succession planning "
             "needs a soil-capable bed (GARDEN_BED, RAISED_BED, CONTAINER, "
@@ -456,7 +461,7 @@ def plan_families_before(plan_raw: dict[str, Any] | None,
     three slots ago". Succession entries also never enter the rotation
     history (only the Crop Rotation panel writes those). So the within-plan
     rule is computed here, from the plan itself, and the cross-YEAR rule is
-    still delegated to the service by ``_agent_rotation_avoid_families``.
+    still delegated to the service by ``rotation_avoid_families``.
     """
     from open_garden_planner.services.agent.domain import parse_iso_date
 
@@ -524,6 +529,10 @@ def concurrent_species_keys(plan_raw: dict[str, Any] | None,
     return keys
 
 
+#: ``set_succession_plan``'s ``plan`` when the dialog's result is not given.
+DIALOG_PLAN_NOT_GIVEN: Any = object()
+
+
 @operation(domain="garden", effect="plan_write", gate="write_token")
 def set_succession_plan(
     ctx: OpContext,
@@ -531,8 +540,15 @@ def set_succession_plan(
     bed_id: str,
     entries: list[dict[str, Any]] | None,
     year: int | None,
+    plan: Any = DIALOG_PLAN_NOT_GIVEN,
 ) -> dict[str, Any]:
     """Main-thread body of the token-gated ``set_succession_plan`` tool.
+
+    ``plan`` is the Succession Plan dialog's (GUI-only; the agent's tool never passes
+    it): the ``SuccessionPlan`` the dialog built, or ``None`` to delete the plan. The
+    dialog checks its own entries and offers names outside the species roster, which the
+    agent's entry builder refuses, so its result is stored as it is (#826 group B);
+    ``entries`` and ``year`` are then ignored.
 
     Validation happens BEFORE the command is built, so a refused call never
     touches ``ProjectManager.succession_plans`` and never pushes onto the
@@ -542,6 +558,9 @@ def set_succession_plan(
     ``SetSuccessionPlanCommand`` executed through the shared CommandManager.
     The canvas succession badge is refreshed by the already-wired
     ``succession_plans_changed`` signal chain, not by a duplicated call here.
+
+    ``plan`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4 fails a
+    tool that passes one.
     """
 
     from open_garden_planner.core.agent.schema import WriteResult
@@ -550,6 +569,20 @@ def set_succession_plan(
         SuccessionPlanError,
         build_succession_plan_for_agent,
     )
+
+    if plan is not DIALOG_PLAN_NOT_GIVEN:
+        # The dialog is offered on every plant parent (a trellis too, through the bed
+        # menu's is_plant_parent_type), as it always was: only the bed's presence counts.
+        try:
+            resolve_soil_bed(ctx, bed_id)
+        except OperationRefused as refused:
+            if refused.code != "not_a_bed":
+                raise
+        dialog_cmd = SetSuccessionPlanCommand(ctx.project_manager, bed_id, plan)
+        ctx.command_manager.execute(dialog_cmd)
+        return WriteResult(
+            action="set_succession_plan", undo_description=dialog_cmd.description,
+        ).model_dump()
 
     resolve_soil_bed(ctx, bed_id)
 
@@ -722,9 +755,18 @@ def add_manual_task(
     notes: str | None = None,
     bed_id: str | None = None,
     task_id: str | None = None,
+    allow_untitled: bool = False,
 ) -> dict[str, Any]:
-    """File or edit one manual task (US-D3.3, token-gated write)."""
-    return manual_task(ctx, title, date, notes, bed_id, task_id, adding=task_id is None)
+    """File or edit one manual task (US-D3.3, token-gated write).
+
+    ``allow_untitled`` is the Tasks tab's (GUI-only; the agent's tool never passes it):
+    its dialog has always saved a task with an empty title (#826 group B).
+
+    ``allow_untitled`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4
+    fails a tool that passes one.
+    """
+    return manual_task(ctx, title, date, notes, bed_id, task_id, adding=task_id is None,
+                       allow_untitled=allow_untitled)
 
 
 @operation(domain="garden", effect="plan_write", gate="write_token")
@@ -736,13 +778,19 @@ def edit_manual_task(
     notes: str | None = None,
     bed_id: str | None = None,
     task_id: str | None = None,
+    allow_untitled: bool = False,
 ) -> dict[str, Any]:
     """Edit one manual task (US-D3.3, token-gated write).
 
     Shares one body with ``add_manual_task``: the only difference is which
     command runs, and a separate body would be a second validation path.
+    ``allow_untitled`` is the Tasks tab's, as for ``add_manual_task``.
+
+    ``allow_untitled`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4
+    fails a tool that passes one.
     """
-    return manual_task(ctx, title, date, notes, bed_id, task_id, adding=False)
+    return manual_task(ctx, title, date, notes, bed_id, task_id, adding=False,
+                       allow_untitled=allow_untitled)
 
 
 def manual_task(
@@ -754,6 +802,7 @@ def manual_task(
     task_id: str | None,
     *,
     adding: bool,
+    allow_untitled: bool = False,
 ) -> dict[str, Any]:
     """Main-thread body of ``add_manual_task`` / ``edit_manual_task``.
 
@@ -770,21 +819,24 @@ def manual_task(
     from open_garden_planner.models.task import ManualTask
 
     clean_title = (title or "").strip()
-    if not clean_title:
-        raise ValueError("title is required and must not be empty.")
+    if not clean_title and not allow_untitled:
+        raise OperationRefused("empty_title", "title is required and must not be empty.")
 
     resolved_date = ""
     if date:
-        resolved_date = _parse_agent_date(
-            date, datetime.date.today(), "date"
-        ).isoformat()
+        try:
+            resolved_date = _parse_agent_date(
+                date, datetime.date.today(), "date"
+            ).isoformat()
+        except ValueError as error:
+            raise OperationRefused("invalid_date", str(error)) from None
 
     if bed_id is not None:
         resolve_soil_bed(ctx, bed_id)
 
     if not adding:
         if not task_id:
-            raise ValueError("task_id is required to edit a task.")
+            raise OperationRefused("task_id_required", "task_id is required to edit a task.")
         if task_id not in ctx.project_manager.manual_tasks:
             refuse_generated_task(task_id)
 
@@ -811,6 +863,14 @@ def manual_task(
     ).model_dump()
 
 
+#: The refusal codes the Tasks tab's add, edit and delete can meet; ``TasksView`` maps
+#: each to a text (#826 group B).
+MANUAL_TASK_CODES = frozenset({
+    "empty_title", "invalid_date", "task_id_required", "unknown_task", "invalid_bed_id",
+    "unknown_bed", "not_a_bed",
+})
+
+
 def refuse_generated_task(task_id: str) -> NoReturn:
     """Refuse a non-manual task id, naming why (US-D3.3).
 
@@ -822,7 +882,8 @@ def refuse_generated_task(task_id: str) -> NoReturn:
     """
     from open_garden_planner.services.agent.domain import TASK_SOURCES
 
-    raise ValueError(
+    raise OperationRefused(
+        "unknown_task",
         f"No manual task has id {task_id!r}. Generated tasks "
         f"({', '.join(s for s in TASK_SOURCES if s != 'manual')}) are "
         "derived from the plan and are rebuilt on every read, so they cannot "
@@ -1172,11 +1233,12 @@ def set_species(
 ) -> dict[str, Any]:
     """Main-thread body of ``set_species`` — one undoable step (US-D2.3).
 
-    Delegates to ``ui.plant_species_assignment.apply_species_to_item``, the
-    helper issue #213 already extracted so the plant-database panel and the
-    Plants-menu species search behave identically. The agent is simply a
-    third caller of it — building an ``ApplySpeciesCommand`` here would
-    have been a fourth definition of "assign a species".
+    Builds the command with ``ui.plant_species_assignment.build_species_command``,
+    the builder issue #213 extracted so the plant-database panel and the
+    Plants-menu species search behave identically (both run
+    ``apply_species_record`` on it since #834/#826) — building an
+    ``ApplySpeciesCommand`` here would have been another definition of "assign a
+    species".
 
     That helper resizes the drawn footprint so its diameter equals the
     species' ``max_spread_cm``, silently, unless a manual
@@ -1216,10 +1278,7 @@ def set_species(
         require_resizable,
         solve_constrained_edit,
     )
-    from open_garden_planner.ui.plant_species_assignment import (
-        apply_species_to_item,
-        build_species_command,
-    )
+    from open_garden_planner.ui.plant_species_assignment import build_species_command
 
     item = resolve_plant(ctx, item_id, "set_species", allow_group_member=True)
     # Assigning a species RESIZES the footprint (to max_spread_cm), so this
@@ -1302,15 +1361,13 @@ def set_species(
             refresh_soil_mismatches(ctx)
         else:
             before = centres(ctx, [item])
-            apply_species_to_item(
-                item, species_dict, confirm=lambda: apply_database_size
+            ctx.command_manager.execute(
+                build_species_command(item, species_dict, confirm=lambda: apply_database_size)
             )
+            refresh_soil_mismatches(ctx)
         resulting_key = species_dict.get("scientific_name") or species
         # The command's label is a constant; name it directly rather than
-        # reading the undo stack's top (apply_species_to_item applies
-        # without pushing when there is no command manager, and the stack
-        # top would then be an unrelated command the agent would be told
-        # Ctrl+Z reverses) or constructing a throwaway command to ask it.
+        # reading the undo stack's top or constructing a throwaway command.
         # INVARIANT: this string must equal ApplySpeciesCommand.description;
         # it is the same label the real command would have produced.
         undo_description = QCoreApplication.translate(
@@ -1330,8 +1387,14 @@ def set_species(
 
 
 @operation(domain="garden", effect="plan_write", gate="write_token")
-def set_parent_bed(ctx: OpContext, *, item_id: str, bed_id: str | None) -> dict[str, Any]:
+def set_parent_bed(
+    ctx: OpContext, *, item_id: str, bed_id: str | None, allow_group_member: bool = False
+) -> dict[str, Any]:
     """Main-thread body of ``set_parent_bed`` — one undoable step (US-D2.3).
+
+    ``allow_group_member`` is the Properties panel's alone (the agent's tool never
+    passes it): the panel's Unlink button is shown for a plant drilled into in its
+    group too (FR-DRILL-02), and unlinks it as it always did (#826).
 
     A **link change only** — the plant does not move. ``move_object`` is
     the implicit path (crossing a boundary reparents); this is the explicit
@@ -1351,13 +1414,19 @@ def set_parent_bed(ctx: OpContext, *, item_id: str, bed_id: str | None) -> dict[
     because parent-link mutations do not fire ``QGraphicsScene.changed``
     (#173). z is derived from the normalized stacking order (issue #338), so
     no explicit elevation or z snapshot is taken or restored.
+
+    ``allow_group_member`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate
+    G4 fails a tool that passes one.
     """
 
     from open_garden_planner.core.agent import edits
     from open_garden_planner.core.commands import SetParentBedCommand
+    from open_garden_planner.core.operations import OperationRefused
     from open_garden_planner.ui.canvas.footprints import centre_is_inside
 
-    plant = resolve_plant(ctx, item_id, "set_parent_bed")
+    plant = resolve_plant(
+        ctx, item_id, "set_parent_bed", allow_group_member=allow_group_member
+    )
     old_parent_id = plant.parent_bed_id
 
     new_parent_id: UUID | None = None
@@ -1372,13 +1441,13 @@ def set_parent_bed(ctx: OpContext, *, item_id: str, bed_id: str | None) -> dict[
         # standing_point since #443), so this answer agrees with where the
         # sun study and the 3D scene stand the plant: a badge, a highlight
         # or a selection ring cannot move it. Note it is deliberately NOT
-        # _agent_item_center's serialised-geometry centre: that one exists so
+        # resolve.item_center's serialised-geometry centre: that one exists so
         # a reported x/y matches the read tools.
         link_is_geometric = centre_is_inside(plant, bed)
 
     if new_parent_id == old_parent_id:
         where = "already unlinked" if bed_id is None else f"already linked to {bed_id}"
-        raise ValueError(f"{item_id} is {where}; nothing to change.")
+        raise OperationRefused("unchanged", f"{item_id} is {where}; nothing to change.")
 
     cmd = SetParentBedCommand(
         ctx.scene, plant, old_parent_id, new_parent_id
@@ -1905,3 +1974,233 @@ def delete_journal_note(ctx: OpContext, *, note_id: str) -> dict[str, Any]:
     from open_garden_planner.ui.operations import records
 
     return records.delete_journal_pin_note(ctx, records.require_text(note_id, "note_id"))
+
+
+# --------------------------------------------------------------------------- plant grid
+
+
+#: The refusal codes of ``create_plant_grid`` (and of ``prepare_plant_grid``, which the
+#: Plant Grid tool runs before it asks its group question); the tool maps each to a text.
+PLANT_GRID_CODES = frozenset({
+    "unknown_species", "invalid_species", "invalid_count", "invalid_size", "invalid_value",
+    "invalid_diameter", "outside_plan", "locked_layer", "group_needs_two",
+})
+
+
+def grid_plant_diameter(species: dict[str, Any]) -> tuple[float, bool]:
+    """The footprint a grid gives each plant of ``species`` until the user sets one: the
+    species' drop diameter in the grid's limits (100 cm when it has none), and whether
+    that is not the species' own value (then it is passed on as a drawn footprint)."""
+    import math
+
+    from open_garden_planner.core.plant_grid import MAX_PLANT_DIAMETER_CM, MIN_SPAN_CM
+    from open_garden_planner.core.plant_sizing import species_drop_diameter_cm
+    from open_garden_planner.ui.plant_creation import species_object_type
+
+    diameter = species_drop_diameter_cm(species, species_object_type(species).name)
+    used = (max(MIN_SPAN_CM, min(MAX_PLANT_DIAMETER_CM, diameter))
+            if math.isfinite(diameter) else 100.0)
+    return used, used != diameter
+
+
+def _grid_species(ctx: OpContext, species: Any, species_record_: Any) -> dict[str, Any]:
+    """The grid's species record: ``species``, a catalogue key, common name or alias (the
+    agent's way, merged with the planting calendar), or ``species_record_``, the record the
+    GUI's search dialog chose (online ones too), used as it is. Exactly one is given."""
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.services.bundled_species_db import merge_calendar_data
+    from open_garden_planner.ui.operations.libraries import species_record
+
+    if (species is None) == (species_record_ is None):
+        raise OperationRefused(
+            "invalid_species", "Pass the species as a catalogue key or name (species).")
+    if species_record_ is not None:
+        if not isinstance(species_record_, dict) or not (
+                str(species_record_.get("scientific_name") or "").strip()
+                or str(species_record_.get("common_name") or "").strip()):
+            raise OperationRefused(
+                "invalid_species", "species_record must have a scientific or common name.")
+        return dict(species_record_)
+    record = species_record(ctx, species) if isinstance(species, str) else None
+    if record is None:
+        raise OperationRefused(
+            "unknown_species",
+            f"No species {species!r} in the plant catalogue (the bundled species and the "
+            "user's custom plants). Search it with search_plant_catalog and pass its "
+            "species_key or common name.",
+        )
+    return merge_calendar_data(record.to_dict())
+
+
+def _grid_number(value: Any, name: str, low: float, high: float, code: str) -> float:
+    import math
+
+    from open_garden_planner.core.operations import OperationRefused
+
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(float(value)) or not low <= float(value) <= high):
+        raise OperationRefused(code, f"{name} must be a number from {low:g} to {high:g}.")
+    return float(value)
+
+
+def prepare_plant_grid(
+    ctx: OpContext,
+    *,
+    species: str | None = None,
+    species_record: dict[str, Any] | None = None,
+    x: Any,
+    y: Any,
+    rows: Any,
+    columns: Any,
+    width_cm: Any,
+    height_cm: Any,
+    rotation_deg: Any = 0.0,
+    diameter_cm: Any = None,
+    group: Any = False,
+) -> dict[str, Any]:
+    """Check a grid request and work out its plants; change nothing.
+
+    The first half of ``create_plant_grid``, and what the Plant Grid tool runs before it
+    asks whether to group the plants, so a refusal comes before that question. Returns the
+    species record, the plant centres (scene frame) and the footprint to pass on."""
+    from PyQt6.QtCore import QPointF
+    from PyQt6.QtGui import QTransform
+
+    from open_garden_planner.config.settings import AppSettings
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.core.plant_grid import (
+        MAX_PLANT_DIAMETER_CM,
+        MAX_SPAN_CM,
+        MIN_SPAN_CM,
+        cell_centers,
+    )
+
+    record = _grid_species(ctx, species, species_record)
+    counts = []
+    for name, value in (("rows", rows), ("columns", columns)):
+        if (isinstance(value, bool) or not isinstance(value, int)
+                or not 1 <= value <= AppSettings.PLANT_GRID_MAX_SIDE):
+            raise OperationRefused(
+                "invalid_count",
+                f"{name} must be a whole number from 1 to {AppSettings.PLANT_GRID_MAX_SIDE}.")
+        counts.append(value)
+    width = _grid_number(width_cm, "width_cm", MIN_SPAN_CM, MAX_SPAN_CM, "invalid_size")
+    height = _grid_number(height_cm, "height_cm", MIN_SPAN_CM, MAX_SPAN_CM, "invalid_size")
+    cx = _grid_number(x, "x", -MAX_SPAN_CM, 2 * MAX_SPAN_CM, "invalid_value")
+    cy = _grid_number(y, "y", -MAX_SPAN_CM, 2 * MAX_SPAN_CM, "invalid_value")
+    # Any finite turn: the tool's rotate handle adds up turns without wrapping them.
+    angle = _grid_number(rotation_deg, "rotation_deg", -1e6, 1e6, "invalid_value")
+    if diameter_cm is None:
+        diameter, explicit = grid_plant_diameter(record)
+    else:
+        diameter = _grid_number(diameter_cm, "diameter_cm", MIN_SPAN_CM, MAX_PLANT_DIAMETER_CM,
+                                "invalid_diameter")
+        explicit = True
+    if not isinstance(group, bool):
+        raise OperationRefused("invalid_value", "group must be true or false.")
+    if group and counts[0] * counts[1] < 2:
+        raise OperationRefused(
+            "group_needs_two", "A group needs at least two plants; pass group=false.")
+    # The tool's own frame (``PlantGridTool._transform``): the grid's centre, turned
+    # counter-clockwise by the angle in the scene's Y-up frame.
+    transform = QTransform().translate(cx, cy).rotate(angle)
+    positions = [
+        transform.map(QPointF(px, py))
+        for px, py in cell_centers(counts[0], counts[1], width, height)
+    ]
+    from open_garden_planner.core.permaculture_commands import placement_layer
+
+    # The layer ``build_plant`` puts the plants on (the species' food-forest layer or the
+    # active one): a locked one is refused here, before the tool's group question.
+    layer = placement_layer(ctx.scene, record, bool(ctx.view.auto_assign_permaculture_layers))
+    if layer is not None and layer.locked:
+        raise OperationRefused(
+            "locked_layer",
+            f"The plants would land on the locked layer {layer.name!r}; unlock it with "
+            "set_layer_property(layer_id, locked=False) or make another layer active.",
+        )
+    canvas = ctx.scene.canvas_rect
+    outside = [point for point in positions if not canvas.contains(point)]
+    if outside:
+        raise OperationRefused(
+            "outside_plan",
+            f"{len(outside)} of the {len(positions)} plant centres lie outside the plan "
+            f"(0..{canvas.width():g} cm east, 0..{canvas.height():g} cm north). Move or "
+            "shrink the grid.",
+        )
+    return {
+        "species": record,
+        "positions": positions,
+        "diameter_cm": diameter if explicit else None,
+        "group": group,
+    }
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token", timeout_s=30.0)
+def create_plant_grid(
+    ctx: OpContext,
+    *,
+    species: str | None = None,
+    species_record: dict[str, Any] | None = None,
+    x: float,
+    y: float,
+    rows: int,
+    columns: int,
+    width_cm: float,
+    height_cm: float,
+    rotation_deg: float = 0.0,
+    diameter_cm: float | None = None,
+    group: bool = False,
+) -> dict[str, Any]:
+    """Plant a grid of one species: ONE undo step (the Plant Grid tool's commit, #1005).
+
+    ``rows`` x ``columns`` plants at the centres of the cells of a ``width_cm`` x
+    ``height_cm`` rectangle centred on (``x``, ``y``) and turned ``rotation_deg``
+    counter-clockwise (``core/plant_grid.py`` owns the cells). ``species`` is a catalogue
+    key or name (the tool's only way); the Plant Grid tool passes the record its search
+    dialog chose as ``species_record`` instead (an online one too). One
+    ``CreateItemsCommand``, whose bed-membership reconcile links each plant to the bed it
+    stands in (``CanvasScene.decide_plant_link``); with ``group`` a ``GroupCommand`` joins
+    them in the same step (a ``CompoundCommand``).
+
+    ``species_record`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4
+    fails a tool that passes one.
+    """
+    from open_garden_planner.core.commands import (
+        CompoundCommand,
+        CreateItemsCommand,
+        GroupCommand,
+    )
+    from open_garden_planner.models.plant_data import species_key
+    from open_garden_planner.ui.plant_creation import build_species_plant
+
+    plan = prepare_plant_grid(
+        ctx, species=species, species_record=species_record, x=x, y=y, rows=rows,
+        columns=columns, width_cm=width_cm,
+        height_cm=height_cm, rotation_deg=rotation_deg, diameter_cm=diameter_cm, group=group,
+    )
+    # the view asks the plan, as a single drop does (False for a bare view)
+    auto_assign = bool(ctx.view.auto_assign_permaculture_layers)
+    items: list[Any] = [
+        build_species_plant(ctx.scene, position, plan["species"],
+                            diameter_cm=plan["diameter_cm"], auto_assign=auto_assign)
+        for position in plan["positions"]
+    ]
+    create = CreateItemsCommand(
+        ctx.scene, items, QCoreApplication.translate("PlantGridTool", "plants"))
+    command = CompoundCommand([create, GroupCommand(ctx.scene, items)]) if group else create
+    ctx.command_manager.execute(command)
+    parent = items[0].parentItem() if group else None
+    record = plan["species"]
+    return {
+        "action": "create_plant_grid",
+        "undo_description": command.description,
+        "item_ids": [str(item.item_id) for item in items],
+        "group_id": str(parent.item_id) if parent is not None else None,
+        "species_key": species_key(record) or None,
+        "species_name": str(record.get("common_name") or record.get("scientific_name") or ""),
+        "parent_bed_ids": [
+            str(item.parent_bed_id) if item.parent_bed_id is not None else None
+            for item in items
+        ],
+    }

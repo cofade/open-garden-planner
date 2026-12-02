@@ -35,6 +35,7 @@ from open_garden_planner.models.seed_inventory import (
     ViabilityStatus,
 )
 from open_garden_planner.ui.icons import get_icon
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import readable_on, theme_qcolor
 
 # ── Viability colours — the theme's status tokens (#791) ────────────────────────
@@ -313,7 +314,11 @@ class SeedPacketEditDialog(QDialog):
         self._strat_days_spin.setRange(1, 365)
         self._strat_days_spin.setValue(30)
         self._strat_days_spin.setEnabled(False)
-        self._cold_strat_cb.toggled.connect(self._strat_days_spin.setEnabled)
+        bind_signal(
+            self._cold_strat_cb.toggled,
+            self._strat_days_spin.setEnabled,
+            view_only="Enables the stratification days field.",
+        )
         pre_form.addRow(self.tr("Stratification days:"), self._strat_days_spin)
 
         self._pretreat_edit = QLineEdit()
@@ -335,7 +340,11 @@ class SeedPacketEditDialog(QDialog):
         self._override_spin.setValue(3)
         self._override_spin.setSuffix(self.tr(" years"))
         self._override_spin.setEnabled(False)
-        self._override_cb.toggled.connect(self._override_spin.setEnabled)
+        bind_signal(
+            self._override_cb.toggled,
+            self._override_spin.setEnabled,
+            view_only="Enables the override field.",
+        )
         override_row.addWidget(self._override_spin)
         override_row.addStretch()
         via_form.addRow("", override_row)

@@ -83,6 +83,7 @@ from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
 from tests.integration.test_scene3d_plants import drop
 from tests.integration.test_scene3d_snapshot import _recolour as recolour_fill
 from tests.integration.test_view3d_workspace import Engines, build_app3d
+from tests.operation_calls import call_op
 
 REPO = Path(__file__).resolve().parents[2]
 PLANS = REPO / "tests" / "fixtures" / "plans"
@@ -547,8 +548,12 @@ EDIT_PATHS: list[tuple[str, bool, Callable[[Live, MagicMock], Any]]] = [
     ("ungroup", False, lambda live, _e: _ungroup(live)),
     ("copy and paste", True, lambda live, _e: _paste(live)),
     ("duplicate", True, lambda live, _e: _duplicate(live)),
-    ("an Agent API write (move_object)", True, lambda live, _e: live.window._do_agent_move_object(
-        str(live.bed.item_id), 30.0, 10.0)),
+    ("an Agent API write (move_object)", True, lambda live, _e: call_op(
+        live.window, "move_object",
+        item_id=str(live.bed.item_id),
+        dx=30.0,
+        dy=10.0,
+    )),
     ("add a container", True, lambda live, _e: _add_the_pot(live)),
     ("the container's height in the Properties panel", True,
      lambda live, _e: _container_through_the_panel(live, "height")),
@@ -658,13 +663,15 @@ def test_the_seven_property_edits_of_the_properties_panel_announce_themselves_to
     panel = live.window.properties_panel
     source = Path(type(panel).__module__.replace(".", "/"))
     text = (REPO / "src" / source.with_suffix(".py")).read_text(encoding="utf-8")
-    # #816: the seven build their command from the property table; the grid,
-    # soil, container and roof/windows paths reach ``_commit_edit`` from five sites.
-    # The panel builds twelve table commands in all: grid on/spacing, soil depth,
-    # container, height, roof/windows, frost, spacing, text content, text style,
-    # text colour and name. A new or a lost site changes this count.
-    assert text.count("self._commit_edit(item, cmd)") == 5
-    assert text.count("property_command(item,") == 12
+    # #816/#826: the seven run the agent's set_object_properties (the property
+    # table's command); the grid, soil, container and roof/windows paths reach
+    # ``_commit_edit`` from five sites. Height, frost, spacing, text style and
+    # text colour run it through ``_run_properties`` (``_commit_edit`` itself is
+    # the sixth call); only the live edits (text content and name) still build a
+    # table command themselves. A new or a lost site changes these counts.
+    assert text.count("self._commit_edit(item, {") == 5
+    assert text.count("self._run_properties(") == 5
+    assert text.count("property_command(item,") == 2
     # the helper they go through is the one that announces the edit
     assert text.count("self._announce_edit(item)") == 1
     # … and through the real widgets, for the two forms that have them

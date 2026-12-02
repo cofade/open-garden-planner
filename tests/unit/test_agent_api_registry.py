@@ -9,13 +9,12 @@ from the registry would make that test prove nothing.
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 from typing import Any
 
 import pytest
 from mcp.server.fastmcp import FastMCP
 
-from open_garden_planner.agent_api.providers import AgentProviders
+from open_garden_planner.agent_api.providers import stub_dispatcher
 from open_garden_planner.agent_api.registry import (
     EFFECTS,
     GATES,
@@ -41,11 +40,8 @@ def _names(mcp: FastMCP) -> set[str]:
     return {t.name for t in asyncio.run(mcp.list_tools())}
 
 
-def _inert_providers() -> AgentProviders:
-    def _never(*_a: Any, **_k: Any) -> Any:
-        raise AssertionError("no provider runs while the surface is listed")
-
-    return AgentProviders(**{f.name: _never for f in dataclasses.fields(AgentProviders)})
+def _inert_providers() -> Any:
+    return stub_dispatcher()
 
 
 # --- the registrar -------------------------------------------------------------
@@ -313,6 +309,11 @@ ADDITIVE = frozenset({
     # #834: an online search changes nothing at all. Not idempotent on purpose: every
     # repeat spends the user's API quota, so it is not offered as retry-safe
     "search_plants_online",
+    # #826: a reference point (create only adds one; an edit repeated is refused as unchanged)
+    "create_reference_point",
+    # #826: a plant grid only adds its plants (and their group); a plant's bed link is
+    # decided inside the one create, as create_object's is
+    "create_plant_grid",
 })
 
 #: The changing tools whose repeat with the same arguments changes nothing more
@@ -342,6 +343,7 @@ IDEMPOTENT_WRITES = frozenset(
         "resize_object",
         "set_vertex",
         "set_object_layer",
+        "set_objects_layer",  # #826 group B; the same move again is refused
         "rename_layer",
         "delete_layer",
         "set_active_layer",
@@ -440,6 +442,14 @@ IDEMPOTENT_WRITES = frozenset(
         # accumulates), though a repeat of the same points is refused too.
         "set_georeference",
         "clear_georeference",
+        # #826: the same angle again is refused ("already lies at"), plan untouched
+        "set_north_orientation",
+        # #826: a repeat is refused (already kept, already named, no such tour), plan untouched
+        "save_camera_tour",
+        "rename_camera_tour",
+        "delete_camera_tour",
+        # #826: a reference point (create only adds one; an edit repeated is refused as unchanged)
+        "edit_reference_point",
     }
 )
 
@@ -451,7 +461,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 213  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools, four #1041 tools
+    assert len(tools) == 223  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools, two #826 north tools, four #826 camera-tour tools, two #826 reference-point tools, one #826 plant-grid tool, one #826 group-B set_objects_layer tool and the four georeference tools of #1041 (get, set, clear, calibrate).
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

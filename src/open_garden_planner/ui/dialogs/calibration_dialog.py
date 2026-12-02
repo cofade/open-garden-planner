@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
 from open_garden_planner.core.i18n import format_decimal
 from open_garden_planner.core.unit_preference import active_unit_system
 from open_garden_planner.core.units import UnitSystem, parse_length
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import set_text_role
 
 
@@ -96,7 +97,11 @@ class CalibrationDialog(QDialog):
         distance_layout.addWidget(self._unit_label)
 
         self._reset_button = QPushButton(self.tr("Reset Points"))
-        self._reset_button.clicked.connect(self._reset_points)
+        bind_signal(
+            self._reset_button.clicked,
+            self._reset_points,
+            view_only="Clears the points picked in the dialog's own picture.",
+        )
         self._reset_button.setEnabled(False)
         distance_layout.addWidget(self._reset_button)
 

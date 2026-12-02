@@ -153,11 +153,22 @@ class TestRoundTrip:
         manager.load(scene, file_path)  # must not raise
 
 
+def _in_plan(item: object) -> object:
+    """Put ``item`` in a plan's scene, as the app's canvas holds it: the panel's edits
+    run the agent's ``set_object_properties`` (#826), which addresses plan objects."""
+    from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+
+    plan = CanvasScene()
+    plan.addItem(item)
+    return plan
+
+
 class TestPanelUndo:
     def test_edit_is_one_undo_step_and_reverts(self, qtbot) -> None:
         cmd_mgr = CommandManager()
         panel = PropertiesPanel(command_manager=cmd_mgr)
         fence = RectangleItem(0, 0, 300, 10, object_type=ObjectType.FENCE)
+        plan = _in_plan(fence)  # noqa: F841  (keeps the plan's scene alive)
         panel.set_selected_items([fence])
 
         spin = _field_by_label(panel, "Object height")
@@ -186,6 +197,7 @@ class TestPanelUndo:
         cmd_mgr = CommandManager()
         panel = PropertiesPanel(command_manager=cmd_mgr)
         fence = RectangleItem(0, 0, 300, 10, object_type=ObjectType.FENCE)
+        plan = _in_plan(fence)  # noqa: F841  (keeps the plan's scene alive)
         panel.set_selected_items([fence])
         spin = _field_by_label(panel, "Object height")
 
@@ -201,6 +213,7 @@ class TestPanelUndo:
         panel = PropertiesPanel(command_manager=cmd_mgr)
         wall = RectangleItem(0, 0, 400, 20, object_type=ObjectType.WALL)
         wall.metadata[METADATA_KEY] = 250.0
+        plan = _in_plan(wall)  # noqa: F841
         panel.set_selected_items([wall])
         spin = _field_by_label(panel, "Object height")
         assert spin.value() == 250.0
@@ -223,6 +236,7 @@ class TestPanelUndo:
         cmd_mgr = CommandManager()
         panel = PropertiesPanel(command_manager=cmd_mgr)
         generic = RectangleItem(0, 0, 100, 100)  # GENERIC_RECTANGLE
+        plan = _in_plan(generic)  # noqa: F841
         panel.set_selected_items([generic])
 
         spin = _field_by_label(panel, "Object height")
@@ -341,6 +355,7 @@ class TestPanelUndo:
         cmd_mgr = CommandManager()
         panel = PropertiesPanel(command_manager=cmd_mgr)
         item = RectangleItem(0, 0, 200, 150, object_type=ObjectType[type_name])
+        plan = _in_plan(item)  # noqa: F841
         panel.set_selected_items([item])
         spin = _field_by_label(panel, "Object height")
         assert spin is not None, f"{type_name}: Height row missing"

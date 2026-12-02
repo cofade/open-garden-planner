@@ -1,13 +1,13 @@
 ---
 id: ADR-084
 title: "Agent parity: every user action is one operation, reachable as an MCP tool"
-status: "Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); #826 follows."
+status: "Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out is in progress: the scaffolding is removed, the G1/G2/G7 baselines are not yet zero (see the close-out addendum)."
 refs: ["#810", "#811"]
 ---
 
 # ADR-084: Agent parity: every user action is one operation, reachable as an MCP tool
 
-**Status**: Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); #826 follows.
+**Status**: Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out is in progress: the scaffolding is removed, the G1/G2/G7 baselines are not yet zero (see the close-out addendum).
 
 **Context**: The Agent API (ADR-033, ADR-034, ADR-036) is a local MCP server through which an
 AI assistant ("agent") reads and edits the plan open in the app. On 2026-11-09 it had 58 tools
@@ -39,7 +39,7 @@ checks rather than reviewer memory to keep it that way.
 | Operations layer | Every user action is an **operation**: one plain function that receives ids and values, performs the change as exactly one undo step, and returns a result. It never reads the current selection and never opens a window. The registry of operations is the Qt-free module `core/operations.py`. The bodies live in `ui/operations/<domain>.py`: they need the scene, so they cannot be in `agent_api` (which may not import `ui`), and GUI code must call them, so they cannot be in `app`. A GUI handler collects input from the selection or a dialog and calls the operation; an MCP tool checks its input and calls the same operation. Because `agent_api` may not import `ui`, a tool reaches the operation by its id in the `core/operations.py` registry, and `app/agent_host.py`, shrunk to a dispatcher, runs the registered body on the main thread. Issue #813 builds this path once; no tool gets a private route. |
 | Tool metadata | Every tool has two separate fields: **`effect`** (read / plan write / app data / view / file / network) and **`gate`** (open / write token). They are separate because the effect does not determine the gate: today some tools write files without the token. Every tool also carries MCP `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so a client can ask the user before a risky call. `tests/unit/test_agent_api_sdk_contract.py` pins that the installed SDK accepts them. |
 | Naming | `verb_noun`. A plural noun means the tool takes `item_ids` and is still one undo step. `set_...` tools are idempotent (superseded by the #812 addendum below: idempotency is declared per tool, not read off the name). Parameters are flat and optional; no `oneOf` unions. |
-| Tool budget | About **110 tools** in total (confirmed by the owner, 2026-11-09). One table-driven tool (`set_object_properties`, `set_app_setting`, `set_view_state`) is preferred over many near-identical ones; elsewhere one tool per shape of parameters. |
+| Tool budget | About **110 tools** in total (confirmed by the owner, 2026-11-09). One table-driven tool (`set_object_properties`, `set_app_setting`, `set_view_state`) is preferred over many near-identical ones; elsewhere one tool per shape of parameters. (The built surface is 218 tools with writes on; the close-out addendum (#826) proposes amending this row, owner decision pending, TD-046.) |
 | Toolsets | Tools belong to named groups: **core, cad, garden, library, files, view, settings** (names confirmed by the owner, 2026-11-09). A client may ask for a subset in its connect URL; the default is all tools. This is a convenience for small clients, **not a security boundary**. |
 | Gates | Seven gates, each a test in the required "Test" check, each with a test proving it fails on a planted violation. **G1**: commands are constructed and pushed onto the undo stack only inside `ui/operations/`; old sites are counted and the count may only go down. **G2**: the same for changes that bypass the undo stack (`ProjectManager` setters, `mark_dirty`, writes to app-wide libraries and to settings). **G3**: the generic property command (`ChangePropertyCommand`) is constructed in one module only, the property table's applicator (a path rule since #816; see that addendum). **G4**: every operation has an MCP tool or a listed exemption; every tool's operation exists; unused exemptions fail. **G5**: every tool has a scenario run through a real MCP client; for writes the harness checks one undo step, that undo restores the plan, that redo re-applies it, and which commands really ran. **G6**: operations never reference dialogs or message boxes. **G7**: new menu entries, buttons, widget connections and key handlers declare the operation they trigger, or state that they are view-only and why; old undeclared sites are counted and the count may only go down. |
 | Limits of the gates | G1 to G6 anchor on where data **changes**, a small countable set of places, so they catch the ordinary mistake of shipping a data change without a tool. They **catch mistakes, not deliberate evasion**: the scan reads names, not types, and its known holes are listed in §8.38. An action that only changes the view (zoom, an overlay, the 3D camera) has no such chokepoint: **G7 only forces a declaration, it cannot prove the declaration true.** |
@@ -1575,3 +1575,256 @@ operations layer:
 - **Hypothesis on record.** The step-1 statement the issue asks for (hypothesis,
   prediction, abandon criterion) is the first paragraph of the ADR-036 addendum, written
   and committed before the matrix.
+
+## ADR-084 addendum: the close-out (#826)
+
+Issue #826 removes the scaffolding #813 kept, records the measured state and proposes an
+amendment to the tool budget (owner decision pending, TD-046). The close-out is in progress: its acceptance row "every G1, G2 and G7 count is
+zero" is not met (G1 60 constructions and 66 pushes, G2 48 writes, G7 378 connections and 57
+key tables; TD-043). It supersedes the statements of the #813 addendum that describe the adapter
+(`AgentProviders`, `STATIC_READS`, "#826 removes the adapter") and the shims; those
+addenda stay as the record of what was built then.
+
+- **The dispatcher type.** `agent_api/providers.py` holds `OperationDispatcher(run,
+  capabilities, plan_date)`, the type of every tool module's `register(r, providers)`, of
+  `build_server` and of `AgentApiServer`. `call(operation, **params)` hands the call to `run`
+  (in the app `AgentHost.call_operation`: `OperationSpec.bind`, then `dispatch`). What a tool
+  asks of the server besides an operation is a **capability**, from the closed set
+  `CAPABILITIES`: `has("render_3d")` (without it `render_3d_view` refuses at call time, as
+  before; the tool stays registered so the surface does not depend on the host) and
+  `has("get_plant_lists")` (without it the `garden://plant-lists` resource reads the library
+  store itself). An unknown capability name raises, so a misspelling cannot read as "absent"
+  for ever. `plan_date` is a plain callable, not an operation, for the `plan-my-week` prompt's
+  default date (without it, today). `AgentHost.build_dispatcher()` gives the app's dispatcher
+  every capability and the context's plan date; `stub_dispatcher(**answers)` (`--selftest`,
+  the surface snapshot, tests) has a capability only when it answers that operation. The module
+  keeps its name and the handlers keep the receiver name `providers`: gate G4
+  (`scripts/agent_parity_tools.py`, `DISPATCH_RECEIVER`) and the named-argument scan read
+  `providers.call("<operation>", ...)`, so renaming them would have touched every handler and
+  both scanners for no change in behaviour.
+- **What was deleted.** The adapter class with its field Protocols, `STATIC_READS` and the
+  field fallback; 127 one-line shims on `AgentHost` and 126 forwarders on `GardenPlannerApp`
+  (with the helper re-exports `application.py` carried); `_build_agent_providers` and its
+  forwarder, replaced by `AgentHost.build_dispatcher()`. The frost-alert slot, which had a real body, is
+  re-homed as `GardenPlannerApp._on_frost_alerts_ready` (same body). `AgentHost` keeps
+  `dispatch`, `call_operation`, `run_operation`, `build_dispatcher`, `op_context` and the
+  server lifecycle; the window keeps `_setup_agent_api`, `_maybe_start_agent_api`,
+  `_start_agent_api`, `_stop_agent_api`, `agent_api_running_url` and `agent_api_write_token`.
+- **What keeps it deleted.** `tests/unit/test_agent_scaffolding_retired.py` asserts that no
+  file under `tests/`, `src/`, `scripts/` or `installer/` references a scaffolding name (the
+  shrink-only `quality/agent-scaffolding-baseline.json` of part 1 is deleted), and that
+  neither class has a method with a shim prefix. A shim brought back under another name is
+  caught by `tests/unit/test_agent_host_dispatcher.py` when its body, after trivial
+  assignments and imports at most, ends in a call to the dispatcher's entry points,
+  `OPERATIONS[...].fn`, an operation (as an attribute or a bare name, through one local
+  alias) or the host: only `call_operation` and `run_operation` on `AgentHost` and the three
+  lifecycle methods on the window may. That scan is a second net (a forwarder that branches
+  or computes before its call, or an alias of an alias, is not seen); the guarantee is the
+  exact-name gate, and review catches the rest.
+- **The context stays on `AgentHost`.** The #813 addendum said #826 would move the one
+  `OpContext` to `GardenPlannerApp`. It was **not** moved: `AgentHost` is now a small wiring
+  object holding only the context, the dispatcher and the server lifecycle, so the reason for
+  the move (the context next to the shims' owner) is gone, and the move would have rewritten
+  about forty GUI call sites (`self._agent_host.op_context`) and the tests that read it for no
+  change in behaviour. It remains possible as a later rename.
+- **Tool budget: a proposed amendment, owner decision pending (TD-046).** The "Tool budget" row said about 110 tools. The built surface is
+  **209 tools, 7 resources and 6 prompts** with writes on (61 tools with writes off), measured
+  from `tests/data/agent_api_surface.json`. The epic started from 58 tools; the domain issues
+  each brought the GUI's actions over one tool per shape of parameters, as the row's own
+  second sentence asks: `reorder_layers` (#813), 5 property tools (#816), 10 site-measurement
+  and height tools (#1043, merged in), 7 multi-object tools (#817), 12 copy-and-repeat tools
+  (#832), 12 drawing-board tools (#818), 7 constraint tools (#819), 15 garden-record tools
+  (#820), 9 plan-data tools (#821), 22 library and guild tools (#822), 11 File-menu tools
+  (#823), 15 plan-setup tools (#833), 5 network tools (#834), 9 settings, view-state,
+  selection and sun-clock tools (#824) and 11 3D workspace tools (#835). Folding them further
+  into table-driven tools would have made parameters depend on each other (the `oneOf`
+  unions the "Naming" row rules out). Proposed: the budget becomes the measured count; the
+  owner has not decided (TD-046), so the row's "about 110" stands until then. The proposed
+  mitigation for a client with a tool-list limit is the toolset filter of the connect URL
+  (`?toolsets=core,garden`, #812): core 56, cad 35, garden 59, library 20, files 17, view 20,
+  settings 2. A toolset is a convenience, never a permission.
+- **The measured state** (parity baselines, the empty exemption list, one scenario per tool, the
+  allowances) is recorded in §8.38 and in the dated snapshot
+  [agent-parity-baseline-2026-12.md](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md);
+  the remaining G1, G2 and G7 sites are listed there, site by site and by group.
+
+## ADR-084 addendum: group A of the close-out baseline (#826)
+
+Group A of the dated baseline snapshot is the user actions that changed data with no
+operation and no tool. Each now has one operation that the GUI calls, an MCP tool and a
+parity scenario; the G1, G2 and G7 counts went down with each.
+
+- **The saved camera tours are offered (reverses "Not offered: ... the plan's saved tours"
+  in the #835 addendum).** The reason is parity (#826): the Camera Tour dialog's Save Tour,
+  Save Tour As, Rename and Delete change the plan as one undo step each, so an assistant gets
+  the same four actions. `list_camera_tours` (open read), `save_camera_tour`,
+  `rename_camera_tour` and `delete_camera_tour` (toolset `view`, `plan_write`, one step each)
+  run the operations in `ui/operations/view3d.py`. They are plan data and need no 3D engine,
+  so `_engine` is not asked and a recording does not refuse them. The parameters are the
+  plan file's own fields (`SavedTour.to_dict`): the dialog saves with `**tour.to_dict()` and
+  an agent writes what `list_camera_tours` reads. A request is read by
+  `camera_tours.tour_from_request`, the strict twin of the file reader: the file reader
+  (`SavedTour.from_dict`) puts a setting back into its range, while a request outside it is
+  refused. Every tour `to_dict` writes comes back equal (pinned for every kind of tour). The
+  dialog's "Replace it?" question becomes `replace`; the dialog passes `replace=true` after
+  asking. The coordinator takes the app's operation context (`connect_tours(context)`) instead
+  of a plan and an undo stack, and the dialog maps each refusal code to its own text
+  (`TourDialog.tour_refusal_messages`). `record_3d_tour` is unchanged and does not play a
+  saved tour by name. An agent passes the saved camera instead: the keys of a `path`, the
+  `held` key (its motion `held`, the file's `hold`), and for an orbit one key whose eye it
+  computes from the pose. Neither a time-lapse range nor a saved tour's duration default is
+  taken by `record_3d_tour`; that would change an existing tool and needs an issue that names it.
+- **The other four actions.** North (`get_north_orientation`, `set_north_orientation`,
+  toolset `garden`) is the dialog's answer as a parameter; `normalize_north_angle` is the one
+  validity rule. No read reported north except inside `measure_points`, and `PlanSummary`
+  could not take a new field without changing an existing tool's output, so the read is its
+  own tool. A reference point (`create_reference_point`, `edit_reference_point`, toolset
+  `cad`) needs tools of its own: `create_object` carries no metadata and
+  `set_object_properties` has no row for a reference point (its `kind` is outside the generic
+  section), and changing either would change an existing tool. The dialog-free half moved to
+  `ui/reference_point_model.py`, so no operation imports the dialog. The Plant Grid tool's
+  commit is `create_plant_grid` (toolset `garden`, additive): the GUI's species record (an
+  online one too) is passed as it is, an agent names a catalogue species; its checks
+  (`prepare_plant_grid`) run before the tool asks whether to group, and the group question
+  became `group`. The units are seven `set_app_setting` rows over the stored profile
+  (`unit_preset` and six `unit_*`), each an `AppSettings` property, because the tool's value
+  is one scalar and a custom profile is six; `get_app_settings`' description, which names the
+  setting families, was left as it is (an existing tool's text).
+- **The surface after group A:** 218 tools with writes on, 63 without (toolsets core 56, cad
+  37, garden 62, library 20, files 17, view 24, settings 2). The baseline: G1 52 constructions
+  of 31 command classes and 59 pushes, G2 47 writes of 37 kinds, G7 372 actions and
+  connections plus the same 57 key tables.
+
+## ADR-084 addendum: group C of the close-out baseline (#826)
+
+Group C is the G7 entry points: GUI actions, connections and key tables not declared through
+`ui/operations/binding.py`. Each of the 470 scan lines left after group A (476 first measured)
+was classified by reading its handler.
+
+- **What a declaration may say.** `view_only=` only when the handler changes nothing in the
+  plan or in app data (a camera, a filter, a draft or preview held by a dialog or tool, a window
+  that only opens). `op=` only when the slot ends in that operation or in the body it shares
+  after its own input (`delete_items` for `delete_objects`, `add_soil_record` for
+  `record_soil_test`, `apply_propagation_steps` for the propagation dates), as the Garden
+  menu's soil entry already did. A handler that builds its own write stays undeclared until
+  group B routes it; a write with no operation stays undeclared and is listed as a gap. A
+  loop whose buttons differ (the Plant Grid's, the constraint toolbar's) is split by button.
+  The Esc rule of `GardenPlannerApp` and `CanvasView` is view-only, like picking another
+  tool: both end the active tool through the `deactivate` the agent's `set_active_tool` runs;
+  the Esc inside the Text and Callout tools' own `key_press` settles the note and stays
+  counted. This classification is the agent's call under the owner's authorisation of the
+  autonomous #826 run, open to the owner's overruling.
+- **Edit > Undo and Redo run the operations.** Their handlers called the command manager
+  directly; they now call `ui/operations/history.undo` and `redo` on the app's context, keeping
+  the can-undo check and the status texts, so nothing visible changed.
+- **`core/` imports the helper locally.** The layer rule forbids a module-level `ui` import in
+  `core/`, so a tool's `key_press` imports `declare_key` inside the function, as `core/tools`
+  already imports its ui adapters. Moving `binding.py` to `core/` was not chosen: it builds a
+  `QAction` and belongs with the GUI.
+- **`bind_signal` takes a signal as the slot**, as `signal.connect` does (three connections
+  forward to a widget's own signal).
+- **Arming a tool is view-only only for a tool that does not prompt on activation.** Fillet
+  and Chamfer open a prompt that writes the tool's memory; their toolbar buttons stay counted,
+  and `tests/unit/test_tool_arming_declarations.py` checks the wiring (what it covers and
+  what it does not see: [§8.9.23](../08-crosscutting-concepts/README.md#8923-a-gui-entry-point-declares-its-operation-gate-g7-815-adr-084)).
+- **Result:** G1 and G2 unchanged; the counts, the blind-scan floors and the per-site list of
+  what stays are in the group C section of
+  [the baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).
+
+## ADR-084 addendum: group B of the close-out baseline (#826)
+
+Group B is the GUI handlers that built their own write although an operation existed (85
+G1/G2 sites). Three areas did it, merged into one branch: B1 (the window's File, layer,
+succession, weather and update handlers, the Layers panel, the Tasks tab, the Welcome and
+Preferences dialogs, the sun toolbar's hidden-plant menu), B2 (the Properties panel, Plant
+Details, the canvas items' menus and the species helpers) and B3 (the arrow-key nudge, the
+CSV exports, Attach Photo). Each handler runs its operation through the app's `OpContext`
+and maps the refusal codes to translated text (`message_for`, never `str(refused)`).
+
+**The coordinator's policy calls.** They were made under the owner's authorisation of the
+autonomous #826 run; the owner may overrule each.
+
+- **A locked layer is not deleted, in the GUI or by the agent.** Deleting a layer moves its
+  objects, which the lock protects; `delete_layer` already refused it, and the Layers panel
+  now shows "The layer is locked; unlock it before deleting it". This changes the GUI. The
+  panel's own check that the REPLACEMENT layer is locked stays in the window's handler:
+  `delete_layer` does not make it, so an agent can still move a layer's objects onto a
+  locked replacement (a gap, recorded, not changed: it would change an existing tool).
+- **An unchanged request is silent in the GUI.** `rename_layer`, `set_layer_property` and
+  `delete_layer` raise `OperationRefused` with the codes `unchanged`, `locked_layer` and
+  `last_layer` instead of code-less `ValueError`s, and `set_object_layer` and
+  `set_parent_bed` raise coded refusals; the agent's text is byte-identical. The GUI maps
+  `unchanged` to no message (the Layers panel, the Properties panel, Find & Replace).
+- **A live slider commits with the snapshotted old value.** The layer opacity slider
+  previews live; its commit runs `set_layer_property(previous_opacity=)` with the drag's
+  start, so one undo step restores it.
+- **Keystroke merging is fold-and-discard.** Plant Details' spin drags stay one undo step:
+  each tick runs `set_plant_details`, its step is folded into the gesture's first
+  (`PlantInstanceEditCommand.absorb_applied`) and taken off with `CommandManager.discard`,
+  which writes nothing. No second write path exists.
+- **GUI-only keyword arguments keep the GUI's reach; no tool passes them** (the `while_busy`
+  rule, so no tool changed): `set_layer_property(previous_opacity=)`;
+  `add_manual_task`/`edit_manual_task(allow_untitled=)` (the Tasks dialog has always saved a
+  task without a title); `set_succession_plan(plan=)` (the dialog's plan may name species
+  outside the roster the agent's entry builder accepts); `open_plan(any_suffix=)` (File >
+  Open offers All Files); `set_objects_layer(onto_locked=, allow_journal_pin=)` (the layer
+  menus list a locked layer too, and a selected journal pin moves with the selection);
+  `set_parent_bed(allow_group_member=)` and `apply_species_record(allow_group_member=,
+  allow_constrained=)` (the drilled-down member and the constrained plant the panels reach);
+  `move_objects(allow_journal_pins=, riders=)` (the nudge moves a selected pin and a
+  background image by the same clamped offset). The two spellings `allow_journal_pin` and
+  `allow_journal_pins` are both internal; they were left as their areas named them.
+
+**What else changed.**
+
+- **A new operation and tool, `set_objects_layer`** (FR-AGENT-99, toolset `core`): several
+  objects onto one layer as ONE `MoveToLayerCommand` step, the capability the selection's
+  Move to Layer, the Properties panel's Layer field, the item Properties dialog and Find &
+  Replace's Apply need. The surface is 219 tools with writes on, 63 without.
+- **Find & Replace's Apply** runs `set_objects_layer` with the two GUI-only keywords. A match
+  inside a group or on a locked layer is skipped and counted in the status bar, as Replace
+  species in the same panel skips one (the old command moved it); when every match is
+  already there, no undo step is added (before: an empty one).
+- **`export_csv(kind="shopping_list")` leaves out the rows ticked "Have"**, as the dialog's
+  export did and as `set_shopping_item`'s description ("left out of the grand total and the
+  exports") already promised. Read as a bug fix of the tool's output against its own
+  contract; the tool's name, parameters and description are unchanged.
+- **Attach Photo** in the pest, harvest and journal dialogs runs `records.attach_photo`, the
+  check and copy the record operations run: a file that is no readable image is refused.
+- **The arrow-key nudge** of a top-level selection is `move_objects`; the nudge defects pinned
+  in #825's matrix are fixed (a constraint into a group is refused; a deformable partner keeps
+  its vertex corrections).
+- **The File menu runs its operations (part of #1162).** Open, Open Recent, Save and Save As
+  run `open_plan` and `save_plan` (`force=True` after the unsaved-changes question,
+  `any_suffix=True` for All Files); New and the template entries already ran theirs. Each
+  entry's end state equals the tool's (`tests/integration/test_file_menu_equivalence.py`,
+  `tests/integration/test_agent_file_actions.py`). `save_plan` ends a showcase after the file
+  is written; an error there is logged and the save still counts.
+- **One list of GUI-only keywords.** `core/operations.py`'s `GUI_ONLY_KWARGS` names every
+  keyword an operation keeps for the GUI (this group's and the older `trusted`, `overwrite`,
+  `project_name`, `progress_callback`, `bounded`, `refresh_species`, `species_record`,
+  `while_busy`, `prompts`, `hide_recording`, `zoom_at_cursor`); gate G4 fails a tool call
+  that passes one, or that spreads arguments into an operation taking one.
+- **The vertex menus** (Insert Before/After, Delete Vertex, Add Vertex Here) run
+  `add_vertex` / `delete_vertex`; the vertex bodies' refusals carry codes
+  (`geometry.VERTEX_MENU_CODES`, the agent's text unchanged) and each has its own text. A
+  shape locked in place is now refused there.
+- **The plan's weather is stored by `set_3d_weather`**; the window's `weather_chosen`
+  listener is gone.
+- **Smaller GUI changes.** A layer, task or bed removed while its control or dialog was open
+  is said in words; File > Open refuses a path it cannot find before the load; Preferences
+  stores its settings at Save; the Welcome and Preferences dialogs and the hidden-plant menu
+  drop their write, logged, when they have no app context; Save ends a showcase inside the
+  operation, after the file is written: an error there is logged, never a failed save.
+  The CSV exports now write through `export_csv`, which gives the file the `.csv` suffix.
+- **Moved to group D** (21 sites; owner decision items but the shared builder): the
+  document path's `ProjectManager` calls and `main.py`'s `--benchmark-startup` switch (B1);
+  the Properties panel's Position fields, Plant Details' species fields and the shared
+  builder `build_species_command` (B2); the drawing tools' handover, the plant drop and the polyline
+  auto-constraints (B3). Left counted: the drill-down nudge of one group member and the
+  Camera Tour dialog's recording buttons (#1158). Each reason is in
+  [the baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md),
+  whose "Owner decisions (group B)" list collects them.
+- **Result:** G1 52 → 34 constructions (21 command classes) and 59 → 26 pushes; G2 47 → 34
+  writes (27 kinds); G7 134 → 42 actions and connections and 12 → 11 key tables (15 key
+  codes), with 92 declarations added.

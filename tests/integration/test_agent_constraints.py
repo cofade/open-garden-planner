@@ -75,7 +75,7 @@ def test_the_agent_constrains_edits_locks_and_removes(window: GardenPlannerApp, 
     a, b = _rect(window, 200, 250), _rect(window, 600, 250)
     ids = {"a": str(a.item_id), "b": str(b.item_id)}
     manager = window.canvas_view.command_manager
-    server, _ = start_server(window._build_agent_providers(), write_token=TOKEN,
+    server, _ = start_server(window._agent_host.build_dispatcher(), write_token=TOKEN,
                              writes_enabled=True)
     seen: dict[str, Any] = {}
 
@@ -144,7 +144,7 @@ def test_the_agent_reads_a_curves_anchors_and_gets_a_reason_for_its_constraint(
     (empty) anchors; a constraint on a curve is refused with the reason (the app's tools
     do not attach constraints to curves), and the curve can still be locked."""
     rect = _rect(window, 1200, 800)
-    server, _ = start_server(window._build_agent_providers(), write_token=TOKEN,
+    server, _ = start_server(window._agent_host.build_dispatcher(), write_token=TOKEN,
                              writes_enabled=True)
     seen: dict[str, Any] = {}
 

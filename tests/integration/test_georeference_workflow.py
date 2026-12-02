@@ -643,7 +643,7 @@ def _call(server: Any, qtbot: Any, calls: list[tuple[str, dict[str, Any]]],
 
 
 def test_georeference_tools_over_the_real_transport(app: Any, qtbot: Any) -> None:
-    server, _ = start_server(app._build_agent_providers(), write_token=TOKEN, writes_enabled=True)
+    server, _ = start_server(app._agent_host.build_dispatcher(), write_token=TOKEN, writes_enabled=True)
     try:
         depth = _depth(app)
         first, setter, after = _call(server, qtbot, [
@@ -676,7 +676,7 @@ def test_georeference_tools_over_the_real_transport(app: Any, qtbot: Any) -> Non
 
 
 def test_bad_arguments_are_refused_before_any_change(app: Any, qtbot: Any) -> None:
-    server, _ = start_server(app._build_agent_providers(), write_token=TOKEN, writes_enabled=True)
+    server, _ = start_server(app._agent_host.build_dispatcher(), write_token=TOKEN, writes_enabled=True)
     try:
         depth = _depth(app)
         calls = _call(server, qtbot, [
@@ -696,7 +696,7 @@ def test_bad_arguments_are_refused_before_any_change(app: Any, qtbot: Any) -> No
 
 
 def test_the_write_tools_refuse_a_missing_or_wrong_token(app: Any, qtbot: Any) -> None:
-    server, _ = start_server(app._build_agent_providers(), write_token=TOKEN, writes_enabled=True)
+    server, _ = start_server(app._agent_host.build_dispatcher(), write_token=TOKEN, writes_enabled=True)
     try:
         calls = _call(server, qtbot, [("set_georeference", {"origin_lat": 1.0, "origin_lon": 1.0})],
                       token="not-the-token")

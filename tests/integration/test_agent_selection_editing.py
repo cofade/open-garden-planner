@@ -27,6 +27,7 @@ from open_garden_planner.core.stacking import ArrangeMode
 from open_garden_planner.ui.canvas.items import CircleItem, RectangleItem
 from tests.agent_api_helpers import start_server
 from tests.integration.test_agent_api_writes import TOKEN, _run
+from tests.operation_calls import call_op
 
 
 @pytest.fixture
@@ -55,7 +56,7 @@ def planted_bed(win: GardenPlannerApp) -> tuple[Any, Any]:
     plant = CircleItem(100, 100, 20, object_type=ObjectType.TREE,
                        layer_id=win.canvas_scene.active_layer.id)
     win.canvas_scene.addItem(plant)
-    win._do_agent_set_parent_bed(str(plant.item_id), str(bed.item_id))
+    call_op(win, "set_parent_bed", item_id=str(plant.item_id), bed_id=str(bed.item_id))
     return bed, plant
 
 
@@ -74,7 +75,7 @@ def centres(win: GardenPlannerApp) -> dict[str, tuple[float, float]]:
 def call_tools(win: GardenPlannerApp, qtbot: Any,
                calls: list[tuple[str, dict[str, Any]]]) -> list[Any]:
     """Call each tool in turn over a real MCP client; return every result."""
-    server, _ = start_server(win._build_agent_providers(), write_token=TOKEN, writes_enabled=True)
+    server, _ = start_server(win._agent_host.build_dispatcher(), write_token=TOKEN, writes_enabled=True)
     out: list[Any] = []
 
     async def body(ctx: Any) -> None:

@@ -200,9 +200,9 @@ def test_the_scan_actually_covers_the_package() -> None:
     # that stopped matching would report far fewer, and the baseline-equality test alone
     # would not notice once someone ran --update-baseline on the broken count. The floor
     # is lowered deliberately (here, with the count) as later packages move sites into
-    # operations; it is never lowered to make a red scan pass.
+    # operations; it is never lowered to make a red scan pass. #826 group B measured 34.
     g1_sites = sum(sections["G1_constructions"].values())
-    assert g1_sites >= 50, f"only {g1_sites} G1 construction sites outside ui/operations/"
+    assert g1_sites >= 33, f"only {g1_sites} G1 construction sites outside ui/operations/"
     assert sections["G1_stack_calls"].keys() == {
         "execute", "register_applied", "register_applied_with_membership",
     }
@@ -852,6 +852,20 @@ def test_known_hole_a_common_mutator_inside_the_stores_own_module(copy: Path) ->
     path.write_text(
         path.read_text(encoding="utf-8") + "\n\ndef _helper(thing, x):\n    thing.add(x)\n",
         encoding="utf-8",
+    )
+    assert check(copy) != []
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
+def test_known_hole_a_key_compared_by_its_text(copy: Path) -> None:
+    """G7 sees ``Qt.Key`` names, not ``event.text()``: the canvas's bare-letter tool
+    shortcuts (``CanvasView.keyPressEvent``, a tool's ``shortcut`` against the typed
+    letter) arm a tool without a counted or declared key (#826 group C)."""
+    plant(
+        copy, "ui/planted.py",
+        "class View:\n    def keyPressEvent(self, event):\n"
+        "        if event.text().upper() == 'F':\n"
+        "            self.set_active_tool('fillet')\n",
     )
     assert check(copy) != []
 
@@ -1760,15 +1774,39 @@ def test_the_scan_is_not_blind(real_scan: g7.Scan) -> None:
     counts = g7.counts(real_scan)
     assert real_scan.python_files > 400
     assert real_scan.qml_files >= 3
-    assert sum(v for k, v in counts.items() if k.startswith("connect:")) > 300
+    # Undeclared connections shrink as handlers move to bind_signal (#826 groups A and C); the
+    # scan is blind only if it sees few connections in total, declared ones included. The
+    # sums are the durable guards (#826 group C: 336 connections, 192 actions, 110 key
+    # codes, each counted plus declared); the raw floors below head for zero.
+    declared_signals = sum(1 for d in real_scan.declarations if d.helper == "bind_signal")
+    connections = sum(v for k, v in counts.items() if k.startswith("connect:"))
+    assert connections + declared_signals > 330
+    # Floors near the measured counts (#826 group C: 118 connections; clicked 40,
+    # currentIndexChanged 19, valueChanged 27, triggered 4, toggled 10; 12 key tables;
+    # group A had left 296, 107, 46, 44, 30, 25 and 57; #826 group B left 40 connections;
+    # clicked 11, currentIndexChanged 7, valueChanged 13, triggered 1, toggled 2), so a
+    # scanner that stops seeing one family cannot hide in the slack. A burn-down PR that
+    # declares sites lowers the floor it crosses, in the same change, never by more than it
+    # declared.
+    assert connections >= 38, "the raw connections too, as for QAction below"
+    floors = {"connect:clicked": 10, "connect:currentIndexChanged": 6,
+              "connect:valueChanged": 12, "connect:triggered": 1, "connect:toggled": 1}
+    seen = {family: counts.get(family, 0) for family in floors}
+    assert all(seen[family] >= floor for family, floor in floors.items()), seen
     # Undeclared QAction sites shrink as entries move to bind_action (#815, #824); the scan
     # is blind only if it sees few QAction constructions in total.
     declared_actions = sum(1 for d in real_scan.declarations if d.helper == "bind_action")
-    assert counts["qaction"] + declared_actions > 50
+    assert counts["qaction"] + declared_actions > 185
     # ... and the raw QAction count is checked on its own too: the sum alone would pass a
-    # scanner that no longer sees a single bare ``QAction(...)`` (17 remain, #835 review).
-    assert counts["qaction"] >= 10
-    assert sum(1 for k in counts if k.startswith("key:")) > 30
+    # scanner that no longer sees a single bare ``QAction(...)`` (#835 review; one remains
+    # after #826 group C, the Exit entry, so the floor is that one).
+    assert counts["qaction"] >= 1
+    assert sum(1 for k in counts if k.startswith("key:")) > 9
+    # Key codes, counted and declared together: a scanner that stops seeing Qt.Key tests
+    # (or declare_key calls) fails here even after the raw key tables reach zero.
+    declared_keys = sum(1 for d in real_scan.declarations if d.helper == "declare_key")
+    key_codes = sum(len(v) for k, v in counts.items() if k.startswith("key:"))
+    assert key_codes + declared_keys > 105
 
 
 def test_the_committed_baseline_states_every_count_key() -> None:

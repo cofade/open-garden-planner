@@ -98,13 +98,24 @@
     "CreateItemCommand",
     "CreateItemsCommand"
   ],
+  "create_plant_grid": [
+    "CompoundCommand",
+    "CreateItemsCommand",
+    "GroupCommand"
+  ],
   "create_plant_list": [],
+  "create_reference_point": [
+    "CreateItemCommand"
+  ],
   "create_season": [],
   "create_text": [
     "CreateItemCommand"
   ],
   "cut_objects": [
     "DeleteItemsCommand"
+  ],
+  "delete_camera_tour": [
+    "DeleteCameraTourCommand"
   ],
   "delete_custom_plant": [],
   "delete_harvest_record": [
@@ -161,6 +172,9 @@
   "edit_pest_log": [
     "EditPestLogCommand"
   ],
+  "edit_reference_point": [
+    "ChangePropertyCommand"
+  ],
   "edit_soil_test": [
     "EditSoilTestCommand"
   ],
@@ -191,6 +205,7 @@
   "get_geometry": [],
   "get_georeference": [],
   "get_history": [],
+  "get_north_orientation": [],
   "get_object": [],
   "get_object_height": [],
   "get_plan_summary": [],
@@ -221,6 +236,7 @@
   ],
   "list_anchors": [],
   "list_background_images": [],
+  "list_camera_tours": [],
   "list_constraints": [],
   "list_creatable_types": [],
   "list_custom_plants": [],
@@ -306,6 +322,9 @@
     "GuildMembershipCommand"
   ],
   "remove_plant_list_entry": [],
+  "rename_camera_tour": [
+    "RenameCameraTourCommand"
+  ],
   "rename_layer": [
     "RenameLayerCommand"
   ],
@@ -332,6 +351,9 @@
     "RotateItemCommand"
   ],
   "save_3d_photo": [],
+  "save_camera_tour": [
+    "SaveCameraTourCommand"
+  ],
   "save_custom_plant": [],
   "save_guild_template": [],
   "save_plan": [],
@@ -372,6 +394,9 @@
   "set_layer_property": [
     "SetLayerPropertyCommand"
   ],
+  "set_north_orientation": [
+    "SetPlanNorthCommand"
+  ],
   "set_object_height": [
     "ChangePropertyCommand"
   ],
@@ -387,6 +412,9 @@
   "set_object_properties": [
     "ChangePropertyCommand",
     "CompoundCommand"
+  ],
+  "set_objects_layer": [
+    "MoveToLayerCommand"
   ],
   "set_parent_bed": [
     "SetParentBedCommand"

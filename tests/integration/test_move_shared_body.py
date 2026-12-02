@@ -23,6 +23,7 @@ from open_garden_planner.ui.operations.objects import (
     contained_plants,
     move_command,
 )
+from tests.operation_calls import call_op
 
 
 @pytest.fixture
@@ -46,7 +47,7 @@ def _planted_bed(win: GardenPlannerApp) -> tuple[Any, Any]:
     plant = CircleItem(100, 100, 20, object_type=ObjectType.TREE,
                        layer_id=win.canvas_scene.active_layer.id)
     win.canvas_scene.addItem(plant)
-    win._do_agent_set_parent_bed(str(plant.item_id), str(bed.item_id))
+    call_op(win, "set_parent_bed", item_id=str(plant.item_id), bed_id=str(bed.item_id))
     return bed, plant
 
 
@@ -97,7 +98,7 @@ def test_the_agent_move_gives_the_same_outcome(window: GardenPlannerApp) -> None
     other = _bed(window, 1000)
     manager = window.canvas_view.command_manager
     depth = manager.undo_depth
-    result = window._do_agent_move_object(str(plant.item_id), 1000.0, 0.0)
+    result = call_op(window, "move_object", item_id=str(plant.item_id), dx=1000.0, dy=0.0)
     assert result["bed_membership_changed"] is True
     assert plant.parent_bed_id == other.item_id
     assert manager.undo_depth == depth + 1

@@ -55,11 +55,8 @@ MANAGER_RECEIVERS: dict[str, str] = {
     "command_manager": "CanvasView.command_manager and every local of that name",
     "_command_manager": "the private attribute CanvasView, the scene and AgentHost keep",
     "cmd_manager": "a local CommandManager (core/auto_constraint.py)",
-    "cmd_mgr": "a local CommandManager (find/replace panel, species assignment)",
     "manager": "a local CommandManager (agent host, garden items, sun toolbar, lifetime)",
     "mgr": "a local CommandManager (plant database panel)",
-    "_cmd": "TasksView keeps its CommandManager as self._cmd",
-    "_tour_commands": "the 3D workspace keeps the plan's CommandManager for tour edits",
 }
 #: Receivers of a one-argument ``execute(x)`` / ``register_applied(x)`` that are
 #: NOT the command manager, each with the reason. Empty today: every such call in

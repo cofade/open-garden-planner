@@ -23,6 +23,7 @@ from open_garden_planner.models.plant_data import species_key
 from open_garden_planner.models.seed_inventory import get_seed_inventory
 from open_garden_planner.services.example_library import bundled_examples
 from open_garden_planner.ui.canvas.sun_shadow_controller import STATE_ACTIVE, STATE_NIGHT
+from tests.operation_calls import call_op
 
 #: The wall reading the session starts at: 22:30 on a November evening. A wall reading,
 #: not an instant, is the contract (ADR-053): after an example the clock gives the user's
@@ -206,7 +207,7 @@ def test_an_agent_save_ends_the_showcase_like_the_menu_does(window, tmp_path):
     clock = window._sim_clock
     open_example(window, "balcony")
     saved = tmp_path / "agent-balcony.ogp"
-    result = window._agent_host._agent_save_plan(str(saved))
+    result = call_op(window._agent_host, "save_plan", file_path=str(saved))
     assert result["file_path"] == str(saved)
     assert not window._showcase_moment.active
     assert clock.wall == window.started_at
@@ -295,7 +296,7 @@ def test_a_tour_gives_the_clock_back_to_the_document_that_is_open_when_it_ends(
     try:
         capture._clock_hold = clock.wall                    # a tour that moves the clock began
         clock.set_date(date(2026, 12, 21))                  # ... and is at some winter frame
-        window._agent_host._do_agent_open_plan(str(own_plan), force=True)
+        call_op(window._agent_host, "open_plan", file_path=str(own_plan), force=True)
         assert capture.owner_plan_date() == window.started_at.date(), \
             "what an agent reads as the plan date is the new document's, at once"
         clock.set_date(date(2026, 12, 24))                  # the tour's next frame
@@ -319,7 +320,10 @@ def test_a_tour_gives_the_clock_back_to_the_document_that_is_open_when_it_ends(
     try:
         capture._clock_hold = clock.wall
         clock.set_date(date(2026, 12, 21))
-        window._agent_host._agent_save_plan(str(tmp_path / "saved-during-a-tour.ogp"))
+        call_op(
+            window._agent_host, "save_plan",
+            file_path=str(tmp_path / "saved-during-a-tour.ogp"),
+        )
         capture._on_tour_finished(TourResult(ok=True, cancelled=False, frames=3))
     finally:
         capture._clock_hold = None

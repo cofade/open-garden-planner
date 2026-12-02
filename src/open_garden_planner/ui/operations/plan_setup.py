@@ -132,6 +132,51 @@ def clear_garden_location(ctx: OpContext) -> dict[str, Any]:
     return _done("clear_garden_location", command, {"location": None})
 
 
+# --------------------------------------------------------------------------- north
+
+
+@operation(domain="plan_setup", effect="read", gate="open")
+def get_north_orientation(ctx: OpContext) -> dict[str, Any]:
+    """The plan's north angle: where true north lies, degrees clockwise from plan-up."""
+    return {"north_angle_deg": float(ctx.project_manager.north_angle_deg)}
+
+
+@operation(domain="plan_setup", effect="plan_write", gate="write_token")
+def set_north_orientation(ctx: OpContext, *, angle_deg: float) -> dict[str, Any]:
+    """Set where true north lies on the plan (File > Set North Orientation): ONE
+    ``SetPlanNorthCommand`` (#663, #826).
+
+    ``angle_deg`` is clockwise from plan-up (0 = north is up); any finite number is taken
+    and kept in ``[0, 360)`` by the ONE validity rule, ``normalize_north_angle``. The
+    drawing is not rotated: the sun, the shade map, the 3D light and the PDF arrow follow
+    ``north_angle_changed`` on execute and on undo (ADR-037 addendum, section 8.20).
+    """
+    from open_garden_planner.core.commands import SetPlanNorthCommand
+    from open_garden_planner.core.plan_north import normalize_north_angle
+
+    try:
+        angle = normalize_north_angle(angle_deg)
+    except ValueError:
+        raise OperationRefused(
+            "invalid_angle",
+            f"angle_deg must be a finite number of degrees, not {angle_deg!r}.",
+        ) from None
+    pm = ctx.project_manager
+    previous = float(pm.north_angle_deg)
+    if angle == previous:
+        raise OperationRefused(
+            "unchanged", f"North already lies at {angle:g} degrees; nothing to change."
+        )
+    command = SetPlanNorthCommand(pm, angle)
+    ctx.command_manager.execute(command)
+    return {
+        "action": "set_north_orientation",
+        "undo_description": command.description,
+        "north_angle_deg": float(pm.north_angle_deg),
+        "previous_north_angle_deg": previous,
+    }
+
+
 # --------------------------------------------------------------------------- canvas size
 
 
@@ -192,6 +237,9 @@ def set_guides(
     The GUI calls it once when a drag, a drop on the ruler or the position prompt ends,
     so one gesture is one undo step. ``bounded=False`` (the GUI's call) lets a guide lie
     off the canvas, as a user may drag it; the agent's tool is always bounded.
+
+    ``bounded`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4 fails a
+    tool that passes one.
     """
     scene = ctx.scene
     parsed = parse_guides(guides, scene.width_cm, scene.height_cm, bounded=bounded)
@@ -408,6 +456,9 @@ def create_season(
     ``ProjectManager.create_new_season`` writes the new file from the plan as it is now
     (unsaved changes included) and rewrites the CURRENT file on disk to link the two. It
     opens nothing. ``overwrite`` is the GUI's: its save dialog has already asked the user.
+
+    ``overwrite`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4 fails
+    a tool that passes one.
     """
     pm = ctx.project_manager
     if isinstance(year, bool) or not isinstance(year, int) or not SEASON_YEAR_MIN <= year <= SEASON_YEAR_MAX:
@@ -532,7 +583,7 @@ def set_permaculture_auto_assign(ctx: OpContext, *, enabled: bool) -> dict[str, 
 GUI_CODES = frozenset({
     "invalid_size", "unsupported_image_type", "no_such_file", "not_a_file", "unreadable_image",
     "invalid_distance", "same_points", "current_file", "no_folder", "write_failed",
-    "year_out_of_range", "unknown_image", "invalid_number", "year_exists",
+    "year_out_of_range", "unknown_image", "invalid_number", "year_exists", "invalid_angle",
 })
 
 
@@ -550,6 +601,7 @@ def refusal_messages() -> dict[str, str]:
         "unreadable_image": QCoreApplication.translate("PlanSetup", "The image could not be loaded"),
         "invalid_distance": QCoreApplication.translate("PlanSetup", "Distance must be positive"),
         "invalid_number": QCoreApplication.translate("PlanSetup", "The value is not a usable number"),
+        "invalid_angle": QCoreApplication.translate("PlanSetup", "The value is not a usable number"),
         "unknown_image": QCoreApplication.translate("PlanSetup", "The image is no longer in the plan"),
         "same_points": QCoreApplication.translate("PlanSetup", "Pick two different points"),
         "current_file": QCoreApplication.translate(

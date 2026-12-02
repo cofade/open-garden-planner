@@ -291,3 +291,106 @@ SCENARIOS: dict[str, Scenario] = {
         refusals=(Refusal({}, "No camera tour is being recorded", setup=_open),),
     ),
 }
+
+
+# ── tours kept in the plan (#826 group A): plan data, one undo step each, no engine ─────
+
+_KEYS = [
+    {"eye": [0.0, -500.0, 300.0], "target": [500.0, 500.0, 0.0], "fov_deg": 40.0},
+    {"eye": [1000.0, -500.0, 300.0], "target": [500.0, 500.0, 0.0], "fov_deg": 40.0},
+]
+_FLIGHT: dict[str, Any] = {"name": "Promo Flight", "motion": "path", "keys": _KEYS,
+                           "duration_s": 12.0}
+_ORBIT: dict[str, Any] = {
+    "name": "Drone", "motion": "orbit", "duration_s": 15.0, "fps": 25,
+    "orbit": {"target": [500.0, 400.0], "distance_cm": 1500.0, "yaw_deg": 30.0,
+              "pitch_deg": 20.0, "fov_deg": 40.0, "turns": 0.5, "clockwise": False,
+              "ease": True},
+}
+_DAWN: dict[str, Any] = {"name": "Dawn", "motion": "hold", "held": _KEYS[0],
+                         "time_range": ["06:00", "09:00"], "duration_s": 12.0}
+
+
+def _a_flight(h: Harness, bag: Bag) -> None:
+    h.setup("save_camera_tour", _FLIGHT)
+
+
+def _two_tours(h: Harness, bag: Bag) -> None:
+    h.setup("save_camera_tour", _FLIGHT)
+    h.setup("save_camera_tour", _DAWN)
+
+
+def _no_tour(h: Harness, bag: Bag) -> None:
+    """A refusal's own set-up that keeps no tour."""
+
+
+def _names(h: Harness) -> list[str]:
+    return [tour.name for tour in h.project.camera_tours]
+
+
+def _check_tours_read(h: Harness, bag: Bag, result: Result) -> None:
+    tours = result.value()["tours"]
+    assert [t["name"] for t in tours] == ["Promo Flight", "Dawn"]
+    assert tours[1]["time_range"] == ["06:00", "09:00"]
+
+
+def _check_flight_saved(h: Harness, bag: Bag, result: Result) -> None:
+    assert _names(h) == ["Promo Flight"] and result.value()["replaced"] is False
+
+
+def _check_orbit_saved(h: Harness, bag: Bag, result: Result) -> None:
+    (tour,) = h.project.camera_tours
+    assert tour.orbit is not None and tour.orbit.turns == 0.5 and tour.orbit.ease
+    assert result.value()["tour"]["orbit"]["clockwise"] is False
+
+
+def _check_replaced(h: Harness, bag: Bag, result: Result) -> None:
+    assert result.value()["replaced"] is True
+    assert [t.duration_s for t in h.project.camera_tours] == [20.0, 12.0]
+
+
+def _check_renamed(h: Harness, bag: Bag, result: Result) -> None:
+    assert _names(h) == ["Morning", "Dawn"]
+
+
+def _check_deleted(h: Harness, bag: Bag, result: Result) -> None:
+    assert _names(h) == ["Dawn"]
+
+
+TOUR_SCENARIOS: dict[str, Scenario] = {
+    "list_camera_tours": Scenario(call={}, setup=_two_tours, check=_check_tours_read),
+    "save_camera_tour": Scenario(
+        call=_FLIGHT,
+        check=_check_flight_saved,
+        variants=(
+            Variant(_ORBIT, check=_check_orbit_saved),
+            Variant({**_FLIGHT, "name": "promo flight", "duration_s": 20.0, "replace": True},
+                    setup=_two_tours, check=_check_replaced),
+        ),
+        refusals=(
+            Refusal({**_FLIGHT, "duration_s": 20.0}, "Pass replace=true to replace it",
+                    setup=_a_flight, redo=True),
+            Refusal({**_FLIGHT, "keys": _KEYS[:1]}, "needs at least two different keys"),
+            Refusal(_FLIGHT, "already keeps exactly this tour", setup=_a_flight),
+        ),
+    ),
+    "rename_camera_tour": Scenario(
+        call={"name": "promo flight", "new_name": "Morning"},
+        setup=_two_tours,
+        check=_check_renamed,
+        refusals=(
+            Refusal({"name": "Promo Flight", "new_name": "DAWN"},
+                    "already has a camera tour named"),
+            Refusal({"name": "Sunset", "new_name": "Dusk"}, "has no camera tour named"),
+        ),
+    ),
+    "delete_camera_tour": Scenario(
+        call={"name": "PROMO FLIGHT"},
+        setup=_two_tours,
+        check=_check_deleted,
+        refusals=(
+            Refusal({"name": "Promo Flight"}, "has no camera tour named", setup=_no_tour),
+        ),
+    ),
+}
+SCENARIOS.update(TOUR_SCENARIOS)

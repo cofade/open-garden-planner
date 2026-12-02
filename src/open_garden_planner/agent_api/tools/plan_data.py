@@ -26,7 +26,7 @@ from open_garden_planner.core.agent.plan_data_schema import (
 )
 
 if TYPE_CHECKING:
-    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.providers import OperationDispatcher
     from open_garden_planner.agent_api.registry import Registrar
 
 # ``list[str] | None = None`` cannot tell an omitted argument from an explicit JSON
@@ -40,7 +40,7 @@ def _hide_schema_default(schema: dict[str, Any]) -> None:
     schema.pop("default", None)
 
 
-def register(r: Registrar, providers: AgentProviders) -> None:
+def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the plan-data tools on ``r``."""
 
     @r.tool(effect="read", gate="open", toolset="garden")

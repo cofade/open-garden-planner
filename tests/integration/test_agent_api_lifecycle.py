@@ -25,21 +25,14 @@ from typing import Any
 
 import pytest
 
-from open_garden_planner.agent_api import providers as _providers
+from open_garden_planner.agent_api.providers import stub_dispatcher
 from open_garden_planner.agent_api.server import SERVER_THREAD_NAME, AgentApiServer
 from open_garden_planner.app.application import GardenPlannerApp
 from open_garden_planner.app.settings import get_settings
 from tests.agent_api_helpers import start_server
+from tests.operation_calls import call_op
 
 _TOKEN = "lifecycle-transport-token-abcdef123456"
-
-
-def _stub_providers() -> _providers.AgentProviders:
-    """No-op providers: the teardown tests never make a call, they only need a
-    real server object whose thread has to go away."""
-    return _providers.AgentProviders(
-        **dict.fromkeys(_providers.AgentProviders.__dataclass_fields__)
-    )
 
 
 def _drive(server: AgentApiServer, body: Any, result: dict[str, Any]) -> None:
@@ -70,7 +63,7 @@ def _run(server: AgentApiServer, body: Any, qtbot: Any) -> None:
 def app(qtbot: Any, monkeypatch: Any) -> Any:
     """A real GardenPlannerApp with the welcome dialog suppressed.
 
-    Uses the app's OWN ``_build_agent_providers()`` rather than a stub, because
+    Uses the app's OWN ``_agent_host.build_dispatcher()`` rather than a stub, because
     the bug lived in the seam between the real provider and the tool's declared
     return model — a stub would have hidden it a second time.
     """
@@ -87,7 +80,7 @@ def app(qtbot: Any, monkeypatch: Any) -> Any:
 
 
 def _server(win: Any) -> AgentApiServer:
-    server, _ = start_server(win._build_agent_providers(), write_token=_TOKEN,
+    server, _ = start_server(win._agent_host.build_dispatcher(), write_token=_TOKEN,
         writes_enabled=True)
     return server
 
@@ -138,8 +131,18 @@ def test_open_plan_returns_a_valid_payload_over_the_transport(
 ) -> None:
     """Same contract for `open_plan`, whose result carries the loaded path."""
     target = tmp_path / "transport.ogp"
-    app._do_agent_new_plan(900.0, 700.0, True)
-    app._do_agent_create_object("TREE", 10.0, 10.0, None, None, None, None, None)
+    call_op(app, "new_plan", width_cm=900.0, height_cm=700.0, force=True)
+    call_op(
+        app, "create_object",
+        object_type="TREE",
+        x=10.0,
+        y=10.0,
+        width=None,
+        height=None,
+        radius=None,
+        name=None,
+        species=None,
+    )
     from open_garden_planner.agent_api.exports import save_plan_file
 
     save_plan_file(
@@ -148,7 +151,17 @@ def test_open_plan_returns_a_valid_payload_over_the_transport(
     assert target.exists()
     # Saving cleared the dirty flag, so make it dirty AGAIN. This is what makes
     # the `was_dirty` assertion below meaningful rather than trivially False.
-    app._do_agent_create_object("TREE", 200.0, 200.0, None, None, None, None, None)
+    call_op(
+        app, "create_object",
+        object_type="TREE",
+        x=200.0,
+        y=200.0,
+        width=None,
+        height=None,
+        radius=None,
+        name=None,
+        species=None,
+    )
     assert app._project_manager.is_dirty is True
 
     server = _server(app)
@@ -178,7 +191,7 @@ def test_open_plan_reports_a_bundled_example_copy_over_the_transport(
     from open_garden_planner.services.example_library import bundled_examples
 
     entry = bundled_examples()[0]
-    app._do_agent_new_plan(900.0, 700.0, True)
+    call_op(app, "new_plan", width_cm=900.0, height_cm=700.0, force=True)
     server = _server(app)
     try:
         result = {
@@ -200,7 +213,17 @@ def test_lifecycle_tools_refuse_a_dirty_plan_over_the_transport(
 ) -> None:
     """The refusal is reported as a tool error, not a success payload — and the
     document survives it."""
-    app._do_agent_create_object("TREE", 10.0, 10.0, None, None, None, None, None)
+    call_op(
+        app, "create_object",
+        object_type="TREE",
+        x=10.0,
+        y=10.0,
+        width=None,
+        height=None,
+        radius=None,
+        name=None,
+        species=None,
+    )
     before = len(app.canvas_scene.items())
 
     server = _server(app)
@@ -258,7 +281,7 @@ class TestServerTeardownLeavesNothingRunning:
 
     def test_stop_leaves_no_server_thread_behind(self) -> None:
         srv, _ = start_server(
-            _stub_providers(), write_token=_TOKEN, writes_enabled=True
+            stub_dispatcher(), write_token=_TOKEN, writes_enabled=True
         )
         thread = srv._thread
         assert thread is not None and thread.is_alive(), "should run while started"
@@ -275,7 +298,7 @@ class TestServerTeardownLeavesNothingRunning:
         quit path and the teardown fixtures, so a second call must be a no-op
         rather than an error."""
         srv, _ = start_server(
-            _stub_providers(), write_token=_TOKEN, writes_enabled=True
+            stub_dispatcher(), write_token=_TOKEN, writes_enabled=True
         )
         thread = srv._thread
         srv.stop()
@@ -290,7 +313,7 @@ class TestServerTeardownLeavesNothingRunning:
         before = len(_alive_server_threads())
         for _ in range(3):
             srv, _ = start_server(
-                _stub_providers(), write_token=_TOKEN, writes_enabled=True
+                stub_dispatcher(), write_token=_TOKEN, writes_enabled=True
             )
             srv.stop()
         assert len(_alive_server_threads()) == before

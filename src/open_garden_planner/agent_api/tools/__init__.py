@@ -4,7 +4,8 @@ Each module exposes ``register(r, providers)``; ``build_server()`` in
 ``agent_api/server.py`` imports every module with a plain ``import`` statement (so
 PyInstaller bundles them) and calls them in a fixed order. ``r`` is the
 :class:`~open_garden_planner.agent_api.registry.Registrar`; ``providers`` is the
-``AgentProviders`` bundle whose callables reach the live plan on the Qt main thread.
+app's :class:`~open_garden_planner.agent_api.providers.OperationDispatcher`: a handler
+reaches the live plan only through ``providers.call("<operation>", ...)``.
 
 A write tool is declared inside an ``if r.writes_active:`` block, one indentation
 level deeper than a read tool, as it was inside ``build_server()``. The block is

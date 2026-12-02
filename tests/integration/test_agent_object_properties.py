@@ -60,7 +60,7 @@ def _id(item: Any) -> str:
 def _mcp(win: GardenPlannerApp, qtbot: Any,
          script: Callable[[Any, dict[str, Any]], Awaitable[None]]) -> dict[str, Any]:
     """Run ``script(session, out)`` against a real server with writes on; return ``out``."""
-    server, _ = start_server(win._build_agent_providers(), write_token=TOKEN,
+    server, _ = start_server(win._agent_host.build_dispatcher(), write_token=TOKEN,
                              writes_enabled=True)
     out: dict[str, Any] = {}
 

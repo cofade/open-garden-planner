@@ -12,14 +12,19 @@ from typing import TYPE_CHECKING
 import anyio
 
 from open_garden_planner.core.agent.mapping import layers_from_snapshot
-from open_garden_planner.core.agent.schema import Layer, LayerOrderResult, WriteResult
+from open_garden_planner.core.agent.schema import (
+    Layer,
+    LayerOrderResult,
+    ObjectsLayerResult,
+    WriteResult,
+)
 
 if TYPE_CHECKING:
-    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.providers import OperationDispatcher
     from open_garden_planner.agent_api.registry import Registrar
 
 
-def register(r: Registrar, providers: AgentProviders) -> None:
+def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the layer tools on ``r``."""
 
     @r.tool(effect="read", gate="open", toolset="core")
@@ -65,6 +70,33 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 lambda: providers.call("set_object_layer", item_id=item_id, layer_id=layer_id)
             )
             return WriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=False, idempotent=True)
+        async def set_objects_layer(item_ids: list[str], layer_id: str) -> ObjectsLayerResult:
+            """Move several objects to one layer as ONE undoable step.
+
+            The app's "Move to Layer" on a selection: every named object goes to
+            the layer, and one undo puts each back on its own layer at its exact
+            stacking position. Only the named objects move: a bed's contained
+            plants keep their own layer. An object already on that layer is left
+            as it is (changed_item_ids lists the ones that moved).
+
+            Layer ids come from list_layers; object ids from list_objects. Fails,
+            changing nothing, if any object is unknown, named twice, a journal
+            pin, a group member or on a locked layer, if the layer is unknown or
+            locked, or if every object is already on that layer.
+
+            Args:
+                item_ids: The objects' stable UUIDs (from list_objects), each once.
+                layer_id: The target layer's stable UUID (from list_layers).
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "set_objects_layer", item_ids=item_ids, layer_id=layer_id
+                )
+            )
+            return ObjectsLayerResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="core",
                 additive=False, idempotent=False)

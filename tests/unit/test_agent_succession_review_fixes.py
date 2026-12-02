@@ -18,6 +18,7 @@ from open_garden_planner.agent_api.domain import (
 )
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.ui.canvas.items import RectangleItem
+from tests.operation_calls import call_op
 
 LOCATION: dict[str, Any] = {
     "latitude": 52.5,
@@ -50,7 +51,7 @@ def _record(year: Any = 2025, family: str = "Solanaceae") -> dict[str, Any]:
 
 class TestCropRotationRecordReader:
     def _reader(self):
-        from open_garden_planner.app.application import _read_crop_rotation_record
+        from open_garden_planner.ui.operations.garden import _read_crop_rotation_record
 
         return _read_crop_rotation_record
 
@@ -148,9 +149,10 @@ class TestCustomSpeciesIsWritable:
 
     def test_a_placed_custom_species_can_be_planned(self, app_with_custom_species) -> None:
         _win, bed = app_with_custom_species
-        result = _win._do_agent_set_succession_plan(
-            str(bed.item_id),
-            [
+        result = call_op(
+            _win, "set_succession_plan",
+            bed_id=str(bed.item_id),
+            entries=[
                 {
                     "species_key": "pfa:1234",
                     "common_name": "Custom Berry",
@@ -158,7 +160,7 @@ class TestCustomSpeciesIsWritable:
                     "end_date": "2026-07-15",
                 }
             ],
-            2026,
+            year=2026,
         )
         assert result["action"] == "set_succession_plan"
         stored = _win._project_manager.succession_plans[str(bed.item_id)]
@@ -167,9 +169,10 @@ class TestCustomSpeciesIsWritable:
     def test_a_genuinely_unknown_species_is_still_refused(self, app_with_custom_species) -> None:
         _win, bed = app_with_custom_species
         with pytest.raises(ValueError, match="Unknown species_key"):
-            _win._do_agent_set_succession_plan(
-                str(bed.item_id),
-                [
+            call_op(
+                _win, "set_succession_plan",
+                bed_id=str(bed.item_id),
+                entries=[
                     {
                         "species_key": "totally made up",
                         "common_name": "Nope",
@@ -177,7 +180,7 @@ class TestCustomSpeciesIsWritable:
                         "end_date": "2026-07-15",
                     }
                 ],
-                2026,
+                year=2026,
             )
 
 
@@ -315,19 +318,23 @@ class TestRankingAndReasons:
 
 
 # --------------------------------------------------------------------------- #
-# P2-4: the selftest stub must stay mypy-clean
+# P2-4 (since #826): the selftest serves a stub dispatcher, not a field list
 # --------------------------------------------------------------------------- #
 
 
 class TestSelftestProviderStub:
-    def test_the_stub_is_built_from_the_dataclass_fields(self) -> None:
-        """Deriving the fields is what stopped the list drifting; the cast keeps
-        the static check working, which the explicit list gave for free.
+    def test_the_stub_is_the_refusing_stub_dispatcher(self) -> None:
+        """The selftest's server is built from ``stub_dispatcher()`` with no answers
+        (#826): there is no list of provider fields to drift (the field list it once
+        had broke the selftest whenever a tool was added), and no operation answers,
+        so a tool call during the selftest fails loudly.
 
         Read as source rather than imported: `main` imports QtWebEngineWidgets
         at module scope, which must happen BEFORE any QApplication exists, so
-        importing it from a running test suite always fails.
+        importing it from a running test suite always fails. Pinned on the syntax
+        tree, so a reformat does not break it.
         """
+        import ast
         from pathlib import Path
 
         from open_garden_planner.app import settings as _settings
@@ -336,6 +343,20 @@ class TestSelftestProviderStub:
             Path(_settings.__file__).resolve().parent.parent / "main.py"
         )
         assert main_py.exists(), main_py
-        src = main_py.read_text(encoding="utf-8")
-        assert "dict.fromkeys(AgentProviders.__dataclass_fields__" in src
-        assert 'cast("dict[str, Any]"' in src
+        tree = ast.parse(main_py.read_text(encoding="utf-8"))
+        selftest = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "_run_selftest"
+        )
+        servers = [
+            node for node in ast.walk(selftest)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == "AgentApiServer"
+        ]
+        assert len(servers) == 1, "the selftest builds exactly one AgentApiServer"
+        first = servers[0].args[0] if servers[0].args else None
+        assert isinstance(first, ast.Call) and isinstance(first.func, ast.Name), first
+        assert first.func.id == "stub_dispatcher"
+        assert not first.args and not first.keywords, "the stub answers no operation"
+        # That main.py names none of the retired scaffolding is the scaffolding
+        # gate's job (tests/unit/test_agent_scaffolding_retired.py).

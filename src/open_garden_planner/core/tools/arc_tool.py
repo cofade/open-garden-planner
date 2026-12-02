@@ -107,7 +107,13 @@ class ArcTool(BaseTool):
         return False
 
     def key_press(self, event: QKeyEvent) -> bool:
-        if event.key() == Qt.Key.Key_Escape and self._p1 is not None:
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        if event.key() == declare_key(
+            "ArcTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Cancels the arc draft; nothing was added to the plan yet.",
+        ) and self._p1 is not None:
             self.cancel()
             return True
         return False

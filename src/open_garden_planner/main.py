@@ -4,7 +4,7 @@ import logging
 import os
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING
 
 from dotenv import load_dotenv
 
@@ -150,34 +150,21 @@ def _run_selftest(log: "RenderLog | None" = None) -> int:
     try:
         import socket
 
-        from open_garden_planner.agent_api import AgentApiServer, AgentProviders
-
-        def _never(*_a: object, **_k: object) -> dict[str, object]:
-            raise AssertionError("selftest must not invoke a provider")
+        from open_garden_planner.agent_api import AgentApiServer
+        from open_garden_planner.agent_api.providers import stub_dispatcher
 
         probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         probe.bind(("127.0.0.1", 0))
         free_port = probe.getsockname()[1]
         probe.close()
 
-        # Populate EVERY provider field from the dataclass itself rather than
-        # listing them. The explicit list this replaced was a drift guard that
-        # fired in the wrong direction: adding a provider field and forgetting
-        # THIS file failed the selftest, even though the selftest's own job is
-        # only to prove a real AgentApiServer binds (the #291 check). It never
-        # verified application.py's wiring, which is the thing actually worth
-        # catching — and a missing field there is a startup TypeError the app
-        # hits immediately anyway. Deriving the fields keeps the tripwire (every
-        # value is still `_never`, so an accidental provider call still fails
-        # loudly) and can never drift.
+        # A stub dispatcher that answers NO operation (#826): the selftest's job is
+        # only to prove a real AgentApiServer binds (the #291 check), never to run a
+        # tool, so any operation reaching it fails loudly. It names no operation, so
+        # adding a tool can never break the selftest (an explicit field list it once
+        # had did exactly that).
         server = AgentApiServer(
-            AgentProviders(
-                # cast keeps mypy happy: `**dict` cannot be matched against the
-                # dataclass's per-field Callable types, and the explicit list this
-                # replaced was giving that check for free. mypy is baseline-gated in CI;
-                # this explicit type keeps the provider contract checked.
-                **cast("dict[str, Any]", dict.fromkeys(AgentProviders.__dataclass_fields__, _never))
-            ),
+            stub_dispatcher(),
             port=free_port,
         )
         try:

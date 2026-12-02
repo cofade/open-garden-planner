@@ -43,6 +43,8 @@ from open_garden_planner.ui.canvas.items.polygon_item import (
 )
 from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
 from open_garden_planner.ui.canvas.items.rectangle_item import RectangleItem
+from tests.op_context import standalone_context
+from tests.operation_calls import call_op
 
 # A colour that appears nowhere else (not the page, not a pen, not a texture),
 # so counting it measures exactly "did the fill paint?".
@@ -400,7 +402,6 @@ class TestAgentAddVertexBound:
     def test_refuses_adding_vertex_when_polygon_reaches_ceiling(
         self, _qt: object, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from open_garden_planner.app.agent_host import AgentHost
 
         monkeypatch.setattr(
             "open_garden_planner.ui.canvas.items.polygon_item.MAX_POLYGON_VERTICES",
@@ -415,24 +416,14 @@ class TestAgentAddVertexBound:
         view = CanvasView(scene=scene)
         pm = ProjectManager()
 
-        class DummyHost:
-            def __init__(self) -> None:
-                self.canvas_scene = scene
-                self.canvas_view = view
-                self._project_manager = pm
-                self.command_manager = view.command_manager
-
-            def _agent_resolve_vertex_item(self, item_id: str, action: str) -> object:
-                return polygon
-
-        agent = AgentHost(DummyHost())  # type: ignore[arg-type]
+        ctx = standalone_context(scene=scene, project_manager=pm,
+                                 command_manager=view.command_manager)
         with pytest.raises(ValueError, match="limit is 4"):
-            agent._do_agent_add_vertex(str(polygon.item_id), 0, 5.0, 5.0)
+            call_op(ctx, "add_vertex", item_id=str(polygon.item_id), index=0, x=5.0, y=5.0)
 
     def test_refuses_adding_vertex_when_polyline_reaches_ceiling(
         self, _qt: object, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from open_garden_planner.app.agent_host import AgentHost
         from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
 
         monkeypatch.setattr(
@@ -448,19 +439,10 @@ class TestAgentAddVertexBound:
         view = CanvasView(scene=scene)
         pm = ProjectManager()
 
-        class DummyHost:
-            def __init__(self) -> None:
-                self.canvas_scene = scene
-                self.canvas_view = view
-                self._project_manager = pm
-                self.command_manager = view.command_manager
-
-            def _agent_resolve_vertex_item(self, item_id: str, action: str) -> object:
-                return polyline
-
-        agent = AgentHost(DummyHost())  # type: ignore[arg-type]
+        ctx = standalone_context(scene=scene, project_manager=pm,
+                                 command_manager=view.command_manager)
         with pytest.raises(ValueError, match="limit is 4"):
-            agent._do_agent_add_vertex(str(polyline.item_id), 0, 5.0, 5.0)
+            call_op(ctx, "add_vertex", item_id=str(polyline.item_id), index=0, x=5.0, y=5.0)
 
 
 # --------------------------------------------------------------------------

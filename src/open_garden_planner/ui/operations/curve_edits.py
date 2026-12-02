@@ -14,7 +14,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any
 
-from PyQt6.QtCore import QPointF
+from PyQt6.QtCore import QCoreApplication, QPointF
 
 from open_garden_planner.core.agent import cad_edits
 from open_garden_planner.core.cad_geometry import arc_from_three_points
@@ -374,7 +374,8 @@ def curve_kind(item: Any) -> str | None:
 
 
 def _local(item: Any, x: float, y: float) -> QPointF:
-    return item.mapFromScene(QPointF(x, y))  # type: ignore[no-any-return]
+    local: QPointF = item.mapFromScene(QPointF(x, y))
+    return local
 
 
 def build_curve_state(
@@ -509,3 +510,261 @@ def register_curve_edit(
 
     command = SetCurveGeometryCommand(item, old_state, new_state)
     register_applied_with_membership(scene, command_manager, command, item)
+
+
+# ---------------------------------------------------------------------------
+# Reference points (#666, ADR-080; #826 group A)
+# ---------------------------------------------------------------------------
+
+#: The refusal codes ``create_reference_point`` and ``edit_reference_point`` raise; the
+#: Reference Point tool and editor map each to a text (``reference_points.refusal_text``).
+REFERENCE_POINT_CODES = frozenset({
+    "invalid_value", "invalid_name", "unknown_parent", "not_a_parent", "contour_needs_parent",
+    "invalid_size_mode", "invalid_size", "invalid_color", "invalid_stroke_width", "no_layer",
+    "not_a_reference_point", "position_locked", "constrained_attachment", "unchanged",
+    "invalid_id", "unknown_object", "group_member", "journal_pin", "locked_layer",
+    "outside_plan",
+})
+
+
+def _point_name(name: Any) -> str:
+    if not isinstance(name, str):
+        raise OperationRefused("invalid_name", "name must be a text.")
+    return name.strip()
+
+
+def _point_parent(ctx: OpContext, parent_id: Any, item: Any) -> Any:
+    """The shape ``parent_id`` names, if a point may be attached to it (the editor's list:
+    a top-level rectangle or polygon with a straight edge, or the parent the point has)."""
+    from uuid import UUID
+
+    from open_garden_planner.ui.reference_point_model import contour_parents
+
+    try:
+        uuid = UUID(str(parent_id))
+    except ValueError:
+        raise OperationRefused(
+            "unknown_parent", f"parent_id {parent_id!r} is not an object id (see list_objects)."
+        ) from None
+    parent = ctx.scene.find_item_by_id(uuid)
+    if parent is None:
+        raise OperationRefused("unknown_parent", f"No object with id {parent_id}; see list_objects.")
+    held = item.binding_parent if item is not None else None
+    if parent is not held and parent not in contour_parents(ctx.scene, item):
+        raise OperationRefused(
+            "not_a_parent",
+            f"{parent_id} cannot own a reference point: only a visible, selectable rectangle "
+            "or polygon that is not inside a group can (its straight outline is what the "
+            "point keeps to). Leave parent_id out for an independent point.",
+        )
+    return parent
+
+
+def _point_look(
+    *, size_mode: Any, size: Any, color: Any, stroke_width: Any,
+    current: Any,
+) -> tuple[str, float, str, float]:
+    """The look a request asks for, each value checked; a value not given is ``current``'s
+    (a new size mode without a size takes that mode's default size, as the editor does)."""
+    from PyQt6.QtGui import QColor
+
+    from open_garden_planner.core import reference_points as ref
+
+    mode = current.size_mode if size_mode is None else size_mode
+    if mode not in (ref.SIZE_MODE_PLAN, ref.SIZE_MODE_SCREEN):
+        raise OperationRefused(
+            "invalid_size_mode",
+            f"size_mode must be {ref.SIZE_MODE_PLAN!r} (the symbol is a size on the plan, in "
+            f"cm) or {ref.SIZE_MODE_SCREEN!r} (a size on screen, in pixels).",
+        )
+    if size is None:
+        value = current.size if mode == current.size_mode else (
+            ref.DEFAULT_SIZE_PX if mode == ref.SIZE_MODE_SCREEN else ref.DEFAULT_SIZE_CM)
+    else:
+        upper = ref.MAX_SIZE_SCREEN if mode == ref.SIZE_MODE_SCREEN else ref.MAX_SIZE_PLAN
+        if (isinstance(size, bool) or not isinstance(size, (int, float))
+                or not ref.MIN_SIZE <= float(size) <= upper):
+            raise OperationRefused(
+                "invalid_size",
+                f"size must be a number from {ref.MIN_SIZE:g} to {upper:g} "
+                f"({'pixels' if mode == ref.SIZE_MODE_SCREEN else 'cm'}).",
+            )
+        value = float(size)
+    colour = current.color
+    if color is not None:
+        parsed = QColor(color) if isinstance(color, str) and color.startswith("#") else QColor()
+        if not parsed.isValid() or len(color) not in (7, 9):
+            raise OperationRefused(
+                "invalid_color", f"color must be '#rrggbb' or '#aarrggbb', not {color!r}.")
+        if parsed != QColor(current.color):
+            colour = color   # stored as given (#rrggbb stays #rrggbb)
+    width = current.stroke_width
+    if stroke_width is not None:
+        if (isinstance(stroke_width, bool) or not isinstance(stroke_width, (int, float))
+                or not 0.5 <= float(stroke_width) <= 8.0):
+            raise OperationRefused(
+                "invalid_stroke_width", "stroke_width must be a number from 0.5 to 8 (pixels).")
+        width = float(stroke_width)
+    return mode, value, colour, width
+
+
+def create_reference_point(
+    ctx: OpContext, *, x: Any, y: Any, name: Any = "", parent_id: Any = None,
+    on_contour: Any = False, size_mode: Any = None, size: Any = None, color: Any = None,
+    stroke_width: Any = None,
+) -> dict[str, Any]:
+    """Place one reference point: ONE ``CreateItemCommand``. The Reference Point tool's
+    placement, after its dialog."""
+    from open_garden_planner.core.agent.creates import require_reachable_position
+    from open_garden_planner.core.commands import CreateItemCommand
+    from open_garden_planner.ui.canvas.items.reference_point_item import (
+        ReferencePointItem,
+        nearest_contour_position,
+    )
+    from open_garden_planner.ui.reference_point_model import PointProperties, usable_layer
+
+    try:
+        px, py = cad_edits.number(x, "x"), cad_edits.number(y, "y")
+    except ValueError as error:   # not a finite number
+        raise OperationRefused("invalid_value", str(error)) from None
+    width, height = canvas_size(ctx)
+    try:
+        require_reachable_position(px, py, width, height)
+    except ValueError as error:   # more than one plan width or height outside the plan
+        raise OperationRefused("outside_plan", str(error)) from None
+    position = QPointF(px, py)
+    text = _point_name(name)
+    if not isinstance(on_contour, bool):
+        raise OperationRefused("invalid_value", "on_contour must be true or false.")
+    parent = None if parent_id is None else _point_parent(ctx, parent_id, None)
+    if on_contour and parent is None:
+        raise OperationRefused(
+            "contour_needs_parent",
+            "on_contour keeps a point on its parent's outline: pass parent_id too, or leave "
+            "on_contour false.",
+        )
+    mode, value, colour, width = _point_look(
+        size_mode=size_mode, size=size, color=color, stroke_width=stroke_width,
+        current=PointProperties(""))
+    layer = usable_layer(ctx.scene, parent)
+    if layer is None:
+        raise OperationRefused(
+            "no_layer",
+            "Every layer is locked or hidden; unlock or show one with set_layer_property "
+            "first.",
+        )
+    if on_contour and parent is not None:
+        projection = nearest_contour_position(parent, position)
+        if projection is not None:
+            position = projection[0]
+    options = PointProperties(
+        name=text, parent_id=parent.item_id if parent is not None else None,
+        on_contour=on_contour, size_mode=mode, size=value, color=colour, stroke_width=width,
+    )
+    item = ReferencePointItem(
+        position.x(), position.y(), value / 2.0, name=text,
+        metadata=options.to_metadata(), layer_id=layer.id,
+    )
+    command = CreateItemCommand(
+        ctx.scene, item, QCoreApplication.translate("Commands", "reference point"))
+    ctx.command_manager.execute(command)
+    return _point_result("create_reference_point", command, item)
+
+
+def _point_result(action: str, command: Any, item: Any) -> dict[str, Any]:
+    from open_garden_planner.core import reference_points as ref
+
+    centre = item.scenePos()   # pos() is the point's one anchor (ADR-080)
+    parent = ref.parent_id(item.metadata)
+    return {
+        "action": action,
+        "undo_description": command.description,
+        "item_id": str(item.item_id),
+        "x": float(centre.x()),
+        "y": float(centre.y()),
+        "parent_id": str(parent) if parent is not None else None,
+        "on_contour": ref.on_contour(item.metadata),
+    }
+
+
+def edit_reference_point(
+    ctx: OpContext, *, item_id: Any, name: Any = None, parent_id: Any = None,
+    on_contour: Any = None, size_mode: Any = None, size: Any = None, color: Any = None,
+    stroke_width: Any = None,
+) -> dict[str, Any]:
+    """Change a reference point's name, binding and look: ONE ``ChangePropertyCommand``
+    (the editor's own step, ``reference_point_model.point_edit_command``). A value not
+    given is kept; ``parent_id`` ``""`` makes the point independent."""
+    from open_garden_planner.core import reference_points as ref
+    from open_garden_planner.ui.canvas.items.reference_point_item import nearest_contour_position
+    from open_garden_planner.ui.operations.resolve import resolve_item
+    from open_garden_planner.ui.reference_point_model import (
+        PointProperties,
+        has_geometric_constraint,
+        point_edit_command,
+    )
+
+    # A point inside a group is edited as the editor edits it (a double-click in the
+    # drill-down); the shared checks still refuse a locked layer and a scaled group.
+    item = resolve_item(ctx, item_id, allow_group_member=True)
+    if not ref.is_reference_point(item):
+        raise OperationRefused(
+            "not_a_reference_point",
+            f"{item_id} is not a reference point; set_object_properties edits other objects.",
+        )
+    previous = PointProperties.from_item(item)
+    text = previous.name if name is None else _point_name(name)
+    if on_contour is not None and not isinstance(on_contour, bool):
+        raise OperationRefused("invalid_value", "on_contour must be true or false.")
+    if parent_id is None or (previous.parent_id is not None
+                             and parent_id == str(previous.parent_id)):
+        # The binding it has, even when that parent is gone (a locked point keeps it).
+        parent_uuid = previous.parent_id
+    elif parent_id == "":
+        parent_uuid = None
+    else:
+        parent_uuid = _point_parent(ctx, parent_id, item).item_id
+    contour = (previous.on_contour if on_contour is None else on_contour) and parent_uuid is not None
+    if on_contour is True and parent_uuid is None:
+        raise OperationRefused(
+            "contour_needs_parent",
+            "on_contour keeps a point on its parent's outline: the point has no parent; "
+            "pass parent_id too.",
+        )
+    binding_changes = (parent_uuid, contour) != (previous.parent_id, previous.on_contour)
+    if binding_changes and item.is_position_locked():
+        raise OperationRefused(
+            "position_locked",
+            f"{item_id} is locked in place; its parent and outline binding cannot change. "
+            "Unlock it first with unlock_object_position.",
+        )
+    if (parent_uuid is not None and parent_uuid != previous.parent_id
+            and has_geometric_constraint(item)):
+        raise OperationRefused(
+            "constrained_attachment",
+            f"{item_id} takes part in a geometric constraint; a reference point is either "
+            "attached to a parent or constrained. Remove its constraints first "
+            "(remove_constraints).",
+        )
+    mode, value, colour, width = _point_look(
+        size_mode=size_mode, size=size, color=color, stroke_width=stroke_width,
+        current=previous)
+    options = PointProperties(
+        name=text, parent_id=parent_uuid, on_contour=contour, size_mode=mode, size=value,
+        color=colour, stroke_width=width,
+    )
+    position = item.scenePos()   # pos() is the point's one anchor (ADR-080)
+    if contour and parent_uuid is not None and (
+        parent_uuid != previous.parent_id or not previous.on_contour
+    ):
+        parent = ctx.scene.find_item_by_id(parent_uuid)
+        projection = nearest_contour_position(parent, position) if parent is not None else None
+        if projection is not None:
+            position = projection[0]
+    command = point_edit_command(item, options, position)
+    if command is None:
+        raise OperationRefused(
+            "unchanged", f"Reference point {item_id} already looks and sits exactly so; "
+            "nothing to change.")
+    ctx.command_manager.execute(command)
+    return _point_result("edit_reference_point", command, item)

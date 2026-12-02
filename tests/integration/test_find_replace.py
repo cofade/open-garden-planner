@@ -148,17 +148,113 @@ class TestBulkLayerChange:
             assert item.layer_id == layer2.id
             assert item.layer_id != original_layer_id
 
+    def _apply(
+        self, canvas: CanvasView, qtbot: object, layer_name: str, name: str = ""
+    ) -> FindReplacePanel:
+        panel = _panel(canvas)
+        qtbot.addWidget(panel)  # type: ignore[attr-defined]
+        panel._name_edit.setText(name)
+        panel._on_search()
+        index = panel._target_layer_combo.findText(layer_name)
+        assert index >= 0
+        panel._target_layer_combo.setCurrentIndex(index)
+        panel._on_apply_layer()
+        return panel
+
+    def test_apply_is_one_undo_step_through_set_objects_layer(
+        self, canvas: CanvasView, qtbot: object
+    ) -> None:
+        """#826 group B: Apply runs set_objects_layer; every match moves in ONE step."""
+        from open_garden_planner.models.layer import Layer
+
+        scene = canvas.scene()
+        target = Layer(name="Target")
+        scene.add_layer(target)
+        items = [_make_rect(canvas, name=f"R{n}") for n in range(3)]
+        start = [item.layer_id for item in items]
+        depth = canvas.command_manager.undo_depth
+        self._apply(canvas, qtbot, "Target")
+        assert [item.layer_id for item in items] == [target.id] * 3
+        assert canvas.command_manager.undo_depth == depth + 1
+        canvas.command_manager.undo()
+        assert [item.layer_id for item in items] == start
+
+    def test_a_locked_target_layer_still_takes_the_matches(
+        self, canvas: CanvasView, qtbot: object
+    ) -> None:
+        """The panel lists a locked layer and always filed matches onto it (onto_locked)."""
+        from open_garden_planner.models.layer import Layer
+
+        scene = canvas.scene()
+        target = Layer(name="Archive")
+        scene.add_layer(target)
+        item = _make_rect(canvas, name="Old")
+        target.locked = True
+        self._apply(canvas, qtbot, "Archive")
+        assert item.layer_id == target.id
+
+    def test_group_members_and_locked_matches_are_skipped_and_reported(
+        self, canvas: CanvasView, qtbot: object, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A match inside a group or on a locked layer stays; the rest move; the status
+        bar counts what was skipped (as Replace species does). The search names only the
+        objects here, not the (unnamed) group itself."""
+        from open_garden_planner.models.layer import Layer
+        from open_garden_planner.ui.operations.selection import group_items
+
+        scene = canvas.scene()
+        ctx = canvas.operation_context
+        target = Layer(name="Target")
+        shut = Layer(name="Shut")
+        scene.add_layer(target)
+        scene.add_layer(shut)
+        free = _make_rect(canvas, name="X free")
+        member = _make_rect(canvas, name="X member")
+        mate = _make_rect(canvas, name="X mate")
+        group_items(ctx, [member, mate])
+        stuck = _make_rect(canvas, name="X stuck")
+        stuck.layer_id = shut.id
+        shut.locked = True
+        before = {member: member.layer_id, mate: mate.layer_id}
+        said: list[str] = []
+        monkeypatch.setattr(canvas, "set_status_message", said.append)
+        depth = canvas.command_manager.undo_depth
+        self._apply(canvas, qtbot, "Target", name="X ")
+        assert free.layer_id == target.id
+        assert stuck.layer_id == shut.id
+        assert {item: item.layer_id for item in before} == before
+        assert canvas.command_manager.undo_depth == depth + 1
+        assert said == [
+            "Moved 1 object(s) to the layer (skipped 2 inside groups and 1 on locked layers)"
+        ]
+
+    def test_matches_already_on_the_layer_push_no_step(
+        self, canvas: CanvasView, qtbot: object, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from open_garden_planner.models.layer import Layer
+
+        layer = Layer(name="Here")
+        canvas.scene().add_layer(layer)
+        item = _make_rect(canvas, name="Here")
+        item.layer_id = layer.id
+        said: list[str] = []
+        monkeypatch.setattr(canvas, "set_status_message", said.append)
+        depth = canvas.command_manager.undo_depth
+        self._apply(canvas, qtbot, "Here", name="Here")
+        assert canvas.command_manager.undo_depth == depth
+        assert said == []
+
 
 def _plant(canvas: CanvasView, species: str = "Lettuce", x: float = 200.0) -> object:
     """A real plant carrying a bundled species, as the plant tools build one."""
     from open_garden_planner.core.object_types import ObjectType
     from open_garden_planner.services.bundled_species_db import lookup_species, merge_calendar_data
     from open_garden_planner.ui.canvas.items import CircleItem
-    from open_garden_planner.ui.plant_species_assignment import apply_species_to_item
+    from tests.species_helpers import assign_species
 
     plant = CircleItem(center_x=x, center_y=x, radius=15.0, object_type=ObjectType.PERENNIAL)
     canvas.add_item(plant, "circle")
-    apply_species_to_item(plant, merge_calendar_data(dict(lookup_species(species))))
+    assign_species(plant, merge_calendar_data(dict(lookup_species(species))))
     canvas.command_manager.clear()
     return plant
 

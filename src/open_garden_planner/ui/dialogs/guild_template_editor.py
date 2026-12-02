@@ -30,6 +30,7 @@ from open_garden_planner.services.guild_library import GuildLibrary
 from open_garden_planner.services.species_catalog import offline_catalog
 from open_garden_planner.ui.guild_errors import guild_error_message
 from open_garden_planner.ui.operations import guilds as guild_operations
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.operations.context import library_context
 from open_garden_planner.ui.plant_traits import species_display_name
 from open_garden_planner.ui.widgets.trait_filters import trait_label
@@ -51,7 +52,11 @@ class RadiusEditor(QWidget):
         self.distance.setValue(float(value) if value != "canopy_edge" else 100)
         self.mode.setCurrentIndex(0 if value == "canopy_edge" else 1)
         self.distance.setEnabled(self.mode.currentIndex() == 1)
-        self.mode.currentIndexChanged.connect(lambda index: self.distance.setEnabled(index == 1))
+        bind_signal(
+            self.mode.currentIndexChanged,
+            lambda index: self.distance.setEnabled(index == 1),
+            view_only="Enables the distance field of the editor's unsaved template.",
+        )
         layout.addWidget(self.mode)
         layout.addWidget(self.distance)
 
@@ -115,8 +120,16 @@ class GuildTemplateEditor(QDialog):
         actions = QHBoxLayout()
         add = QPushButton(self.tr("Add role"))
         remove = QPushButton(self.tr("Remove role"))
-        add.clicked.connect(lambda: self.add_role())
-        remove.clicked.connect(lambda: self.roles_table.removeRow(self.roles_table.currentRow()))
+        bind_signal(
+            add.clicked,
+            lambda: self.add_role(),
+            view_only="Adds a row to the editor's unsaved template; Save writes through save_guild_template.",
+        )
+        bind_signal(
+            remove.clicked,
+            lambda: self.roles_table.removeRow(self.roles_table.currentRow()),
+            view_only="Removes a row from the editor's unsaved template; Save writes through save_guild_template.",
+        )
         actions.addWidget(add)
         actions.addWidget(remove)
         layout.addLayout(actions)
@@ -160,7 +173,11 @@ class GuildTemplateEditor(QDialog):
         for column, widget in enumerate((function, count, radius, species)):
             self.roles_table.setCellWidget(row, column, widget)
         species.textChanged.connect(self._show_eligibility)
-        function.currentIndexChanged.connect(self._show_eligibility)
+        bind_signal(
+            function.currentIndexChanged,
+            self._show_eligibility,
+            view_only="Shows which plants fit the chosen function.",
+        )
 
     def _show_eligibility(self, *_args: Any) -> None:
         invalid: list[str] = []

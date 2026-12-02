@@ -4,7 +4,7 @@ import contextlib
 import logging
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, NoReturn
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from PyQt6.QtCore import QCoreApplication, QEvent, Qt, QTimer
@@ -26,21 +26,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from open_garden_planner.app.agent_host import (
-    AgentHost,
-)
-from open_garden_planner.app.agent_host import (
-    _entry_species_names as _entry_species_names,
-)
-from open_garden_planner.app.agent_host import (
-    _lookup_entry_species as _lookup_entry_species,
-)
-from open_garden_planner.app.agent_host import (
-    _parse_agent_date as _parse_agent_date,
-)
-from open_garden_planner.app.agent_host import (
-    _read_crop_rotation_record as _read_crop_rotation_record,
-)
+from open_garden_planner.app.agent_host import AgentHost
 from open_garden_planner.app.paths import default_dialog_dir, default_save_path
 from open_garden_planner.core import (
     ProjectManager,
@@ -281,734 +267,19 @@ class GardenPlannerApp(QMainWindow):
         # Auto-start shortly after launch (when enabled in Preferences).
         QTimer.singleShot(1500, self._maybe_start_agent_api)
 
-    def _agent_snapshot(self) -> dict[str, Any]:
-        return self._agent_host._agent_snapshot()
-
-    def _agent_diagnostics(self) -> list[dict[str, Any]]:
-        return self._agent_host._agent_diagnostics()
-
-    def _agent_render(
-        self,
-        region: tuple[float, float, float, float] | None,
-        layers: list[str] | None,
-        image_width_px: int,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_render(region, layers, image_width_px)
-
-    def _agent_render_3d(
-        self,
-        camera: tuple[tuple[float, float, float], tuple[float, float, float], float] | None,
-        size: tuple[int, int],
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_render_3d(camera, size)
-
-    def _agent_save_plan(self, file_path: str | None) -> dict[str, Any]:
-        return self._agent_host._agent_save_plan(file_path)
-
-    def _agent_new_plan(
-        self,
-        width_cm: float | None,
-        height_cm: float | None,
-        force: bool,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_new_plan(width_cm, height_cm, force)
-
-    def _do_agent_new_plan(
-        self,
-        width_cm: float | None = None,
-        height_cm: float | None = None,
-        force: bool = False,
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_new_plan(width_cm, height_cm, force)
-
-    def _agent_open_plan(self, file_path: str, force: bool) -> dict[str, Any]:
-        return self._agent_host._agent_open_plan(file_path, force)
-
-    def _do_agent_open_plan(self, file_path: str, force: bool = False) -> dict[str, Any]:
-        return self._agent_host._do_agent_open_plan(file_path, force)
-
-    def _agent_export_pdf(
-        self,
-        file_path: str | None,
-        paper_size: Literal["A4", "A3", "Letter", "Legal"],
-        orientation: Literal["landscape", "portrait"],
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_export_pdf(file_path, paper_size, orientation)
-
-    def _agent_export_dxf(self, file_path: str | None) -> dict[str, Any]:
-        return self._agent_host._agent_export_dxf(file_path)
-
-    def _agent_export_csv(
-        self, kind: Literal["shopping_list", "harvest"], file_path: str | None
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_export_csv(kind, file_path)
-
-    def _agent_create_object(
-        self,
-        object_type: str,
-        x: float | None,
-        y: float | None,
-        width: float | None,
-        height: float | None,
-        radius: float | None,
-        name: str | None,
-        species: str | None,
-        points: list[list[float]] | None = None,
-        text: str | None = None,
-        box_dx: float | None = None,
-        box_dy: float | None = None,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_create_object(object_type, x, y, width, height, radius, name, species, points, text, box_dx, box_dy)
-
-    def _do_agent_create_object(
-        self,
-        object_type: str,
-        x: float | None,
-        y: float | None,
-        width: float | None,
-        height: float | None,
-        radius: float | None,
-        name: str | None,
-        species: str | None,
-        points: list[list[float]] | None = None,
-        text: str | None = None,
-        box_dx: float | None = None,
-        box_dy: float | None = None,
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_create_object(object_type, x, y, width, height, radius, name, species, points, text, box_dx, box_dy)
-
-    def _agent_creation_target_layer(self) -> Any:
-        return self._agent_host._agent_creation_target_layer()
-
-    def _agent_get_geometry(self, item_id: str) -> dict[str, Any]:
-        return self._agent_host._agent_get_geometry(item_id)
-
-    def _do_agent_get_geometry(self, item_id: str) -> dict[str, Any]:
-        return self._agent_host._do_agent_get_geometry(item_id)
-
-    def _agent_move_object(self, item_id: str, dx: float, dy: float) -> dict[str, Any]:
-        return self._agent_host._agent_move_object(item_id, dx, dy)
-
-    def _do_agent_move_object(
-        self, item_id: str, dx: float, dy: float
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_move_object(item_id, dx, dy)
-
-    def _agent_set_object_position(
-        self, item_id: str, x: float, y: float
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_set_object_position(item_id, x, y)
-
-    def _do_agent_set_object_position(
-        self, item_id: str, x: float, y: float
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_set_object_position(item_id, x, y)
-
-    def _clamp_agent_items_to_canvas(self, items: list[Any]) -> None:
-        return self._agent_host._clamp_agent_items_to_canvas(items)
-
-    def _agent_preflight_object_move(
-        self,
-        item_deltas: list[tuple[Any, Any]],
-        item_id: str,
-        tool_name: str,
-    ) -> set[Any]:
-        return self._agent_host._agent_preflight_object_move(item_deltas, item_id, tool_name)
-
-    def _agent_apply_object_move(
-        self,
-        item: Any,
-        item_id: str,
-        delta: Any,
-        *,
-        action: str,
-        item_deltas: list[tuple[Any, Any]] | None = None,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_apply_object_move(item, item_id, delta, action=action, item_deltas=item_deltas)
-
-    def _agent_move_item_deltas(
-        self, item: Any, delta: Any
-    ) -> list[tuple[Any, Any]]:
-        return self._agent_host._agent_move_item_deltas(item, delta)
-
-    def _agent_reconcile_bed_membership_command(
-        self, item: Any, *, delta: Any | None = None
-    ) -> tuple[bool, str | None, Any | None]:
-        return self._agent_host._agent_reconcile_bed_membership_command(item, delta=delta)
-
-    def _agent_item_center(self, item: Any) -> tuple[float, float]:
-        return self._agent_host._agent_item_center(item)
-
-    def _agent_delete_object(self, item_id: str) -> dict[str, Any]:
-        return self._agent_host._agent_delete_object(item_id)
-
-    def _do_agent_delete_object(self, item_id: str) -> dict[str, Any]:
-        return self._agent_host._do_agent_delete_object(item_id)
-
-    def _agent_undo(self) -> dict[str, Any]:
-        return self._agent_host._agent_undo()
-
-    def _do_agent_undo(self) -> dict[str, Any]:
-        return self._agent_host._do_agent_undo()
-
-    def _agent_redo(self) -> dict[str, Any]:
-        return self._agent_host._agent_redo()
-
-    def _do_agent_redo(self) -> dict[str, Any]:
-        return self._agent_host._do_agent_redo()
-
-    def _agent_get_history(self) -> dict[str, Any]:
-        return self._agent_host._agent_get_history()
-
-    def _agent_suggest_companions(
-        self,
-        species_key: str,
-        exclude_antagonists_of: list[str] | None = None,
-    ) -> list[dict[str, Any]]:
-        return self._agent_host._agent_suggest_companions(species_key, exclude_antagonists_of)
-
-    def _agent_find_compatible_sets(
-        self,
-        candidates: list[str],
-        size: int = 3,
-        must_include: list[str] | None = None,
-    ) -> list[dict[str, Any]]:
-        return self._agent_host._agent_find_compatible_sets(candidates, size, must_include)
-
-    def _agent_find_sets_for_bed(
-        self,
-        bed_plants: list[str],
-        size: int = 3,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_find_sets_for_bed(bed_plants, size)
-
-    def _agent_check_placement(
-        self,
-        species_key: str,
-        bed_id: str,
-        bed_plants: list[str] | None = None,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_check_placement(species_key, bed_id, bed_plants)
-
-    def _do_agent_check_placement(
-        self,
-        species_key: str,
-        bed_id: str,
-        bed_plants: list[str] | None = None,
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_check_placement(species_key, bed_id, bed_plants)
-
-    def _agent_bed_species_keys(self, bed_id: UUID) -> list[str] | None:
-        return self._agent_host._agent_bed_species_keys(bed_id)
-
-    # --- US-D3.2 (issue #331): succession ------------------------------------
-    #
-    # The FIRST agent writes into ProjectData rather than the QGraphicsScene.
-    # Succession plans live on ``ProjectManager.succession_plans``, so the write
-    # path is a command on the project manager, not an item mutation — but it is
-    # still exactly one undoable command through the shared CommandManager
-    # (architecture invariants #3/#4/#13), mirroring what the GUI's own
-    # ``_open_succession_plan_dialog`` does.
-
-    def _agent_resolve_soil_bed(self, bed_id: str) -> Any:
-        return self._agent_host._agent_resolve_soil_bed(bed_id)
-
-    def _agent_succession_plan_raw(self, bed_id: str) -> dict | None:
-        return self._agent_host._agent_succession_plan_raw(bed_id)
-
-    def _agent_get_succession_plan(
-        self,
-        bed_id: str,
-        year: int | None = None,
-        today: str | None = None,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_get_succession_plan(bed_id, year, today)
-
-    def _do_agent_get_succession_plan(
-        self,
-        bed_id: str,
-        year: int | None,
-        today: str | None,
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_get_succession_plan(bed_id, year, today)
-
-    def _agent_find_succession_gaps(
-        self,
-        bed_id: str,
-        year: int | None = None,
-        today: str | None = None,
-    ) -> list[dict[str, Any]]:
-        return self._agent_host._agent_find_succession_gaps(bed_id, year, today)
-
-    def _do_agent_find_succession_gaps(
-        self,
-        bed_id: str,
-        year: int | None,
-        today: str | None,
-    ) -> list[dict[str, Any]]:
-        return self._agent_host._do_agent_find_succession_gaps(bed_id, year, today)
-
-    def _agent_suggest_succession(
-        self,
-        bed_id: str,
-        gap_start: str,
-        gap_end: str,
-        candidates: list[str] | None = None,
-    ) -> list[dict[str, Any]]:
-        return self._agent_host._agent_suggest_succession(bed_id, gap_start, gap_end, candidates)
-
-    def _do_agent_suggest_succession(
-        self,
-        bed_id: str,
-        gap_start: str,
-        gap_end: str,
-        candidates: list[str] | None,
-    ) -> list[dict[str, Any]]:
-        return self._agent_host._do_agent_suggest_succession(bed_id, gap_start, gap_end, candidates)
-
-    def _agent_species_records(self, candidates: list[str] | None) -> list[dict]:
-        return self._agent_host._agent_species_records(candidates)
-
-    def _agent_plan_families_before(self, plan_raw: dict | None, gap_start: str) -> list[str]:
-        return self._agent_host._agent_plan_families_before(plan_raw, gap_start)
-
-    def _agent_rotation_avoid_families(self, bed_id: str) -> list[str]:
-        return self._agent_host._agent_rotation_avoid_families(bed_id)
-
-    def _agent_concurrent_species_keys(
-        self, plan_raw: dict | None, gap_start: str, gap_end: str
-    ) -> list[str]:
-        return self._agent_host._agent_concurrent_species_keys(plan_raw, gap_start, gap_end)
-
-    def _agent_set_succession_plan(
-        self,
-        bed_id: str,
-        entries: list[dict[str, Any]] | None,
-        year: int | None = None,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_set_succession_plan(bed_id, entries, year)
-
-    def _do_agent_set_succession_plan(
-        self,
-        bed_id: str,
-        entries: list[dict[str, Any]] | None,
-        year: int | None,
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_set_succession_plan(bed_id, entries, year)
-
-    def _agent_set_frost_alerts(self, alerts: list) -> None:
-        return self._agent_host._agent_set_frost_alerts(alerts)
-
-    # ── US-D3.3: calendar & task tools ───────────────────────────────────────
-
-    def _agent_build_task_state(
-        self, today: "datetime.date", *, year: int | None = None,
-        actionable_only: bool = True,
-    ) -> Any:
-        return self._agent_host._agent_build_task_state(today, year=year, actionable_only=actionable_only)
-
-    def _agent_reference_date(self, today: str | None) -> "datetime.date":
-        return self._agent_host._agent_reference_date(today)
-
-    def _agent_get_tasks(
-        self,
-        from_date: str | None = None,
-        to_date: str | None = None,
-        source: str | None = None,
-        bed_id: str | None = None,
-        species_key: str | None = None,
-        include_dismissed: bool = False,
-        today: str | None = None,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_get_tasks(from_date, to_date, source, bed_id, species_key, include_dismissed, today)
-
-    def _agent_plan_date(self) -> Any:
-        return self._agent_host._agent_plan_date()
-
-    def _do_agent_get_tasks(
-        self,
-        from_date: str | None,
-        to_date: str | None,
-        source: str | None,
-        bed_id: str | None,
-        species_key: str | None,
-        include_dismissed: bool,
-        today: str | None,
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_get_tasks(from_date, to_date, source, bed_id, species_key, include_dismissed, today)
-
-    def _agent_get_task_calendar(
-        self,
-        year: int | None = None,
-        today: str | None = None,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_get_task_calendar(year, today)
-
-    def _do_agent_get_task_calendar(
-        self,
-        year: int | None,
-        today: str | None,
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_get_task_calendar(year, today)
-
-    def _agent_add_manual_task(
-        self,
-        title: str,
-        date: str | None = None,
-        notes: str | None = None,
-        bed_id: str | None = None,
-        task_id: str | None = None,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_add_manual_task(title, date, notes, bed_id, task_id)
-
-    def _agent_edit_manual_task(
-        self,
-        title: str,
-        date: str | None = None,
-        notes: str | None = None,
-        bed_id: str | None = None,
-        task_id: str | None = None,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_edit_manual_task(title, date, notes, bed_id, task_id)
-
-    def _do_agent_manual_task(
-        self,
-        title: str,
-        date: str | None,
-        notes: str | None,
-        bed_id: str | None,
-        task_id: str | None,
-        *,
-        adding: bool,
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_manual_task(title, date, notes, bed_id, task_id, adding=adding)
-
-    def _agent_refuse_generated_task(self, task_id: str) -> NoReturn:
-        self._agent_host._agent_refuse_generated_task(task_id)
-
-    def _agent_delete_manual_task(self, task_id: str) -> dict[str, Any]:
-        return self._agent_host._agent_delete_manual_task(task_id)
-
-    def _do_agent_delete_manual_task(self, task_id: str) -> dict[str, Any]:
-        return self._agent_host._do_agent_delete_manual_task(task_id)
-
-    # ── US-D3.4: soil amendment tools ────────────────────────────────────────
-
-    @staticmethod
-    def _agent_global_target_id() -> str:
-        return AgentHost._agent_global_target_id()
-
-    def _agent_soil_target(self, bed_id: str | None) -> tuple[str, str, bool]:
-        return self._agent_host._agent_soil_target(bed_id)
-
-    def _agent_get_soil_status(
-        self,
-        bed_id: str | None = None,
-        today: str | None = None,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_get_soil_status(bed_id, today)
-
-    def _do_agent_get_soil_status(
-        self,
-        bed_id: str | None,
-        today: str | None,
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_get_soil_status(bed_id, today)
-
-    def _agent_effective_soil(self, target_id: str) -> tuple[Any, str, Any]:
-        return self._agent_host._agent_effective_soil(target_id)
-
-    def _agent_soil_bed_ids(self) -> list[str]:
-        return self._agent_host._agent_soil_bed_ids()
-
-    def _agent_recommend_amendments(
-        self,
-        bed_id: str,
-        today: str | None = None,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_recommend_amendments(bed_id, today)
-
-    def _do_agent_recommend_amendments(
-        self,
-        bed_id: str,
-        today: str | None,
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_recommend_amendments(bed_id, today)
-
-    def _agent_get_soil_mismatches(
-        self,
-        bed_id: str | None = None,
-        today: str | None = None,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_get_soil_mismatches(bed_id, today)
-
-    def _do_agent_get_soil_mismatches(
-        self,
-        bed_id: str | None,
-        today: str | None,
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_get_soil_mismatches(bed_id, today)
-
-    def _agent_record_soil_test(
-        self,
-        bed_id: str | None = None,
-        ph: float | None = None,
-        n_level: int | None = None,
-        p_level: int | None = None,
-        k_level: int | None = None,
-        ca_level: int | None = None,
-        mg_level: int | None = None,
-        s_level: int | None = None,
-        soil_texture: str | None = None,
-        test_date: str | None = None,
-        notes: str | None = None,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_record_soil_test(bed_id, ph, n_level, p_level, k_level, ca_level, mg_level, s_level, soil_texture, test_date, notes)
-
-    def _do_agent_record_soil_test(
-        self,
-        bed_id: str | None,
-        ph: float | None,
-        n_level: int | None,
-        p_level: int | None,
-        k_level: int | None,
-        ca_level: int | None,
-        mg_level: int | None,
-        s_level: int | None,
-        soil_texture: str | None,
-        test_date: str | None,
-        notes: str | None,
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_record_soil_test(bed_id, ph, n_level, p_level, k_level, ca_level, mg_level, s_level, soil_texture, test_date, notes)
-
-    def _agent_get_plant_lists(self) -> list[dict[str, Any]]:
-        return self._agent_host._agent_get_plant_lists()
-
-    def _do_agent_get_plant_lists(self) -> list[dict[str, Any]]:
-        return self._agent_host._do_agent_get_plant_lists()
-
-    def _agent_known_species_keys(self) -> set[str]:
-        return self._agent_host._agent_known_species_keys()
-
-    def _agent_linked_roof_ridge(self, item: Any) -> list[Any]:
-        return self._agent_host._agent_linked_roof_ridge(item)
-
-    # --- US-D2.2: resize / rotate ------------------------------------------
-
-    def _agent_resize_object(
-        self,
-        item_id: str,
-        width: float | None,
-        height: float | None,
-        radius: float | None,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_resize_object(item_id, width, height, radius)
-
-    def _do_agent_resize_object(
-        self,
-        item_id: str,
-        width: float | None,
-        height: float | None,
-        radius: float | None,
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_resize_object(item_id, width, height, radius)
-
-    def _agent_rotate_object(
-        self, item_id: str, angle: float, relative: bool
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_rotate_object(item_id, angle, relative)
-
-    def _do_agent_rotate_object(
-        self, item_id: str, angle: float, relative: bool
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_rotate_object(item_id, angle, relative)
-
-    # --- US-D2.6: low-level geometry escape hatches --------------------------
-
-    def _agent_resolve_vertex_item(self, item_id: str, tool_name: str) -> Any:
-        return self._agent_host._agent_resolve_vertex_item(item_id, tool_name)
-
-    def _agent_validate_vertex_point(
-        self, x: float, y: float
-    ) -> tuple[float, float]:
-        return self._agent_host._agent_validate_vertex_point(x, y)
-
-    def _agent_set_vertex(
-        self, item_id: str, index: int, x: float, y: float
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_set_vertex(item_id, index, x, y)
-
-    def _do_agent_set_vertex(
-        self, item_id: str, index: int, x: float, y: float
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_set_vertex(item_id, index, x, y)
-
-    def _agent_add_vertex(
-        self, item_id: str, index: int, x: float, y: float
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_add_vertex(item_id, index, x, y)
-
-    def _do_agent_add_vertex(
-        self, item_id: str, index: int, x: float, y: float
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_add_vertex(item_id, index, x, y)
-
-    def _agent_delete_vertex(self, item_id: str, index: int) -> dict[str, Any]:
-        return self._agent_host._agent_delete_vertex(item_id, index)
-
-    def _do_agent_delete_vertex(self, item_id: str, index: int) -> dict[str, Any]:
-        return self._agent_host._do_agent_delete_vertex(item_id, index)
-
-    def _agent_vertex_result(
-        self,
-        item: Any,
-        item_id: str,
-        *,
-        action: str,
-        command: Any,
-        index: int,
-        actual: Any,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_vertex_result(item, item_id, action=action, command=command, index=index, actual=actual)
-
-    # --- US-D2.3: species / parent bed --------------------------------------
-
-    def _agent_set_species(
-        self, item_id: str, species: str | None, apply_database_size: bool
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_set_species(item_id, species, apply_database_size)
-
-    def _do_agent_set_species(
-        self, item_id: str, species: str | None, apply_database_size: bool
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_set_species(item_id, species, apply_database_size)
-
-    def _agent_set_parent_bed(self, item_id: str, bed_id: str | None) -> dict[str, Any]:
-        return self._agent_host._agent_set_parent_bed(item_id, bed_id)
-
-    def _do_agent_set_parent_bed(
-        self, item_id: str, bed_id: str | None
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_set_parent_bed(item_id, bed_id)
-
-    # --- issue #338: arrange (stacking order) -------------------------------
-
-    def _agent_arrange_object(self, item_id: str, action: str) -> dict[str, Any]:
-        return self._agent_host._agent_arrange_object(item_id, action)
-
-    def _do_agent_arrange_object(self, item_id: str, action: str) -> dict[str, Any]:
-        return self._agent_host._do_agent_arrange_object(item_id, action)
-
-    # --- US-D2.4: layer tools ------------------------------------------------
-    #
-    # The GUI's own layer surfaces (LayersPanel signal handlers below, the
-    # "Move to Layer" context submenu, the properties-panel layer combo) all
-    # build the SAME core/commands.py layer commands invariant #5 requires;
-    # these bodies are the agent-shaped variants: loud refusals instead of the
-    # panel handlers' silent no-op returns, and one command per call.
-    #
-    # Lock policy as of issue #365: the agent MAY change 'locked' in both
-    # directions (that is the reversal of ADR-036's D2.4 addendum), but it may
-    # still never delete a locked layer or move objects onto one, nor edit its
-    # objects while it is locked. Those guards test the layer's CURRENT state,
-    # so "unlock, then edit" is a legitimate two-call sequence.
-
-    def _agent_resolve_layer(self, layer_id: str) -> Any:
-        return self._agent_host._agent_resolve_layer(layer_id)
-
-    def _agent_set_object_layer(self, item_id: str, layer_id: str) -> dict[str, Any]:
-        return self._agent_host._agent_set_object_layer(item_id, layer_id)
-
-    def _do_agent_set_object_layer(self, item_id: str, layer_id: str) -> dict[str, Any]:
-        return self._agent_host._do_agent_set_object_layer(item_id, layer_id)
-
-    def _agent_create_layer(self, name: str) -> dict[str, Any]:
-        return self._agent_host._agent_create_layer(name)
-
-    def _do_agent_create_layer(self, name: str) -> dict[str, Any]:
-        return self._agent_host._do_agent_create_layer(name)
-
-    def _agent_rename_layer(self, layer_id: str, name: str) -> dict[str, Any]:
-        return self._agent_host._agent_rename_layer(layer_id, name)
-
-    def _do_agent_rename_layer(self, layer_id: str, name: str) -> dict[str, Any]:
-        return self._agent_host._do_agent_rename_layer(layer_id, name)
-
-    def _agent_delete_layer(self, layer_id: str) -> dict[str, Any]:
-        return self._agent_host._agent_delete_layer(layer_id)
-
-    def _do_agent_delete_layer(self, layer_id: str) -> dict[str, Any]:
-        return self._agent_host._do_agent_delete_layer(layer_id)
-
-    def _agent_set_active_layer(self, layer_id: str) -> dict[str, Any]:
-        return self._agent_host._agent_set_active_layer(layer_id)
-
-    def _do_agent_set_active_layer(self, layer_id: str) -> dict[str, Any]:
-        return self._agent_host._do_agent_set_active_layer(layer_id)
-
-    def _agent_set_layer_property(
-        self,
-        layer_id: str,
-        visible: bool | None,
-        opacity: float | None,
-        locked: bool | None,
-    ) -> dict[str, Any]:
-        return self._agent_host._agent_set_layer_property(layer_id, visible, opacity, locked)
-
-    def _do_agent_set_layer_property(
-        self,
-        layer_id: str,
-        visible: bool | None = None,
-        opacity: float | None = None,
-        locked: bool | None = None,
-    ) -> dict[str, Any]:
-        return self._agent_host._do_agent_set_layer_property(layer_id, visible, opacity, locked)
-
-    @staticmethod
-    def _agent_require_layer_name(name: str) -> str:
-        return AgentHost._agent_require_layer_name(name)
-
-    def _agent_resolve_plant(self, item_id: str, tool_name: str) -> Any:
-        return self._agent_host._agent_resolve_plant(item_id, tool_name)
-
-    def _agent_object_type_name(self, item: Any) -> str:
-        return self._agent_host._agent_object_type_name(item)
-
-    def _agent_refresh_soil_mismatches(self) -> None:
-        return self._agent_host._agent_refresh_soil_mismatches()
-
-    def _resolve_agent_read_item(self, item_id: str) -> Any:
-        return self._agent_host._resolve_agent_read_item(item_id)
-
-    def _resolve_agent_item(self, item_id: str) -> Any:
-        return self._agent_host._resolve_agent_item(item_id)
-
-    def _agent_item_is_locked(self, item: Any) -> bool:
-        return self._agent_host._agent_item_is_locked(item)
-
-    def _agent_item_constraints(self, item: Any) -> list[Any]:
-        return self._agent_host._agent_item_constraints(item)
-
-    def _agent_document_items(self) -> list[Any]:
-        return self._agent_host._agent_document_items()
-
-    @staticmethod
-    def _agent_item_uuid(item: Any) -> Any:
-        return AgentHost._agent_item_uuid(item)
-
-    def _agent_require_unique_items(
-        self, items: list[Any], *, action: str = "delete_object"
-    ) -> None:
-        return self._agent_host._agent_require_unique_items(items, action=action)
+    def _on_frost_alerts_ready(self, alerts: list[Any]) -> None:
+        """Keep the app's copy of the calendar's frost alerts (US-D3.3).
+
+        The task operations read it (``OpContext.frost_alerts``), so an agent's task
+        list carries the same frost entries as the Tasks view.
+        """
+        self._agent_frost_alerts = list(alerts or [])
 
     def _maybe_start_agent_api(self) -> None:
         return self._agent_host._maybe_start_agent_api()
 
     def _start_agent_api(self) -> None:
         return self._agent_host._start_agent_api()
-
-    def _build_agent_providers(self) -> Any:
-        return self._agent_host._build_agent_providers()
 
     def _stop_agent_api(self) -> None:
         return self._agent_host._stop_agent_api()
@@ -1236,11 +507,15 @@ class GardenPlannerApp(QMainWindow):
         menu.addAction(location_action)
 
         # Set North Orientation (#663)
-        north_action = QAction(self.tr("Set North Orientation..."), self)
+        north_action = bind_action(
+            self.tr("Set North Orientation..."),
+            op="set_north_orientation",
+            parent=self,
+            triggered=self._on_set_north_orientation,
+        )
         north_action.setStatusTip(
             self.tr("Point true north on the plan without rotating the drawing")
         )
-        north_action.triggered.connect(self._on_set_north_orientation)
         self._set_action_icon(north_action, "sun_sim")
         menu.addAction(north_action)
 
@@ -1339,20 +614,22 @@ class GardenPlannerApp(QMainWindow):
     def _setup_edit_menu(self, menu: QMenu) -> None:
         """Set up the Edit menu actions."""
         # Undo
-        self._undo_action = QAction(self.tr("&Undo"), self)
+        self._undo_action = bind_action(
+            self.tr("&Undo"), op="undo", parent=self, triggered=self._on_undo
+        )
         self._undo_action.setShortcut(QKeySequence("Ctrl+Z"))
         self._undo_action.setStatusTip(self.tr("Undo the last action"))
         self._undo_action.setEnabled(False)  # Disabled until there's something to undo
-        self._undo_action.triggered.connect(self._on_undo)
         self._set_action_icon(self._undo_action, "undo")
         menu.addAction(self._undo_action)
 
         # Redo
-        self._redo_action = QAction(self.tr("&Redo"), self)
+        self._redo_action = bind_action(
+            self.tr("&Redo"), op="redo", parent=self, triggered=self._on_redo
+        )
         self._redo_action.setShortcut(QKeySequence("Ctrl+Y"))
         self._redo_action.setStatusTip(self.tr("Redo the last undone action"))
         self._redo_action.setEnabled(False)  # Disabled until there's something to redo
-        self._redo_action.triggered.connect(self._on_redo)
         self._set_action_icon(self._redo_action, "redo")
         menu.addAction(self._redo_action)
 
@@ -1416,10 +693,14 @@ class GardenPlannerApp(QMainWindow):
         menu.addSeparator()
 
         # Select All
-        select_all_action = QAction(self.tr("Select &All"), self)
+        select_all_action = bind_action(
+            self.tr("Select &All"),
+            view_only="Selects every object; selection is view state.",
+            parent=self,
+            triggered=self._on_select_all,
+        )
         select_all_action.setShortcut(QKeySequence("Ctrl+A"))
         select_all_action.setStatusTip(self.tr("Select all objects"))
-        select_all_action.triggered.connect(self._on_select_all)
         self._set_action_icon(select_all_action, "select_all")
         menu.addAction(select_all_action)
 
@@ -1623,9 +904,16 @@ class GardenPlannerApp(QMainWindow):
         menu.addSeparator()
 
         # Preferences
-        preferences_action = QAction(self.tr("Pr&eferences..."), self)
+        preferences_action = bind_action(
+            self.tr("Pr&eferences..."),
+            view_only=(
+                "Opens Preferences; its Save writes the settings (counted) and this "
+                "handler only applies them to the running app."
+            ),
+            parent=self,
+            triggered=self._on_preferences,
+        )
         preferences_action.setStatusTip(self.tr("Configure application settings and API keys"))
-        preferences_action.triggered.connect(self._on_preferences)
         self._set_action_icon(preferences_action, "preferences")
         menu.addAction(preferences_action)
 
@@ -2052,8 +1340,12 @@ class GardenPlannerApp(QMainWindow):
 
     def _setup_plants_menu(self, menu: QMenu) -> None:
         """Set up the Plants menu actions."""
-        insert_guild_action = QAction(self.tr("Insert guild…"), self)
-        insert_guild_action.triggered.connect(self._on_insert_guild)
+        insert_guild_action = bind_action(
+            self.tr("Insert guild…"),
+            op="insert_guild",
+            parent=self,
+            triggered=self._on_insert_guild,
+        )
         self._set_action_icon(insert_guild_action, "companion")
         menu.addAction(insert_guild_action)
         # Search Plant Database
@@ -2071,18 +1363,28 @@ class GardenPlannerApp(QMainWindow):
         menu.addSeparator()
 
         # Manage Custom Plants
-        manage_custom_action = QAction(self.tr("&Manage Custom Plants..."), self)
+        manage_custom_action = bind_action(
+            self.tr("&Manage Custom Plants..."),
+            view_only=(
+                "Opens the custom plants window; its own buttons declare their writes."
+            ),
+            parent=self,
+            triggered=self._on_manage_custom_plants,
+        )
         manage_custom_action.setStatusTip(self.tr("View, edit, and delete your custom plant species"))
-        manage_custom_action.triggered.connect(self._on_manage_custom_plants)
         self._set_action_icon(manage_custom_action, "plant_manage")
         menu.addAction(manage_custom_action)
 
         menu.addSeparator()
 
         # Check Companion Planting
-        check_companion_action = QAction(self.tr("Check &Companion Planting..."), self)
+        check_companion_action = bind_action(
+            self.tr("Check &Companion Planting..."),
+            view_only="Shows the companion planting report; nothing is written.",
+            parent=self,
+            triggered=self._on_check_companion_planting,
+        )
         check_companion_action.setStatusTip(self.tr("Analyse the whole plan for companion planting compatibility"))
-        check_companion_action.triggered.connect(self._on_check_companion_planting)
         self._set_action_icon(check_companion_action, "companion")
         menu.addAction(check_companion_action)
 
@@ -2154,34 +1456,52 @@ class GardenPlannerApp(QMainWindow):
     def _setup_help_menu(self, menu: QMenu) -> None:
         """Set up the Help menu actions."""
         # Keyboard Shortcuts
-        shortcuts_action = QAction(self.tr("&Keyboard Shortcuts"), self)
+        shortcuts_action = bind_action(
+            self.tr("&Keyboard Shortcuts"),
+            view_only="Shows the keyboard shortcuts reference.",
+            parent=self,
+            triggered=self._on_keyboard_shortcuts,
+        )
         shortcuts_action.setShortcut(QKeySequence("F1"))
         shortcuts_action.setStatusTip(self.tr("Show keyboard shortcuts reference"))
-        shortcuts_action.triggered.connect(self._on_keyboard_shortcuts)
         self._set_action_icon(shortcuts_action, "shortcuts")
         menu.addAction(shortcuts_action)
 
         # Connect AI Assistant (US-D1.6)
-        connect_ai_action = QAction(self.tr("Connect AI Assistant…"), self)
+        connect_ai_action = bind_action(
+            self.tr("Connect AI Assistant…"),
+            view_only=(
+                "Opens the Connect AI Assistant window; its own buttons are separate entries."
+            ),
+            parent=self,
+            triggered=self._on_connect_ai_assistant,
+        )
         connect_ai_action.setStatusTip(
             self.tr("Register this plan's MCP server with your AI assistant")
         )
-        connect_ai_action.triggered.connect(self._on_connect_ai_assistant)
         self._set_action_icon(connect_ai_action, "connect_ai")
         menu.addAction(connect_ai_action)
 
         menu.addSeparator()
 
         # About
-        about_action = QAction(self.tr("&About Open Garden Planner"), self)
+        about_action = bind_action(
+            self.tr("&About Open Garden Planner"),
+            view_only="Shows the About window.",
+            parent=self,
+            triggered=self._on_about,
+        )
         about_action.setStatusTip(self.tr("About this application"))
-        about_action.triggered.connect(self._on_about)
         self._set_action_icon(about_action, "about")
         menu.addAction(about_action)
 
         # About Qt
-        about_qt_action = QAction(self.tr("About &Qt"), self)
-        about_qt_action.triggered.connect(QApplication.aboutQt)
+        about_qt_action = bind_action(
+            self.tr("About &Qt"),
+            view_only="Shows the About Qt window.",
+            parent=self,
+            triggered=QApplication.aboutQt,
+        )
         self._set_action_icon(about_qt_action, "about_qt")
         menu.addAction(about_qt_action)
 
@@ -2304,7 +1624,9 @@ class GardenPlannerApp(QMainWindow):
         self.canvas_view = CanvasView(self.canvas_scene)
         # The view wraps note pruning and item deletion in one compound step;
         # it needs the ProjectData-linked commands, not a signal that executes
-        # them separately (round-8 review P1).
+        # them separately (round-8 review P1). The view's fallback signal
+        # (journal_notes_batch_delete_requested) is for a bare view only: the app
+        # always sets the factory, so it connects no slot to it (#826 group B).
         self.canvas_view.journal_note_command_factory = self._journal_note_commands_for
         # The ONE operation context (#813): the view's operations run with it.
         self.canvas_view.op_context = self._agent_host.op_context
@@ -2369,10 +1691,10 @@ class GardenPlannerApp(QMainWindow):
         from open_garden_planner.ui.view3d.workspace import Workspace
 
         self._workspace = Workspace(self.canvas_view, parent=self)
-        # #944: choosing a concrete weather stores it in the plan; opening a plan applies
-        # the stored choice without writing it back (the flag breaks the round trip).
-        self._applying_plan_weather = False
-        self._workspace.living.weather_chosen.connect(self._store_plan_weather)
+        # #944: choosing a concrete weather stores it in the plan: the set_3d_weather
+        # operation the Weather menu runs does it (#826 group B); opening a plan applies
+        # the stored choice without writing it back.
+        self._save_ended_showcase = False
         self._main_splitter = QSplitter(Qt.Orientation.Horizontal)
         self._main_splitter.addWidget(self._workspace)
         # Route CanvasView's status messages to the window's status bar. This is
@@ -2437,9 +1759,6 @@ class GardenPlannerApp(QMainWindow):
         )
         self.canvas_view.journal_note_delete_requested.connect(
             self._on_journal_note_delete
-        )
-        self.canvas_view.journal_notes_batch_delete_requested.connect(
-            self._on_journal_notes_batch_delete
         )
         self._project_manager.garden_journal_notes_changed.connect(
             self._on_garden_journal_notes_changed
@@ -2612,8 +1931,7 @@ class GardenPlannerApp(QMainWindow):
         self._workspace.date_wanted.connect(self._stop_year_animation)
         self._workspace.default_save_path = self._default_save_path
         # #737: named tours live in the plan, and every edit of them is one undo step
-        self._workspace.capture.connect_tours(
-            self._project_manager, self.canvas_view.command_manager)
+        self._workspace.capture.connect_tours(self._agent_host.op_context)
         workspace_menu = self._workspace.create_menu(self._view_menu)
         # every menu action carries an icon (#310) — the workspace's too, now that it is
         # in every window (L1.9); its own buttons keep their words (ToolButtonTextOnly)
@@ -2638,7 +1956,11 @@ class GardenPlannerApp(QMainWindow):
         self._find_panel = FindReplacePanel(self.canvas_view, parent=self)
 
         # Connect delete action to canvas
-        self._delete_action.triggered.connect(self.canvas_view._delete_selected_items)
+        bind_signal(
+            self._delete_action.triggered,
+            self.canvas_view._delete_selected_items,
+            op="delete_objects",
+        )
 
         # Connect undo/redo action enable state to command manager
         cmd_mgr = self.canvas_view.command_manager
@@ -2718,9 +2040,7 @@ class GardenPlannerApp(QMainWindow):
 
         # Tab: Tasks (US-C2, #188) — appended last (keeps existing tab indices,
         # the frost-badge setCurrentIndex(1), and Ctrl+1..4 valid).
-        self.tasks_view = TasksView(
-            self.canvas_scene, self._project_manager, cmd_mgr
-        )
+        self.tasks_view = TasksView(self.canvas_scene, self._project_manager)
         self.tasks_view.set_soil_service(self._soil_service)
         self.tasks_view.set_operation_context(self._agent_host.op_context)
         self._tab_widget.addTab(self.tasks_view, self.tr("Tasks"))
@@ -2729,6 +2049,7 @@ class GardenPlannerApp(QMainWindow):
         # Tab: Harvest (US-C1, #188) — appended last (keeps existing tab indices
         # and the frost-badge setCurrentIndex(1) valid).
         self.harvest_view = HarvestView(self.canvas_scene, self._project_manager)
+        self.harvest_view.set_operation_context(self._agent_host.op_context)
         self._tab_widget.addTab(self.harvest_view, self.tr("Harvest"))
         self._set_tab_icon(self.harvest_view, "tab_harvest")
 
@@ -2780,7 +2101,11 @@ class GardenPlannerApp(QMainWindow):
         self._frost_badge.setFlat(True)
         self._frost_badge.setFixedHeight(24)
         self._frost_badge.setToolTip(self.tr("Frost alert — click to view details in Planting Calendar"))
-        self._frost_badge.clicked.connect(lambda: self._tab_widget.setCurrentIndex(1))
+        bind_signal(
+            self._frost_badge.clicked,
+            lambda: self._tab_widget.setCurrentIndex(1),
+            view_only="Shows the Planting Calendar tab.",
+        )
         self._frost_badge.hide()
         # The tab bar's corner holds the frost badge and, left of it, the
         # workspace's Plan / 3D / Split switch: on the tab row it covers nothing
@@ -2801,13 +2126,15 @@ class GardenPlannerApp(QMainWindow):
 
         # ── Tasks tab wiring (US-C2, #188) ───────────────────────────────────
         # Ctrl shortcut for the Tasks tab — resolve its index (don't hardcode).
-        tasks_shortcut = QAction(self)
-        tasks_shortcut.setShortcut(QKeySequence("Ctrl+4"))  # contiguous 1–5 (#310)
-        tasks_shortcut.triggered.connect(
-            lambda: self._tab_widget.setCurrentIndex(
+        tasks_shortcut = bind_action(
+            "",
+            view_only="Shows the Tasks tab.",
+            parent=self,
+            triggered=lambda: self._tab_widget.setCurrentIndex(
                 self._tab_widget.indexOf(self.tasks_view)
-            )
+            ),
         )
+        tasks_shortcut.setShortcut(QKeySequence("Ctrl+4"))  # contiguous 1–5 (#310)
         self.addAction(tasks_shortcut)
         # Reuse the calendar's single weather fetch for frost tasks.
         self.calendar_view.frost_alerts_ready.connect(self.tasks_view.set_frost_alerts)
@@ -2821,7 +2148,7 @@ class GardenPlannerApp(QMainWindow):
         # (US-D3.3). Reading `tasks_view._frost_alerts` from here would couple
         # the agent path to a private attribute of a widget; this is the same
         # signal, fanned out to both consumers.
-        self.calendar_view.frost_alerts_ready.connect(self._agent_set_frost_alerts)
+        self.calendar_view.frost_alerts_ready.connect(self._on_frost_alerts_ready)
         # Regenerate (debounced inside the view) on relevant project changes.
         self._project_manager.location_changed.connect(
             lambda _: self.tasks_view.schedule_refresh()
@@ -2842,13 +2169,15 @@ class GardenPlannerApp(QMainWindow):
         self.tasks_view.navigate_to_items.connect(self._on_navigate_to_items)
 
         # ── Harvest tab wiring (US-C1, #188) ─────────────────────────────────
-        harvest_shortcut = QAction(self)
-        harvest_shortcut.setShortcut(QKeySequence("Ctrl+5"))  # contiguous 1–5 (#310)
-        harvest_shortcut.triggered.connect(
-            lambda: self._tab_widget.setCurrentIndex(
+        harvest_shortcut = bind_action(
+            "",
+            view_only="Shows the Harvest tab.",
+            parent=self,
+            triggered=lambda: self._tab_widget.setCurrentIndex(
                 self._tab_widget.indexOf(self.harvest_view)
-            )
+            ),
         )
+        harvest_shortcut.setShortcut(QKeySequence("Ctrl+5"))  # contiguous 1–5 (#310)
         self.addAction(harvest_shortcut)
         # Regenerate (debounced inside the view) when harvest logs change or on
         # undo/redo (stack_changed); skipped while the tab is hidden.
@@ -3238,7 +2567,7 @@ class GardenPlannerApp(QMainWindow):
         if not get_settings().show_welcome_on_startup:
             return
 
-        dialog = WelcomeDialog(self)
+        dialog = WelcomeDialog(self, operation_context=self._agent_host.op_context)
 
         # Connect signals
         dialog.new_project_requested.connect(self._on_new_project)
@@ -3276,10 +2605,16 @@ class GardenPlannerApp(QMainWindow):
         self._update_bar.show_update(release)
 
     def _on_skip_version(self, tag_name: str) -> None:
-        """Persist the skipped version to settings."""
-        from open_garden_planner.app.settings import get_settings
+        """Persist the skipped version through ``set_app_setting`` (the agent's tool runs
+        the same operation, #826 group B). A tag already skipped is silent."""
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.settings import set_app_setting
 
-        get_settings().skipped_version = tag_name
+        try:
+            set_app_setting(self._agent_host.op_context, key="skipped_version", value=tag_name)
+        except OperationRefused as refused:
+            if refused.code != "unchanged":
+                logger.warning("Skipping the version was refused: %s", refused.code)
 
     def _setup_autosave(self) -> None:
         """Set up the auto-save manager."""
@@ -3792,13 +3127,23 @@ class GardenPlannerApp(QMainWindow):
         Args:
             file_path: Path to the project file to open
         """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.files import open_plan
+
         try:
             from open_garden_planner.services import AutoSaveManager
 
             recovery = AutoSaveManager.find_recovery_for_project(Path(file_path))
             if recovery is not None and self._offer_recovery(*recovery):
                 return
-            self._load_project_file(file_path)
+            # The operation the agent's open_plan runs (#826 group B). Every caller
+            # asked about unsaved changes first (or opened from a clean start), so the
+            # answer is force; the dialog offered All Files, so any suffix opens.
+            open_plan(self._agent_host.op_context, file_path=file_path, force=True,
+                      any_suffix=True)
+        except OperationRefused as refused:
+            QMessageBox.critical(self, self.tr("Error"), self.tr("Failed to open file:\n{error}").format(
+                error=self._file_refusal_text(refused)))
         except Exception as e:
             QMessageBox.critical(self, self.tr("Error"), self.tr("Failed to open file:\n{error}").format(error=self._plan_error_message(e)))
 
@@ -3910,17 +3255,6 @@ class GardenPlannerApp(QMainWindow):
         self._showcase_moment.document_opened(moment)
         self._apply_plan_weather()
 
-    def _store_plan_weather(self, weather: str) -> None:
-        """The user's concrete weather becomes the plan's own (#944).
-
-        Today's Weather is a live forecast choice, not a plan fact: it is not stored.
-        """
-        from open_garden_planner.core.scene3d.weather import TODAY, WEATHERS
-
-        if self._applying_plan_weather or weather == TODAY or weather not in WEATHERS:
-            return
-        self._project_manager.set_plan_weather(weather)
-
     def _apply_plan_weather(self, *, reset_session: bool = True) -> None:
         """Open the window in the weather the document carries (#944), clear included.
 
@@ -3940,11 +3274,8 @@ class GardenPlannerApp(QMainWindow):
             and self._workspace.living.weather_choice == TODAY
         ):
             return
-        self._applying_plan_weather = True
-        try:
-            self._workspace.living.set_weather(weather)
-        finally:
-            self._applying_plan_weather = False
+        # Not through set_3d_weather: the document's own weather is shown, not chosen.
+        self._workspace.living.set_weather(weather)
 
     def _reset_compare_overlay_after_failed_load(self) -> None:
         """#337: a failed load can leave the compare-overlay action state
@@ -4139,26 +3470,25 @@ class GardenPlannerApp(QMainWindow):
             self._save_to_file(Path(file_path))
 
     def _save_to_file(self, file_path: Path) -> None:
-        """Save the project to a specific file."""
+        """Save the project to a specific file: ``save_plan``, the operation the agent's
+        tool runs (#826 group B). It prunes orphan shopping-list prices first (#178) and
+        ends a bundled example's showcase."""
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.files import save_plan
+
+        self._save_ended_showcase = False
         try:
-            # Prune orphan shopping-list price entries before writing (issue #178)
-            from open_garden_planner.services.shopping_list_service import (
-                ShoppingListService,
-            )
-            ShoppingListService(
-                scene=self.canvas_scene,
-                soil_service=self._soil_service,
-                project_manager=self._project_manager,
-            ).prune_stale_prices()
-            self._project_manager.save(self.canvas_scene, file_path)
-            # Clear the auto-save file since we've saved manually
-            self._autosave_manager.clear_autosave()
+            save_plan(self._agent_host.op_context, file_path=str(file_path))
+        except OperationRefused as refused:
+            QMessageBox.critical(self, self.tr("Error"), self.tr("Failed to save file:\n{error}").format(
+                error=self._file_refusal_text(refused)))
+            return
         except Exception as e:
             QMessageBox.critical(self, self.tr("Error"), self.tr("Failed to save file:\n{error}").format(error=self._plan_error_message(e)))
             return
-        # Outside the try: the file is written, and a clock listener's error is
-        # not a failed save.
-        if not self._end_showcase_after_save(file_path):
+        # Clear the auto-save file since we've saved manually
+        self._autosave_manager.clear_autosave()
+        if not self._save_ended_showcase:
             self.statusBar().showMessage(self.tr("Saved: {path}").format(path=file_path))
 
     def _end_showcase_after_save(self, file_path: Path) -> bool:
@@ -4172,8 +3502,12 @@ class GardenPlannerApp(QMainWindow):
         showcase ended. An autosave and a template export do not come here:
         neither makes the open document the user's file.
         """
+        # Read by _save_to_file: the operation calls this, and its "Saved" text
+        # would otherwise replace the one below.
+        self._save_ended_showcase = False
         if not self._showcase_moment.copy_saved():
             return False
+        self._save_ended_showcase = True
         self._show_status_message(self.tr(
             "Saved: {path}. The plan now follows your own date and time, "
             "no longer the example's.").format(path=file_path))
@@ -4697,21 +4031,25 @@ class GardenPlannerApp(QMainWindow):
         self._ui_state.save_splitter("main", self._main_splitter)
 
     def _on_undo(self) -> None:
-        """Handle Undo action."""
+        """Handle Undo action: the undo operation the agent's undo tool runs (#826)."""
+        from open_garden_planner.ui.operations.history import undo
+
         cmd_mgr = self.canvas_view.command_manager
         if cmd_mgr.can_undo:
             desc = cmd_mgr.undo_description
-            cmd_mgr.undo()
+            undo(self._agent_host.op_context)
             self.statusBar().showMessage(self.tr("Undo: {desc}").format(desc=desc))
         else:
             self.statusBar().showMessage(self.tr("Nothing to undo"))
 
     def _on_redo(self) -> None:
-        """Handle Redo action."""
+        """Handle Redo action: the redo operation the agent's redo tool runs (#826)."""
+        from open_garden_planner.ui.operations.history import redo
+
         cmd_mgr = self.canvas_view.command_manager
         if cmd_mgr.can_redo:
             desc = cmd_mgr.redo_description
-            cmd_mgr.redo()
+            redo(self._agent_host.op_context)
             self.statusBar().showMessage(self.tr("Redo: {desc}").format(desc=desc))
         else:
             self.statusBar().showMessage(self.tr("Nothing to redo"))
@@ -5498,7 +4836,6 @@ class GardenPlannerApp(QMainWindow):
         Args:
             constraint_id: UUID of the selected constraint
         """
-        from uuid import UUID
 
         from open_garden_planner.ui.canvas.items.garden_item import GardenItemMixin
 
@@ -5521,7 +4858,6 @@ class GardenPlannerApp(QMainWindow):
         Args:
             constraint_id: UUID of the constraint to edit
         """
-        from uuid import UUID
 
         cid = constraint_id if isinstance(constraint_id, UUID) else UUID(str(constraint_id))
         self.canvas_view._edit_constraint_distance(cid)
@@ -5556,7 +4892,6 @@ class GardenPlannerApp(QMainWindow):
 
     @staticmethod
     def _as_uuid(value: object) -> object:
-        from uuid import UUID
 
         try:
             return value if isinstance(value, UUID) else UUID(str(value))
@@ -5694,6 +5029,15 @@ class GardenPlannerApp(QMainWindow):
 
     def keyPressEvent(self, event) -> None:
         """Handle preview-mode keys and an Esc nothing else consumed."""
+        # One declaration for both Esc branches below (gate G7 counts a key per handler).
+        is_escape = event.key() == declare_key(
+            "GardenPlannerApp.keyPressEvent", Qt.Key.Key_Escape,
+            view_only=(
+                "Leaves the full-screen preview, or leaves the canvas's innermost mode or ends "
+                "the active tool as picking another tool does (the agent's set_active_tool runs "
+                "the same deactivate); a pending text note is settled by that tool's cancel()."
+            ),
+        )
         if event.key() == declare_key(
             "GardenPlannerApp.keyPressEvent", Qt.Key.Key_F11, op="set_view_state"
         ):
@@ -5701,7 +5045,7 @@ class GardenPlannerApp(QMainWindow):
                                      hide_recording=True)
             event.accept()
             return
-        if self._preview_mode and event.key() == Qt.Key.Key_Escape:
+        if self._preview_mode and is_escape:
             # One Esc means the same thing wherever the focus is: first leave
             # the tool picked inside the preview, then leave the preview. When
             # the canvas has the focus it already consumed that first Esc; this
@@ -5715,7 +5059,7 @@ class GardenPlannerApp(QMainWindow):
         # canvas: right after a tool was picked, or while a drilled-down member
         # is edited, the focus is in a panel or the search field (manual test,
         # PR #783).
-        if event.key() == Qt.Key.Key_Escape and self.canvas_view.handle_escape():
+        if is_escape and self.canvas_view.handle_escape():
             event.accept()
             return
         super().keyPressEvent(event)
@@ -5972,23 +5316,60 @@ class GardenPlannerApp(QMainWindow):
 
         self._run_plan_setup(set_permaculture_auto_assign, enabled=enabled)
 
+    @staticmethod
+    def layer_refusal_messages() -> dict[str, str]:
+        """The status text the Layers panel's writes show for each refusal code
+        (``layers.LAYER_PANEL_CODES``; ``unchanged`` is never shown)."""
+        from PyQt6.QtCore import QCoreApplication
+
+        from open_garden_planner.core.tools.refusal_messages import common_messages
+
+        gone = QCoreApplication.translate("GardenPlannerApp", "The layer is no longer in the plan")
+        return {
+            **common_messages(),
+            "invalid_layer_id": gone,
+            "unknown_layer": gone,
+            "empty_name": QCoreApplication.translate(
+                "GardenPlannerApp", "A layer name must contain at least one character"),
+            "unchanged": QCoreApplication.translate(
+                "GardenPlannerApp", "The layer already looks like that"),
+            "locked_layer": QCoreApplication.translate(
+                "GardenPlannerApp", "The layer is locked; unlock it before deleting it"),
+            "last_layer": QCoreApplication.translate(
+                "GardenPlannerApp", "A plan always keeps at least one layer"),
+        }
+
+    def _run_layer_operation(self, operation: Any, **params: Any) -> bool:
+        """Run a Layers-panel write through its operation, as the agent's tool does
+        (#826 group B); ``True`` when it ran.
+
+        A request that changes nothing is silent, as the panel always was; any other
+        refusal shows its translated text in the status bar. Never raises out of a slot.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+
+        try:
+            operation(self._agent_host.op_context, **params)
+        except OperationRefused as refused:
+            if refused.code != "unchanged":
+                self._show_status_message(
+                    message_for(self.layer_refusal_messages(), refused), 5000)
+            return False
+        except RuntimeError:
+            # Scene has been deleted, ignore
+            return False
+        return True
+
     def _on_layer_add_requested(self, name: str) -> None:
-        """Create a new layer at the top of the order (undoable).
+        """Create a new layer at the top of the order (undoable): ``create_layer``.
 
         Args:
             name: Unique name computed by the layers panel
         """
-        from open_garden_planner.core.commands import AddLayerCommand
-        from open_garden_planner.models.layer import Layer
+        from open_garden_planner.ui.operations.layers import create_layer
 
-        try:
-            layer = Layer(name=name)
-            self.canvas_view.command_manager.execute(
-                AddLayerCommand(self.canvas_scene, layer)
-            )
-        except RuntimeError:
-            # Scene has been deleted, ignore
-            pass
+        self._run_layer_operation(create_layer, name=name)
 
     def _on_layers_reordered(self, new_order) -> None:
         """Handle layer reordering from layers panel (undoable).
@@ -6017,119 +5398,87 @@ class GardenPlannerApp(QMainWindow):
             pass
 
     def _on_layer_renamed(self, layer_id, new_name: str) -> None:
-        """Handle layer rename from layers panel (undoable).
+        """Handle layer rename from layers panel (undoable): ``rename_layer``.
+
+        An unchanged name does nothing, silently.
 
         Args:
             layer_id: UUID of the layer to rename
             new_name: Requested new name
         """
-        from open_garden_planner.core.commands import RenameLayerCommand
+        from open_garden_planner.ui.operations.layers import rename_layer
 
-        try:
-            layer = self.canvas_scene.get_layer_by_id(layer_id)
-            if layer is None or layer.name == new_name:
-                return
-            self.canvas_view.command_manager.execute(
-                RenameLayerCommand(self.canvas_scene, layer, new_name)
-            )
-        except RuntimeError:
-            # Scene has been deleted, ignore
-            pass
+        self._run_layer_operation(rename_layer, layer_id=str(layer_id), name=new_name)
 
     def _on_layer_deleted(self, layer_id) -> None:
-        """Handle layer deletion from layers panel (undoable).
+        """Handle layer deletion from layers panel (undoable): ``delete_layer``.
+
+        A locked layer is refused, as it is for the agent (#826 group B, the
+        coordinator's policy): deleting a layer moves its objects, which the lock
+        protects. The user unlocks it first.
 
         Args:
             layer_id: UUID of the layer to delete
         """
-        from open_garden_planner.core.commands import DeleteLayerCommand
+        from open_garden_planner.ui.operations.layers import delete_layer
 
         try:
-            if len(self.canvas_scene.layers) <= 1:
-                return  # Must keep at least one layer
             layer = self.canvas_scene.get_layer_by_id(layer_id)
-            if layer is None:
-                return
+            if layer is None or len(self.canvas_scene.layers) <= 1:
+                return  # Must keep at least one layer (the panel's silent rule)
             replacement = self.canvas_scene.get_layer_replacement(layer_id)
-            if replacement is not None and replacement.locked:
-                self.statusBar().showMessage(
-                    self.tr(
-                        "Cannot delete the layer because its replacement layer is locked."
-                    ),
-                    5000,
-                )
-                return
-            self.canvas_view.command_manager.execute(
-                DeleteLayerCommand(self.canvas_scene, layer_id)
-            )
         except RuntimeError:
-            # Scene has been deleted, ignore
-            pass
+            return  # Scene has been deleted, ignore
+        if not layer.locked and replacement is not None and replacement.locked:
+            # The GUI's own check (the operation does not make it): the objects
+            # would land on a locked layer.
+            self.statusBar().showMessage(
+                self.tr(
+                    "Cannot delete the layer because its replacement layer is locked."
+                ),
+                5000,
+            )
+            return
+        self._run_layer_operation(delete_layer, layer_id=str(layer_id))
 
     def _on_layer_visibility_change_requested(self, layer_id, visible: bool) -> None:
-        """Toggle a layer's visibility (undoable).
+        """Toggle a layer's visibility (undoable): ``set_layer_property``.
 
         Args:
             layer_id: UUID of the layer
             visible: New visibility state
         """
-        from open_garden_planner.core.commands import SetLayerPropertyCommand
+        from open_garden_planner.ui.operations.layers import set_layer_property
 
-        try:
-            layer = self.canvas_scene.get_layer_by_id(layer_id)
-            if layer is None or layer.visible == visible:
-                return
-            self.canvas_view.command_manager.execute(
-                SetLayerPropertyCommand(
-                    self.canvas_scene, layer, "visible", layer.visible, visible
-                )
-            )
-        except RuntimeError:
-            # Scene has been deleted, ignore
-            pass
+        self._run_layer_operation(set_layer_property, layer_id=str(layer_id), visible=visible)
 
     def _on_layer_lock_change_requested(self, layer_id, locked: bool) -> None:
-        """Toggle a layer's lock state (undoable).
+        """Toggle a layer's lock state (undoable): ``set_layer_property``.
 
         Args:
             layer_id: UUID of the layer
             locked: New lock state
         """
-        from open_garden_planner.core.commands import SetLayerPropertyCommand
+        from open_garden_planner.ui.operations.layers import set_layer_property
 
-        try:
-            layer = self.canvas_scene.get_layer_by_id(layer_id)
-            if layer is None or layer.locked == locked:
-                return
-            self.canvas_view.command_manager.execute(
-                SetLayerPropertyCommand(
-                    self.canvas_scene, layer, "locked", layer.locked, locked
-                )
-            )
-        except RuntimeError:
-            # Scene has been deleted, ignore
-            pass
+        self._run_layer_operation(set_layer_property, layer_id=str(layer_id), locked=locked)
 
     def _on_layer_opacity_committed(self, layer_id, old: float, new: float) -> None:
-        """Commit an opacity change as one undoable step.
+        """Commit an opacity change as one undoable step: ``set_layer_property``.
+
+        The slider has already previewed ``new`` on the layer; the operation takes the
+        value snapshotted at the drag's start as ``previous_opacity`` (GUI-only), which
+        one undo restores.
 
         Args:
             layer_id: UUID of the layer
             old: Opacity before the change (snapshotted at drag start)
             new: Final opacity
         """
-        from open_garden_planner.core.commands import SetLayerPropertyCommand
+        from open_garden_planner.ui.operations.layers import set_layer_property
 
-        try:
-            layer = self.canvas_scene.get_layer_by_id(layer_id)
-            if layer is None or abs(old - new) < 1e-9:
-                return
-            self.canvas_view.command_manager.execute(
-                SetLayerPropertyCommand(self.canvas_scene, layer, "opacity", old, new)
-            )
-        except RuntimeError:
-            # Scene has been deleted, ignore
-            pass
+        self._run_layer_operation(
+            set_layer_property, layer_id=str(layer_id), opacity=new, previous_opacity=old)
 
     def _on_scene_active_layer_changed(self, layer) -> None:
         """Sync the layers panel selection with the scene's active layer.
@@ -6285,7 +5634,7 @@ class GardenPlannerApp(QMainWindow):
             )
 
         before = _agent_api_state()
-        dialog = PreferencesDialog(self)
+        dialog = PreferencesDialog(self, operation_context=self._agent_host.op_context)
         try:
             accepted = dialog.exec()
         finally:
@@ -6540,7 +5889,11 @@ class GardenPlannerApp(QMainWindow):
         # Data sources button
         from PyQt6.QtWidgets import QPushButton
         data_sources_btn = QPushButton(self.tr("Data Sources && Licenses"))
-        data_sources_btn.clicked.connect(lambda: self._on_data_sources_about())
+        bind_signal(
+            data_sources_btn.clicked,
+            lambda: self._on_data_sources_about(),
+            view_only="Shows the data sources and licences.",
+        )
         layout.addWidget(data_sources_btn)
 
         dialog.exec()
@@ -6924,10 +6277,10 @@ class GardenPlannerApp(QMainWindow):
         """Handle Set North Orientation (#663): one undoable plan setting."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core.commands import SetPlanNorthCommand
         from open_garden_planner.ui.dialogs.north_orientation_dialog import (
             NorthOrientationDialog,
         )
+        from open_garden_planner.ui.operations.plan_setup import set_north_orientation
 
         current = self._project_manager.north_angle_deg
         dialog = NorthOrientationDialog(current, self)
@@ -6939,9 +6292,9 @@ class GardenPlannerApp(QMainWindow):
         # for a stored 45.123 or 359.96.
         if angle == dialog.shown_angle:
             return
-        self.canvas_view.command_manager.execute(
-            SetPlanNorthCommand(self._project_manager, angle)
-        )
+        # One undo step through the operation the agent's set_north_orientation runs (#826).
+        if not self._run_plan_setup(set_north_orientation, angle_deg=angle):
+            return
         self._show_status_message(
             self.tr("North orientation set to {angle}°").format(
                 angle=format_decimal(angle, 1)
@@ -7126,10 +6479,9 @@ class GardenPlannerApp(QMainWindow):
         self._refresh_succession_indicators()
 
     def _open_succession_plan_dialog(self, bed_id: str, display_name: str) -> None:
-        """Open the succession plan dialog and execute SetSuccessionPlanCommand on accept."""
+        """Open the succession plan dialog and run ``set_succession_plan`` on accept."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core.commands import SetSuccessionPlanCommand
         from open_garden_planner.models.succession import SuccessionPlan
         from open_garden_planner.ui.dialogs.succession_plan_dialog import (
             SuccessionPlanDialog,
@@ -7153,9 +6505,20 @@ class GardenPlannerApp(QMainWindow):
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
 
-        plan = dialog.result_plan()
-        cmd = SetSuccessionPlanCommand(self._project_manager, bed_id, plan)
-        self.canvas_view.command_manager.execute(cmd)
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.garden import set_succession_plan
+
+        try:
+            # The operation the agent's tool runs; the dialog's plan is passed as it is.
+            set_succession_plan(self._agent_host.op_context, bed_id=bed_id, entries=None,
+                                year=None, plan=dialog.result_plan())
+        except OperationRefused as refused:
+            # The bed was removed while the dialog was open (an agent's edit).
+            gone = self.tr("The bed is no longer in the plan")
+            self._show_status_message(message_for(
+                {"invalid_bed_id": gone, "unknown_bed": gone, "not_a_bed": gone}, refused), 5000)
+            return
         self._refresh_succession_indicators()
         self.statusBar().showMessage(self.tr("Succession plan saved"), 3000)
 
@@ -7340,15 +6703,6 @@ class GardenPlannerApp(QMainWindow):
 
         return journal_delete_commands(self._agent_host.op_context, note_ids)
 
-    def _on_journal_notes_batch_delete(self, note_ids: list[str]) -> None:
-        """Fallback for a view with no command factory: execute note commands.
-
-        The app's real path is ``_journal_note_commands_for`` through the view's
-        compound; this keeps a bare/older view coherent.
-        """
-        for command in self._journal_note_commands_for(note_ids):
-            self.canvas_view.command_manager.execute(command)
-
     def _on_journal_note_activated(self, note_id: str) -> None:
         """Sidebar double-click → centre viewport on pin + open editor."""
         self.canvas_view.focus_on_journal_pin(note_id)
@@ -7486,7 +6840,7 @@ class GardenPlannerApp(QMainWindow):
         out of the slot, which in a signal handler means an exception inside the
         event loop rather than a reportable error. Per-record tolerance keeps the
         readable rows and drops only the broken one, matching
-        ``_agent_rotation_avoid_families``.
+        ``ui.operations.garden.rotation_avoid_families``.
         """
         from open_garden_planner.ui.operations.plan_data import crop_rotation_history
 

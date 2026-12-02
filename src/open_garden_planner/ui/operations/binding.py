@@ -6,7 +6,9 @@ three helpers, and each states exactly one of:
 * ``op="<name>"``: the operation it triggers (``core.operations.OPERATIONS``), so the
   same action is reachable by an agent through that operation's MCP tool; or
 * ``view_only="<reason>"``: why it changes no data (zoom, an overlay, the 3D camera,
-  opening a window whose own controls declare their writes).
+  opening a window whose writes are declared or counted at its own controls: the
+  Preferences entry opens a dialog whose Save is a counted write; arming a tool, only
+  when the tool does not prompt on activation).
 
 ``scripts/agent_parity_gui_sources.py`` reads every declaration from the source
 without running it, so both values must be string literals. Sites that do not go
@@ -96,12 +98,16 @@ def bind_action(
 
 def bind_signal(
     signal: pyqtBoundSignal,
-    slot: Callable[..., Any],
+    slot: Callable[..., Any] | pyqtBoundSignal,
     *,
     op: str | None = None,
     view_only: str | None = None,
 ) -> None:
-    """Connect a user-input ``signal`` (``button.clicked``) to ``slot``, declared."""
+    """Connect a user-input ``signal`` (``button.clicked``) to ``slot``, declared.
+
+    ``slot`` may be another signal (``button.clicked`` forwarded to a widget's own
+    signal), exactly as ``signal.connect`` accepts one.
+    """
     check_declaration(op, view_only)
     signal.connect(slot)
 

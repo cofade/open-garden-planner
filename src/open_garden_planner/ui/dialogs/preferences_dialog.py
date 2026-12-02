@@ -2,6 +2,7 @@
 
 import logging
 import os
+from typing import Any
 
 from PyQt6.QtCore import QSignalBlocker, Qt, QUrl
 from PyQt6.QtGui import QDesktopServices
@@ -27,6 +28,7 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.unit_preference import UnitPreset, UnitProfile
 from open_garden_planner.core.units import UnitSystem
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.widgets.unit_spin_box import TemperatureSpinBox
 
 logger = logging.getLogger(__name__)
@@ -48,7 +50,11 @@ class _PasswordLineEdit(QWidget):
         self._toggle_btn = QPushButton(self.tr("Show"))
         self._toggle_btn.setFixedWidth(60)
         self._toggle_btn.setCheckable(True)
-        self._toggle_btn.toggled.connect(self._on_toggle)
+        bind_signal(
+            self._toggle_btn.toggled,
+            self._on_toggle,
+            view_only="Shows or hides the typed key.",
+        )
         layout.addWidget(self._toggle_btn)
 
     def _on_toggle(self, checked: bool) -> None:
@@ -74,8 +80,13 @@ class PreferencesDialog(QDialog):
     Agent API, and 3D View; #986).
     """
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, parent: QWidget | None = None, *, operation_context: Any = None
+    ) -> None:
         super().__init__(parent)
+        #: The app's operation context; the unit choice is saved through
+        #: ``set_app_setting`` with it (#826). None: the app's, found through the parent.
+        self._operation_context = operation_context
         self.setWindowTitle(self.tr("Preferences"))
         self.setMinimumSize(600, 400)
         self._setup_ui()
@@ -135,11 +146,17 @@ class PreferencesDialog(QDialog):
         trefle_links = QHBoxLayout()
         trefle_signup = QPushButton(self.tr("Get API Key"))
         trefle_signup.setToolTip("https://trefle.io/users/sign_up")
-        trefle_signup.clicked.connect(
-            lambda: QDesktopServices.openUrl(QUrl("https://trefle.io/users/sign_up"))
+        bind_signal(
+            trefle_signup.clicked,
+            lambda: QDesktopServices.openUrl(QUrl("https://trefle.io/users/sign_up")),
+            view_only="Opens the provider's sign-up page in the browser.",
         )
         trefle_test = QPushButton(self.tr("Test"))
-        trefle_test.clicked.connect(lambda: self._test_api("trefle"))
+        bind_signal(
+            trefle_test.clicked,
+            lambda: self._test_api("trefle"),
+            view_only="Tests the typed key against the provider; nothing is saved.",
+        )
         trefle_links.addWidget(trefle_signup)
         trefle_links.addWidget(trefle_test)
         trefle_links.addStretch()
@@ -158,11 +175,17 @@ class PreferencesDialog(QDialog):
         perenual_links = QHBoxLayout()
         perenual_signup = QPushButton(self.tr("Get API Key"))
         perenual_signup.setToolTip("https://perenual.com/docs/api")
-        perenual_signup.clicked.connect(
-            lambda: QDesktopServices.openUrl(QUrl("https://perenual.com/docs/api"))
+        bind_signal(
+            perenual_signup.clicked,
+            lambda: QDesktopServices.openUrl(QUrl("https://perenual.com/docs/api")),
+            view_only="Opens the provider's sign-up page in the browser.",
         )
         perenual_test = QPushButton(self.tr("Test"))
-        perenual_test.clicked.connect(lambda: self._test_api("perenual"))
+        bind_signal(
+            perenual_test.clicked,
+            lambda: self._test_api("perenual"),
+            view_only="Tests the typed key against the provider; nothing is saved.",
+        )
         perenual_links.addWidget(perenual_signup)
         perenual_links.addWidget(perenual_test)
         perenual_links.addStretch()
@@ -185,13 +208,19 @@ class PreferencesDialog(QDialog):
         permapeople_links = QHBoxLayout()
         permapeople_signup = QPushButton(self.tr("Get API Key"))
         permapeople_signup.setToolTip("https://permapeople.org/knowledgebase/api-docs.html")
-        permapeople_signup.clicked.connect(
+        bind_signal(
+            permapeople_signup.clicked,
             lambda: QDesktopServices.openUrl(
                 QUrl("https://permapeople.org/knowledgebase/api-docs.html")
-            )
+            ),
+            view_only="Opens the provider's sign-up page in the browser.",
         )
         permapeople_test = QPushButton(self.tr("Test"))
-        permapeople_test.clicked.connect(lambda: self._test_api("permapeople"))
+        bind_signal(
+            permapeople_test.clicked,
+            lambda: self._test_api("permapeople"),
+            view_only="Tests the typed key against the provider; nothing is saved.",
+        )
         permapeople_links.addWidget(permapeople_signup)
         permapeople_links.addWidget(permapeople_test)
         permapeople_links.addStretch()
@@ -286,7 +315,11 @@ class PreferencesDialog(QDialog):
                 "weather and harvest in metric units. Change any row to make it Custom."
             )
         )
-        self._unit_preset_combo.currentIndexChanged.connect(self._on_unit_preset_changed)
+        bind_signal(
+            self._unit_preset_combo.currentIndexChanged,
+            self._on_unit_preset_changed,
+            view_only="Fills the dialog's unit fields from a preset; Save writes them.",
+        )
         units_layout.addRow(self.tr("Preset:"), self._unit_preset_combo)
 
         self._unit_system_combo = quantity_combo()  # length; kept for the old API
@@ -303,7 +336,11 @@ class PreferencesDialog(QDialog):
             (self.tr("Precipitation:"), self._unit_precipitation_combo),
             (self.tr("Harvest mass:"), self._unit_mass_combo),
         ):
-            combo.currentIndexChanged.connect(self._on_unit_quantity_changed)
+            bind_signal(
+                combo.currentIndexChanged,
+                self._on_unit_quantity_changed,
+                view_only="Shows the preset that matches the dialog's unit fields; Save writes them.",
+            )
             units_layout.addRow(label, combo)
         general.addWidget(units_group)
 
@@ -348,7 +385,11 @@ class PreferencesDialog(QDialog):
         self._agent_api_port_spin.setRange(
             AppSettings.MIN_AGENT_API_PORT, AppSettings.MAX_AGENT_API_PORT
         )
-        self._agent_api_port_spin.valueChanged.connect(self._update_agent_api_url)
+        bind_signal(
+            self._agent_api_port_spin.valueChanged,
+            self._update_agent_api_url,
+            view_only="Shows the server address for the typed port; Save writes it.",
+        )
         agent_layout.addRow(self.tr("Port:"), self._agent_api_port_spin)
 
         self._agent_api_url_label = QLabel()
@@ -361,7 +402,11 @@ class PreferencesDialog(QDialog):
         self._agent_api_connect_btn.setToolTip(
             self.tr("Show this URL and help register it with an AI assistant")
         )
-        self._agent_api_connect_btn.clicked.connect(self._on_connect_ai_assistant)
+        bind_signal(
+            self._agent_api_connect_btn.clicked,
+            self._on_connect_ai_assistant,
+            view_only="Opens the Connect AI Assistant window; its own buttons are separate entries.",
+        )
         agent_layout.addRow("", self._agent_api_connect_btn)
 
         # --- Agent API writes (US-D2.0) ---
@@ -390,7 +435,11 @@ class PreferencesDialog(QDialog):
         token_row = QHBoxLayout()
         token_row.addWidget(self._agent_api_token_edit, 1)
         self._agent_api_token_copy_btn = QPushButton(self.tr("Copy"))
-        self._agent_api_token_copy_btn.clicked.connect(self._on_copy_agent_api_token)
+        bind_signal(
+            self._agent_api_token_copy_btn.clicked,
+            self._on_copy_agent_api_token,
+            view_only="Copies the token to the clipboard.",
+        )
         token_row.addWidget(self._agent_api_token_copy_btn)
         self._agent_api_token_regen_btn = QPushButton(self.tr("Regenerate"))
         self._agent_api_token_regen_btn.setToolTip(
@@ -472,12 +521,18 @@ class PreferencesDialog(QDialog):
         btn_layout.addStretch()
 
         cancel_btn = QPushButton(self.tr("Cancel"))
-        cancel_btn.clicked.connect(self.reject)
+        bind_signal(
+            cancel_btn.clicked,
+            self.reject,
+            view_only="Closes Preferences without saving.",
+        )
         btn_layout.addWidget(cancel_btn)
 
         save_btn = QPushButton(self.tr("Save"))
         save_btn.setDefault(True)
-        save_btn.clicked.connect(self._save_and_accept)
+        # The adjustable settings go through set_app_setting; the keys and the Agent
+        # API switches, never offered to an agent, are written directly (group D).
+        bind_signal(save_btn.clicked, self._save_and_accept, op="set_app_setting")
         btn_layout.addWidget(save_btn)
 
         outer_layout.addLayout(btn_layout)
@@ -710,6 +765,64 @@ class PreferencesDialog(QDialog):
         )
         dialog.exec()
 
+    def _save_unit_profile(self, profile: UnitProfile) -> None:
+        """Store the unit choice through ``set_app_setting``, the operation an agent's tool
+        runs (#826): a preset as ``unit_preset``, a mix as each changed ``unit_*`` (each
+        call applies the profile; the extra applies of a mix are accepted, so the GUI has no
+        write path of its own)."""
+        from open_garden_planner.app.settings import get_settings
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.unit_preference import Quantity
+        from open_garden_planner.ui.operations.context import (
+            app_operation_context,
+            required_context,
+        )
+        from open_garden_planner.ui.operations.settings import set_app_setting
+
+        current = get_settings().unit_profile
+        if profile == current:
+            return
+        context = required_context(
+            self._operation_context or app_operation_context(self), "PreferencesDialog")
+        if context is None:
+            return
+        if profile.preset != UnitPreset.CUSTOM:
+            changes = [("unit_preset", profile.preset.value)]
+        else:
+            changes = [
+                (f"unit_{quantity.value}", profile.system_for(quantity).value)
+                for quantity in Quantity
+                if profile.system_for(quantity) != current.system_for(quantity)
+            ]
+        for key, value in changes:
+            try:
+                set_app_setting(context, key=key, value=value)
+            except OperationRefused as refused:
+                # The combos offer only valid systems; a refusal is logged, never shown.
+                logger.warning("Unit setting %s refused: %s", key, refused.code)
+
+    def _save_adjustable_settings(self, changes: list[tuple[str, Any]]) -> None:
+        """Store each changed setting through ``set_app_setting``, the operation the
+        agent's tool runs (#826 group B); an unchanged value is skipped. The fields
+        offer only values inside each setting's limits, so a refusal is logged."""
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.context import (
+            app_operation_context,
+            required_context,
+        )
+        from open_garden_planner.ui.operations.settings import set_app_setting
+
+        context = required_context(
+            self._operation_context or app_operation_context(self), "PreferencesDialog")
+        if context is None:
+            return
+        for key, value in changes:
+            try:
+                set_app_setting(context, key=key, value=value)
+            except OperationRefused as refused:
+                if refused.code != "unchanged":
+                    logger.warning("Setting %s refused: %s", key, refused.code)
+
     def _save_and_accept(self) -> None:
         from open_garden_planner.app.settings import get_settings
 
@@ -723,28 +836,31 @@ class PreferencesDialog(QDialog):
         frost_red_c = self._frost_red_spin.value()
 
         settings = get_settings()
-        profile = self._profile_from_combos()
-        settings.unit_profile = profile
+        self._save_unit_profile(self._profile_from_combos())
         # Apply now, so a surface that is open behind the dialog follows the
         # choice at once; the main window applies it again after exec().
         from open_garden_planner.core.unit_preference import get_unit_preference
 
-        get_unit_preference().set_profile(profile)
+        get_unit_preference().set_profile(settings.unit_profile)
         settings.trefle_api_token = self._trefle_token.text().strip()
         settings.perenual_api_key = self._perenual_key.text().strip()
         settings.permapeople_key_id = self._permapeople_key_id.text().strip()
         settings.permapeople_key_secret = self._permapeople_key_secret.text().strip()
         settings.google_maps_api_key = self._google_maps_key.text().strip()
-        settings.frost_warning_orange_c = frost_orange_c
-        settings.frost_warning_red_c = frost_red_c
-        settings.notify_overdue_tasks_on_startup = self._notify_overdue_check.isChecked()
-        settings.touch_gestures_enabled = self._touch_gestures_check.isChecked()
+        # The keys and the Agent API's own switches are never offered to an agent
+        # (section 8.19): written here, and only here.
         settings.agent_api_enabled = self._agent_api_check.isChecked()
         settings.agent_api_port = self._agent_api_port_spin.value()
         settings.agent_api_writes_enabled = self._agent_api_writes_check.isChecked()
-        settings.view3d_quality = str(self._view3d_quality_combo.currentData())
-        settings.view3d_reduced_motion = self._view3d_reduced_motion_check.isChecked()
-        settings.view3d_sky_model = str(self._view3d_sky_combo.currentData())
+        self._save_adjustable_settings([
+            ("frost_warning_orange_c", frost_orange_c),
+            ("frost_warning_red_c", frost_red_c),
+            ("notify_overdue_tasks_on_startup", self._notify_overdue_check.isChecked()),
+            ("touch_gestures_enabled", self._touch_gestures_check.isChecked()),
+            ("view3d_quality", str(self._view3d_quality_combo.currentData())),
+            ("view3d_reduced_motion", self._view3d_reduced_motion_check.isChecked()),
+            ("view3d_sky_model", str(self._view3d_sky_combo.currentData())),
+        ])
         settings.sync()
         self.accept()
 

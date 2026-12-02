@@ -146,6 +146,28 @@ def _bed_cut(h: Harness, bag: Bag) -> None:
     plant(h, bag, x=420.0, y=500.0)
 
 
+def _rect_and_datum(h: Harness, bag: Bag) -> None:
+    """The 200 x 100 cm rectangle centred on (300, 300), and a point 20 cm north of it."""
+    rectangle(h, bag)
+    bag["point"] = h.setup("create_reference_point",
+                           {"x": 300.0, "y": 370.0, "name": "Stake A"})["item_id"]
+
+
+def _check_datum(h: Harness, result: Result, parent: str | None,
+                 at: tuple[float, float]) -> None:
+    from uuid import UUID
+
+    from open_garden_planner.core import reference_points as ref
+
+    value = result.value()
+    assert (value["x"], value["y"]) == at, value
+    assert value["parent_id"] == parent
+    point = h.scene.find_item_by_id(UUID(value["item_id"]))
+    assert point is not None, value
+    assert ref.is_reference_point(point), point.metadata
+    assert point.parent_bed_id is None
+
+
 SCENARIOS: dict[str, Scenario] = {
     "get_geometry": Scenario(
         setup=_rect,
@@ -400,6 +422,35 @@ SCENARIOS: dict[str, Scenario] = {
                                  "distance_cm": 5000.0}, "does not fit corner 1"),
             Refusal(lambda bag: {"item_id": bag["line"], "vertex_index": 0, "distance_cm": 5.0},
                     "corners are its INNER vertices", setup=_polyline),
+        ),
+    ),
+    # #826 group A: a reference point is the GENERIC_CIRCLE record plus its metadata
+    "create_reference_point": Scenario(
+        call={"x": 700.0, "y": 500.0, "name": "Stake A"},
+        check=lambda h, _bag, result: _check_datum(h, result, None, (700.0, 500.0)),
+        variants=(
+            Variant(lambda bag: {"x": 300.0, "y": 355.0, "parent_id": bag["rect"],
+                                 "on_contour": True},
+                    setup=_rect,
+                    check=lambda h, bag, result: _check_datum(h, result, bag["rect"],
+                                                              (300.0, 350.0))),
+        ),
+        refusals=(
+            Refusal({"x": 0.0, "y": 0.0, "on_contour": True}, "pass parent_id too, or"),
+            Refusal(lambda bag: {"x": 0.0, "y": 0.0, "parent_id": bag["plant"]},
+                    "cannot own a reference point", setup=_bed_with_plant),
+        ),
+    ),
+    "edit_reference_point": Scenario(
+        call=lambda bag: {"item_id": bag["point"], "parent_id": bag["rect"],
+                          "on_contour": True},
+        setup=_rect_and_datum,
+        check=lambda h, bag, result: _check_datum(h, result, bag["rect"], (300.0, 350.0)),
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["point"], "name": "Stake A"},
+                    "already looks and sits exactly so"),
+            Refusal(lambda bag: {"item_id": bag["rect"], "name": "X"},
+                    "is not a reference point"),
         ),
     ),
 }
