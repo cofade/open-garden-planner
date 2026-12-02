@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import email.message
 import importlib.util
+import io
 import json
 import sys
+import urllib.request
+import urllib.response
 from pathlib import Path
 from types import ModuleType
 
@@ -418,3 +422,160 @@ def test_the_shipped_parsnip_strawberry_and_apple_symbols_come_from_the_extract(
                          ("Malus domestica", "MAPU")):
         assert plants[imp.normalize_name(name)]["symbol"] == symbol
         assert shipped[name]["usda_symbol"] == symbol
+
+
+# --- the sources are checked separately; an empty checklist is refused ---------------------
+
+
+def _write_inputs(imp: ModuleType, tmp_path: Path, records: list[dict]) -> tuple[Path, Path]:
+    species = _species_file(imp, tmp_path, records)
+    csv_path = tmp_path / "plants.csv"
+    csv_path.write_text(PLANTS_CSV, encoding="utf-8")
+    return species, csv_path
+
+
+def test_a_stale_symbol_fails_the_check_when_only_grin_matches(
+    imp: ModuleType, tmp_path: Path
+) -> None:
+    # Tipuana is in GRIN but not in the PLANTS checklist: its symbol has no backing.
+    species, csv_path = _write_inputs(imp, tmp_path, [
+        {"scientific_name": "Tipuana tipu", "common_name": "Tipu", "usda_symbol": "STALE",
+         "usda_native_status": "L48 (I)"},
+    ])
+    grin = tmp_path / "grin.tsv"
+    grin.write_text(GRIN_TSV, encoding="utf-8")
+    base = ["--plants-csv", str(csv_path), "--grin-tsv", str(grin),
+            "--species-json", str(species)]
+    before = species.read_bytes()
+    assert imp.main([*base, "--check"]) == 1
+    assert species.read_bytes() == before
+    assert imp.main([*base, "--write"]) == 0
+    record = json.loads(species.read_text(encoding="utf-8"))["plants"][0]
+    assert "usda_symbol" not in record and "usda_native_status" not in record
+    assert record["genus"] == "Tipuana"  # GRIN's own fields still merge
+    assert imp.main([*base, "--check"]) == 0
+    # A GRIN-only run says nothing about the PLANTS-owned keys.
+    species.write_bytes(before)
+    assert imp.main(["--grin-tsv", str(grin), "--species-json", str(species), "--check"]) == 1
+    assert json.loads(species.read_text(encoding="utf-8"))["plants"][0]["usda_symbol"] == "STALE"
+
+
+@pytest.mark.parametrize("empty", ["", PLANTS_CSV.split("\n", 1)[0] + "\n"])
+@pytest.mark.parametrize("flag", ["--check", "--write"])
+def test_an_empty_supplied_checklist_is_refused(
+    imp: ModuleType, tmp_path: Path, empty: str, flag: str
+) -> None:
+    species, _ = _write_inputs(imp, tmp_path, [
+        {"scientific_name": "Olea europaea", "common_name": "Olive", "usda_symbol": "OLEU"}])
+    bad = tmp_path / "empty.csv"
+    bad.write_text(empty, encoding="utf-8")
+    before = species.read_bytes()
+    assert imp.main(["--plants-csv", str(bad), "--species-json", str(species), flag]) == 2
+    assert species.read_bytes() == before
+
+
+def test_an_empty_state_checklist_is_refused(imp: ModuleType, tmp_path: Path) -> None:
+    species, csv_path = _write_inputs(imp, tmp_path, [
+        {"scientific_name": "Nerium oleander", "common_name": "Oleander"}])
+    bad = tmp_path / "state.csv"
+    bad.write_text(STATE_CSV.split("\n", 1)[0] + "\n", encoding="utf-8")
+    before = species.read_bytes()
+    assert imp.main(["--plants-csv", str(csv_path), "--state-csv", str(bad),
+                     "--species-json", str(species), "--write"]) == 2
+    assert species.read_bytes() == before
+
+
+def test_the_selected_state_is_what_is_recorded(imp: ModuleType, tmp_path: Path) -> None:
+    species, csv_path = _write_inputs(imp, tmp_path, [
+        {"scientific_name": "Nerium oleander", "common_name": "Oleander"}])
+    state_csv = tmp_path / "state.csv"
+    state_csv.write_text(STATE_CSV, encoding="utf-8")
+    base = ["--plants-csv", str(csv_path), "--state-csv", str(state_csv),
+            "--species-json", str(species)]
+
+    def presence() -> list[str]:
+        return json.loads(species.read_text(encoding="utf-8"))["plants"][0]["usda_state_presence"]
+
+    assert imp.main([*base, "--state", "CA", "--write"]) == 0
+    assert presence() == ["CA"]
+    assert imp.main([*base, "--state", "ca", "--check"]) == 0  # idempotent
+    assert imp.main([*base, "--state", "AZ", "--write"]) == 0  # another state is added
+    assert presence() == ["AZ", "CA"]
+    assert imp.main([*base, "--state", "CA", "--check"]) == 0
+
+
+def test_a_record_missing_from_the_state_checklist_loses_only_that_state(
+    imp: ModuleType,
+) -> None:
+    record = {"scientific_name": "Olea europaea", "usda_state_presence": ["AZ", "CA"]}
+    imp.merge_record(record, None, None, imp.parse_state_checklist(STATE_CSV), "CA")
+    assert record["usda_state_presence"] == ["AZ"]
+    imp.merge_record(record, None, None, imp.parse_state_checklist(STATE_CSV), "AZ")
+    assert "usda_state_presence" not in record
+
+
+def test_a_bad_state_code_is_a_usage_error(imp: ModuleType, tmp_path: Path) -> None:
+    species, csv_path = _write_inputs(imp, tmp_path, [
+        {"scientific_name": "Olea europaea", "common_name": "Olive"}])
+    with pytest.raises(SystemExit):
+        imp.main(["--plants-csv", str(csv_path), "--species-json", str(species),
+                  "--state", "California"])
+
+
+ACLEISANTHES = (
+    '"ACWR3","","Acleisanthes wrightii (A. Gray) Benth. & Hook. f. ex Hemsl.",'
+    '"Wright\'s trumpets","Nyctaginaceae"'
+)
+
+
+def test_author_abbreviations_are_never_read_as_ranks(imp: ModuleType) -> None:
+    n = imp.normalize_name
+    assert n("Acleisanthes wrightii (A. Gray) Benth. & Hook. f. ex Hemsl.") == (
+        "acleisanthes wrightii")
+    assert n("Carex alba Scop. f. ex Smith") == "carex alba"
+    assert n("Genus species f. alba") == "genus species f. alba"
+    assert n("Genus species Hook. f. var. alba Hook. f.") == "genus species var. alba"
+
+
+def test_the_acleisanthes_checklist_row_parses_to_its_binomial(imp: ModuleType) -> None:
+    header = PLANTS_CSV.split("\n", 1)[0]
+    plants = imp.parse_plants(header + "\n" + ACLEISANTHES + "\n")
+    assert list(plants) == ["acleisanthes wrightii"]
+    assert plants["acleisanthes wrightii"]["symbol"] == "ACWR3"
+    assert ACLEISANTHES.replace("\\'", "'") in EXTRACT.read_text(encoding="utf-8")
+
+
+class _Hop(urllib.request.HTTPSHandler):
+    """An https handler that answers every request with a redirect to ``target``."""
+
+    def __init__(self, target: str) -> None:
+        super().__init__()
+        self.target = target
+
+    def https_open(self, req):
+        headers = email.message.Message()
+        headers["Location"] = self.target
+        response = urllib.response.addinfourl(io.BytesIO(b""), headers, req.full_url, 302)
+        response.msg = "Found"
+        return response
+
+
+@pytest.mark.parametrize("target", [
+    "http://plants.usda.gov/elsewhere.txt",
+    "https://example.com/elsewhere.txt",
+    "//example.com/elsewhere.txt",
+])
+def test_a_redirect_off_the_allow_list_or_to_http_is_refused(
+    imp: ModuleType, tmp_path: Path, target: str
+) -> None:
+    opener = urllib.request.build_opener(imp._CheckedRedirects, _Hop(target))
+    with pytest.raises(ValueError, match="allow-listed"):
+        imp.fetch_cached("https://plants.usda.gov/x.txt", tmp_path, 0,
+                         opener=opener.open, sleep=lambda _s: None)
+    assert not list(tmp_path.glob("*.txt"))  # nothing cached from a refused hop
+
+
+def test_the_default_opener_checks_redirects(imp: ModuleType) -> None:
+    assert any(isinstance(h, imp._CheckedRedirects) for h in imp.checked_opener().handlers)
+    # an allowed hop (https, allow-listed host) is not refused by the check itself
+    imp.check_url("https://www.ars-grin.gov/next")

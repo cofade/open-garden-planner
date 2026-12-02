@@ -53,8 +53,10 @@ ALLOWED_HOSTS = frozenset({
 })
 USER_AGENT = "open-garden-planner-data-import"
 DEFAULT_DELAY_S = 2.0
-IMPORT_OWNED = ("usda_symbol", "usda_duration", "usda_growth_habit",
-                "usda_native_status", "usda_state_presence")
+# Keys owned by the PLANTS checklist, and the one owned by the state checklist.
+PLANTS_OWNED = ("usda_symbol", "usda_duration", "usda_growth_habit", "usda_native_status")
+STATE_OWNED = "usda_state_presence"
+IMPORT_OWNED = (*PLANTS_OWNED, STATE_OWNED)
 
 # Header spellings seen in the PLANTS and GRIN downloads (case-insensitive).
 _PLANTS_HEADERS = {
@@ -100,12 +102,17 @@ class OverrideError(ValueError):
 
 _RANKS = frozenset({"var.", "subsp.", "ssp.", "f.", "fo.", "x"})
 _RANK_CANON = {"ssp.": "subsp.", "fo.": "f."}
+# Lower-case words that continue an author string (``Hook. f. ex Hemsl.``), never an epithet.
+_AUTHOR_WORDS = frozenset({
+    "ex", "et", "in", "non", "sensu", "auct", "pro", "de", "del", "den", "der", "van", "von",
+    "ter", "du", "da", "di", "la", "le", "y", "e",
+})
 _NON_HOMONYM = re.compile(r"\b(?:non|auct\.?|sensu)\b", re.IGNORECASE)
 
 
 def _is_epithet(word: str) -> bool:
     """A lower-case alphabetic word: an epithet, never an author (authors are capitalised)."""
-    return bool(word) and word[0].isalpha() and word[0].islower() and word.replace("-", "").isalpha()
+    return word not in _AUTHOR_WORDS and bool(word) and word[0].isalpha() and word[0].islower() and word.replace("-", "").isalpha()
 
 
 def normalize_name(name: str) -> str:
@@ -118,7 +125,9 @@ def normalize_name(name: str) -> str:
     followed by a lower-case epithet is kept with it, wherever it stands after the authors.
     ``Brassica oleracea L. var. capitata L.`` is the variety, never the bare species: the
     species and its varieties carry different USDA symbols. A rank word that is not followed
-    by an epithet is an author abbreviation (``Hook. f.``) and is dropped with the authors.
+    by an epithet is an author abbreviation (``Hook. f.``) and is dropped with the authors,
+    and so is one followed by an author word: ``Benth. & Hook. f. ex Hemsl.`` is the species
+    (``f.`` is filius, "son of"), not a forma.
     """
     text = name.replace("×", " x ").replace(" ", " ").strip().lower()
     words = text.split()
@@ -275,7 +284,12 @@ def merge_record(
     state_names: set[str] | None = None,
     state: str = "AZ",
 ) -> list[str]:
-    """Merge into ``record`` in place; return the keys that changed."""
+    """Merge into ``record`` in place; return the keys that changed.
+
+    ``usda_state_presence`` lists the states whose checklist carries the record; a run adds
+    (or, when the record is absent from that state's checklist, removes) only ``state``, so
+    other states already listed stay and a repeated run changes nothing.
+    """
     changed: list[str] = []
 
     def put(key: str, value: Any, *, owned: bool = False) -> None:
@@ -297,35 +311,51 @@ def merge_record(
     if grin:
         put("family", grin["family"])
         put("genus", grin["genus"])
-    if state_names is not None and normalize_name(record["scientific_name"]) in state_names:
-        put("usda_state_presence", [state], owned=True)
+    if state_names is not None:
+        listed = {s for s in record.get(STATE_OWNED, []) if s != state}
+        if normalize_name(record["scientific_name"]) in state_names:
+            listed.add(state)
+        if listed:
+            put(STATE_OWNED, sorted(listed), owned=True)
+        elif STATE_OWNED in record:
+            del record[STATE_OWNED]
+            changed.append(STATE_OWNED)
     return changed
 
 
 def merge_all(
     data: dict[str, Any],
-    plants: dict[str, Any],
-    grin: dict[str, Any],
+    plants: dict[str, Any] | None,
+    grin: dict[str, Any] | None,
     state_names: set[str] | None,
+    state: str = "AZ",
 ) -> tuple[dict[str, list[str]], list[str]]:
+    """Merge every record; ``None`` means that source was not supplied.
+
+    Each supplied source answers only for the keys it owns: a record the PLANTS checklist
+    does not carry loses its PLANTS-owned keys even when GRIN knows it, so a symbol the
+    checklist cannot back never stays. A record no supplied source knows is unmatched.
+    """
     changes: dict[str, list[str]] = {}
     unmatched: list[str] = []
     for record in data["plants"]:
         key = normalize_name(record["scientific_name"])
-        p, g = plants.get(key), grin.get(key)
+        p = plants.get(key) if plants is not None else None
+        g = grin.get(key) if grin is not None else None
+        stale: list[str] = []
+        if plants is not None and not p:
+            stale = [k for k in PLANTS_OWNED if k in record]
         if not p and not g:
             unmatched.append(record["scientific_name"])
-            # A symbol the import cannot verify must not stay: drop every import-owned key
-            # (only when a checklist was read; a GRIN-only run says nothing about PLANTS).
-            stale = [k for k in IMPORT_OWNED if plants and k in record]
-            for k in stale:
-                del record[k]
-            if stale:
-                changes[record["scientific_name"]] = stale
-            continue
-        changed = merge_record(record, p, g, state_names)
+            if plants is not None:  # a GRIN-only run says nothing about PLANTS or a state
+                stale = [k for k in IMPORT_OWNED if k in record]
+        for k in stale:
+            del record[k]
+        changed = list(stale)
+        if p or g or state_names is not None:
+            changed += merge_record(record, p, g, state_names, state)
         if changed:
-            changes[record["scientific_name"]] = changed
+            changes[record["scientific_name"]] = list(dict.fromkeys(changed))
     return changes, unmatched
 
 
@@ -334,19 +364,37 @@ def dumps(data: dict[str, Any]) -> str:
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
 
-def fetch_cached(url: str, cache_dir: Path, delay_s: float = DEFAULT_DELAY_S,
-                 *, opener: Any = None, sleep: Any = time.sleep) -> str:
-    """GET ``url`` once; later runs read the cache. Rate limited, https, allow-listed."""
+def check_url(url: str) -> None:
+    """Refuse anything but https on an allow-listed USDA host."""
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme != "https" or parsed.hostname not in ALLOWED_HOSTS:
         raise ValueError(f"refusing to fetch {url}: https and an allow-listed USDA host only")
+
+
+class _CheckedRedirects(urllib.request.HTTPRedirectHandler):
+    """Applies the https + host allow-list rule to every redirect hop, not just the first."""
+
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any,
+                         newurl: str) -> Any:
+        check_url(urllib.parse.urljoin(req.full_url, newurl))
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def checked_opener() -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(_CheckedRedirects)
+
+
+def fetch_cached(url: str, cache_dir: Path, delay_s: float = DEFAULT_DELAY_S,
+                 *, opener: Any = None, sleep: Any = time.sleep) -> str:
+    """GET ``url`` once; later runs read the cache. Rate limited, https, allow-listed."""
+    check_url(url)
     cache_dir.mkdir(parents=True, exist_ok=True)
     target = cache_dir / (hashlib.sha256(url.encode()).hexdigest()[:16] + ".txt")
     if target.exists():
         return target.read_text(encoding="utf-8")
     sleep(delay_s)
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with (opener or urllib.request.urlopen)(request, timeout=60) as response:
+    with (opener or checked_opener().open)(request, timeout=60) as response:
         body = response.read().decode("utf-8", errors="replace")
     target.write_text(body, encoding="utf-8")
     return body
@@ -365,7 +413,9 @@ def main(argv: Iterable[str] | None = None) -> int:
     ap.add_argument("--plants-csv", help="USDA PLANTS checklist/characteristics CSV (local file)")
     ap.add_argument("--plants-url", help="https URL of that file (cached, rate limited)")
     ap.add_argument("--state-csv", help="PLANTS state checklist CSV for presence in --state")
-    ap.add_argument("--state", default="AZ")
+    ap.add_argument("--state", default="AZ",
+                    help="two-letter state the --state-csv checklist belongs to (default AZ); "
+                         "recorded in usda_state_presence")
     ap.add_argument("--grin-tsv", help="GRIN taxonomy export (local file)")
     ap.add_argument("--cache-dir", default=str(Path.home() / ".cache" / "ogp-usda-import"),
                     help="raw-response cache; keep it outside the repo")
@@ -377,22 +427,35 @@ def main(argv: Iterable[str] | None = None) -> int:
                          "produce (a dry run that fails on drift; never writes)")
     args = ap.parse_args(list(argv) if argv is not None else None)
 
+    state = args.state.strip().upper()
+    if not re.fullmatch(r"[A-Z]{2}", state):
+        ap.error(f"--state must be a two-letter state code, not {args.state!r}")
     cache = Path(args.cache_dir)
     plants_text = _load(args.plants_csv, args.plants_url, cache, args.delay)
     grin_text = _load(args.grin_tsv, None, cache, args.delay)
     state_text = _load(args.state_csv, None, cache, args.delay)
     if plants_text is None and grin_text is None:
         ap.error("give --plants-csv/--plants-url and/or --grin-tsv")
+    if state_text is not None and plants_text is None:
+        ap.error("--state-csv needs the PLANTS checklist (--plants-csv/--plants-url)")
     path = Path(args.species_json)
     data = json.loads(path.read_text(encoding="utf-8"))
     try:
-        plants = parse_plants(plants_text, OVERRIDES) if plants_text else {}
-    except OverrideError as error:
+        plants = parse_plants(plants_text, OVERRIDES) if plants_text is not None else None
+        grin = parse_grin(grin_text) if grin_text is not None else None
+        state_names = parse_state_checklist(state_text) if state_text is not None else None
+    except ValueError as error:  # includes OverrideError and an unreadable/empty file
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
-    grin = parse_grin(grin_text) if grin_text else {}
-    state_names = parse_state_checklist(state_text) if state_text else None
-    changes, unmatched = merge_all(data, plants, grin, state_names)
+    # An explicitly supplied checklist that holds no record would call every symbol stale.
+    for label, supplied, parsed in (("PLANTS checklist", plants_text, plants),
+                                    ("GRIN taxonomy", grin_text, grin),
+                                    ("state checklist", state_text, state_names)):
+        if supplied is not None and not parsed:
+            print(f"ERROR: the supplied {label} has no records; refusing to continue",
+                  file=sys.stderr)
+            return 2
+    changes, unmatched = merge_all(data, plants, grin, state_names, state)
     print(f"matched {len(data['plants']) - len(unmatched)}/{len(data['plants'])}; "
           f"{len(changes)} records changed; {len(unmatched)} unmatched")
     for name, keys in changes.items():

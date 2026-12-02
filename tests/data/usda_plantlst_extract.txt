@@ -1,6 +1,7 @@
 "Symbol","Synonym Symbol","Scientific Name with Author","Common Name","Family"
 "ACPA2","","Acer palmatum Thunb.","Japanese maple","Aceraceae"
 "ACPL","","Acer platanoides L.","Norway maple","Aceraceae"
+"ACWR3","","Acleisanthes wrightii (A. Gray) Benth. & Hook. f. ex Hemsl.","Wright's trumpets","Nyctaginaceae"
 "ALCE","","Allium cepa L.","garden onion","Liliaceae"
 "ALPO2","","Allium porrum L.","garden leek","Liliaceae"
 "ALSA2","","Allium sativum L.","cultivated garlic","Liliaceae"

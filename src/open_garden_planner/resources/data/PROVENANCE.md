@@ -32,7 +32,7 @@ Each file carries:
 | file | sources |
 | ---- | ------- |
 | `plant_species.json` | RHS, Cornell, Kew, USDA/GRIN, UMN, OSU; the five #940 records (Japanese maple, bamboo, Miscanthus, windmill palm, grape vine) from general horticultural knowledge, curated in-repo, no text copied |
-| `tests/data/usda_plantlst_extract.txt` | test fixture, not shipped: the header line and 127 rows of USDA NRCS's PLANTS Complete Checklist (`plantlst.txt`, the copy fetched on 2026-11-29): only the rows whose names (accepted or synonym) match a record of `plant_species.json`, plus the accepted rows those point to. US government data, public domain; cite USDA, NRCS. The PLANTS Database, https://plants.usda.gov |
+| `tests/data/usda_plantlst_extract.txt` | test fixture, not shipped: the header line and 128 rows of USDA NRCS's PLANTS Complete Checklist (`plantlst.txt`, the copy fetched on 2026-11-29): only the rows whose names (accepted or synonym) match a record of `plant_species.json`, plus the accepted rows those point to. US government data, public domain; cite USDA, NRCS. The PLANTS Database, https://plants.usda.gov |
 | `companion_planting.json` | RHS, Riotte, Rodale |
 | `seed_viability.json` | OSU, Johnny's Selected Seeds, Mother Earth News, RHS |
 | `amendments.json` | Rodale, RHS, USDA Extension |
@@ -55,7 +55,10 @@ offline. The app never contacts USDA at run time, so `PRIVACY.md` and the depend
 set are unchanged. Raw downloads are cached outside the repository and never committed.
 The script writes only the import-owned keys `usda_symbol`, `usda_duration`,
 `usda_growth_habit`, `usda_native_status` and `usda_state_presence`, and fills an absent
-`family`, `genus` or `cycle`. It never overwrites a hand-curated value.
+`family`, `genus` or `cycle`. It never overwrites a hand-curated value. Each supplied source
+is checked for the keys it owns: a record the PLANTS checklist lacks loses its `usda_*`
+PLANTS keys even when GRIN knows it, and an empty supplied checklist is refused. A download
+follows redirects only to https on the allow-listed hosts.
 
 | source | provides | does NOT provide | terms (as established 2026-11-19) |
 | ------ | -------- | ---------------- | --------------------------------- |

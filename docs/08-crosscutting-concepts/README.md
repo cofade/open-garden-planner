@@ -11860,7 +11860,12 @@ loosen.
   before the epithet is ignored on both sides; an `[excluded]` row is accepted (it marks a
   taxon outside USDA's geographic scope, not an invalid name).
 - **Unmatched means no symbol.** A record that matches nothing loses every import-owned key
-  and `--check` reports it. The only hand-set symbol is the named `OVERRIDES` table (the
+  and `--check` reports it; a record GRIN knows but the supplied PLANTS checklist lacks loses
+  its PLANTS-owned keys too (each source is checked for the keys it owns), and an empty
+  supplied checklist is an error (exit 2, nothing written). `--state XX` is the state the
+  `--state-csv` belongs to: it adds or removes only that code in `usda_state_presence`.
+  Name keys never read an author abbreviation (`Hook. f. ex Hemsl.`) as a rank. Downloads
+  re-check https and the host allow-list on every redirect. The only hand-set symbol is the named `OVERRIDES` table (the
   cultivated apple, `Malus domestica` -> `MAPU`), which the importer verifies against the
   checklist it reads and refuses to run without.
 - **Saved plans keep what they were given.** A plan stores the species snapshot with its
