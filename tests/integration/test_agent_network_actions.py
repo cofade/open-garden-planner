@@ -535,3 +535,33 @@ def test_the_dialog_asks_about_a_conflicting_override_before_the_operation(
     window._on_search_plant_database()
     assert asked == [True]
     assert plant.spacing_radius_cm == 40.0 and plant.radius == 20.0
+
+
+def test_assign_species_keeps_the_usda_symbol_through_save_and_reopen(
+    window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    """The offline search turns a bundled record into a ``PlantSpeciesData``; its
+    serializer dropped ``usda_symbol``, so Assign Species lost the symbol the gallery
+    drop kept (tomato, SOLY2)."""
+    from open_garden_planner.core.project import ProjectManager
+    from open_garden_planner.services.species_catalog import search_offline
+    from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+
+    record = next(r for r in search_offline("Solanum lycopersicum")
+                  if r.scientific_name == "Solanum lycopersicum")
+    assert record.usda_symbol == "SOLY2"
+    plant = _plant(window)
+    _dialog_returning(monkeypatch, record)
+    window.canvas_scene.clearSelection()
+    plant.setSelected(True)
+
+    window._on_search_plant_database()
+    assert plant.metadata["plant_species"]["usda_symbol"] == "SOLY2"
+
+    path = tmp_path / "tomato.ogp"
+    window._project_manager.save(window.canvas_scene, path)
+    reopened = CanvasScene()
+    ProjectManager().load(reopened, path)
+    species = [i.metadata["plant_species"] for i in reopened.items()
+               if isinstance(getattr(i, "metadata", None), dict) and i.metadata.get("plant_species")]
+    assert [s["usda_symbol"] for s in species] == ["SOLY2"]
