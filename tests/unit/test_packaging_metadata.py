@@ -219,8 +219,9 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
     names = ("libssl-3.dll", "libcrypto-3.dll")
     stray_toc, dlls, stray = _openssl_toc(tmp_path, names)
     unrelated = ("unrelated.dll", str(tmp_path / "unrelated.dll"), "BINARY")
+    other_openssl = ("libcrypto-3-x64.dll", str(tmp_path / "other_openssl.dll"), "BINARY")
     vendored = ("somepkg/libcrypto-3.dll", str(tmp_path / "vendor.dll"), "BINARY")
-    stray_toc.extend([unrelated, vendored])
+    stray_toc.extend([unrelated, other_openssl, vendored])
     stray_symlink = ("libssl-3.dll", str(stray / "libssl-3.dll"), "SYMLINK")
     unrelated_symlink = ("unrelated.link", str(tmp_path / "unrelated.link"), "SYMLINK")
     sample_data = ("resources/sample.qm", str(tmp_path / "sample.qm"), "DATA")
@@ -357,6 +358,7 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
     expected_rows = [
         ("_ssl.pyd", str(dlls / "_ssl.pyd"), "EXTENSION"),
         unrelated,
+        other_openssl,
         vendored,
         unrelated_symlink,
         *expected_openssl,
@@ -383,6 +385,7 @@ def test_the_spec_pins_the_openssl_pair_at_the_right_place(tmp_path: Path) -> No
         "result_discarded",
         "wrong_input",
         "sliced_input",
+        "openssl_filtered_before_pin",
         "empty_datas_input",
         "symlinks_filtered_before_pin",
         "symlink_not_stripped",
@@ -420,6 +423,12 @@ def test_the_call_site_check_fails_for_a_broken_spec(mutant: str, tmp_path: Path
     elif mutant == "sliced_input":
         broken = source.replace(
             PIN_LINE, "a.binaries, a.datas = pin_openssl_tocs(list(a.binaries)[:1], list(a.datas))\n"
+        )
+    elif mutant == "openssl_filtered_before_pin":
+        broken = source.replace(
+            PIN_LINE,
+            'a.binaries = [b for b in a.binaries if not b[0].lower().startswith(("libssl", "libcrypto"))]\n'
+            + PIN_LINE,
         )
     elif mutant == "empty_datas_input":
         broken = source.replace(
@@ -662,6 +671,20 @@ def test_the_pin_rejects_zero_section_alignment(tmp_path: Path) -> None:
     struct.pack_into("<I", pe_bytes, pe_off + 24 + 32, 0)
     ssl_path.write_bytes(pe_bytes)
     with pytest.raises(SystemExit, match="invalid SectionAlignment"):
+        pin_openssl_pair(toc)
+
+
+def test_the_pin_rejects_misaligned_section_raw_data(tmp_path: Path) -> None:
+    toc, dlls, _stray = _openssl_toc(tmp_path, ("libssl-3.dll", "libcrypto-3.dll"))
+    ssl_path = dlls / "_ssl.pyd"
+    pe_bytes = bytearray(ssl_path.read_bytes())
+    pe_off = struct.unpack_from("<I", pe_bytes, 0x3C)[0]
+    opt_size = struct.unpack_from("<H", pe_bytes, pe_off + 20)[0]
+    sec_off = pe_off + 24 + opt_size
+    (raw_size,) = struct.unpack_from("<I", pe_bytes, sec_off + 16)
+    struct.pack_into("<I", pe_bytes, sec_off + 16, raw_size - 1)
+    ssl_path.write_bytes(pe_bytes)
+    with pytest.raises(SystemExit, match="misaligned section"):
         pin_openssl_pair(toc)
 
 

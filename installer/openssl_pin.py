@@ -117,13 +117,24 @@ def pe_imported_dlls(path: Path) -> list[str]:
     for i in range(num_sections):
         entry_off = sec_off + i * 40
         vsize, vaddr, raw_size, raw_ptr = struct.unpack_from("<IIII", data, entry_off + 8)
-        if raw_size and raw_ptr + raw_size > len(data):
-            raise ValueError(
-                f"{path} has truncated section {i} "
-                f"(raw range {raw_ptr}+{raw_size} exceeds file size {len(data)})"
-            )
+        if raw_size:
+            if raw_size % file_align != 0 or raw_ptr % file_align != 0:
+                raise ValueError(
+                    f"{path} has misaligned section {i} raw range "
+                    f"(0x{raw_ptr:x}+0x{raw_size:x} for FileAlignment 0x{file_align:x})"
+                )
+            if raw_ptr + raw_size > len(data):
+                raise ValueError(
+                    f"{path} has truncated section {i} "
+                    f"(raw range {raw_ptr}+{raw_size} exceeds file size {len(data)})"
+                )
         span = max(vsize, raw_size)
         if span > 0:
+            if vaddr % sec_align != 0:
+                raise ValueError(
+                    f"{path} has section {i} VirtualAddress 0x{vaddr:x} not aligned to "
+                    f"SectionAlignment (0x{sec_align:x})"
+                )
             if vaddr + span > size_of_image:
                 raise ValueError(
                     f"{path} has section {i} virtual range 0x{vaddr:x}+0x{span:x} "
