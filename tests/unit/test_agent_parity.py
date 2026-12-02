@@ -1761,12 +1761,14 @@ def test_the_scan_is_not_blind(real_scan: g7.Scan) -> None:
     assert real_scan.python_files > 400
     assert real_scan.qml_files >= 3
     # Undeclared connections shrink as handlers move to bind_signal (#826 groups A and C); the
-    # scan is blind only if it sees few connections in total, declared ones included.
+    # scan is blind only if it sees few connections in total, declared ones included. The
+    # sums are the durable guards (#826 group C: 336 connections, 192 actions, 110 key
+    # codes, each counted plus declared); the raw floors below head for zero.
     declared_signals = sum(1 for d in real_scan.declarations if d.helper == "bind_signal")
     connections = sum(v for k, v in counts.items() if k.startswith("connect:"))
-    assert connections + declared_signals > 300
-    # Floors near the measured counts (#826 group C: 117 connections; clicked 39,
-    # currentIndexChanged 19, valueChanged 27, triggered 4, toggled 10; 14 key tables;
+    assert connections + declared_signals > 330
+    # Floors near the measured counts (#826 group C: 118 connections; clicked 40,
+    # currentIndexChanged 19, valueChanged 27, triggered 4, toggled 10; 12 key tables;
     # group A had left 296, 107, 46, 44, 30, 25 and 57), so a scanner
     # that stops seeing one family cannot hide in the slack. A burn-down PR that declares
     # sites lowers the floor it crosses, in the same change, never by more than it declared.
@@ -1778,12 +1780,17 @@ def test_the_scan_is_not_blind(real_scan: g7.Scan) -> None:
     # Undeclared QAction sites shrink as entries move to bind_action (#815, #824); the scan
     # is blind only if it sees few QAction constructions in total.
     declared_actions = sum(1 for d in real_scan.declarations if d.helper == "bind_action")
-    assert counts["qaction"] + declared_actions > 50
+    assert counts["qaction"] + declared_actions > 185
     # ... and the raw QAction count is checked on its own too: the sum alone would pass a
     # scanner that no longer sees a single bare ``QAction(...)`` (#835 review; one remains
     # after #826 group C, the Exit entry, so the floor is that one).
     assert counts["qaction"] >= 1
-    assert sum(1 for k in counts if k.startswith("key:")) > 11
+    assert sum(1 for k in counts if k.startswith("key:")) > 9
+    # Key codes, counted and declared together: a scanner that stops seeing Qt.Key tests
+    # (or declare_key calls) fails here even after the raw key tables reach zero.
+    declared_keys = sum(1 for d in real_scan.declarations if d.helper == "declare_key")
+    key_codes = sum(len(v) for k, v in counts.items() if k.startswith("key:"))
+    assert key_codes + declared_keys > 105
 
 
 def test_the_committed_baseline_states_every_count_key() -> None:
