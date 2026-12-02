@@ -307,7 +307,7 @@ def place_reference_point(view: CanvasView, position: QPointF) -> bool:
     except OperationRefused as refused:
         view.set_status_message(refusal_text(refused.code))
         return False
-    item = scene.find_item_by_id(UUID(result["item_id"]))
+    item = cast("ReferencePointItem | None", scene.find_item_by_id(UUID(result["item_id"])))
     if item is not None:
         scene.clearSelection()
         item.setSelected(True)
