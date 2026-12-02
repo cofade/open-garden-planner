@@ -269,7 +269,7 @@ class TestScenePointValidation:
         """The reachability guard accepts slack; the CALLER clamps it (#380).
 
         The gross-input guard is not the clamp. A point up to one canvas beyond
-        an edge is accepted here; ``application._agent_apply_object_move`` then
+        an edge is accepted here; ``ui/operations/objects.apply_object_move`` then
         clamps the object back onto the canvas. The clamp itself is tested in
         ``test_canvas_bounds.py`` and the agent integration suite.
         """

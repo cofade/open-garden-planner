@@ -1292,7 +1292,7 @@ class TestTheRealEditSurfaces:
         undo_before = canvas.command_manager.undo_depth
 
         # Move the top-right corner down-left, leaving the plant outside the outline.
-        call_op(window, "set_vertex", item_id=str(bed.item_id), index=1, x=600.0, y=400.0)  # type: ignore[attr-defined]
+        call_op(window, "set_vertex", item_id=str(bed.item_id), index=1, x=600.0, y=400.0)
 
         assert canvas.command_manager.undo_depth == undo_before + 1
         assert plant.parent_bed_id is None

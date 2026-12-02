@@ -1,6 +1,6 @@
 """Regression test for the Agent API ``check_placement`` bed resolution (US-D3.1).
 
-P1-1 of the PR #369 review: ``_do_agent_check_placement`` originally walked
+P1-1 of the PR #369 review: the ``check_placement`` body originally walked
 ``bed.childItems()``, which is ALWAYS empty in this codebase because bed
 membership is the ``parent_bed_id`` PROPERTY, not Qt item parenting. The
 symptom was a fabricated clean result — ``overall="neutral"`` for a bed whose

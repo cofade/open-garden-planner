@@ -18,6 +18,9 @@ from open_garden_planner.agent_api.providers import (
 )
 from open_garden_planner.agent_api.server import build_server
 
+# The operation registry the names are checked against (the app's operation modules).
+from tests import operation_calls as _registry  # noqa: F401
+
 
 def test_an_operation_not_named_is_refused_with_the_names_it_answers() -> None:
     stub = stub_dispatcher(snapshot=lambda: {"objects": []})
@@ -70,3 +73,11 @@ def test_a_server_built_on_it_registers_every_tool_and_refuses_a_call() -> None:
     assert {"list_layers", "move_object", "undo"} <= names
     with pytest.raises(Exception, match="refuses 'snapshot'"):
         asyncio.run(mcp.call_tool("list_layers", {}))
+
+
+def test_a_name_that_is_no_operation_is_refused_at_once() -> None:
+    """A misspelt answer would otherwise never run, and the test would pass on the
+    refusal instead of the answer."""
+    with pytest.raises(LookupError, match="'move_objekt' is not a registered operation"):
+        stub_dispatcher(move_objekt=lambda **_k: {})
+    stub_dispatcher(move_object=lambda **_k: {}, plan_date=lambda: "2026-05-01")

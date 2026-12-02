@@ -5,11 +5,12 @@ A tool handler reaches its operation through the app's dispatcher:
 ``OperationSpec.bind`` (named arguments only, unknown names refused) ->
 ``AgentHost.dispatch`` (one hop to the main thread, with the spec's timeout, the
 sun-map gate or the warm-up retry) -> the body. :func:`call_op` takes the same path,
-so a test drives exactly what an agent drives, minus the MCP transport. Called from
+so a test drives exactly what an agent drives, minus the tool handler and the
+transport. Called from
 the main thread, as a test is, the hop runs inline.
 
-It replaces the ``_agent_<x>`` / ``_do_agent_<x>`` shims of ``AgentHost`` and their
-forwarders on ``GardenPlannerApp``, which issue #826 removes.
+It replaces the per-operation shims ``AgentHost`` and ``GardenPlannerApp`` carried
+until issue #826.
 
 A test that has no app (a scene, a view and a project of its own) passes an
 :class:`~open_garden_planner.ui.operations.context.OpContext` instead

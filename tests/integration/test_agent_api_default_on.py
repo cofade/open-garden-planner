@@ -100,11 +100,11 @@ def test_agent_api_running_url_reflects_is_running(qtbot: Any) -> None:
 
 
 # ---------------------------------------------------------------------------
-# US-D2.0: the app's own write-provider bodies + write-token accessor.
-# The end-to-end server test (test_agent_api_writes.py) reimplements the write
-# logic against a bare view; these pin GardenPlannerApp's actual delegation
-# (_do_agent_move_object/_do_agent_delete_object/_resolve_agent_item), run
-# directly on the main thread (no server, no networking, deterministic).
+# US-D2.0: the app's own write operations + write-token accessor.
+# The end-to-end server test (test_agent_api_writes.py) drives the tools over MCP;
+# these run the app's operations (move_object, delete_object, the shared item
+# resolution of ui/operations/resolve.py) through its dispatcher, on the main
+# thread (no server, no networking, deterministic).
 # ---------------------------------------------------------------------------
 
 
@@ -140,7 +140,7 @@ def _discard_on_close(monkeypatch: Any) -> None:
 # MoveItemsCommand has no such hook and must reconcile explicitly.
 
 
-def test_do_agent_create_object_is_one_undoable_step(
+def test_create_object_is_one_undoable_step(
     qtbot: Any, monkeypatch: Any
 ) -> None:
     from uuid import UUID
@@ -386,7 +386,7 @@ def test_created_object_lands_on_the_active_layer(qtbot: Any, monkeypatch: Any) 
 def test_create_refuses_a_locked_active_layer(qtbot: Any, monkeypatch: Any) -> None:
     """The GUI can't draw onto a locked layer either (it clears the item flags).
     The agent bypasses selection entirely, so the lock is honoured explicitly --
-    the same rule _resolve_agent_item enforces for move/delete."""
+    the same rule resolve_item (ui/operations/resolve.py) enforces for move/delete."""
     _discard_on_close(monkeypatch)
     win = GardenPlannerApp()
     qtbot.addWidget(win)
@@ -566,13 +566,13 @@ def test_create_object_families_use_loader_geometry_and_trellis_parents_plants(
 def test_create_through_the_bridge_wrapper_keeps_arguments_in_order(
     qtbot: Any, monkeypatch: Any
 ) -> None:
-    """Exercise `_agent_create_object` -- the main-thread bridge wrapper the
-    server actually calls -- rather than only `_do_agent_create_object`.
+    """`create_object` through the dispatcher keeps every argument in its place.
 
-    Six of its eight parameters are `float | None` / `str | None`, so a
-    width/height transposition anywhere along server -> provider -> wrapper is
-    type-identical and would silently yield a 120x250 bed for a 250x120 request.
-    Deliberately uses width != height so a swap cannot pass.
+    Most of its parameters are `float | None` / `str | None`, so a width/height
+    transposition anywhere along tool -> dispatcher -> operation would be
+    type-identical and silently yield a 120x250 bed for a 250x120 request. The
+    arguments travel by name (`OperationSpec.bind` refuses positional ones), and
+    this pins the result. Deliberately uses width != height so a swap cannot pass.
     """
     from uuid import UUID
 
@@ -692,7 +692,7 @@ def test_created_plant_with_known_species_is_auto_populated(
         win._stop_agent_api()
 
 
-def test_do_agent_move_object_is_one_undoable_step(qtbot: Any, monkeypatch: Any) -> None:
+def test_move_object_is_one_undoable_step(qtbot: Any, monkeypatch: Any) -> None:
     _discard_on_close(monkeypatch)
     win = GardenPlannerApp()
     qtbot.addWidget(win)
@@ -1214,7 +1214,7 @@ def test_move_returned_center_matches_read_layer_with_badge(
         win._stop_agent_api()
 
 
-def test_do_agent_delete_object_is_one_undoable_step(qtbot: Any, monkeypatch: Any) -> None:
+def test_delete_object_is_one_undoable_step(qtbot: Any, monkeypatch: Any) -> None:
     _discard_on_close(monkeypatch)
     win = GardenPlannerApp()
     qtbot.addWidget(win)
@@ -1233,7 +1233,7 @@ def test_do_agent_delete_object_is_one_undoable_step(qtbot: Any, monkeypatch: An
         win._stop_agent_api()
 
 
-def test_resolve_agent_item_raises_on_unknown_or_bad_id(qtbot: Any) -> None:
+def test_resolve_item_raises_on_unknown_or_bad_id(qtbot: Any) -> None:
     import pytest
 
     win = GardenPlannerApp()
@@ -1845,7 +1845,7 @@ def test_rotate_object_refuses_a_non_finite_angle(
 def test_resize_and_rotate_refuse_locked_layer_item(
     qtbot: Any, monkeypatch: Any
 ) -> None:
-    """The shared _resolve_agent_item chokepoint must apply to the new tools
+    """The shared resolve_item chokepoint must apply to the new tools
     too -- this is the test that fails if a future tool resolves items itself."""
     from open_garden_planner.models.layer import Layer
 
@@ -2283,7 +2283,7 @@ def test_resize_refuses_an_extent_below_the_gui_minimum(
 # the ONE apply seam every arrange surface shares (Edit menu, context menu,
 # Properties panel, and this tool) -- so these pin the parts that are specific
 # to the tool's own wrapper: the mode-string validation, the refusal-message
-# mapping, and that _resolve_agent_item's shared refusals (locked layer) apply
+# mapping, and that resolve_item's shared refusals (locked layer) apply
 # BEFORE build_arrange_command ever runs. The seam's own algorithm (block
 # expansion, overlap stepping, every ArrangeOutcome) is unit-tested in
 # tests/unit/test_stacking.py and does not need re-proving here.
@@ -2385,7 +2385,7 @@ def test_arrange_object_refuses_locked_layer_before_any_change(
     qtbot: Any, monkeypatch: Any
 ) -> None:
     """The GUI enforces layer-lock by clearing item interaction flags; the
-    agent resolves by UUID (bypassing selection), so _resolve_agent_item's
+    agent resolves by UUID (bypassing selection), so resolve_item's
     lock check must run -- and must run BEFORE build_arrange_command, so a
     locked object is never even considered for reordering."""
     from open_garden_planner.core.object_types import ObjectType
@@ -2413,7 +2413,7 @@ def test_arrange_object_refuses_locked_layer_before_any_change(
 def test_arrange_object_refuses_journal_pin(qtbot: Any, monkeypatch: Any) -> None:
     """FR-STACK-07: arrange_object refuses a journal pin by name, the same
     way delete_object does (test_delete_refuses_a_journal_pin_but_move_and_place_take_it)
-    -- _resolve_agent_item is the shared chokepoint, but the refusal wasn't
+    -- resolve_item is the shared chokepoint, but the refusal wasn't
     separately pinned for arrange_object until this test (#338 final review)."""
     from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem
 
@@ -2463,7 +2463,7 @@ def test_arrange_object_stack_index_matches_read_side_with_arc_and_pin_present(
     """review round 2, P0/P1-3 drift guard: the ``stack_index`` an
     ``arrange_object`` call returns must be IDENTICAL to what a follow-up
     ``get_object``/``list_objects`` read reports for that same item —
-    ``_do_agent_arrange_object`` must derive it via the exact same
+    the ``arrange_object`` operation must derive it via the exact same
     ``agent_api.queries`` snapshot-based path the read tools use, not a
     second, independent derivation over the live scene that could silently
     drift from it.
@@ -2473,7 +2473,7 @@ def test_arrange_object_stack_index_matches_read_side_with_arc_and_pin_present(
     note below), a journal pin (occupies a stack slot but is never itself
     arrangeable), and an ``ArcItem``. The arc is NOT the item ``arrange_object``
     is called on: ``CanvasScene.find_item_by_id`` (used by
-    ``_resolve_agent_item``) only matches ``GardenItemMixin`` instances, and
+    ``resolve_item``) only matches ``GardenItemMixin`` instances, and
     ``ArcItem``/``BezierItem`` are deliberately not one (own
     ``to_dict``/``from_dict``) — so no agent write tool can address an arc by
     id today. That is a pre-existing, separate gap from #338 (arcs were never

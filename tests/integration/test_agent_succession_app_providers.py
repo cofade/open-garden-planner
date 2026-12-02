@@ -6,7 +6,7 @@ and the domain logic - **not** ``application.py``. Every interesting decision in
 this story lives in that layer: the ``is_bed_type`` refusal, the ``run_on_main``
 hop, the species roster, the rotation cooldown and the badge refresh.
 
-So this file drives the real ``_do_agent_*`` bodies on the main thread against a
+So this file drives the real operations through the app's dispatcher against a
 real ``GardenPlannerApp``, following the pattern ``test_agent_api_default_on.py``
 established. Each test here is chosen because a mutation of the corresponding
 production line makes it fail - the reviewer's mutation run showed seven such
@@ -88,7 +88,7 @@ def _slot(key: str, name: str, start: str, end: str) -> dict[str, Any]:
 class TestProductionBedResolution:
     """Pins the ``is_bed_type`` refusal, which no other test covered.
 
-    Mutating ``_agent_resolve_soil_bed`` from ``is_bed_type`` to the looser
+    Mutating ``resolve_soil_bed`` (ui/operations/garden.py) from ``is_bed_type`` to the looser
     ``is_plant_parent_type`` made every other test in the suite still pass before
     this file existed.
     """
@@ -365,7 +365,7 @@ class TestProductionSuggestionFilters:
     def test_the_cross_year_cooldown_is_read_from_rotation_history(
         self, app_with_beds: Any
     ) -> None:
-        """Pins that ``_agent_rotation_avoid_families`` actually consults the
+        """Pins that ``rotation_avoid_families`` actually consults the
         rotation service - mutating it to ``[]`` survived the suite before."""
         win, bed, _trellis = app_with_beds
         pm = win._project_manager
@@ -438,7 +438,7 @@ class TestProductionSuggestionFilters:
         ]
 
     def test_candidates_resolve_through_the_bundled_db(self, app_with_beds: Any) -> None:
-        """Pins that ``_agent_species_records`` resolves a display name; returning
+        """Pins that ``species_records`` resolves a display name; returning
         ``None`` everywhere survived the suite before."""
         win, _bed, _trellis = app_with_beds
         records = garden_ops.species_records(["Garlic"])
@@ -486,9 +486,9 @@ class TestProductionThreadHop:
     """Every provider must hop to the Qt main thread.
 
     Removing ``run_on_main`` from the read providers survived the whole suite
-    before this file existed; the mutation is invisible to a test that calls the
-    ``_do_agent_*`` body directly, so the hop itself is asserted by checking that
-    the public provider is the one that hops.
+    before this file existed; the mutation is invisible to a test that runs the
+    operation body directly, so the hop itself is asserted by checking that the
+    dispatcher (the path a tool takes) is the one that hops.
     """
 
     def test_read_providers_wrap_their_body_in_the_bridge(self, app_with_beds: Any) -> None:

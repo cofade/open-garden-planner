@@ -705,8 +705,8 @@ def main_window_on_plan(clock_zone: Any = None, plan: Path = PLAN, *,
 
     # #1052: the Agent API server stays off, as in the workspace gate hook and the selection
     # driver. Left on, it bound port 8765 1.5 s after the window, and two drivers of a
-    # parallel render run competed for it. The agent scenarios call the window's
-    # ``_agent_render_3d`` directly and need no server. The store is this driver's own
+    # parallel render run competed for it. The agent scenarios run the window's
+    # ``render_3d`` operation through its dispatcher (``call_op``) and need no server. The store is this driver's own
     # (``quick3d_child_site``).
     store = app_settings.create_qsettings()
     store.setValue(app_settings.AppSettings.KEY_AGENT_API_ENABLED, False)

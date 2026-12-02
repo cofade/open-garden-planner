@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
 from open_garden_planner.core.agent.creates import list_creatable_types
+from open_garden_planner.core.operations import OPERATIONS
 
 
 @dataclass(frozen=True)
@@ -484,21 +485,37 @@ class StubDispatcherRefusal(LookupError):
 
 
 def stub_dispatcher(**answers: Callable[..., Any]) -> AgentProviders:
-    """A server bundle whose dispatcher refuses every operation except those named (#826).
+    """A server bundle whose dispatcher answers only the operations named (#826).
 
-    For a server without the app: ``--selftest`` (which names none, so any tool call
-    fails loudly) and the tests that serve a stand-in plan. ``answers`` maps an
-    operation name to a callable that receives the operation's named arguments, as
-    :meth:`AgentProviders.call` passes them; every other operation raises
-    :class:`StubDispatcherRefusal` naming the operations it answers.
+    For a server without the app: ``--selftest`` and ``scripts/snapshot_agent_surface.py``
+    (which name none, so any tool call fails loudly) and the tests that serve a
+    stand-in plan. Each keyword of ``answers`` is an operation name; its value receives
+    the operation's named arguments, as :meth:`AgentProviders.call` passes them, and
+    returns the operation's result. Any other operation raises
+    :class:`StubDispatcherRefusal`, naming the operations it answers.
 
-    Naming ``render_3d`` or ``get_plant_lists`` also tells the tools that the server
-    has a 3D view or the app's plant lists, as the app's own bundle does; naming
-    ``plan_date`` gives a prompt the plan's date. Left out, each reads as absent.
+    Three names also set what the tools read beside ``call``: naming the operations
+    ``render_3d`` or ``get_plant_lists`` states that the server has a 3D view or the
+    app's plant lists, as the app's own bundle does (left out, the 3D tool refuses and
+    the plant-lists resource reads the library store itself); ``plan_date``, which is
+    not an operation, gives a prompt the plan's date (left out, it uses today).
 
-    The one seam between the server and a stand-in dispatcher: callers never build a
-    provider bundle themselves, so the bundle's shape can change behind it.
+    A name that is neither a registered operation nor ``plan_date`` raises ``LookupError``
+    at once (a misspelt answer would otherwise never run). The check needs the operation
+    registry, which the app's operation modules fill when they are imported; in a
+    process that has not imported them (``--selftest``, which names nothing) there is
+    nothing to check against.
+
+    Outside the app, this is the only place a bundle is built: the deletion of the
+    adapter (#826) changes what it returns, not its callers.
     """
+    registered = set(OPERATIONS)
+    unknown = sorted(set(answers) - registered - {"plan_date"})
+    if registered and unknown:
+        raise LookupError(
+            f"stub_dispatcher: {', '.join(map(repr, unknown))} is not a registered "
+            "operation (nor 'plan_date'); name the operation as the tool calls it."
+        )
     named = sorted(answers)
 
     def run(operation: str, /, **params: Any) -> Any:

@@ -318,7 +318,7 @@ class TestRankingAndReasons:
 
 
 # --------------------------------------------------------------------------- #
-# P2-4: the selftest stub must stay mypy-clean
+# P2-4 (since #826): the selftest serves a stub dispatcher, not a field list
 # --------------------------------------------------------------------------- #
 
 
@@ -331,8 +331,10 @@ class TestSelftestProviderStub:
 
         Read as source rather than imported: `main` imports QtWebEngineWidgets
         at module scope, which must happen BEFORE any QApplication exists, so
-        importing it from a running test suite always fails.
+        importing it from a running test suite always fails. Pinned on the syntax
+        tree, so a reformat does not break it.
         """
+        import ast
         from pathlib import Path
 
         from open_garden_planner.app import settings as _settings
@@ -341,6 +343,23 @@ class TestSelftestProviderStub:
             Path(_settings.__file__).resolve().parent.parent / "main.py"
         )
         assert main_py.exists(), main_py
-        src = main_py.read_text(encoding="utf-8")
-        assert "AgentApiServer(\n            stub_dispatcher(),\n" in src
-        assert "AgentProviders" not in src
+        tree = ast.parse(main_py.read_text(encoding="utf-8"))
+        selftest = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "_run_selftest"
+        )
+        servers = [
+            node for node in ast.walk(selftest)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == "AgentApiServer"
+        ]
+        assert len(servers) == 1, "the selftest builds exactly one AgentApiServer"
+        first = servers[0].args[0] if servers[0].args else None
+        assert isinstance(first, ast.Call) and isinstance(first.func, ast.Name), first
+        assert first.func.id == "stub_dispatcher"
+        assert not first.args and not first.keywords, "the stub answers no operation"
+        assert not [
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.Name | ast.Attribute)
+            and "AgentProviders" in (getattr(node, "id", "") or getattr(node, "attr", ""))
+        ]
