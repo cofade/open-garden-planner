@@ -51,7 +51,7 @@ def _record(year: Any = 2025, family: str = "Solanaceae") -> dict[str, Any]:
 
 class TestCropRotationRecordReader:
     def _reader(self):
-        from open_garden_planner.app.application import _read_crop_rotation_record
+        from open_garden_planner.ui.operations.garden import _read_crop_rotation_record
 
         return _read_crop_rotation_record
 
@@ -358,5 +358,5 @@ class TestSelftestProviderStub:
         assert isinstance(first, ast.Call) and isinstance(first.func, ast.Name), first
         assert first.func.id == "stub_dispatcher"
         assert not first.args and not first.keywords, "the stub answers no operation"
-        # That main.py names no provider bundle is the scaffolding gate's job
-        # (tests/unit/test_agent_scaffolding_retired.py: main.py has no entry there).
+        # That main.py names none of the retired scaffolding is the scaffolding
+        # gate's job (tests/unit/test_agent_scaffolding_retired.py).

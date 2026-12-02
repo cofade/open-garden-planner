@@ -135,7 +135,7 @@
     "win32": {
       "per_file": {
         "src/open_garden_planner/agent_api/server.py": 2,
-        "src/open_garden_planner/app/application.py": 190,
+        "src/open_garden_planner/app/application.py": 181,
         "src/open_garden_planner/core/auto_constraint.py": 7,
         "src/open_garden_planner/core/commands.py": 8,
         "src/open_garden_planner/core/growth_model.py": 2,

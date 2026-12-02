@@ -18,11 +18,11 @@ from open_garden_planner.core.agent.app_state_schema import (
 )
 
 if TYPE_CHECKING:
-    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.providers import OperationDispatcher
     from open_garden_planner.agent_api.registry import Registrar
 
 
-def register(r: Registrar, providers: AgentProviders) -> None:
+def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the app-settings tools on ``r``."""
 
     @r.tool(effect="read", gate="open", toolset="settings")

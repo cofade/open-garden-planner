@@ -24,7 +24,8 @@ import dataclasses
 import datetime
 import json
 import uuid
-from typing import TYPE_CHECKING, Any
+from enum import Enum
+from typing import TYPE_CHECKING, Any, cast
 
 from open_garden_planner.core.operations import OperationRefused, operation
 from open_garden_planner.core.plant_renderer import is_plant_type
@@ -842,7 +843,7 @@ def _clean_plant_value(name: str, value: object) -> Any:
         return _text(value, name, limit=MAX_NAME if name != "description" else MAX_TEXT)
     if name in _PLANT_ENUMS:
         enum = _PLANT_ENUMS[name]
-        allowed = [member.value for member in enum]  # type: ignore[attr-defined]
+        allowed = [member.value for member in cast("type[Enum]", enum)]
         if value not in allowed:
             raise OperationRefused(
                 "invalid_value", f"{name} must be one of {', '.join(allowed)}, not {value!r}."

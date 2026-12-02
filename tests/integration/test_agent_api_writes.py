@@ -89,7 +89,7 @@ def _providers(view: CanvasView) -> Any:
     app = _APP_BY_VIEW.get(id(view))
     if app is None:
         raise AssertionError("canvas fixture did not register its GardenPlannerApp")
-    return app._build_agent_providers()
+    return app._agent_host.build_dispatcher()
 
 
 def _drive(server: AgentApiServer, body: Callable[[Any], Any], result: dict[str, Any]) -> None:

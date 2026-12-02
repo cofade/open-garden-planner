@@ -65,7 +65,7 @@ def _calls(win: GardenPlannerApp, qtbot: Any, steps: list[Step]) -> list[Any]:
 
     A step may be a function of the results so far (a later call needs an earlier id)."""
     server, _ = start_server(
-        win._build_agent_providers(), write_token=TOKEN, writes_enabled=True
+        win._agent_host.build_dispatcher(), write_token=TOKEN, writes_enabled=True
     )
     results: list[Any] = []
 

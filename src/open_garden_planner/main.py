@@ -160,9 +160,9 @@ def _run_selftest(log: "RenderLog | None" = None) -> int:
 
         # A stub dispatcher that answers NO operation (#826): the selftest's job is
         # only to prove a real AgentApiServer binds (the #291 check), never to run a
-        # tool, so any operation reaching it fails loudly. It needs no list of
-        # provider fields, so adding a tool can never break the selftest (the
-        # explicit field list it once had did exactly that).
+        # tool, so any operation reaching it fails loudly. It names no operation, so
+        # adding a tool can never break the selftest (an explicit field list it once
+        # had did exactly that).
         server = AgentApiServer(
             stub_dispatcher(),
             port=free_port,

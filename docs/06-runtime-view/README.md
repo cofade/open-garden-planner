@@ -325,7 +325,8 @@ Every tool reaches its operation by name through one dispatcher (#813, ADR-084):
 sequenceDiagram
     participant A as MCP client
     participant H as Tool handler (server thread)
-    participant P as AgentProviders.call
+    participant P as OperationDispatcher.call
+    participant C as AgentHost.call_operation
     participant D as AgentHost.dispatch
     participant R as OPERATIONS registry
     participant G as run_on_main / SunExportGate / retry
@@ -333,8 +334,10 @@ sequenceDiagram
     participant U as Undo stack
 
     A->>H: tools/call (write tools: token checked first)
-    H->>P: call("name", **params) via anyio.to_thread
-    P->>D: OperationDispatcher.run(name, **params)
+    H->>P: providers.call("name", **params) via anyio.to_thread
+    P->>C: run(name, **params)
+    C->>R: OPERATIONS[name].bind(**params) (named arguments only, a TypeError before anything runs)
+    C->>D: dispatch(name, bound params)
     D->>R: OPERATIONS[name] -> OperationSpec
     alt waits_for_sun_map (render, export_pdf)
         D->>G: SunExportGate.run_worker(bridge, body)
@@ -351,9 +354,11 @@ sequenceDiagram
     H-->>A: curated schema / tool error
 ```
 
-A hand-built provider bundle (tests, `--selftest`) has no dispatcher; `AgentProviders.call`
-then answers from the bundle's own field of that name, or for `list_creatable_types` from
-`providers.STATIC_READS`.
+The app's dispatcher comes from `AgentHost.build_dispatcher()`. A server without the app
+(`--selftest`, the surface snapshot, tests) serves `providers.stub_dispatcher(...)`, which
+answers only the operations it is given and refuses every other one (#826). A tool asks the
+dispatcher nothing else but a capability (`has("render_3d")`, `has("get_plant_lists")`) and
+the prompt's `plan_date`.
 
 The GUI's Delete key runs the same body, `ui/operations/objects.delete_items`, as
 `delete_object`, and it is ONE undo step:
@@ -1143,14 +1148,17 @@ estimate labels and first-deployment setup; no runtime app dependency is involve
 sequenceDiagram
     participant Client as MCP client
     participant Server as Agent API tool handler
-    participant Providers as AgentProviders.call
+    participant Providers as OperationDispatcher.call
+    participant Call as AgentHost.call_operation
     participant Host as AgentHost.dispatch
     participant Registry as OPERATIONS[name]
     participant Bridge as run_on_main / SunExportGate / retry
     participant Body as Operation body (ui/operations)
     Client->>Server: authorized tool call
-    Server->>Providers: call("name", **params)
-    Providers->>Host: OperationDispatcher.run
+    Server->>Providers: providers.call("name", **params)
+    Providers->>Call: run(name, **params)
+    Call->>Registry: OperationSpec.bind(**params)
+    Call->>Host: dispatch(name, bound params)
     Host->>Registry: look the spec up
     Host->>Bridge: one hop with the spec's timeout_s / waits / retry_codes
     Bridge->>Body: spec.fn(op_context, **params)
@@ -1158,10 +1166,10 @@ sequenceDiagram
     Bridge-->>Client: existing transport schema
 ```
 
-On close, the application calls the adapter: abort queued main-thread hops first,
+On close, the application calls `AgentHost._stop_agent_api`: abort queued main-thread hops first,
 then stop/join the server, then clear the server reference. A queued aborted
-callable must never run after shutdown. The adapter owns no mirrored document or
-server state. Compatibility methods keep call signatures and test injection seams.
+callable must never run after shutdown. `AgentHost` owns no mirrored document or
+server state; since #826 it has no per-operation compatibility methods.
 
 Normal startup applies the application stylesheet and palette before constructing
 the window. After show, `refresh_window_theme` updates native frames and opt-in

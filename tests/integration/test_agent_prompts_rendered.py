@@ -54,7 +54,7 @@ def garden(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
 
 def _render(win: GardenPlannerApp, calls: list[tuple[str, dict[str, Any]]],
             qtbot: Any) -> dict[str, Any]:
-    server, _ = start_server(win._build_agent_providers())
+    server, _ = start_server(win._agent_host.build_dispatcher())
     out: dict[str, Any] = {}
 
     async def body() -> None:

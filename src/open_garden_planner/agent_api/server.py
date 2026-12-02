@@ -47,7 +47,7 @@ from typing import TYPE_CHECKING, Any
 from mcp.server.fastmcp import FastMCP
 from mcp.types import Tool as MCPTool
 
-from open_garden_planner.agent_api.providers import AgentProviders
+from open_garden_planner.agent_api.providers import OperationDispatcher
 from open_garden_planner.agent_api.registry import TOOLSETS, Registrar, Registration
 from open_garden_planner.agent_api.tools import constraints as constraints_tools
 from open_garden_planner.agent_api.tools import editing as editing_tools
@@ -287,7 +287,7 @@ class AgentMCP(FastMCP):
 
 
 def build_server(
-    providers: AgentProviders,
+    providers: OperationDispatcher,
     *,
     stateless_http: bool = True,
     write_token: str | None = None,
@@ -297,9 +297,9 @@ def build_server(
 ) -> AgentMCP:
     """Create a configured ``FastMCP`` instance with every tool, resource and prompt.
 
-    Decoupled from the GUI: the only dependency is ``providers``, a bundle of
-    callables returning plain data or applying one command to the live plan (in
-    the app each hops to the Qt main thread via ``MainThreadBridge``).
+    Decoupled from the GUI: the only dependency is ``providers``, the
+    :class:`OperationDispatcher` every tool calls by operation name (in the app it
+    hops to the Qt main thread once via ``MainThreadBridge``, ``AgentHost.dispatch``).
 
     Every Qt-touching tool is ``async def`` and offloads its provider via
     ``anyio.to_thread.run_sync`` — see the :class:`MainThreadBridge` house rule:
@@ -439,7 +439,7 @@ class AgentApiServer:
 
     def __init__(
         self,
-        providers: AgentProviders,
+        providers: OperationDispatcher,
         *,
         host: str = "127.0.0.1",
         port: int = 8765,

@@ -106,7 +106,7 @@ def test_delete_object_through_the_dispatcher_is_one_undo_step(window: GardenPla
     """The agent's own path: the provider field and the dispatcher, one hop."""
     box, before = _constrained_box(window)
     depth = window.canvas_view.command_manager.undo_depth
-    providers = window._agent_host._build_agent_providers()
+    providers = window._agent_host.build_dispatcher()
 
     result = providers.call("delete_object", item_id=str(box.item_id))
 

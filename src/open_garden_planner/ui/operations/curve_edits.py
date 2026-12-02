@@ -374,7 +374,8 @@ def curve_kind(item: Any) -> str | None:
 
 
 def _local(item: Any, x: float, y: float) -> QPointF:
-    return item.mapFromScene(QPointF(x, y))  # type: ignore[no-any-return]
+    local: QPointF = item.mapFromScene(QPointF(x, y))
+    return local
 
 
 def build_curve_state(

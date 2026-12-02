@@ -187,7 +187,7 @@ def set_active_layer(ctx: OpContext, *, layer_id: str) -> dict[str, Any]:
 
     Works on a locked layer: activating changes where NEW objects would
     land, and creating onto a locked layer is refused separately
-    (``_agent_creation_target_layer``) — the lock stays load-bearing.
+    (``resolve.creation_target_layer``) — the lock stays load-bearing.
     """
     layer = resolve_layer(ctx, layer_id)
     active = ctx.scene.active_layer
@@ -289,8 +289,9 @@ def set_layer_property(
             ctx.scene, layer, "locked", layer.locked, new_locked
         )
     else:
-
-        new_opacity = float(opacity)  # type: ignore[arg-type]
+        if opacity is None:  # unreachable: exactly one property was given
+            raise ValueError("Pass 'visible', 'opacity' or 'locked'.")
+        new_opacity = float(opacity)
         if not math.isfinite(new_opacity) or not (0.0 <= new_opacity <= 1.0):
             raise ValueError(
                 f"opacity must be a number between 0.0 and 1.0, got "

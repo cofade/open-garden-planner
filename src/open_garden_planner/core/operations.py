@@ -5,7 +5,7 @@ ids and values, performs the change as exactly one undo step (or is declared not
 undoable, with the reason), and returns a plain ``dict``. It never reads the current
 selection and never opens a window: a question the GUI asks in a dialog is one of its
 parameters. The GUI handler and the MCP tool both call the same operation, so there is
-one copy of the logic.
+one copy of the logic (the rule; GUI sites not yet migrated: TD-043).
 
 The bodies live in ``ui/operations/<domain>.py`` (they need the scene). Each is
 declared with :func:`operation`::
@@ -175,7 +175,7 @@ class OperationSpec:
         type (``kind`` and ``file_path``, ``year`` and ``today``) get swapped silently.
         Raises ``TypeError`` for a positional argument or an unknown name, before
         anything runs. In production the first guard is the callers' own signature
-        (``AgentProviders.call`` and ``AgentHost.call_operation`` take ``**params``
+        (``OperationDispatcher.call`` and ``AgentHost.call_operation`` take ``**params``
         only); this check keeps a direct ``bind`` caller honest.
         """
         if args:

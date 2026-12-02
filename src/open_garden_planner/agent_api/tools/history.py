@@ -13,11 +13,11 @@ import anyio
 from open_garden_planner.core.agent.schema import HistoryResult, HistoryState
 
 if TYPE_CHECKING:
-    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.providers import OperationDispatcher
     from open_garden_planner.agent_api.registry import Registrar
 
 
-def register(r: Registrar, providers: AgentProviders) -> None:
+def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the history tools on ``r``."""
 
     @r.tool(effect="read", gate="open", toolset="core")

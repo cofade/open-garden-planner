@@ -552,7 +552,8 @@ def test_plant_lists_resource_default_store(tmp_path: Path) -> None:
 
 
 def test_plant_lists_resource_custom_provider() -> None:
-    """garden://plant-lists resource delegates to providers.get_plant_lists when provided."""
+    """garden://plant-lists asks the dispatcher's get_plant_lists operation when the dispatcher
+    has that capability (`has("get_plant_lists")`, set by answering it)."""
     custom_called: list[bool] = []
 
     def custom_provider() -> list[dict[str, Any]]:

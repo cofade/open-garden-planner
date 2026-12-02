@@ -4741,9 +4741,8 @@ the call to `AgentHost.dispatch`, the ONE main-thread hop for every tool: one
 export gate when the spec says `waits_for_sun_map` (`render`, `export_pdf`), or
 with a bounded retry of the refusal codes in `retry_codes` (`render_3d`'s
 `warming_up`, every `AGENT_POLL_S` for at most `AGENT_BUILD_WAIT_S`, both read at
-call time). A bundle built by hand without the dispatcher (tests, `--selftest`)
-still answers from its own fields until #826 removes them (`list_creatable_types`, which
-has no field, from `providers.STATIC_READS`). Rules every body keeps,
+call time). A server without the app (tests, `--selftest`, the surface snapshot) serves
+`providers.stub_dispatcher(...)`, which answers only the operations a test names. Rules every body keeps,
 pinned by `tests/unit/test_ui_operations_contract.py` and the registry tests: one
 undo step (one command or one `CompoundCommand`) or a declared `not_undoable`
 with its reason; validate first and refuse with `OperationRefused(code, message)`
@@ -4760,7 +4759,47 @@ Lock position entry run `ui/operations/constraints.py` (#819: one body per type,
 conflict dialog's Override and "delete all" each one undo step; the GUI keeps its
 dialogs through `CanvasView.run_constraint_operation`). A new
 action follows the `ogp-agent-parity` skill: operation, GUI handler, tool, tests,
-snapshot, docs — no provider field and no `AgentHost` shim.
+snapshot, docs — nothing on `AgentHost` or `GardenPlannerApp`.
+
+**The final structure (#826, ADR-084 close-out addendum).** A call travels
+tool handler → `providers.call("<operation>", name=value, ...)` →
+`OperationDispatcher` (`agent_api/providers.py`, built by `AgentHost.build_dispatcher()`) →
+`AgentHost.call_operation` (`OperationSpec.bind`: named arguments only, unknown names
+refused) → `AgentHost.dispatch` (one main-thread hop) → the operation body. The GUI calls the
+same body with the app's `OpContext` (`AgentHost.op_context`, or `run_operation` inline). The
+#813 adapter bundle, the per-operation shims on `AgentHost` and their forwarders on
+`GardenPlannerApp` are deleted; `tests/unit/test_agent_scaffolding_retired.py` fails on any
+reference to their names and `tests/unit/test_agent_host_dispatcher.py`, a second net, on a forwarder under a new
+name whose body is a call after trivial assignments (only `_maybe_start_agent_api`, `_start_agent_api` and `_stop_agent_api`
+forward). What a tool asks of the server beside operations is a **capability** on the
+dispatcher: `has("render_3d")` (else `render_3d_view` refuses), `has("get_plant_lists")` (else
+the `garden://plant-lists` resource reads the library store itself) and `plan_date` (the
+`plan-my-week` prompt's default date; else today). The app has both capabilities; a stub has
+one only when it answers that operation.
+
+The registered surface with editing on is **209 tools, 7 resources and 6 prompts** (61 tools
+with the write gate off, all of them `open`; `tests/data/agent_api_surface.json` is the exact
+record):
+
+| Toolset | Tools | Open (read) | Behind the write token |
+|---------|-------|-------------|------------------------|
+| `core` | 56 | 23: `find_objects`, `get_diagnostics`, `get_history`, `get_object`, `get_object_height`, `get_plan_summary`, `list_creatable_types`, `list_layers`, `list_object_heights`, `list_object_properties`, `list_objects`, the seven `measure_*`, `nearest_objects`, `objects_in`, `objects_in_region`, `plants_in_bed`, `site_extents` | 33: object create/move/position/delete (single and several), arrange, layers (create, rename, delete, reorder, active, property, object layer), group/ungroup, copy/cut/paste/duplicate, properties, type, height, canvas size, background images (import, list, set, calibrate, remove, satellite), `undo`, `redo` |
+| `cad` | 35 | 4: `get_geometry`, `list_anchors`, `list_constraints`, `list_guides` | 31: resize, rotate, vertices, curves, arcs, text, construction lines and circles, trim/extend/split/offset/fillet/chamfer, mirror, boolean, align, distribute, the four arrays, constraints and the position lock, guides |
+| `garden` | 59 | 22: companions and compatible sets, placement, succession, tasks and calendar, soil status/mismatches/amendments, shopping list, location, plant details, guilds, the record lists | 37: species and bed links, succession plans, manual tasks and task status, soil tests, harvest, pest and journal records, propagation dates, planting records, amendment preferences, shopping items, location, seasons, guilds, food-forest layers, online species |
+| `library` | 20 | 5: `export_plant_list`, `list_custom_plants`, `list_plant_lists`, `list_seed_packets`, `search_plant_catalog` | 15: plant lists and favourites, custom plants, seed packets, guild templates, `search_plants_online`, `fetch_companion_data` |
+| `files` | 17 | 0 | 17: new/open/save, templates, recent plans, PDF/DXF/CSV/PNG/SVG export, DXF import, printing |
+| `view` | 20 | 6: `get_3d_state`, `get_selection`, `get_sun_clock`, `get_view_state`, `render_3d_view`, `render_canvas_image` | 14: workspace mode, 3D camera/analysis/walk/weather/years/photo mode, photos and tours, active tool, selection, view state, sun clock |
+| `settings` | 2 | 1: `get_app_settings` | 1: `set_app_setting` |
+
+**Never exposed.** No tool, resource, prompt, refusal text or log line reads, lists or changes
+`core/app_settings.NEVER_EXPOSED`: `agent_api_enabled`, `agent_api_port`,
+`agent_api_writes_enabled`, `agent_api_token`, `google_maps_api_key`, `trefle_api_token`,
+`perenual_api_key`, `permapeople_key_id`, `permapeople_key_secret`, nor calls
+`NEVER_EXPOSED_METHODS` (`regenerate_agent_api_token`); a refusal says only that the key "is not
+an adjustable setting". Group C (`NOT_A_CHOICE`) is stored state no tool changes, each with its
+reason; among them `unit_system` and `unit_profile`, which no tool changes yet (ADR-078/081).
+The `quality/agent-parity-exemptions.json` list is empty: no GUI action is exempted. That does
+NOT mean every GUI action has a tool: the gates still count unmigrated GUI sites (§8.38, TD-043).
 
 **Copy, repeat, mirror, boolean, find and replace (#832, ADR-084 addendum).** `ui/operations/editing.py` holds each action as a shared body that takes live items (the window's selection, the array dialogs, the Mirror tool, the Boolean preview) and an operation that takes ids; the in-app clipboard is the view's, shared by Ctrl+C/V and the tools. The array arithmetic is `core/array_layout.py` (directions in compass words, ranges pinned to the dialogs), a boolean is `plan_boolean` then `apply_boolean` with a sentence per refusal, and `find_objects` is a query over the snapshot with the matching rules of `core/item_search.py`.
 
@@ -4909,9 +4948,9 @@ bed/plant `ObjectType` name sets, drift-guarded by `tests/unit/test_agent_api_ma
 
 **Site measurements and heights (FR-AGENT-33/34).** Nine more read tools answer "how far / how big / how tall" from the same snapshot (`core/agent/site_queries.py` over `core/site_measure.py`, Qt-free, no provider seam). Pick by question: centre-to-centre `measure_distance`, edge-to-edge `measure_clearance`, point-to-point `measure_points` (bearing uses the plan's `north_angle_deg`, not the canvas angle), along a route `measure_path`, point-to-edge `measure_to_object`. Inputs are untrusted: finite numbers within 100 km, at most 200 path points; unknown ids return null. A `{lat, lon}` point needs a georeference and otherwise errors. Heights are `core/object_height.resolve_height` at the snapshot's plan date.
 
-**Read/query tools (US-D1.2).** `build_server`/`AgentApiServer` take an
-`AgentProviders` bundle (Qt-free) of main-thread-marshaled callables (`snapshot`,
-`diagnostics`) — the extension seam for render/export/write later. Tools:
+**Read/query tools (US-D1.2).** `build_server`/`AgentApiServer` take the app's
+`OperationDispatcher` (Qt-free; until #826 a bundle of main-thread-marshaled callables);
+the reads go through the `snapshot` and `diagnostics` operations. Tools:
 - **Structural/spatial** — `list_objects`, `get_object`, `objects_in_region`,
   `objects_in`, `plants_in_bed`, `nearest_objects`, `measure_distance` are pure
   functions over the snapshot (`agent_api/queries.py`, Qt-free, **linear scan** not
@@ -4968,8 +5007,8 @@ layer-bearing item visibility to match `layers` (`_hidden_layers_not_in` —
 a full override of what's shown, not a subtractive filter, so an allowed
 layer the user has toggled off live is shown anyway; restores every item's
 *original* visibility afterward), renders, and PNG-encodes — all in **one**
-atomic main-thread hop (`AgentProviders.render`, the first *parametrized*
-provider). Two things were **empirically verified**, not assumed:
+atomic main-thread hop (the `render` operation, the first *parametrized*
+one). Two things were **empirically verified**, not assumed:
 - `Image` (from `mcp.server.fastmcp.utilities.types`) isn't pydantic-representable,
   so the natural `-> list[Image | RenderMeta]` annotation crashes `build_server()`
   at decoration time; `@mcp.tool(structured_output=False)` is the verified fix,
@@ -5111,7 +5150,7 @@ read-analysis prompts, `audit-plan` and `describe-garden` (new Qt-free
 `agent_api/prompts.py`; D3 later added four more, six in all), round out the epic's
 "tools + resources + prompts" MCP surface. Four of the five D1.5 resources are one-line reuses of existing
 D1.2–D1.4 functions; `garden://species` calls `services/bundled_species_db
-.get_species_db()` directly with **no `AgentProviders` field and no
+.get_species_db()` directly with **no operation and no
 main-thread hop** — that module is Qt-free static bundled data, not live-plan
 state. Verified directly against the installed `mcp==1.28.1` source (not
 assumed, same discipline as D1.3's `Image` discovery): resource functions are
@@ -5209,7 +5248,7 @@ it itself). Since #812 the gated set also holds the four file tools. Verified en
 `mcp==1.28.1` with `stateless_http=True` that the ContextVar set in middleware
 is visible in the tool handler for the same request (chosen over a `ctx:
 Context` header read so the gate doesn't depend on FastMCP internals). The
-write itself hops to the main thread via an `AgentProviders` callable,
+write itself hops to the main thread through the dispatcher (until #826 a provider callable),
 resolves the item by UUID (`scene.find_item_by_id`), and runs
 `canvas_view.command_manager.execute(cmd)` — matching GUI *behaviour*, not
 merely reusing a `Command` class: `delete_object` mirrors
@@ -5545,8 +5584,8 @@ addendum.
 **Domain-intelligence tools (US-D3.1 #319, US-D3.2 #331).** D3 wrapped domain engines
 that already existed and were already Qt-free, and made them reachable. Both slices
 add one Qt-free module, `agent_api/domain.py`, holding the pure functions; the
-`AgentProviders` callables in `application.py` marshal them across
-`MainThreadBridge.run_on_main`. Three conventions carry across both slices and are
+operations (`ui/operations/garden.py`) run them on the main thread through the
+dispatcher (`MainThreadBridge.run_on_main`). Three conventions carry across both slices and are
 what the next D3 slice should follow:
 
 - **Honest degradation beats a plausible empty answer.** A component that did not
@@ -5648,7 +5687,7 @@ soil-capable beds when omitted. `get_soil_mismatches` returns
 `total` and disagreements. Its aggregate coverage distinguishes `no_beds`,
 `no_soil_test`, `partial_soil_tests` and `ok`. The soil prompt extracts the
 requested bed from both envelopes before rendering; it never treats an envelope
-as one bed. Real-client integration tests use `app._build_agent_providers()` and
+as one bed. Real-client integration tests use `AgentHost.build_dispatcher()` and
 call all nine new tools and both prompts over HTTP, including authenticated
 writes, refusals and undo. Direct provider tests remain useful but cannot detect
 an MCP response-schema mismatch.
@@ -6660,7 +6699,7 @@ happened. The four callers:
    view-less unit-test construction.
 3. `PropertiesPanel._add_arrange_section` — the "Arrange" row (four icon
    buttons), shown for a single selected item and for a multi-selection.
-4. `GardenPlannerApp._do_agent_arrange_object` — the Agent API's
+4. The `arrange_object` operation (`ui/operations/objects.py`) — the Agent API's
    `arrange_object` tool (§8.19).
 
 **Arrange works inside a band** (manual pass of PR #584). Ranks order an item
@@ -11741,8 +11780,9 @@ and `TestViewportChangesDoNotRender` in `tests/unit/test_minimap_widget.py`.
 
 ## 8.38 Agent parity gates (#814, #815, ADR-084)
 
-Every user action is one operation in `ui/operations/` that the GUI handler and its MCP
-tool both call. Seven gates make the build enforce it; each has planted-violation tests
+The rule: every user action is one operation in `ui/operations/` that the GUI handler and its
+MCP tool both call (not yet true everywhere: the unmigrated GUI sites are TD-043). Seven
+gates make the build enforce it; each has planted-violation tests
 (`tests/unit/test_agent_parity.py`, `tests/unit/test_agent_parity_tools.py`) and none can
 be switched off by a flag, a variable or a marker. They read names, not types: they **catch
 mistakes, not deliberate evasion** (Known holes below).
@@ -11791,7 +11831,7 @@ categories, so the owner pre-authorised them) prints a bootstrap notice that lis
 live-preview exceptions it establishes; from the next pull request a new one needs the label.
 
 **The scenario harness (G5).** `tests/parity/harness.py` builds one real `GardenPlannerApp` per
-domain test, serves its production provider graph with writes on and a token, and keeps one
+domain test, serves its production dispatcher (`AgentHost.build_dispatcher()`) with writes on and a token, and keeps one
 MCP client session in one thread. Each scenario (set-up, call, checks, declared refusals,
 optional variants) states only what is particular to its tool; the harness asserts what the
 operation's declaration implies: for `one_step`, one push, depth +1, the document (marked clean
@@ -11809,6 +11849,35 @@ and not per session: the root conftest deletes every top-level widget after each
 tests, the harness self-tests and the guards) took 53 s under `-n 0` on 2026-11-30 after
 package 2 (#817-#820, #832; 127 tools). Before it, 18 tests with 9 domain tests (64 tools) took
 10 s under `-n 6`; with 8 domains before #816 it took 10-18 s.
+
+**The state during the close-out (#826 in progress, measured 2026-12-02).** `check_agent_parity.py` passes;
+`tests/parity` has one scenario per registered tool (209, pinned by
+`test_every_registered_tool_has_exactly_one_scenario`); the exemption list is empty; G3's
+baseline is zero. The other baselines are NOT zero; #826's acceptance row asks for zero (apart
+from the live-preview entries), so that row is unmet (TD-043) and burns down in follow-up pull
+requests: G1 counts 60 constructions of 36 command classes and 66 pushes, G2 48 writes of 38
+kinds, G7 378 actions and connections, plus 57 key tables (95 key codes). What they are, by kind:
+
+- *A data-changing GUI action with NO operation* (16 of the 174 G1/G2 sites): Set North
+  Orientation, the saved camera tours (save, rename, delete), the Plant Grid tool's commit,
+  placing and editing a reference point, and the unit profile in Preferences. An agent cannot
+  do these today; each needs an operation and a tool.
+- *A GUI handler older than its operation that builds the same command* (85 sites: the Layers panel's
+  add, rename, delete, visibility, lock and opacity; the Tasks view; Properties-panel rows;
+  canvas creation tools). The operation exists and the agent uses it; the GUI's copy is a
+  migration still to do, one site at a time, without raising a number. Where the GUI and the
+  operation refuse differently (the agent's delete refuses a locked layer, the panel does not),
+  the migration is an owner decision, not a mechanical change.
+- *Command factories that operations call* (`core/commands.py`, `core/guild_commands.py`,
+  `ui/canvas/geometry_apply.py`, `ui/object_property_apply.py`): the construction is counted
+  where it is written, though the push happens in the operation.
+- *Live drags* (vertex handles, drag constraints, the opacity slider): the item has already
+  changed and the command is registered at release; the six resize and rotate handles are the
+  listed `live_preview_exceptions`.
+- *G2 writes that are not plan actions*: the Preferences dialog's API keys and Agent API
+  switches (never exposed to an agent, §8.19), a tool's memory of its last value, the window
+  geometry, the project lifecycle inside load/save/new and autosave recovery, and the plant
+  library sync on load.
 
 **Known holes.** Each is planted as an `xfail(strict=True)` test in
 `tests/unit/test_agent_parity.py`; the day one closes, its test fails and this list is updated

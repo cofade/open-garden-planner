@@ -569,7 +569,7 @@ def test_the_food_forest_button_and_the_switch_are_one_undo_step_each(
 
 
 def _session(window: GardenPlannerApp, qtbot: Any, calls: Any) -> dict[str, Any]:
-    server, _ = start_server(window._build_agent_providers(), write_token=TOKEN,
+    server, _ = start_server(window._agent_host.build_dispatcher(), write_token=TOKEN,
                              writes_enabled=True)
     results: dict[str, Any] = {}
 
@@ -712,7 +712,7 @@ def test_the_setup_tools_are_one_undo_step_each_over_mcp(
 def test_the_write_tools_are_absent_without_the_token_and_the_reads_stay(
     window: GardenPlannerApp, qtbot: Any
 ) -> None:
-    server, _ = start_server(window._build_agent_providers(), write_token=None,
+    server, _ = start_server(window._agent_host.build_dispatcher(), write_token=None,
                              writes_enabled=False)
     names: dict[str, Any] = {}
 

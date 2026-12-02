@@ -122,10 +122,40 @@ These are illustrative layouts for learning the app: adapt plants, spacing and d
 - **Plan Timeline**: One date controls plant presence, growth and sunlight; edit planting/removal dates, scrub months and keep an enabled 2D hours-of-sun map current. A location link guides solar setup when coordinates are missing
 - **Photos & Video**: Develop the 3D view like a photo (exposure, focus, colour grade) and save it up to 4K; fly a camera through the garden, or watch a day or a season go by, and save it as an MP4 video or a PNG sequence. Offline, on your own computer.
 - **Sun, Shade & 3D**: Analytic 2D shadows and hours-of-sun maps for your garden's location, date and time; a 3D view beside the plan (Plan / 3D / Split) lit by the same sun, with shadows, plant growth over the simulated dates and a walk mode — it follows every edit. Its Analyze menu lays the same 2D shadows or the hours-of-sun map on the 3D ground (click the map to read a spot), draws the sun's path with a compass, plays the day, jumps years ahead with a before/after view, and takes roofs off while fading what hides the selection. Flat ground only; frame rate depends on your graphics card (a software fallback exists)
-- **AI Agent Integration**: Embedded MCP server exposes the live plan for reading and visualization, and, behind an optional edit token, for editing (including stable low-level geometry), saving and export
+- **AI Agent Integration**: Embedded MCP server exposes the live plan for reading and visualization, and, when you allow editing, for editing, saving and export (see [AI assistants](#ai-assistants))
 - **Modern UI**: Clean interface with light and dark modes, keyboard shortcuts
 - **Offline Examples & Templates**: Start from thirteen example gardens or reuse a plan with site/history data removed. Review names and free-form text before sharing.
 - **Auto-Save**: Periodic auto-save with crash recovery
+
+## AI assistants
+
+The app runs a small MCP server on your own computer (127.0.0.1 only; on by default, it
+can be switched off in Preferences). Any MCP client, such as Claude Code, Cursor or Codex,
+can then work with the plan that is open on screen.
+
+- **Without editing** (the default), an assistant gets 61 tools that read: the plan,
+  objects, geometry, measurements, diagnostics, garden data and pictures of the 2D and 3D
+  views. Reads need no token.
+- **With "Allow AI assistants to edit the plan"** switched on in Preferences, 209 tools
+  are registered, and every non-read call must carry the secret token. A plan edit is one undo
+  step on the same history as your own, so Ctrl+Z takes it back.
+- Tools come in toolsets (`core`, `cad`, `garden`, `library`, `files`, `view`,
+  `settings`); a client can list only some of them with `?toolsets=` in the connect URL.
+- **Never exposed** to any tool: the Agent API switch, its port, the editing switch, the
+  token, and every stored API key (Google Maps, Trefle, Perenual, Permapeople ID and
+  secret).
+- The network tools (satellite background, online plant search, companion data) send
+  requests to those services with your keys and may count against your quota; Google Maps
+  requests can be billed to your account.
+- **Not every action has a tool yet.** An assistant cannot set the plan's north
+  orientation, save, rename or delete a saved camera tour, use the Plant Grid tool, place
+  or edit a reference point, or change the measurement units. Some other GUI paths still
+  build their own change instead of the shared operation an assistant uses; the build
+  counts them and only lets that number shrink. No action is formally exempted
+  (`quality/agent-parity-exemptions.json` is empty), and the final coverage review is
+  still pending. The server is loopback-only with token-gated writes;
+  it strips the token from each request and keeps no access log, but your AI client stores
+  the connect URL with the token in its own configuration.
 
 ## Installation
 

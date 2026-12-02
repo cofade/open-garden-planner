@@ -185,8 +185,8 @@ def test_the_application_builds_its_provider_with_the_tool(
     monkeypatch.setattr(workspace_module, "_platform_draws_no_window", lambda: True)
     window = GardenPlannerApp()
     qtbot.addWidget(window)
-    providers = window._agent_host._build_agent_providers()
-    assert providers.render_3d is not None
+    providers = window._agent_host.build_dispatcher()
+    assert providers.has("render_3d")
     with pytest.raises(CaptureRefused) as refused:
         providers.call("render_3d", camera=None, size=(640, 360))   # no 3D view was ever opened
     assert refused.value.code == "unavailable"

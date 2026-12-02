@@ -118,7 +118,7 @@ def mcp_server(app: Any):
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     server = AgentApiServer(
-        app._build_agent_providers(), port=port,
+        app._agent_host.build_dispatcher(), port=port,
         writes_enabled=True, write_token="task-soil-test-token",
     )
     server.start()
@@ -1471,4 +1471,4 @@ class TestProviderWiring:
 
 def _bundle(app: Any):
     """The same provider graph the running application's server uses."""
-    return app._build_agent_providers()
+    return app._agent_host.build_dispatcher()

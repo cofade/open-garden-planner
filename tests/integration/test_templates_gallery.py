@@ -173,7 +173,7 @@ def test_template_load_strips_personal_data_even_from_an_ordinary_plan(window, t
 
 
 def test_examples_resource_over_real_transport_is_read_only(window, qtbot):
-    server, _ = start_server(window._build_agent_providers())
+    server, _ = start_server(window._agent_host.build_dispatcher())
     result = {}
 
     async def read():

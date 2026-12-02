@@ -12,11 +12,11 @@ from open_garden_planner.core.agent.schema import EditWriteResult, GeometryResul
 from open_garden_planner.core.polygon_limits import MAX_POLYGON_VERTICES
 
 if TYPE_CHECKING:
-    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.providers import OperationDispatcher
     from open_garden_planner.agent_api.registry import Registrar
 
 
-def register(r: Registrar, providers: AgentProviders) -> None:
+def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the geometry tools on ``r``."""
 
     @r.tool(effect="read", gate="open", toolset="cad")
