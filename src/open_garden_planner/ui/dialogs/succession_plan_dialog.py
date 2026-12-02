@@ -497,19 +497,19 @@ class SuccessionPlanDialog(QDialog):
         bind_signal(
             add_btn.clicked,
             self._on_add,
-            view_only="Adds an entry to the dialog's unsaved plan; the plan is written on OK.",
+            view_only="Adds an entry to the dialog's unsaved plan; after OK the main window writes it (SetSuccessionPlanCommand, counted).",
         )
         edit_btn = QPushButton(self.tr("Edit Entry"))
         bind_signal(
             edit_btn.clicked,
             self._on_edit,
-            view_only="Edits an entry of the dialog's unsaved plan; the plan is written on OK.",
+            view_only="Edits an entry of the dialog's unsaved plan; after OK the main window writes it (SetSuccessionPlanCommand, counted).",
         )
         del_btn = QPushButton(self.tr("Delete Entry"))
         bind_signal(
             del_btn.clicked,
             self._on_delete,
-            view_only="Removes an entry from the dialog's unsaved plan; the plan is written on OK.",
+            view_only="Removes an entry from the dialog's unsaved plan; after OK the main window writes it (SetSuccessionPlanCommand, counted).",
         )
         btn_row.addWidget(add_btn)
         btn_row.addWidget(edit_btn)

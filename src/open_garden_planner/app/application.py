@@ -5003,6 +5003,15 @@ class GardenPlannerApp(QMainWindow):
 
     def keyPressEvent(self, event) -> None:
         """Handle preview-mode keys and an Esc nothing else consumed."""
+        # One declaration for both Esc branches below (gate G7 counts a key per handler).
+        is_escape = event.key() == declare_key(
+            "GardenPlannerApp.keyPressEvent", Qt.Key.Key_Escape,
+            view_only=(
+                "Leaves the full-screen preview, or leaves the canvas's innermost mode or ends "
+                "the active tool as picking another tool does (the agent's set_active_tool runs "
+                "the same deactivate); a pending text note is settled by that tool's cancel()."
+            ),
+        )
         if event.key() == declare_key(
             "GardenPlannerApp.keyPressEvent", Qt.Key.Key_F11, op="set_view_state"
         ):
@@ -5010,14 +5019,7 @@ class GardenPlannerApp(QMainWindow):
                                      hide_recording=True)
             event.accept()
             return
-        if self._preview_mode and event.key() == declare_key(
-            "GardenPlannerApp.keyPressEvent", Qt.Key.Key_Escape,
-            view_only=(
-                "Leaves the innermost mode or ends the active tool, as picking another tool does "
-                "(the agent's set_active_tool runs the same deactivate); a pending text note is "
-                "settled by the tool's own cancel, counted at TextTool and CalloutTool."
-            ),
-        ):
+        if self._preview_mode and is_escape:
             # One Esc means the same thing wherever the focus is: first leave
             # the tool picked inside the preview, then leave the preview. When
             # the canvas has the focus it already consumed that first Esc; this
@@ -5031,7 +5033,7 @@ class GardenPlannerApp(QMainWindow):
         # canvas: right after a tool was picked, or while a drilled-down member
         # is edited, the focus is in a panel or the search field (manual test,
         # PR #783).
-        if event.key() == Qt.Key.Key_Escape and self.canvas_view.handle_escape():
+        if is_escape and self.canvas_view.handle_escape():
             event.accept()
             return
         super().keyPressEvent(event)

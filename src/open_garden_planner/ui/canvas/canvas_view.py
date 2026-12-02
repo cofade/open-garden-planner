@@ -3676,16 +3676,20 @@ class CanvasView(QGraphicsView):
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """Handle key press for tool operations and editing."""
-        # Esc's narrower meanings (calibration, vertex editing, group
-        # drill-down) take an Esc of their own before a tool is ended.
-        if event.key() == declare_key(
+        # One declaration for both Esc tests in this handler (gate G7 counts a key per
+        # handler): the inner-mode branch here and ``escape_ends_tool`` below.
+        is_escape = event.key() == declare_key(
             "CanvasView.keyPressEvent", Qt.Key.Key_Escape,
             view_only=(
-                "Leaves the innermost mode or ends the active tool, as picking another tool does "
-                "(the agent's set_active_tool runs the same deactivate); a pending text note is "
-                "settled by the tool's own cancel, counted at TextTool and CalloutTool."
+                "Leaves the innermost mode, or ends the active tool as picking another tool "
+                "does (the agent's set_active_tool runs the same deactivate). The active "
+                "tool's own key_press sees the Esc first; the Text and Callout tools' Esc "
+                "settles a pending note there and is counted at those tools."
             ),
-        ) and self._escape_inner_mode():
+        )
+        # Esc's narrower meanings (calibration, vertex editing, group
+        # drill-down) take an Esc of their own before a tool is ended.
+        if is_escape and self._escape_inner_mode():
             event.accept()
             return
 
@@ -3790,7 +3794,7 @@ class CanvasView(QGraphicsView):
         # Delegate to active tool first
         tool = self._tool_manager.active_tool
         escape_ends_tool = (
-            event.key() == Qt.Key.Key_Escape
+            is_escape   # declared at the top of this handler
             and getattr(tool, "tool_type", None) is not ToolType.SELECT
         )
         if escape_ends_tool and _in_text_edit:
