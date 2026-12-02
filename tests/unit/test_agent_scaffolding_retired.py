@@ -6,17 +6,27 @@ operation dispatcher. #826 removes them in two pull requests: the tests first (t
 call an operation through the dispatcher, ``tests/operation_calls.call_op``, or serve a
 ``stub_dispatcher``), then the deletion.
 
-This file is the gate between the two. A test calls none of it; the only tests that
-still name it are the ones whose subject IS the scaffolding, and they go with it. Every
-reference, the shims' own definitions included, is counted file by file in
-``quality/agent-scaffolding-baseline.json`` under the repository's never-raise rule (as
-``quality/agent-parity-baseline.json``): a count above the file fails, a count below it
-fails until the file is lowered, and the file may not rise over the base branch's. The
-deletion pull request can only lower it; it ends with both sections empty.
+This file is the gate between the two, and it is transitional. A test calls none of
+the scaffolding; the only tests that still name it are the ones whose subject IS the
+scaffolding, and they go with it. Every reference (a definition, an attribute, a name,
+an imported name, or a string constant such as a ``getattr``/``setattr`` name) is
+counted file by file in ``quality/agent-scaffolding-baseline.json`` under the
+repository's never-raise rule: a count above the file fails, and a count below it fails
+until the file is lowered.
 
-Names are matched exactly (a definition, an attribute or a name in the syntax tree, not
-a text pattern), so ``_agent_frost_alerts``, ``_agent_api_*`` widgets or
-``_agent_engine``, which are not scaffolding, are never counted.
+**The deletion pull request's obligation:** replace the equality-with-baseline check by
+a hard ``assert _counts() == {"tests": {}, "production": {}}`` and delete the JSON file.
+Until then the baseline only shrinks.
+
+**Limits, for the deletion pull request's reviewer.** Names are matched exactly against
+the operation registry and a frozen helper list, so ``_agent_frost_alerts``,
+``_agent_api_*`` widgets or ``_agent_engine``, which are not scaffolding, are never
+counted; but a shim RENAMED to a name outside that set is not counted either (the host
+classes' prefix check catches only the usual prefixes on ``AgentHost`` and
+``GardenPlannerApp``), and only ``tests/``, ``src/``, ``scripts/`` and ``installer/``
+are scanned. The comparison of the file with the base branch's copy runs only where
+``origin/master`` or ``master`` exists (locally, or a full clone); CI's shallow test
+shards have neither, and there the comparison does not run.
 """
 
 from __future__ import annotations
@@ -39,6 +49,7 @@ from open_garden_planner.core.operations import OPERATIONS
 pytestmark = pytest.mark.guard
 
 ROOT = Path(__file__).resolve().parents[2]
+_THIS_FILE = Path(__file__).resolve()
 
 #: The shims that call a shared helper of ``ui/operations/`` rather than an operation
 #: (frozen at #826: after the deletion they no longer exist to be read from the class).
@@ -74,7 +85,7 @@ BASELINE = "quality/agent-scaffolding-baseline.json"
 SECTIONS = {"tests": ("tests",), "production": ("src", "scripts", "installer")}
 
 #: The classes that carry the shims: a method with a shim's prefix on either must be a
-#: name the gate knows, so a new ``_agent_<x>`` cannot slip past the counts.
+#: name the gate knows (a renamed shim without such a prefix is not seen; see above).
 SHIM_CLASSES = {
     "src/open_garden_planner/app/agent_host.py": "AgentHost",
     "src/open_garden_planner/app/application.py": "GardenPlannerApp",
@@ -85,15 +96,21 @@ Counts = dict[str, dict[str, int]]
 
 
 def _references(source: str) -> int:
-    """How many definitions, attributes, names and imported names are scaffolding.
+    """How many definitions, attributes, names, imported names and string constants
+    are scaffolding.
 
     A definition counts wherever it is (a method of any class, a function, a class): a
-    shim left defined on ``AgentHost`` is scaffolding as much as a call of it.
+    shim left defined on ``AgentHost`` is scaffolding as much as a call of it. A string
+    constant counts when it IS a scaffolding name, so ``getattr(app, "_do_agent_x")``
+    and ``setattr`` by name are seen (a docstring that mentions one in a sentence is
+    not, since the whole string must be the name).
     """
     count = 0
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
             count += node.name in SCAFFOLDING
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            count += node.value in SCAFFOLDING
         elif isinstance(node, ast.Attribute):
             count += node.attr in SCAFFOLDING
         elif isinstance(node, ast.Name):
@@ -107,6 +124,8 @@ def _table(*folders: str) -> dict[str, int]:
     table: Counter[str] = Counter()
     for folder in folders:
         for path in sorted((ROOT / folder).rglob("*.py")):
+            if path == _THIS_FILE:   # the gate's own name lists are data, not references
+                continue
             found = _references(path.read_text(encoding="utf-8"))
             if found:
                 table[path.relative_to(ROOT).as_posix()] = found
@@ -144,18 +163,31 @@ def _git(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _base_baseline() -> Counts | None:
-    """The baseline file at the merge base with ``origin/master`` (else ``master``),
-    found as ``scripts/check_agent_parity.py`` finds its base; None when the base has
-    no such file (the pull request that introduces it) or there is no git history."""
+#: What :func:`_base_baseline` found besides a file: the base is there but has no
+#: baseline file (the pull request that introduces it), or there is no base to read.
+NO_FILE = "no file"
+UNAVAILABLE = "unavailable"
+
+
+def _base_baseline() -> Counts | str:
+    """The baseline file at the merge base with ``origin/master`` (else ``master``).
+
+    :data:`NO_FILE` when that commit has no such file; :data:`UNAVAILABLE` when neither
+    branch exists in this checkout (CI's shallow test shards) or git cannot run.
+    """
     for branch in ("origin/master", "master"):
-        if _git("rev-parse", "--verify", "--quiet", f"{branch}^{{commit}}").returncode:
-            continue
+        try:
+            if _git("rev-parse", "--verify", "--quiet", f"{branch}^{{commit}}").returncode:
+                continue
+        except OSError:
+            return UNAVAILABLE
         merge_base = _git("merge-base", "HEAD", branch)
         ref = merge_base.stdout.strip() if merge_base.returncode == 0 else branch
+        if _git("cat-file", "-e", f"{ref}:{BASELINE}").returncode != 0:
+            return NO_FILE
         shown = _git("show", f"{ref}:{BASELINE}")
-        return _baseline(shown.stdout) if shown.returncode == 0 else None
-    return None
+        return _baseline(shown.stdout) if shown.returncode == 0 else UNAVAILABLE
+    return UNAVAILABLE
 
 
 def test_the_counts_are_the_committed_baseline() -> None:
@@ -173,10 +205,21 @@ def test_the_counts_are_the_committed_baseline() -> None:
 
 def test_the_baseline_never_rises_above_the_base_branch() -> None:
     """The committed file itself may only shrink, compared with the merge base's file.
-    There is nothing to compare in the pull request that introduces it."""
+
+    This comparison runs ONLY where ``origin/master`` or ``master`` exists (locally, or
+    a full clone). In CI's shallow test shards neither exists and the test passes
+    without comparing anything; the deletion pull request removes the file altogether.
+    The pull request that introduces the file has no base file to compare with.
+    """
     base = _base_baseline()
-    if base is not None:
-        assert not _rises(_committed(), base), "a scaffolding count was raised over the base"
+    if isinstance(base, str):
+        assert base in (NO_FILE, UNAVAILABLE), base
+        print(
+            "agent-scaffolding baseline: not compared with the base branch "
+            f"({'the base has no baseline file' if base == NO_FILE else 'no origin/master or master in this checkout'})"
+        )
+        return
+    assert not _rises(_committed(), base), "a scaffolding count was raised over the base"
 
 
 def test_every_shim_on_the_hosts_is_a_name_the_gate_knows() -> None:
@@ -221,6 +264,35 @@ def test_the_scan_sees_a_leftover_shim_definition() -> None:
         "class AgentProviders:\n"
         "    pass\n"
     ) == 3
+
+
+def test_the_scan_sees_a_scaffolding_name_given_as_a_string() -> None:
+    """``getattr``/``setattr`` by name reach a shim without an attribute node; the whole
+    string must be the name, so a sentence that mentions one is not counted."""
+    assert _references(
+        "getattr(window, '_do_agent_move_object')(item_id='a', dx=1.0, dy=0.0)\n"
+        "monkeypatch.setattr(window, '_agent_undo', lambda: None)\n"
+        "note = 'calls _agent_undo once'\n"
+        "key = '_agent_api_port'\n"
+    ) == 2
+
+
+def test_the_base_lookup_says_which_case_it_met() -> None:
+    """A base without the file and no base at all are told apart, never mixed up."""
+    base = _base_baseline()
+    assert isinstance(base, dict) or base in (NO_FILE, UNAVAILABLE), base
+
+
+def test_a_checkout_without_the_base_branch_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """CI's shallow shards: no ``origin/master``, no ``master``. Unavailable, not "no
+    file", so the message cannot claim the base was read."""
+    def no_branches(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(list(args), 1, "", "")
+
+    monkeypatch.setattr(sys.modules[__name__], "_git", no_branches)
+    assert _base_baseline() == UNAVAILABLE
 
 
 def test_a_rise_is_reported_and_a_fall_is_not() -> None:

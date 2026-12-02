@@ -358,8 +358,5 @@ class TestSelftestProviderStub:
         assert isinstance(first, ast.Call) and isinstance(first.func, ast.Name), first
         assert first.func.id == "stub_dispatcher"
         assert not first.args and not first.keywords, "the stub answers no operation"
-        assert not [
-            node for node in ast.walk(tree)
-            if isinstance(node, ast.Name | ast.Attribute)
-            and "AgentProviders" in (getattr(node, "id", "") or getattr(node, "attr", ""))
-        ]
+        # That main.py names no provider bundle is the scaffolding gate's job
+        # (tests/unit/test_agent_scaffolding_retired.py: main.py has no entry there).
