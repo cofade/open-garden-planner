@@ -1214,8 +1214,9 @@ class GardenItemMixin(PositionLockMixin):
                 if grid_enabled
                 else QCoreApplication.translate("BedActions", "Show Grid")
             )
-            actions.toggle_grid = bind_action(label, op="set_object_properties", parent=menu)
-            menu.addAction(actions.toggle_grid)
+            grid_action = bind_action(label, op="set_object_properties", parent=menu)
+            menu.addAction(grid_action)
+            actions.toggle_grid = grid_action
         if supports_soil:
             # The dialog's answer is recorded by record_soil_test's body (add_soil_record).
             soil_action = bind_action(
@@ -1237,11 +1238,12 @@ class GardenItemMixin(PositionLockMixin):
         menu.addAction(harvest_action)
         actions.log_harvest = harvest_action
         # The dialog's answer is the set_succession_plan operation's (the app's handler).
-        actions.plan_succession = bind_action(
+        succession_action = bind_action(
             QCoreApplication.translate("BedActions", "Plan Succession…"),
             op="set_succession_plan", parent=menu,
         )
-        menu.addAction(actions.plan_succession)
+        menu.addAction(succession_action)
+        actions.plan_succession = succession_action
         return actions
 
     def dispatch_bed_action(
