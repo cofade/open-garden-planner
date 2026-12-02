@@ -53,6 +53,18 @@ def common_messages() -> dict[str, str]:
     }
 
 
+def photo_messages() -> dict[str, str]:
+    """Texts for the codes of a record's photo (``records.PHOTO_CODES``): the pest, harvest
+    and journal dialogs' Attach Photo run that check and copy (#826 group B)."""
+    return {
+        "invalid_photo": QCoreApplication.translate("OperationRefusal", "That file is not a photo the app can use"),
+        "plan_not_saved": QCoreApplication.translate("OperationRefusal", "Save the plan first: photos are copied into a folder next to it"),
+        "photo_not_found": QCoreApplication.translate("OperationRefusal", "The photo file no longer exists"),
+        "not_an_image": QCoreApplication.translate("OperationRefusal", "That file is not an image the app can read"),
+        "photo_copy_failed": QCoreApplication.translate("OperationRefusal", "The photo could not be copied next to the plan"),
+    }
+
+
 def message_for(messages: Mapping[str, str], error: BaseException) -> str:
     """The text ``messages`` holds for ``error``'s code; never raises.
 

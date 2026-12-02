@@ -31,7 +31,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.app.paths import default_dialog_dir
-from open_garden_planner.core.record_photos import copy_photo_into_project
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.models.journal_note import JournalNote
 from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.operations.binding import bind_signal
@@ -107,7 +107,7 @@ class JournalNoteDialog(QDialog):
 
         btn_col = QVBoxLayout()
         self._attach_photo_btn = QPushButton(self.tr("Attach Photo…"))
-        self._attach_photo_btn.clicked.connect(self._on_attach_photo)
+        bind_signal(self._attach_photo_btn.clicked, self._on_attach_photo, op="add_journal_note")
         btn_col.addWidget(self._attach_photo_btn)
 
         self._remove_photo_btn = QPushButton(self.tr("Remove Photo"))
@@ -177,14 +177,15 @@ class JournalNoteDialog(QDialog):
         )
         if not path_str:
             return
-        src = Path(path_str)
+        from open_garden_planner.core.tools.refusal_messages import message_for, photo_messages
+        from open_garden_planner.ui.operations.records import attach_photo
+
         try:
-            rel = copy_photo_into_project(project_dir, src, "journal")
-        except OSError as exc:
+            # The operation's own photo half: the same checks and the same copy (#826).
+            rel = attach_photo(self._project_manager, path_str, "journal")
+        except OperationRefused as refused:
             QMessageBox.warning(
-                self,
-                self.tr("Photo attach failed"),
-                self.tr("Could not copy photo: {err}").format(err=str(exc)),
+                self, self.tr("Photo attach failed"), message_for(photo_messages(), refused)
             )
             return
         self._copied_photos.append(rel)

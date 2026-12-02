@@ -160,8 +160,21 @@ def find_record(records: list[Any], record_id: str) -> Any | None:
 # -- photos ----------------------------------------------------------------------
 
 
+#: Every code the photo half of a record write can raise (:func:`attach_photo` too):
+#: the dialogs' Attach Photo maps each to a text (``refusal_messages.photo_messages``).
+PHOTO_CODES = frozenset({
+    "invalid_photo", "plan_not_saved", "photo_not_found", "not_an_image", "photo_copy_failed",
+})
+
+
 def check_photo_file(ctx: OpContext, photo_file: object) -> Path:
-    """Validate a photo an agent names; nothing is copied yet.
+    """Validate a photo an agent names; nothing is copied yet (:func:`check_photo_source`)."""
+    return check_photo_source(ctx.project_manager, photo_file)
+
+
+def check_photo_source(project_manager: Any, photo_file: object) -> Path:
+    """Validate a photo an agent names, or the dialogs' Attach Photo picks; nothing is
+    copied yet.
 
     Refused when the plan has never been saved (the dialog disables its button for the
     same reason: the copy goes next to the plan), when the path is not an existing file,
@@ -174,7 +187,7 @@ def check_photo_file(ctx: OpContext, photo_file: object) -> Path:
         raise OperationRefused(
             "invalid_photo", "photo_file must be the absolute path of an image file."
         )
-    if project_directory(getattr(ctx.project_manager, "current_file", None)) is None:
+    if project_directory(getattr(project_manager, "current_file", None)) is None:
         raise OperationRefused(
             "plan_not_saved",
             "A photo is copied into a folder next to the plan, so save the plan first "
@@ -226,7 +239,21 @@ def store_photo(ctx: OpContext, source: Path, kind: str) -> str:
 
     The LAST step of an operation, after every refusal, so a refused call leaves no file.
     """
-    folder = project_directory(getattr(ctx.project_manager, "current_file", None))
+    return store_photo_for(ctx.project_manager, source, kind)
+
+
+def attach_photo(project_manager: Any, photo_file: str, kind: str) -> str:
+    """The photo half of ``add_pest_log``, ``add_harvest_record`` and ``add_journal_note``
+    (and their edits), run by the dialogs' Attach Photo (#826 group B): check the picked
+    file and copy it next to the plan; return the stored (relative) path. The dialog
+    puts that path in its record, which the operation then stores; a refusal copies
+    nothing."""
+    return store_photo_for(project_manager, check_photo_source(project_manager, photo_file), kind)
+
+
+def store_photo_for(project_manager: Any, source: Path, kind: str) -> str:
+    """:func:`store_photo`'s body, given the plan's project manager."""
+    folder = project_directory(getattr(project_manager, "current_file", None))
     if folder is None:  # unreachable after check_photo_file; kept as a refusal, not a crash
         raise OperationRefused("plan_not_saved", "Save the plan first with save_plan.")
     try:

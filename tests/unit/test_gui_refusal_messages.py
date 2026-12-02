@@ -795,3 +795,17 @@ def test_the_arrow_key_nudge_has_a_text_for_every_move_code(qtbot: Any) -> None:
     messages = CanvasView.nudge_refusal_messages()
     assert selection.MOVE_OBJECTS_CODES - set(messages) == set()
     assert all(isinstance(text, str) and text for text in messages.values())
+
+
+def test_attach_photo_has_a_text_for_every_photo_code(qtbot: Any) -> None:
+    """#826 group B: the pest, harvest and journal dialogs' Attach Photo run the record
+    operations' own photo half; every code it can raise has a text."""
+    from open_garden_planner.core.tools.refusal_messages import photo_messages
+    from open_garden_planner.ui.operations import records
+
+    raised = literal_codes(records.attach_photo, records.check_photo_source,
+                           records.store_photo_for)
+    assert raised - records.PHOTO_CODES == set(), "attach_photo: raised but not declared"
+    messages = photo_messages()
+    assert records.PHOTO_CODES - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())

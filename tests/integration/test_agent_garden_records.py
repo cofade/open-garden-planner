@@ -25,6 +25,16 @@ from open_garden_planner.ui.canvas.items.rectangle_item import RectangleItem
 from tests.agent_api_helpers import start_server
 from tests.integration.test_agent_api_writes import TOKEN, _run
 
+
+def _real_png(path: Path) -> None:
+    """A tiny image the reader accepts: Attach Photo runs the operation's own photo check,
+    which refuses a file that is not an image (#826 group B)."""
+    from PyQt6.QtGui import QColor, QImage
+
+    image = QImage(4, 4, QImage.Format.Format_RGB32)
+    image.fill(QColor("green"))
+    assert image.save(str(path))
+
 Step = tuple[str, dict[str, Any]] | Callable[[list[Any]], tuple[str, dict[str, Any]]]
 
 
@@ -681,7 +691,7 @@ def test_a_refused_note_takes_back_the_photo_its_dialog_copied(
 
     monkeypatch.setattr(window._project_manager, "_current_file", tmp_path / "plan.ogp")
     source = tmp_path / "leaf.png"
-    source.write_bytes(b"\x89PNG\r\n\x1a\n")
+    _real_png(source)
     monkeypatch.setattr(journal_note_dialog.QFileDialog, "getOpenFileName",
                         lambda *_a, **_k: (str(source), ""))
     assert journal_note_dialog.QFileDialog is QFileDialog
@@ -751,7 +761,7 @@ def test_a_cancelled_or_replaced_photo_copy_is_taken_back(
     sources = []
     for name in ("first.png", "second.png"):
         source = tmp_path / name
-        source.write_bytes(b"png")
+        _real_png(source)
         sources.append(source)
     picks = iter(sources * 2)
     monkeypatch.setattr(journal_note_dialog.QFileDialog, "getOpenFileName",
