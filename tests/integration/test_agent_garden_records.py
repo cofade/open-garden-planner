@@ -322,6 +322,8 @@ def test_a_harvest_an_agent_wrote_shows_in_the_harvest_tab_and_survives_save_and
                                 "date": "2026-06-01"})])
     assert not added.isError, _text(added)
     window.harvest_view.refresh()
+    # The tab's Export CSV runs export_csv with the app's one context (#826 group B).
+    assert window.harvest_view._operation_context is window._agent_host.op_context
     table = window.harvest_view._table
     assert table.rowCount() == 1
     assert table.item(0, 0).text() == "Tomato"
