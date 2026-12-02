@@ -273,9 +273,9 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
   sun), #1029 (SVG polish). Owner calls
   wait on #806 (eye-level night), #809, #831 (pane AO) and #1012 (`aoBias` swim).
 - Live decisions that constrain the next change:
-  - Agent parity (epic #810, ADR-084): P1-P4 shipped (P4 #824, #835, #825 in v1.48.0);
-    next P5 (#826), the close-out with the final Claude Fable review. Rules: ADR-084 (package-3
-    addendum on) and ADR-036 addenda, §8.19, §8.11.8 (settings no tool reaches).
+  - Agent parity (epic #810, ADR-084): #826 retired the scaffolding; tools reach their
+    operations only via `OperationDispatcher` (`AgentHost.build_dispatcher()`), gates refuse
+    a shim. Pending: #826 Fable review. Rules: ADR-084/036 addenda, §8.19, §8.11.8.
   - 3D Model reuse (#531, ADR-069 addendum): a regrown part loads new buffers into the
     geometry object its live Model already has (`BufferGeometry.reload`); never a new
     geometry object on a live Model. Cache releases count `Quick3DSink.items_retired`.
