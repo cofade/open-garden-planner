@@ -74,7 +74,10 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         anchor (origin lat/lon at origin x/y cm, scale, rotation, ground-control points,
         the calibration affine), the plan's north angle, the canvas corners and extent in
         (lat, lon) (null, with ``bounds_note``, when a corner lies beyond the
-        projection's reach), and the conversion status. ``fit_north_angle_deg`` / ``north_locked``
+        projection's reach: past a pole, or half the way round in longitude), and the
+        conversion status. The longitude extent is crossing-aware: min_lon is the west
+        edge and max_lon the east edge, so across the antimeridian one of them lies
+        beyond +-180 and ``crosses_antimeridian`` is true. ``fit_north_angle_deg`` / ``north_locked``
         report whether the conversion is locked to a north angle: a calibration, a
         satellite binding and set_georeference(north_lock=true) are, so changing the
         plan's north later does not move them; any other georeference follows the plan's

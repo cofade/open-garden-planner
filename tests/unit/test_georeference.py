@@ -646,3 +646,37 @@ def test_a_one_point_refit_keeps_the_fitted_rotation_and_scale() -> None:
     # a moved first point shifts the whole mapping by the same amount, and only that
     moved = _fit(two, [ControlPoint(lat1, lon1, 50.0, -20.0)], 0.0).georeference
     assert _g2s(lat2, lon2, moved, 0.0) == pytest.approx((350.0, 1980.0), abs=1e-6)
+
+
+def test_a_small_canvas_across_the_antimeridian_reports_a_small_longitude_extent() -> None:
+    """A 10 m canvas whose centre sits just west of 180 degrees: its extent is about
+    0.0001 degrees wide, not nearly 360, and it says that it crosses."""
+    georef = PlanGeoreference(10.0, 179.99999, 500.0, 500.0)
+    info = georeference_bounds(georef, 1000.0, 1000.0, north_angle_deg=0.0)
+    _m_lat, m_lon = meters_per_degree(10.0)
+    assert info["max_lon"] - info["min_lon"] == pytest.approx(10.0 / m_lon, rel=1e-6)
+    assert info["min_lon"] < 180.0 < info["max_lon"]
+    assert info["crosses_antimeridian"] is True
+    # the corners keep folded longitudes: the east ones are just east of -180
+    assert info["corners"]["north_east"]["lon"] < -179.9999
+    calm = georeference_bounds(BERLIN, 1000.0, 1000.0, north_angle_deg=0.0)
+    assert calm["crosses_antimeridian"] is False and calm["min_lon"] < calm["max_lon"]
+
+
+def test_a_scene_point_half_the_world_away_in_longitude_is_refused() -> None:
+    """Near the pole at a tiny plan scale a scene point can lie more than 180 degrees of
+    longitude from the origin; its wrapped longitude maps back to another scene point,
+    so the conversion refuses it instead of answering a wrong place."""
+    georef = PlanGeoreference(89.9, 10.0, cm_per_meter_x=0.01, cm_per_meter_y=0.01)
+    _m_lat, m_lon = meters_per_degree(89.9)
+    far_x = 200.0 * m_lon * 0.01  # 200 degrees of longitude east of the origin, in cm
+    with pytest.raises(GeoreferenceError, match="longitude"):
+        scene_to_gps(far_x, 0.0, georef, north_angle_deg=0.0)
+    with pytest.raises(GeoreferenceError, match="longitude"):
+        scene_to_gps(-far_x, 0.0, georef, north_angle_deg=0.0)
+    # every point the conversion does answer maps back to itself
+    near_x = 170.0 * m_lon * 0.01
+    for x in (near_x, -near_x, 0.25 * near_x):
+        lat, lon = scene_to_gps(x, 0.0, georef, north_angle_deg=0.0)
+        assert gps_to_scene(lat, lon, georef, north_angle_deg=0.0) == pytest.approx(
+            (x, 0.0), abs=1e-6)

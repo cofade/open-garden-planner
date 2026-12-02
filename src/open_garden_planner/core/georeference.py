@@ -53,6 +53,10 @@ _WGS84_E2 = 2.0 * _WGS84_F - _WGS84_F * _WGS84_F
 #: Beyond this latitude a degree of longitude is too short for the local tangent
 #: plane to invert meaningfully (the poles themselves are singular).
 MAX_ORIGIN_LAT_DEG = 89.9
+#: A scene point maps to GPS only while it lies less than this many degrees of longitude
+#: east or west of the origin: from half the way round on, the wrapped longitude would
+#: map back to a different scene point (the conversion would not be invertible).
+MAX_LON_OFFSET_DEG = 180.0
 #: Most ground-control points a georeference keeps (a hostile file must not grow one).
 MAX_CONTROL_POINTS = 64
 #: The residual correction must stay a plausible map correction, not a degenerate or
@@ -367,7 +371,10 @@ def scene_to_gps(
 ) -> tuple[float, float]:
     """Convert CAD scene ``(x_cm, y_cm)`` to WGS84 ``(lat, lon)`` - the exact inverse.
 
-    ``north_angle_deg`` is required, as in :func:`gps_to_scene`.
+    ``north_angle_deg`` is required, as in :func:`gps_to_scene`. A scene point the
+    projection cannot invert uniquely raises :class:`GeoreferenceError`: one beyond a
+    pole, or one :data:`MAX_LON_OFFSET_DEG` or more degrees of longitude east or west of
+    the origin (its longitude would wrap and map back to another scene point).
     """
     x_f = _require_finite(x_cm, "x_cm")
     y_f = _require_finite(y_cm, "y_cm")
@@ -390,11 +397,20 @@ def scene_to_gps(
     north_m = x_rel_m * sin_t + y_rel_m * cos_t
 
     m_per_lat, m_per_lon = meters_per_degree(georef.origin_lat)
-    lat, lon = _finite_pair(
+    lat, delta_lon = _finite_pair(
         georef.origin_lat + north_m / m_per_lat,
-        georef.origin_lon + east_m / m_per_lon,
+        east_m / m_per_lon,
         "GPS position",
     )
+    if not -MAX_LON_OFFSET_DEG < delta_lon < MAX_LON_OFFSET_DEG:
+        # Half the way round in longitude or more: the wrapped longitude would map back
+        # to a different scene point, so the conversion would not be invertible.
+        raise GeoreferenceError(
+            f"the scene point lies {abs(delta_lon):.6g} degrees of longitude from the "
+            "georeference's origin, half the way round the Earth or more: it is too far "
+            "from the origin for this projection"
+        )
+    lon = georef.origin_lon + delta_lon
     if not -90.0 <= lat <= 90.0:
         raise GeoreferenceError(
             f"the scene point maps to latitude {lat:.6g}, beyond the pole: it is too far "
@@ -632,6 +648,12 @@ def georeference_bounds(
     Corners are named by their scene position (south_west is scene ``(0, 0)``); with
     a turned north they are not the compass corners, so the compass extent
     (``min/max`` lat and lon) is reported as well.
+
+    The longitude extent is crossing-aware: ``min_lon`` is the west edge and
+    ``max_lon`` the east edge, measured the short way from the centre, so
+    ``max_lon - min_lon`` is the true width even across the antimeridian. There one edge
+    lies beyond +-180 (e.g. ``179.9999`` to ``180.0001``) and ``crosses_antimeridian``
+    is true; the corners themselves keep longitudes folded into [-180, 180).
     """
     w = _require_finite(canvas_width_cm, "canvas_width_cm")
     h = _require_finite(canvas_height_cm, "canvas_height_cm")
@@ -646,13 +668,16 @@ def georeference_bounds(
         name: scene_to_gps(x, y, georef, north_angle_deg=north_angle_deg) for name, (x, y) in spots.items()
     }
     lats = [lat for lat, _ in corners.values()]
-    lons = [lon for _, lon in corners.values()]
+    centre_lon = corners["center"][1]
+    offsets = [_wrap_lon_delta(lon - centre_lon) for _, lon in corners.values()]
+    west, east = centre_lon + min(offsets), centre_lon + max(offsets)
     return {
         "corners": {name: {"lat": lat, "lon": lon} for name, (lat, lon) in corners.items()},
         "min_lat": min(lats),
         "max_lat": max(lats),
-        "min_lon": min(lons),
-        "max_lon": max(lons),
+        "min_lon": west,
+        "max_lon": east,
+        "crosses_antimeridian": west < -180.0 or east >= 180.0,
     }
 
 
@@ -695,6 +720,7 @@ __all__ = [
     "MIN_POINT_SEPARATION_M",
     "FIT_METHODS",
     "MAX_LABEL_CHARS",
+    "MAX_LON_OFFSET_DEG",
     "MAX_CM_PER_METER",
     "MIN_CM_PER_METER",
     "CalibrationResult",
