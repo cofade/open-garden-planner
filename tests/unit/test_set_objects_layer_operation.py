@@ -102,6 +102,10 @@ def test_every_refusal_changes_nothing(ctx: OpContext) -> None:
     _refused(ctx, "unchanged", item_ids=[str(a.item_id)], layer_id=str(first.id))
     _refused(ctx, "repeated_id", item_ids=[str(a.item_id)] * 2, layer_id=str(paths.id))
     _refused(ctx, "empty_list", item_ids=[], layer_id=str(paths.id))
+    from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem
+
+    pin = _on(ctx, JournalPinItem(50.0, 50.0, note_id="n1"), first)
+    _refused(ctx, "journal_pin", item_ids=[str(pin.item_id)], layer_id=str(paths.id))
     paths.locked = True
     _refused(ctx, "locked_layer", item_ids=[str(a.item_id)], layer_id=str(paths.id))
     assert a.layer_id == first.id

@@ -222,3 +222,71 @@ def test_set_objects_layer_over_mcp_is_one_undo_step(
     assert again.isError and "already on layer" in again.content[0].text
     assert (a.layer_id, b.layer_id) == (first.id, first.id), "one undo restored both"
     assert manager.undo_depth == depth
+
+
+def test_the_vertex_menu_runs_add_vertex_and_delete_vertex(
+    window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.ui.canvas.items import PolygonItem
+    from open_garden_planner.ui.canvas.items.vertex_handles import run_vertex_operation
+    from open_garden_planner.ui.operations import geometry
+
+    added = _spy(monkeypatch, geometry, "add_vertex")
+    deleted = _spy(monkeypatch, geometry, "delete_vertex")
+    poly = _add(window, PolygonItem([QPointF(0, 0), QPointF(200, 0), QPointF(200, 200),
+                                     QPointF(0, 200)]), window.canvas_scene.active_layer)
+    manager = window.canvas_view.command_manager
+    depth = manager.undo_depth
+
+    run_vertex_operation(poly, "add_vertex", edge=0, at=QPointF(100, 0))  # Insert After v0
+
+    assert poly._get_vertex_count() == 5
+    assert poly.mapToScene(poly._get_vertex_position(1)) == poly.mapToScene(QPointF(100, 0))
+    assert added and added[0]["index"] == 1
+    run_vertex_operation(poly, "delete_vertex", index=1)
+    assert poly._get_vertex_count() == 4 and deleted[0]["index"] == 1
+    assert manager.undo_depth == depth + 2
+    manager.undo()
+    manager.undo()
+    assert poly._get_vertex_count() == 4
+
+
+def test_load_custom_plant_reaches_a_drilled_down_member(window: GardenPlannerApp) -> None:
+    """A group member plant takes a species record from the panel, as it always did."""
+    from open_garden_planner.services.bundled_species_db import (
+        lookup_species,
+        merge_calendar_data,
+    )
+    from open_garden_planner.ui.operations.selection import group_items
+
+    layer = window.canvas_scene.active_layer
+    plant = _add(window, CircleItem(200, 200, 20, object_type=ObjectType.PERENNIAL), layer)
+    other = _add(window, RectangleItem(400, 400, 50, 50), layer)
+    group_items(window._agent_host.op_context, [plant, other])
+    assert plant.parentItem() is not None
+    record = lookup_species("Zucchini")
+    assert record is not None
+    manager = window.canvas_view.command_manager
+    depth = manager.undo_depth
+
+    assert window.plant_database_panel._apply_species_to_item(
+        plant, merge_calendar_data(dict(record)))
+
+    assert plant.metadata["plant_species"]["scientific_name"] == record["scientific_name"]
+    assert manager.undo_depth == depth + 1
+
+
+def test_move_to_layer_carries_a_selected_journal_pin_along(window: GardenPlannerApp) -> None:
+    from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem
+    from open_garden_planner.ui.operations.layers import move_items_to_layer
+
+    paths = _layer(window, "Paths")
+    first = next(layer for layer in window.canvas_scene.layers if layer is not paths)
+    rect = _add(window, RectangleItem(0, 0, 100, 100), first)
+    pin = _add(window, JournalPinItem(50.0, 50.0, note_id="n1"), first)
+
+    assert move_items_to_layer(None, [rect, pin], paths.id)
+
+    assert (rect.layer_id, pin.layer_id) == (paths.id, paths.id)

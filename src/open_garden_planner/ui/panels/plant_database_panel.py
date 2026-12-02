@@ -2359,13 +2359,16 @@ class PlantDatabasePanel(QWidget):
             return False
         item_id = str(cast(Any, plant_item).item_id)
         try:
-            require_species_target(context, item_id, allow_constrained=True)
+            require_species_target(
+                context, item_id, allow_constrained=True, allow_group_member=True
+            )
             apply_database_size = True
             if species_override_conflicts(plant_item, merge_calendar_data(dict(species_dict))):
                 apply_database_size = self._confirm_apply_database_values()
             apply_species_record(
                 context, item_id=item_id, species=dict(species_dict),
                 apply_database_size=apply_database_size, allow_constrained=True,
+                allow_group_member=True,
             )
         except OperationRefused as refused:
             if refused.code == "unchanged":

@@ -89,29 +89,33 @@ def set_objects_layer(
     item_ids: list[str],
     layer_id: str,
     onto_locked: bool = False,
+    allow_journal_pin: bool = False,
 ) -> dict[str, Any]:
     """Move several objects onto one layer as ONE ``MoveToLayerCommand`` step (#826).
 
     The canvas context menu's "Move to Layer" moves the whole selection in one step,
     and the Properties panel's Layer field moves the one object it shows; both run
     this body. The ids follow the list rule of every multi-object tool
-    (``resolve.resolve_ids``: a group member, an object on a locked layer, an unknown
-    or repeated id are refused). A journal pin is accepted: its layer is a plain
-    attribute, and the selection's layer move has always carried a selected pin
-    along (its note is not touched). Objects already on the layer are left out of
+    (``resolve.resolve_ids``: a group member, a journal pin, an object on a locked
+    layer, an unknown or repeated id are refused, as ``set_object_layer`` refuses
+    them). Objects already on the layer are left out of
     the change (the command skips them); when every one is, the request is refused
     (``unchanged``).
 
-    ``onto_locked`` is the GUI's alone (the agent's tool never passes it): the
-    context menu and the panel list every layer, a locked one included, and a user
-    may file objects away onto a locked layer. An agent is refused a locked target
-    (``locked_layer``), as ``set_object_layer`` refuses it.
+    ``onto_locked`` and ``allow_journal_pin`` are the GUI's alone (the agent's tool
+    never passes them): the context menu and the panel list every layer, a locked one
+    too, and a user may file objects away onto a locked layer; and the selection's
+    layer move has always carried a selected journal pin along (only its layer
+    attribute changes, never its note). An agent is refused both, as
+    ``set_object_layer`` refuses them.
     """
     from open_garden_planner.core.commands import MoveToLayerCommand
     from open_garden_planner.ui.operations.resolve import resolve_ids
 
     def _resolve(context: OpContext, text: str) -> Any:
-        return resolve_item(context, text, include_curves=True, allow_journal_pin=True)
+        return resolve_item(
+            context, text, include_curves=True, allow_journal_pin=allow_journal_pin
+        )
 
     items = resolve_ids(ctx, item_ids, tool="set_objects_layer", resolver=_resolve)
     layer = resolve_layer(ctx, layer_id)
@@ -165,6 +169,7 @@ def move_items_to_layer(widget: Any, items: list[Any], layer_id: Any) -> bool:
             item_ids=[str(item.item_id) for item in items],
             layer_id=str(layer_id),
             onto_locked=True,
+            allow_journal_pin=True,
         )
     except OperationRefused as refused:
         logging.getLogger(__name__).warning("Layer change refused: %s", refused)

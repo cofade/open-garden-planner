@@ -301,7 +301,9 @@ def apply_species_to_item(
             item_id=str(plant_item.item_id),  # type: ignore[attr-defined]
             species=dict(species_dict),
             apply_database_size=apply_database_size,
-            allow_constrained=True,  # as the helper always applied it
+            # as the helper always applied it: a constrained plant, a drilled-down member
+            allow_constrained=True,
+            allow_group_member=True,
         )
     except OperationRefused as refused:
         if refused.code != "unchanged":

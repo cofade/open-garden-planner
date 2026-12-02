@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.measurement_display import coordinate_text
 from open_garden_planner.core.measurement_display import length_text as _format_edge_length
+from open_garden_planner.ui.operations.binding import bind_action
 
 from .edit_decoration import EditDecorationMixin, note_edit_decoration_changed
 from .garden_item import PositionLockMixin
@@ -93,6 +94,43 @@ def _topology_context(item: Any) -> tuple[Any, Any] | None:
     if graph is None or item_id is None:
         return None
     return graph, item_id
+
+
+def run_vertex_operation(
+    item: Any, name: str, *, index: int | None = None, edge: int | None = None,
+    at: QPointF | None = None,
+) -> None:
+    """A vertex handle menu entry: the agent's ``add_vertex`` / ``delete_vertex`` (#826).
+
+    ``delete_vertex`` takes ``index``; ``add_vertex`` inserts after ``edge`` (its start
+    vertex) at ``at``, in the item's own coordinates, which the operation takes in the
+    scene's. One undo step; the vertex handles are rebuilt by the command. A refusal
+    (the vertex limit, an object locked in place) is shown in the status bar and
+    changes nothing; it is never raised out of the menu's handler.
+    """
+    from open_garden_planner.core.tools.refusal_messages import common_messages, message_for
+    from open_garden_planner.ui.operations import geometry
+    from open_garden_planner.ui.operations.context import item_context
+
+    context = item_context(None, item)
+    if context is None:
+        return
+    try:
+        if name == "delete_vertex":
+            geometry.delete_vertex(context, item_id=str(item.item_id), index=int(index or 0))
+        else:
+            point = item.mapToScene(at if at is not None else QPointF())
+            geometry.add_vertex(
+                context, item_id=str(item.item_id), index=int(edge or 0) + 1,
+                x=point.x(), y=point.y(),
+            )
+    except ValueError as refused:  # OperationRefused, and the vertex rules' ValueError
+        scene = item.scene()
+        for view in scene.views() if scene is not None else []:
+            show = getattr(view, "set_status_message", None)
+            if callable(show):
+                show(message_for(common_messages(), refused))
+                break
 
 
 class VertexHandle(EditDecorationMixin, QGraphicsRectItem):
@@ -272,13 +310,22 @@ class VertexHandle(EditDecorationMixin, QGraphicsRectItem):
         _ = QCoreApplication.translate
         menu = QMenu()
 
-        insert_before_action = menu.addAction(_("VertexHandle", "Insert Vertex Before"))
-        cast(Any, insert_before_action).setEnabled(can_insert_before)
-        insert_after_action = menu.addAction(_("VertexHandle", "Insert Vertex After"))
-        cast(Any, insert_after_action).setEnabled(can_insert_after)
+        insert_before_action = bind_action(
+            _("VertexHandle", "Insert Vertex Before"), op="add_vertex", parent=menu
+        )
+        menu.addAction(insert_before_action)
+        insert_before_action.setEnabled(can_insert_before)
+        insert_after_action = bind_action(
+            _("VertexHandle", "Insert Vertex After"), op="add_vertex", parent=menu
+        )
+        menu.addAction(insert_after_action)
+        insert_after_action.setEnabled(can_insert_after)
         menu.addSeparator()
-        delete_action = menu.addAction(_("VertexHandle", "Delete Vertex"))
-        cast(Any, delete_action).setEnabled(can_delete)
+        delete_action = bind_action(
+            _("VertexHandle", "Delete Vertex"), op="delete_vertex", parent=menu
+        )
+        menu.addAction(delete_action)
+        delete_action.setEnabled(can_delete)
         if not can_delete:
             min_count = MINIMUM_VERTICES
             if hasattr(self._parent_item, '_get_minimum_vertex_count'):
@@ -291,9 +338,11 @@ class VertexHandle(EditDecorationMixin, QGraphicsRectItem):
             event.accept()
             return
 
+        # The agent's delete_vertex / add_vertex (#826): one undo step each, the same
+        # plan as the handle's own edit (test_constrained_vertex_equivalence).
         if (action == delete_action and can_delete
                 and hasattr(self._parent_item, '_delete_vertex')):
-            self._parent_item._delete_vertex(self._vertex_index)
+            run_vertex_operation(self._parent_item, "delete_vertex", index=self._vertex_index)
         elif (action == insert_before_action and can_insert_before
                 and hasattr(self._parent_item, '_add_vertex_at_edge')
                 and hasattr(self._parent_item, '_get_vertex_position')):
@@ -304,7 +353,7 @@ class VertexHandle(EditDecorationMixin, QGraphicsRectItem):
             p1 = self._parent_item._get_vertex_position(prev_idx)
             p2 = self._parent_item._get_vertex_position(self._vertex_index)
             midpoint = QPointF((p1.x() + p2.x()) / 2.0, (p1.y() + p2.y()) / 2.0)
-            self._parent_item._add_vertex_at_edge(prev_idx, midpoint)
+            run_vertex_operation(self._parent_item, "add_vertex", edge=prev_idx, at=midpoint)
         elif (action == insert_after_action and can_insert_after
                 and hasattr(self._parent_item, '_add_vertex_at_edge')
                 and hasattr(self._parent_item, '_get_vertex_position')):
@@ -312,7 +361,9 @@ class VertexHandle(EditDecorationMixin, QGraphicsRectItem):
             p1 = self._parent_item._get_vertex_position(self._vertex_index)
             p2 = self._parent_item._get_vertex_position(next_idx)
             midpoint = QPointF((p1.x() + p2.x()) / 2.0, (p1.y() + p2.y()) / 2.0)
-            self._parent_item._add_vertex_at_edge(self._vertex_index, midpoint)
+            run_vertex_operation(
+                self._parent_item, "add_vertex", edge=self._vertex_index, at=midpoint
+            )
 
         event.accept()
 
@@ -418,10 +469,15 @@ class MidpointHandle(EditDecorationMixin, QGraphicsEllipseItem):
             return
         _ = QCoreApplication.translate
         menu = QMenu()
-        add_action = menu.addAction(_("MidpointHandle", "Add Vertex Here"))
+        add_action = bind_action(
+            _("MidpointHandle", "Add Vertex Here"), op="add_vertex", parent=menu
+        )
+        menu.addAction(add_action)
         action = menu.exec(event.screenPos())
         if action == add_action:
-            self._parent_item._add_vertex_at_edge(self._edge_index, self.pos())
+            run_vertex_operation(
+                self._parent_item, "add_vertex", edge=self._edge_index, at=self.pos()
+            )
         event.accept()
 
 

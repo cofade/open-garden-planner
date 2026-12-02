@@ -80,13 +80,12 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             the layer, and one undo puts each back on its own layer at its exact
             stacking position. Only the named objects move: a bed's contained
             plants keep their own layer. An object already on that layer is left
-            as it is (changed_item_ids lists the ones that moved). A journal pin
-            may be named: only its layer changes, never its note.
+            as it is (changed_item_ids lists the ones that moved).
 
             Layer ids come from list_layers; object ids from list_objects. Fails,
-            changing nothing, if any object is unknown, named twice, a group
-            member or on a locked layer, if the layer is unknown or locked, or if
-            every object is already on that layer.
+            changing nothing, if any object is unknown, named twice, a journal
+            pin, a group member or on a locked layer, if the layer is unknown or
+            locked, or if every object is already on that layer.
 
             Args:
                 item_ids: The objects' stable UUIDs (from list_objects), each once.

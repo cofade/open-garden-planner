@@ -131,7 +131,7 @@
   "g7": {
     "qaction": 1,
     "qshortcut": 1,
-    "add_action_text": 8,
+    "add_action_text": 4,
     "connect:clicked": 29,
     "connect:triggered": 2,
     "connect:toggled": 4,
