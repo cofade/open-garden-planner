@@ -17,6 +17,7 @@ and parses the spec to pin the call site.
 
 from __future__ import annotations
 
+import posixpath
 import re
 import struct
 from collections.abc import Iterable
@@ -25,8 +26,13 @@ from pathlib import Path
 _PAIR = re.compile(r"lib(ssl|crypto)(-(?:3|1_1).*\.dll)", re.IGNORECASE)
 
 
+def _normalize_dest(dest: str) -> str:
+    return posixpath.normpath(dest.replace("\\", "/"))
+
+
 def _is_top_level(dest: str) -> bool:
-    return "/" not in dest and "\\" not in dest
+    norm = _normalize_dest(dest)
+    return "/" not in norm and norm not in {".", ".."}
 
 
 def pe_imported_dlls(path: Path) -> list[str]:
@@ -58,6 +64,13 @@ def pe_imported_dlls(path: Path) -> list[str]:
 
     if dd_off + 16 > opt_off + opt_size:
         return []
+    sec_align, file_align = struct.unpack_from("<II", data, opt_off + 32)
+    if not (512 <= file_align <= 65536 and (file_align & (file_align - 1)) == 0):
+        raise ValueError(f"{path} has invalid FileAlignment ({file_align})")
+    if not (sec_align >= file_align and (sec_align & (sec_align - 1)) == 0):
+        raise ValueError(
+            f"{path} has invalid SectionAlignment ({sec_align}) for FileAlignment ({file_align})"
+        )
     (size_of_image,) = struct.unpack_from("<I", data, opt_off + 56)
     (size_of_headers,) = struct.unpack_from("<I", data, opt_off + 60)
     if size_of_image == 0:
@@ -183,7 +196,7 @@ def _resolve_openssl_pair(
     """Return ``{lower_name: path}`` beside top-level ``_ssl.pyd``, or ``None`` if absent."""
     ssl_path: Path | None = None
     for dest, src, _kind in entries:
-        if _is_top_level(dest) and dest.lower() == "_ssl.pyd":
+        if _is_top_level(dest) and _normalize_dest(dest).lower() == "_ssl.pyd":
             ssl_path = Path(src)
             break
     if ssl_path is None:
@@ -246,7 +259,11 @@ def _apply_openssl_pair(
     entries: list[tuple[str, str, str]],
     pair: dict[str, Path],
 ) -> list[tuple[str, str, str]]:
-    kept = [b for b in entries if not (_is_top_level(b[0]) and b[0].lower() in pair)]
+    kept = [
+        b
+        for b in entries
+        if not (_is_top_level(b[0]) and _normalize_dest(b[0]).lower() in pair)
+    ]
     for path in pair.values():
         kept.append((path.name, str(path), "BINARY"))
     return kept
@@ -287,6 +304,10 @@ def pin_openssl_tocs(
     kept_datas = [
         d
         for d in data_entries
-        if not (d[2] == "SYMLINK" and _is_top_level(d[0]) and d[0].lower() in pair)
+        if not (
+            d[2] == "SYMLINK"
+            and _is_top_level(d[0])
+            and _normalize_dest(d[0]).lower() in pair
+        )
     ]
     return kept_bins, kept_datas

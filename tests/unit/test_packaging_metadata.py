@@ -13,6 +13,7 @@ the build group's pin. The manifest is therefore an SPDX expression plus
 
 from __future__ import annotations
 
+import posixpath
 import re
 import struct
 import sys
@@ -169,6 +170,7 @@ def _minimal_pe_with_imports(dll_names: tuple[str, ...], *, pe32: bool = False) 
     struct.pack_into("<HHIIIHH", image, pe_off + 4, machine, 1, 0, 0, 0, opt_size, 0x2022)
 
     opt_off = pe_off + 24
+    struct.pack_into("<II", image, opt_off + 32, 0x1000, 0x200)  # SectionAlignment, FileAlignment
     struct.pack_into("<I", image, opt_off + 56, sec_rva + raw_size)  # SizeOfImage
     struct.pack_into("<I", image, opt_off + 60, sec_raw_ptr)  # SizeOfHeaders
     if pe32:
@@ -254,13 +256,13 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
                 raise AssertionError(f"COLLECT received invalid non-TOC argument: {arg!r}")
             for entry in arg:
                 if isinstance(entry, tuple) and len(entry) == 3:
-                    if entry[0].lower() in openssl_lower:
+                    norm_key = posixpath.normpath(entry[0].replace("\\", "/")).lower()
+                    if norm_key in openssl_lower:
                         raw_openssl_rows.append(entry)
                     if entry[2] in toc_priority:
-                        key = entry[0].lower()
-                        prev = collected_entries.get(key)
+                        prev = collected_entries.get(norm_key)
                         if prev is None or toc_priority[entry[2]] > toc_priority[prev[2]]:
-                            collected_entries[key] = entry
+                            collected_entries[norm_key] = entry
                     elif entry[2] == "DATA":
                         collected_datas.append(entry)
         return SimpleNamespace()
@@ -353,6 +355,7 @@ def test_the_spec_pins_the_openssl_pair_at_the_right_place(tmp_path: Path) -> No
         "ssl_pyd_dropped_after_pin",
         "subfolder_dropped_after_pin",
         "dependency_row_appended",
+        "dot_slash_dependency_row_appended",
         "saved_pinned_and_restored_a_binaries",
         "collect_uses_other_binaries",
         "collect_extra_binaries_arg",
@@ -433,6 +436,11 @@ def test_the_call_site_check_fails_for_a_broken_spec(mutant: str, tmp_path: Path
         broken = source.replace(
             PIN_LINE,
             f'{PIN_LINE}a.binaries.append(("libssl-3.dll", "", "DEPENDENCY"))\n',
+        )
+    elif mutant == "dot_slash_dependency_row_appended":
+        broken = source.replace(
+            PIN_LINE,
+            f'{PIN_LINE}a.binaries.append(("./libssl-3.dll", "OtherApp.exe", "DEPENDENCY"))\n',
         )
     elif mutant == "saved_pinned_and_restored_a_binaries":
         broken = source.replace(
@@ -578,6 +586,17 @@ def test_the_pin_rejects_zero_size_of_headers(tmp_path: Path) -> None:
     struct.pack_into("<I", pe_bytes, pe_off + 24 + 60, 0)
     ssl_path.write_bytes(pe_bytes)
     with pytest.raises(SystemExit, match="invalid SizeOfHeaders"):
+        pin_openssl_pair(toc)
+
+
+def test_the_pin_rejects_zero_section_alignment(tmp_path: Path) -> None:
+    toc, dlls, _stray = _openssl_toc(tmp_path, ("libssl-3.dll", "libcrypto-3.dll"))
+    ssl_path = dlls / "_ssl.pyd"
+    pe_bytes = bytearray(ssl_path.read_bytes())
+    pe_off = struct.unpack_from("<I", pe_bytes, 0x3C)[0]
+    struct.pack_into("<I", pe_bytes, pe_off + 24 + 32, 0)
+    ssl_path.write_bytes(pe_bytes)
+    with pytest.raises(SystemExit, match="invalid SectionAlignment"):
         pin_openssl_pair(toc)
 
 
