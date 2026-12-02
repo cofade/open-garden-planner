@@ -1781,7 +1781,7 @@ def test_the_scan_is_not_blind(real_scan: g7.Scan) -> None:
     # ... and the raw QAction count is checked on its own too: the sum alone would pass a
     # scanner that no longer sees a single bare ``QAction(...)`` (17 remain, #835 review).
     assert counts["qaction"] >= 10
-    assert sum(1 for k in counts if k.startswith("key:")) > 30
+    assert sum(1 for k in counts if k.startswith("key:")) > 11
 
 
 def test_the_committed_baseline_states_every_count_key() -> None:

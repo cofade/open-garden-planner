@@ -183,7 +183,13 @@ class SplitShapeTool(BaseTool):
         return True
 
     def key_press(self, event: QKeyEvent) -> bool:
-        if event.key() == Qt.Key.Key_Escape:
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        if event.key() == declare_key(
+            "SplitShapeTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Clears the split preview; nothing was changed yet.",
+        ):
             self.cancel()
             self._view.set_status_message(
                 QCoreApplication.translate("SplitShapeTool", "Split cancelled")

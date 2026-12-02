@@ -45,4 +45,10 @@ class JournalPinTool(BaseTool):
 
     def key_press(self, event: QKeyEvent) -> bool:
         # The view's central Esc rule returns to Select (#829).
-        return event.key() == Qt.Key.Key_Escape
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        return event.key() == declare_key(
+            "JournalPinTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Claims Esc so the view's Esc rule ends the tool; nothing is written.",
+        )

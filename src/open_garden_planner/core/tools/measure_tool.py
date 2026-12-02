@@ -227,7 +227,13 @@ class MeasureTool(BaseTool):
         Returns:
             True if event was handled
         """
-        if event.key() == Qt.Key.Key_Escape:
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        if event.key() == declare_key(
+            "MeasureTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Clears the measurement; the Measure tool changes no data.",
+        ):
             self._clear_measurement()
             return True
         return False

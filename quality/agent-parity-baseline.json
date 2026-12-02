@@ -133,7 +133,7 @@
     "qaction": 14,
     "qshortcut": 1,
     "add_action_text": 14,
-    "connect:clicked": 42,
+    "connect:clicked": 41,
     "connect:triggered": 18,
     "connect:toggled": 10,
     "connect:activated": 0,
@@ -147,16 +147,8 @@
     "connect:timeChanged": 0,
     "connect:sliderReleased": 1,
     "qml_input": 0,
-    "key:AngleConstraintTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:ArcTool.key_press": [
-      "Key_Escape"
-    ],
     "key:BezierTool.key_press": [
-      "Key_Backspace",
       "Key_Enter",
-      "Key_Escape",
       "Key_Return"
     ],
     "key:CalloutTool.key_press": [
@@ -168,38 +160,11 @@
     "key:ChamferTool.key_press": [
       "Key_D"
     ],
-    "key:CircleTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:ConstraintTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:ConstructionCircleTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:ConstructionLineTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:CornerEditTool.key_press": [
-      "Key_Escape"
-    ],
     "key:DynamicInputOverlay._finalize_via_tool": [
       "Key_Return"
     ],
-    "key:EdgeLengthConstraintTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:EllipseTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:EqualConstraintTool.key_press": [
-      "Key_Escape"
-    ],
     "key:FilletTool.key_press": [
       "Key_R"
-    ],
-    "key:FixedConstraintTool.key_press": [
-      "Key_Escape"
     ],
     "key:GardenItemMixin.start_label_edit.EditableLabel.keyPressEvent": [
       "Key_Enter",
@@ -208,56 +173,19 @@
     "key:GardenPlannerApp.keyPressEvent": [
       "Key_Escape"
     ],
-    "key:JournalPinTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:MeasureTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:MirrorTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:OffsetTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:ParallelConstraintTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:PerpendicularConstraintTool.key_press": [
-      "Key_Escape"
-    ],
     "key:PolygonTool.key_press": [
-      "Key_Backspace",
       "Key_Enter",
-      "Key_Escape",
       "Key_Return"
     ],
     "key:PolylineTool.key_press": [
-      "Key_Backspace",
       "Key_Enter",
-      "Key_Escape",
       "Key_Return"
-    ],
-    "key:RectangleTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:ReferencePointTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:SplitShapeTool.key_press": [
-      "Key_Escape"
-    ],
-    "key:SymmetryConstraintTool.key_press": [
-      "Key_Escape"
     ],
     "key:TextItem.keyPressEvent": [
       "Key_Escape"
     ],
     "key:TextTool.key_press": [
       "Key_Escape"
-    ],
-    "key:TrimExtendTool.key_press": [
-      "Key_X"
     ],
     "key:_CalloutTextChild.keyPressEvent": [
       "Key_Escape"

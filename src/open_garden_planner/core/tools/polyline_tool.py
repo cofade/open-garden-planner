@@ -105,7 +105,13 @@ class PolylineTool(BaseTool):
 
     def key_press(self, event: QKeyEvent) -> bool:
         """Handle keyboard input."""
-        if event.key() == Qt.Key.Key_Escape and self._is_drawing:
+        from open_garden_planner.ui.operations.binding import declare_key
+
+        if event.key() == declare_key(
+            "PolylineTool.key_press",
+            Qt.Key.Key_Escape,
+            view_only="Cancels the polyline draft; nothing was added to the plan yet.",
+        ) and self._is_drawing:
             self.cancel()
             return True
         if (
@@ -115,7 +121,11 @@ class PolylineTool(BaseTool):
         ):
             self._finish_polyline()
             return True
-        if event.key() == Qt.Key.Key_Backspace and self._is_drawing and self._points:
+        if event.key() == declare_key(
+            "PolylineTool.key_press",
+            Qt.Key.Key_Backspace,
+            view_only="Removes the draft's last point; nothing was added to the plan yet.",
+        ) and self._is_drawing and self._points:
             self._remove_last_point()
             return True
         return False
