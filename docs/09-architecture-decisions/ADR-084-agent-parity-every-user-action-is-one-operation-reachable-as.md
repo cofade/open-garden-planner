@@ -1847,7 +1847,8 @@ autonomous #826 run; the owner may overrule each.
 - **Align Top/Bottom match screen north/south (#1125):** `AlignMode.TOP` aligns to the
   northernmost edge (largest Y, visual top on screen) and `AlignMode.BOTTOM` to the
   southernmost edge (smallest Y, visual bottom on screen); `align_objects`'s docstring and
-  `FR-AGENT-42` updated to match.
+  `FR-AGENT-42` updated to match. **Owner decision:** the menu labels and the behaviour match
+  what the user sees on screen; the pre-#1125 behaviour was the bug.
 - **Read-back for propagation overrides and permaculture auto-assign (#1141):** added open read
   tools `get_propagation_dates(species_key?)` and `get_permaculture_auto_assign()` without
   modifying frozen `get_tasks`.

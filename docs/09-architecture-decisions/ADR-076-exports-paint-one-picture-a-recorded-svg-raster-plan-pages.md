@@ -184,6 +184,7 @@ FR-EXP-08, FR-VIS-07, FR-VIS-09; debug-verbose case study 225.
       row against both the primary font and the generic `sans-serif` fallback at the same
       pixel size and weight, preventing overflow under `QSvgRenderer`'s font substitution
       without a guessed multiplier.
-    - Shared halo and glyph metrics remain open in #1029.
+    - Oblique, curved and non-solid clipped strokes, the shared halo and glyph metrics, and
+      the serif badge fallback remain open in #1029.
 
 Cross-refs: §8.36; FR-EXP-03, FR-EXP-08; PF-CAN-55.

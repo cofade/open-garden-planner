@@ -31740,7 +31740,7 @@
                 "type": "boolean"
               },
               "command_description": {
-                "description": "Human-readable description of the command reversed by undo or reapplied by redo.",
+                "description": "Stable English description of the command reversed by undo or reapplied by redo (independent of the UI locale).",
                 "title": "Command Description",
                 "type": "string"
               }
@@ -45460,7 +45460,7 @@
                 "type": "boolean"
               },
               "command_description": {
-                "description": "Human-readable description of the command reversed by undo or reapplied by redo.",
+                "description": "Stable English description of the command reversed by undo or reapplied by redo (independent of the UI locale).",
                 "title": "Command Description",
                 "type": "string"
               }

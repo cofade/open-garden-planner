@@ -915,8 +915,8 @@ class HistoryResult(BaseModel):
         description="The history operation performed."
     )
     command_description: str = Field(
-        description="Human-readable description of the command reversed by undo "
-        "or reapplied by redo."
+        description="Stable English description of the command reversed by undo "
+        "or reapplied by redo (independent of the UI locale)."
     )
     can_undo: bool = Field(
         description="Whether another undo operation is available after this call."
