@@ -4370,6 +4370,9 @@ class CanvasView(QGraphicsView):
                 delta_frame="local",
                 uniform=len(item_deltas) == 1 and not has_propagated and not has_children,
                 description=desc,
+                english_description=(
+                    "Move items (constrained)" if has_propagated else "Move item"
+                ),
                 links=links,
             )
             self._command_manager.execute(command)

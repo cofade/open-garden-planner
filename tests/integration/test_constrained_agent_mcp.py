@@ -12,6 +12,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import pytest
@@ -141,10 +143,60 @@ def test_the_owners_manual_tests_through_mcp(window: Any, qtbot: Any) -> None:
     assert manager.can_undo
 
 
-def test_constrained_move_and_history_stay_english_over_mcp_under_de_locale(
-    window: Any, qtbot: Any
+@pytest.mark.parametrize("gesture", ["panel", "drag"])
+def test_constrained_gui_moves_have_english_mcp_history(
+    window: Any, qtbot: Any, gesture: str
 ) -> None:
-    """#1112: constrained compound moves and get_history stay English over MCP under de.qm."""
+    from PyQt6.QtCore import QCoreApplication, QPointF
+
+    from tests.integration.constrained_cases import build_case, panel_position
+
+    view = window.canvas_view
+    with _german_translation():
+        items = build_case(view.operation_context, "DISTANCE")
+        moving, partner = items["A"], items["B"]
+        if gesture == "panel":
+            panel_position(view.operation_context, moving, window.properties_panel)
+            english = "Move item (constrained)"
+            german = QCoreApplication.translate("Commands", "Move item (constrained)")
+        else:
+            view._drag_start_positions = {moving: QPointF(moving.pos())}
+            view._constraint_propagated_starts = {partner: QPointF(partner.pos())}
+            for item in (moving, partner):
+                item.moveBy(50, 0)
+            view._finalize_drag_move()
+            english = "Move items (constrained)"
+            german = QCoreApplication.translate("Commands", "Move items (constrained)")
+
+        assert english != german
+        assert view.command_manager.undo_description == german
+        server, _ = start_server(
+            window._agent_host.build_dispatcher(), write_token=TOKEN, writes_enabled=True
+        )
+
+        async def body(ctx: Any) -> None:
+            http_client, ClientSession, url = ctx
+            async with (
+                http_client(url, headers={"Authorization": f"Bearer {TOKEN}"}) as (r, w, _),
+                ClientSession(r, w) as session,
+            ):
+                await session.initialize()
+                history = await session.call_tool("get_history", {})
+                assert history.structuredContent["next_undo_text"] == english
+                undo = await session.call_tool("undo", {})
+                assert undo.structuredContent["command_description"] == english
+                redo = await session.call_tool("redo", {})
+                assert redo.structuredContent["command_description"] == english
+
+        try:
+            _run(server, body, qtbot)
+        finally:
+            server.stop()
+        assert view.command_manager.undo_description == german
+
+
+@contextmanager
+def _german_translation() -> Iterator[None]:
     from pathlib import Path
 
     from PyQt6.QtCore import QCoreApplication, QTranslator
@@ -163,6 +215,18 @@ def test_constrained_move_and_history_stay_english_over_mcp_under_de_locale(
     assert app is not None
     app.installTranslator(translator)
     try:
+        yield
+    finally:
+        app.removeTranslator(translator)
+
+
+def test_constrained_move_and_history_stay_english_over_mcp_under_de_locale(
+    window: Any, qtbot: Any
+) -> None:
+    """#1112: constrained compound moves and get_history stay English over MCP under de.qm."""
+    from PyQt6.QtCore import QCoreApplication
+
+    with _german_translation():
         manager = window.canvas_view.command_manager
         fence = _rect(window, 1000.0, 1000.0, 400.0, 20.0)
         shed = _rect(window, 1000.0, 1200.0, 300.0, 200.0, ObjectType.GARAGE_SHED)
@@ -219,8 +283,6 @@ def test_constrained_move_and_history_stay_english_over_mcp_under_de_locale(
         gui_label = QCoreApplication.translate("Commands", "Resize canvas")
         assert gui_label != "Resize canvas"
         assert manager.undo_description == gui_label
-    finally:
-        app.removeTranslator(translator)
 
 
 def test_mcp_refusals_for_construction_layer_and_object_height(
