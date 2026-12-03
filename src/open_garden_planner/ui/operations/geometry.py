@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from open_garden_planner.core.object_properties import indefinite_article
 from open_garden_planner.core.operations import OperationRefused, operation
 from open_garden_planner.ui.operations.resolve import (
     item_center,
@@ -120,8 +121,8 @@ def resize_object(
                 "a group is resized by addressing its members individually."
             )
         raise ValueError(
-            f"{item_id} is a {type_name}, which has no width/height box, so "
-            f"resize_object cannot resize it. {hint}"
+            f"{item_id} is {indefinite_article(type_name)} {type_name}, which has no "
+            f"width/height box, so resize_object cannot resize it. {hint}"
         )
 
     # Same predicate the builders use internally — see is_round_like.
@@ -340,7 +341,8 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
         else:
             hint = ""
         raise ValueError(
-            f"{item_id} is a {kind}, which cannot be rotated.{hint}"
+            f"{item_id} is {indefinite_article(kind)} {kind}, which cannot be "
+            f"rotated.{hint}"
         )
     # The angle an agent speaks is the SCENE angle (#825): a group member's own angle
     # plus its groups' turns, as get_object and get_geometry report it. For a
@@ -491,7 +493,7 @@ def resolve_vertex_item(ctx: OpContext, item_id: str, tool_name: str) -> Any:
             hint = "use resize_object for rect-backed shapes."
         raise OperationRefused(
             "not_vertex_editable",
-            f"{item_id} is a {kind}, which is not "
+            f"{item_id} is {indefinite_article(kind)} {kind}, which is not "
             f"a vertex-backed shape. set_vertex/add_vertex/delete_vertex only "
             f"edit polygon and polyline items; {hint}",
         )

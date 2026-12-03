@@ -470,6 +470,11 @@ def group_keys(group: str) -> tuple[str, ...]:
     return tuple(spec.key for spec in PROPERTIES if spec.group == group)
 
 
+def indefinite_article(word: str) -> str:
+    """``a`` or ``an`` for an agent-facing kind name (``an arc``, #1131)."""
+    return "an" if word[:1].lower() in "aeiou" else "a"
+
+
 def validate_request(facts: ItemFacts, values: Mapping[str, Any]) -> dict[str, Any]:
     """Validate a whole ``{key: value}`` request for one object; change nothing.
 
@@ -485,9 +490,11 @@ def validate_request(facts: ItemFacts, values: Mapping[str, Any]) -> dict[str, A
     for key, value in values.items():
         spec = spec_for(key)
         if not spec.applies(facts):
+            subject = str(facts.object_type or facts.kind)
+            article = indefinite_article(subject).capitalize()
             raise PropertyRefused(
                 "not_applicable",
-                f"A {facts.object_type or facts.kind} object has no property {key!r}; "
+                f"{article} {subject} object has no property {key!r}; "
                 "list_object_properties names the ones it has.",
             )
         out[key] = spec.validate(facts, value)

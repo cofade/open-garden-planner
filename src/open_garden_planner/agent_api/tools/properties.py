@@ -205,9 +205,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             source and plan date, exactly as get_object_height would report.
 
             Fails if the id is unknown, the object is a group member, a journal
-            pin, an arc, bezier curve or construction line/circle, on a locked
-            layer, or has no footprint to give a height to
-            (for example the background image). Example:
+            pin, an arc, Bezier curve or construction line/circle (no vertical
+            height), on a locked layer, or has no footprint to give a height to
+            (for example a text note). Example:
             set_object_height("<house id>", 520) -> height_cm 520, source custom.
 
             Args:

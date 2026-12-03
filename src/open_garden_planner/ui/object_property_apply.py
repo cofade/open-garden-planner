@@ -62,6 +62,7 @@ from open_garden_planner.core.object_properties import (
     Kind,
     PropertyRefused,
     PropertySpec,
+    indefinite_article,
     properties_for,
     spec_for,
     validate_request,
@@ -528,9 +529,11 @@ def _applicable(item: Any, key: str) -> tuple[PropertySpec, ItemFacts]:
     spec = spec_for(key)
     facts = item_facts(item)
     if not spec.applies(facts):
+        subject = str(facts.object_type or facts.kind)
+        article = indefinite_article(subject).capitalize()
         raise PropertyRefused(
             "not_applicable",
-            f"A {facts.object_type or facts.kind} object has no property {key!r}; "
+            f"{article} {subject} object has no property {key!r}; "
             "list_object_properties names the ones it has.",
         )
     return spec, facts
@@ -827,11 +830,6 @@ def _apply_type_state(itm: Any, state: dict[str, Any]) -> None:
         itm.update()
 
 
-def _indefinite_article(word: str) -> str:
-    """``a`` or ``an`` for an agent-facing kind name (``An arc object``, #1131)."""
-    return "an" if word[:1].lower() in "aeiou" else "a"
-
-
 def object_type_command(items: Iterable[QGraphicsItem], object_type: ObjectType) -> Command:
     """ONE command that changes every item's type; nothing is changed here.
 
@@ -853,11 +851,11 @@ def object_type_command(items: Iterable[QGraphicsItem], object_type: ObjectType)
             facts = item_facts(item)
             if not valid:
                 subject = str(facts.object_type or facts.kind)
-                article = _indefinite_article(subject).capitalize()
+                article = indefinite_article(subject).capitalize()
                 message = f"{article} {subject} object has no type to change."
             else:
                 kind = str(facts.kind)
-                article = _indefinite_article(kind).capitalize()
+                article = indefinite_article(kind).capitalize()
                 message = (f"{article} {kind} cannot become {object_type.name}; it can become one of "
                            f"{', '.join(t.name for t in valid)}.")
             refused = PropertyRefused("not_applicable", message)

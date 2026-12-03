@@ -119,6 +119,7 @@ def test_agent_undo_descriptions_stay_english_under_de_locale(qtbot: object) -> 
     from open_garden_planner.ui.operations.context import OpContext
     from open_garden_planner.ui.operations.history import get_history, redo, undo
     from open_garden_planner.ui.operations.objects import delete_object, set_object_position
+    from open_garden_planner.ui.operations.properties import set_object_properties
 
     qm_path = (
         Path(__file__).resolve().parents[2]
@@ -160,5 +161,13 @@ def test_agent_undo_descriptions_stay_english_under_de_locale(qtbot: object) -> 
 
         redone = redo(ctx)
         assert redone["command_description"] == "Delete item"
+        undo(ctx)  # the redo deleted it; restore it for the property write
+
+        properties = set_object_properties(
+            ctx, item_ids=[str(item.item_id)], properties={"fill_color": "#FF0000"}
+        )
+        assert properties["undo_description"] == "Change fill color"
+        assert manager.undo_description != "Change fill color"
+        assert get_history(ctx)["next_undo_text"] == "Change fill color"
     finally:
         app.removeTranslator(translator)

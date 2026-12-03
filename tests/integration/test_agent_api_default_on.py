@@ -2469,19 +2469,15 @@ def test_arrange_object_stack_index_matches_read_side_with_arc_and_pin_present(
     drift from it.
 
     The scene mixes item kinds that exercise both round-2 findings at once:
-    a bed with two plants, a lone shape (the item actually arranged — see
+    a bed with two plants, a lone shape (the item actually arranged - see
     note below), a journal pin (occupies a stack slot but is never itself
     arrangeable), and an ``ArcItem``. The arc is NOT the item ``arrange_object``
-    is called on: ``CanvasScene.find_item_by_id`` (used by
-    ``resolve_item``) only matches ``GardenItemMixin`` instances, and
-    ``ArcItem``/``BezierItem`` are deliberately not one (own
-    ``to_dict``/``from_dict``) — so no agent write tool can address an arc by
-    id today. That is a pre-existing, separate gap from #338 (arcs were never
-    agent-addressable at all, for any tool, before or after this feature) and
-    out of this fix's scope. What #338 P0 *does* fix is that the arc must
-    still be correctly ranked and show up with the right ``stack_index`` on
-    the READ side (``get_object``/``list_objects``), which this test also
-    checks.
+    is called on: this test keeps its original read-side coverage of the stack
+    ranking. Arcs became addressable by the pre-package-2 write tools with
+    #1131; ``test_pre_package_2_tools_address_curves_over_mcp`` drives them
+    over the real transport. What #338 P0 fixed is that the arc must still be
+    correctly ranked and show up with the right ``stack_index`` on the READ
+    side (``get_object``/``list_objects``), which this test also checks.
     """
     from open_garden_planner.agent_api import queries
     from open_garden_planner.core.object_types import ObjectType

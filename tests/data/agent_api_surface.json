@@ -12592,7 +12592,7 @@
                 "type": "array"
               },
               "undo_description": {
-                "description": "The undo menu's text for this step, named after the call's first change (e.g. 'Change name'); one undo (Ctrl+Z, or the undo tool) still reverses the whole call.",
+                "description": "Stable English label of this undo step, named after the call's first change (e.g. 'Change name'; independent of the UI locale). One undo (Ctrl+Z, or the undo tool) still reverses the whole call.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -40487,7 +40487,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Set, or clear, an object's explicit VERTICAL height in cm.\n\n            This is the height the 3D view and the sun/shade study extrude and\n            cast from (what get_object_height reads), NOT the 2D footprint size\n            (resize_object). Pass height_cm greater than 0 and at most 5000 to\n            set it (source becomes 'custom'); pass null to clear the override so\n            the height falls back to the container fill, plant growth/measured/\n            species height or the type default. 0, negative, NaN and over-range\n            values are refused with the valid range. A boolean or a string is\n            refused as not a number. A fraction of a centimetre is kept as given;\n            the Properties panel shows whole centimetres.\n\n            One undo step, the same as editing \"Object height\" in the Properties\n            panel. Setting the value the object already has changes nothing\n            (changed=false, no undo step). The result echoes the explicit value,\n            the previous explicit value and the NEW resolved height with its\n            source and plan date, exactly as get_object_height would report.\n\n            Fails if the id is unknown, the object is a group member, a journal\n            pin, an arc, bezier curve or construction line/circle, on a locked\n            layer, or has no footprint to give a height to\n            (for example the background image). Example:\n            set_object_height(\"<house id>\", 520) -> height_cm 520, source custom.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                height_cm: Vertical height in cm (0 < h <= 5000), or null to clear.\n            ",
+          "description": "Set, or clear, an object's explicit VERTICAL height in cm.\n\n            This is the height the 3D view and the sun/shade study extrude and\n            cast from (what get_object_height reads), NOT the 2D footprint size\n            (resize_object). Pass height_cm greater than 0 and at most 5000 to\n            set it (source becomes 'custom'); pass null to clear the override so\n            the height falls back to the container fill, plant growth/measured/\n            species height or the type default. 0, negative, NaN and over-range\n            values are refused with the valid range. A boolean or a string is\n            refused as not a number. A fraction of a centimetre is kept as given;\n            the Properties panel shows whole centimetres.\n\n            One undo step, the same as editing \"Object height\" in the Properties\n            panel. Setting the value the object already has changes nothing\n            (changed=false, no undo step). The result echoes the explicit value,\n            the previous explicit value and the NEW resolved height with its\n            source and plan date, exactly as get_object_height would report.\n\n            Fails if the id is unknown, the object is a group member, a journal\n            pin, an arc, Bezier curve or construction line/circle (no vertical\n            height), on a locked layer, or has no footprint to give a height to\n            (for example a text note). Example:\n            set_object_height(\"<house id>\", 520) -> height_cm 520, source custom.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                height_cm: Vertical height in cm (0 < h <= 5000), or null to clear.\n            ",
           "inputSchema": {
             "properties": {
               "height_cm": {
@@ -41372,7 +41372,7 @@
                 "type": "array"
               },
               "undo_description": {
-                "description": "The undo menu's text for this step, named after the call's first change (e.g. 'Change name'); one undo (Ctrl+Z, or the undo tool) still reverses the whole call.",
+                "description": "Stable English label of this undo step, named after the call's first change (e.g. 'Change name'; independent of the UI locale). One undo (Ctrl+Z, or the undo tool) still reverses the whole call.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -41902,7 +41902,7 @@
                 "type": "array"
               },
               "undo_description": {
-                "description": "The undo menu's text for this step, named after the call's first change (e.g. 'Change name'); one undo (Ctrl+Z, or the undo tool) still reverses the whole call.",
+                "description": "Stable English label of this undo step, named after the call's first change (e.g. 'Change name'; independent of the UI locale). One undo (Ctrl+Z, or the undo tool) still reverses the whole call.",
                 "title": "Undo Description",
                 "type": "string"
               }

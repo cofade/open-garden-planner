@@ -26,7 +26,7 @@ import logging
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
-from open_garden_planner.core.object_properties import PropertyRefused
+from open_garden_planner.core.object_properties import PropertyRefused, indefinite_article
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.core.operations import OperationRefused, operation
 from open_garden_planner.ui.object_property_apply import (
@@ -351,9 +351,11 @@ def set_object_height(
     # The table's own rule for the panel's height field (``shows_height_field``
     # on an object with a type and metadata), so the panel and the agent agree.
     if not spec_for("object_height_cm").applies(item_facts(item)):
+        kind = object_type_name(item)
         raise OperationRefused(
             "not_applicable",
-            f"{item_id} is a {object_type_name(item)}, which has no vertical height to set.",
+            f"{item_id} is {indefinite_article(kind)} {kind}, which has no vertical "
+            "height to set.",
         )
     old_value = oh.explicit_height_cm(item.metadata)
     command = property_command(item, "object_height_cm", new_value)

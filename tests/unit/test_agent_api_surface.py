@@ -76,6 +76,20 @@ def test_get_history_text_promises_stable_english(live: dict[str, Any]) -> None:
             assert "same string the GUI" not in description
 
 
+def test_property_write_text_promises_stable_english(live: dict[str, Any]) -> None:
+    """#1112 review: PropertyWriteResult returns English, not the undo menu's text."""
+    for configuration in live["configurations"].values():
+        tools = {t["name"]: t for t in configuration["tools"]}
+        for name in ("set_object_properties", "change_object_type", "set_plant_details"):
+            if name not in tools:
+                continue
+            description = tools[name]["outputSchema"]["properties"]["undo_description"][
+                "description"
+            ]
+            assert "English" in description, (name, description)
+            assert "undo menu" not in description, (name, description)
+
+
 #: Capitals in a description that look like a type name but are not one, each for
 #: its reason: prose ("a resize of a BED", "a DISPLAY STRING"), a date format, and
 #: SEASON_SEGMENTS, an internal constant named in an existing succession tool's
