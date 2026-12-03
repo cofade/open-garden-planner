@@ -36,6 +36,7 @@ from open_garden_planner.ui.operations.objects import (
 )
 from open_garden_planner.ui.operations.resolve import (
     document_items,
+    item_constraints,
     item_uuid,
     linked_roof_ridge,
     require_unconstrained_items,
@@ -133,6 +134,17 @@ def group_items(ctx: OpContext, items: list[Any]) -> GroupOutcome:
     """
     from open_garden_planner.core.commands import GroupCommand
 
+    # The other half of #1145's rule: a constrained object must not BECOME a member
+    # either, or the group-frame refusal would strand it after the fact.
+    for item in items:
+        constraints = item_constraints(ctx, item)
+        if constraints:
+            raise OperationRefused(
+                "constrained",
+                f"{item.item_id} takes part in a constraint; a constrained object cannot "
+                "become a group member. Remove its constraints with remove_constraints "
+                "first.",
+            )
     command = GroupCommand(ctx.scene, list(items))
     ctx.command_manager.execute(command)
     return GroupOutcome(command=command, group=command.group)

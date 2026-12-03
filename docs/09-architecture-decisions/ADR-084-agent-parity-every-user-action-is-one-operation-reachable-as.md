@@ -1843,7 +1843,9 @@ autonomous #826 run; the owner may overrule each.
   `tests/unit/test_agent_history.py` and over MCP in `tests/integration/test_constrained_agent_mcp.py`.
   A command module must not call `QCoreApplication.translate` directly: use the
   `english_command_descriptions` rule or the module's `_label` helper, so a new command
-  cannot return the GUI's language to an agent by omission.
+  cannot return the GUI's language to an agent by omission. The published `get_history`
+  tool and `HistoryState` field descriptions were corrected to state the English contract
+  (authorized by the issue's package-decision comment); no tool name or parameter changed.
 - **Clean MCP schema validation refusals (#1146):** `AgentMCP.call_tool` (`agent_api/server.py`)
   catches Pydantic `ValidationError` (direct or via `ToolError.__cause__`) at the MCP boundary
   and formats one concise sentence per bad argument (argument name, value given, constraint;

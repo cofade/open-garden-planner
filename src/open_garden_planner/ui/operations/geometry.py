@@ -96,14 +96,12 @@ def resize_object(
 
     item = resolve_item(ctx, item_id, allow_group_member=True, include_curves=True)
     type_name = object_type_name(item)
-    constrained = require_constrained_edit(ctx, item, item_id, "resize_object")
-    if constrained:
-        require_resizable(item, item_id)
-
     from open_garden_planner.ui.canvas.items.construction_item import (
         ConstructionCircleItem,
     )
 
+    # A permanent kind restriction must be named BEFORE the edit preflight: a locked
+    # arc must hear that it cannot be resized at all, not "unlock it first" (#1131).
     if not is_resizable_rect_like(item) or isinstance(item, ConstructionCircleItem):
         # A polygon/polyline has a different geometry model; curves use set_curve_geometry;
         # a text label, construction helper or group has no width/height box at all (#1131).
@@ -111,19 +109,23 @@ def resize_object(
             hint = "Curves (arc/bezier) are reshaped with set_curve_geometry."
         elif type_name in ("construction_line", "construction_circle"):
             hint = (
-                "Construction helpers cannot be resized in place — move them with "
+                "Construction helpers cannot be resized in place - move them with "
                 "move_object/set_object_position, or replace them with delete_object and "
                 "create_construction_line/create_construction_circle."
             )
         else:
             hint = (
-                "Polygons and polylines are vertex-backed — use get_geometry and set_vertex; "
+                "Polygons and polylines are vertex-backed - use get_geometry and set_vertex; "
                 "a group is resized by addressing its members individually."
             )
         raise ValueError(
             f"{item_id} is {indefinite_article(type_name)} {type_name}, which has no "
             f"width/height box, so resize_object cannot resize it. {hint}"
         )
+
+    constrained = require_constrained_edit(ctx, item, item_id, "resize_object")
+    if constrained:
+        require_resizable(item, item_id)
 
     # Same predicate the builders use internally — see is_round_like.
     is_round = is_round_like(item)
@@ -315,20 +317,9 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
     )
 
     item = resolve_item(ctx, item_id, allow_group_member=True, include_curves=True)
-    constrained = require_constrained_edit(ctx, item, item_id, "rotate_object")
-    if constrained:
-        if isinstance(item, GroupItem):
-            # A group's own constraint (its lock aside) is not solved by an agent's
-            # turn: the group rotation carries members and followers (#1022).
-            require_unconstrained(ctx, item, item_id, "rotate_object")
-        require_rotatable(ctx, item, item_id)
-    refusal = getattr(item, "rotation_refusal_reason", None)
-    if callable(refusal):
-        reason = refusal()
-        if reason:
-            raise ValueError(reason)
 
-    current_angle = float(getattr(item, "rotation_angle", 0.0))
+    # The permanent kind restriction comes before the constraint/lock preflight, so a
+    # locked arc is not told to unlock itself for an edit it can never take (#1131).
     if not hasattr(item, "_apply_rotation"):
         kind = object_type_name(item)
         if kind in ("arc", "bezier"):
@@ -344,6 +335,21 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
             f"{item_id} is {indefinite_article(kind)} {kind}, which cannot be "
             f"rotated.{hint}"
         )
+
+    constrained = require_constrained_edit(ctx, item, item_id, "rotate_object")
+    if constrained:
+        if isinstance(item, GroupItem):
+            # A group's own constraint (its lock aside) is not solved by an agent's
+            # turn: the group rotation carries members and followers (#1022).
+            require_unconstrained(ctx, item, item_id, "rotate_object")
+        require_rotatable(ctx, item, item_id)
+    refusal = getattr(item, "rotation_refusal_reason", None)
+    if callable(refusal):
+        reason = refusal()
+        if reason:
+            raise ValueError(reason)
+
+    current_angle = float(getattr(item, "rotation_angle", 0.0))
     # The angle an agent speaks is the SCENE angle (#825): a group member's own angle
     # plus its groups' turns, as get_object and get_geometry report it. For a
     # top-level object the frame's turn is 0 and nothing changes.

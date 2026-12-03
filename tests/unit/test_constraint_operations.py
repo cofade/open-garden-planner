@@ -1122,3 +1122,33 @@ def test_constraints_on_group_members_are_refused_for_agent_and_gui(
     assert ctx.scene.constraint_graph.constraints == {}
     assert ctx.command_manager.undo_depth == depth
     assert messages and "group member" in messages[0].lower()
+
+
+def test_grouping_a_constrained_object_is_refused(ctx: OpContext) -> None:
+    """#1145: a constrained object must not become a group member either.
+
+    Constraint creation refuses group members; the inverse transition (grouping an
+    already-constrained object) would create the same stranded state after the fact.
+    """
+    from open_garden_planner.ui.operations.selection import group_items
+
+    a = _rect(ctx, 100.0, 100.0)
+    b = _rect(ctx, 500.0, 100.0)
+    c = _rect(ctx, 900.0, 100.0)
+    ops.add_constraint(
+        ctx,
+        constraint_type="HORIZONTAL",
+        a_item_id=a,
+        a_anchor_type="CENTER",
+        b_item_id=b,
+        b_anchor_type="CENTER",
+    )
+    depth = ctx.command_manager.undo_depth
+    a_item = ctx.scene.find_item_by_id(uuid.UUID(a))
+    c_item = ctx.scene.find_item_by_id(uuid.UUID(c))
+    with pytest.raises(OperationRefused) as refused:
+        group_items(ctx, [a_item, c_item])
+    assert "constraint" in str(refused.value).lower()
+    assert "remove_constraints" in str(refused.value)
+    assert ctx.command_manager.undo_depth == depth
+    assert a_item.parentItem() is None and c_item.parentItem() is None

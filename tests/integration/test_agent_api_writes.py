@@ -2627,6 +2627,30 @@ def test_pre_package_2_tools_address_curves_over_mcp(
                     "set_vertex", "add_vertex", "delete_vertex",
                 ):
                     assert "resize_object" not in text, (name, text)
+            if has_layer:
+                # A locked curve must hear its permanent kind restriction, not "unlock
+                # it first": unlocking cannot make a rotate/resize possible (#1131).
+                locked = await call("lock_object_position", {"item_id": item_id})
+                out["lock_curve"] = (
+                    locked.isError, _result_text(locked), await depth() - start
+                )
+                assert not locked.isError, out["lock_curve"]
+                for name, args in (
+                    ("resize_object",
+                     {"item_id": item_id, "width": 100.0, "height": 100.0, "radius": None}),
+                    ("rotate_object",
+                     {"item_id": item_id, "angle": 45.0, "relative": False}),
+                ):
+                    res = await call(name, args)
+                    text = _result_text(res)
+                    assert res.isError, (name, text)
+                    assert kind in text and "unlock" not in text.lower(), (name, text)
+                    assert "set_curve_geometry" in text, (name, text)
+                unlocked = await call("unlock_object_position", {"item_id": item_id})
+                assert not unlocked.isError
+                assert not (await call("undo", {})).isError
+                assert not (await call("undo", {})).isError
+                assert await depth() == start
             body.out = out  # type: ignore[attr-defined]
 
     try:

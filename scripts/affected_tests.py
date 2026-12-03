@@ -720,7 +720,8 @@ def classify(
             change.full = f"{rel} was deleted or moved; its importers are not known"
             change.level = HARNESS
             return change
-        change.selected |= repo.tests_reaching(_rule_targets(repo, rel))
+        static_selected = repo.tests_reaching(_rule_targets(repo, rel))
+        change.selected |= static_selected
         if coverage_map and rel in coverage_map:
             cov_tests = {t for t in coverage_map[rel] if t in repo.tests}
             change.selected |= cov_tests
@@ -730,7 +731,10 @@ def classify(
                            f"{sorted(repo.dynamic)[0]} can load any module")
             change.level = CLOSURE
             return change
-        if rule == 4 and not change.selected:
+        # The map may ADD evidence, never suppress the static floor: a source no
+        # static test reaches is still a FULL (harness) run even when a stale map
+        # happens to name one test (#1109 review).
+        if rule == 4 and not static_selected:
             change.full, change.level = f"no test file reaches {rel}", HARNESS
             return change
     elif rel.startswith(("src/", "tests/", "scripts/")):

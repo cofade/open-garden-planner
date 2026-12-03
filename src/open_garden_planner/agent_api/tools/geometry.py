@@ -97,8 +97,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             Fails if the object is drawn from vertices rather than a
             width/height box (polygons, polylines, fences, paths — use
             get_geometry with set_vertex/add_vertex/delete_vertex instead), if
-            it is an arc, bezier curve, or construction line/circle (refused
-            with the kind — use get_geometry or redraw it), if
+            it is an arc or bezier curve (refused with the kind — use
+            set_curve_geometry to reshape it), or a construction line/circle
+            (move it, or redraw it), if
             the dimension doesn't fit the shape, if a value
             is zero/negative/not finite or implausibly large for the plan, if
             the object is locked in place (unlock_object_position) or has any

@@ -616,6 +616,7 @@ def test_coverage_map_builder_and_union_with_static_graph(tmp_path: Path) -> Non
         **TREE,
         "tests/unit/test_dynamic.py": "def test_dyn():\n    pass\n",
         "tests/unit/test_brand_new.py": "from open_garden_planner.core import a\ndef test_new():\n    assert a\n",
+        "src/open_garden_planner/core/orphaned.py": "x = 1\n",
     }
     root = make_tree(tmp_path, files)
     db_path = tmp_path / "sample#with space.coverage"
@@ -658,3 +659,15 @@ def test_coverage_map_builder_and_union_with_static_graph(tmp_path: Path) -> Non
     # Loading the raw SQLite DB directly via load_coverage_map also works.
     raw_map = at.load_coverage_map(db_path, root)
     assert raw_map == cov_map
+
+    # A stale map may ADD evidence, never suppress the static floor: no test reaches
+    # orphaned.py statically, so the run stays FULL even when the map names one (#1109).
+    lonely_map = {
+        "src/open_garden_planner/core/orphaned.py": {"tests/unit/test_dynamic.py"}
+    }
+    lonely = at.select(
+        repo, ["src/open_garden_planner/core/orphaned.py"], coverage_map=lonely_map
+    )
+    assert lonely.level == at.HARNESS
+    assert "no test file reaches" in lonely.full[0]
+    assert lonely.commands == [at.FULL_COMMAND]
