@@ -431,3 +431,26 @@ def test_schema_validation_errors_are_one_sentence_refusals_over_mcp(canvas, qtb
     assert "\n" not in union_text
     assert "pydantic" not in union_text.lower()
     assert "http" not in union_text.lower()
+
+
+def test_only_argument_validation_is_reported_as_a_bad_argument() -> None:
+    """#1146 review: a malformed tool RESULT is a server bug, not an agent argument error."""
+    from pydantic import BaseModel, ValidationError
+
+    from open_garden_planner.agent_api.server import _is_argument_validation
+
+    class DemoArguments(BaseModel):
+        value: int
+
+    class DemoOutput(BaseModel):
+        value: int
+
+    def error(model: type[BaseModel]) -> ValidationError:
+        try:
+            model.model_validate({"value": "not an int"})
+        except ValidationError as exc:
+            return exc
+        raise AssertionError("expected a ValidationError")
+
+    assert _is_argument_validation(error(DemoArguments)) is True
+    assert _is_argument_validation(error(DemoOutput)) is False

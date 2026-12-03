@@ -290,6 +290,17 @@ def _strip_union_branch_tag(loc: Sequence[str | int]) -> tuple[str | int, ...]:
     return tuple(loc)
 
 
+def _is_argument_validation(exc: ValidationError) -> bool:
+    """Whether ``exc`` validated the tool's arguments, not its own result (#1146 review).
+
+    FastMCP names the generated argument model ``{tool name}Arguments``; an output
+    model keeps its own class name. A malformed tool RESULT is a server bug and must
+    not be reported to the agent as a bad argument.
+    """
+    title = getattr(exc, "title", None)
+    return bool(title) and str(title).endswith("Arguments")
+
+
 def format_validation_error(exc: ValidationError) -> str:
     """Turn a Pydantic schema ValidationError into one clean sentence per bad argument (#1146)."""
     grouped: dict[str, dict[str, Any]] = {}
@@ -339,10 +350,13 @@ class AgentMCP(FastMCP):
         try:
             return await super().call_tool(name, arguments)
         except ValidationError as exc:
-            raise ToolError(format_validation_error(exc)) from None
+            if _is_argument_validation(exc):
+                raise ToolError(format_validation_error(exc)) from None
+            raise
         except ToolError as exc:
-            if isinstance(exc.__cause__, ValidationError):
-                raise ToolError(format_validation_error(exc.__cause__)) from None
+            cause = exc.__cause__
+            if isinstance(cause, ValidationError) and _is_argument_validation(cause):
+                raise ToolError(format_validation_error(cause)) from None
             raise
 
     async def list_tools(self) -> list[MCPTool]:

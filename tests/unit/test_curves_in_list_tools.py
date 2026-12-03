@@ -227,6 +227,8 @@ def test_pre_package_2_tools_address_curves_and_construction_geometry(
         assert "A other" not in msg and "other object" not in msg, (fn.__name__, kind, msg)
         if fn in (prop_ops.set_object_properties, prop_ops.change_object_type):
             assert kind in msg, (fn.__name__, kind, msg)
+        if kind == "arc" and fn is prop_ops.change_object_type:
+            assert "An arc" in msg, msg
         if kind in ("construction_line", "construction_circle") and fn in (
             geom_ops.set_vertex,
             geom_ops.add_vertex,

@@ -528,7 +528,9 @@ decisions the issue left to the implementer.
   that the menu's Align Top and Bottom are a bug; until then the tool is "as the GUI" (the
   issue's rule) and its description says what really happens in map terms. Pinned by
   `tests/unit/test_selection_operations.py` (both the scene numbers and the screen position
-  through the view's transform).
+  through the view's transform). **Superseded by the #1125 addendum below:** `TOP` now aligns
+  the NORTH edges and `BOTTOM` the SOUTH edges; the paragraph above records the pre-#1125
+  measurement.
 - **Fixed-choice parameters are `Literal` names, not the `Enum`.** `AlignMode` and
   `DistributeMode` are `auto()` integers: an `Enum` in the tool signature would publish
   `1..6`. The tools use `Literal["LEFT", ...]`, and a test pins each `Literal` equal to its

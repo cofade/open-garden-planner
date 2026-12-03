@@ -928,9 +928,11 @@ class HistoryResult(BaseModel):
 class HistoryState(BaseModel):
     """Read-only snapshot of the global undo/redo stack state (US-D2.7).
 
-    Lets an agent assert the D2 undo contract — "one call = one undo step"
-    and "refusals leave the stack untouched" — without reading the GUI's
-    Edit menu. Read-only: never mutates the stack.
+    Lets an agent assert the D2 undo contract - "one call = one undo step"
+    and "refusals leave the stack untouched" - without reading the GUI's
+    Edit menu. Read-only: never mutates the stack. The texts are stable
+    English descriptions whatever the UI locale (ADR-084, #1112); the GUI's
+    Edit menu keeps its translated labels.
     """
 
     undo_depth: int = Field(
@@ -941,14 +943,14 @@ class HistoryState(BaseModel):
     )
     next_undo_text: str | None = Field(
         default=None,
-        description="Description of the command the next undo would reverse "
-        "(the same string the GUI's Edit menu shows), or null if the undo "
+        description="Stable English description of the command the next undo "
+        "would reverse (independent of the UI locale), or null if the undo "
         "stack is empty.",
     )
     next_redo_text: str | None = Field(
         default=None,
-        description="Description of the command the next redo would reapply "
-        "(the same string the GUI's Edit menu shows), or null if the redo "
+        description="Stable English description of the command the next redo "
+        "would reapply (independent of the UI locale), or null if the redo "
         "stack is empty.",
     )
 

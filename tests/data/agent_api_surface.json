@@ -2049,7 +2049,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Report the current undo/redo stack state (US-D2.7, read-only).\n\n        Lets an agent assert the D2 undo contract — \"one call = one undo step\"\n        and \"refusals leave the stack untouched\" — without reading the GUI's\n        Edit menu. This is the same global LIFO stack Ctrl+Z / undo / redo\n        use; calling this tool never mutates it.\n\n        Returns:\n            HistoryState with undo_depth, redo_depth, next_undo_text, and\n            next_redo_text (the same strings the GUI's Edit menu shows).\n        ",
+          "description": "Report the current undo/redo stack state (US-D2.7, read-only).\n\n        Lets an agent assert the D2 undo contract — \"one call = one undo step\"\n        and \"refusals leave the stack untouched\" — without reading the GUI's\n        Edit menu. This is the same global LIFO stack Ctrl+Z / undo / redo\n        use; calling this tool never mutates it.\n\n        Returns:\n            HistoryState with undo_depth, redo_depth, next_undo_text, and\n            next_redo_text. The texts are stable English descriptions whatever\n            the UI locale; the GUI's Edit menu keeps its translated labels.\n        ",
           "inputSchema": {
             "properties": {},
             "title": "get_historyArguments",
@@ -2057,7 +2057,7 @@
           },
           "name": "get_history",
           "outputSchema": {
-            "description": "Read-only snapshot of the global undo/redo stack state (US-D2.7).\n\nLets an agent assert the D2 undo contract — \"one call = one undo step\"\nand \"refusals leave the stack untouched\" — without reading the GUI's\nEdit menu. Read-only: never mutates the stack.",
+            "description": "Read-only snapshot of the global undo/redo stack state (US-D2.7).\n\nLets an agent assert the D2 undo contract - \"one call = one undo step\"\nand \"refusals leave the stack untouched\" - without reading the GUI's\nEdit menu. Read-only: never mutates the stack. The texts are stable\nEnglish descriptions whatever the UI locale (ADR-084, #1112); the GUI's\nEdit menu keeps its translated labels.",
             "properties": {
               "next_redo_text": {
                 "anyOf": [
@@ -2069,7 +2069,7 @@
                   }
                 ],
                 "default": null,
-                "description": "Description of the command the next redo would reapply (the same string the GUI's Edit menu shows), or null if the redo stack is empty.",
+                "description": "Stable English description of the command the next redo would reapply (independent of the UI locale), or null if the redo stack is empty.",
                 "title": "Next Redo Text"
               },
               "next_undo_text": {
@@ -2082,7 +2082,7 @@
                   }
                 ],
                 "default": null,
-                "description": "Description of the command the next undo would reverse (the same string the GUI's Edit menu shows), or null if the undo stack is empty.",
+                "description": "Stable English description of the command the next undo would reverse (independent of the UI locale), or null if the undo stack is empty.",
                 "title": "Next Undo Text"
               },
               "redo_depth": {
@@ -21693,7 +21693,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Report the current undo/redo stack state (US-D2.7, read-only).\n\n        Lets an agent assert the D2 undo contract — \"one call = one undo step\"\n        and \"refusals leave the stack untouched\" — without reading the GUI's\n        Edit menu. This is the same global LIFO stack Ctrl+Z / undo / redo\n        use; calling this tool never mutates it.\n\n        Returns:\n            HistoryState with undo_depth, redo_depth, next_undo_text, and\n            next_redo_text (the same strings the GUI's Edit menu shows).\n        ",
+          "description": "Report the current undo/redo stack state (US-D2.7, read-only).\n\n        Lets an agent assert the D2 undo contract — \"one call = one undo step\"\n        and \"refusals leave the stack untouched\" — without reading the GUI's\n        Edit menu. This is the same global LIFO stack Ctrl+Z / undo / redo\n        use; calling this tool never mutates it.\n\n        Returns:\n            HistoryState with undo_depth, redo_depth, next_undo_text, and\n            next_redo_text. The texts are stable English descriptions whatever\n            the UI locale; the GUI's Edit menu keeps its translated labels.\n        ",
           "inputSchema": {
             "properties": {},
             "title": "get_historyArguments",
@@ -21701,7 +21701,7 @@
           },
           "name": "get_history",
           "outputSchema": {
-            "description": "Read-only snapshot of the global undo/redo stack state (US-D2.7).\n\nLets an agent assert the D2 undo contract — \"one call = one undo step\"\nand \"refusals leave the stack untouched\" — without reading the GUI's\nEdit menu. Read-only: never mutates the stack.",
+            "description": "Read-only snapshot of the global undo/redo stack state (US-D2.7).\n\nLets an agent assert the D2 undo contract - \"one call = one undo step\"\nand \"refusals leave the stack untouched\" - without reading the GUI's\nEdit menu. Read-only: never mutates the stack. The texts are stable\nEnglish descriptions whatever the UI locale (ADR-084, #1112); the GUI's\nEdit menu keeps its translated labels.",
             "properties": {
               "next_redo_text": {
                 "anyOf": [
@@ -21713,7 +21713,7 @@
                   }
                 ],
                 "default": null,
-                "description": "Description of the command the next redo would reapply (the same string the GUI's Edit menu shows), or null if the redo stack is empty.",
+                "description": "Stable English description of the command the next redo would reapply (independent of the UI locale), or null if the redo stack is empty.",
                 "title": "Next Redo Text"
               },
               "next_undo_text": {
@@ -21726,7 +21726,7 @@
                   }
                 ],
                 "default": null,
-                "description": "Description of the command the next undo would reverse (the same string the GUI's Edit menu shows), or null if the undo stack is empty.",
+                "description": "Stable English description of the command the next undo would reverse (independent of the UI locale), or null if the undo stack is empty.",
                 "title": "Next Undo Text"
               },
               "redo_depth": {
@@ -47846,7 +47846,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Report the current undo/redo stack state (US-D2.7, read-only).\n\n        Lets an agent assert the D2 undo contract — \"one call = one undo step\"\n        and \"refusals leave the stack untouched\" — without reading the GUI's\n        Edit menu. This is the same global LIFO stack Ctrl+Z / undo / redo\n        use; calling this tool never mutates it.\n\n        Returns:\n            HistoryState with undo_depth, redo_depth, next_undo_text, and\n            next_redo_text (the same strings the GUI's Edit menu shows).\n        ",
+          "description": "Report the current undo/redo stack state (US-D2.7, read-only).\n\n        Lets an agent assert the D2 undo contract — \"one call = one undo step\"\n        and \"refusals leave the stack untouched\" — without reading the GUI's\n        Edit menu. This is the same global LIFO stack Ctrl+Z / undo / redo\n        use; calling this tool never mutates it.\n\n        Returns:\n            HistoryState with undo_depth, redo_depth, next_undo_text, and\n            next_redo_text. The texts are stable English descriptions whatever\n            the UI locale; the GUI's Edit menu keeps its translated labels.\n        ",
           "inputSchema": {
             "properties": {},
             "title": "get_historyArguments",
@@ -47854,7 +47854,7 @@
           },
           "name": "get_history",
           "outputSchema": {
-            "description": "Read-only snapshot of the global undo/redo stack state (US-D2.7).\n\nLets an agent assert the D2 undo contract — \"one call = one undo step\"\nand \"refusals leave the stack untouched\" — without reading the GUI's\nEdit menu. Read-only: never mutates the stack.",
+            "description": "Read-only snapshot of the global undo/redo stack state (US-D2.7).\n\nLets an agent assert the D2 undo contract - \"one call = one undo step\"\nand \"refusals leave the stack untouched\" - without reading the GUI's\nEdit menu. Read-only: never mutates the stack. The texts are stable\nEnglish descriptions whatever the UI locale (ADR-084, #1112); the GUI's\nEdit menu keeps its translated labels.",
             "properties": {
               "next_redo_text": {
                 "anyOf": [
@@ -47866,7 +47866,7 @@
                   }
                 ],
                 "default": null,
-                "description": "Description of the command the next redo would reapply (the same string the GUI's Edit menu shows), or null if the redo stack is empty.",
+                "description": "Stable English description of the command the next redo would reapply (independent of the UI locale), or null if the redo stack is empty.",
                 "title": "Next Redo Text"
               },
               "next_undo_text": {
@@ -47879,7 +47879,7 @@
                   }
                 ],
                 "default": null,
-                "description": "Description of the command the next undo would reverse (the same string the GUI's Edit menu shows), or null if the undo stack is empty.",
+                "description": "Stable English description of the command the next undo would reverse (independent of the UI locale), or null if the undo stack is empty.",
                 "title": "Next Undo Text"
               },
               "redo_depth": {
