@@ -601,7 +601,7 @@ def execute_vertex_command(
         reconcile = ReconcileBedMembershipCommand(
             ctx.scene, focus_parents={item.item_id}
         )
-        command = CompoundCommand([command, reconcile], command.description)
+        command = CompoundCommand([command, reconcile])
     partners: list[Any] = []
     if item_constraints(ctx, item):
         command, partners = plan_vertex_edit(ctx, item, command, tool, moved_vertex)

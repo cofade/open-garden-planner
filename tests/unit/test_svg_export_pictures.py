@@ -14,6 +14,7 @@ import base64
 import re
 from pathlib import Path
 
+import pytest
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QBrush, QColor, QPen, QPixmap, QTransform
 
@@ -262,15 +263,56 @@ def test_clipped_axis_aligned_stroke_stays_editable_and_boundary_grazing_keeps_c
     assert img3.pixelColor(10, 50).name() == "#ffffff"
 
 
+@pytest.mark.parametrize("alpha", [127, 255])
+def test_crossing_clipped_subpaths_preserve_rendered_opacity(qtbot, tmp_path: Path, alpha: int) -> None:
+    """#1029: an opaque stroke stays editable and a translucent crossing paints once."""
+    from PyQt6.QtCore import QPointF
+    from PyQt6.QtGui import QImage, QPainter, QPainterPath
+    from PyQt6.QtSvg import QSvgRenderer
+
+    from open_garden_planner.services.svg_export import _Clip, _ShapeOp
+
+    bounds = QRectF(20, 20, 60, 60)
+    clip = QPainterPath()
+    clip.addRect(bounds)
+    pen = QPen(QColor(32, 64, 128, alpha), 8)
+    state = _State(
+        QTransform(), pen, QBrush(Qt.BrushStyle.NoBrush), QPointF(), 1, _Clip(clip, bounds)
+    )
+    crossing = QPainterPath()
+    crossing.moveTo(0, 50)
+    crossing.lineTo(100, 50)
+    crossing.moveTo(50, 0)
+    crossing.lineTo(50, 100)
+    out_svg = tmp_path / "crossing.svg"
+    write_svg([_ShapeOp(state, crossing, fillable=False)], out_svg, 100, 100)
+    assert ('stroke="#204080"' in out_svg.read_text(encoding="utf-8")) is (alpha == 255)
+
+    renderer = QSvgRenderer(str(out_svg))
+    assert renderer.isValid()
+    img = QImage(100, 100, QImage.Format.Format_ARGB32)
+    img.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(img)
+    renderer.render(painter, QRectF(0, 0, 100, 100))
+    painter.end()
+    assert img.pixelColor(50, 50).alpha() == img.pixelColor(40, 50).alpha() == alpha
+    assert img.pixelColor(10, 50).alpha() == 0
+
+
 def test_succession_badge_box_fits_generic_sans_serif_fallback_metrics(
     qtbot, tmp_path: Path
 ) -> None:
     """#1029: SuccessionBadgeItem fits rendered glyphs inside its box under QSvgRenderer."""
-    from PyQt6.QtGui import QColor, QFontMetricsF, QImage, QPainter
+    from PyQt6.QtCore import QByteArray
+    from PyQt6.QtGui import QFontMetricsF, QImage, QPainter
     from PyQt6.QtSvg import QSvgRenderer
 
     from open_garden_planner.core.object_types import ObjectType
-    from open_garden_planner.services.svg_export import SVG_UNITS_PER_INCH, _RecordingDevice
+    from open_garden_planner.services.svg_export import (
+        SVG_UNITS_PER_INCH,
+        _RecordingDevice,
+        _TextOp,
+    )
     from open_garden_planner.ui.canvas.items import RectangleItem
     from open_garden_planner.ui.canvas.items.garden_item import SuccessionBadgeItem
 
@@ -285,8 +327,8 @@ def test_succession_badge_box_fits_generic_sans_serif_fallback_metrics(
         fb_width = (fm_fb_bold if is_cur else fm_fb).horizontalAdvance(text)
         assert badge._cached_w >= fb_width + 2.0 * badge._PADDING * badge._line_h - 1e-6
 
-    # Record the badge into SVG and rasterize through QSvgRenderer; verify that
-    # rendered text pixels stay strictly within the painted pill box.
+    # Force the generic family at the renderer. Compare with the same pill with
+    # no text ops so every changed pixel belongs to a visible glyph.
     br = badge.boundingRect()
     pad = 20.0
     w = int(br.width() + 2 * pad) + 4
@@ -299,15 +341,31 @@ def test_succession_badge_box_fits_generic_sans_serif_fallback_metrics(
     p.end()
     out_svg = tmp_path / "badge.svg"
     write_svg(dev.engine.ops, out_svg, float(w), float(h))
+    pill_svg = tmp_path / "pill.svg"
+    write_svg([op for op in dev.engine.ops if not isinstance(op, _TextOp)], pill_svg, w, h)
 
-    img = QImage(w, h, QImage.Format.Format_ARGB32)
-    img.fill(QColor("white"))
-    rp = QPainter(img)
-    QSvgRenderer(str(out_svg)).render(rp, QRectF(0, 0, w, h))
-    rp.end()
-    # Pixels strictly outside the pill box (to the right of pad + br.width() + 2)
-    # must remain pure white — no glyph overflow past the badge's right edge.
-    right_margin_x = int(pad + br.width()) + 3
-    for x in range(right_margin_x, w):
-        for y in range(h):
-            assert img.pixelColor(x, y).name() == "#ffffff", (x, y)
+    generic_svg, replaced = re.subn(
+        rb'font-family="[^"]+"', b'font-family="sans-serif"', out_svg.read_bytes()
+    )
+    assert replaced > 0
+
+    def render(svg: bytes) -> QImage:
+        renderer = QSvgRenderer(QByteArray(svg))
+        assert renderer.isValid()
+        img = QImage(w, h, QImage.Format.Format_ARGB32)
+        img.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(img)
+        renderer.render(painter, QRectF(0, 0, w, h))
+        painter.end()
+        return img
+
+    badge_img = render(generic_svg)
+    pill_img = render(pill_svg.read_bytes())
+    glyphs = [(x, y) for y in range(h) for x in range(w) if badge_img.pixel(x, y) != pill_img.pixel(x, y)]
+    assert glyphs
+    assert all(
+        pad < x < pad + br.width() - 1
+        and pad < y < pad + br.height() - 1
+        and pill_img.pixelColor(x, y).alpha() > 0
+        for x, y in glyphs
+    )

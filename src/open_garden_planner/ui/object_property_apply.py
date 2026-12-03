@@ -59,6 +59,7 @@ from open_garden_planner.core.object_properties import (
     BY_KEY,
     TEXTURED_PATH_STYLES,
     ItemFacts,
+    Kind,
     PropertyRefused,
     PropertySpec,
     properties_for,
@@ -81,6 +82,8 @@ from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE
 from open_garden_planner.models.plant_data import PermacultureLayer, PlantFunction
 from open_garden_planner.ui.canvas.footprints import item_has_footprint
 from open_garden_planner.ui.canvas.items import (
+    ArcItem,
+    BezierItem,
     CalloutItem,
     CircleItem,
     EllipseItem,
@@ -89,6 +92,10 @@ from open_garden_planner.ui.canvas.items import (
     PolylineItem,
     RectangleItem,
     TextItem,
+)
+from open_garden_planner.ui.canvas.items.construction_item import (
+    ConstructionCircleItem,
+    ConstructionLineItem,
 )
 from open_garden_planner.ui.canvas.items.garden_item import (
     DEFAULT_GRID_ENABLED,
@@ -123,14 +130,18 @@ _UNSET: Any = object()
 # ── Facts ─────────────────────────────────────────────────────────────────
 
 
-def _kind(item: Any) -> str:
+def _kind(item: Any) -> Kind:
     if is_reference_point(getattr(item, "metadata", None)):
         return "reference_point"
-    for cls, kind in (
+    kinds: tuple[tuple[type, Kind], ...] = (
         (GroupItem, "group"), (TextItem, "text"), (CalloutItem, "callout"),
         (RectangleItem, "rectangle"), (EllipseItem, "ellipse"), (CircleItem, "circle"),
         (PolygonItem, "polygon"), (PolylineItem, "polyline"),
-    ):
+        (ArcItem, "arc"), (BezierItem, "bezier"),
+        (ConstructionLineItem, "construction_line"),
+        (ConstructionCircleItem, "construction_circle"),
+    )
+    for cls, kind in kinds:
         if isinstance(item, cls):
             return kind
     return "other"

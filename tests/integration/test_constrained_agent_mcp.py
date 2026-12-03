@@ -192,11 +192,17 @@ def test_constrained_move_and_history_stay_english_over_mcp_under_de_locale(
                 )
                 hist_res = await session.call_tool("get_history", {})
                 undo_res = await session.call_tool("undo", {})
+                resize_res = await session.call_tool(
+                    "set_canvas_size", {"width_cm": 4000, "height_cm": 3000}
+                )
+                resize_hist = await session.call_tool("get_history", {})
+                assert not resize_res.isError and not resize_hist.isError
                 body.out = {  # type: ignore[attr-defined]
                     "move": move_res.structuredContent,
                     "history": hist_res.structuredContent,
                     "undo": undo_res.structuredContent,
-                    "gui_after_move": manager.undo_description,
+                    "resize": resize_res.structuredContent,
+                    "resize_history": resize_hist.structuredContent,
                 }
 
         try:
@@ -208,8 +214,11 @@ def test_constrained_move_and_history_stay_english_over_mcp_under_de_locale(
         assert out["move"]["undo_description"] == "Move item"
         assert out["history"]["next_undo_text"] == "Move item"
         assert out["undo"]["command_description"] == "Move item"
-        assert "verschieben" not in out["move"]["undo_description"].lower()
-        assert "verschieben" not in out["history"]["next_undo_text"].lower()
+        assert out["resize"]["undo_description"] == "Resize canvas"
+        assert out["resize_history"]["next_undo_text"] == "Resize canvas"
+        gui_label = QCoreApplication.translate("Commands", "Resize canvas")
+        assert gui_label != "Resize canvas"
+        assert manager.undo_description == gui_label
     finally:
         app.removeTranslator(translator)
 
@@ -220,7 +229,7 @@ def test_mcp_refusals_for_construction_layer_and_object_height(
     """#1131 & #1117: construction-helper layer refusal, site-read cleanliness, and set_object_height refusals."""
     from PyQt6.QtCore import QPointF
 
-    from open_garden_planner.ui.canvas.items import TextItem
+    from open_garden_planner.ui.canvas.items import BackgroundImageItem, TextItem
     from open_garden_planner.ui.canvas.items.construction_item import (
         ConstructionCircleItem,
         ConstructionLineItem,
@@ -246,6 +255,8 @@ def test_mcp_refusals_for_construction_layer_and_object_height(
     b = _rect(window, 1300.0, 1000.0, 150.0, 100.0)
     note = TextItem(200.0, 200.0, "Note", layer_id=scene.active_layer.id)
     scene.addItem(note)
+    background = BackgroundImageItem("plan.png", _placeholder=True)
+    scene.addItem(background)
 
     window._project_manager.mark_clean()
     manager.clear()
@@ -276,7 +287,7 @@ def test_mcp_refusals_for_construction_layer_and_object_height(
                 {"item_id": str(ccircle.item_id), "layer_id": str(extra_layer.id)},
             )
 
-            # set_object_height refusals: locked layer, non-height item, group member (#1117).
+            # Height refuses locked items, notes, backgrounds and group members (#1117).
             res_locked = await session.call_tool(
                 "set_object_height",
                 {"item_id": str(locked_rect.item_id), "height_cm": 250.0},
@@ -285,6 +296,12 @@ def test_mcp_refusals_for_construction_layer_and_object_height(
                 "set_object_height",
                 {"item_id": str(note.item_id), "height_cm": 250.0},
             )
+            res_image = await session.call_tool(
+                "set_object_height",
+                {"item_id": str(background.image_id), "height_cm": 250.0},
+            )
+            dirty_after_refusals = window._project_manager.is_dirty
+            depth_after_refusals = manager.undo_depth
             await session.call_tool(
                 "group_objects", {"item_ids": [str(a.item_id), str(b.item_id)]}
             )
@@ -300,6 +317,9 @@ def test_mcp_refusals_for_construction_layer_and_object_height(
                 "ccircle": (res_ccircle.isError, res_ccircle.content[0].text),
                 "locked": (res_locked.isError, res_locked.content[0].text),
                 "note": (res_note.isError, res_note.content[0].text),
+                "image": (res_image.isError, res_image.content[0].text),
+                "dirty_after_refusals": dirty_after_refusals,
+                "depth_after_refusals": depth_after_refusals,
                 "member": (res_member.isError, res_member.content[0].text),
             }
 
@@ -316,4 +336,7 @@ def test_mcp_refusals_for_construction_layer_and_object_height(
     assert out["ccircle"][0] is True and "construction_circle" in out["ccircle"][1]
     assert out["locked"][0] is True and "locked" in out["locked"][1].lower()
     assert out["note"][0] is True and "no vertical height" in out["note"][1].lower()
+    assert out["image"][0] is True and "No object with id" in out["image"][1]
+    assert out["dirty_after_refusals"] is False
+    assert out["depth_after_refusals"] == 0
     assert out["member"][0] is True and "group" in out["member"][1].lower()

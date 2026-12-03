@@ -6,11 +6,21 @@ from uuid import uuid4
 
 from PyQt6.QtCore import QCoreApplication, QPointF, QRectF
 
-from open_garden_planner.core.commands import Command, CreateItemsCommand
+from open_garden_planner.core.commands import (
+    Command,
+    CreateItemsCommand,
+    wants_english_command_description,
+)
 from open_garden_planner.core.object_types import is_plant_type
 from open_garden_planner.core.plant_sizing import sizing_for_item
 from open_garden_planner.models.guild import GuildTemplate, ring_positions
 from open_garden_planner.models.guild_errors import GuildValidationError
+
+
+def _label(source: str) -> str:
+    if wants_english_command_description():
+        return source
+    return QCoreApplication.translate("Commands", source)
 
 
 class GuildMembershipCommand(Command):
@@ -19,7 +29,7 @@ class GuildMembershipCommand(Command):
 
     @property
     def description(self) -> str:
-        return QCoreApplication.translate("Commands", "Change guild membership")
+        return _label("Change guild membership")
 
     def _apply(self, after: bool) -> None:
         for item, old, new in self.changes:
@@ -45,7 +55,7 @@ class InsertGuildCommand(Command):
 
     @property
     def description(self) -> str:
-        return QCoreApplication.translate("Commands", "Insert guild")
+        return _label("Insert guild")
 
     def execute(self) -> None:
         try:

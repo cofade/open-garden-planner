@@ -20,7 +20,7 @@ class RecordWriteResult(BaseModel):
     )
     undo_description: str = Field(
         description="The label of the ONE undo step the call pushed (the command's own "
-        "label, in the user's language), for example 'Add pest/disease log'."
+        "label, in English), for example 'Add pest/disease log'."
     )
     record_id: str = Field(
         description="Id of the record the call added, changed or deleted. For the journal "

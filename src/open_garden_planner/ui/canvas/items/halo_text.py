@@ -30,7 +30,6 @@ from PyQt6.QtGui import (
     QFont,
     QFontMetricsF,
     QGradient,
-    QImage,
     QPainter,
     QPainterPath,
     QPen,
@@ -340,24 +339,8 @@ class HaloTextItem(EditDecorationMixin, QGraphicsSimpleTextItem):
         painter.save()
         painter.translate(origin)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        # On vector export devices (QPicture / SVG / PDF / Printer — NOT raster
-        # QImage, QPixmap, or QWidget), use unhinted typographic metrics for both
-        # the halo outline and the text run so the halo and viewer-laid-out SVG
-        # text share one metric source (#1029). Never mutate self.setFont()
-        # inside paint(): draw the unhinted text directly through painter.
-        device = painter.device()
-        use_unhinted = device is not None and not isinstance(device, (QImage, QPixmap, QWidget))
-        if use_unhinted:
-            font = QFont(self.font())
-            font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
-            outline = text_outline(self.text(), font)
-            painter.strokePath(outline, halo_pen(self._halo_color, font))
-            painter.setFont(font)
-            painter.setPen(QPen(self.brush().color()))
-            painter.drawText(QPointF(0.0, QFontMetricsF(font).ascent()), self.text())
-        else:
-            painter.strokePath(self._text_outline(), halo_pen(self._halo_color, self.font()))
-            super().paint(painter, option or QStyleOptionGraphicsItem(), widget)
+        painter.strokePath(self._text_outline(), halo_pen(self._halo_color, self.font()))
+        super().paint(painter, option or QStyleOptionGraphicsItem(), widget)
         painter.restore()
 
     def _picture(self, pixel_ratio: float) -> QPixmap:

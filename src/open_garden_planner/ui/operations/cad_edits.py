@@ -737,7 +737,7 @@ def corner_edit(
     final: Command = cmd
     if getattr(item, "item_id", None) is not None:
         reconcile = ReconcileBedMembershipCommand(ctx.scene, focus_parents={item.item_id})
-        final = CompoundCommand([cmd, reconcile], cmd.description)
+        final = CompoundCommand([cmd, reconcile])
     ctx.command_manager.execute(final)
 
     from open_garden_planner.ui.canvas.items.polygon_item import PolygonItem

@@ -23,6 +23,7 @@ from open_garden_planner.ui.operations.resolve import (
     item_constraints,
     item_uuid,
     linked_roof_ridge,
+    object_type_name,
     require_unique_items,
     resolve_item,
 )
@@ -758,6 +759,7 @@ def delete_items(
         command = CompoundCommand(
             commands,
             delete_command.description if delete_command is not None else None,
+            english_description=delete_command.english_description if delete_command is not None else None,
         )
     if command is not None:
         ctx.command_manager.execute(command)
@@ -828,6 +830,10 @@ def arrange_object(ctx: OpContext, *, item_id: str, action: str) -> dict[str, An
     """
     from open_garden_planner.core.stacking import ArrangeMode, ArrangeOutcome
     from open_garden_planner.ui.canvas.arrange import build_arrange_command
+    from open_garden_planner.ui.canvas.items.construction_item import (
+        ConstructionCircleItem,
+        ConstructionLineItem,
+    )
 
     try:
         mode = ArrangeMode(action)
@@ -839,6 +845,11 @@ def arrange_object(ctx: OpContext, *, item_id: str, action: str) -> dict[str, An
         ) from exc
 
     item = resolve_item(ctx, item_id, include_curves=True)
+    if isinstance(item, (ConstructionLineItem, ConstructionCircleItem)):
+        raise ValueError(
+            f"{item_id} is a {object_type_name(item)}. Construction helpers carry no layer "
+            "to arrange within. Use move_object to change its position."
+        )
 
     cmd, outcome = build_arrange_command(ctx.scene, [item], mode)
     if cmd is None:
@@ -860,8 +871,7 @@ def arrange_object(ctx: OpContext, *, item_id: str, action: str) -> dict[str, An
                 "layer; nothing to change."
             ),
             ArrangeOutcome.NOTHING_SELECTED: (
-                f"{item_id} is not on an arrangeable layer; nothing to "
-                "change."
+                f"{item_id} is not on an arrangeable layer; nothing to change."
             ),
         }
         raise ValueError(messages[outcome])

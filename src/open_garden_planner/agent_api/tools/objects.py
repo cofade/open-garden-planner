@@ -180,8 +180,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         """Area and perimeter of one closed object (rectangle, polygon, circle, ellipse).
 
         Units: area in cm2 (and m2), perimeter in cm (and m). Rotation is
-        applied; circle/ellipse use the same closed forms as the canvas. Null
-        if the id is unknown; an error if the object is not a single closed
+        applied; polygon area uses one outline. Circle/ellipse use the same closed
+        forms as the canvas. Null if the id is unknown. An error if the object is not a single closed
         outline. Example: measure_area("<driveway id>") -> area_m2 18.9 for a
         driveway 3 m by 6.3 m. For a line/fence/wall length use measure_length.
         Which measure tool: gap between two objects measure_clearance; centre to
@@ -219,8 +219,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         with `overlaps` true when the shapes overlap or one contains the other,
         0 with relation 'touching' when they only share an edge. Returns the
         two closest points (scene cm) so you can locate the gap. Either id may
-        be the literal "boundary" for the plan's boundary wall/property line
-        (see site_extents.boundary). Null if an id is unknown. Example:
+        be the literal "boundary" for the first rectangle, polygon or polyline
+        whose name contains boundary, property line or parcel. Null if an id is unknown. Example:
         measure_clearance("<house id>", "boundary") -> distance_cm 250.
         An error (not null) if "boundary" is used and the plan has no boundary
         object. For a point instead of an object use measure_to_object.
@@ -240,7 +240,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
         Each point is {"x_cm": .., "y_cm": ..} (plan cm, Y-up) or an object id
         string (its bounding-box centre, as measure_distance). {"lat", "lon"}
-        points are not supported yet (a clear error).
+        points and unknown object IDs are refused with a tool error.
         Returns distance (cm and m), dx/dy in cm, the bearing a->b as the plan
         angle (clockwise from plan-up) and the TRUE compass bearing (0 N, 90 E)
         using the plan's north angle. Example:
@@ -261,7 +261,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
     ) -> PathMeasurement:
         """Total length along a polyline of 2 to 200 points, with per-leg lengths.
 
-        Points use the same forms as measure_points. `closed` adds the leg back
+        Points use the same forms and refusals as measure_points. `closed` adds the leg back
         to the first point. Units cm (and m). Example: a path round a bed,
         measure_path([{"x_cm":0,"y_cm":0},{"x_cm":100,"y_cm":0},
         {"x_cm":100,"y_cm":100}]) -> total_cm 200. For two points only, or the
@@ -284,7 +284,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         `point` uses the measure_points forms. Returns the nearest point on the
         edge (scene cm). Inside a closed shape the distance is 0 and `inside`
         is true (edge_distance_cm still gives the depth to the nearest edge).
-        Accepts "boundary" as item_id. Null if the id is unknown. Example:
+        Accepts "boundary" as item_id. Null if the target item_id is unknown.
+        An unknown object ID supplied as `point` is a tool error. Example:
         measure_to_object({"x_cm":500,"y_cm":500}, "<bed id>").
         For object-to-object gaps use measure_clearance.
 

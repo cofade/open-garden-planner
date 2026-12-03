@@ -267,7 +267,7 @@ class CameraTourChange(BaseModel):
         description="The tool that ran."
     )
     undo_description: str = Field(
-        description="The label of the ONE undo step the call pushed (in the user's language)."
+        description="The label of the ONE undo step the call pushed (in English)."
     )
     name: str = Field(description="The tour's name as it is kept now (deleted: as it was).")
     previous_name: str | None = Field(

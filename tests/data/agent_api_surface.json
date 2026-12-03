@@ -2865,7 +2865,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Read stored indoor-propagation date overrides for the plan (read-only).\n\n        Returns every step date override written by set_propagation_dates across all five\n        propagation steps (indoor_sow, germination, prick_out, harden_off, transplant),\n        including indoor_sow and transplant which get_tasks does not reflect. Returns an\n        empty list when no overrides are stored (or after reset_propagation_dates).\n\n        Args:\n            species_key: Optional species key to filter by (case and surrounding spaces\n                normalised); omit to list overrides for every species.\n        ",
+          "description": "Read stored indoor-propagation date overrides for the plan (read-only).\n\n        Returns every step date override written by set_propagation_dates across all five\n        propagation steps (indoor_sow, germination, prick_out, harden_off, transplant),\n        including indoor_sow and transplant which get_tasks does not reflect. Returns an\n        empty list when no overrides are stored. reset_propagation_dates removes\n        only the override for the step it resets.\n\n        Args:\n            species_key: Optional species key to filter by (case and surrounding spaces\n                normalised); omit to list overrides for every species.\n        ",
           "inputSchema": {
             "properties": {
               "species_key": {
@@ -6904,7 +6904,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Area and perimeter of one closed object (rectangle, polygon, circle, ellipse).\n\n        Units: area in cm2 (and m2), perimeter in cm (and m). Rotation is\n        applied; circle/ellipse use the same closed forms as the canvas. Null\n        if the id is unknown; an error if the object is not a single closed\n        outline. Example: measure_area(\"<driveway id>\") -> area_m2 18.9 for a\n        driveway 3 m by 6.3 m. For a line/fence/wall length use measure_length.\n        Which measure tool: gap between two objects measure_clearance; centre to\n        centre measure_distance; any two points measure_points; along a route\n        measure_path; a point to an edge measure_to_object.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
+          "description": "Area and perimeter of one closed object (rectangle, polygon, circle, ellipse).\n\n        Units: area in cm2 (and m2), perimeter in cm (and m). Rotation is\n        applied; polygon area uses one outline. Circle/ellipse use the same closed\n        forms as the canvas. Null if the id is unknown. An error if the object is not a single closed\n        outline. Example: measure_area(\"<driveway id>\") -> area_m2 18.9 for a\n        driveway 3 m by 6.3 m. For a line/fence/wall length use measure_length.\n        Which measure tool: gap between two objects measure_clearance; centre to\n        centre measure_distance; any two points measure_points; along a route\n        measure_path; a point to an edge measure_to_object.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -7013,7 +7013,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Minimum EDGE-TO-EDGE distance between two objects, cm (and m).\n\n        Unlike measure_distance (centre to centre), this is the real gap: 0\n        with `overlaps` true when the shapes overlap or one contains the other,\n        0 with relation 'touching' when they only share an edge. Returns the\n        two closest points (scene cm) so you can locate the gap. Either id may\n        be the literal \"boundary\" for the plan's boundary wall/property line\n        (see site_extents.boundary). Null if an id is unknown. Example:\n        measure_clearance(\"<house id>\", \"boundary\") -> distance_cm 250.\n        An error (not null) if \"boundary\" is used and the plan has no boundary\n        object. For a point instead of an object use measure_to_object.\n\n        Args:\n            id_a: UUID of the first object, or \"boundary\".\n            id_b: UUID of the second object, or \"boundary\".\n        ",
+          "description": "Minimum EDGE-TO-EDGE distance between two objects, cm (and m).\n\n        Unlike measure_distance (centre to centre), this is the real gap: 0\n        with `overlaps` true when the shapes overlap or one contains the other,\n        0 with relation 'touching' when they only share an edge. Returns the\n        two closest points (scene cm) so you can locate the gap. Either id may\n        be the literal \"boundary\" for the first rectangle, polygon or polyline\n        whose name contains boundary, property line or parcel. Null if an id is unknown. Example:\n        measure_clearance(\"<house id>\", \"boundary\") -> distance_cm 250.\n        An error (not null) if \"boundary\" is used and the plan has no boundary\n        object. For a point instead of an object use measure_to_object.\n\n        Args:\n            id_a: UUID of the first object, or \"boundary\".\n            id_b: UUID of the second object, or \"boundary\".\n        ",
           "inputSchema": {
             "properties": {
               "id_a": {
@@ -7331,7 +7331,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Total length along a polyline of 2 to 200 points, with per-leg lengths.\n\n        Points use the same forms as measure_points. `closed` adds the leg back\n        to the first point. Units cm (and m). Example: a path round a bed,\n        measure_path([{\"x_cm\":0,\"y_cm\":0},{\"x_cm\":100,\"y_cm\":0},\n        {\"x_cm\":100,\"y_cm\":100}]) -> total_cm 200. For two points only, or the\n        bearing, use measure_points; for an existing object's own length use\n        measure_length.\n\n        Args:\n            points: 2..200 points (plan points or object ids).\n            closed: Also measure the closing leg from the last point to the first.\n        ",
+          "description": "Total length along a polyline of 2 to 200 points, with per-leg lengths.\n\n        Points use the same forms and refusals as measure_points. `closed` adds the leg back\n        to the first point. Units cm (and m). Example: a path round a bed,\n        measure_path([{\"x_cm\":0,\"y_cm\":0},{\"x_cm\":100,\"y_cm\":0},\n        {\"x_cm\":100,\"y_cm\":100}]) -> total_cm 200. For two points only, or the\n        bearing, use measure_points; for an existing object's own length use\n        measure_length.\n\n        Args:\n            points: 2..200 points (plan points or object ids).\n            closed: Also measure the closing leg from the last point to the first.\n        ",
           "inputSchema": {
             "properties": {
               "closed": {
@@ -7451,7 +7451,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Straight-line distance between ANY two points on the map, with bearing.\n\n        Each point is {\"x_cm\": .., \"y_cm\": ..} (plan cm, Y-up) or an object id\n        string (its bounding-box centre, as measure_distance). {\"lat\", \"lon\"}\n        points are not supported yet (a clear error).\n        Returns distance (cm and m), dx/dy in cm, the bearing a->b as the plan\n        angle (clockwise from plan-up) and the TRUE compass bearing (0 N, 90 E)\n        using the plan's north angle. Example:\n        measure_points({\"x_cm\":0,\"y_cm\":0},{\"x_cm\":300,\"y_cm\":400}) -> 500 cm.\n        Along a route use measure_path; edge-to-edge between objects use\n        measure_clearance; centre-to-centre of two objects use measure_distance.\n\n        Args:\n            a: First point (a plan point or an object id).\n            b: Second point.\n        ",
+          "description": "Straight-line distance between ANY two points on the map, with bearing.\n\n        Each point is {\"x_cm\": .., \"y_cm\": ..} (plan cm, Y-up) or an object id\n        string (its bounding-box centre, as measure_distance). {\"lat\", \"lon\"}\n        points and unknown object IDs are refused with a tool error.\n        Returns distance (cm and m), dx/dy in cm, the bearing a->b as the plan\n        angle (clockwise from plan-up) and the TRUE compass bearing (0 N, 90 E)\n        using the plan's north angle. Example:\n        measure_points({\"x_cm\":0,\"y_cm\":0},{\"x_cm\":300,\"y_cm\":400}) -> 500 cm.\n        Along a route use measure_path; edge-to-edge between objects use\n        measure_clearance; centre-to-centre of two objects use measure_distance.\n\n        Args:\n            a: First point (a plan point or an object id).\n            b: Second point.\n        ",
           "inputSchema": {
             "properties": {
               "a": {
@@ -7606,7 +7606,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Shortest distance from a point to an object's EDGE, cm (and m).\n\n        `point` uses the measure_points forms. Returns the nearest point on the\n        edge (scene cm). Inside a closed shape the distance is 0 and `inside`\n        is true (edge_distance_cm still gives the depth to the nearest edge).\n        Accepts \"boundary\" as item_id. Null if the id is unknown. Example:\n        measure_to_object({\"x_cm\":500,\"y_cm\":500}, \"<bed id>\").\n        For object-to-object gaps use measure_clearance.\n\n        Args:\n            point: A plan point or an object id.\n            item_id: UUID of the object (or \"boundary\").\n        ",
+          "description": "Shortest distance from a point to an object's EDGE, cm (and m).\n\n        `point` uses the measure_points forms. Returns the nearest point on the\n        edge (scene cm). Inside a closed shape the distance is 0 and `inside`\n        is true (edge_distance_cm still gives the depth to the nearest edge).\n        Accepts \"boundary\" as item_id. Null if the target item_id is unknown.\n        An unknown object ID supplied as `point` is a tool error. Example:\n        measure_to_object({\"x_cm\":500,\"y_cm\":500}, \"<bed id>\").\n        For object-to-object gaps use measure_clearance.\n\n        Args:\n            point: A plan point or an object id.\n            item_id: UUID of the object (or \"boundary\").\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -10195,7 +10195,7 @@
                 "title": "Target Id"
               },
               "undo_description": {
-                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in English), for example 'Add pest/disease log'.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -10319,7 +10319,7 @@
                 "title": "Target Id"
               },
               "undo_description": {
-                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in English), for example 'Add pest/disease log'.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -10541,7 +10541,7 @@
                 "title": "Target Id"
               },
               "undo_description": {
-                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in English), for example 'Add pest/disease log'.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -10774,7 +10774,7 @@
                 "type": "array"
               },
               "undo_description": {
-                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language).",
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in English).",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -11961,7 +11961,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "description": "The label of the ONE undo step the call pushed (in English), or null for create_season, which writes a file and pushes none.",
                 "title": "Undo Description"
               }
             },
@@ -12756,7 +12756,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "description": "The label of the ONE undo step the call pushed (in English), or null for create_season, which writes a file and pushes none.",
                 "title": "Undo Description"
               }
             },
@@ -13818,7 +13818,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "description": "The label of the ONE undo step the call pushed (in English), or null for create_season, which writes a file and pushes none.",
                 "title": "Undo Description"
               }
             },
@@ -15277,7 +15277,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "description": "The label of the ONE undo step the call pushed (in English), or null for create_season, which writes a file and pushes none.",
                 "title": "Undo Description"
               }
             },
@@ -15839,7 +15839,7 @@
                 "description": "save_camera_tour: the tour as kept; else null."
               },
               "undo_description": {
-                "description": "The label of the ONE undo step the call pushed (in the user's language).",
+                "description": "The label of the ONE undo step the call pushed (in English).",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -16035,7 +16035,7 @@
                 "title": "Target Id"
               },
               "undo_description": {
-                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in English), for example 'Add pest/disease log'.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -16111,7 +16111,7 @@
                 "title": "Target Id"
               },
               "undo_description": {
-                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in English), for example 'Add pest/disease log'.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -16981,7 +16981,7 @@
                 "title": "Target Id"
               },
               "undo_description": {
-                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in English), for example 'Add pest/disease log'.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -17299,7 +17299,7 @@
                 "title": "Target Id"
               },
               "undo_description": {
-                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in English), for example 'Add pest/disease log'.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -18107,7 +18107,7 @@
                 "title": "Target Id"
               },
               "undo_description": {
-                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in English), for example 'Add pest/disease log'.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -18224,7 +18224,7 @@
                 "title": "Target Id"
               },
               "undo_description": {
-                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in English), for example 'Add pest/disease log'.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -18503,7 +18503,7 @@
                 "title": "Target Id"
               },
               "undo_description": {
-                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in English), for example 'Add pest/disease log'.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -18884,7 +18884,7 @@
                 "title": "Target Id"
               },
               "undo_description": {
-                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in English), for example 'Add pest/disease log'.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -22509,7 +22509,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Read stored indoor-propagation date overrides for the plan (read-only).\n\n        Returns every step date override written by set_propagation_dates across all five\n        propagation steps (indoor_sow, germination, prick_out, harden_off, transplant),\n        including indoor_sow and transplant which get_tasks does not reflect. Returns an\n        empty list when no overrides are stored (or after reset_propagation_dates).\n\n        Args:\n            species_key: Optional species key to filter by (case and surrounding spaces\n                normalised); omit to list overrides for every species.\n        ",
+          "description": "Read stored indoor-propagation date overrides for the plan (read-only).\n\n        Returns every step date override written by set_propagation_dates across all five\n        propagation steps (indoor_sow, germination, prick_out, harden_off, transplant),\n        including indoor_sow and transplant which get_tasks does not reflect. Returns an\n        empty list when no overrides are stored. reset_propagation_dates removes\n        only the override for the step it resets.\n\n        Args:\n            species_key: Optional species key to filter by (case and surrounding spaces\n                normalised); omit to list overrides for every species.\n        ",
           "inputSchema": {
             "properties": {
               "species_key": {
@@ -24119,7 +24119,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "description": "The label of the ONE undo step the call pushed (in English), or null for create_season, which writes a file and pushes none.",
                 "title": "Undo Description"
               }
             },
@@ -24489,7 +24489,7 @@
                 "type": "array"
               },
               "undo_description": {
-                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language).",
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in English).",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -27934,7 +27934,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Area and perimeter of one closed object (rectangle, polygon, circle, ellipse).\n\n        Units: area in cm2 (and m2), perimeter in cm (and m). Rotation is\n        applied; circle/ellipse use the same closed forms as the canvas. Null\n        if the id is unknown; an error if the object is not a single closed\n        outline. Example: measure_area(\"<driveway id>\") -> area_m2 18.9 for a\n        driveway 3 m by 6.3 m. For a line/fence/wall length use measure_length.\n        Which measure tool: gap between two objects measure_clearance; centre to\n        centre measure_distance; any two points measure_points; along a route\n        measure_path; a point to an edge measure_to_object.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
+          "description": "Area and perimeter of one closed object (rectangle, polygon, circle, ellipse).\n\n        Units: area in cm2 (and m2), perimeter in cm (and m). Rotation is\n        applied; polygon area uses one outline. Circle/ellipse use the same closed\n        forms as the canvas. Null if the id is unknown. An error if the object is not a single closed\n        outline. Example: measure_area(\"<driveway id>\") -> area_m2 18.9 for a\n        driveway 3 m by 6.3 m. For a line/fence/wall length use measure_length.\n        Which measure tool: gap between two objects measure_clearance; centre to\n        centre measure_distance; any two points measure_points; along a route\n        measure_path; a point to an edge measure_to_object.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -28043,7 +28043,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Minimum EDGE-TO-EDGE distance between two objects, cm (and m).\n\n        Unlike measure_distance (centre to centre), this is the real gap: 0\n        with `overlaps` true when the shapes overlap or one contains the other,\n        0 with relation 'touching' when they only share an edge. Returns the\n        two closest points (scene cm) so you can locate the gap. Either id may\n        be the literal \"boundary\" for the plan's boundary wall/property line\n        (see site_extents.boundary). Null if an id is unknown. Example:\n        measure_clearance(\"<house id>\", \"boundary\") -> distance_cm 250.\n        An error (not null) if \"boundary\" is used and the plan has no boundary\n        object. For a point instead of an object use measure_to_object.\n\n        Args:\n            id_a: UUID of the first object, or \"boundary\".\n            id_b: UUID of the second object, or \"boundary\".\n        ",
+          "description": "Minimum EDGE-TO-EDGE distance between two objects, cm (and m).\n\n        Unlike measure_distance (centre to centre), this is the real gap: 0\n        with `overlaps` true when the shapes overlap or one contains the other,\n        0 with relation 'touching' when they only share an edge. Returns the\n        two closest points (scene cm) so you can locate the gap. Either id may\n        be the literal \"boundary\" for the first rectangle, polygon or polyline\n        whose name contains boundary, property line or parcel. Null if an id is unknown. Example:\n        measure_clearance(\"<house id>\", \"boundary\") -> distance_cm 250.\n        An error (not null) if \"boundary\" is used and the plan has no boundary\n        object. For a point instead of an object use measure_to_object.\n\n        Args:\n            id_a: UUID of the first object, or \"boundary\".\n            id_b: UUID of the second object, or \"boundary\".\n        ",
           "inputSchema": {
             "properties": {
               "id_a": {
@@ -28361,7 +28361,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Total length along a polyline of 2 to 200 points, with per-leg lengths.\n\n        Points use the same forms as measure_points. `closed` adds the leg back\n        to the first point. Units cm (and m). Example: a path round a bed,\n        measure_path([{\"x_cm\":0,\"y_cm\":0},{\"x_cm\":100,\"y_cm\":0},\n        {\"x_cm\":100,\"y_cm\":100}]) -> total_cm 200. For two points only, or the\n        bearing, use measure_points; for an existing object's own length use\n        measure_length.\n\n        Args:\n            points: 2..200 points (plan points or object ids).\n            closed: Also measure the closing leg from the last point to the first.\n        ",
+          "description": "Total length along a polyline of 2 to 200 points, with per-leg lengths.\n\n        Points use the same forms and refusals as measure_points. `closed` adds the leg back\n        to the first point. Units cm (and m). Example: a path round a bed,\n        measure_path([{\"x_cm\":0,\"y_cm\":0},{\"x_cm\":100,\"y_cm\":0},\n        {\"x_cm\":100,\"y_cm\":100}]) -> total_cm 200. For two points only, or the\n        bearing, use measure_points; for an existing object's own length use\n        measure_length.\n\n        Args:\n            points: 2..200 points (plan points or object ids).\n            closed: Also measure the closing leg from the last point to the first.\n        ",
           "inputSchema": {
             "properties": {
               "closed": {
@@ -28481,7 +28481,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Straight-line distance between ANY two points on the map, with bearing.\n\n        Each point is {\"x_cm\": .., \"y_cm\": ..} (plan cm, Y-up) or an object id\n        string (its bounding-box centre, as measure_distance). {\"lat\", \"lon\"}\n        points are not supported yet (a clear error).\n        Returns distance (cm and m), dx/dy in cm, the bearing a->b as the plan\n        angle (clockwise from plan-up) and the TRUE compass bearing (0 N, 90 E)\n        using the plan's north angle. Example:\n        measure_points({\"x_cm\":0,\"y_cm\":0},{\"x_cm\":300,\"y_cm\":400}) -> 500 cm.\n        Along a route use measure_path; edge-to-edge between objects use\n        measure_clearance; centre-to-centre of two objects use measure_distance.\n\n        Args:\n            a: First point (a plan point or an object id).\n            b: Second point.\n        ",
+          "description": "Straight-line distance between ANY two points on the map, with bearing.\n\n        Each point is {\"x_cm\": .., \"y_cm\": ..} (plan cm, Y-up) or an object id\n        string (its bounding-box centre, as measure_distance). {\"lat\", \"lon\"}\n        points and unknown object IDs are refused with a tool error.\n        Returns distance (cm and m), dx/dy in cm, the bearing a->b as the plan\n        angle (clockwise from plan-up) and the TRUE compass bearing (0 N, 90 E)\n        using the plan's north angle. Example:\n        measure_points({\"x_cm\":0,\"y_cm\":0},{\"x_cm\":300,\"y_cm\":400}) -> 500 cm.\n        Along a route use measure_path; edge-to-edge between objects use\n        measure_clearance; centre-to-centre of two objects use measure_distance.\n\n        Args:\n            a: First point (a plan point or an object id).\n            b: Second point.\n        ",
           "inputSchema": {
             "properties": {
               "a": {
@@ -28636,7 +28636,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Shortest distance from a point to an object's EDGE, cm (and m).\n\n        `point` uses the measure_points forms. Returns the nearest point on the\n        edge (scene cm). Inside a closed shape the distance is 0 and `inside`\n        is true (edge_distance_cm still gives the depth to the nearest edge).\n        Accepts \"boundary\" as item_id. Null if the id is unknown. Example:\n        measure_to_object({\"x_cm\":500,\"y_cm\":500}, \"<bed id>\").\n        For object-to-object gaps use measure_clearance.\n\n        Args:\n            point: A plan point or an object id.\n            item_id: UUID of the object (or \"boundary\").\n        ",
+          "description": "Shortest distance from a point to an object's EDGE, cm (and m).\n\n        `point` uses the measure_points forms. Returns the nearest point on the\n        edge (scene cm). Inside a closed shape the distance is 0 and `inside`\n        is true (edge_distance_cm still gives the depth to the nearest edge).\n        Accepts \"boundary\" as item_id. Null if the target item_id is unknown.\n        An unknown object ID supplied as `point` is a tool error. Example:\n        measure_to_object({\"x_cm\":500,\"y_cm\":500}, \"<bed id>\").\n        For object-to-object gaps use measure_clearance.\n\n        Args:\n            point: A plan point or an object id.\n            item_id: UUID of the object (or \"boundary\").\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -31800,7 +31800,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "description": "The label of the ONE undo step the call pushed (in English), or null for create_season, which writes a file and pushes none.",
                 "title": "Undo Description"
               }
             },
@@ -31945,7 +31945,7 @@
                 "type": "array"
               },
               "undo_description": {
-                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language).",
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in English).",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -32383,7 +32383,7 @@
                 "description": "save_camera_tour: the tour as kept; else null."
               },
               "undo_description": {
-                "description": "The label of the ONE undo step the call pushed (in the user's language).",
+                "description": "The label of the ONE undo step the call pushed (in English).",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -34975,7 +34975,7 @@
                 "description": "save_camera_tour: the tour as kept; else null."
               },
               "undo_description": {
-                "description": "The label of the ONE undo step the call pushed (in the user's language).",
+                "description": "The label of the ONE undo step the call pushed (in English).",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -39427,7 +39427,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "description": "The label of the ONE undo step the call pushed (in English), or null for create_season, which writes a file and pushes none.",
                 "title": "Undo Description"
               }
             },
@@ -39490,7 +39490,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "description": "The label of the ONE undo step the call pushed (in English), or null for create_season, which writes a file and pushes none.",
                 "title": "Undo Description"
               }
             },
@@ -39981,7 +39981,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "description": "The label of the ONE undo step the call pushed (in English), or null for create_season, which writes a file and pushes none.",
                 "title": "Undo Description"
               }
             },
@@ -40065,7 +40065,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "description": "The label of the ONE undo step the call pushed (in English), or null for create_season, which writes a file and pushes none.",
                 "title": "Undo Description"
               }
             },
@@ -40465,7 +40465,7 @@
                 "type": "number"
               },
               "undo_description": {
-                "description": "The label of the ONE undo step the call pushed (in the user's language).",
+                "description": "The label of the ONE undo step the call pushed (in English).",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -41831,7 +41831,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "description": "The label of the ONE undo step the call pushed (in English), or null for create_season, which writes a file and pushes none.",
                 "title": "Undo Description"
               }
             },
@@ -48662,7 +48662,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Read stored indoor-propagation date overrides for the plan (read-only).\n\n        Returns every step date override written by set_propagation_dates across all five\n        propagation steps (indoor_sow, germination, prick_out, harden_off, transplant),\n        including indoor_sow and transplant which get_tasks does not reflect. Returns an\n        empty list when no overrides are stored (or after reset_propagation_dates).\n\n        Args:\n            species_key: Optional species key to filter by (case and surrounding spaces\n                normalised); omit to list overrides for every species.\n        ",
+          "description": "Read stored indoor-propagation date overrides for the plan (read-only).\n\n        Returns every step date override written by set_propagation_dates across all five\n        propagation steps (indoor_sow, germination, prick_out, harden_off, transplant),\n        including indoor_sow and transplant which get_tasks does not reflect. Returns an\n        empty list when no overrides are stored. reset_propagation_dates removes\n        only the override for the step it resets.\n\n        Args:\n            species_key: Optional species key to filter by (case and surrounding spaces\n                normalised); omit to list overrides for every species.\n        ",
           "inputSchema": {
             "properties": {
               "species_key": {
@@ -52701,7 +52701,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Area and perimeter of one closed object (rectangle, polygon, circle, ellipse).\n\n        Units: area in cm2 (and m2), perimeter in cm (and m). Rotation is\n        applied; circle/ellipse use the same closed forms as the canvas. Null\n        if the id is unknown; an error if the object is not a single closed\n        outline. Example: measure_area(\"<driveway id>\") -> area_m2 18.9 for a\n        driveway 3 m by 6.3 m. For a line/fence/wall length use measure_length.\n        Which measure tool: gap between two objects measure_clearance; centre to\n        centre measure_distance; any two points measure_points; along a route\n        measure_path; a point to an edge measure_to_object.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
+          "description": "Area and perimeter of one closed object (rectangle, polygon, circle, ellipse).\n\n        Units: area in cm2 (and m2), perimeter in cm (and m). Rotation is\n        applied; polygon area uses one outline. Circle/ellipse use the same closed\n        forms as the canvas. Null if the id is unknown. An error if the object is not a single closed\n        outline. Example: measure_area(\"<driveway id>\") -> area_m2 18.9 for a\n        driveway 3 m by 6.3 m. For a line/fence/wall length use measure_length.\n        Which measure tool: gap between two objects measure_clearance; centre to\n        centre measure_distance; any two points measure_points; along a route\n        measure_path; a point to an edge measure_to_object.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -52810,7 +52810,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Minimum EDGE-TO-EDGE distance between two objects, cm (and m).\n\n        Unlike measure_distance (centre to centre), this is the real gap: 0\n        with `overlaps` true when the shapes overlap or one contains the other,\n        0 with relation 'touching' when they only share an edge. Returns the\n        two closest points (scene cm) so you can locate the gap. Either id may\n        be the literal \"boundary\" for the plan's boundary wall/property line\n        (see site_extents.boundary). Null if an id is unknown. Example:\n        measure_clearance(\"<house id>\", \"boundary\") -> distance_cm 250.\n        An error (not null) if \"boundary\" is used and the plan has no boundary\n        object. For a point instead of an object use measure_to_object.\n\n        Args:\n            id_a: UUID of the first object, or \"boundary\".\n            id_b: UUID of the second object, or \"boundary\".\n        ",
+          "description": "Minimum EDGE-TO-EDGE distance between two objects, cm (and m).\n\n        Unlike measure_distance (centre to centre), this is the real gap: 0\n        with `overlaps` true when the shapes overlap or one contains the other,\n        0 with relation 'touching' when they only share an edge. Returns the\n        two closest points (scene cm) so you can locate the gap. Either id may\n        be the literal \"boundary\" for the first rectangle, polygon or polyline\n        whose name contains boundary, property line or parcel. Null if an id is unknown. Example:\n        measure_clearance(\"<house id>\", \"boundary\") -> distance_cm 250.\n        An error (not null) if \"boundary\" is used and the plan has no boundary\n        object. For a point instead of an object use measure_to_object.\n\n        Args:\n            id_a: UUID of the first object, or \"boundary\".\n            id_b: UUID of the second object, or \"boundary\".\n        ",
           "inputSchema": {
             "properties": {
               "id_a": {
@@ -53128,7 +53128,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Total length along a polyline of 2 to 200 points, with per-leg lengths.\n\n        Points use the same forms as measure_points. `closed` adds the leg back\n        to the first point. Units cm (and m). Example: a path round a bed,\n        measure_path([{\"x_cm\":0,\"y_cm\":0},{\"x_cm\":100,\"y_cm\":0},\n        {\"x_cm\":100,\"y_cm\":100}]) -> total_cm 200. For two points only, or the\n        bearing, use measure_points; for an existing object's own length use\n        measure_length.\n\n        Args:\n            points: 2..200 points (plan points or object ids).\n            closed: Also measure the closing leg from the last point to the first.\n        ",
+          "description": "Total length along a polyline of 2 to 200 points, with per-leg lengths.\n\n        Points use the same forms and refusals as measure_points. `closed` adds the leg back\n        to the first point. Units cm (and m). Example: a path round a bed,\n        measure_path([{\"x_cm\":0,\"y_cm\":0},{\"x_cm\":100,\"y_cm\":0},\n        {\"x_cm\":100,\"y_cm\":100}]) -> total_cm 200. For two points only, or the\n        bearing, use measure_points; for an existing object's own length use\n        measure_length.\n\n        Args:\n            points: 2..200 points (plan points or object ids).\n            closed: Also measure the closing leg from the last point to the first.\n        ",
           "inputSchema": {
             "properties": {
               "closed": {
@@ -53248,7 +53248,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Straight-line distance between ANY two points on the map, with bearing.\n\n        Each point is {\"x_cm\": .., \"y_cm\": ..} (plan cm, Y-up) or an object id\n        string (its bounding-box centre, as measure_distance). {\"lat\", \"lon\"}\n        points are not supported yet (a clear error).\n        Returns distance (cm and m), dx/dy in cm, the bearing a->b as the plan\n        angle (clockwise from plan-up) and the TRUE compass bearing (0 N, 90 E)\n        using the plan's north angle. Example:\n        measure_points({\"x_cm\":0,\"y_cm\":0},{\"x_cm\":300,\"y_cm\":400}) -> 500 cm.\n        Along a route use measure_path; edge-to-edge between objects use\n        measure_clearance; centre-to-centre of two objects use measure_distance.\n\n        Args:\n            a: First point (a plan point or an object id).\n            b: Second point.\n        ",
+          "description": "Straight-line distance between ANY two points on the map, with bearing.\n\n        Each point is {\"x_cm\": .., \"y_cm\": ..} (plan cm, Y-up) or an object id\n        string (its bounding-box centre, as measure_distance). {\"lat\", \"lon\"}\n        points and unknown object IDs are refused with a tool error.\n        Returns distance (cm and m), dx/dy in cm, the bearing a->b as the plan\n        angle (clockwise from plan-up) and the TRUE compass bearing (0 N, 90 E)\n        using the plan's north angle. Example:\n        measure_points({\"x_cm\":0,\"y_cm\":0},{\"x_cm\":300,\"y_cm\":400}) -> 500 cm.\n        Along a route use measure_path; edge-to-edge between objects use\n        measure_clearance; centre-to-centre of two objects use measure_distance.\n\n        Args:\n            a: First point (a plan point or an object id).\n            b: Second point.\n        ",
           "inputSchema": {
             "properties": {
               "a": {
@@ -53403,7 +53403,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Shortest distance from a point to an object's EDGE, cm (and m).\n\n        `point` uses the measure_points forms. Returns the nearest point on the\n        edge (scene cm). Inside a closed shape the distance is 0 and `inside`\n        is true (edge_distance_cm still gives the depth to the nearest edge).\n        Accepts \"boundary\" as item_id. Null if the id is unknown. Example:\n        measure_to_object({\"x_cm\":500,\"y_cm\":500}, \"<bed id>\").\n        For object-to-object gaps use measure_clearance.\n\n        Args:\n            point: A plan point or an object id.\n            item_id: UUID of the object (or \"boundary\").\n        ",
+          "description": "Shortest distance from a point to an object's EDGE, cm (and m).\n\n        `point` uses the measure_points forms. Returns the nearest point on the\n        edge (scene cm). Inside a closed shape the distance is 0 and `inside`\n        is true (edge_distance_cm still gives the depth to the nearest edge).\n        Accepts \"boundary\" as item_id. Null if the target item_id is unknown.\n        An unknown object ID supplied as `point` is a tool error. Example:\n        measure_to_object({\"x_cm\":500,\"y_cm\":500}, \"<bed id>\").\n        For object-to-object gaps use measure_clearance.\n\n        Args:\n            point: A plan point or an object id.\n            item_id: UUID of the object (or \"boundary\").\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -55349,7 +55349,7 @@
   },
   "generated_with": {
     "mcp": "1.30.0",
-    "pydantic": "2.14.4",
+    "pydantic": "2.14.3",
     "python": "3.11"
   }
 }

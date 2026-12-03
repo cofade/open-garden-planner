@@ -5,10 +5,9 @@ and the height ladder in :mod:`open_garden_planner.core.object_height` (the one
 the 3D view and the shadows read). Qt-free; nothing here mutates the plan, so no
 undo entry and no dirty flag. Units: scene centimetres (ADR-078), Y-up.
 
-Error shape: an unknown object id returns ``None`` (as ``measure_distance``);
-malformed or untrusted input (NaN, infinity, absurd coordinates, too many
-points, a wrong point form) raises ``ValueError``, which MCP reports as a tool
-error with that message.
+An unresolved target object returns ``None``. An unknown ID used as a point,
+invalid coordinates, too many points or a wrong point form raises
+``ValueError``, which MCP reports as a tool error with that message.
 """
 
 from __future__ import annotations

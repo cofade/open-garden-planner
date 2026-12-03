@@ -787,27 +787,17 @@ _NOT_FEASIBLE = (
 )
 
 
-def _is_group_member(item: Any) -> bool:
-    """True when ``item`` lives inside any ``GroupItem`` (direct or nested, #1145)."""
-    from open_garden_planner.ui.canvas.items.group_item import GroupItem
-
-    parent = item.parentItem() if hasattr(item, "parentItem") else None
-    while parent is not None:
-        if isinstance(parent, GroupItem):
-            return True
-        parent = parent.parentItem()
-    return False
-
-
 def _uses_group_member(ctx: OpContext, plan: ConstraintPlan) -> Any | None:
     """Return the first group-member item referenced by ``plan``, or ``None`` (#1145)."""
+    from open_garden_planner.ui.canvas.items.group_item import is_group_member
+
     item_ids = {
         ref.item_id for ref in (plan.anchor_a, plan.anchor_b, plan.anchor_c) if ref is not None
     }
     if not item_ids:
         return None
     for item in ctx.scene.items():
-        if getattr(item, "item_id", None) in item_ids and _is_group_member(item):
+        if getattr(item, "item_id", None) in item_ids and is_group_member(item):
             return item
     return None
 
@@ -974,7 +964,11 @@ def commit_plan(
         vertex_moves=vertex_moves,
     )
     step: Command = (
-        CompoundCommand([*removals, command], description=command.description)
+        CompoundCommand(
+            [*removals, command],
+            description=command.description,
+            english_description=command.english_description,
+        )
         if removals else command
     )
     ctx.command_manager.execute(step)
@@ -1075,7 +1069,9 @@ def resolve_anchor(
     from open_garden_planner.ui.canvas.items import ArcItem, BezierItem
 
     item = _scene_item(ctx, item_id, role)
-    if _is_group_member(item):
+    from open_garden_planner.ui.canvas.items.group_item import is_group_member
+
+    if is_group_member(item):
         raise OperationRefused(
             "group_member",
             f"{item.item_id} is a member of a group; constraints cannot attach to a "

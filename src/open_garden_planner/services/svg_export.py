@@ -567,14 +567,16 @@ def _replay_stroke(
     if clip is None or clip.contains(centre_line):
         _draw_editable_stroke(painter, state, path, cosmetic_scale)
         return
-    # Per-subpath classification (#1029): keep interior subpaths and exact
-    # axis-aligned segments clipped to a rectangular clip as editable strokes;
-    # fall back to the exact filled outline only for subpaths where centre-line
-    # clipping would lose coverage near the clip boundary.
-    half_w = _stroke_half_width(pen, state.transform, cosmetic_scale)
+    # QSvgRenderer composites intersecting translucent subpaths even when they
+    # share one SVG stroke. A filled outline gives the coverage of the original draw.
+    subpaths = _split_subpaths(path)
+    if len(subpaths) > 1 and (state.opacity < 1.0 or pen.color().alpha() < 255):
+        _draw_clipped_outline(painter, state, path, clip, cosmetic_scale)
+        return
     can_clip_segment = (
         clip.rect is not None
         and pen.style() == Qt.PenStyle.SolidLine
+        and pen.brush().style() == Qt.BrushStyle.SolidPattern
         and (
             pen.isCosmetic()
             or (
@@ -583,38 +585,32 @@ def _replay_stroke(
             )
         )
     )
-    device_pen_flat: QPen | None = None
-    if can_clip_segment:
-        if pen.isCosmetic():
-            device_pen_flat = _cosmetic_to_device_pen(pen, cosmetic_scale)
-        else:
-            device_pen_flat = QPen(pen)
-            device_pen_flat.setWidthF(2.0 * half_w)
-        device_pen_flat.setCapStyle(Qt.PenCapStyle.FlatCap)
+    if not can_clip_segment or clip.rect is None:
+        _draw_clipped_outline(painter, state, path, clip, cosmetic_scale)
+        return
+    half_w = _stroke_half_width(pen, state.transform, cosmetic_scale)
+    clipped = QPainterPath()
+    for sub in subpaths:
+        seg = _clip_axis_aligned_segment(
+            state.transform.map(sub),
+            clip.rect,
+            half_w,
+            flat_cap=pen.capStyle() == Qt.PenCapStyle.FlatCap,
+        )
+        if seg is None:
+            _draw_clipped_outline(painter, state, path, clip, cosmetic_scale)
+            return
+        clipped.moveTo(seg[0], seg[1])
+        clipped.lineTo(seg[2], seg[3])
 
-    for sub in _split_subpaths(path):
-        mapped = state.transform.map(sub)
-        padded = mapped.boundingRect().adjusted(-half_w, -half_w, half_w, half_w)
-        if clip.contains(padded):
-            _draw_editable_stroke(painter, state, sub, cosmetic_scale)
-            continue
-        if can_clip_segment and clip.rect is not None and device_pen_flat is not None:
-            seg = _clip_axis_aligned_segment(
-                mapped,
-                clip.rect,
-                half_w,
-                flat_cap=pen.capStyle() == Qt.PenCapStyle.FlatCap,
-            )
-            if seg is not None:
-                seg_path = QPainterPath()
-                seg_path.moveTo(seg[0], seg[1])
-                seg_path.lineTo(seg[2], seg[3])
-                painter.setWorldTransform(QTransform())
-                painter.setPen(device_pen_flat)
-                painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.drawPath(seg_path)
-                continue
-        _draw_clipped_outline(painter, state, sub, clip, cosmetic_scale)
+    device_pen = QPen(pen)
+    device_pen.setCosmetic(False)
+    device_pen.setWidthF(2.0 * half_w)
+    device_pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+    painter.setWorldTransform(QTransform())
+    painter.setPen(device_pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawPath(clipped)
 
 
 def _explicit_font(font: QFont) -> QFont:

@@ -45,6 +45,7 @@ def test_site_measure_tools_over_the_real_transport(canvas: Any, qtbot: Any) -> 
     providers = _providers(scene)
 
     snapshot = providers.call("snapshot")
+    assert snapshot["agent_meta"]["is_dirty"] is False
     driveway = next(o for o in snapshot["objects"] if o.get("object_type") == "DRIVEWAY")
     house = next(o for o in snapshot["objects"] if o.get("object_type") == "HOUSE")
     wall = next(o for o in snapshot["objects"] if o.get("object_type") == "WALL")
@@ -87,6 +88,8 @@ def test_site_measure_tools_over_the_real_transport(canvas: Any, qtbot: Any) -> 
         out["bad_geo"] = await call("measure_points", {
             "a": {"lat": 33.0, "lon": -111.0}, "b": {"x_cm": 0.0, "y_cm": 0.0}})
         out["unknown"] = (await call("measure_clearance", {"id_a": "nope", "id_b": "boundary"})).structuredContent
+        out["unknown_point"] = await call("measure_points", {
+            "a": "nope", "b": {"x_cm": 0.0, "y_cm": 0.0}})
 
     try:
         result = _call(server, qtbot, body)
@@ -145,8 +148,11 @@ def test_site_measure_tools_over_the_real_transport(canvas: Any, qtbot: Any) -> 
     bad_geo_text = out["bad_geo"].content[0].text
     assert "not supported yet" in bad_geo_text and "x_cm" in bad_geo_text
     assert out["unknown"] is None
+    assert out["unknown_point"].isError and "unknown object id" in out["unknown_point"].content[0].text
     # Read-only (#1117): no object mutated, no undo entry pushed, no dirty flag set.
-    assert len(providers.call("snapshot")["objects"]) == 3
+    after = providers.call("snapshot")
+    assert after["objects"] == snapshot["objects"]
+    assert after["agent_meta"]["is_dirty"] is False
     assert canvas.command_manager.undo_depth == 0
     assert not canvas.command_manager.can_undo
 

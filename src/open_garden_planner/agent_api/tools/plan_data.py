@@ -103,7 +103,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         Returns every step date override written by set_propagation_dates across all five
         propagation steps (indoor_sow, germination, prick_out, harden_off, transplant),
         including indoor_sow and transplant which get_tasks does not reflect. Returns an
-        empty list when no overrides are stored (or after reset_propagation_dates).
+        empty list when no overrides are stored. reset_propagation_dates removes
+        only the override for the step it resets.
 
         Args:
             species_key: Optional species key to filter by (case and surrounding spaces

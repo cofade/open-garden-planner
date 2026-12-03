@@ -18,7 +18,13 @@ from typing import Any
 
 from PyQt6.QtCore import QCoreApplication
 
-from open_garden_planner.core.commands import Command
+from open_garden_planner.core.commands import Command, wants_english_command_description
+
+
+def _label(source: str) -> str:
+    if wants_english_command_description():
+        return source
+    return QCoreApplication.translate("Commands", source)
 
 
 class _SettingsCommand(Command):
@@ -44,8 +50,8 @@ class SetLocationCommand(_SettingsCommand):
     @property
     def description(self) -> str:
         if self._new is None:
-            return QCoreApplication.translate("Commands", "Clear garden location")
-        return QCoreApplication.translate("Commands", "Set garden location")
+            return _label("Clear garden location")
+        return _label("Set garden location")
 
     def execute(self) -> None:
         self._pm.set_location(copy.deepcopy(self._new))
@@ -69,7 +75,7 @@ class ResizeCanvasCommand(_SettingsCommand):
 
     @property
     def description(self) -> str:
-        return QCoreApplication.translate("Commands", "Resize canvas")
+        return _label("Resize canvas")
 
     def execute(self) -> None:
         self._scene.resize_canvas(*self._new)
@@ -93,7 +99,7 @@ class SetGuidesCommand(_SettingsCommand):
 
     @property
     def description(self) -> str:
-        return QCoreApplication.translate("Commands", "Change guides")
+        return _label("Change guides")
 
     def _apply(self, guides: list[tuple[bool, float]]) -> None:
         from open_garden_planner.ui.canvas.canvas_scene import GuideLine
@@ -136,14 +142,14 @@ class SetBackgroundImageStateCommand(_SettingsCommand):
         """The label names what changed: the scale, the lock or the opacity alone, else all."""
         opacity, locked, scale = (n != o for n, o in zip(self._new, self._old, strict=True))
         if scale and not opacity and not locked:
-            return QCoreApplication.translate("Commands", "Calibrate background image")
+            return _label("Calibrate background image")
         if locked and not opacity and not scale:
             if self._new[1]:
-                return QCoreApplication.translate("Commands", "Lock background image")
-            return QCoreApplication.translate("Commands", "Unlock background image")
+                return _label("Lock background image")
+            return _label("Unlock background image")
         if opacity and not locked and not scale:
-            return QCoreApplication.translate("Commands", "Set background image opacity")
-        return QCoreApplication.translate("Commands", "Change background image")
+            return _label("Set background image opacity")
+        return _label("Change background image")
 
     def execute(self) -> None:
         self._item.apply_state(*self._new)

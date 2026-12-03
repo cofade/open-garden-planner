@@ -154,6 +154,16 @@
     "state": "CLOSED",
     "title": "Flaky: test_ungrouping_a_loaded_nested_group_survives_save_and_reload loses one item after reload"
   },
+  "1109": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "affected_tests: use a per-test coverage map (--cov-context=test) next to the static import graph"
+  },
+  "1112": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent API: undo descriptions in tool results follow the UI locale instead of English"
+  },
   "114": {
     "is_pr": true,
     "state": "MERGED",

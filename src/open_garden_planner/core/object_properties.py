@@ -43,7 +43,11 @@ from open_garden_planner.core.operations import OperationRefused
 #: The kinds of canvas object the rules distinguish.
 Kind = Literal[
     "rectangle", "ellipse", "polygon", "circle", "polyline", "text", "callout",
-    "group", "reference_point", "other",
+    "group", "reference_point",
+    # Curves and construction helpers have no table property; named so a refusal says
+    # what the object is rather than "other" (#1131). Every rule treats them as "other".
+    "arc", "bezier", "construction_line", "construction_circle",
+    "other",
 ]
 
 #: How a value is written at the agent boundary.

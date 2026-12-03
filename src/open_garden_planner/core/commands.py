@@ -37,10 +37,15 @@ if TYPE_CHECKING:
 _ENGLISH_DESCRIPTIONS = threading.local()
 
 
+def wants_english_command_description() -> bool:
+    """Whether the current reader needs the untranslated command label."""
+    return bool(getattr(_ENGLISH_DESCRIPTIONS, "active", False))
+
+
 @contextmanager
 def english_command_descriptions() -> Iterator[None]:
     """Return untranslated English source strings from ``Command.description`` (#1112)."""
-    prev = getattr(_ENGLISH_DESCRIPTIONS, "active", False)
+    prev = wants_english_command_description()
     _ENGLISH_DESCRIPTIONS.active = True
     try:
         yield
@@ -62,7 +67,7 @@ class _CommandTranslator:
         disambiguation: str | None = None,
         n: int = -1,
     ) -> str:
-        if getattr(_ENGLISH_DESCRIPTIONS, "active", False):
+        if wants_english_command_description():
             return source_text
         fn = getattr(_QT_CORE_APP, _TRANSLATE_ATTR)
         return str(fn(context, source_text, disambiguation, n))
@@ -1837,12 +1842,7 @@ class CompoundCommand(Command):
     def english_description(self) -> str:
         if self._english_description is not None:
             return self._english_description
-        if self._description is not None:
-            for cmd in self._commands:
-                if cmd.description == self._description:
-                    return cmd.english_description
-            return self._description
-        return self._commands[0].english_description
+        return self._description or self._commands[0].english_description
 
     @property
     def commands(self) -> tuple[Command, ...]:

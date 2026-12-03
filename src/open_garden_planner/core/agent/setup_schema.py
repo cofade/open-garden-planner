@@ -126,7 +126,7 @@ class SetupWriteResult(BaseModel):
 
     action: str = Field(description="The tool that ran, for example 'set_canvas_size'.")
     undo_description: str | None = Field(
-        description="The label of the ONE undo step the call pushed (in the user's language), "
+        description="The label of the ONE undo step the call pushed (in English), "
         "or null for create_season, which writes a file and pushes none."
     )
     details: dict[str, Any] = Field(
@@ -155,7 +155,7 @@ class NorthOrientationResult(BaseModel):
 
     action: str = Field(description="Always 'set_north_orientation'.")
     undo_description: str = Field(
-        description="The label of the ONE undo step the call pushed (in the user's language)."
+        description="The label of the ONE undo step the call pushed (in English)."
     )
     north_angle_deg: float = Field(
         description="True north now, degrees clockwise from plan-up, 0 to under 360."

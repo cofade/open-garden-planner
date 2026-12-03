@@ -1446,7 +1446,7 @@ def replace_species_items(
         )
         for plant in changed
     ]
-    command = commands[0] if len(commands) == 1 else CompoundCommand(commands, commands[0].description)
+    command = commands[0] if len(commands) == 1 else CompoundCommand(commands)
     ctx.command_manager.execute(command)
     refresh_soil_mismatches(ctx)
     return ReplaceSpeciesOutcome(

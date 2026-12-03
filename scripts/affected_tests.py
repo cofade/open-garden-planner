@@ -632,7 +632,7 @@ def _test_file_from_context(context: str) -> str | None:
 def build_coverage_map(coverage_db: Path, root: Path) -> dict[str, list[str]]:
     """Build a compact ``{source_rel: [test_file_rel, ...]}`` map from a ``--cov-context=test`` DB (#1109)."""
     mapping: dict[str, set[str]] = {}
-    conn = sqlite3.connect(f"file:{coverage_db}?mode=ro", uri=True)
+    conn = sqlite3.connect(f"{coverage_db.resolve().as_uri()}?mode=ro", uri=True)
     try:
         tables = {
             row[0]
@@ -663,7 +663,8 @@ def build_coverage_map(coverage_db: Path, root: Path) -> dict[str, list[str]]:
 
 def load_coverage_map(path: Path, root: Path) -> dict[str, set[str]]:
     """Load a compact JSON coverage map or a raw ``.coverage`` SQLite database (#1109)."""
-    raw_head = path.read_bytes()[:16]
+    with path.open("rb") as stream:
+        raw_head = stream.read(16)
     if raw_head.startswith(b"SQLite format 3"):
         built = build_coverage_map(path, root)
         return {src: set(tests) for src, tests in built.items()}

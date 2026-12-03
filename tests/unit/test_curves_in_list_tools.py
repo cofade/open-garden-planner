@@ -200,6 +200,8 @@ def test_pre_package_2_tools_address_curves_and_construction_geometry(
         ctx.command_manager.undo()
     except ValueError as exc:
         assert "No object with id" not in str(exc)
+        if kind in ("construction_line", "construction_circle"):
+            assert kind in str(exc) and "no layer" in str(exc), str(exc)
         assert ctx.command_manager.undo_depth == base_depth
 
     # list_object_properties reads cleanly and reports the item's kind.
@@ -222,6 +224,9 @@ def test_pre_package_2_tools_address_curves_and_construction_geometry(
             fn(ctx, **kwargs)
         msg = str(exc_info.value)
         assert "No object with id" not in msg, (fn.__name__, kind, msg)
+        assert "A other" not in msg and "other object" not in msg, (fn.__name__, kind, msg)
+        if fn in (prop_ops.set_object_properties, prop_ops.change_object_type):
+            assert kind in msg, (fn.__name__, kind, msg)
         if kind in ("construction_line", "construction_circle") and fn in (
             geom_ops.set_vertex,
             geom_ops.add_vertex,

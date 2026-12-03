@@ -618,7 +618,7 @@ def test_coverage_map_builder_and_union_with_static_graph(tmp_path: Path) -> Non
         "tests/unit/test_brand_new.py": "from open_garden_planner.core import a\ndef test_new():\n    assert a\n",
     }
     root = make_tree(tmp_path, files)
-    db_path = tmp_path / "sample.coverage"
+    db_path = tmp_path / "sample#with space.coverage"
     conn = sqlite3.connect(db_path)
     try:
         conn.execute("CREATE TABLE file (id INTEGER PRIMARY KEY, path TEXT)")

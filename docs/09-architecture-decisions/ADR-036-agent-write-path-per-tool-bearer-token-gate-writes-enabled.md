@@ -380,7 +380,9 @@ left behind is the snapshot) and `test_an_error_in_the_trial_is_not_masked_by_th
 Option 1 of #1145 is adopted: geometric constraints cannot attach to a member of a group
 (including nested groups) through either the agent (`add_constraint`) or the GUI
 (`CanvasView.apply_constraint` / `commit_plan`). Both paths share `_uses_group_member`
-at `commit_plan`, and the agent anchor preflight in `resolve_anchor` (`ui/operations/constraints.py:1078`)
-enforces the same check early; both refuse with `OperationRefused("group_member", ...)`,
-leaving the constraint graph and undo stack untouched; the GUI reports a translated status
-message in `CanvasView._report_constraint_refusal`. Pinned in `tests/unit/test_constraint_operations.py`.
+at `commit_plan`. The agent anchor preflight in `resolve_anchor` also checks membership.
+Explicit constraint creation refuses with `OperationRefused("group_member", ...)` and
+leaves the graph and undo stack untouched. The GUI reports a translated status message.
+Automatic drawing constraints use the same `is_group_member` predicate. A snap to a
+group member places the vertex and skips the constraint. Pinned in
+`tests/unit/test_constraint_operations.py` and `tests/integration/test_auto_constraint_emit.py`.
