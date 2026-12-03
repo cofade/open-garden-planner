@@ -1783,7 +1783,8 @@ autonomous #826 run; the owner may overrule each.
 - **A new operation and tool, `set_objects_layer`** (FR-AGENT-99, toolset `core`): several
   objects onto one layer as ONE `MoveToLayerCommand` step, the capability the selection's
   Move to Layer, the Properties panel's Layer field, the item Properties dialog and Find &
-  Replace's Apply need. The surface is 219 tools with writes on, 63 without.
+  Replace's Apply need. The surface was 219 tools with writes on, 63 without
+  (221/65 since the two #1141 read-backs).
 - **Find & Replace's Apply** runs `set_objects_layer` with the two GUI-only keywords. A match
   inside a group or on a locked layer is skipped and counted in the status bar, as Replace
   species in the same panel skips one (the old command moved it); when every match is
@@ -1840,6 +1841,9 @@ autonomous #826 run; the owner may overrule each.
   `command_description`, `next_undo_text`, `next_redo_text`) while `Command.description`
   keeps the UI-locale translation for the GUI Edit menu. Pinned under the `de` locale in
   `tests/unit/test_agent_history.py` and over MCP in `tests/integration/test_constrained_agent_mcp.py`.
+  A command module must not call `QCoreApplication.translate` directly: use the
+  `english_command_descriptions` rule or the module's `_label` helper, so a new command
+  cannot return the GUI's language to an agent by omission.
 - **Clean MCP schema validation refusals (#1146):** `AgentMCP.call_tool` (`agent_api/server.py`)
   catches Pydantic `ValidationError` (direct or via `ToolError.__cause__`) at the MCP boundary
   and formats one concise sentence per bad argument (argument name, value given, constraint;

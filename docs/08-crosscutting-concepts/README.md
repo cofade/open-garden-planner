@@ -4977,7 +4977,7 @@ in-memory, read-only `.ogp`-shaped dict (it does NOT run the journal-pin sync th
 the curated pydantic `schema.py` (`PlanSummary`); object classification inlines the
 bed/plant `ObjectType` name sets, drift-guarded by `tests/unit/test_agent_api_mapping.py`.
 
-**Site measurements and heights (FR-AGENT-33/34).** Nine more read tools answer "how far / how big / how tall" from the same snapshot (`core/agent/site_queries.py` over `core/site_measure.py`, Qt-free, no provider seam). Pick by question: centre-to-centre `measure_distance`, edge-to-edge `measure_clearance`, point-to-point `measure_points` (bearing uses the plan's `north_angle_deg`, not the canvas angle), along a route `measure_path`, point-to-edge `measure_to_object`. Inputs are untrusted: finite numbers within 100 km, at most 200 path points; unknown ids return null. Geographic `{lat, lon}` points are not supported yet and always return an explicit refusal. Heights are `core/object_height.resolve_height` at the snapshot's plan date.
+**Site measurements and heights (FR-AGENT-33/34).** Nine more read tools answer "how far / how big / how tall" from the same snapshot (`core/agent/site_queries.py` over `core/site_measure.py`, Qt-free, no provider seam). Pick by question: centre-to-centre `measure_distance`, edge-to-edge `measure_clearance`, point-to-point `measure_points` (bearing uses the plan's `north_angle_deg`, not the canvas angle), along a route `measure_path`, point-to-edge `measure_to_object`. Inputs are untrusted: finite numbers within 100 km, at most 200 path points; an unknown target id returns null, but an unknown id supplied as a point is a tool error. Geographic `{lat, lon}` points are not supported yet and always return an explicit refusal. Heights are `core/object_height.resolve_height` at the snapshot's plan date.
 
 **Read/query tools (US-D1.2).** `build_server`/`AgentApiServer` take the app's
 `OperationDispatcher` (Qt-free; until #826 a bundle of main-thread-marshaled callables);
@@ -11895,8 +11895,8 @@ package 2 (#817-#820, #832; 127 tools). Before it, 18 tests with 9 domain tests 
 10 s under `-n 6`; with 8 domains before #816 it took 10-18 s.
 
 **The state during the close-out (#826 in progress, measured 2026-12-02).** `check_agent_parity.py` passes;
-`tests/parity` has one scenario per registered tool (219, pinned by
-`test_every_registered_tool_has_exactly_one_scenario`); the exemption list is empty; G3's
+`tests/parity` has one scenario per registered tool (219 at the time; 221 since
+#1141, pinned by `test_every_registered_tool_has_exactly_one_scenario`); the exemption list is empty; G3's
 baseline is zero. The other baselines are NOT zero; #826's acceptance row asks for zero (apart
 from the live-preview entries), so that row is unmet (TD-043) and burns down in follow-up pull
 requests: G1 counts 34 constructions of 21 command classes and 26 pushes, G2 34 writes of 27

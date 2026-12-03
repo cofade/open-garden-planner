@@ -360,9 +360,3 @@ def _boundary_summary_from_pair(
         closed_implicitly=implicit)
 
 
-def _boundary_summary(snapshot: dict[str, Any]) -> SiteBoundary | None:
-    try:
-        obj, shape = _boundary_shape(snapshot)
-    except ValueError:
-        return None
-    return _boundary_summary_from_pair(obj, shape)

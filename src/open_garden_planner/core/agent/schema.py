@@ -716,8 +716,8 @@ class WriteResult(BaseModel):
         description="Stable English label of the primary undo step this created "
         "(the user can reverse it with Ctrl+Z; a reparent caused by move/"
         "set_position rides in that SAME step). set_active_layer is the one "
-        "action with no undo step - the active layer is session state, not a "
-        "document change - and says so here."
+        "action with no undo step — the active layer is session state, not a "
+        "document change — and says so here."
     )
     x: float | None = Field(
         default=None,
@@ -929,8 +929,8 @@ class HistoryResult(BaseModel):
 class HistoryState(BaseModel):
     """Read-only snapshot of the global undo/redo stack state (US-D2.7).
 
-    Lets an agent assert the D2 undo contract - "one call = one undo step"
-    and "refusals leave the stack untouched" - without reading the GUI's
+    Lets an agent assert the D2 undo contract — "one call = one undo step"
+    and "refusals leave the stack untouched" — without reading the GUI's
     Edit menu. Read-only: never mutates the stack. The texts are stable
     English descriptions whatever the UI locale (ADR-084, #1112); the GUI's
     Edit menu keeps its translated labels.
