@@ -81,7 +81,7 @@ def _index_by_id(snapshot: dict[str, Any]) -> dict[str, dict[str, Any]]:
     for obj in snapshot.get("objects") or []:
         iid = obj.get("item_id")
         if iid is not None:
-            index[str(iid)] = obj
+            index.setdefault(str(iid), obj)
     return index
 
 

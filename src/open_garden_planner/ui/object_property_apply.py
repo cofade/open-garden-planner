@@ -776,7 +776,8 @@ def apply_object_properties(items: Iterable[QGraphicsItem], values: Mapping[str,
     # step); one property on several objects keeps that property's own label
     several = len({command.description for command in commands}) > 1
     label = QCoreApplication.translate("Commands", "Change properties") if several else None
-    return CompoundCommand(commands, label)
+    english_label = "Change properties" if several else None
+    return CompoundCommand(commands, label, english_description=english_label)
 
 
 

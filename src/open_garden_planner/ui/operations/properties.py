@@ -292,7 +292,7 @@ def get_plant_details(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
     A plant that is a member of a group is read too (#825): its notes are on the
     drill-down's list (FR-DRILL-02), and ``set_plant_details`` writes them.
     """
-    item = resolve_read_item(ctx, item_id, allow_group_member=True, include_curves=True)
+    item = resolve_read_item(ctx, item_id, allow_group_member=True)
     return {"item_id": item_id, **read_plant_details(item)}
 
 

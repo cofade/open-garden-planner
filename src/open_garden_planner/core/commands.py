@@ -1838,6 +1838,9 @@ class CompoundCommand(Command):
         if self._english_description is not None:
             return self._english_description
         if self._description is not None:
+            for cmd in self._commands:
+                if cmd.description == self._description:
+                    return cmd.english_description
             return self._description
         return self._commands[0].english_description
 

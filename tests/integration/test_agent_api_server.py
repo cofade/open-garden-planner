@@ -386,10 +386,15 @@ def test_schema_validation_errors_are_one_sentence_refusals_over_mcp(canvas, qtb
     async def body(session: Any) -> None:
         bad_enum = await session.call_tool("set_workspace_mode", {"mode": "bogus"})
         bad_type = await session.call_tool("list_object_heights", {"limit": "not_an_int"})
+        bad_union = await session.call_tool(
+            "measure_points", {"a": 123, "b": {"x_cm": 0.0, "y_cm": 0.0}}
+        )
         result["bad_enum_error"] = bad_enum.isError
         result["bad_enum_text"] = bad_enum.content[0].text
         result["bad_type_error"] = bad_type.isError
         result["bad_type_text"] = bad_type.content[0].text
+        result["bad_union_error"] = bad_union.isError
+        result["bad_union_text"] = bad_union.content[0].text
 
     threading.Thread(
         target=_drive, args=(server, body, result), name="mcp-1146"
@@ -417,3 +422,12 @@ def test_schema_validation_errors_are_one_sentence_refusals_over_mcp(canvas, qtb
     assert "\n" not in type_text
     assert "pydantic" not in type_text.lower()
     assert "http" not in type_text.lower()
+
+    assert result["bad_union_error"] is True
+    union_text = result["bad_union_text"]
+    assert "a" in union_text
+    assert "123" in union_text
+    assert "dictionary" in union_text.lower() and "string" in union_text.lower()
+    assert "\n" not in union_text
+    assert "pydantic" not in union_text.lower()
+    assert "http" not in union_text.lower()

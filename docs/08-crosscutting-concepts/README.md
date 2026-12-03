@@ -4975,7 +4975,7 @@ in-memory, read-only `.ogp`-shaped dict (it does NOT run the journal-pin sync th
 the curated pydantic `schema.py` (`PlanSummary`); object classification inlines the
 bed/plant `ObjectType` name sets, drift-guarded by `tests/unit/test_agent_api_mapping.py`.
 
-**Site measurements and heights (FR-AGENT-33/34).** Nine more read tools answer "how far / how big / how tall" from the same snapshot (`core/agent/site_queries.py` over `core/site_measure.py`, Qt-free, no provider seam). Pick by question: centre-to-centre `measure_distance`, edge-to-edge `measure_clearance`, point-to-point `measure_points` (bearing uses the plan's `north_angle_deg`, not the canvas angle), along a route `measure_path`, point-to-edge `measure_to_object`. Inputs are untrusted: finite numbers within 100 km, at most 200 path points; unknown ids return null. A `{lat, lon}` point needs a georeference and otherwise errors. Heights are `core/object_height.resolve_height` at the snapshot's plan date.
+**Site measurements and heights (FR-AGENT-33/34).** Nine more read tools answer "how far / how big / how tall" from the same snapshot (`core/agent/site_queries.py` over `core/site_measure.py`, Qt-free, no provider seam). Pick by question: centre-to-centre `measure_distance`, edge-to-edge `measure_clearance`, point-to-point `measure_points` (bearing uses the plan's `north_angle_deg`, not the canvas angle), along a route `measure_path`, point-to-edge `measure_to_object`. Inputs are untrusted: finite numbers within 100 km, at most 200 path points; unknown ids return null. Geographic `{lat, lon}` points are not supported yet and always return an explicit refusal. Heights are `core/object_height.resolve_height` at the snapshot's plan date.
 
 **Read/query tools (US-D1.2).** `build_server`/`AgentApiServer` take the app's
 `OperationDispatcher` (Qt-free; until #826 a bundle of main-thread-marshaled callables);
@@ -5428,8 +5428,8 @@ refusals and the duplicate-UUID guard); the body under each operation takes live
 the one the GUI's Group, Ungroup, Align, Distribute, Arrange and Delete entries and the nudge
 share. A GUI selection can hold items without an id and, in drill-down, group members, so the
 GUI never passes ids. Compass facts an agent needs, pinned by
-`tests/unit/test_selection_operations.py`: `align_objects` mode `TOP` aligns the SOUTH edges and
-`BOTTOM` the NORTH edges (the scene is Y-up and the menu works on the smallest y), `LEFT` and
+`tests/unit/test_selection_operations.py`: `align_objects` mode `TOP` aligns the NORTH (visual top, max y) edges and
+`BOTTOM` the SOUTH (visual bottom, min y) edges (`#1125`), `LEFT` and
 `RIGHT` the west and east edges; `distribute_objects` keeps the two outermost objects.
 
 **i18n.** MCP tool/resource/prompt descriptions are an English API contract

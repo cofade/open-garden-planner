@@ -106,12 +106,19 @@ def resize_object(
     if not is_resizable_rect_like(item) or isinstance(item, ConstructionCircleItem):
         # A polygon/polyline has a different geometry model; curves use set_curve_geometry;
         # a text label, construction helper or group has no width/height box at all (#1131).
-        hint = (
-            "Curves (arc/bezier) are reshaped with set_curve_geometry."
-            if type_name in ("arc", "bezier")
-            else "Polygons and polylines are vertex-backed — use get_geometry and set_vertex; "
-            "a group is resized by addressing its members individually."
-        )
+        if type_name in ("arc", "bezier"):
+            hint = "Curves (arc/bezier) are reshaped with set_curve_geometry."
+        elif type_name in ("construction_line", "construction_circle"):
+            hint = (
+                "Construction helpers cannot be resized in place — move them with "
+                "move_object/set_object_position, or replace them with delete_object and "
+                "create_construction_line/create_construction_circle."
+            )
+        else:
+            hint = (
+                "Polygons and polylines are vertex-backed — use get_geometry and set_vertex; "
+                "a group is resized by addressing its members individually."
+            )
         raise ValueError(
             f"{item_id} is a {type_name}, which has no width/height box, so "
             f"resize_object cannot resize it. {hint}"
@@ -323,11 +330,15 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
     current_angle = float(getattr(item, "rotation_angle", 0.0))
     if not hasattr(item, "_apply_rotation"):
         kind = object_type_name(item)
-        hint = (
-            " Use set_curve_geometry to reshape an arc or bezier."
-            if kind in ("arc", "bezier")
-            else ""
-        )
+        if kind in ("arc", "bezier"):
+            hint = " Use set_curve_geometry to reshape an arc or bezier."
+        elif kind in ("construction_line", "construction_circle"):
+            hint = (
+                " Move it with move_object/set_object_position, or replace it with "
+                "delete_object and create_construction_line/create_construction_circle."
+            )
+        else:
+            hint = ""
         raise ValueError(
             f"{item_id} is a {kind}, which cannot be rotated.{hint}"
         )
@@ -469,11 +480,15 @@ def resolve_vertex_item(ctx: OpContext, item_id: str, tool_name: str) -> Any:
     require_constrained_edit(ctx, item, item_id, tool_name)
     if not is_vertex_editable(item):
         kind = object_type_name(item)
-        hint = (
-            "use set_curve_geometry for arcs and beziers."
-            if kind in ("arc", "bezier")
-            else "use resize_object for rect-backed shapes."
-        )
+        if kind in ("arc", "bezier"):
+            hint = "use set_curve_geometry for arcs and beziers."
+        elif kind in ("construction_line", "construction_circle"):
+            hint = (
+                "move construction helpers with move_object/set_object_position, or "
+                "replace them with delete_object and create_construction_line/create_construction_circle."
+            )
+        else:
+            hint = "use resize_object for rect-backed shapes."
         raise OperationRefused(
             "not_vertex_editable",
             f"{item_id} is a {kind}, which is not "

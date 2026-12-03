@@ -292,22 +292,32 @@ def _strip_union_branch_tag(loc: Sequence[str | int]) -> tuple[str | int, ...]:
 
 def format_validation_error(exc: ValidationError) -> str:
     """Turn a Pydantic schema ValidationError into one clean sentence per bad argument (#1146)."""
-    sentences: list[str] = []
-    seen_fields: set[str] = set()
+    grouped: dict[str, dict[str, Any]] = {}
     for err in exc.errors(include_url=False):
         field = _format_error_loc(_strip_union_branch_tag(err.get("loc") or ()))
-        if field in seen_fields:
-            continue
-        seen_fields.add(field)
         err_type = str(err.get("type") or "")
         msg = str(err.get("msg") or "Invalid value").strip().rstrip(".")
+        entry = grouped.get(field)
+        if entry is None:
+            grouped[field] = {
+                "type": err_type,
+                "input": err.get("input"),
+                "msgs": [msg],
+            }
+        elif msg not in entry["msgs"]:
+            entry["msgs"].append(msg)
+
+    sentences: list[str] = []
+    for field, entry in grouped.items():
+        err_type = entry["type"]
         if err_type == "missing":
             sentences.append(f"Missing required argument '{field}'.")
         elif err_type == "extra_forbidden":
             sentences.append(f"Unexpected argument '{field}': extra arguments are not allowed.")
         else:
-            given = _short_input_repr(err.get("input"))
-            sentences.append(f"Invalid argument '{field}': got {given}; {msg}.")
+            given = _short_input_repr(entry["input"])
+            reason = " or ".join(entry["msgs"])
+            sentences.append(f"Invalid argument '{field}': got {given}; {reason}.")
     return " ".join(sentences) if sentences else "Invalid tool arguments."
 
 

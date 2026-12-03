@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import re
+from pathlib import Path
 
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QBrush, QColor, QPen, QPixmap, QTransform
@@ -234,12 +235,42 @@ def test_clipped_axis_aligned_stroke_stays_editable_and_boundary_grazing_keeps_c
     assert img2.pixelColor(50, 21).name() == "#204080"
     assert img2.pixelColor(50, 18).name() == "#ffffff"
 
+    # SquareCap stroke with one end clipped (x=0) and the other ending strictly
+    # inside the clip (x=50) must preserve its untouched 4 px square cap (x=50..53).
+    sq_pen = QPen(QColor("#204080"), 8.0)
+    sq_pen.setCapStyle(Qt.PenCapStyle.SquareCap)
+    sq_state = _State(
+        transform=QTransform(),
+        pen=sq_pen,
+        brush=QBrush(Qt.BrushStyle.NoBrush),
+        brush_origin=QPointF(),
+        opacity=1.0,
+        clip=clip,
+    )
+    mixed = QPainterPath()
+    mixed.moveTo(0.0, 50.0)
+    mixed.lineTo(50.0, 50.0)
+    out_sq = tmp_path / "clipped_square_cap.svg"
+    write_svg([_ShapeOp(sq_state, mixed, fillable=False)], out_sq, 100.0, 100.0)
+    img3 = QImage(100, 100, QImage.Format.Format_ARGB32)
+    img3.fill(QColor("white"))
+    p3 = QPainter(img3)
+    QSvgRenderer(str(out_sq)).render(p3, QRectF(0, 0, 100, 100))
+    p3.end()
+    assert img3.pixelColor(52, 50).name() == "#204080"
+    assert img3.pixelColor(56, 50).name() == "#ffffff"
+    assert img3.pixelColor(10, 50).name() == "#ffffff"
 
-def test_succession_badge_box_fits_generic_sans_serif_fallback_metrics(qtbot) -> None:
-    """#1029: SuccessionBadgeItem sizes its box against both primary and sans-serif fallback fonts."""
-    from PyQt6.QtGui import QFontMetricsF
+
+def test_succession_badge_box_fits_generic_sans_serif_fallback_metrics(
+    qtbot, tmp_path: Path
+) -> None:
+    """#1029: SuccessionBadgeItem fits rendered glyphs inside its box under QSvgRenderer."""
+    from PyQt6.QtGui import QColor, QFontMetricsF, QImage, QPainter
+    from PyQt6.QtSvg import QSvgRenderer
 
     from open_garden_planner.core.object_types import ObjectType
+    from open_garden_planner.services.svg_export import SVG_UNITS_PER_INCH, _RecordingDevice
     from open_garden_planner.ui.canvas.items import RectangleItem
     from open_garden_planner.ui.canvas.items.garden_item import SuccessionBadgeItem
 
@@ -253,3 +284,30 @@ def test_succession_badge_box_fits_generic_sans_serif_fallback_metrics(qtbot) ->
     for text, is_cur, _overflow in badge._rendered_rows():
         fb_width = (fm_fb_bold if is_cur else fm_fb).horizontalAdvance(text)
         assert badge._cached_w >= fb_width + 2.0 * badge._PADDING * badge._line_h - 1e-6
+
+    # Record the badge into SVG and rasterize through QSvgRenderer; verify that
+    # rendered text pixels stay strictly within the painted pill box.
+    br = badge.boundingRect()
+    pad = 20.0
+    w = int(br.width() + 2 * pad) + 4
+    h = int(br.height() + 2 * pad) + 4
+    dev = _RecordingDevice(float(w), float(h), SVG_UNITS_PER_INCH)
+    p = QPainter()
+    assert p.begin(dev)
+    p.translate(pad - br.left(), pad - br.top())
+    badge.paint_badge(p)
+    p.end()
+    out_svg = tmp_path / "badge.svg"
+    write_svg(dev.engine.ops, out_svg, float(w), float(h))
+
+    img = QImage(w, h, QImage.Format.Format_ARGB32)
+    img.fill(QColor("white"))
+    rp = QPainter(img)
+    QSvgRenderer(str(out_svg)).render(rp, QRectF(0, 0, w, h))
+    rp.end()
+    # Pixels strictly outside the pill box (to the right of pad + br.width() + 2)
+    # must remain pure white — no glyph overflow past the badge's right edge.
+    right_margin_x = int(pad + br.width()) + 3
+    for x in range(right_margin_x, w):
+        for y in range(h):
+            assert img.pixelColor(x, y).name() == "#ffffff", (x, y)

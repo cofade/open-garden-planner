@@ -62,8 +62,20 @@ def set_object_layer(ctx: OpContext, *, item_id: str, layer_id: str) -> dict[str
     would pollute the undo stack with a step that changes nothing).
     """
     from open_garden_planner.core.commands import MoveToLayerCommand
+    from open_garden_planner.ui.canvas.items.construction_item import (
+        ConstructionCircleItem,
+        ConstructionLineItem,
+    )
+    from open_garden_planner.ui.operations.resolve import object_type_name
 
     item = resolve_item(ctx, item_id, include_curves=True)
+    if isinstance(item, (ConstructionLineItem, ConstructionCircleItem)):
+        kind = object_type_name(item)
+        raise OperationRefused(
+            "unsupported_kind",
+            f"{item_id} is a {kind}; construction helpers carry no layer and cannot be "
+            f"moved to a layer.",
+        )
     layer = resolve_layer(ctx, layer_id)
     _require_unlocked_target(layer)
     if getattr(item, "layer_id", None) == layer.id:

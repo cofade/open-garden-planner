@@ -158,7 +158,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             can be turned on its own, inside its group; its angle, absolute or
             relative, is in the plan's frame (the group's turn included), as
             get_object and get_geometry report it. Arcs, bezier curves and
-            helper (construction) lines and circles can also be rotated.
+            helper (construction) lines and circles cannot be rotated in place
+            and are refused (naming the kind and the right tool).
 
             Fails if the object is locked in place (unlock_object_position), if
             it has a PARALLEL or PERPENDICULAR constraint with another object

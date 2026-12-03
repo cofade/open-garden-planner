@@ -449,14 +449,20 @@ def _split_subpaths(path: QPainterPath) -> list[QPainterPath]:
 
 
 def _clip_axis_aligned_segment(
-    mapped: QPainterPath, clip_rect: QRectF, half_w: float
+    mapped: QPainterPath,
+    clip_rect: QRectF,
+    half_w: float,
+    *,
+    flat_cap: bool = True,
 ) -> tuple[float, float, float, float] | None:
     """Clip a single straight horizontal/vertical segment to *clip_rect* with exact coverage (#1029).
 
     Returns ``(x1, y1, x2, y2)`` when the clipped stroke with ``FlatCap`` is
     pixel-identical to ``createStroke().intersected(clip_rect)``; returns ``None``
-    when the subpath is curved, oblique, multi-segment, or runs within ``half_w``
-    of the parallel clip edge (so the caller falls back to the exact outline fill).
+    when the subpath is curved, oblique, multi-segment, runs within ``half_w``
+    of the parallel clip edge, or has an untouched non-``FlatCap`` endpoint
+    inside the clip (so the caller falls back to the exact outline fill and
+    preserves the interior cap).
     """
     if mapped.elementCount() != 2:
         return None
@@ -474,6 +480,10 @@ def _clip_axis_aligned_segment(
         if y - half_w < top - _EPSILON or y + half_w > bottom + _EPSILON:
             return None
         lo, hi = (x0, x1) if x0 <= x1 else (x1, x0)
+        lo_clipped = lo < left - _EPSILON
+        hi_clipped = hi > right + _EPSILON
+        if not flat_cap and (not lo_clipped or not hi_clipped):
+            return None
         clo, chi = max(lo, left), min(hi, right)
         if chi <= clo + _EPSILON:
             return None
@@ -483,6 +493,10 @@ def _clip_axis_aligned_segment(
         if x - half_w < left - _EPSILON or x + half_w > right + _EPSILON:
             return None
         lo, hi = (y0, y1) if y0 <= y1 else (y1, y0)
+        lo_clipped = lo < top - _EPSILON
+        hi_clipped = hi > bottom + _EPSILON
+        if not flat_cap and (not lo_clipped or not hi_clipped):
+            return None
         clo, chi = max(lo, top), min(hi, bottom)
         if chi <= clo + _EPSILON:
             return None
@@ -585,7 +599,12 @@ def _replay_stroke(
             _draw_editable_stroke(painter, state, sub, cosmetic_scale)
             continue
         if can_clip_segment and clip.rect is not None and device_pen_flat is not None:
-            seg = _clip_axis_aligned_segment(mapped, clip.rect, half_w)
+            seg = _clip_axis_aligned_segment(
+                mapped,
+                clip.rect,
+                half_w,
+                flat_cap=pen.capStyle() == Qt.PenCapStyle.FlatCap,
+            )
             if seg is not None:
                 seg_path = QPainterPath()
                 seg_path.moveTo(seg[0], seg[1])

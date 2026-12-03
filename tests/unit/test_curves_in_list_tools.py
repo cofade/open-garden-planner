@@ -169,16 +169,28 @@ def test_pre_package_2_tools_address_curves_and_construction_geometry(
     curve, _a, _b = _setup(ctx, kind)
     base_depth = ctx.command_manager.undo_depth
 
-    # Supported writes succeed in one undo step each.
-    for fn, kwargs in (
+    # Supported writes succeed in one undo step each; set_object_layer succeeds
+    # for arcs/beziers and refuses construction helpers (which carry no layer).
+    move_ops: list[tuple[Any, dict[str, Any]]] = [
         (obj_ops.move_object, {"item_id": curve, "dx": 20.0, "dy": 15.0}),
         (obj_ops.set_object_position, {"item_id": curve, "x": 850.0, "y": 950.0}),
-        (layer_ops.set_object_layer, {"item_id": curve, "layer_id": str(extra_layer.id)}),
-    ):
+    ]
+    if kind in ("arc", "bezier"):
+        move_ops.append(
+            (layer_ops.set_object_layer, {"item_id": curve, "layer_id": str(extra_layer.id)})
+        )
+    for fn, kwargs in move_ops:
         res = fn(ctx, **kwargs)
         assert res["undo_description"]
         assert ctx.command_manager.undo_depth == base_depth + 1
         ctx.command_manager.undo()
+        assert ctx.command_manager.undo_depth == base_depth
+
+    if kind in ("construction_line", "construction_circle"):
+        with pytest.raises(ValueError) as exc_info:
+            layer_ops.set_object_layer(ctx, item_id=curve, layer_id=str(extra_layer.id))
+        msg = str(exc_info.value)
+        assert kind in msg and "no layer" in msg
         assert ctx.command_manager.undo_depth == base_depth
 
     # arrange_object either succeeds in 1 step or refuses with an arrange outcome (never unknown).
@@ -210,4 +222,10 @@ def test_pre_package_2_tools_address_curves_and_construction_geometry(
             fn(ctx, **kwargs)
         msg = str(exc_info.value)
         assert "No object with id" not in msg, (fn.__name__, kind, msg)
+        if kind in ("construction_line", "construction_circle") and fn in (
+            geom_ops.set_vertex,
+            geom_ops.add_vertex,
+            geom_ops.delete_vertex,
+        ):
+            assert "resize_object" not in msg, (fn.__name__, kind, msg)
         assert ctx.command_manager.undo_depth == base_depth
