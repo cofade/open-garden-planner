@@ -484,7 +484,8 @@ class SetObjectHeightResult(BaseModel):
         "(or none, for a clear): nothing was written and no undo step was created."
     )
     undo_description: str | None = Field(
-        description="Label of the one undo step created; null when nothing changed."
+        description="Stable English label of the one undo step created; null when "
+        "nothing changed."
     )
     explicit_height_cm: float | None = Field(
         description="The explicit height now stored on the object; null after a clear."
@@ -712,11 +713,11 @@ class WriteResult(BaseModel):
         "record_soil_test",
     ] = Field(description="The mutation performed.")
     undo_description: str = Field(
-        description="Human-readable label of the primary undo step this created "
+        description="Stable English label of the primary undo step this created "
         "(the user can reverse it with Ctrl+Z; a reparent caused by move/"
         "set_position rides in that SAME step). set_active_layer is the one "
-        "action with no undo step — the active layer is session state, not a "
-        "document change — and says so here."
+        "action with no undo step - the active layer is session state, not a "
+        "document change - and says so here."
     )
     x: float | None = Field(
         default=None,
@@ -1353,8 +1354,8 @@ class ObjectsWriteResult(BaseModel):
         "arrange_objects",
     ] = Field(description="The mutation performed.")
     undo_description: str = Field(
-        description="What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, "
-        "every object together."
+        description="Stable English label of what one undo (Ctrl+Z, or the undo "
+        "tool) reverses: the whole call, every object together."
     )
     item_ids: list[str] = Field(
         description="The objects acted on. For ungroup_objects, the members the groups "

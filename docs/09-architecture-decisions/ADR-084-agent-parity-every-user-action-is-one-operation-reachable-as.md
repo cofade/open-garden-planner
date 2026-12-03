@@ -710,7 +710,8 @@ code differs from the issue text:
   beziers and the helper lines and circles were not addressable. They do appear in
   `list_objects` and `get_object` (the snapshot reports them). `resolve_item` and
   `resolve_read_item` take `include_curves=True`, used by `delete_object`, `get_geometry` and
-  `set_curve_geometry` and nothing else, so no other write tool starts to accept them. On
+  `set_curve_geometry`. **Superseded by the #1131 addendum below:** the pre-package-2 tools
+  now resolve these kinds too; this paragraph records the package-2 contract at the time. On
   the package-2 merge with #817, `delete_objects` takes them too (`resolve_targets(...,
   include_curves=True)`, for that tool only): it is `delete_object` for a list, with the same
   body, so an id one accepts the other accepts (pinned by
@@ -883,9 +884,9 @@ The decisions they changed:
   list and array tools resolve them too (`include_curves`). A body that cannot handle a kind
   refuses it by its own code: mirror refuses helper geometry (`not_mirrorable`), the arrays a
   bezier and a helper line (`not_copyable`), boolean (`not_closed`) and split
-  (`split_not_closed_shape`) every open kind. The master single-object tools (`move_object`,
-  `rotate_object`, `set_object_position`, ...) are unchanged and still answer "No object with
-  id" for these kinds; that gap is reported for a follow-up issue.
+  (`split_not_closed_shape`) every open kind. **Superseded by the #1131 addendum below:** the
+  master single-object tools now resolve these kinds and refuse an unsupported edit by kind;
+  this paragraph records the package-2 state, and #1131 closed the follow-up.
 - **Shared preflights.** `resolve.require_unconstrained_items` is the one multi-object
   constraint gate (selection moves, a mirror that moves its sources). A constrained refusal
   names `list_constraints`, `remove_constraints` and, for a position lock,

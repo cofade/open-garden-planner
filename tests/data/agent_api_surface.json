@@ -11058,7 +11058,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -11265,7 +11265,7 @@
                 "title": "Layer Id"
               },
               "undo_description": {
-                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
+                "description": "Stable English label of what one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -11592,7 +11592,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -11797,7 +11797,7 @@
                 "title": "Layer Id"
               },
               "undo_description": {
-                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
+                "description": "Stable English label of what one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -14142,7 +14142,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -14674,7 +14674,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -16331,7 +16331,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -16697,7 +16697,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -16900,7 +16900,7 @@
                 "title": "Layer Id"
               },
               "undo_description": {
-                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
+                "description": "Stable English label of what one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -17573,7 +17573,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -17776,7 +17776,7 @@
                 "title": "Layer Id"
               },
               "undo_description": {
-                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
+                "description": "Stable English label of what one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -24060,7 +24060,7 @@
                 "title": "Layer Id"
               },
               "undo_description": {
-                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
+                "description": "Stable English label of what one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -29173,7 +29173,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -29426,7 +29426,7 @@
                 "type": "array"
               },
               "undo_description": {
-                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
+                "description": "Stable English label of what one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -31599,7 +31599,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -32608,7 +32608,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -33892,7 +33892,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -34261,7 +34261,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -38945,7 +38945,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -40320,7 +40320,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -40608,7 +40608,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Label of the one undo step created; null when nothing changed.",
+                "description": "Stable English label of the one undo step created; null when nothing changed.",
                 "title": "Undo Description"
               }
             },
@@ -40838,7 +40838,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -41207,7 +41207,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -41682,7 +41682,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -42659,7 +42659,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -42997,7 +42997,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -43657,7 +43657,7 @@
                 "title": "Stack Index"
               },
               "undo_description": {
-                "description": "Human-readable label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step - the active layer is session state, not a document change - and says so here.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -45565,7 +45565,7 @@
                 "title": "Layer Id"
               },
               "undo_description": {
-                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
+                "description": "Stable English label of what one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
                 "title": "Undo Description",
                 "type": "string"
               }

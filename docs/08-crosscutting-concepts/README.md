@@ -4845,8 +4845,10 @@ south-west, 1 south-east, 2 north-east, 3 north-west before it turns). Arcs, bez
 the helper lines and circles are not `GardenItemMixin` items; `resolve_item(...,
 include_curves=True)` finds them for `delete_object`, `get_geometry`, `set_curve_geometry` and
 the drawing-board tools (which refuse a kind they cannot edit by name), and
-`resolve.resolve_ids(..., include_curves=True)` for every package-2 list tool (the package-2
-review: the master single-object tools such as `move_object` still do not find them).
+`resolve.resolve_ids(..., include_curves=True)` for every package-2 list tool. Since #1131
+the pre-package-2 single-object tools resolve them too (`move_object`, `set_object_position`,
+`arrange_object`, `set_object_layer`, `list_object_properties`); an unsupported edit refuses
+by the resolved kind, never `"No object with id"`.
 
 **The object property table (#816, ADR-084).** Every property the Properties panel
 edits is one `PropertySpec` row in the Qt-free `core/object_properties.py` (tool key,
