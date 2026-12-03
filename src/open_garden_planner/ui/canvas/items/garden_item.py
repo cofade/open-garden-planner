@@ -278,6 +278,30 @@ class SuccessionBadgeItem(QGraphicsItem):
         bold.setBold(True)
         return regular, bold
 
+    def _fallback_fonts(self, regular: QFont) -> tuple[QFont, QFont]:
+        """Generic SVG fallback fonts at the exact same pixel size (#1029).
+
+        ``QSvgRenderer`` substitutes the system UI font (e.g. Segoe UI) with its
+        generic ``sans-serif`` fallback (or ``monospace`` for fixed-pitch fonts);
+        measuring both primary and fallback metrics prevents text overflow in SVG
+        viewers without a guessed multiplier.
+        """
+        from PyQt6.QtGui import QFontInfo
+
+        if QFontInfo(regular).fixedPitch():
+            fb_reg = QFont("monospace")
+            fb_reg.setStyleHint(QFont.StyleHint.Monospace)
+        else:
+            fb_reg = QFont("sans-serif")
+            fb_reg.setStyleHint(QFont.StyleHint.SansSerif)
+        if regular.pixelSize() > 0:
+            fb_reg.setPixelSize(regular.pixelSize())
+        elif regular.pointSizeF() > 0:
+            fb_reg.setPointSizeF(regular.pointSizeF())
+        fb_bold = QFont(fb_reg)
+        fb_bold.setBold(True)
+        return fb_reg, fb_bold
+
     def _recompute_size(self) -> None:
         rendered = self._rendered_rows()
         if not rendered:
@@ -285,12 +309,18 @@ class SuccessionBadgeItem(QGraphicsItem):
             self._cached_h = 0.0
             return
         regular, bold = self._paint_fonts()
+        fb_reg, fb_bold = self._fallback_fonts(regular)
         fm = QFontMetricsF(regular)
         fm_bold = QFontMetricsF(bold)
-        self._line_h = fm.height()
-        self._ascent = fm.ascent()
+        fm_fb = QFontMetricsF(fb_reg)
+        fm_fb_bold = QFontMetricsF(fb_bold)
+        self._line_h = max(fm.height(), fm_fb.height())
+        self._ascent = max(fm.ascent(), fm_fb.ascent())
         max_w = max(
-            (fm_bold if cur else fm).horizontalAdvance(text)
+            max(
+                (fm_bold if cur else fm).horizontalAdvance(text),
+                (fm_fb_bold if cur else fm_fb).horizontalAdvance(text),
+            )
             for text, cur, _ in rendered
         )
         padding = self._PADDING * self._line_h

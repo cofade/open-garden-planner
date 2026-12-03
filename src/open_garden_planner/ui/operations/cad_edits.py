@@ -155,7 +155,7 @@ def trim_object(ctx: OpContext, *, item_id: str, x: Any, y: Any) -> dict[str, An
     ids = [str(piece.item_id) for piece in pieces]
     return {
         "action": "trim_object",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_ids": ids,
         "removed_item_ids": [] if item_id in ids else [item_id],
         "object_type": _type_name(pieces[0]) if pieces else None,
@@ -300,7 +300,7 @@ def extend_object(ctx: OpContext, *, item_id: str, end: Any) -> dict[str, Any]:
     ctx.command_manager.execute(command)
     return {
         "action": "extend_object",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_ids": [item_id],
         "vertex_count": len(item.points),
         "length_cm": math.hypot(destination.x() - origin.x(), destination.y() - origin.y()),
@@ -472,6 +472,11 @@ def split_objects(
             else QCoreApplication.translate("SplitShapeTool", "Split {count} shapes").format(
                 count=len(splits)
             ),
+            english_description=(
+                commands[0].english_description
+                if len(splits) == 1
+                else f"Split {len(splits)} shapes"
+            ),
         )
     )
     ctx.command_manager.execute(command)
@@ -481,7 +486,7 @@ def split_objects(
     pieces_first = splits[0][2][0]
     return {
         "action": "split_objects",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_ids": [piece_id for ids in by_source.values() for piece_id in ids],
         "removed_item_ids": list(item_ids),
         "pieces_by_source": by_source,
@@ -564,7 +569,7 @@ def offset_object(
     ctx.command_manager.execute(command)
     return {
         "action": "offset_object",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_ids": [str(cast(Any, result).item_id)],
         "object_type": _type_name(result),
         "length_cm": distance,
@@ -744,7 +749,7 @@ def corner_edit(
     )
     return {
         "action": "fillet_corner" if kind == "fillet" else "chamfer_corner",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "item_ids": [str(new_host.item_id)],  # type: ignore[attr-defined]
         "object_type": _type_name(new_host),
         "vertex_count": count,

@@ -142,6 +142,8 @@ def test_site_measure_tools_over_the_real_transport(canvas: Any, qtbot: Any) -> 
     # Untrusted input is an MCP tool error, not a crash; unknown ids are null.
     assert out["bad_nan"].isError and "beyond" in out["bad_nan"].content[0].text
     assert out["bad_geo"].isError
+    bad_geo_text = out["bad_geo"].content[0].text
+    assert "not supported yet" in bad_geo_text and "x_cm" in bad_geo_text
     assert out["unknown"] is None
     # Read-only: the snapshot after the calls still holds exactly the three objects.
     assert len(providers.call("snapshot")["objects"]) == 3

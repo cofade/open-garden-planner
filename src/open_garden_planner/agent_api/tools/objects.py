@@ -501,7 +501,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             A garden journal pin (its id is the pin_id of list_journal_notes) moves like
             any object: its position is the pin's tip, one undo step, clamped to the
             canvas. The note keeps its text; its stored position follows when the plan
-            is saved.
+            is saved. Arcs, bezier curves and helper (construction) lines and circles
+            can also be moved the same way.
 
             Args:
                 item_id: The object's stable UUID (from list_objects/get_object).
@@ -541,7 +542,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             member can be placed on its own unless it or a group around it is
             constrained. Objects on locked layers are refused. A garden journal
             pin (the pin_id of list_journal_notes) can be placed: its "centre"
-            is the pin's tip.
+            is the pin's tip. Arcs, bezier curves and helper (construction)
+            lines and circles can also be placed by their centre.
 
             The resulting position is CLAMPED to the canvas, so the object
             cannot be placed fully off-plan.
@@ -615,9 +617,11 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
             Fails (raises, nothing changed) when the object is already at the
             front/back of its layer, or when bring_forward/send_backward finds
-            no overlapping object to step past. Also fails, like every D2
-            write tool, if the object is on a locked layer, is a journal pin,
-            or is a member of a group. Exactly one undo step.
+            no overlapping object to step past. Arcs and bezier curves are
+            arranged within their layer like any other object; helper
+            (construction) lines and circles have no layer and are refused. Also
+            fails, like every D2 write tool, if the object is on a locked layer,
+            is a journal pin, or is a member of a group. Exactly one undo step.
 
             Args:
                 item_id: The object's stable UUID (from list_objects/get_object).

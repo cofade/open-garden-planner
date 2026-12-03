@@ -374,3 +374,12 @@ member's stored (group-local) angle follows the #1022 rule (a sub-tolerance turn
 stored as 0). Pinned by `test_a_constrained_house_with_a_hand_moved_ridge_turns_as_in_the_gui`
 (which raised before the fix), `test_a_trial_that_does_not_restore_fails_loudly` (the plan
 left behind is the snapshot) and `test_an_error_in_the_trial_is_not_masked_by_the_restore_check`.
+
+## ADR-036 addendum: constraints on group members refused everywhere (#1145)
+
+Option 1 of #1145 is adopted: geometric constraints cannot attach to a member of a group
+(including nested groups) through either the agent (`add_constraint`) or the GUI
+(`CanvasView.apply_constraint` / `commit_plan`). Both paths share `_group_member_id_in_plan`
+and `resolve_anchor` in `ui/operations/constraints.py` and refuse with `OperationRefused("group_member", ...)`,
+leaving the constraint graph and undo stack untouched; the GUI reports a translated status
+message in `CanvasView._report_constraint_refusal`. Pinned in `tests/unit/test_constraint_operations.py`.

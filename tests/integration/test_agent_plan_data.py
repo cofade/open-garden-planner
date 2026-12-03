@@ -501,3 +501,49 @@ def test_an_agent_sets_a_shopping_item_and_reads_it_back(window: GardenPlannerAp
     assert "already is as asked" in refusal(results[4])
     ok(results[5])
     assert pm.shopping_list_prices == {} and not pm.is_shopping_item_excluded(item)
+
+
+def test_agent_reads_back_propagation_overrides_over_mcp(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    """#1141: indoor_sow and transplant overrides can be read back over live MCP."""
+    add_tomato(window)
+    results = call_tools(window, qtbot, [
+        ("create_object", {
+            "object_type": "PERENNIAL", "x": 800.0, "y": 600.0, "radius": 20.0, "species": "Tomato"
+        }),
+        ("get_propagation_dates", {}),
+        ("set_propagation_dates", {
+            "species_key": "solanum lycopersicum",
+            "step_id": "indoor_sow",
+            "start": "2027-02-20",
+            "end": "2027-03-05",
+        }),
+        ("set_propagation_dates", {
+            "species_key": "solanum lycopersicum",
+            "step_id": "transplant",
+            "start": "2027-05-15",
+            "end": "2027-05-15",
+        }),
+        ("get_propagation_dates", {"species_key": "Solanum Lycopersicum"}),
+        ("reset_propagation_dates", {
+            "species_key": "solanum lycopersicum",
+            "step_id": "indoor_sow",
+        }),
+        ("get_propagation_dates", {}),
+    ])
+    ok(results[0])
+    assert ok(results[1])["overrides"] == []
+    ok(results[2])
+    ok(results[3])
+    both = ok(results[4])
+    assert both["species_key"] == "solanum lycopersicum"
+    assert [(o["step_id"], o["start"], o["end"]) for o in both["overrides"]] == [
+        ("indoor_sow", "2027-02-20", "2027-03-05"),
+        ("transplant", "2027-05-15", "2027-05-15"),
+    ]
+    ok(results[5])
+    after_reset = ok(results[6])
+    assert [(o["step_id"], o["start"], o["end"]) for o in after_reset["overrides"]] == [
+        ("transplant", "2027-05-15", "2027-05-15"),
+    ]

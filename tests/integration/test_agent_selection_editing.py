@@ -145,8 +145,8 @@ def test_align_and_distribute_over_mcp(window: GardenPlannerApp, qtbot: Any) -> 
     ])
 
     assert not aligned.isError and not distributed.isError, (text(aligned), text(distributed))
-    # TOP: every SOUTH edge on the southernmost one (y of the lowest object)
-    assert {scene_frame_rect(i).top() for i in (a, b, c)} == {100.0}
+    # TOP: every NORTH edge on the northernmost one (y of the highest object, #1125)
+    assert {scene_frame_rect(i).bottom() for i in (a, b, c)} == {950.0}
     centres_x = sorted(centre(i)[0] for i in (a, b, c))
     assert centres_x[1] - centres_x[0] == pytest.approx(centres_x[2] - centres_x[1])
     assert manager.undo_depth == start + 2

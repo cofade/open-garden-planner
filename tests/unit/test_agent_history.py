@@ -103,3 +103,62 @@ class TestHistoryFromCommandManager:
         assert manager.redo_depth == 1
         assert manager.undo_description == "Move"
         assert manager.redo_description == "Delete"
+
+
+def test_agent_undo_descriptions_stay_english_under_de_locale(qtbot: object) -> None:
+    """#1112: Agent API tool results return stable English undo descriptions under German UI."""
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from PyQt6.QtCore import QCoreApplication, QTranslator
+
+    from open_garden_planner.core.object_types import ObjectType
+    from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+    from open_garden_planner.ui.canvas.canvas_view import CanvasView
+    from open_garden_planner.ui.canvas.items import RectangleItem
+    from open_garden_planner.ui.operations.context import OpContext
+    from open_garden_planner.ui.operations.history import get_history, redo, undo
+    from open_garden_planner.ui.operations.objects import delete_object, set_object_position
+
+    qm_path = (
+        Path(__file__).resolve().parents[2]
+        / "src"
+        / "open_garden_planner"
+        / "resources"
+        / "translations"
+        / "open_garden_planner_de.qm"
+    )
+    translator = QTranslator()
+    assert translator.load(str(qm_path)), f"Failed to load {qm_path}"
+
+    app = QCoreApplication.instance()
+    assert app is not None
+    app.installTranslator(translator)
+    try:
+        scene = CanvasScene()
+        view = CanvasView(scene=scene)
+        qtbot.addWidget(view)  # type: ignore[attr-defined]
+        manager = view.command_manager
+        item = RectangleItem(100, 100, 100, 100, ObjectType.GARDEN_BED, "Bed", layer_id=scene.layers[0].id)
+        scene.addItem(item)
+        ctx = OpContext(SimpleNamespace(canvas_scene=scene, canvas_view=view))
+
+        moved = set_object_position(ctx, item_id=str(item.item_id), x=300.0, y=300.0)
+        assert moved["undo_description"] == "Move item"
+        # GUI Edit menu still sees the translated German string.
+        assert manager.undo_description == "Objekt verschieben"
+        assert get_history(ctx)["next_undo_text"] == "Move item"
+
+        deleted = delete_object(ctx, item_id=str(item.item_id))
+        assert deleted["undo_description"] == "Delete item"
+        assert manager.undo_description == "Objekt löschen"
+        assert get_history(ctx)["next_undo_text"] == "Delete item"
+
+        undone = undo(ctx)
+        assert undone["command_description"] == "Delete item"
+        assert get_history(ctx)["next_redo_text"] == "Delete item"
+
+        redone = redo(ctx)
+        assert redone["command_description"] == "Delete item"
+    finally:
+        app.removeTranslator(translator)

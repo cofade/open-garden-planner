@@ -67,7 +67,7 @@ def _done(action: str, command: Command | None, details: dict[str, Any]) -> dict
     """The result every write returns: what ran, the label of its ONE undo step, the facts."""
     return {
         "action": action,
-        "undo_description": command.description if command is not None else None,
+        "undo_description": command.english_description if command is not None else None,
         "details": details,
     }
 
@@ -171,7 +171,7 @@ def set_north_orientation(ctx: OpContext, *, angle_deg: float) -> dict[str, Any]
     ctx.command_manager.execute(command)
     return {
         "action": "set_north_orientation",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "north_angle_deg": float(pm.north_angle_deg),
         "previous_north_angle_deg": previous,
     }
@@ -329,7 +329,10 @@ def import_background_image(ctx: OpContext, *, file_path: str) -> dict[str, Any]
     box = item.boundingRect()
     item.setPos(centre.x() - box.width() / 2, centre.y() - box.height() / 2)
     command = CreateItemCommand(
-        scene, item, QCoreApplication.translate("Commands", "background image")
+        scene,
+        item,
+        QCoreApplication.translate("Commands", "background image"),
+        english_item_type="background image",
     )
     ctx.command_manager.execute(command)
     return _done("import_background_image", command, {"image": _image_view(item)})
@@ -556,6 +559,12 @@ def create_food_forest_layers(ctx: OpContext) -> dict[str, Any]:
         {"layer_ids": [str(layer.id) for layer in command.added],
          "layer_names": [layer.name for layer in command.added]},
     )
+
+
+@operation(domain="plan_setup", effect="read", gate="open")
+def get_permaculture_auto_assign(ctx: OpContext) -> dict[str, Any]:
+    """Read whether automatic food-forest layer assignment is enabled (#1141)."""
+    return {"enabled": bool(ctx.project_manager.auto_assign_permaculture_layers)}
 
 
 @operation(domain="plan_setup", effect="plan_write", gate="write_token")

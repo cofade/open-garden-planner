@@ -97,6 +97,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             Fails if the object is drawn from vertices rather than a
             width/height box (polygons, polylines, fences, paths — use
             get_geometry with set_vertex/add_vertex/delete_vertex instead), if
+            it is an arc, bezier curve, or construction line/circle (refused
+            with the kind — use get_geometry or redraw it), if
             the dimension doesn't fit the shape, if a value
             is zero/negative/not finite or implausibly large for the plan, if
             the object is locked in place (unlock_object_position) or has any
@@ -155,7 +157,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             object changed, with its old and new centre). A member of a group
             can be turned on its own, inside its group; its angle, absolute or
             relative, is in the plan's frame (the group's turn included), as
-            get_object and get_geometry report it.
+            get_object and get_geometry report it. Arcs, bezier curves and
+            helper (construction) lines and circles can also be rotated.
 
             Fails if the object is locked in place (unlock_object_position), if
             it has a PARALLEL or PERPENDICULAR constraint with another object
@@ -203,7 +206,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             bend the vertex there); so is a result that would break a constraint
             that held, a shape locked in place (unlock_object_position) and a
             constraint that reaches into a group. Rectangles are rect-backed and
-            use ``resize_object`` instead.
+            use ``resize_object`` instead; arcs, bezier curves and construction
+            lines/circles are refused (naming the kind).
 
             Args:
                 item_id: Polygon or polyline UUID.
@@ -234,7 +238,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             are renumbered with the vertices, no other object moves, and an
             insertion that would break a constraint that held is refused with
             nothing changed. Rectangles use ``resize_object``, not vertex
-            insertion.
+            insertion; arcs, bezier curves and construction lines/circles are
+            refused (naming the kind).
 
             Args:
                 item_id: Polygon or polyline UUID.
@@ -261,7 +266,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             a constraint that held the deleted vertex is removed in the same
             step, the other anchors are renumbered, no other object moves, and a
             deletion that would break a remaining constraint is refused with
-            nothing changed.
+            nothing changed. Arcs, bezier curves and construction lines/circles
+            are refused (naming the kind).
 
             Args:
                 item_id: Polygon or polyline UUID.

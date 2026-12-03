@@ -284,7 +284,7 @@ powershell -File smoke.ps1
   See the roadmap's Current work table and the open issues.
 - Open follow-ups: #1061 (3D backlog smells, `priority: high`), #804 (a year lapse;
   a recorded tour costs ~11-17 MB a date), #855 (open-frame path cost at a grazing
-  sun), #1029 (SVG polish). Owner calls
+  sun). Owner calls
   wait on #806 (eye-level night), #809, #831 (pane AO) and #1012 (`aoBias` swim).
 - Live decisions that constrain the next change:
   - Agent parity (epic #810, ADR-084): P1-P4 and #826 parts 1–2 shipped;

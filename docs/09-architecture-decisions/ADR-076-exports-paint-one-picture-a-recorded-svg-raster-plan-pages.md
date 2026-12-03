@@ -174,6 +174,20 @@ FR-EXP-08, FR-VIS-07, FR-VIS-09; debug-verbose case study 225.
     so the use carries `new - first` (a plain copy of x/y moved the balcony's shade
     sprites; the fidelity test caught it). `QSvgRenderer` resolves a `<use>` of an
     `<image>` (measured); Edge does too. Clipped-stroke editability, halo metrics
-    and the badge typeface are deliberately still open (#1029).
+    and the badge typeface are addressed by #1029 below.
+21. **SVG clipped-stroke editability, unhinted vector halo metrics and badge fallback
+    sizing** (#1029):
+    - `_replay_stroke` (`services/svg_export.py`) splits clipped paths by subpath: subpaths
+      wholly inside the clip (with stroke half-width margin) and solid axis-aligned straight
+      segments crossing a rectangular clip away from parallel clip edges stay editable
+      `<path stroke=...>` elements (exact coverage with `FlatCap`); oblique, curved or
+      boundary-grazing subpaths keep the filled-outline fallback so no stroke coverage is lost.
+    - `HaloTextItem._paint_vector` (`ui/canvas/items/halo_text.py`) uses
+      `QFont.HintingPreference.PreferNoHinting` for both the halo glyph outline and the text
+      run on non-screen vector devices so halo and SVG viewer text share one metric source.
+    - `SuccessionBadgeItem._recompute_size` (`ui/canvas/items/garden_item.py`) measures each
+      row against both the primary font and the generic `sans-serif` fallback at the same
+      pixel size and weight, preventing overflow under `QSvgRenderer`'s font substitution
+      without a guessed multiplier.
 
 Cross-refs: §8.36; FR-EXP-03, FR-EXP-08; PF-CAN-55.

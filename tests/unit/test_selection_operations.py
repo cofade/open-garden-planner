@@ -289,8 +289,8 @@ ALIGN_EXPECTED = {
     # mode: (which object moves, its new (left, bottom-or-south y, right, top-or-north y))
     "LEFT": ("ne", (100, 600, 150, 650)),     # its WEST edge goes to the westernmost edge
     "RIGHT": ("sw", (400, 100, 450, 150)),    # its EAST edge goes to the easternmost edge
-    "TOP": ("ne", (400, 100, 450, 150)),      # NORTHERN object comes DOWN to the SOUTH edge
-    "BOTTOM": ("sw", (100, 600, 150, 650)),   # SOUTHERN object goes UP to the NORTH edge
+    "TOP": ("sw", (100, 600, 150, 650)),      # SOUTHERN object goes UP to the NORTH edge (#1125)
+    "BOTTOM": ("ne", (400, 100, 450, 150)),   # NORTHERN object comes DOWN to the SOUTH edge (#1125)
     "CENTER_H": ("sw", (250, 100, 300, 150)),  # centres on the middle north-south line
     "CENTER_V": ("sw", (100, 350, 150, 400)),  # centres on the middle east-west line
 }
@@ -318,11 +318,10 @@ def test_align_compass_meaning_of_every_mode(ctx: OpContext, mode: str) -> None:
     one_undo_restores(ctx, before, start)
 
 
-def test_align_top_puts_the_objects_on_the_southernmost_edge(
+def test_align_top_puts_the_objects_on_the_northernmost_edge(
     ctx: OpContext, window: GardenPlannerApp
 ) -> None:
-    """The measured fact the tool description states: ``TOP`` aligns the SOUTH edges,
-    which is the LOWER edge on the (y-flipped) screen."""
+    """``TOP`` aligns the NORTH edges — the UPPER edge on the (y-flipped) screen (#1125)."""
     south, north = rect(ctx, 0, 100), rect(ctx, 300, 700)
     view = window.canvas_view
     screen_y = {item: view.mapFromScene(scene_frame_rect(item).center()).y()
@@ -331,17 +330,18 @@ def test_align_top_puts_the_objects_on_the_southernmost_edge(
 
     align_objects(ctx, item_ids=[sid(south), sid(north)], mode="TOP")
 
-    assert frame(south)[1] == frame(north)[1] == pytest.approx(100)  # the smallest y
-    assert south.pos().y() == 0 and north.pos().y() == pytest.approx(-600)
+    assert frame(south)[3] == frame(north)[3] == pytest.approx(750)  # largest y (north edge)
+    assert north.pos().y() == 0 and south.pos().y() == pytest.approx(600)
     after = [view.mapFromScene(scene_frame_rect(i).center()).y() for i in (south, north)]
-    assert after[0] == after[1] == screen_y[south], "both stand where the LOWER one stood"
+    assert after[0] == after[1] == screen_y[north], "both stand where the UPPER one stood"
 
 
-def test_align_bottom_puts_the_objects_on_the_northernmost_edge(ctx: OpContext) -> None:
+def test_align_bottom_puts_the_objects_on_the_southernmost_edge(ctx: OpContext) -> None:
+    """``BOTTOM`` aligns the SOUTH edges — the LOWER edge on screen (#1125)."""
     south, north = rect(ctx, 0, 100), rect(ctx, 300, 700)
     align_objects(ctx, item_ids=[sid(south), sid(north)], mode="BOTTOM")
-    assert frame(south)[3] == frame(north)[3] == pytest.approx(750)  # max y + height
-    assert north.pos().y() == 0 and south.pos().y() == pytest.approx(600)
+    assert frame(south)[1] == frame(north)[1] == pytest.approx(100)  # smallest y (south edge)
+    assert south.pos().y() == 0 and north.pos().y() == pytest.approx(-600)
 
 
 @pytest.mark.parametrize("mode, axis", [("HORIZONTAL", 0), ("VERTICAL", 1)])

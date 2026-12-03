@@ -21,6 +21,7 @@ from open_garden_planner.core.agent.setup_schema import (
     GuideList,
     NorthOrientation,
     NorthOrientationResult,
+    PermacultureAutoAssignState,
     SeasonList,
     SetupWriteResult,
 )
@@ -69,6 +70,18 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         """
         result = await anyio.to_thread.run_sync(lambda: providers.call("list_guides"))
         return GuideList(**result)
+
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def get_permaculture_auto_assign() -> PermacultureAutoAssignState:
+        """Read whether automatic food-forest layer assignment is enabled on the plan.
+
+        Returns the current state of the Layers panel's permaculture auto-assign switch
+        changed by set_permaculture_auto_assign.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("get_permaculture_auto_assign")
+        )
+        return PermacultureAutoAssignState(**result)
 
     if r.writes_active:
 

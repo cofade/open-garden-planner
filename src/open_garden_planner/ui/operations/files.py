@@ -433,7 +433,7 @@ def import_dxf(
         "layers_created": [layer.name for layer in result.new_layers],
         "skipped_count": result.skipped_count,
         "skipped_types": list(result.skipped_types),
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
     }
 
 

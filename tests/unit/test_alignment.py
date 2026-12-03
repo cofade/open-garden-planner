@@ -64,30 +64,30 @@ class TestAlignItems:
         assert abs(delta_map[id(item3)].x() - 150) < 0.01  # 100 -> 250
 
     def test_align_top(self, scene) -> None:
-        """Test aligning items to the top edge."""
-        item1 = self._make_rect(scene, 0, 100, 50, 50)
-        item2 = self._make_rect(scene, 0, 200, 50, 50)
-        item3 = self._make_rect(scene, 0, 50, 50, 50)
+        """Test aligning items to the visual top (north / largest y) edge (#1125)."""
+        item1 = self._make_rect(scene, 0, 100, 50, 50)  # North edge at 150
+        item2 = self._make_rect(scene, 0, 200, 50, 50)  # North edge at 250
+        item3 = self._make_rect(scene, 0, 50, 50, 50)   # North edge at 100
 
         result = align_items([item1, item2, item3], AlignMode.TOP)
-
-        delta_map = {id(item): delta for item, delta in result}
-        assert abs(delta_map[id(item1)].y() - (-50)) < 0.01
-        assert abs(delta_map[id(item2)].y() - (-150)) < 0.01
-        assert abs(delta_map[id(item3)].y()) < 0.01
-
-    def test_align_bottom(self, scene) -> None:
-        """Test aligning items to the bottom edge."""
-        item1 = self._make_rect(scene, 0, 100, 50, 50)  # Bottom at 150
-        item2 = self._make_rect(scene, 0, 200, 50, 50)  # Bottom at 250
-        item3 = self._make_rect(scene, 0, 50, 50, 50)   # Bottom at 100
-
-        result = align_items([item1, item2, item3], AlignMode.BOTTOM)
 
         delta_map = {id(item): delta for item, delta in result}
         assert abs(delta_map[id(item1)].y() - 100) < 0.01
         assert abs(delta_map[id(item2)].y()) < 0.01
         assert abs(delta_map[id(item3)].y() - 150) < 0.01
+
+    def test_align_bottom(self, scene) -> None:
+        """Test aligning items to the visual bottom (south / smallest y) edge (#1125)."""
+        item1 = self._make_rect(scene, 0, 100, 50, 50)  # South edge at 100
+        item2 = self._make_rect(scene, 0, 200, 50, 50)  # South edge at 200
+        item3 = self._make_rect(scene, 0, 50, 50, 50)   # South edge at 50
+
+        result = align_items([item1, item2, item3], AlignMode.BOTTOM)
+
+        delta_map = {id(item): delta for item, delta in result}
+        assert abs(delta_map[id(item1)].y() - (-50)) < 0.01
+        assert abs(delta_map[id(item2)].y() - (-150)) < 0.01
+        assert abs(delta_map[id(item3)].y()) < 0.01
 
     def test_align_center_horizontal(self, scene) -> None:
         """Test aligning items to horizontal center."""

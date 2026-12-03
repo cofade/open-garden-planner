@@ -150,6 +150,7 @@
         "list_planting_records",
         "get_amendment_preferences",
         "get_shopping_list",
+        "get_propagation_dates",
         "list_plant_lists",
         "export_plant_list",
         "list_seed_packets",
@@ -161,6 +162,7 @@
         "get_garden_location",
         "get_north_orientation",
         "list_guides",
+        "get_permaculture_auto_assign",
         "search_plant_catalog",
         "get_app_settings",
         "get_view_state",
@@ -2597,6 +2599,36 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "Read whether automatic food-forest layer assignment is enabled on the plan.\n\n        Returns the current state of the Layers panel's permaculture auto-assign switch\n        changed by set_permaculture_auto_assign.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_permaculture_auto_assignArguments",
+            "type": "object"
+          },
+          "name": "get_permaculture_auto_assign",
+          "outputSchema": {
+            "description": "Result of ``get_permaculture_auto_assign`` (#1141).",
+            "properties": {
+              "enabled": {
+                "description": "True when automatic food-forest layer assignment is enabled for this plan.",
+                "title": "Enabled",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "enabled"
+            ],
+            "title": "PermacultureAutoAssignState",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Summarise the garden plan currently open in the app.\n\n        Returns object counts (beds, plants, other shapes), canvas size, layer\n        names, the file name, and whether there are unsaved changes.\n        ",
           "inputSchema": {
             "properties": {},
@@ -2823,6 +2855,100 @@
               "species"
             ],
             "title": "PlantDetails",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read stored indoor-propagation date overrides for the plan (read-only).\n\n        Returns every step date override written by set_propagation_dates across all five\n        propagation steps (indoor_sow, germination, prick_out, harden_off, transplant),\n        including indoor_sow and transplant which get_tasks does not reflect. Returns an\n        empty list when no overrides are stored (or after reset_propagation_dates).\n\n        Args:\n            species_key: Optional species key to filter by (case and surrounding spaces\n                normalised); omit to list overrides for every species.\n        ",
+          "inputSchema": {
+            "properties": {
+              "species_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Species Key"
+              }
+            },
+            "title": "get_propagation_datesArguments",
+            "type": "object"
+          },
+          "name": "get_propagation_dates",
+          "outputSchema": {
+            "$defs": {
+              "PropagationDateOverride": {
+                "description": "One stored propagation step date override (#1141).",
+                "properties": {
+                  "end": {
+                    "description": "Stored ISO end date (YYYY-MM-DD).",
+                    "title": "End",
+                    "type": "string"
+                  },
+                  "species_key": {
+                    "description": "Stored species key (trimmed and lower-cased).",
+                    "title": "Species Key",
+                    "type": "string"
+                  },
+                  "start": {
+                    "description": "Stored ISO start date (YYYY-MM-DD).",
+                    "title": "Start",
+                    "type": "string"
+                  },
+                  "step_id": {
+                    "description": "Propagation step: indoor_sow, germination, prick_out, harden_off or transplant.",
+                    "title": "Step Id",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "species_key",
+                  "step_id",
+                  "start",
+                  "end"
+                ],
+                "title": "PropagationDateOverride",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``get_propagation_dates`` (#1141).",
+            "properties": {
+              "overrides": {
+                "description": "Stored propagation date overrides, sorted by species_key and step order.",
+                "items": {
+                  "$ref": "#/$defs/PropagationDateOverride"
+                },
+                "title": "Overrides",
+                "type": "array"
+              },
+              "species_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The species filter requested (normalised), or null when all species are listed.",
+                "title": "Species Key"
+              }
+            },
+            "required": [
+              "species_key",
+              "overrides"
+            ],
+            "title": "PropagationDatesView",
             "type": "object"
           }
         },
@@ -5475,7 +5601,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Every property this object has, with its current value, type, limits or allowed values.\n\n        These are the properties the app's Properties panel edits (name, label,\n        colours, fill pattern, stroke, grid, soil depth, container, height, roof,\n        spacing, text and font, ...); set them with set_object_properties using\n        the same keys. Colours are '#RRGGBB' or '#RRGGBBAA'. Lengths are in\n        centimetres whatever unit the user displays, except a shape's\n        stroke_width, which is in pixels (a line's is in cm). A null value means\n        automatic where the property allows null. 'object_types' lists the\n        types change_object_type accepts for this object.\n\n        Position, size, rotation, layer, stacking order and the bed link are not\n        listed here; they have their own tools (set_object_position,\n        resize_object, rotate_object, set_object_layer, arrange_object,\n        set_parent_bed). A plant's own details are read with get_plant_details.\n\n        Args:\n            item_id: The object's stable UUID (from list_objects/get_object).\n        ",
+          "description": "Every property this object has, with its current value, type, limits or allowed values.\n\n        These are the properties the app's Properties panel edits (name, label,\n        colours, fill pattern, stroke, grid, soil depth, container, height, roof,\n        spacing, text and font, ...); set them with set_object_properties using\n        the same keys. Colours are '#RRGGBB' or '#RRGGBBAA'. Lengths are in\n        centimetres whatever unit the user displays, except a shape's\n        stroke_width, which is in pixels (a line's is in cm). A null value means\n        automatic where the property allows null. 'object_types' lists the\n        types change_object_type accepts for this object.\n\n        Position, size, rotation, layer, stacking order and the bed link are not\n        listed here; they have their own tools (set_object_position,\n        resize_object, rotate_object, set_object_layer, arrange_object,\n        set_parent_bed). A plant's own details are read with get_plant_details.\n        Arcs, bezier curves and helper (construction) lines and circles are\n        accepted (reporting whatever editable properties they expose, if any).\n\n        Args:\n            item_id: The object's stable UUID (from list_objects/get_object).\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -9642,6 +9768,7 @@
         "list_planting_records",
         "get_amendment_preferences",
         "get_shopping_list",
+        "get_propagation_dates",
         "set_task_status",
         "set_propagation_dates",
         "reset_propagation_dates",
@@ -9704,6 +9831,7 @@
         "get_garden_location",
         "get_north_orientation",
         "list_guides",
+        "get_permaculture_auto_assign",
         "list_seasons",
         "list_background_images",
         "set_garden_location",
@@ -10667,7 +10795,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Insert one polygon/polyline vertex at a list index.\n\n            ``index`` is the FINAL index of the inserted point: zero inserts at\n            the start, ``vertex_count`` appends, and values in between insert in\n            the middle. Exactly one undo step removes it again.\n\n            A constrained shape is edited as in the app: its constraint anchors\n            are renumbered with the vertices, no other object moves, and an\n            insertion that would break a constraint that held is refused with\n            nothing changed. Rectangles use ``resize_object``, not vertex\n            insertion.\n\n            Args:\n                item_id: Polygon or polyline UUID.\n                index: Final insertion index from 0 through current vertex_count.\n                x: New vertex X in scene cm.\n                y: New vertex Y in scene cm.\n            ",
+          "description": "Insert one polygon/polyline vertex at a list index.\n\n            ``index`` is the FINAL index of the inserted point: zero inserts at\n            the start, ``vertex_count`` appends, and values in between insert in\n            the middle. Exactly one undo step removes it again.\n\n            A constrained shape is edited as in the app: its constraint anchors\n            are renumbered with the vertices, no other object moves, and an\n            insertion that would break a constraint that held is refused with\n            nothing changed. Rectangles use ``resize_object``, not vertex\n            insertion; arcs, bezier curves and construction lines/circles are\n            refused (naming the kind).\n\n            Args:\n                item_id: Polygon or polyline UUID.\n                index: Final insertion index from 0 through current vertex_count.\n                x: New vertex X in scene cm.\n                y: New vertex Y in scene cm.\n            ",
           "inputSchema": {
             "properties": {
               "index": {
@@ -11041,7 +11169,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Align several objects to the edge or centre of the whole set in ONE undoable step.\n\n        There is no anchor object: the reference is the bounding box of ALL the\n        listed objects, and each object slides along one axis only. Compass meaning\n        of each mode, measured in the plan's frame (x east, y north):\n        'LEFT' aligns every object's WEST edge to the westernmost edge of the set;\n        'RIGHT' aligns every EAST edge to the easternmost edge;\n        'CENTER_H' puts every object's centre on the set's central north-south line\n        (objects slide east or west);\n        'TOP' aligns every object's SOUTH edge to the southernmost edge of the set --\n        the lowest edge on screen, NOT the northern one the word suggests, because\n        the app's Align Top works on the smallest y;\n        'BOTTOM' aligns every NORTH edge to the northernmost edge of the set (the\n        highest on screen);\n        'CENTER_V' puts every object's centre on the set's central east-west line\n        (objects slide north or south).\n        Rotated objects and groups use their outer frame. Each object's move is\n        clamped so it stays on the canvas, and a bed's plants and bound reference\n        points go with it.\n\n        Fails, changing nothing, if fewer than 2 ids are given, if the list names an\n        object twice (in any spelling of its id), if an id is invalid, unknown, a group member, a journal pin or\n        on a locked layer, if any object (or a member of a group) takes part in a\n        geometric constraint (inspect with get_geometry, remove it in the app), or\n        if nothing would move because the objects are already aligned (so a repeat\n        of the same call is refused and changes nothing).\n\n        Args:\n            item_ids: Stable UUIDs of the objects (from list_objects), at least 2,\n                each at most once.\n            mode: 'LEFT', 'RIGHT', 'TOP', 'BOTTOM', 'CENTER_H' or 'CENTER_V', as\n                described above.\n        ",
+          "description": "Align several objects to the edge or centre of the whole set in ONE undoable step.\n\n        There is no anchor object: the reference is the bounding box of ALL the\n        listed objects, and each object slides along one axis only. Compass meaning\n        of each mode, measured in the plan's frame (x east, y north):\n        'LEFT' aligns every object's WEST edge to the westernmost edge of the set;\n        'RIGHT' aligns every EAST edge to the easternmost edge;\n        'CENTER_H' puts every object's centre on the set's central north-south line\n        (objects slide east or west);\n        'TOP' aligns every object's NORTH edge to the northernmost edge of the set\n        (the highest edge on screen, largest y in the Y-up scene);\n        'BOTTOM' aligns every object's SOUTH edge to the southernmost edge of the\n        set (the lowest edge on screen, smallest y);\n        'CENTER_V' puts every object's centre on the set's central east-west line\n        (objects slide north or south).\n        Rotated objects and groups use their outer frame. Each object's move is\n        clamped so it stays on the canvas, and a bed's plants and bound reference\n        points go with it.\n\n        Fails, changing nothing, if fewer than 2 ids are given, if the list names an\n        object twice (in any spelling of its id), if an id is invalid, unknown, a group member, a journal pin or\n        on a locked layer, if any object (or a member of a group) takes part in a\n        geometric constraint (inspect with get_geometry, remove it in the app), or\n        if nothing would move because the objects are already aligned (so a repeat\n        of the same call is refused and changes nothing).\n\n        Args:\n            item_ids: Stable UUIDs of the objects (from list_objects), at least 2,\n                each at most once.\n            mode: 'LEFT', 'RIGHT', 'TOP', 'BOTTOM', 'CENTER_H' or 'CENTER_V', as\n                described above.\n        ",
           "inputSchema": {
             "properties": {
               "item_ids": {
@@ -11254,7 +11382,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Bring to front / bring forward / send backward / send to back.\n\n            Reorders one object within its OWN layer only — never across\n            layers. 'bring_to_front'/'send_to_back' move it to the top/bottom\n            of its layer; 'bring_forward'/'send_backward' step it past the\n            single nearest object in its layer whose bounding box OVERLAPS it\n            (a non-overlapping neighbour is skipped entirely).\n\n            A ground surface without a height (a lawn, path, terrace,\n            driveway, pond or in-ground bed) is always drawn below the other\n            objects, so it is arranged among the ground surfaces of its layer\n            only, and any other object among the rest only: at the edge of its\n            group an object is \"already at front/back\". The returned\n            stack_index says where it is drawn.\n\n            A bed/container carries its contained plants along as one block\n            (their relative order among themselves is kept), and a plant can\n            never be arranged below its own bed — 'send_to_back'/\n            'send_backward' on a lone plant stops just above its bed rather\n            than reaching further down, which correctly reports as a refusal\n            (\"already at back\") when the plant is already there. An\n            in-ground bed without a height moves alone, among the ground\n            surfaces: its plants are drawn in the other group and stay where\n            they are.\n\n            Fails (raises, nothing changed) when the object is already at the\n            front/back of its layer, or when bring_forward/send_backward finds\n            no overlapping object to step past. Also fails, like every D2\n            write tool, if the object is on a locked layer, is a journal pin,\n            or is a member of a group. Exactly one undo step.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                action: One of 'bring_to_front', 'bring_forward',\n                    'send_backward', 'send_to_back'.\n            ",
+          "description": "Bring to front / bring forward / send backward / send to back.\n\n            Reorders one object within its OWN layer only — never across\n            layers. 'bring_to_front'/'send_to_back' move it to the top/bottom\n            of its layer; 'bring_forward'/'send_backward' step it past the\n            single nearest object in its layer whose bounding box OVERLAPS it\n            (a non-overlapping neighbour is skipped entirely).\n\n            A ground surface without a height (a lawn, path, terrace,\n            driveway, pond or in-ground bed) is always drawn below the other\n            objects, so it is arranged among the ground surfaces of its layer\n            only, and any other object among the rest only: at the edge of its\n            group an object is \"already at front/back\". The returned\n            stack_index says where it is drawn.\n\n            A bed/container carries its contained plants along as one block\n            (their relative order among themselves is kept), and a plant can\n            never be arranged below its own bed — 'send_to_back'/\n            'send_backward' on a lone plant stops just above its bed rather\n            than reaching further down, which correctly reports as a refusal\n            (\"already at back\") when the plant is already there. An\n            in-ground bed without a height moves alone, among the ground\n            surfaces: its plants are drawn in the other group and stay where\n            they are.\n\n            Fails (raises, nothing changed) when the object is already at the\n            front/back of its layer, or when bring_forward/send_backward finds\n            no overlapping object to step past. Arcs and bezier curves are\n            arranged within their layer like any other object; helper\n            (construction) lines and circles have no layer and are refused. Also\n            fails, like every D2 write tool, if the object is on a locked layer,\n            is a journal pin, or is a member of a group. Exactly one undo step.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                action: One of 'bring_to_front', 'bring_forward',\n                    'send_backward', 'send_to_back'.\n            ",
           "inputSchema": {
             "properties": {
               "action": {
@@ -12411,7 +12539,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Change the type of every listed object (one undoable step).\n\n            WARNING: a shape's fill and stroke are reset to the new type's\n            default style, exactly as when the user changes the type in the app;\n            a custom colour or pattern is lost (one undo brings it back). A line\n            takes the new type's line look. A shape that becomes a ridge-bearing\n            building (list_creatable_types' notes name those types) gains its\n            linked roof ridge in the same step, and one that stops being one\n            loses it.\n\n            The allowed types depend on the object's shape: list_object_properties\n            names them ('object_types'). Objects that already have the type are\n            left unchanged. Fails, and nothing changes, if a type is not allowed\n            for one of the objects, every object already has it, or an object is\n            on a locked layer, is a journal pin or is a member of a group.\n            One Ctrl+Z (or the undo tool) undoes the whole call.\n\n            Args:\n                item_ids: The objects' stable UUIDs (from list_objects/get_object).\n                object_type: The new type's name, one of the object's\n                    'object_types' from list_object_properties.\n            ",
+          "description": "Change the type of every listed object (one undoable step).\n\n            WARNING: a shape's fill and stroke are reset to the new type's\n            default style, exactly as when the user changes the type in the app;\n            a custom colour or pattern is lost (one undo brings it back). A line\n            takes the new type's line look. A shape that becomes a ridge-bearing\n            building (list_creatable_types' notes name those types) gains its\n            linked roof ridge in the same step, and one that stops being one\n            loses it.\n\n            The allowed types depend on the object's shape: list_object_properties\n            names them ('object_types'). Objects that already have the type are\n            left unchanged. Fails, and nothing changes, if a type is not allowed\n            for one of the objects (including arcs, bezier curves and\n            construction lines/circles), every object already has it, or an object is\n            on a locked layer, is a journal pin or is a member of a group.\n            One Ctrl+Z (or the undo tool) undoes the whole call.\n\n            Args:\n                item_ids: The objects' stable UUIDs (from list_objects/get_object).\n                object_type: The new type's name, one of the object's\n                    'object_types' from list_object_properties.\n            ",
           "inputSchema": {
             "properties": {
               "item_ids": {
@@ -17192,7 +17320,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Delete one polygon/polyline vertex (exactly one undo step).\n\n            A polygon must retain at least three vertices and a polyline at\n            least two; a deletion that would cross that minimum is refused with\n            no scene or history change. On a constrained shape, as in the app,\n            a constraint that held the deleted vertex is removed in the same\n            step, the other anchors are renumbered, no other object moves, and a\n            deletion that would break a remaining constraint is refused with\n            nothing changed.\n\n            Args:\n                item_id: Polygon or polyline UUID.\n                index: Existing zero-based vertex index to remove.\n            ",
+          "description": "Delete one polygon/polyline vertex (exactly one undo step).\n\n            A polygon must retain at least three vertices and a polyline at\n            least two; a deletion that would cross that minimum is refused with\n            no scene or history change. On a constrained shape, as in the app,\n            a constraint that held the deleted vertex is removed in the same\n            step, the other anchors are renumbered, no other object moves, and a\n            deletion that would break a remaining constraint is refused with\n            nothing changed. Arcs, bezier curves and construction lines/circles\n            are refused (naming the kind).\n\n            Args:\n                item_id: Polygon or polyline UUID.\n                index: Existing zero-based vertex index to remove.\n            ",
           "inputSchema": {
             "properties": {
               "index": {
@@ -22115,6 +22243,36 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "Read whether automatic food-forest layer assignment is enabled on the plan.\n\n        Returns the current state of the Layers panel's permaculture auto-assign switch\n        changed by set_permaculture_auto_assign.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_permaculture_auto_assignArguments",
+            "type": "object"
+          },
+          "name": "get_permaculture_auto_assign",
+          "outputSchema": {
+            "description": "Result of ``get_permaculture_auto_assign`` (#1141).",
+            "properties": {
+              "enabled": {
+                "description": "True when automatic food-forest layer assignment is enabled for this plan.",
+                "title": "Enabled",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "enabled"
+            ],
+            "title": "PermacultureAutoAssignState",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Summarise the garden plan currently open in the app.\n\n        Returns object counts (beds, plants, other shapes), canvas size, layer\n        names, the file name, and whether there are unsaved changes.\n        ",
           "inputSchema": {
             "properties": {},
@@ -22341,6 +22499,100 @@
               "species"
             ],
             "title": "PlantDetails",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read stored indoor-propagation date overrides for the plan (read-only).\n\n        Returns every step date override written by set_propagation_dates across all five\n        propagation steps (indoor_sow, germination, prick_out, harden_off, transplant),\n        including indoor_sow and transplant which get_tasks does not reflect. Returns an\n        empty list when no overrides are stored (or after reset_propagation_dates).\n\n        Args:\n            species_key: Optional species key to filter by (case and surrounding spaces\n                normalised); omit to list overrides for every species.\n        ",
+          "inputSchema": {
+            "properties": {
+              "species_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Species Key"
+              }
+            },
+            "title": "get_propagation_datesArguments",
+            "type": "object"
+          },
+          "name": "get_propagation_dates",
+          "outputSchema": {
+            "$defs": {
+              "PropagationDateOverride": {
+                "description": "One stored propagation step date override (#1141).",
+                "properties": {
+                  "end": {
+                    "description": "Stored ISO end date (YYYY-MM-DD).",
+                    "title": "End",
+                    "type": "string"
+                  },
+                  "species_key": {
+                    "description": "Stored species key (trimmed and lower-cased).",
+                    "title": "Species Key",
+                    "type": "string"
+                  },
+                  "start": {
+                    "description": "Stored ISO start date (YYYY-MM-DD).",
+                    "title": "Start",
+                    "type": "string"
+                  },
+                  "step_id": {
+                    "description": "Propagation step: indoor_sow, germination, prick_out, harden_off or transplant.",
+                    "title": "Step Id",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "species_key",
+                  "step_id",
+                  "start",
+                  "end"
+                ],
+                "title": "PropagationDateOverride",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``get_propagation_dates`` (#1141).",
+            "properties": {
+              "overrides": {
+                "description": "Stored propagation date overrides, sorted by species_key and step order.",
+                "items": {
+                  "$ref": "#/$defs/PropagationDateOverride"
+                },
+                "title": "Overrides",
+                "type": "array"
+              },
+              "species_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The species filter requested (normalised), or null when all species are listed.",
+                "title": "Species Key"
+              }
+            },
+            "required": [
+              "species_key",
+              "overrides"
+            ],
+            "title": "PropagationDatesView",
             "type": "object"
           }
         },
@@ -25877,7 +26129,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Every property this object has, with its current value, type, limits or allowed values.\n\n        These are the properties the app's Properties panel edits (name, label,\n        colours, fill pattern, stroke, grid, soil depth, container, height, roof,\n        spacing, text and font, ...); set them with set_object_properties using\n        the same keys. Colours are '#RRGGBB' or '#RRGGBBAA'. Lengths are in\n        centimetres whatever unit the user displays, except a shape's\n        stroke_width, which is in pixels (a line's is in cm). A null value means\n        automatic where the property allows null. 'object_types' lists the\n        types change_object_type accepts for this object.\n\n        Position, size, rotation, layer, stacking order and the bed link are not\n        listed here; they have their own tools (set_object_position,\n        resize_object, rotate_object, set_object_layer, arrange_object,\n        set_parent_bed). A plant's own details are read with get_plant_details.\n\n        Args:\n            item_id: The object's stable UUID (from list_objects/get_object).\n        ",
+          "description": "Every property this object has, with its current value, type, limits or allowed values.\n\n        These are the properties the app's Properties panel edits (name, label,\n        colours, fill pattern, stroke, grid, soil depth, container, height, roof,\n        spacing, text and font, ...); set them with set_object_properties using\n        the same keys. Colours are '#RRGGBB' or '#RRGGBBAA'. Lengths are in\n        centimetres whatever unit the user displays, except a shape's\n        stroke_width, which is in pixels (a line's is in cm). A null value means\n        automatic where the property allows null. 'object_types' lists the\n        types change_object_type accepts for this object.\n\n        Position, size, rotation, layer, stacking order and the bed link are not\n        listed here; they have their own tools (set_object_position,\n        resize_object, rotate_object, set_object_layer, arrange_object,\n        set_parent_bed). A plant's own details are read with get_plant_details.\n        Arcs, bezier curves and helper (construction) lines and circles are\n        accepted (reporting whatever editable properties they expose, if any).\n\n        Args:\n            item_id: The object's stable UUID (from list_objects/get_object).\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -28663,7 +28915,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Move one object by a relative offset.\n\n            The canvas is CAD Y-up: a positive dy moves the object NORTH (up on\n            screen), a negative dy moves it SOUTH (down); a positive dx moves it\n            east (right), a negative dx west. Offsets are in the same scene frame\n            the read tools report, so to move an object south you pass a NEGATIVE\n            dy.\n\n            Moving a bed/container/trellis carries its contained plants along.\n            Moving a plant re-evaluates its bed membership afterward — crossing\n            into or out of a bed reparents it. This is usually one undo step;\n            it becomes two only when reparenting happens (see the result's\n            children_moved/bed_membership_changed/new_parent_bed_id).\n\n            The move is CLAMPED to the canvas: an offset that would push the\n            object (or a plant it carries) fully off-plan is trimmed so the\n            object stays at the canvas edge instead. An object that is ALREADY\n            off-plan is snapped fully back onto the plan, whatever direction\n            was requested.\n\n            A constrained object moves as the app's arrow keys move it: the\n            object is held at its new place and every constraint partner the\n            solver must move follows, in the SAME undo step; the result's\n            moved_objects lists every object that moved with its old and new\n            centre. A plant with constraints of its own is not carried by its\n            bed. Fails, changing nothing, if the object is locked in place\n            (unlock it with unlock_object_position), if the constraints cannot\n            all hold afterwards (remove the one in the way with\n            remove_constraints; list_constraints shows them), or if a\n            constraint reaches into a group.\n\n            A member of a group (the app's drill-down) can be moved on its\n            own; it stays in its group. It fails if the member, or a group\n            around it, takes part in a constraint.\n\n            A garden journal pin (its id is the pin_id of list_journal_notes) moves like\n            any object: its position is the pin's tip, one undo step, clamped to the\n            canvas. The note keeps its text; its stored position follows when the plan\n            is saved.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                dx: Horizontal offset in scene cm: a positive dx moves the object\n                    east (right), a negative dx moves it west (left).\n                dy: Vertical offset in scene cm. The canvas is CAD Y-up, so a\n                    positive dy moves the object NORTH (up on screen) and a\n                    negative dy moves it SOUTH (down). This is the SAME frame the\n                    read tools report positions in (a larger y is further north),\n                    so you can move relative to a position you just read without\n                    flipping any axis. To move an object SOUTH, pass a NEGATIVE dy.\n            ",
+          "description": "Move one object by a relative offset.\n\n            The canvas is CAD Y-up: a positive dy moves the object NORTH (up on\n            screen), a negative dy moves it SOUTH (down); a positive dx moves it\n            east (right), a negative dx west. Offsets are in the same scene frame\n            the read tools report, so to move an object south you pass a NEGATIVE\n            dy.\n\n            Moving a bed/container/trellis carries its contained plants along.\n            Moving a plant re-evaluates its bed membership afterward — crossing\n            into or out of a bed reparents it. This is usually one undo step;\n            it becomes two only when reparenting happens (see the result's\n            children_moved/bed_membership_changed/new_parent_bed_id).\n\n            The move is CLAMPED to the canvas: an offset that would push the\n            object (or a plant it carries) fully off-plan is trimmed so the\n            object stays at the canvas edge instead. An object that is ALREADY\n            off-plan is snapped fully back onto the plan, whatever direction\n            was requested.\n\n            A constrained object moves as the app's arrow keys move it: the\n            object is held at its new place and every constraint partner the\n            solver must move follows, in the SAME undo step; the result's\n            moved_objects lists every object that moved with its old and new\n            centre. A plant with constraints of its own is not carried by its\n            bed. Fails, changing nothing, if the object is locked in place\n            (unlock it with unlock_object_position), if the constraints cannot\n            all hold afterwards (remove the one in the way with\n            remove_constraints; list_constraints shows them), or if a\n            constraint reaches into a group.\n\n            A member of a group (the app's drill-down) can be moved on its\n            own; it stays in its group. It fails if the member, or a group\n            around it, takes part in a constraint.\n\n            A garden journal pin (its id is the pin_id of list_journal_notes) moves like\n            any object: its position is the pin's tip, one undo step, clamped to the\n            canvas. The note keeps its text; its stored position follows when the plan\n            is saved. Arcs, bezier curves and helper (construction) lines and circles\n            can also be moved the same way.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                dx: Horizontal offset in scene cm: a positive dx moves the object\n                    east (right), a negative dx moves it west (left).\n                dy: Vertical offset in scene cm. The canvas is CAD Y-up, so a\n                    positive dy moves the object NORTH (up on screen) and a\n                    negative dy moves it SOUTH (down). This is the SAME frame the\n                    read tools report positions in (a larger y is further north),\n                    so you can move relative to a position you just read without\n                    flipping any axis. To move an object SOUTH, pass a NEGATIVE dy.\n            ",
           "inputSchema": {
             "properties": {
               "dx": {
@@ -33356,7 +33608,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Resize one object to absolute target dimensions, in centimetres.\n\n            The object's CENTRE stays exactly where it is, for every type -- so\n            the x/y you read before the resize is still valid afterwards, and\n            the object grows outward in all directions rather than drifting.\n            The result echoes the resulting centre back.\n\n            Pass the dimensions that fit the object's shape:\n\n            * Round objects (plants, CONTAINER_ROUND, circular beds): 'radius'.\n            * Rectangular objects (beds, containers, structures): 'width'\n              and/or 'height'. Omit one to leave that axis unchanged.\n\n            These are ABSOLUTE targets, not deltas -- width=120 means \"make it\n            120 cm wide\", the same vocabulary create_object uses.\n\n            Resizing a bed does not move the plants linked to it, but the same\n            undo step re-decides those links from the resized shape: shrinking\n            a bed can unlink a plant it no longer contains. Use set_parent_bed\n            if you need to make a deliberate link afterwards.\n\n            A constrained object is resized as the app's resize handle resizes\n            it: only HORIZONTAL, VERTICAL, PARALLEL, PERPENDICULAR and EQUAL\n            constraints allow it; an EQUAL partner is resized along, and any\n            partner the solver must move follows, all in the SAME undo step\n            (the result's moved_objects lists every object changed, with its\n            old and new centre). A member of a group can be resized on its own.\n\n            Fails if the object is drawn from vertices rather than a\n            width/height box (polygons, polylines, fences, paths — use\n            get_geometry with set_vertex/add_vertex/delete_vertex instead), if\n            the dimension doesn't fit the shape, if a value\n            is zero/negative/not finite or implausibly large for the plan, if\n            the object is locked in place (unlock_object_position) or has any\n            other constraint (DISTANCE, ANGLE, COINCIDENT, ...; remove it with\n            remove_constraints), if the constraints cannot all hold afterwards,\n            if a constraint reaches into a group, if it's a journal pin, a\n            group member that is (or whose group is) constrained, or if it's\n            on a locked layer.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                width: Target width in cm. Rectangular objects only.\n                height: Target height in cm. Rectangular objects only.\n                radius: Target radius in cm. Round objects only.\n            ",
+          "description": "Resize one object to absolute target dimensions, in centimetres.\n\n            The object's CENTRE stays exactly where it is, for every type -- so\n            the x/y you read before the resize is still valid afterwards, and\n            the object grows outward in all directions rather than drifting.\n            The result echoes the resulting centre back.\n\n            Pass the dimensions that fit the object's shape:\n\n            * Round objects (plants, CONTAINER_ROUND, circular beds): 'radius'.\n            * Rectangular objects (beds, containers, structures): 'width'\n              and/or 'height'. Omit one to leave that axis unchanged.\n\n            These are ABSOLUTE targets, not deltas -- width=120 means \"make it\n            120 cm wide\", the same vocabulary create_object uses.\n\n            Resizing a bed does not move the plants linked to it, but the same\n            undo step re-decides those links from the resized shape: shrinking\n            a bed can unlink a plant it no longer contains. Use set_parent_bed\n            if you need to make a deliberate link afterwards.\n\n            A constrained object is resized as the app's resize handle resizes\n            it: only HORIZONTAL, VERTICAL, PARALLEL, PERPENDICULAR and EQUAL\n            constraints allow it; an EQUAL partner is resized along, and any\n            partner the solver must move follows, all in the SAME undo step\n            (the result's moved_objects lists every object changed, with its\n            old and new centre). A member of a group can be resized on its own.\n\n            Fails if the object is drawn from vertices rather than a\n            width/height box (polygons, polylines, fences, paths — use\n            get_geometry with set_vertex/add_vertex/delete_vertex instead), if\n            it is an arc, bezier curve, or construction line/circle (refused\n            with the kind — use get_geometry or redraw it), if\n            the dimension doesn't fit the shape, if a value\n            is zero/negative/not finite or implausibly large for the plan, if\n            the object is locked in place (unlock_object_position) or has any\n            other constraint (DISTANCE, ANGLE, COINCIDENT, ...; remove it with\n            remove_constraints), if the constraints cannot all hold afterwards,\n            if a constraint reaches into a group, if it's a journal pin, a\n            group member that is (or whose group is) constrained, or if it's\n            on a locked layer.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                width: Target width in cm. Rectangular objects only.\n                height: Target height in cm. Rectangular objects only.\n                radius: Target radius in cm. Round objects only.\n            ",
           "inputSchema": {
             "properties": {
               "height": {
@@ -33751,7 +34003,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Rotate one object, in degrees.\n\n            A POSITIVE angle rotates the object COUNTER-CLOCKWISE: an object\n            whose long axis points east points north after +90. Pass a negative\n            angle to turn it clockwise. A single object rotates about its own\n            centre, which does not move. A GROUP rotates about the pivot fixed at\n            its first turn (the selection frame's centre at that moment); a later\n            member edit does not move it, and a grouped bed's linked top-level\n            plants are carried about the same pivot in the same step.\n\n            By default 'angle' is the object's new ABSOLUTE rotation, so\n            calling rotate_object(id, 90) twice leaves it at 90 degrees. Pass\n            relative=True to add to the current rotation instead, so the same\n            two calls leave it at 180. The resulting angle is normalised into\n            [0, 360) and returned as rotation_deg. A requested angle equal to\n            the current one changes nothing and adds no undo step.\n\n            Like resize_object, rotating a bed does not move the plants linked to\n            it, but the same undo step re-decides those links from the turned\n            shape: a plant that no longer stands inside can be unlinked.\n\n            A constrained object turns as the app's rotation handle turns it:\n            it is held in place while every constraint partner the solver must\n            move follows, in the SAME undo step (moved_objects lists every\n            object changed, with its old and new centre). A member of a group\n            can be turned on its own, inside its group; its angle, absolute or\n            relative, is in the plan's frame (the group's turn included), as\n            get_object and get_geometry report it.\n\n            Fails if the object is locked in place (unlock_object_position), if\n            it has a PARALLEL or PERPENDICULAR constraint with another object\n            (remove it with remove_constraints), if the constraints cannot all\n            hold afterwards, if a constraint reaches into a group, if it's a\n            journal pin or a group member that is (or whose group is)\n            constrained, if it's on a locked layer, or if the angle is not\n            finite. A GROUP also fails when any member or\n            carried linked plant is constrained or on a locked layer, when a\n            linked plant belongs to another group, or when a grouped bed's\n            linked plant would be separated by the turn.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                angle: Degrees. Positive is COUNTER-CLOCKWISE.\n                relative: False (default) sets the absolute angle; True adds to\n                    the object's current rotation.\n            ",
+          "description": "Rotate one object, in degrees.\n\n            A POSITIVE angle rotates the object COUNTER-CLOCKWISE: an object\n            whose long axis points east points north after +90. Pass a negative\n            angle to turn it clockwise. A single object rotates about its own\n            centre, which does not move. A GROUP rotates about the pivot fixed at\n            its first turn (the selection frame's centre at that moment); a later\n            member edit does not move it, and a grouped bed's linked top-level\n            plants are carried about the same pivot in the same step.\n\n            By default 'angle' is the object's new ABSOLUTE rotation, so\n            calling rotate_object(id, 90) twice leaves it at 90 degrees. Pass\n            relative=True to add to the current rotation instead, so the same\n            two calls leave it at 180. The resulting angle is normalised into\n            [0, 360) and returned as rotation_deg. A requested angle equal to\n            the current one changes nothing and adds no undo step.\n\n            Like resize_object, rotating a bed does not move the plants linked to\n            it, but the same undo step re-decides those links from the turned\n            shape: a plant that no longer stands inside can be unlinked.\n\n            A constrained object turns as the app's rotation handle turns it:\n            it is held in place while every constraint partner the solver must\n            move follows, in the SAME undo step (moved_objects lists every\n            object changed, with its old and new centre). A member of a group\n            can be turned on its own, inside its group; its angle, absolute or\n            relative, is in the plan's frame (the group's turn included), as\n            get_object and get_geometry report it. Arcs, bezier curves and\n            helper (construction) lines and circles can also be rotated.\n\n            Fails if the object is locked in place (unlock_object_position), if\n            it has a PARALLEL or PERPENDICULAR constraint with another object\n            (remove it with remove_constraints), if the constraints cannot all\n            hold afterwards, if a constraint reaches into a group, if it's a\n            journal pin or a group member that is (or whose group is)\n            constrained, if it's on a locked layer, or if the angle is not\n            finite. A GROUP also fails when any member or\n            carried linked plant is constrained or on a locked layer, when a\n            linked plant belongs to another group, or when a grouped bed's\n            linked plant would be separated by the turn.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                angle: Degrees. Positive is COUNTER-CLOCKWISE.\n                relative: False (default) sets the absolute angle; True adds to\n                    the object's current rotation.\n            ",
           "inputSchema": {
             "properties": {
               "angle": {
@@ -40235,7 +40487,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Set, or clear, an object's explicit VERTICAL height in cm.\n\n            This is the height the 3D view and the sun/shade study extrude and\n            cast from (what get_object_height reads), NOT the 2D footprint size\n            (resize_object). Pass height_cm greater than 0 and at most 5000 to\n            set it (source becomes 'custom'); pass null to clear the override so\n            the height falls back to the container fill, plant growth/measured/\n            species height or the type default. 0, negative, NaN and over-range\n            values are refused with the valid range. A boolean or a string is\n            refused as not a number. A fraction of a centimetre is kept as given;\n            the Properties panel shows whole centimetres.\n\n            One undo step, the same as editing \"Object height\" in the Properties\n            panel. Setting the value the object already has changes nothing\n            (changed=false, no undo step). The result echoes the explicit value,\n            the previous explicit value and the NEW resolved height with its\n            source and plan date, exactly as get_object_height would report.\n\n            Fails if the id is unknown, the object is a group member, a journal\n            pin, on a locked layer, or has no footprint to give a height to\n            (for example the background image). Example:\n            set_object_height(\"<house id>\", 520) -> height_cm 520, source custom.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                height_cm: Vertical height in cm (0 < h <= 5000), or null to clear.\n            ",
+          "description": "Set, or clear, an object's explicit VERTICAL height in cm.\n\n            This is the height the 3D view and the sun/shade study extrude and\n            cast from (what get_object_height reads), NOT the 2D footprint size\n            (resize_object). Pass height_cm greater than 0 and at most 5000 to\n            set it (source becomes 'custom'); pass null to clear the override so\n            the height falls back to the container fill, plant growth/measured/\n            species height or the type default. 0, negative, NaN and over-range\n            values are refused with the valid range. A boolean or a string is\n            refused as not a number. A fraction of a centimetre is kept as given;\n            the Properties panel shows whole centimetres.\n\n            One undo step, the same as editing \"Object height\" in the Properties\n            panel. Setting the value the object already has changes nothing\n            (changed=false, no undo step). The result echoes the explicit value,\n            the previous explicit value and the NEW resolved height with its\n            source and plan date, exactly as get_object_height would report.\n\n            Fails if the id is unknown, the object is a group member, a journal\n            pin, an arc, bezier curve or construction line/circle, on a locked\n            layer, or has no footprint to give a height to\n            (for example the background image). Example:\n            set_object_height(\"<house id>\", 520) -> height_cm 520, source custom.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                height_cm: Vertical height in cm (0 < h <= 5000), or null to clear.\n            ",
           "inputSchema": {
             "properties": {
               "height_cm": {
@@ -40382,7 +40634,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Move one object to a different layer (one undoable step).\n\n            Only the addressed object changes layer: a bed's contained plants\n            keep their own layer, exactly as when the user moves the bed alone\n            via the GUI's \"Move to Layer\" menu. Undo restores the object's\n            original layer AND its exact stacking position within it.\n\n            Layer ids come from list_layers (or any object's layer_id field).\n            Fails if the object is on a locked layer, if the TARGET layer is\n            locked, if the object is a journal pin or a group member, if\n            either id is unknown, or if the object is already on that layer.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                layer_id: The target layer's stable UUID (from list_layers).\n            ",
+          "description": "Move one object to a different layer (one undoable step).\n\n            Only the addressed object changes layer: a bed's contained plants\n            keep their own layer, exactly as when the user moves the bed alone\n            via the GUI's \"Move to Layer\" menu. Undo restores the object's\n            original layer AND its exact stacking position within it.\n\n            Layer ids come from list_layers (or any object's layer_id field).\n            Arcs and bezier curves move between layers like any other object;\n            helper (construction) lines and circles carry no layer and are\n            refused. Fails if the object is on a locked layer, if the TARGET layer is\n            locked, if the object is a journal pin or a group member, if\n            either id is unknown, or if the object is already on that layer.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                layer_id: The target layer's stable UUID (from list_layers).\n            ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -40697,7 +40949,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Set one object's absolute centre in scene centimetres.\n\n            This is the absolute counterpart to ``move_object``. The centre is\n            exactly the coordinate reported by ``get_object`` and the result's\n            x/y, in the native CAD Y-up frame. Moving a bed/container/trellis\n            carries its contained plants; moving a plant re-evaluates bed\n            membership, so those cases inherit ``move_object``'s one-or-two\n            undo-step contract.\n\n            A constrained object is placed as move_object moves it: its\n            constraint partners follow in the same undo step (listed in the\n            result's moved_objects), and it fails, changing nothing, for an\n            object locked in place, for constraints that cannot all hold\n            afterwards and for a constraint that reaches into a group. A group\n            member can be placed on its own unless it or a group around it is\n            constrained. Objects on locked layers are refused. A garden journal\n            pin (the pin_id of list_journal_notes) can be placed: its \"centre\"\n            is the pin's tip.\n\n            The resulting position is CLAMPED to the canvas, so the object\n            cannot be placed fully off-plan.\n\n            Args:\n                item_id: Stable UUID from list_objects/get_object.\n                x: Absolute centre X in scene cm.\n                y: Absolute centre Y in scene cm; larger is further north.\n            ",
+          "description": "Set one object's absolute centre in scene centimetres.\n\n            This is the absolute counterpart to ``move_object``. The centre is\n            exactly the coordinate reported by ``get_object`` and the result's\n            x/y, in the native CAD Y-up frame. Moving a bed/container/trellis\n            carries its contained plants; moving a plant re-evaluates bed\n            membership, so those cases inherit ``move_object``'s one-or-two\n            undo-step contract.\n\n            A constrained object is placed as move_object moves it: its\n            constraint partners follow in the same undo step (listed in the\n            result's moved_objects), and it fails, changing nothing, for an\n            object locked in place, for constraints that cannot all hold\n            afterwards and for a constraint that reaches into a group. A group\n            member can be placed on its own unless it or a group around it is\n            constrained. Objects on locked layers are refused. A garden journal\n            pin (the pin_id of list_journal_notes) can be placed: its \"centre\"\n            is the pin's tip. Arcs, bezier curves and helper (construction)\n            lines and circles can also be placed by their centre.\n\n            The resulting position is CLAMPED to the canvas, so the object\n            cannot be placed fully off-plan.\n\n            Args:\n                item_id: Stable UUID from list_objects/get_object.\n                x: Absolute centre X in scene cm.\n                y: Absolute centre Y in scene cm; larger is further north.\n            ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -41066,7 +41318,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Set one or more properties on every listed object (one undoable step).\n\n            The keys and their allowed values come from list_object_properties,\n            for example {\"name\": \"North bed\", \"fill_color\": \"#4CAF50\"}. Colours\n            are '#RRGGBB' or '#RRGGBBAA'; lengths are centimetres whatever unit\n            the user displays (a shape's stroke_width is pixels); choices are\n            written by name (\"GRASS\"). null means\n            automatic where a property allows it. A path/fence preset\n            (path_fence_style) also sets the line's colour and width; stroke\n            values in the same call are applied on top of the preset.\n\n            A member of a group (its id is in get_object(group, raw=True)'s\n            children) takes its own properties, as in the app's drill-down; its\n            layer stays its group's.\n\n            The whole call is refused, and nothing changes, if any object lacks\n            any of the keys, any value is invalid or out of range, nothing would\n            change, or an object is on a locked layer (unlock it with\n            set_layer_property(layer_id, locked=False)) or is a journal pin.\n            One Ctrl+Z (or the undo tool) undoes the whole call, for every object.\n\n            Args:\n                item_ids: The objects' stable UUIDs (from list_objects/get_object).\n                properties: Property keys (from list_object_properties) to new\n                    values; every listed object must have every key.\n            ",
+          "description": "Set one or more properties on every listed object (one undoable step).\n\n            The keys and their allowed values come from list_object_properties,\n            for example {\"name\": \"North bed\", \"fill_color\": \"#4CAF50\"}. Colours\n            are '#RRGGBB' or '#RRGGBBAA'; lengths are centimetres whatever unit\n            the user displays (a shape's stroke_width is pixels); choices are\n            written by name (\"GRASS\"). null means\n            automatic where a property allows it. A path/fence preset\n            (path_fence_style) also sets the line's colour and width; stroke\n            values in the same call are applied on top of the preset.\n\n            A member of a group (its id is in get_object(group, raw=True)'s\n            children) takes its own properties, as in the app's drill-down; its\n            layer stays its group's.\n\n            The whole call is refused, and nothing changes, if any object lacks\n            any of the keys, any value is invalid or out of range, nothing would\n            change, or an object is on a locked layer (unlock it with\n            set_layer_property(layer_id, locked=False)) or is a journal pin.\n            Arcs, bezier curves and construction lines/circles are accepted for\n            the keys list_object_properties reports on them (or refused if a key\n            does not apply).\n            One Ctrl+Z (or the undo tool) undoes the whole call, for every object.\n\n            Args:\n                item_ids: The objects' stable UUIDs (from list_objects/get_object).\n                properties: Property keys (from list_object_properties) to new\n                    values; every listed object must have every key.\n            ",
           "inputSchema": {
             "properties": {
               "item_ids": {
@@ -43142,7 +43394,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Move one polygon/polyline vertex to an absolute scene point.\n\n            Call ``get_geometry`` first. Vertex indices are zero-based and\n            x/y use the same centimetre, CAD Y-up frame as the returned vertex.\n            Exactly one undo step restores the original vertex list. Setting a\n            vertex to where it already is is refused as a no-op: feed a vertex\n            back only after changing its x/y, otherwise the call adds no command\n            and reports nothing to change.\n\n            A constrained shape is edited as the app's vertex editing edits it:\n            no other object moves, and the shape's own vertices may be corrected\n            by its constraints in the SAME undo step (moved_objects lists every\n            object changed). A point the constraints on the vertex do not allow\n            is refused, naming the nearest point they allow (the app's drag would\n            bend the vertex there); so is a result that would break a constraint\n            that held, a shape locked in place (unlock_object_position) and a\n            constraint that reaches into a group. Rectangles are rect-backed and\n            use ``resize_object`` instead.\n\n            Args:\n                item_id: Polygon or polyline UUID.\n                index: Existing vertex index.\n                x: Requested vertex X in scene cm.\n                y: Requested vertex Y in scene cm.\n            ",
+          "description": "Move one polygon/polyline vertex to an absolute scene point.\n\n            Call ``get_geometry`` first. Vertex indices are zero-based and\n            x/y use the same centimetre, CAD Y-up frame as the returned vertex.\n            Exactly one undo step restores the original vertex list. Setting a\n            vertex to where it already is is refused as a no-op: feed a vertex\n            back only after changing its x/y, otherwise the call adds no command\n            and reports nothing to change.\n\n            A constrained shape is edited as the app's vertex editing edits it:\n            no other object moves, and the shape's own vertices may be corrected\n            by its constraints in the SAME undo step (moved_objects lists every\n            object changed). A point the constraints on the vertex do not allow\n            is refused, naming the nearest point they allow (the app's drag would\n            bend the vertex there); so is a result that would break a constraint\n            that held, a shape locked in place (unlock_object_position) and a\n            constraint that reaches into a group. Rectangles are rect-backed and\n            use ``resize_object`` instead; arcs, bezier curves and construction\n            lines/circles are refused (naming the kind).\n\n            Args:\n                item_id: Polygon or polyline UUID.\n                index: Existing vertex index.\n                x: Requested vertex X in scene cm.\n                y: Requested vertex Y in scene cm.\n            ",
           "inputSchema": {
             "properties": {
               "index": {
@@ -45695,6 +45947,7 @@
         "list_planting_records",
         "get_amendment_preferences",
         "get_shopping_list",
+        "get_propagation_dates",
         "list_plant_lists",
         "export_plant_list",
         "list_seed_packets",
@@ -45706,6 +45959,7 @@
         "get_garden_location",
         "get_north_orientation",
         "list_guides",
+        "get_permaculture_auto_assign",
         "search_plant_catalog",
         "get_app_settings",
         "get_view_state",
@@ -48142,6 +48396,36 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "Read whether automatic food-forest layer assignment is enabled on the plan.\n\n        Returns the current state of the Layers panel's permaculture auto-assign switch\n        changed by set_permaculture_auto_assign.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_permaculture_auto_assignArguments",
+            "type": "object"
+          },
+          "name": "get_permaculture_auto_assign",
+          "outputSchema": {
+            "description": "Result of ``get_permaculture_auto_assign`` (#1141).",
+            "properties": {
+              "enabled": {
+                "description": "True when automatic food-forest layer assignment is enabled for this plan.",
+                "title": "Enabled",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "enabled"
+            ],
+            "title": "PermacultureAutoAssignState",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Summarise the garden plan currently open in the app.\n\n        Returns object counts (beds, plants, other shapes), canvas size, layer\n        names, the file name, and whether there are unsaved changes.\n        ",
           "inputSchema": {
             "properties": {},
@@ -48368,6 +48652,100 @@
               "species"
             ],
             "title": "PlantDetails",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read stored indoor-propagation date overrides for the plan (read-only).\n\n        Returns every step date override written by set_propagation_dates across all five\n        propagation steps (indoor_sow, germination, prick_out, harden_off, transplant),\n        including indoor_sow and transplant which get_tasks does not reflect. Returns an\n        empty list when no overrides are stored (or after reset_propagation_dates).\n\n        Args:\n            species_key: Optional species key to filter by (case and surrounding spaces\n                normalised); omit to list overrides for every species.\n        ",
+          "inputSchema": {
+            "properties": {
+              "species_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Species Key"
+              }
+            },
+            "title": "get_propagation_datesArguments",
+            "type": "object"
+          },
+          "name": "get_propagation_dates",
+          "outputSchema": {
+            "$defs": {
+              "PropagationDateOverride": {
+                "description": "One stored propagation step date override (#1141).",
+                "properties": {
+                  "end": {
+                    "description": "Stored ISO end date (YYYY-MM-DD).",
+                    "title": "End",
+                    "type": "string"
+                  },
+                  "species_key": {
+                    "description": "Stored species key (trimmed and lower-cased).",
+                    "title": "Species Key",
+                    "type": "string"
+                  },
+                  "start": {
+                    "description": "Stored ISO start date (YYYY-MM-DD).",
+                    "title": "Start",
+                    "type": "string"
+                  },
+                  "step_id": {
+                    "description": "Propagation step: indoor_sow, germination, prick_out, harden_off or transplant.",
+                    "title": "Step Id",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "species_key",
+                  "step_id",
+                  "start",
+                  "end"
+                ],
+                "title": "PropagationDateOverride",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``get_propagation_dates`` (#1141).",
+            "properties": {
+              "overrides": {
+                "description": "Stored propagation date overrides, sorted by species_key and step order.",
+                "items": {
+                  "$ref": "#/$defs/PropagationDateOverride"
+                },
+                "title": "Overrides",
+                "type": "array"
+              },
+              "species_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The species filter requested (normalised), or null when all species are listed.",
+                "title": "Species Key"
+              }
+            },
+            "required": [
+              "species_key",
+              "overrides"
+            ],
+            "title": "PropagationDatesView",
             "type": "object"
           }
         },
@@ -51020,7 +51398,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Every property this object has, with its current value, type, limits or allowed values.\n\n        These are the properties the app's Properties panel edits (name, label,\n        colours, fill pattern, stroke, grid, soil depth, container, height, roof,\n        spacing, text and font, ...); set them with set_object_properties using\n        the same keys. Colours are '#RRGGBB' or '#RRGGBBAA'. Lengths are in\n        centimetres whatever unit the user displays, except a shape's\n        stroke_width, which is in pixels (a line's is in cm). A null value means\n        automatic where the property allows null. 'object_types' lists the\n        types change_object_type accepts for this object.\n\n        Position, size, rotation, layer, stacking order and the bed link are not\n        listed here; they have their own tools (set_object_position,\n        resize_object, rotate_object, set_object_layer, arrange_object,\n        set_parent_bed). A plant's own details are read with get_plant_details.\n\n        Args:\n            item_id: The object's stable UUID (from list_objects/get_object).\n        ",
+          "description": "Every property this object has, with its current value, type, limits or allowed values.\n\n        These are the properties the app's Properties panel edits (name, label,\n        colours, fill pattern, stroke, grid, soil depth, container, height, roof,\n        spacing, text and font, ...); set them with set_object_properties using\n        the same keys. Colours are '#RRGGBB' or '#RRGGBBAA'. Lengths are in\n        centimetres whatever unit the user displays, except a shape's\n        stroke_width, which is in pixels (a line's is in cm). A null value means\n        automatic where the property allows null. 'object_types' lists the\n        types change_object_type accepts for this object.\n\n        Position, size, rotation, layer, stacking order and the bed link are not\n        listed here; they have their own tools (set_object_position,\n        resize_object, rotate_object, set_object_layer, arrange_object,\n        set_parent_bed). A plant's own details are read with get_plant_details.\n        Arcs, bezier curves and helper (construction) lines and circles are\n        accepted (reporting whatever editable properties they expose, if any).\n\n        Args:\n            item_id: The object's stable UUID (from list_objects/get_object).\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {

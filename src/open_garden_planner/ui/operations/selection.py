@@ -167,7 +167,7 @@ def group_objects(ctx: OpContext, *, item_ids: list[str]) -> dict[str, Any]:
     layer_id = getattr(group, "layer_id", None)
     return {
         "action": "group_objects",
-        "undo_description": outcome.command.description,
+        "undo_description": outcome.command.english_description,
         "item_ids": _id_strings(items),
         "created_ids": _id_strings([group]),
         "layer_id": str(layer_id) if layer_id is not None else None,
@@ -209,6 +209,7 @@ def ungroup_groups(ctx: OpContext, groups: list[Any]) -> UngroupOutcome:
             description=QCoreApplication.translate("CanvasView", "Ungroup {n} groups").format(
                 n=len(commands)
             ),
+            english_description=f"Ungroup {len(commands)} groups",
         )
     ctx.command_manager.execute(command)
     return UngroupOutcome(command=command, members=members)
@@ -244,7 +245,7 @@ def ungroup_objects(ctx: OpContext, *, group_ids: list[str]) -> dict[str, Any]:
     layer_id = next(iter(layers)) if len(layers) == 1 else None
     return {
         "action": "ungroup_objects",
-        "undo_description": outcome.command.description,
+        "undo_description": outcome.command.english_description,
         "item_ids": _id_strings(outcome.members),
         "layer_id": str(layer_id) if layer_id is not None else None,
     }
@@ -313,7 +314,7 @@ def arrange_objects(ctx: OpContext, *, item_ids: list[str], action: str) -> dict
         )
     return {
         "action": "arrange_objects",
-        "undo_description": result.command.description,
+        "undo_description": result.command.english_description,
         "item_ids": _id_strings(items),
     }
 
@@ -355,6 +356,19 @@ def align_description(mode: AlignMode) -> str:
     return labels.get(mode.name, QCoreApplication.translate("Commands", "Align items"))
 
 
+def align_english_description(mode: AlignMode) -> str:
+    """Stable English undo label of an alignment for Agent API results (#1112)."""
+    labels = {
+        "LEFT": "Align left",
+        "RIGHT": "Align right",
+        "TOP": "Align top",
+        "BOTTOM": "Align bottom",
+        "CENTER_H": "Align center horizontally",
+        "CENTER_V": "Align center vertically",
+    }
+    return labels.get(mode.name, "Align items")
+
+
 def distribute_description(mode: DistributeMode) -> str:
     """The undo label of a distribution (translated under ``Commands``)."""
     labels = {
@@ -364,8 +378,21 @@ def distribute_description(mode: DistributeMode) -> str:
     return labels.get(mode.name, QCoreApplication.translate("Commands", "Distribute items"))
 
 
+def distribute_english_description(mode: DistributeMode) -> str:
+    """Stable English undo label of a distribution for Agent API results (#1112)."""
+    labels = {
+        "HORIZONTAL": "Distribute horizontally",
+        "VERTICAL": "Distribute vertically",
+    }
+    return labels.get(mode.name, "Distribute items")
+
+
 def _move_by_deltas(
-    ctx: OpContext, deltas: list[tuple[Any, QPointF]], description: str
+    ctx: OpContext,
+    deltas: list[tuple[Any, QPointF]],
+    description: str,
+    *,
+    english_description: str | None = None,
 ) -> Command | None:
     """Clamp ``deltas`` per item, drop the ones that move nothing and run the rest as ONE step.
 
@@ -381,7 +408,12 @@ def _move_by_deltas(
     non_zero = [(item, d) for item, d in clamped if abs(d.x()) > eps or abs(d.y()) > eps]
     if not non_zero:
         return None
-    command = AlignItemsCommand(non_zero, description, delta_frame="scene")
+    command = AlignItemsCommand(
+        non_zero,
+        description,
+        english_description=english_description,
+        delta_frame="scene",
+    )
     ctx.command_manager.execute(command)
     return command
 
@@ -394,7 +426,12 @@ def align_selection(ctx: OpContext, items: list[Any], mode: AlignMode) -> Comman
     """
     from open_garden_planner.core.alignment import align_items
 
-    return _move_by_deltas(ctx, align_items(items, mode), align_description(mode))
+    return _move_by_deltas(
+        ctx,
+        align_items(items, mode),
+        align_description(mode),
+        english_description=align_english_description(mode),
+    )
 
 
 def distribute_selection(
@@ -407,7 +444,12 @@ def distribute_selection(
     """
     from open_garden_planner.core.alignment import distribute_items
 
-    return _move_by_deltas(ctx, distribute_items(items, mode), distribute_description(mode))
+    return _move_by_deltas(
+        ctx,
+        distribute_items(items, mode),
+        distribute_description(mode),
+        english_description=distribute_english_description(mode),
+    )
 
 
 def _mode(enum_type: Any, name: Any, *, what: str) -> Any:
@@ -445,7 +487,7 @@ def align_objects(ctx: OpContext, *, item_ids: list[str], mode: str) -> dict[str
         )
     return {
         "action": "align_objects",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_ids": _id_strings(items),
     }
 
@@ -478,7 +520,7 @@ def distribute_objects(ctx: OpContext, *, item_ids: list[str], mode: str) -> dic
         )
     return {
         "action": "distribute_objects",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_ids": _id_strings(items),
     }
 
@@ -600,7 +642,7 @@ def move_objects(
     ctx.command_manager.execute(command)
     return {
         "action": "move_objects",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_ids": _id_strings(items),
         "children_moved": len(extra),
         "moved_objects": moved_objects(ctx, before, translated=moved),
@@ -644,7 +686,7 @@ def delete_objects(
     removed = [m for m in selection_tree(outcome.deleted) if item_uuid(m) is not None]
     return {
         "action": "delete_objects",
-        "undo_description": outcome.command.description,
+        "undo_description": outcome.command.english_description,
         "item_ids": _id_strings(items),
         "deleted_count": len(removed),
         "constraints_removed": len(outcome.constraints),

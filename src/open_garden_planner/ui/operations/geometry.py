@@ -93,21 +93,28 @@ def resize_object(
         unique,
     )
 
-    item = resolve_item(ctx, item_id, allow_group_member=True)
+    item = resolve_item(ctx, item_id, allow_group_member=True, include_curves=True)
     type_name = object_type_name(item)
     constrained = require_constrained_edit(ctx, item, item_id, "resize_object")
     if constrained:
         require_resizable(item, item_id)
 
-    if not is_resizable_rect_like(item):
-        # A polygon/polyline has a different geometry model; a text label or
-        # group has no width/height box at all. Name the applicable path
-        # without implying a tool exists for every non-rect-backed item.
+    from open_garden_planner.ui.canvas.items.construction_item import (
+        ConstructionCircleItem,
+    )
+
+    if not is_resizable_rect_like(item) or isinstance(item, ConstructionCircleItem):
+        # A polygon/polyline has a different geometry model; curves use set_curve_geometry;
+        # a text label, construction helper or group has no width/height box at all (#1131).
+        hint = (
+            "Curves (arc/bezier) are reshaped with set_curve_geometry."
+            if type_name in ("arc", "bezier")
+            else "Polygons and polylines are vertex-backed — use get_geometry and set_vertex; "
+            "a group is resized by addressing its members individually."
+        )
         raise ValueError(
             f"{item_id} is a {type_name}, which has no width/height box, so "
-            "resize_object cannot resize it. Polygons and polylines are "
-            "vertex-backed — use get_geometry and set_vertex; a group is "
-            "resized by addressing its members individually."
+            f"resize_object cannot resize it. {hint}"
         )
 
     # Same predicate the builders use internally — see is_round_like.
@@ -153,7 +160,7 @@ def resize_object(
     return {
         "item_id": item_id,
         "action": "resize",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "x": cx,
         "y": cy,
         "width": None if is_round else new_width,
@@ -299,7 +306,7 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
         unique,
     )
 
-    item = resolve_item(ctx, item_id, allow_group_member=True)
+    item = resolve_item(ctx, item_id, allow_group_member=True, include_curves=True)
     constrained = require_constrained_edit(ctx, item, item_id, "rotate_object")
     if constrained:
         if isinstance(item, GroupItem):
@@ -315,10 +322,14 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
 
     current_angle = float(getattr(item, "rotation_angle", 0.0))
     if not hasattr(item, "_apply_rotation"):
+        kind = object_type_name(item)
+        hint = (
+            " Use set_curve_geometry to reshape an arc or bezier."
+            if kind in ("arc", "bezier")
+            else ""
+        )
         raise ValueError(
-            f"{item_id} is a "
-            f"{object_type_name(item)}, which cannot be "
-            "rotated."
+            f"{item_id} is a {kind}, which cannot be rotated.{hint}"
         )
     # The angle an agent speaks is the SCENE angle (#825): a group member's own angle
     # plus its groups' turns, as get_object and get_geometry report it. For a
@@ -365,7 +376,7 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
         return {
             "item_id": item_id,
             "action": "rotate",
-            "undo_description": turn.description,
+            "undo_description": turn.english_description,
             "x": cx,
             "y": cy,
             "rotation_deg": scene_angle,
@@ -402,7 +413,7 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
     return {
         "item_id": item_id,
         "action": "rotate",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "x": cx,
         "y": cy,
         "rotation_deg": scene_angle,
@@ -453,16 +464,21 @@ def resolve_vertex_item(ctx: OpContext, item_id: str, tool_name: str) -> Any:
     """
     from open_garden_planner.ui.canvas.geometry_apply import is_vertex_editable
 
-    item = resolve_item(ctx, item_id)
+    item = resolve_item(ctx, item_id, include_curves=True)
     require_unique_items(ctx, [item], action=tool_name)
     require_constrained_edit(ctx, item, item_id, tool_name)
     if not is_vertex_editable(item):
+        kind = object_type_name(item)
+        hint = (
+            "use set_curve_geometry for arcs and beziers."
+            if kind in ("arc", "bezier")
+            else "use resize_object for rect-backed shapes."
+        )
         raise OperationRefused(
             "not_vertex_editable",
-            f"{item_id} is a {object_type_name(item)}, which is not "
-            "a vertex-backed shape. set_vertex/add_vertex/delete_vertex only "
-            "edit polygon and polyline items; use resize_object for "
-            "rect-backed shapes."
+            f"{item_id} is a {kind}, which is not "
+            f"a vertex-backed shape. set_vertex/add_vertex/delete_vertex only "
+            f"edit polygon and polyline items; {hint}",
         )
     return item
 
@@ -735,7 +751,7 @@ def vertex_result(
     return {
         "item_id": item_id,
         "action": action,
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "x": cx,
         "y": cy,
         "vertex_index": index,
@@ -946,7 +962,7 @@ def set_curve_geometry(
     command = curve_edits.set_curve_geometry(ctx, item, state)
     return {
         "action": "set_curve_geometry",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_id": item_id,
         "kind": kind,
         **facts,

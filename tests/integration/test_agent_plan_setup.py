@@ -726,7 +726,7 @@ def test_the_write_tools_are_absent_without_the_token_and_the_reads_stay(
         _run(server, body, qtbot)
     finally:
         server.stop()
-    assert {"get_garden_location", "list_guides"} <= names["tools"]
+    assert {"get_garden_location", "list_guides", "get_permaculture_auto_assign"} <= names["tools"]
     # A read that names files on this computer needs the token (§8.19).
     assert not names["tools"] & {
         "list_background_images", "list_seasons",
@@ -735,4 +735,23 @@ def test_the_write_tools_are_absent_without_the_token_and_the_reads_stay(
         "remove_background_image", "create_season", "create_food_forest_layers",
         "set_permaculture_auto_assign",
     }
+
+
+def test_agent_reads_back_permaculture_auto_assign_over_mcp(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    """#1141: set_permaculture_auto_assign can be read back over live MCP."""
+    async def calls(session: Any, out: dict[str, Any]) -> None:
+        out["before"] = (await session.call_tool("get_permaculture_auto_assign", {})).structuredContent
+        out["set"] = await session.call_tool("set_permaculture_auto_assign", {"enabled": True})
+        out["after"] = (await session.call_tool("get_permaculture_auto_assign", {})).structuredContent
+        out["undo"] = await session.call_tool("undo", {})
+        out["reverted"] = (await session.call_tool("get_permaculture_auto_assign", {})).structuredContent
+
+    out = _session(window, qtbot, calls)
+    assert out["before"] == {"enabled": False}
+    assert not out["set"].isError
+    assert out["after"] == {"enabled": True}
+    assert not out["undo"].isError
+    assert out["reverted"] == {"enabled": False}
 

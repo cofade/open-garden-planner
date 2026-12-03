@@ -2211,6 +2211,13 @@ class CanvasView(QGraphicsView):
         return None
 
     def _report_constraint_refusal(self, refused: OperationRefused) -> OperationRefused | None:
+        if refused.code == "group_member":
+            self.set_status_message(
+                self.tr(
+                    "Cannot add a constraint to a group member; ungroup first or constrain the group itself."
+                )
+            )
+            return None
         if refused.code == "attached_reference_point":
             from open_garden_planner.ui.reference_points import attachment_constraint_message
 

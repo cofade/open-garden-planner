@@ -605,3 +605,56 @@ def test_a_perf_mark_on_one_parameter_case_does_not_make_the_file_perf_only(
     assert "tests/unit/test_cases.py" not in repo.perf_only
     assert "tests/unit/test_cases.py" in selected(
         repo, "src/open_garden_planner/core/b.py").commands[0]
+
+
+@pytest.mark.guard
+def test_coverage_map_builder_and_union_with_static_graph(tmp_path: Path) -> None:
+    """#1109: per-test coverage map builds from SQLite .coverage and unions with static graph."""
+    import sqlite3
+
+    files = {
+        **TREE,
+        "tests/unit/test_dynamic.py": "def test_dyn():\n    pass\n",
+        "tests/unit/test_brand_new.py": "from open_garden_planner.core import a\ndef test_new():\n    assert a\n",
+    }
+    root = make_tree(tmp_path, files)
+    db_path = tmp_path / "sample.coverage"
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute("CREATE TABLE file (id INTEGER PRIMARY KEY, path TEXT)")
+        conn.execute("CREATE TABLE context (id INTEGER PRIMARY KEY, context TEXT)")
+        conn.execute("CREATE TABLE line_bits (file_id INTEGER, context_id INTEGER, numbits BLOB)")
+        conn.execute("INSERT INTO file VALUES (1, ?)", (str(root / "src/open_garden_planner/core/a.py"),))
+        conn.execute("INSERT INTO context VALUES (1, 'tests/unit/test_dynamic.py::test_dyn|run')")
+        conn.execute("INSERT INTO context VALUES (2, 'tests/unit/test_deleted.py::test_gone|run')")
+        conn.execute("INSERT INTO line_bits VALUES (1, 1, X'01')")
+        conn.execute("INSERT INTO line_bits VALUES (1, 2, X'01')")
+        conn.commit()
+    finally:
+        conn.close()
+
+    # CLI --build-coverage-map produces a compact JSON map.
+    map_json = tmp_path / "cov_map.json"
+    assert at.main([
+        "--root", str(root),
+        "--build-coverage-map", str(db_path),
+        "--output", str(map_json),
+    ]) == 0
+    cov_map = at.load_coverage_map(map_json, root)
+    assert cov_map["src/open_garden_planner/core/a.py"] == {
+        "tests/unit/test_dynamic.py",
+        "tests/unit/test_deleted.py",
+    }
+
+    # Union with static graph: includes dynamic test from map AND brand-new static importer,
+    # while dropping deleted test files that no longer exist in repo.tests.
+    repo = at.Repository.scan(root)
+    sel = at.select(repo, ["src/open_garden_planner/core/a.py"], coverage_map=cov_map)
+    assert "tests/unit/test_dynamic.py" in sel.selected
+    assert "tests/unit/test_dynamic.py" in sel.direct
+    assert "tests/unit/test_brand_new.py" in sel.selected
+    assert "tests/unit/test_deleted.py" not in sel.selected
+
+    # Loading the raw SQLite DB directly via load_coverage_map also works.
+    raw_map = at.load_coverage_map(db_path, root)
+    assert raw_map == cov_map

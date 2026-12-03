@@ -113,6 +113,14 @@ class SeasonList(BaseModel):
     seasons: list[Season] = Field(description="Linked seasons, oldest year first.")
 
 
+class PermacultureAutoAssignState(BaseModel):
+    """Result of ``get_permaculture_auto_assign`` (#1141)."""
+
+    enabled: bool = Field(
+        description="True when automatic food-forest layer assignment is enabled for this plan."
+    )
+
+
 class SetupWriteResult(BaseModel):
     """Outcome of a plan-setup write tool."""
 

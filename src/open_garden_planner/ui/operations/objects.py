@@ -186,7 +186,7 @@ def create_object(
     return {
         "item_id": str(cast(Any, item).item_id),
         "action": "create",
-        "undo_description": create_cmd.description,
+        "undo_description": create_cmd.english_description,
         "x": cx,
         "y": cy,
         # False by definition for create: the link (if any) happened inside
@@ -202,7 +202,9 @@ def move_object(ctx: OpContext, *, item_id: str, dx: float, dy: float) -> dict[s
     """Main-thread body of ``move_object`` (US-D2.0)."""
     from PyQt6.QtCore import QPointF
 
-    item = resolve_item(ctx, item_id, allow_journal_pin=True, allow_group_member=True)
+    item = resolve_item(
+        ctx, item_id, allow_journal_pin=True, allow_group_member=True, include_curves=True
+    )
     return apply_object_move(
         ctx,
         item,
@@ -230,7 +232,9 @@ def set_object_position(ctx: OpContext, *, item_id: str, x: float, y: float) -> 
         canvas_width_cm=canvas.width(),
         canvas_height_cm=canvas.height(),
     )
-    item = resolve_item(ctx, item_id, allow_journal_pin=True, allow_group_member=True)
+    item = resolve_item(
+        ctx, item_id, allow_journal_pin=True, allow_group_member=True, include_curves=True
+    )
     require_unique_items(ctx, [item], action="set_object_position")
     current_x, current_y = item_center(ctx, item)
     delta = QPointF(target_x - current_x, target_y - current_y)
@@ -390,6 +394,7 @@ def apply_object_move(
         delta_frame="scene",
         uniform=len(item_deltas) == 1,
         description=QCoreApplication.translate("Commands", "Move item"),
+        english_description="Move item",
         links=[link_cmd] if link_cmd is not None else [],
     )
     moved_items = [moved for moved, _ in item_deltas]
@@ -409,7 +414,7 @@ def apply_object_move(
     return {
         "item_id": item_id,
         "action": action,
-        "undo_description": final_cmd.description,
+        "undo_description": final_cmd.english_description,
         "x": cx,
         "y": cy,
         "children_moved": len(item_deltas) - 1,
@@ -529,6 +534,7 @@ def move_command(
     delta_frame: Literal["scene", "local"],
     uniform: bool,
     description: str | None = None,
+    english_description: str | None = None,
     links: Sequence[Command] = (),
 ) -> Command:
     """ONE undo step for a move: the command the drag, the nudge and the agent build.
@@ -553,9 +559,18 @@ def move_command(
             [item for item, _delta in item_deltas], item_deltas[0][1], delta_frame=delta_frame
         )
     else:
-        command = AlignItemsCommand(item_deltas, description, delta_frame=delta_frame)
+        command = AlignItemsCommand(
+            item_deltas,
+            description,
+            english_description=english_description,
+            delta_frame=delta_frame,
+        )
     if links:
-        command = CompoundCommand([command, *links], command.description)
+        command = CompoundCommand(
+            [command, *links],
+            command.description,
+            english_description=command.english_description,
+        )
     return command
 
 
@@ -786,7 +801,7 @@ def delete_object(
     return {
         "item_id": item_id,
         "action": "delete",
-        "undo_description": outcome.command.description,
+        "undo_description": outcome.command.english_description,
         "linked_items_deleted": len(outcome.ridges),
         "constraints_removed": len(outcome.constraints),
     }
@@ -823,7 +838,7 @@ def arrange_object(ctx: OpContext, *, item_id: str, action: str) -> dict[str, An
             f"{allowed}."
         ) from exc
 
-    item = resolve_item(ctx, item_id)
+    item = resolve_item(ctx, item_id, include_curves=True)
 
     cmd, outcome = build_arrange_command(ctx.scene, [item], mode)
     if cmd is None:
@@ -868,7 +883,7 @@ def arrange_object(ctx: OpContext, *, item_id: str, action: str) -> dict[str, An
     return {
         "item_id": item_id,
         "action": "arrange",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "x": cx,
         "y": cy,
         "stack_index": stack_index,

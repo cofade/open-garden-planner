@@ -63,7 +63,7 @@ def set_object_layer(ctx: OpContext, *, item_id: str, layer_id: str) -> dict[str
     """
     from open_garden_planner.core.commands import MoveToLayerCommand
 
-    item = resolve_item(ctx, item_id)
+    item = resolve_item(ctx, item_id, include_curves=True)
     layer = resolve_layer(ctx, layer_id)
     _require_unlocked_target(layer)
     if getattr(item, "layer_id", None) == layer.id:
@@ -76,7 +76,7 @@ def set_object_layer(ctx: OpContext, *, item_id: str, layer_id: str) -> dict[str
     return {
         "item_id": item_id,
         "action": "set_object_layer",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "x": cx,
         "y": cy,
         "layer_id": str(layer.id),
@@ -147,7 +147,7 @@ def set_objects_layer(
     ctx.command_manager.execute(cmd)
     return {
         "action": "set_objects_layer",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "item_ids": [str(item.item_id) for item in items],
         "changed_item_ids": [str(item.item_id) for item in moving],
         "layer_id": str(layer.id),
@@ -211,7 +211,7 @@ def create_layer(ctx: OpContext, *, name: str) -> dict[str, Any]:
     return {
         "item_id": None,
         "action": "create_layer",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "layer_id": str(layer.id),
     }
 
@@ -237,7 +237,7 @@ def rename_layer(ctx: OpContext, *, layer_id: str, name: str) -> dict[str, Any]:
     return {
         "item_id": None,
         "action": "rename_layer",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "layer_id": str(layer.id),
     }
 
@@ -284,7 +284,7 @@ def delete_layer(ctx: OpContext, *, layer_id: str) -> dict[str, Any]:
     return {
         "item_id": None,
         "action": "delete_layer",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "layer_id": str(layer.id),
         "objects_moved": objects_moved,
     }
@@ -440,7 +440,7 @@ def set_layer_property(
     return {
         "item_id": None,
         "action": "set_layer_property",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "layer_id": str(layer.id),
     }
 
@@ -503,6 +503,6 @@ def reorder_layers(ctx: OpContext, *, layer_ids: list[str]) -> dict[str, Any]:
     ctx.command_manager.execute(cmd)
     return {
         "action": "reorder_layers",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "layer_ids": [str(layer.id) for layer in reversed(scene.layers)],
     }

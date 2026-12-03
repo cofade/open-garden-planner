@@ -287,7 +287,7 @@ def duplicate_objects(
         "action": "duplicate_objects",
         "item_ids": _ids_of(outcome.items),
         "count": len(outcome.items),
-        "undo_description": outcome.command.description,
+        "undo_description": outcome.command.english_description,
     }
 
 
@@ -403,7 +403,7 @@ def cut_objects(
         "action": "cut_objects",
         "stored": outcome.stored,
         "dropped": outcome.dropped,
-        "undo_description": command.description if command is not None else None,
+        "undo_description": command.english_description if command is not None else None,
     }
 
 
@@ -451,7 +451,7 @@ def paste_objects(ctx: OpContext, *, dx: float = 20.0, dy: float = 20.0) -> dict
         "action": "paste_objects",
         "item_ids": _ids_of(outcome.items),
         "count": len(outcome.items),
-        "undo_description": outcome.command.description,
+        "undo_description": outcome.command.english_description,
     }
 
 
@@ -828,7 +828,7 @@ def _array_result(action: str, outcome: CopiesOutcome) -> dict[str, Any]:
         "action": action,
         "item_ids": _ids_of(outcome.items),
         "count": len(outcome.items),
-        "undo_description": outcome.command.description,
+        "undo_description": outcome.command.english_description,
         "constraints_added": outcome.constraints_added,
     }
 
@@ -1063,7 +1063,7 @@ def mirror_objects(
         "action": "mirror_objects",
         "item_ids": _ids_of(outcome.items),
         "count": len(outcome.items),
-        "undo_description": outcome.command.description,
+        "undo_description": outcome.command.english_description,
         "skipped": 0,
     }
 
@@ -1358,7 +1358,7 @@ def boolean_objects(ctx: OpContext, *, item_ids: list[str], operation: str) -> d
         "item_id": str(outcome.result.item_id),
         "removed_item_ids": _ids_of(outcome.removed),
         "vertex_count": plan.result_polygon.count(),
-        "undo_description": outcome.command.description,
+        "undo_description": outcome.command.english_description,
     }
 
 
@@ -1500,5 +1500,5 @@ def replace_species(
         "species_key": outcome.species_key,
         "item_ids": _ids_of(outcome.changed),
         "skipped_item_ids": _ids_of(outcome.skipped),
-        "undo_description": outcome.command.description,
+        "undo_description": outcome.command.english_description,
     }

@@ -206,8 +206,19 @@ def grouped_partner(ctx: OpContext) -> tuple[Any, Any, Any]:
     other = rect(ctx, 1600.0, 1300.0, 100.0, 100.0)
     group = group_items(ctx, [b, other]).group
     ctx.command_manager.execute(RotateItemCommand(group, 0.0, 20.0, apply_rotation))
-    constraint_ops.add_constraint(ctx, constraint_type="DISTANCE", a_item_id=str(a.item_id),
-                                  b_item_id=str(b.item_id), value=500.0)
+    # Legacy-plan setup (#1145): add_constraint now refuses group members, so attach
+    # directly to the constraint graph to simulate a pre-#1145 plan whose constraint
+    # reaches into a turned group.
+    from PyQt6.QtCore import QLineF
+
+    from open_garden_planner.core.constraints import AnchorRef, AnchorType, ConstraintType
+
+    a_ref = AnchorRef(a.item_id, AnchorType.CENTER, 0)
+    b_ref = AnchorRef(b.item_id, AnchorType.CENTER, 0)
+    dist = QLineF(a.sceneBoundingRect().center(), b.sceneBoundingRect().center()).length()
+    ctx.scene.constraint_graph.add_constraint(
+        a_ref, b_ref, dist, constraint_type=ConstraintType.DISTANCE
+    )
     assert all_satisfied(ctx)
     return a, b, group
 

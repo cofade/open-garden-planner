@@ -1828,3 +1828,32 @@ autonomous #826 run; the owner may overrule each.
 - **Result:** G1 52 → 34 constructions (21 command classes) and 59 → 26 pushes; G2 47 → 34
   writes (27 kinds); G7 134 → 42 actions and connections and 12 → 11 key tables (15 key
   codes), with 92 declarations added.
+
+## ADR-084 addendum: backlog follow-ups (#1112, #1117, #1125, #1131, #1141, #1146)
+
+- **English undo descriptions (#1112):** `Command.english_description` and
+  `CommandManager.undo_english_description` / `redo_english_description` return stable
+  untranslated English strings for Agent API results (`undo_description`,
+  `command_description`, `next_undo_text`, `next_redo_text`) while `Command.description`
+  keeps the UI-locale translation for the GUI Edit menu. Pinned under the `de` locale in
+  `tests/unit/test_agent_history.py`.
+- **Clean MCP schema validation refusals (#1146):** `AgentMCP.call_tool` (`agent_api/server.py`)
+  catches Pydantic `ValidationError` (direct or via `ToolError.__cause__`) at the MCP boundary
+  and formats one concise sentence per bad argument (argument name, value given, constraint;
+  no multi-line dump or `errors.pydantic.dev` URL).
+- **Align Top/Bottom match screen north/south (#1125):** `AlignMode.TOP` aligns to the
+  northernmost edge (largest Y, visual top on screen) and `AlignMode.BOTTOM` to the
+  southernmost edge (smallest Y, visual bottom on screen); `align_objects`'s docstring and
+  `FR-AGENT-42` updated to match.
+- **Read-back for propagation overrides and permaculture auto-assign (#1141):** added open read
+  tools `get_propagation_dates(species_key?)` and `get_permaculture_auto_assign()` without
+  modifying frozen `get_tasks`.
+- **Pre-package-2 tools on curves and construction geometry (#1131):** all 13 pre-package-2
+  tools now resolve curves and construction geometry (`include_curves=True`); `move_object`,
+  `set_object_position`, `arrange_object`, `set_object_layer` and `list_object_properties`
+  handle them directly, and the remaining tools refuse by item kind (`arc`, `bezier`,
+  `construction_line`, `construction_circle`) with the right tool name rather than
+  `"No object with id ..."`.
+- **Site tools follow-ups (#1117):** geographic `{lat, lon}` refusal reworded so it does not
+  start with `{` (preventing empty MCP error text); multi-object site queries build a single
+  one-pass `item_id -> object` index per call.

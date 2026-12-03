@@ -151,3 +151,63 @@ def test_the_one_object_drawing_tools_name_a_curve_they_cannot_edit(
         call(ctx, curve)
     assert refused.value.code == code, (tool, kind, str(refused.value))
     assert ctx.command_manager.undo_depth == 0
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_pre_package_2_tools_address_curves_and_construction_geometry(
+    ctx: OpContext, kind: str
+) -> None:
+    """#1131: every pre-package-2 tool resolves curves and helper geometry instead of 'No object'."""
+    from open_garden_planner.models.layer import Layer
+    from open_garden_planner.ui.operations import geometry as geom_ops
+    from open_garden_planner.ui.operations import layers as layer_ops
+    from open_garden_planner.ui.operations import objects as obj_ops
+    from open_garden_planner.ui.operations import properties as prop_ops
+
+    extra_layer = Layer(name="Extra")
+    ctx.scene.add_layer(extra_layer)
+    curve, _a, _b = _setup(ctx, kind)
+    base_depth = ctx.command_manager.undo_depth
+
+    # Supported writes succeed in one undo step each.
+    for fn, kwargs in (
+        (obj_ops.move_object, {"item_id": curve, "dx": 20.0, "dy": 15.0}),
+        (obj_ops.set_object_position, {"item_id": curve, "x": 850.0, "y": 950.0}),
+        (layer_ops.set_object_layer, {"item_id": curve, "layer_id": str(extra_layer.id)}),
+    ):
+        res = fn(ctx, **kwargs)
+        assert res["undo_description"]
+        assert ctx.command_manager.undo_depth == base_depth + 1
+        ctx.command_manager.undo()
+        assert ctx.command_manager.undo_depth == base_depth
+
+    # arrange_object either succeeds in 1 step or refuses with an arrange outcome (never unknown).
+    try:
+        obj_ops.arrange_object(ctx, item_id=curve, action="send_to_back")
+        assert ctx.command_manager.undo_depth == base_depth + 1
+        ctx.command_manager.undo()
+    except ValueError as exc:
+        assert "No object with id" not in str(exc)
+        assert ctx.command_manager.undo_depth == base_depth
+
+    # list_object_properties reads cleanly and reports the item's kind.
+    props = prop_ops.list_object_properties(ctx, item_id=curve)
+    assert props["item_id"] == curve
+    assert props["object_type"] in ("arc", "bezier", "construction_line", "construction_circle")
+
+    # Unsupported writes refuse cleanly by kind, never 'No object with id', and push no undo step.
+    for fn, kwargs in (
+        (geom_ops.resize_object, {"item_id": curve, "width": 100.0, "height": 100.0, "radius": None}),
+        (geom_ops.rotate_object, {"item_id": curve, "angle": 45.0, "relative": False}),
+        (geom_ops.set_vertex, {"item_id": curve, "index": 0, "x": 10.0, "y": 10.0}),
+        (geom_ops.add_vertex, {"item_id": curve, "index": 0, "x": 10.0, "y": 10.0}),
+        (geom_ops.delete_vertex, {"item_id": curve, "index": 0}),
+        (prop_ops.set_object_properties, {"item_ids": [curve], "properties": {"fill_color": "#ff0000"}}),
+        (prop_ops.change_object_type, {"item_ids": [curve], "object_type": "GARDEN_BED"}),
+        (prop_ops.set_object_height, {"item_id": curve, "height_cm": 100.0}),
+    ):
+        with pytest.raises(ValueError) as exc_info:
+            fn(ctx, **kwargs)
+        msg = str(exc_info.value)
+        assert "No object with id" not in msg, (fn.__name__, kind, msg)
+        assert ctx.command_manager.undo_depth == base_depth

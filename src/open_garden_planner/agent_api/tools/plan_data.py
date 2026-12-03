@@ -20,6 +20,7 @@ from open_garden_planner.core.agent.plan_data_schema import (
     PlantingRecordsResult,
     PlantingRecordsView,
     PropagationDatesResult,
+    PropagationDatesView,
     ShoppingItemResult,
     ShoppingListView,
     TaskStatusResult,
@@ -94,6 +95,24 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         """
         result = await anyio.to_thread.run_sync(lambda: providers.call("get_shopping_list"))
         return ShoppingListView(**result)
+
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def get_propagation_dates(species_key: str | None = None) -> PropagationDatesView:
+        """Read stored indoor-propagation date overrides for the plan (read-only).
+
+        Returns every step date override written by set_propagation_dates across all five
+        propagation steps (indoor_sow, germination, prick_out, harden_off, transplant),
+        including indoor_sow and transplant which get_tasks does not reflect. Returns an
+        empty list when no overrides are stored (or after reset_propagation_dates).
+
+        Args:
+            species_key: Optional species key to filter by (case and surrounding spaces
+                normalised); omit to list overrides for every species.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("get_propagation_dates", species_key=species_key)
+        )
+        return PropagationDatesView(**result)
 
     if r.writes_active:
 

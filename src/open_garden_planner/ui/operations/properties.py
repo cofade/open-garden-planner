@@ -67,7 +67,9 @@ def _resolve_items(
     if not item_ids:
         raise PropertyRefused("no_items", "Name at least one object in item_ids.")
     return [
-        resolve_item(ctx, item_id, allow_group_member=allow_group_member)
+        resolve_item(
+            ctx, item_id, allow_group_member=allow_group_member, include_curves=True
+        )
         for item_id in item_ids
     ]
 
@@ -112,7 +114,7 @@ def list_object_properties(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
     A read: an object on a locked layer can be read (``resolve_read_item``), and so can a
     member of a group, whose properties ``set_object_properties`` writes (#825).
     """
-    item = resolve_read_item(ctx, item_id, allow_group_member=True)
+    item = resolve_read_item(ctx, item_id, allow_group_member=True, include_curves=True)
     return {
         "item_id": item_id,
         "object_type": object_type_name(item),
@@ -142,7 +144,7 @@ def set_object_properties(
     ctx.command_manager.execute(command)
     return {
         "action": "set_object_properties",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_ids": _ids(items),
         "changed_item_ids": changed,
     }
@@ -277,7 +279,7 @@ def change_object_type(
     _run_type_command(ctx.command_manager, command)
     return {
         "action": "change_object_type",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_ids": _ids(items),
         "changed_item_ids": changed,
     }
@@ -290,7 +292,7 @@ def get_plant_details(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
     A plant that is a member of a group is read too (#825): its notes are on the
     drill-down's list (FR-DRILL-02), and ``set_plant_details`` writes them.
     """
-    item = resolve_read_item(ctx, item_id, allow_group_member=True)
+    item = resolve_read_item(ctx, item_id, allow_group_member=True, include_curves=True)
     return {"item_id": item_id, **read_plant_details(item)}
 
 
@@ -311,7 +313,7 @@ def set_plant_details(ctx: OpContext, *, item_id: str, details: dict[str, Any]) 
     ctx.command_manager.execute(command)
     return {
         "action": "set_plant_details",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_ids": [item_id],
         "changed_item_ids": [item_id],
     }
@@ -341,7 +343,7 @@ def set_object_height(
     from open_garden_planner.core.operations import OperationRefused
     from open_garden_planner.ui.object_property_apply import item_facts, property_command
 
-    item = resolve_item(ctx, item_id)
+    item = resolve_item(ctx, item_id, include_curves=True)
     try:
         new_value = edits.validate_object_height(height_cm)
     except ValueError as exc:
@@ -364,7 +366,7 @@ def set_object_height(
     return {
         "item_id": item_id,
         "changed": command is not None,
-        "undo_description": command.description if command is not None else None,
+        "undo_description": command.english_description if command is not None else None,
         "explicit_height_cm": oh.explicit_height_cm(item.metadata),
         "previous_explicit_height_cm": old_value,
         "height_cm": info.height_cm,

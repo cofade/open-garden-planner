@@ -173,3 +173,83 @@ def test_a_non_finite_target_never_aborts_the_export() -> None:
     tiny = _PixmapOp(_state(), QRectF(0.0, 0.0, 0.2, 0.2), _picture(64))
     fitted = _fit_picture(tiny)
     assert (fitted.pixmap.width(), fitted.pixmap.height()) == (1, 1)
+
+
+def test_clipped_axis_aligned_stroke_stays_editable_and_boundary_grazing_keeps_coverage(
+    qtbot, tmp_path
+) -> None:
+    """#1029: clipped grid/glazing lines stay editable strokes; boundary-grazing strokes keep full coverage."""
+    from PyQt6.QtCore import QPointF, QRectF, Qt
+    from PyQt6.QtGui import QBrush, QColor, QImage, QPainter, QPainterPath, QPen, QTransform
+    from PyQt6.QtSvg import QSvgRenderer
+
+    from open_garden_planner.services.svg_export import _Clip, _ShapeOp, _State
+
+    clip_rect = QRectF(20.0, 20.0, 60.0, 60.0)
+    clip_path = QPainterPath()
+    clip_path.addRect(clip_rect)
+    clip = _Clip(clip_path, clip_rect)
+
+    # Horizontal segment crossing the clip rect cleanly -> editable stroke.
+    horiz = QPainterPath()
+    horiz.moveTo(0.0, 50.0)
+    horiz.lineTo(100.0, 50.0)
+    pen = QPen(QColor("#204080"), 4.0)
+    state = _State(
+        transform=QTransform(),
+        pen=pen,
+        brush=QBrush(Qt.BrushStyle.NoBrush),
+        brush_origin=QPointF(),
+        opacity=1.0,
+        clip=clip,
+    )
+    out_svg = tmp_path / "clipped_horiz.svg"
+    write_svg([_ShapeOp(state, horiz, fillable=False)], out_svg, 100.0, 100.0)
+    svg_text = out_svg.read_text(encoding="utf-8")
+    assert 'stroke="#204080"' in svg_text
+    assert 'fill="none"' in svg_text
+
+    # Render and verify pixels inside [20, 80] are stroked and outside are white.
+    img = QImage(100, 100, QImage.Format.Format_ARGB32)
+    img.fill(QColor("white"))
+    p = QPainter(img)
+    QSvgRenderer(str(out_svg)).render(p, QRectF(0, 0, 100, 100))
+    p.end()
+    assert img.pixelColor(50, 50).name() == "#204080"
+    assert img.pixelColor(10, 50).name() == "#ffffff"
+    assert img.pixelColor(90, 50).name() == "#ffffff"
+
+    # Segment running right along top edge y=20 (within half_w=2 of clip_rect.top()) ->
+    # falls back to outline fill so the inside half [20..22] keeps coverage!
+    grazing = QPainterPath()
+    grazing.moveTo(0.0, 20.0)
+    grazing.lineTo(100.0, 20.0)
+    out_graze = tmp_path / "clipped_graze.svg"
+    write_svg([_ShapeOp(state, grazing, fillable=False)], out_graze, 100.0, 100.0)
+    img2 = QImage(100, 100, QImage.Format.Format_ARGB32)
+    img2.fill(QColor("white"))
+    p2 = QPainter(img2)
+    QSvgRenderer(str(out_graze)).render(p2, QRectF(0, 0, 100, 100))
+    p2.end()
+    assert img2.pixelColor(50, 21).name() == "#204080"
+    assert img2.pixelColor(50, 18).name() == "#ffffff"
+
+
+def test_succession_badge_box_fits_generic_sans_serif_fallback_metrics(qtbot) -> None:
+    """#1029: SuccessionBadgeItem sizes its box against both primary and sans-serif fallback fonts."""
+    from PyQt6.QtGui import QFontMetricsF
+
+    from open_garden_planner.core.object_types import ObjectType
+    from open_garden_planner.ui.canvas.items import RectangleItem
+    from open_garden_planner.ui.canvas.items.garden_item import SuccessionBadgeItem
+
+    bed = RectangleItem(0, 0, 500, 500, ObjectType.GARDEN_BED, "Bed")
+    badge = SuccessionBadgeItem(bed)
+    badge.set_lines([("Early Scarlet Globe Radish", True), ("Butterhead Lettuce", False)])
+    regular, _bold = badge._paint_fonts()
+    fb_reg, fb_bold = badge._fallback_fonts(regular)
+    fm_fb = QFontMetricsF(fb_reg)
+    fm_fb_bold = QFontMetricsF(fb_bold)
+    for text, is_cur, _overflow in badge._rendered_rows():
+        fb_width = (fm_fb_bold if is_cur else fm_fb).horizontalAdvance(text)
+        assert badge._cached_w >= fb_width + 2.0 * badge._PADDING * badge._line_h - 1e-6
