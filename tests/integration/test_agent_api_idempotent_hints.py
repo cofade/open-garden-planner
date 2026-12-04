@@ -278,6 +278,9 @@ async def _plan_state(session: Any, ids: list[str]) -> tuple[Any, ...]:
         listed = await session.call_tool(records_read, {})
         assert not listed.isError, listed.content
         parts.append(listed.structuredContent)
+    georef = await session.call_tool("get_georeference", {})
+    assert not georef.isError, georef.content
+    parts.append(georef.structuredContent)
     # #826 group A: the plan's north and its saved camera tours
     for group_a_read in ("get_north_orientation", "list_camera_tours"):
         answer = await session.call_tool(group_a_read, {})
@@ -654,6 +657,18 @@ async def _case_set_shopping_item(session: Any, _tmp: Path, _gui: Gui) -> Case:
     return "set_shopping_item", {"item_id": item, "price": 2.5}, [plant], []
 
 
+async def _case_set_georeference(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    # a repeat is refused as "already has this georeference" (#1041): no change
+    args = {"origin_lat": 52.52, "origin_lon": 13.405, "origin_x_cm": 100.0, "origin_y_cm": 200.0}
+    return "set_georeference", args, [], []
+
+
+async def _case_clear_georeference(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    # a second clear is refused as "nothing to clear" (#1041): no change
+    await _ok(session, "set_georeference", {"origin_lat": 52.52, "origin_lon": 13.405})
+    return "clear_georeference", {}, [], []
+
+
 #: The cases, by ``tool`` or ``tool:variant`` (a tool may have several).
 _REST: dict[str, Setup] = {
     "set_species": _case_set_species,
@@ -702,6 +717,8 @@ _REST: dict[str, Setup] = {
     "set_guides": _case_set_guides,
     "set_background_image": _case_set_background_image,
     "remove_background_image": _case_remove_background_image,
+    "set_georeference": _case_set_georeference,
+    "clear_georeference": _case_clear_georeference,
     # #826 group A
     "set_north_orientation": _case_set_north_orientation,
     "save_camera_tour": _case_save_camera_tour,
@@ -718,6 +735,9 @@ _REFUSES_REPEAT = {
     "set_planting_records", "set_amendment_preferences", "set_shopping_item",
     # #833: the repeat is refused ("already exactly that", "already ... that opacity")
     "set_garden_location", "set_canvas_size", "set_guides", "set_background_image",
+    # #1041: the same georeference again is refused ("already has this georeference");
+    # clear_georeference is not listed: its repeat finds nothing to clear (no "already")
+    "set_georeference",
     # #826 group A: "already lies at", "already keeps exactly", "already looks and sits"
     "set_north_orientation", "save_camera_tour", "edit_reference_point",
 }

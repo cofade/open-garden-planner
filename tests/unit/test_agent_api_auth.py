@@ -122,6 +122,10 @@ WRITE_TOOL_NAMES = frozenset(
         "set_species",
         "set_parent_bed",
         "arrange_object",
+        # The plan's georeference anchor (ProjectData state): one undoable command.
+        "set_georeference",
+        "clear_georeference",
+        "calibrate_georeference",
         # US-D3.3 / US-D3.4: manual-task writes and the soil-test write. The
         # manual-task writes mutate ProjectManager.manual_tasks and the soil
         # write mutates ProjectManager.soil_tests - stored document state, not
@@ -331,7 +335,7 @@ def test_registry_gates_exactly_the_hand_written_write_tools() -> None:
 
 
 def test_write_tool_names_count() -> None:
-    # 148 in all: 115 scene, document, plan-data, library and network writes (among them
+    # 151 in all: 118 scene, document, plan-data, library and network writes (among them
     # reorder_layers since #813, three property writes since #816, set_object_height since
     # #1043, seven multi-object tools since #817, eleven copy-and-repeat tools since #832,
     # twelve drawing-board tools since #818, five constraint writes since #819, eleven
@@ -343,8 +347,8 @@ def test_write_tool_names_count() -> None:
     # 143) and the five writes of #824 (settings, view state, selection, tool and sun
     # clock; 148). #826 group A: set_north_orientation (149), the three tour writes (152),
     # the two reference-point writes (154), create_plant_grid (155). #826 group B:
-    # set_objects_layer (156).
-    assert len(WRITE_TOOL_NAMES) == 156
+    # set_objects_layer (156), and the three georeference writes of #1041 (set_georeference, clear_georeference, calibrate_georeference; 159).
+    assert len(WRITE_TOOL_NAMES) == 159
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

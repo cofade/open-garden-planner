@@ -358,10 +358,10 @@ def test_load_satellite_background_is_one_undo_step(
     old = _old_background(window)
     scene = window.canvas_scene
     size = (scene.width_cm, scene.height_cm)
-    [loaded, too_big] = _call(
+    [too_big, loaded] = _call(
         window, qtbot,
-        ("load_satellite_background", SMALL_AREA),
         ("load_satellite_background", {**SMALL_AREA, "south": 52.0}),
+        ("load_satellite_background", SMALL_AREA),
     )
     assert not loaded[0], loaded[2]
     assert loaded[1]["replaced_images"] == 1 and loaded[1]["tile_grid"] == [1, 1]
@@ -376,6 +376,7 @@ def test_load_satellite_background_is_one_undo_step(
     assert _backgrounds(window) == [old]
     assert (old.pos().x(), old.pos().y(), old.opacity) == (123.0, 45.0, 0.4)
     assert (scene.width_cm, scene.height_cm) == size
+    assert window._project_manager.georeference is None  # the binding went with it
 
 
 def test_the_gui_satellite_import_is_undone_by_one_ctrl_z(
@@ -417,6 +418,40 @@ def test_the_gui_satellite_import_is_undone_by_one_ctrl_z(
     assert scene.width_cm == pytest.approx(3000.0, abs=11) and window._project_manager.is_dirty
     window.canvas_view.command_manager.undo()
     assert _backgrounds(window) == [old] and (scene.width_cm, scene.height_cm) == size
+
+
+def test_load_satellite_background_binds_the_georeference_as_the_menu_does(
+    window: GardenPlannerApp, qtbot: Any, fake: FakeServices
+) -> None:
+    """The agent's import binds the plan's georeference to the picture, as File > Load
+    Satellite Background does (#1041); replacing an existing one needs the explicit
+    replace_georeference=true, and one undo brings the old one back with the canvas."""
+    from open_garden_planner.ui.operations.plan import set_georeference
+
+    pm, scene = window._project_manager, window.canvas_scene
+    [loaded] = _call(window, qtbot, ("load_satellite_background", SMALL_AREA))
+    assert not loaded[0], loaded[2]
+    bound = pm.georeference
+    assert bound is not None and loaded[1]["georeference_bound"] is True
+    assert loaded[1]["georeference"] == bound.to_dict() and bound.fit_north_angle_deg == 0.0
+    centre = scene.canvas_rect.center()
+    assert (bound.origin_x_cm, bound.origin_y_cm) == (centre.x(), centre.y())
+
+    set_georeference(window._agent_host.op_context, origin_lat=52.52, origin_lon=13.405)
+    kept, size = pm.georeference, (scene.width_cm, scene.height_cm)
+    requests = len(fake.calls)
+    [refused] = _call(window, qtbot, ("load_satellite_background", SMALL_AREA))
+    assert refused[0] and "replace_georeference=true" in refused[2]
+    assert pm.georeference == kept and len(fake.calls) == requests, "refused before the fetch"
+
+    depth = window.canvas_view.command_manager.undo_depth
+    [again] = _call(window, qtbot, ("load_satellite_background",
+                                    {**SMALL_AREA, "replace_georeference": True}))
+    assert not again[0], again[2]
+    assert pm.georeference == bound
+    assert window.canvas_view.command_manager.undo_depth == depth + 1
+    window.canvas_view.command_manager.undo()
+    assert pm.georeference == kept and (scene.width_cm, scene.height_cm) == size
 
 
 # ------------------------------------------------------------------ the search dialog

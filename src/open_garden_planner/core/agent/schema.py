@@ -474,6 +474,25 @@ class ObjectHeight(BaseModel):
     mature_height_cm: float | None = Field(default=None, description="Plants: species mature height.")
 
 
+class GeoreferenceResult(BaseModel):
+    """Result of ``set_georeference`` / ``clear_georeference`` / ``calibrate_georeference``
+    (one undo step)."""
+
+    action: Literal["set_georeference", "clear_georeference", "calibrate_georeference"] = Field(
+        description="The mutation performed."
+    )
+    undo_description: str = Field(description="Label of the one undo step this created.")
+    georeference: dict[str, Any] | None = Field(
+        default=None,
+        description="The georeference now stored on the plan (null after a clear).",
+    )
+    calibration: dict[str, Any] | None = Field(
+        default=None,
+        description="calibrate_georeference only: method (translation / similarity / affine), "
+        "rms_error_cm, max_error_cm and the per-point residuals in cm.",
+    )
+
+
 class SetObjectHeightResult(BaseModel):
     """Result of ``set_object_height``: the explicit value and the height it resolves to."""
 

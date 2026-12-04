@@ -41,6 +41,9 @@
   "calibrate_background_image": [
     "SetBackgroundImageStateCommand"
   ],
+  "calibrate_georeference": [
+    "SetGeoreferenceCommand"
+  ],
   "cancel_3d_recording": [],
   "chamfer_corner": [
     "ChamferCornerCommand",
@@ -55,6 +58,9 @@
   "check_placement": [],
   "clear_garden_location": [
     "SetLocationCommand"
+  ],
+  "clear_georeference": [
+    "SetGeoreferenceCommand"
   ],
   "clear_recent_plans": [],
   "copy_objects": [],
@@ -197,6 +203,7 @@
   "get_diagnostics": [],
   "get_garden_location": [],
   "get_geometry": [],
+  "get_georeference": [],
   "get_history": [],
   "get_north_orientation": [],
   "get_object": [],
@@ -256,7 +263,8 @@
     "CompoundCommand",
     "CreateItemCommand",
     "DeleteItemsCommand",
-    "ResizeCanvasCommand"
+    "ResizeCanvasCommand",
+    "SetGeoreferenceCommand"
   ],
   "lock_object_position": [
     "AddConstraintCommand"
@@ -376,6 +384,9 @@
   "set_favorite": [],
   "set_garden_location": [
     "SetLocationCommand"
+  ],
+  "set_georeference": [
+    "SetGeoreferenceCommand"
   ],
   "set_guides": [
     "SetGuidesCommand"

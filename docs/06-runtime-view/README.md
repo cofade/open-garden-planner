@@ -336,6 +336,28 @@ While the Static Maps request is in flight, closing or rejecting the picker requ
 
 When the Static worker fails with a classifiable EEA 403 (issue #346), the dialog offers the **JS-API view capture** path; a “Capture view” button also makes it available at any time with a drawn rectangle. Capture is a GUI-thread choreography with no worker (issues #346/#347): Python picks the best integer zoom + pan grid (`pick_capture_zoom_and_grid`, 0.85 viewport margin, 3×3 cap) and drives a two-phase page choreography. Phase 1 (`window.beginCaptureChrome` → hides toolbar/hint, `disableDefaultUI`, hides Google's attribution element for the capture only) reports the **capture profile** through the bridge (`captureReady(token, −1, dpr, cssW, cssH)` — frame index −1), pinning the real viewport + dpr. Phase 2 (`window.beginCaptureFrames` with the derived frame centres) settles one frame at a time (`setCenter`+`setZoom`, wait for `idle` + `tilesloaded`, 15 s JS timeout); the page reports readiness per frame (`captureReady(token, i, z, dpr, cssW, cssH)`, token first — the echo of the capture generation) and Python grabs the `QWebEngineView` widget — metadata crosses the bridge, pixels never do. Each grab is blank-checked (per-cell luminance analysis — a partial tile strip counts as a failure) and retried up to `FRAME_RETRIES = 2` (`retryCaptureFrame`); a mid-capture window resize is refused; the frame-0 grab is additionally ruler-gated against the profile dpr (`layout.dpr`) — the value the mosaic geometry and result scale are actually built from — so a falsy profile report or a cross-monitor DPI change between profile and first frame is refused, never silently mis-scaled. After the last frame the grabs are stitched (`stitch_frames` — whole css-pixel steps, integer grabbed-pixel paste offsets, seam-free by construction), the mosaic is cropped to the bbox through the same `crop_image_to_bbox` seam the Static path uses, exactly one attribution strip is baked (`bake_attribution`), and the result flows to the application as a standard `FetchResult` with `tile_grid=(cols, rows)`, `source="google_js_view_capture"` and `attribution`; `BackgroundImageItem.from_fetch_result` persists both as additive `geo_metadata` keys. The single-frame flow is the same choreography with a 1×1 grid. A 20 s Python watchdog (re-armed at every choreography step) and the generation counter guard against a lost page/bridge.
 
+**Import, georeference binding and undo (#1041, ADR-086).** The menu and the agent's `load_satellite_background` apply the fetched picture through ONE operation, `ui/operations/network.apply_satellite_background`. It builds a single `CompoundCommand`: delete the old background images, resize the canvas to the picture, add the new picture centred, and bind the plan's georeference (picture centre lat/lon at the canvas centre, `rotation_deg` cancelling the plan's north, locked to that north). Both entry points therefore end in the same state, and one undo (Ctrl+Z or the `undo` tool) restores the old images, the old canvas size and the old georeference, or none.
+
+When the plan already has a georeference, the import asks before it replaces it:
+
+```mermaid
+sequenceDiagram
+    participant U as User / agent
+    participant E as Menu handler / load_satellite_background
+    participant O as apply_satellite_background
+    participant S as Undo stack
+
+    alt plan has a georeference
+        E->>U: GUI: "Update georeference?" question
+        U-->>E: Yes -> replace_georeference=true / No -> stop, nothing changes
+        Note over E: agent: passes replace_georeference=true itself, otherwise<br/>prepare_satellite_background refuses (georeference_exists) before any request
+    end
+    E->>O: picture + replace_georeference
+    O->>O: refuse georeference_exists again if a georeference appeared during the fetch
+    O->>S: ONE CompoundCommand (old images out, canvas resize, picture in, georeference)
+    S-->>U: one undo restores pictures, canvas size and anchor together
+```
+
 ## 6.3.2 Agent API reads/writes: layers, shapes, geometry, and history
 
 Every tool reaches its operation by name through one dispatcher (#813, ADR-084):

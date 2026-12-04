@@ -108,7 +108,8 @@ SURFACES: tuple[Surface, ...] = (
             "set_journal_note", "delete_journal_note", "restore_journal_note",
             "set_manual_task", "delete_manual_task", "restore_manual_task",
             "set_task_status", "clear_task_status", "set_plan_weather", "set_camera_tours",
-            "set_location", "mark_dirty", "mark_clean", "restore_dirty", "new_project",
+            "set_location", "set_georeference", "mark_dirty", "mark_clean", "restore_dirty",
+            "new_project",
             "save", "save_template", "load", "create_new_season",
         ),
         readers=(

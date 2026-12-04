@@ -5493,6 +5493,44 @@ class SetPlanNorthCommand(Command):
         self._pm.set_north_angle(self._old)
 
 
+class SetGeoreferenceCommand(Command):
+    """Set, calibrate or clear the plan's georeference anchor — ONE undo step.
+
+    The new value is validated at construction (``PlanGeoreference.from_dict``)
+    before anything reaches the undo stack. It touches no canvas item, so both
+    O(items) restack scans are skipped (the containment flag is set below).
+    """
+
+    changes_ground_band = False
+
+    def __init__(self, project_manager: "Any", new_georef: "Any") -> None:
+        from open_garden_planner.core.georeference import PlanGeoreference
+
+        self._pm = project_manager
+        self._old = project_manager.georeference
+        if new_georef is None or isinstance(new_georef, PlanGeoreference):
+            self._new = new_georef
+        else:
+            self._new = PlanGeoreference.from_dict(new_georef)
+
+    @property
+    def new_georeference(self) -> Any:
+        """The georeference this command sets (``None`` clears it)."""
+        return self._new
+
+    @property
+    def description(self) -> str:
+        if self._new is None:
+            return QCoreApplication.translate("Commands", "Clear plan georeference")
+        return QCoreApplication.translate("Commands", "Set plan georeference")
+
+    def execute(self) -> None:
+        self._pm.set_georeference(self._new)
+
+    def undo(self) -> None:
+        self._pm.set_georeference(self._old)
+
+
 class AddJournalNoteCommand(Command):
     """Place a garden journal pin and persist its note dict — undoable (US-12.9).
 
@@ -6058,6 +6096,7 @@ CONTAINMENT_NEUTRAL_COMMANDS = (
     CreateItemsCommand,
     DeleteItemsCommand,
     SetPlanNorthCommand,
+    SetGeoreferenceCommand,
     _CameraToursCommand,
     SaveCameraTourCommand,
     RenameCameraTourCommand,
