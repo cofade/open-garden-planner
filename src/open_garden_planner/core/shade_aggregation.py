@@ -109,6 +109,12 @@ class HeatmapGrid:
 #: of shape (rows, cols), True = shaded. Injected so the core stays Qt-free.
 Rasterizer = Callable[[list[Polygon], HeatmapGrid], np.ndarray]
 
+#: A counting rasterizer turns a sequence of per-caster polygon lists into an
+#: integer count array of shape (rows, cols) holding how many casters cover
+#: each cell (#855). Each caster's own polygon list obeys the odd-even rule;
+#: distinct casters accumulate additively so overlapping shadows never cancel.
+CountingRasterizer = Callable[[Sequence[list[Polygon]], HeatmapGrid], np.ndarray]
+
 
 @dataclass(frozen=True)
 class IdentifiedCaster:
@@ -432,6 +438,7 @@ def compute_sun_exposure(
     grid: HeatmapGrid,
     rasterize: Rasterizer,
     *,
+    count_rasterize: CountingRasterizer | None = None,
     step_minutes: int = SAMPLE_STEP_MINUTES,
     north_angle_deg: float = 0.0,
     include_sample_masks: bool = False,
@@ -446,6 +453,7 @@ def compute_sun_exposure(
     # The grid and the receivers both come from the identified casters' grouped
     # sweeps (base included); the anonymous list is only for a caller without ids.
     return _aggregate_day((), lat_deg, lon_deg, day, grid, rasterize,
+                          count_rasterize=count_rasterize,
                           identified=casters, receivers=receivers, step_minutes=step_minutes,
                           north_angle_deg=north_angle_deg,
                           include_sample_masks=include_sample_masks,
@@ -491,6 +499,75 @@ def _slice_frame_for_elevation(
     from open_garden_planner.core.shadow_geometry import slice_open_frame_for_elevation
 
     return slice_open_frame_for_elevation(frame, base_cm, elev_cm)
+
+
+def count_rasterizer_reference(
+    groups: Sequence[list[Polygon]], grid: HeatmapGrid
+) -> np.ndarray:
+    """Headless point-in-polygon counting rasterizer (#855, reference for tests)."""
+    counts = np.zeros((grid.rows, grid.cols), dtype=np.int32)
+    if not groups:
+        return counts
+    xs = grid.x0_cm + (np.arange(grid.cols, dtype=float) + 0.5) * grid.cell_cm
+    ys = grid.y0_cm + (np.arange(grid.rows, dtype=float) + 0.5) * grid.cell_cm
+    gx, gy = np.meshgrid(xs, ys)
+    points = np.column_stack((gx.ravel(), gy.ravel()))
+    flat = counts.ravel()
+    for polygons in groups:
+        if polygons:
+            flat += points_in_polygons(polygons, points)
+    return counts
+
+
+def _counting_sun_factor(
+    identified: Sequence[IdentifiedCaster],
+    owned_polygons: Sequence[list[Polygon]],
+    elevation_deg: float,
+    azimuth_deg: float,
+    grid: HeatmapGrid,
+    rasterize: Rasterizer,
+    count_rasterize: CountingRasterizer,
+) -> np.ndarray:
+    """Per-cell sunlight fraction via additive counting per transmittance group (#855).
+
+    Avoids the O(N^2) pairwise polygon partition of ``compute_weighted_shadows``
+    for plans with many open-frame casters at grazing sun angles: casters sharing
+    a transmittance ``t`` are counted in one additive raster pass and combined as
+    ``t ** count`` (mathematically identical to multiplicative overlap).
+    """
+    opaque_groups: list[list[Polygon]] = []
+    porous_groups: dict[float, list[list[Polygon]]] = {}
+    for caster, owned in zip(identified, owned_polygons, strict=True):
+        if not owned:
+            continue
+        through = caster_transmittance(caster, elevation_deg, azimuth_deg)
+        if through >= 1.0:
+            continue
+        if through <= 0.0:
+            opaque_groups.append(owned)
+        else:
+            porous_groups.setdefault(float(through), []).append(owned)
+
+    factor = np.ones((grid.rows, grid.cols), dtype=np.float32)
+    for through, groups in porous_groups.items():
+        t32 = np.float32(through)
+        if len(groups) == 1:
+            shaded = np.asarray(rasterize(groups[0], grid), dtype=bool)
+            if shaded.any():
+                factor[shaded] *= t32
+        else:
+            counts = np.asarray(count_rasterize(groups, grid), dtype=np.int32)
+            nonzero = counts > 0
+            if nonzero.any():
+                factor[nonzero] *= np.power(t32, counts[nonzero], dtype=np.float32)
+
+    if len(opaque_groups) == 1:
+        opaque_mask = np.asarray(rasterize(opaque_groups[0], grid), dtype=bool)
+        factor[opaque_mask] = np.float32(0.0)
+    elif opaque_groups:
+        opaque_counts = np.asarray(count_rasterize(opaque_groups, grid), dtype=np.int32)
+        factor[opaque_counts > 0] = np.float32(0.0)
+    return factor
 
 
 def _weighted_sun_factor(
@@ -694,7 +771,8 @@ def _plant_cell_factors(
 def _aggregate_day(
     casters: Sequence[CasterLike],
     lat_deg: float, lon_deg: float, day: date, grid: HeatmapGrid, rasterize: Rasterizer,
-    *, identified: Sequence[IdentifiedCaster] = (), receivers: Sequence[SunReceiver] = (),
+    *, count_rasterize: CountingRasterizer | None = None,
+    identified: Sequence[IdentifiedCaster] = (), receivers: Sequence[SunReceiver] = (),
     step_minutes: int = SAMPLE_STEP_MINUTES,
     north_angle_deg: float = 0.0,
     include_sample_masks: bool = False,
@@ -848,7 +926,17 @@ def _aggregate_day(
         sample_elev = max(sample.elevation_deg, MIN_SUN_ELEVATION_DEG)
         owned_polygons: list[list[Polygon]] = []
         weighted: WeightedShadowsResult | None = None
-        if has_porous and identified:
+        if has_porous and identified and count_rasterize is not None:
+            # #855: counting-raster path skips the O(N^2) pairwise clipper partition
+            # while preserving exact multiplicative transmittance t**count per cell.
+            shadows = compute_grouped_shadows(
+                ground_grouped,
+                sample_elev, sample.azimuth_deg, should_cancel,
+            )
+            if shadows is None:
+                return None
+            polygons, owned_polygons = shadows
+        elif has_porous and identified:
             # ONE sweep of the casters for a plan with a weighted shade (#698): the
             # weighted result holds every owner's own shadow too — the very polygons
             # the grouped sweep makes (pinned in ``tests/unit/test_open_frames.py``),
@@ -871,7 +959,12 @@ def _aggregate_day(
         else:
             polygons = compute_scene_shadows(
                 casters, sample_elev, sample.azimuth_deg)
-        if weighted is not None:
+        if has_porous and identified and count_rasterize is not None:
+            sun_factor = _counting_sun_factor(
+                identified, owned_polygons, sample_elev, sample.azimuth_deg,
+                grid, rasterize, count_rasterize,
+            )
+        elif weighted is not None:
             sun_factor = _weighted_sun_factor(weighted, grid, rasterize)
         elif polygons:
             shaded = np.asarray(rasterize(polygons, grid), dtype=bool)

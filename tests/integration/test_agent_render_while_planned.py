@@ -448,3 +448,235 @@ def test_the_window_shows_the_notice_in_its_status_bar_and_clears_only_its_own(q
     status.showMessage("Auto-saved")   # a newer message is not the notice's to clear
     window._workspace.agent_notice.emit("")
     assert status.currentMessage() == "Auto-saved"
+
+
+def test_set_3d_walk_off_cancels_carried_walk_before_document_shown(rig: Rig) -> None:
+    """#1061: set_3d_walk(on=False) during the build hold cancels a carried walk."""
+    from unittest.mock import MagicMock
+
+    from open_garden_planner.ui.operations import view3d as view3d_ops
+
+    rig.bed(100.0, 100.0)
+    rig.open_3d()
+    workspace, capture = rig.workspace, rig.workspace.capture
+    assert workspace.set_walking(True)
+    workspace.set_mode(WorkspaceMode.PLAN)
+    with pytest.raises(CaptureRefused):
+        capture.agent_picture((640, 360))
+    _ready_unseen(rig)
+    capture.agent_picture((640, 360))
+    # Enter 3D without settling: carried walk is pending while build holds.
+    workspace.set_mode(WorkspaceMode.VIEW3D)
+    assert workspace.walk_pending and not workspace.walking
+
+    ctx = MagicMock()
+    ctx.workspace = workspace
+    res = view3d_ops.set_3d_walk(ctx, on=False)
+    assert res["walking"] is False
+    assert not workspace.walk_pending
+
+    # After the document finishes building, walk stays off.
+    rig.open_3d()
+    assert not workspace.walking
+
+
+def test_unseen_startup_exception_does_not_fail_owners_first_open(rig: Rig) -> None:
+    """#1061: a synchronous unseen startup exception leaves owner's 3D open working."""
+    rig.bed(100.0, 100.0)
+    real_factory = rig.workspace.engine_factory
+    fail_once = [True]
+
+    def _flaky_factory(*args: Any, **kwargs: Any) -> Any:
+        if fail_once[0]:
+            fail_once[0] = False
+            raise RuntimeError("transient headless init error")
+        return real_factory(*args, **kwargs)
+
+    rig.workspace.engine_factory = _flaky_factory
+    with pytest.raises(CaptureRefused) as refused:
+        rig.workspace.capture.agent_picture((640, 360))
+    assert refused.value.code == "unavailable"
+    assert rig.workspace.view3d_state is View3DState.NOT_STARTED
+    assert not rig.workspace.agent_engine
+
+    # Owner's first 3D open still starts normally.
+    rig.open_3d()
+    assert rig.workspace.view3d_state is View3DState.RUNNING
+
+    # Returning to Plan mode after a healthy owner frame allows agent pictures again.
+    rig.workspace.set_mode(WorkspaceMode.PLAN)
+    with pytest.raises(CaptureRefused) as warming:
+        rig.workspace.capture.agent_picture((640, 360))
+    assert warming.value.code == "warming_up"
+    _ready_unseen(rig)
+    assert rig.workspace.capture.agent_picture((640, 360))["image_width_px"] == 640
+
+
+def test_unseen_show_unseen_exception_clears_notice_and_leaves_owners_open_working(
+    rig: Rig,
+) -> None:
+    """#1061: a late failure in host.show_unseen() cleans up, clears the notice, and
+    leaves the owner's first 3D open working."""
+    notices: list[str] = []
+    rig.workspace.agent_notice.connect(notices.append)
+    rig.bed(100.0, 100.0)
+    real_factory = rig.workspace.engine_factory
+    fail_once = [True]
+
+    def _late_fail_factory(*args: Any, **kwargs: Any) -> Any:
+        host, sink = real_factory(*args, **kwargs)
+        if fail_once[0]:
+            fail_once[0] = False
+
+            def _boom() -> None:
+                raise RuntimeError("show_unseen failed")
+
+            host.show_unseen = _boom  # type: ignore[method-assign]
+        return host, sink
+
+    rig.workspace.engine_factory = _late_fail_factory
+    with pytest.raises(CaptureRefused) as refused:
+        rig.workspace.capture.agent_picture((640, 360))
+    assert refused.value.code == "unavailable"
+    assert rig.workspace.view3d_state is View3DState.NOT_STARTED
+    assert not rig.workspace.agent_engine
+    assert rig.workspace._host is None
+    assert notices and notices[-1] == ""
+
+    # Owner's first 3D open still starts cleanly.
+    rig.open_3d()
+    assert rig.workspace.view3d_state is View3DState.RUNNING
+
+
+def test_eye_height_change_preserves_carried_walk(rig: Rig) -> None:
+    """#1061: changing eye height during the build hold keeps the carried walk pending."""
+    rig.bed(100.0, 100.0)
+    rig.open_3d()
+    workspace, capture = rig.workspace, rig.workspace.capture
+    assert workspace.set_walking(True)
+    workspace.set_mode(WorkspaceMode.PLAN)
+    with pytest.raises(CaptureRefused):
+        capture.agent_picture((640, 360))
+    _ready_unseen(rig)
+    capture.agent_picture((640, 360))
+    workspace.set_mode(WorkspaceMode.VIEW3D)
+    assert workspace.walk_pending and not workspace.walking
+
+    workspace._on_eye_height_action(150.0)
+    assert workspace.eye_height_cm == 150.0
+    assert workspace.walk_pending
+
+    rig.open_3d()
+    assert workspace.walking
+    assert workspace.eye_height_cm == 150.0
+
+
+def test_unseen_health_poll_exception_tears_down_cleanly(rig: Rig) -> None:
+    """#1061: an exception in host.health() on an unseen engine tears it down and
+    leaves the owner's first 3D open working."""
+    notices: list[str] = []
+    rig.workspace.agent_notice.connect(notices.append)
+    rig.bed(100.0, 100.0)
+    with pytest.raises(CaptureRefused):
+        rig.workspace.capture.agent_picture((640, 360))
+    assert rig.workspace.agent_engine and rig.workspace._host is not None
+
+    def _health_boom() -> Any:
+        raise RuntimeError("health probe exploded")
+
+    rig.workspace._host.health = _health_boom  # type: ignore[method-assign]
+    rig.workspace._poll_health()
+
+    assert not rig.workspace.agent_engine
+    assert rig.workspace._host is None
+    assert rig.workspace.view3d_state is View3DState.NOT_STARTED
+    assert notices and notices[-1] == ""
+
+    rig.open_3d()
+    assert rig.workspace.view3d_state is View3DState.RUNNING
+
+
+def test_mcp_walk_off_with_eye_height_cancels_carried_walk(rig: Rig) -> None:
+    """#1061: explicit set_3d_walk(on=False, eye_height_cm=150) cancels carried walk
+    and applies the new eye height."""
+    from unittest.mock import MagicMock
+
+    from open_garden_planner.ui.operations import view3d as view3d_ops
+
+    rig.bed(100.0, 100.0)
+    rig.open_3d()
+    workspace, capture = rig.workspace, rig.workspace.capture
+    assert workspace.set_walking(True)
+    workspace.set_mode(WorkspaceMode.PLAN)
+    with pytest.raises(CaptureRefused):
+        capture.agent_picture((640, 360))
+    _ready_unseen(rig)
+    capture.agent_picture((640, 360))
+    workspace.set_mode(WorkspaceMode.VIEW3D)
+    assert workspace.walk_pending and not workspace.walking
+
+    ctx = MagicMock()
+    ctx.workspace = workspace
+    res = view3d_ops.set_3d_walk(ctx, on=False, eye_height_cm=150.0)
+    assert res["walking"] is False
+    assert res["eye_height_cm"] == 150.0
+    assert not workspace.walk_pending
+
+    rig.open_3d()
+    assert not workspace.walking
+    assert workspace.eye_height_cm == 150.0
+
+
+def test_unseen_activation_exception_in_on_pane_showing_tears_down_cleanly(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1061: an exception in _on_pane_showing during unseen activation tears down
+    the unseen engine and leaves the owner's first 3D open working."""
+    notices: list[str] = []
+    rig.workspace.agent_notice.connect(notices.append)
+    rig.bed(100.0, 100.0)
+
+    real_showing = rig.workspace._on_pane_showing
+    fail_once = [True]
+
+    def _flaky_showing(shown: bool = False) -> None:
+        if fail_once[0]:
+            fail_once[0] = False
+            raise RuntimeError("activation hook failed")
+        real_showing(shown)
+
+    monkeypatch.setattr(rig.workspace, "_on_pane_showing", _flaky_showing)
+    with pytest.raises(CaptureRefused) as refused:
+        rig.workspace.capture.agent_picture((640, 360))
+    assert refused.value.code == "unavailable"
+    assert not rig.workspace.agent_engine
+    assert rig.workspace._host is None
+    assert rig.workspace.view3d_state is View3DState.NOT_STARTED
+    assert notices and notices[-1] == ""
+
+    rig.open_3d()
+    assert rig.workspace.view3d_state is View3DState.RUNNING
+
+
+def test_unseen_terminal_sync_failure_tears_down_and_recovers(rig: Rig) -> None:
+    """#1061: terminal Scene3DController.failed on an unseen engine tears it down,
+    refuses the agent with unavailable, and still lets the owner open 3D and recover."""
+    notices: list[str] = []
+    rig.workspace.agent_notice.connect(notices.append)
+    rig.bed(100.0, 100.0)
+    with pytest.raises(CaptureRefused):
+        rig.workspace.capture.agent_picture((640, 360))
+    assert rig.workspace.agent_engine and rig.workspace._host is not None
+
+    rig.workspace._on_sync_failed("fatal scene sync error")
+    assert not rig.workspace.agent_engine
+    assert rig.workspace._host is None
+    assert rig.workspace.view3d_state is View3DState.NOT_STARTED
+    assert notices and notices[-1] == ""
+
+    with pytest.raises(CaptureRefused) as refused:
+        rig.workspace.capture.agent_picture((640, 360))
+    assert refused.value.code == "unavailable"
+
+    rig.open_3d()
+    assert rig.workspace.view3d_state is View3DState.RUNNING

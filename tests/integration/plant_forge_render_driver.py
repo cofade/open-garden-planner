@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import faulthandler
 import json
 import statistics
 import sys
@@ -78,6 +79,10 @@ def main(out: Path, *, slow_refresh: bool = False) -> int:
 
     _app = ensure_application()
     out.mkdir(parents=True, exist_ok=True)
+    # #1084 / PF-TST-34: capture native crashes (e.g. 0xC000041D) to a file the
+    # test harness prints on non-zero exit.
+    fault_handle = (out / "faulthandler.log").open("w", encoding="utf-8")
+    faulthandler.enable(file=fault_handle, all_threads=True)
     record = tree()
     host = Quick3DHost((400, 300))
     sink = Quick3DSink(host)
@@ -229,6 +234,8 @@ def main(out: Path, *, slow_refresh: bool = False) -> int:
     finally:
         worker.shutdown()
         host.close()
+        faulthandler.disable()
+        fault_handle.close()
     return 0
 
 

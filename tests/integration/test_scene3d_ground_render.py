@@ -606,6 +606,7 @@ def soak(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactor
     assert proc.returncode == 0 and result.get("status") == "ok", failure_report(proc, out)
     assert "Basic Render" in str(result["qt_messages"]["adapter"]), result["qt_messages"]["adapter"]
     for scenario in result["scenarios"].values():
+        assert scenario.get("warmup_frames", 0) >= 1, "WARP warm-up must present at least one frame"
         assert min(scenario["frames_per_cycle"]) >= 2, "WARP samples require retired uploads"
     return dict(result["scenarios"])
 

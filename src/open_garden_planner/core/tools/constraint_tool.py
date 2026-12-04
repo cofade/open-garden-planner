@@ -1722,7 +1722,7 @@ def _rotation_component(graph: ConstraintGraph, start_id: UUID) -> set[UUID]:
     return result
 
 
-def _plan_edge_rotation(
+def plan_edge_rotation(
     view: CanvasView,
     edge_a: AnchorPoint,
     edge_b: AnchorPoint,
@@ -1738,9 +1738,13 @@ def _plan_edge_rotation(
     any FIXED member pins it. Try the other group before refusing the edit.
     Returns ``None`` when neither can turn; it opens no window (#819).
     """
+    from typing import Any
+
     from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
 
-    scene = view._canvas_scene
+    scene: Any = view.scene()
+    if scene is None:
+        return None
     graph = scene.constraint_graph
     offset = 90.0 if perpendicular else 0.0
     delta_b = (alpha_a + offset - alpha_b + 90.0) % 180.0 - 90.0
@@ -1773,7 +1777,10 @@ def _plan_edge_rotation(
     return None
 
 
-def _compute_edge_scene_angle(edge_anchor: AnchorPoint) -> float | None:
+_plan_edge_rotation = plan_edge_rotation
+
+
+def compute_edge_scene_angle(edge_anchor: AnchorPoint) -> float | None:
     """Compute the scene angle (degrees [0, 180)) of the edge identified by edge_anchor.
 
     Works for rectangles (EDGE_* anchors), polygons and polylines
@@ -1834,6 +1841,9 @@ def _compute_edge_scene_angle(edge_anchor: AnchorPoint) -> float | None:
     return _math.degrees(_math.atan2(dy, dx)) % 180.0
 
 
+_compute_edge_scene_angle = compute_edge_scene_angle
+
+
 def _find_nearest_edge_anchor(scene_pos, scene_items):
     """Find the nearest edge-midpoint anchor (EDGE_* type) across all garden items."""
     import math as _math
@@ -1869,7 +1879,7 @@ def _find_nearest_edge_anchor(scene_pos, scene_items):
     return best
 
 
-def _edge_anchor_to_endpoints(anchor) -> tuple[AnchorPoint, AnchorPoint] | None:
+def edge_anchor_to_endpoints(anchor) -> tuple[AnchorPoint, AnchorPoint] | None:
     """Resolve an edge anchor to its concrete endpoint anchors."""
     from open_garden_planner.ui.canvas.items import PolylineItem, RectangleItem
     from open_garden_planner.ui.canvas.items.polygon_item import PolygonItem
@@ -1937,7 +1947,10 @@ def _edge_anchor_to_endpoints(anchor) -> tuple[AnchorPoint, AnchorPoint] | None:
     return None
 
 
-def _compute_equal_dimension(anchor) -> float | None:
+_edge_anchor_to_endpoints = edge_anchor_to_endpoints
+
+
+def compute_equal_dimension(anchor) -> float | None:
     """Compute the relevant 'size' dimension for an EQUAL constraint anchor.
 
     - CircleItem + any EDGE_* → radius
@@ -1993,6 +2006,9 @@ def _compute_equal_dimension(anchor) -> float | None:
     return None
 
 
+_compute_equal_dimension = compute_equal_dimension
+
+
 def _apply_partner_extents(item: QGraphicsItem, width: float, height: float) -> None:
     """Resize an EQUAL-constraint partner to ``width`` x ``height``, centre held.
 
@@ -2017,7 +2033,7 @@ def _apply_partner_extents(item: QGraphicsItem, width: float, height: float) -> 
     apply_rect_like_geometry(item, new_geometry)
 
 
-def _build_equal_resize_fn(
+def build_equal_resize_fn(
     item: QGraphicsItem, anchor_type: AnchorType,
 ) -> tuple[float | None, Callable[[QGraphicsItem, float], None] | None]:
     """Return (old_size, apply_fn) for resizing item to equalize its dimension.
@@ -2073,6 +2089,9 @@ def _build_equal_resize_fn(
             return old_size, rect_height_apply
 
     return None, None
+
+
+_build_equal_resize_fn = build_equal_resize_fn
 
 
 def _capture_equal_partner_pre_states(source_item, scene) -> list:

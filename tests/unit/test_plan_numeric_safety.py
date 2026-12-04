@@ -101,7 +101,7 @@ def test_json_exponent_overflow(tmp_path):
 def test_replace_failure_preserves_destination_and_cleans_temp(tmp_path, monkeypatch):
     path = tmp_path / "good.ogp"
     path.write_bytes(b"original")
-    monkeypatch.setattr("open_garden_planner.core.plan_io.os.replace",
+    monkeypatch.setattr("open_garden_planner.models.atomic_io.os.replace",
                         lambda *_: (_ for _ in ()).throw(OSError("fixture")))
     with pytest.raises(OSError):
         write_plan(path, {"objects": []})

@@ -267,7 +267,7 @@ again after every round of fixes, until it comes back clean**. The gate itself, 
 round-on-round catches, the unmet-gate carve-out and the reviews-are-not-oracles rule all live
 in `ogp-change-control` §2.4; read it rather than this paragraph.
 
-Four things that only bite at package scale:
+Six things that only bite at package scale:
 
 - **Once per PR, not once per package.** A package that ships as two or three PRs needs a review
   per branch — a clean pass on one says nothing about the others.
@@ -282,6 +282,10 @@ Four things that only bite at package scale:
 - **The reviewer's worktree has no `.env` and no real credentials.** Any claim it makes about
   "live-confirmed" behaviour is unverified; confirm it yourself. This is
   recorded nowhere else in this repo.
+- **The reviewer checks every issue of the package against its own text.** Launch it with the
+  brief skeleton of `ogp-change-control` §2.4, list every issue the PR closes under "Closes"
+  and every issue it only touches under "Refers to without closing". A review whose
+  "Requirements coverage" section misses one of the package's issues is not a clean pass.
 
 Then hand off: `ogp-change-control` owns the landing decision, `finalize-us` the post-approval
 sequence (CI wait, tag-transition wait, version sync, wiki push). **Open the PR as a draft and

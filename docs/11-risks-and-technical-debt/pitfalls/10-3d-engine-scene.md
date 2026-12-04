@@ -573,3 +573,11 @@ passes changed nothing: 1.10 MB a cycle against 1.20 with no upload at all.
 - **Legacy:** none (new entry)
 
 Symptom: the render-tier driver `view3d_control_driver.py` died with `0xC0000005` after the agent's 1080p photo was saved, and no `result.json` was written. The suspects were the new recording writer and the teardown order; `faulthandler` with a file showed the crash in the driver's own read-back, `np.frombuffer(image.convertToFormat(Format_RGB888).constBits().asstring(n))`, reproducible offscreen with no GPU. Fix: the driver reads through `quick3d.offscreen.image_rgba`, which binds the converted image first. When a render child dies natively, enable `faulthandler` before theorising about the engine.
+
+### PF-E3D-42
+
+- **Rule:** A real fullscreen resize can have a matching render target by the first grab. Accept an immediate frame only when its dimensions and probe agree with the new window, or accept a stale-target refusal. Force a stale target with a paint-blocking scenario when testing refusal itself.
+- **Pinned by:** `tests/integration/test_quick3d_lifecycle.py::test_after_wait_ready_the_frame_has_the_windows_new_size`; `tests/integration/test_quick3d_lifecycle.py::test_at_125_percent_a_pane_one_pixel_wider_does_not_get_its_old_frame`
+- **Source:** PR #1178, debug-verbose case study 306.
+- **Status:** standing
+- **Legacy:** the fullscreen test inferred a stale target from the window size change.

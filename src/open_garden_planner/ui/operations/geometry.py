@@ -218,13 +218,13 @@ def equal_partner_resizes(
     """
     from open_garden_planner.core.tools.constraint_tool import (
         _apply_equal_propagation_live,
-        _build_equal_resize_fn,
         _capture_equal_partner_pre_states,
     )
     from open_garden_planner.ui.canvas.geometry_apply import (
         apply_rect_like_geometry,
         capture_rect_like_geometry,
     )
+    from open_garden_planner.ui.constraint_solving import build_equal_resize_fn
 
     scene = ctx.scene
     pre_states = _capture_equal_partner_pre_states(item, scene)
@@ -237,7 +237,7 @@ def equal_partner_resizes(
     try:
         _apply_equal_propagation_live(item, scene)
         for partner, old_size, apply_fn, anchor_type in pre_states:
-            new_size, _fn = _build_equal_resize_fn(partner, anchor_type)
+            new_size, _fn = build_equal_resize_fn(partner, anchor_type)
             if new_size is not None and new_size != old_size:
                 resizes.append((partner, old_size, new_size, apply_fn))
     finally:
