@@ -5884,14 +5884,13 @@ class CanvasView(QGraphicsView):
         try:
             group_items(self.operation_context, selected)
         except OperationRefused as refused:
-            if refused.code == "constrained":
-                self.set_status_message(
-                    self.tr(
-                        "A constrained object cannot be grouped; remove its constraints first."
-                    )
+            if refused.code != "constrained":
+                raise
+            self.set_status_message(
+                self.tr(
+                    "A constrained object cannot be grouped; remove its constraints first."
                 )
-            else:
-                self.set_status_message(str(refused))
+            )
             return
         self.set_status_message(self.tr("Grouped {n} items").format(n=len(selected)))
 
