@@ -55349,7 +55349,7 @@
   },
   "generated_with": {
     "mcp": "1.30.0",
-    "pydantic": "2.14.3",
+    "pydantic": "2.14.4",
     "python": "3.11"
   }
 }
