@@ -240,7 +240,9 @@ class TestDistanceConstraintCreation:
         def _explode(*_args: object, **_kwargs: object) -> None:
             raise RuntimeError("solver exploded")
 
-        monkeypatch.setattr(canvas, "_compute_constraint_solve_moves", _explode)
+        monkeypatch.setattr(
+            canvas.drag_constraints, "compute_constraint_solve_moves", _explode
+        )
 
         command = AddConstraintCommand(
             graph,

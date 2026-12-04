@@ -253,7 +253,16 @@ def create_plant_list(ctx: OpContext, *, name: str, description: str = "") -> di
         raise OperationRefused(
             "empty_name", "A plant list needs a name; pass a non-empty name."
         )
-    created = ctx.plant_list_store.create_list(clean, _text(description, "description"))
+    try:
+        created = ctx.plant_list_store.create_list(clean, _text(description, "description"))
+    except OSError as error:
+        import logging
+
+        logging.getLogger(__name__).warning("Plant list save failed: %s", error)
+        raise OperationRefused(
+            "write_failed",
+            f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
+        ) from None
     return {"action": "create_plant_list", "list_id": created.id, "detail": ""}
 
 
@@ -274,7 +283,16 @@ def rename_plant_list(ctx: OpContext, *, list_id: str, name: str) -> dict[str, A
         raise OperationRefused("empty_name", "A plant list needs a name; pass a non-empty name.")
     if clean == found.name:
         raise OperationRefused("unchanged", f"The list is already called {clean!r}; nothing to change.")
-    store.rename_list(found.id, clean)
+    try:
+        store.rename_list(found.id, clean)
+    except OSError as error:
+        import logging
+
+        logging.getLogger(__name__).warning("Plant list save failed: %s", error)
+        raise OperationRefused(
+            "write_failed",
+            f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
+        ) from None
     return {"action": "rename_plant_list", "list_id": found.id, "detail": ""}
 
 
@@ -290,7 +308,16 @@ def delete_plant_list(ctx: OpContext, *, list_id: str) -> dict[str, Any]:
             "The favourites list cannot be deleted. To empty it, remove its entries with "
             "remove_plant_list_entry or set_favorite(favorite=False).",
         )
-    store.delete_list(found.id)
+    try:
+        store.delete_list(found.id)
+    except OSError as error:
+        import logging
+
+        logging.getLogger(__name__).warning("Plant list save failed: %s", error)
+        raise OperationRefused(
+            "write_failed",
+            f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
+        ) from None
     return {"action": "delete_plant_list", "list_id": found.id, "detail": ""}
 
 
@@ -344,7 +371,16 @@ def add_plant_list_entry(
                 f"The list {found.name!r} already holds this species with the same data. To "
                 "change the entry's note use update_plant_list_entry.",
             )
-    entry = ctx.plant_list_store.add_entry(found.id, record, note=clean_note)
+    try:
+        entry = ctx.plant_list_store.add_entry(found.id, record, note=clean_note)
+    except OSError as error:
+        import logging
+
+        logging.getLogger(__name__).warning("Plant list save failed: %s", error)
+        raise OperationRefused(
+            "write_failed",
+            f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
+        ) from None
     if entry is None:  # pragma: no cover - the list was checked above
         raise OperationRefused("unknown_list", f"No plant list has the id {list_id!r}.")
     return {"action": "add_plant_list_entry", "list_id": found.id, "entry_id": entry.id, "detail": ""}
@@ -409,16 +445,25 @@ def update_plant_list_entry(
         raise OperationRefused(
             "unchanged", "The entry already has that note and species data; nothing to change."
         )
-    # Everything was checked: apply, the note and the snapshot while the entry is still in
-    # the list the caller named, the move last (it changes the entry's list).
-    if "note" in changes and new_note is not None:
-        store.update_entry_note(found.id, entry.id, new_note)
-    if "species" in changes and new_species is not None:
-        store.update_entry_species(found.id, entry.id, new_species)
-    final_list = found.id
-    if target is not None:
-        store.move_entry(found.id, target.id, entry.id)
-        final_list = target.id
+    # Everything was checked: apply note, snapshot and move in ONE atomic save so a
+    # write failure leaves both memory and disk untouched (#1148).
+    try:
+        store.update_entry(
+            found.id,
+            entry.id,
+            note=new_note if "note" in changes else None,
+            species=new_species if "species" in changes else None,
+            move_to_list_id=target.id if target is not None else None,
+        )
+    except OSError as error:
+        import logging
+
+        logging.getLogger(__name__).warning("Plant list save failed: %s", error)
+        raise OperationRefused(
+            "write_failed",
+            f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
+        ) from None
+    final_list = target.id if target is not None else found.id
     return {
         "action": "update_plant_list_entry",
         "list_id": final_list,
@@ -433,7 +478,16 @@ def remove_plant_list_entry(ctx: OpContext, *, list_id: str, entry_id: str) -> d
     """Remove one entry from a plant list."""
     found = _require_list(ctx, list_id)
     entry = _require_entry(found, entry_id)
-    ctx.plant_list_store.remove_entry(found.id, entry.id)
+    try:
+        ctx.plant_list_store.remove_entry(found.id, entry.id)
+    except OSError as error:
+        import logging
+
+        logging.getLogger(__name__).warning("Plant list save failed: %s", error)
+        raise OperationRefused(
+            "write_failed",
+            f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
+        ) from None
     return {"action": "remove_plant_list_entry", "list_id": found.id, "entry_id": entry.id,
             "detail": ""}
 
@@ -489,14 +543,23 @@ def set_favorite(
             if favorite
             else "The species is not a favourite; nothing to change.",
         )
-    result = store.toggle_favorite(record)
+    try:
+        result = store.toggle_favorite(record)
+    except OSError as error:
+        import logging
+
+        logging.getLogger(__name__).warning("Plant list save failed: %s", error)
+        raise OperationRefused(
+            "write_failed",
+            f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
+        ) from None
     return {"action": "set_favorite", "list_id": store.FAVORITES_ID,
             "detail": "favourite" if result else "not a favourite"}
 
 
 #: The refusal codes ``import_plant_list`` raises; the Plant Lists panel maps each to its
 #: own text (``tests/unit/test_gui_refusal_messages.py``).
-IMPORT_LIST_CODES = frozenset({"invalid_import", "too_large"})
+IMPORT_LIST_CODES = frozenset({"invalid_import", "too_large", "write_failed"})
 #: The refusal codes ``export_plant_list`` raises (its list is gone).
 EXPORT_LIST_CODES = frozenset({"unknown_list"})
 
@@ -521,16 +584,20 @@ def import_plant_list(
     before = {pl.id for pl in store.all_lists()}
     try:
         imported = store.import_list_from_json(json_text)
+    except OSError as exc:
+        import logging
+
+        logging.getLogger(__name__).warning("Plant list import save failed: %s", exc)
+        raise OperationRefused(
+            "write_failed",
+            f"Could not save plant lists. Check that the folder is writable ({type(exc).__name__}).",
+        ) from None
     except Exception as exc:  # untrusted input (invariant 14): any failure is a refusal
-        # A failure after the list was inserted (the file could not be written) must not
-        # leave it behind in memory.
+        # A failure after the list was inserted must not leave it behind in memory.
         for added in [pl for pl in store.all_lists() if pl.id not in before]:
             with contextlib.suppress(Exception):
                 store.delete_list(added.id)
-        # An OSError carries a path on disk in its text; any other failure is the text's own.
-        reason = type(exc).__name__ if isinstance(exc, OSError) else (
-            f"{type(exc).__name__}: {str(exc)[:160]}"
-        )
+        reason = f"{type(exc).__name__}: {str(exc)[:160]}"
         raise OperationRefused(
             "invalid_import",
             f"The text is not a plant list the app can import ({reason}). Pass the "

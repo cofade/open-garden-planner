@@ -141,7 +141,7 @@ SURFACES: tuple[Surface, ...] = (
         receivers=(),
         mutators=(
             "save", "create_list", "rename_list", "delete_list", "add_entry", "remove_entry",
-            "move_entry", "update_entry_note", "update_entry_species", "toggle_favorite",
+            "move_entry", "update_entry", "update_entry_note", "update_entry_species", "toggle_favorite",
             "import_list_from_json",
         ),
         readers=("all_lists", "get_list", "get_entry", "is_favorite", "export_list_to_json"),

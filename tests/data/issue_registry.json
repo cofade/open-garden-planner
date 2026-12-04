@@ -144,6 +144,11 @@
     "state": "OPEN",
     "title": "3D backlog package follow-ups: one LOD selector, carried owner state, memory pre-flight"
   },
+  "1062": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Senior reviewer reads the requirements itself and reports coverage per requirement"
+  },
   "1095": {
     "is_pr": false,
     "state": "CLOSED",
@@ -154,6 +159,11 @@
     "state": "MERGED",
     "title": "feat(#110,#111): Hedge tiled texture polygon + roof ridge with mirrored tiles"
   },
+  "1148": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Saving into an ACL-protected folder hangs the app on Windows (tempfile TMP_MAX retry loop): plan save, tour video, plant lists"
+  },
   "1160": {
     "is_pr": true,
     "state": "MERGED",
@@ -163,6 +173,11 @@
     "is_pr": true,
     "state": "MERGED",
     "title": "refactor: agent parity burn-down group C — GUI wiring declared (part of 826)"
+  },
+  "1178": {
+    "is_pr": true,
+    "state": "OPEN",
+    "title": "fix: backlog package (#1033, #1062, #1132, #1148; partial #855, #1061, #1083, #1084, #1144)"
   },
   "12": {
     "is_pr": true,

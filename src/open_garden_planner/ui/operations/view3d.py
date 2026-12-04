@@ -272,7 +272,13 @@ def reset_3d_view(ctx: OpContext) -> dict[str, Any]:
 
 @operation(domain="view3d", effect="view", gate="write_token", undo="not_undoable",
            reason=VIEW_REASON)
-def set_3d_walk(ctx: OpContext, *, on: bool, eye_height_cm: float | None = None) -> dict[str, Any]:
+def set_3d_walk(
+    ctx: OpContext,
+    *,
+    on: bool,
+    eye_height_cm: float | None = None,
+    preserve_pending_walk: bool = False,
+) -> dict[str, Any]:
     """Walk through the garden at eye height, or stop; or change the eye height."""
     from open_garden_planner.core.scene3d.walk import EYE_HEIGHTS_CM
 
@@ -287,7 +293,15 @@ def set_3d_walk(ctx: OpContext, *, on: bool, eye_height_cm: float | None = None)
         )
     workspace = _engine(ctx)
     height = None if eye_height_cm is None else float(eye_height_cm)
-    if (workspace.walking is on) and (height is None or height == workspace.eye_height_cm):
+    # #1061: explicit on=False cancels a carried walk pending build completion
+    # (even if eye_height_cm is also supplied); only the GUI's height-only
+    # action passes preserve_pending_walk=True.
+    cancelling_pending = (not on) and (not preserve_pending_walk) and workspace.walk_pending
+    if (
+        (workspace.walking is on)
+        and not cancelling_pending
+        and (height is None or height == workspace.eye_height_cm)
+    ):
         raise OperationRefused(
             "unchanged",
             f"Walk mode is already {'on' if on else 'off'}"
@@ -306,7 +320,7 @@ def set_3d_walk(ctx: OpContext, *, on: bool, eye_height_cm: float | None = None)
                 "There is no free ground to stand on in this garden, so walk mode cannot "
                 "start. Nothing was changed.",
             )
-    elif not on and workspace.walking:
+    elif not on and (workspace.walking or cancelling_pending):
         workspace.set_walking(False)
     return {"action": "set_3d_walk", "walking": bool(workspace.walking),
             "eye_height_cm": float(workspace.eye_height_cm)}

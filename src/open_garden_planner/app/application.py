@@ -3130,8 +3130,12 @@ class GardenPlannerApp(QMainWindow):
         the chained cause of an ``unreadable_image`` refusal."""
         return str(error)
 
-    def _plan_error_message(self, error: Exception) -> str:
+    def _plan_error_message(self, error: Exception, *, for_save: bool = False) -> str:
         from open_garden_planner.core.plan_io import PlanValidationError
+        if for_save and isinstance(error, OSError):
+            return self.tr(
+                "Could not write to this location. Check that the folder is writable.\n\nDetails: {error}"
+            ).format(error=str(error))
         if not isinstance(error, PlanValidationError):
             return str(error)
         messages = {
@@ -3424,7 +3428,7 @@ class GardenPlannerApp(QMainWindow):
                 # A failed write keeps the plan error's own translated explanation.
                 cause = refused.__cause__
                 shown = (
-                    self._plan_error_message(cause)
+                    self._plan_error_message(cause, for_save=True)
                     if refused.code == "write_failed" and isinstance(cause, Exception)
                     else message_for(refusal_messages(), refused)
                 )
@@ -3433,7 +3437,7 @@ class GardenPlannerApp(QMainWindow):
             except Exception as error:  # never out of a Qt slot (the target check reads the disk)
                 QMessageBox.critical(self, self.tr("Error"),
                                      self.tr("Failed to save file:\n{error}").format(
-                                         error=self._plan_error_message(error)))
+                                         error=self._plan_error_message(error, for_save=True)))
 
     def _on_save_as(self) -> None:
         """Handle Save As action."""
@@ -3457,11 +3461,17 @@ class GardenPlannerApp(QMainWindow):
         try:
             save_plan(self._agent_host.op_context, file_path=str(file_path))
         except OperationRefused as refused:
+            cause = refused.__cause__
+            shown = (
+                self._plan_error_message(cause, for_save=True)
+                if refused.code == "write_failed" and isinstance(cause, Exception)
+                else self._file_refusal_text(refused)
+            )
             QMessageBox.critical(self, self.tr("Error"), self.tr("Failed to save file:\n{error}").format(
-                error=self._file_refusal_text(refused)))
+                error=shown))
             return
         except Exception as e:
-            QMessageBox.critical(self, self.tr("Error"), self.tr("Failed to save file:\n{error}").format(error=self._plan_error_message(e)))
+            QMessageBox.critical(self, self.tr("Error"), self.tr("Failed to save file:\n{error}").format(error=self._plan_error_message(e, for_save=True)))
             return
         # Clear the auto-save file since we've saved manually
         self._autosave_manager.clear_autosave()
@@ -6842,7 +6852,7 @@ class GardenPlannerApp(QMainWindow):
                 # A failed write keeps the plan error's own translated explanation.
                 cause = refused.__cause__
                 reason = (
-                    self._plan_error_message(cause)
+                    self._plan_error_message(cause, for_save=True)
                     if refused.code == "write_failed" and isinstance(cause, Exception)
                     else message_for(refusal_messages(), refused)
                 )

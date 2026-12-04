@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import logging
 import os
-import tempfile
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Final, Protocol
@@ -43,6 +42,10 @@ from PyQt6.QtGui import QImage
 from open_garden_planner.core.mp4_stream import Mp4Error, StreamInfo, read_stream, tag_colour
 from open_garden_planner.core.plain_text import log_text
 from open_garden_planner.core.video_yuv import rgb_to_yuv420
+from open_garden_planner.models.atomic_io import (
+    create_bounded_temp_file,
+    probe_directory_writable,
+)
 
 __all__ = ["CODECS", "DEFAULT_VIDEO_QUALITY", "VIDEO_QUALITIES", "FrameSink", "Mp4Writer", "NullWriter",
            "PngSequenceWriter", "VideoError", "best_codec", "frame_name"]
@@ -216,6 +219,7 @@ class Mp4Writer(_Sink):
         self._recorder.errorChanged.connect(self._on_error)
         try:
             self.part_path.unlink(missing_ok=True)
+            probe_directory_writable(self.part_path.parent, prefix=".ogp-mp4-")
         except OSError as error:   # nothing moved yet: the dialog says it, and nothing is lost
             self._release()
             raise VideoError(_tr("The video file {path} cannot be written: {error}").format(
@@ -337,10 +341,11 @@ class Mp4Writer(_Sink):
         source = self.part_path
         tagged: Path | None = None
         try:
-            handle, name = tempfile.mkstemp(prefix=f"{self.path.stem}.", suffix=".tmp.mp4",
-                                            dir=self.part_path.parent)
-            os.close(handle)
-            tagged = Path(name)
+            tagged = create_bounded_temp_file(
+                self.part_path.parent,
+                prefix=".ogp-tag-",
+                suffix=".tmp.mp4",
+            )
             self.stream = tag_colour(self.part_path, tagged)
             source = tagged
         except Exception as error:   # optional tagging must not lose an intact render (#889)

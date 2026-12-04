@@ -152,3 +152,13 @@ Commit fee03ea3 on master stored five files with `\r\r\n` on every line: CLAUDE.
 The merge in PR #613 made all five files LF again. With every CR stripped, they equal master plus the branch's additions. To review such a change, use `git diff -w`: a plain diff shows the files as complete rewrites.
 
 One way it happens was seen while this entry was written. A Python script was passed through the agent's Bash tool in a heredoc. A `\\r` in the script's source reached Python as `\r`, so the script wrote real carriage returns into this file and its index. The guard test named both files. This is the same kind of whole-file damage as PF-PRC-04: a script writes it and nobody sees it. Write such scripts to a file with the editor tool, keep the newline the file was read with, and run `tests/unit/test_line_endings.py` before committing.
+
+### PF-PRC-12
+
+- **Rule:** a review that did not read the requirement text is a code-quality review only; the reviewer reads issues itself and reports coverage per requirement.
+- **Pinned by:** `tests/unit/test_read_requirements_script.py::test_reviewer_definition_pins_requirements_first_contract`; `tests/unit/test_read_requirements_script.py::test_fallback_order_gh_to_rest`
+- **Source:** #1062
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+A senior-reviewer run that sees only the author's summary checks code quality against what was built rather than what was asked. Fix: `scripts/read_requirements.py`, the "Requirements first" section in `.claude/agents/senior-reviewer.md` and `.codex/agents/senior-reviewer.toml`, and the fixed brief skeleton in `ogp-change-control` §2.4.

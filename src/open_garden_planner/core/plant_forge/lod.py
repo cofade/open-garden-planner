@@ -5,6 +5,9 @@ Qt-free: standard library only.
 
 from __future__ import annotations
 
+import math
+from collections.abc import Collection, Iterable, Mapping
+from types import MappingProxyType
 from typing import Final
 
 #: Full-detail close-up model: space-colonisation skeleton + micro-leaves + seasonal accents.
@@ -117,6 +120,116 @@ def lod_skeleton_budget(lod: int, base_attractors: int) -> tuple[int, int, int]:
     return (28, max(16, min(base_attractors // 10, 28)), 4)
 
 
+def _min_eye_distance(
+    eyes: Iterable[Iterable[float]],
+    point_xyz: tuple[float, float, float],
+) -> float:
+    px, py, pz = point_xyz
+    best = math.inf
+    for eye in eyes:
+        ex, ey, ez = eye
+        d = math.sqrt((float(ex) - px) ** 2 + (float(ey) - py) ** 2 + (float(ez) - pz) ** 2)
+        if d < best:
+            best = d
+    return best
+
+
+class LodSelector:
+    """Pure, Qt-free per-plant LOD policy state object (#1061, #808, #971).
+
+    Owns the camera LOD hold-band memory, blossom-reach hysteresis memory,
+    flight-path exact selection, and agent-eye detail refinement in one place so
+    every rule can be unit-tested without spinning up ``ForgeWorker``.
+    """
+
+    def __init__(self) -> None:
+        self._camera_lod: dict[str, int] = {}
+        self._blossom_held: dict[str, bool] = {}
+
+    @property
+    def camera_lod(self) -> Mapping[str, int]:
+        """Read-only view of the last LOD chosen by the view camera per plant."""
+        return MappingProxyType(self._camera_lod)
+
+    def clear(self) -> None:
+        """Reset all remembered per-plant LOD and blossom-reach state."""
+        self._camera_lod.clear()
+        self._blossom_held.clear()
+
+    def forget(self, item_id: str) -> None:
+        """Drop remembered state for one removed plant."""
+        self._camera_lod.pop(item_id, None)
+        self._blossom_held.pop(item_id, None)
+
+    def prune(self, active_ids: Collection[str]) -> None:
+        """Drop remembered state for every plant no longer in *active_ids*."""
+        active = set(active_ids)
+        for stale in [key for key in self._camera_lod if key not in active]:
+            del self._camera_lod[stale]
+        for stale in [key for key in self._blossom_held if key not in active]:
+            del self._blossom_held[stale]
+
+    def lod0_reach(
+        self,
+        item_id: str,
+        *,
+        blossoms_on_wood: bool,
+        bloom: float,
+    ) -> float:
+        """How far *item_id* keeps LOD0 for the view camera and agent cameras."""
+        if not blossoms_on_wood:
+            return LOD0_MAX_DISTANCE_CM
+        held = blossom_reach_held(bloom, self._blossom_held.get(item_id))
+        self._blossom_held[item_id] = held
+        return BLOSSOM_LOD0_MAX_DISTANCE_CM if held else LOD0_MAX_DISTANCE_CM
+
+    @staticmethod
+    def flight_reach(*, blossoms_on_wood: bool) -> float:
+        """Flight reach: blossom reach for every blossom-on-wood plant, bloom or not."""
+        return BLOSSOM_LOD0_MAX_DISTANCE_CM if blossoms_on_wood else LOD0_MAX_DISTANCE_CM
+
+    def select(
+        self,
+        item_id: str,
+        dist_cm: float,
+        point_xyz: tuple[float, float, float],
+        *,
+        blossoms_on_wood: bool,
+        bloom: float,
+        force_lod: int | None = None,
+        path_eyes: Iterable[Iterable[float]] | None = None,
+        agent_eyes: Iterable[Iterable[float]] | None = None,
+        path_min_dist_cm: float | None = None,
+        agent_min_dist_cm: float | None = None,
+    ) -> int:
+        """Choose the target LOD for *item_id*, updating camera hysteresis memory."""
+        if force_lod is not None:
+            return force_lod
+        reach = self.lod0_reach(item_id, blossoms_on_wood=blossoms_on_wood, bloom=bloom)
+        camera_lod = select_lod_held(dist_cm, self._camera_lod.get(item_id), lod0_max_cm=reach)
+        self._camera_lod[item_id] = camera_lod
+        if path_min_dist_cm is not None:
+            lod = select_lod(
+                path_min_dist_cm,
+                lod0_max_cm=self.flight_reach(blossoms_on_wood=blossoms_on_wood),
+            )
+        elif path_eyes is not None:
+            lod = select_lod(
+                _min_eye_distance(path_eyes, point_xyz),
+                lod0_max_cm=self.flight_reach(blossoms_on_wood=blossoms_on_wood),
+            )
+        else:
+            lod = camera_lod
+        if agent_min_dist_cm is not None:
+            lod = min(lod, select_lod(agent_min_dist_cm, lod0_max_cm=reach))
+        elif agent_eyes is not None:
+            lod = min(
+                lod,
+                select_lod(_min_eye_distance(agent_eyes, point_xyz), lod0_max_cm=reach),
+            )
+        return lod
+
+
 __all__ = [
     "BLOSSOM_BLOOM_ENTER",
     "BLOSSOM_BLOOM_LEAVE",
@@ -132,6 +245,7 @@ __all__ = [
     "LOD_HOLD_BAND",
     "LOD_LEVELS",
     "LOD_TRIANGLE_BUDGETS",
+    "LodSelector",
     "blossom_reach_held",
     "lod_skeleton_budget",
     "select_lod",
@@ -139,4 +253,3 @@ __all__ = [
     "triangle_budget_for_lod",
     "validate_lod",
 ]
-

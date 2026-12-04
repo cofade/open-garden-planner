@@ -3105,6 +3105,7 @@ class AddConstraintCommand(Command):
         item_rotations: "list[tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]] | None" = None,
         target_x: float | None = None,
         target_y: float | None = None,
+        vertex_moves: "list[tuple[QGraphicsItem, int, QPointF, QPointF]] | None" = None,
     ) -> None:
         from open_garden_planner.core.constraints import ConstraintType
         self._graph = graph
@@ -3114,22 +3115,83 @@ class AddConstraintCommand(Command):
         self._constraint_type = constraint_type or ConstraintType.DISTANCE
         self._anchor_c = anchor_c
         self._constraint_id: UUID | None = None
-        self._item_moves: list[tuple[QGraphicsItem, QPointF, QPointF]] = item_moves or []
-        self._item_rotations: list[tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]] = item_rotations or []
-        self._vertex_moves: list[tuple[QGraphicsItem, int, QPointF, QPointF]] = []
+        self._item_moves: list[tuple[QGraphicsItem, QPointF, QPointF]] = list(item_moves) if item_moves else []
+        self._item_rotations: list[tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]] = list(item_rotations) if item_rotations else []
+        self._vertex_moves: list[tuple[QGraphicsItem, int, QPointF, QPointF]] = list(vertex_moves) if vertex_moves else []
         self._target_x = target_x
         self._target_y = target_y
         self._child_moves: list[tuple[QGraphicsItem, QPointF, QPointF]] = []
         self._children_captured = False
         self._membership: BedMembershipChange | None = None
 
-    def _prepare_membership(self) -> None:
-        """Build the link tracker from the payload as it is NOW.
+    @property
+    def constraint_id(self) -> UUID | None:
+        return self._constraint_id
 
-        The constraint tools construct the command with an EMPTY payload, run a
-        trial ``execute()``/``undo()`` and only then inject ``_item_moves`` (the
-        shipped ``CanvasView._execute_constraint_with_solve`` path). Building the
-        tracker in ``__init__`` therefore missed the real moves — review round 3.
+    @property
+    def constraint_type(self) -> "ConstraintType":
+        return self._constraint_type
+
+    @property
+    def anchor_a(self) -> "AnchorRef":
+        return self._anchor_a
+
+    @property
+    def anchor_b(self) -> "AnchorRef":
+        return self._anchor_b
+
+    @property
+    def anchor_c(self) -> "AnchorRef | None":
+        return self._anchor_c
+
+    @property
+    def target_distance(self) -> float:
+        return self._target_distance
+
+    @property
+    def target_x(self) -> float | None:
+        return self._target_x
+
+    @property
+    def target_y(self) -> float | None:
+        return self._target_y
+
+    @property
+    def item_moves(self) -> "list[tuple[QGraphicsItem, QPointF, QPointF]]":
+        return list(self._item_moves)
+
+    @property
+    def item_rotations(
+        self,
+    ) -> "list[tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]]":
+        return list(self._item_rotations)
+
+    @property
+    def vertex_moves(self) -> "list[tuple[QGraphicsItem, int, QPointF, QPointF]]":
+        return list(self._vertex_moves)
+
+    @property
+    def moved_items(self) -> list[QGraphicsItem]:
+        """Every item this command moves, rotates, reshapes, or carries as a child."""
+        items: list[QGraphicsItem] = []
+        seen: set[int] = set()
+        for item in (
+            [item for item, _old, _new in self._item_moves]
+            + [item for item, _old_a, _new_a, _fn in self._item_rotations]
+            + [item for item, _idx, _old_l, _new_l in self._vertex_moves]
+            + [child for child, _old, _new in self._child_moves]
+        ):
+            if id(item) not in seen:
+                seen.add(id(item))
+                items.append(item)
+        return items
+
+    def _prepare_membership(self) -> None:
+        """Build the link tracker from the command's geometry payload before execution.
+
+        Re-evaluated on first execute so bed-membership updates track the exact
+        item, rotation and vertex moves carried by the command and reverse them
+        atomically on undo.
         """
         moved = (
             [item for item, _old, _new in self._item_moves]
@@ -3627,6 +3689,7 @@ class EditConstraintDistanceCommand(Command):
         old_distance: float,
         new_distance: float,
         item_moves: "list[tuple[QGraphicsItem, QPointF, QPointF]] | None" = None,
+        vertex_moves: "list[tuple[QGraphicsItem, int, QPointF, QPointF]] | None" = None,
     ) -> None:
         """Initialize the command.
 
@@ -3637,13 +3700,15 @@ class EditConstraintDistanceCommand(Command):
             new_distance: New target distance.
             item_moves: Optional list of (item, old_pos, new_pos) for any
                 items that need to move to satisfy the new distance.
+            vertex_moves: Optional list of (item, index, old_local, new_local)
+                for any deformable vertices that need to move.
         """
         self._graph = graph
         self._constraint_id = constraint_id
         self._old_distance = old_distance
         self._new_distance = new_distance
-        self._item_moves: list[tuple[QGraphicsItem, QPointF, QPointF]] = item_moves or []
-        self._vertex_moves: list[tuple[QGraphicsItem, int, QPointF, QPointF]] = []
+        self._item_moves: list[tuple[QGraphicsItem, QPointF, QPointF]] = list(item_moves) if item_moves else []
+        self._vertex_moves: list[tuple[QGraphicsItem, int, QPointF, QPointF]] = list(vertex_moves) if vertex_moves else []
         self._child_moves: list[tuple[QGraphicsItem, QPointF, QPointF]] = []
         self._children_captured = False
         self._membership: BedMembershipChange | None = None
