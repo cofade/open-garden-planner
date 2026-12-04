@@ -239,7 +239,7 @@ class GuildWriteResult(BaseModel):
     action: str = Field(description="'insert_guild', 'add_to_guild' or 'remove_from_guild'.")
     undo_description: str = Field(
         description="The label of the ONE undo step the call pushed (the command's own "
-        "label, in the user's language)."
+        "label, in English)."
     )
     guild_id: str | None = Field(
         default=None, description="The guild the call created or changed; null after a removal."

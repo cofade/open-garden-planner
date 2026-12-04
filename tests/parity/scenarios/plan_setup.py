@@ -204,6 +204,18 @@ def _two_seasons(h: Harness, bag: Bag) -> None:
     h.setup("create_season", {"year": 2026})
 
 
+def _auto_assign_on(h: Harness, bag: Bag) -> None:
+    h.setup("set_permaculture_auto_assign", {"enabled": True})
+
+
+def _check_auto_assign_off(h: Harness, bag: Bag, result: Result) -> None:
+    assert result.value() == {"enabled": False}
+
+
+def _check_auto_assign_on(h: Harness, bag: Bag, result: Result) -> None:
+    assert result.value() == {"enabled": True}
+
+
 SCENARIOS: dict[str, Scenario] = {
     "get_garden_location": Scenario(
         call={},
@@ -346,6 +358,11 @@ SCENARIOS: dict[str, Scenario] = {
         refusals=(
             Refusal({}, "already has every food-forest layer", setup=_all_layers, redo=True),
         ),
+    ),
+    "get_permaculture_auto_assign": Scenario(
+        call={},
+        check=_check_auto_assign_off,
+        variants=(Variant({}, setup=_auto_assign_on, check=_check_auto_assign_on),),
     ),
     "set_permaculture_auto_assign": Scenario(
         call={"enabled": True},

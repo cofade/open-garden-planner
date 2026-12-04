@@ -484,7 +484,8 @@ class SetObjectHeightResult(BaseModel):
         "(or none, for a clear): nothing was written and no undo step was created."
     )
     undo_description: str | None = Field(
-        description="Label of the one undo step created; null when nothing changed."
+        description="Stable English label of the one undo step created; null when "
+        "nothing changed."
     )
     explicit_height_cm: float | None = Field(
         description="The explicit height now stored on the object; null after a clear."
@@ -712,7 +713,7 @@ class WriteResult(BaseModel):
         "record_soil_test",
     ] = Field(description="The mutation performed.")
     undo_description: str = Field(
-        description="Human-readable label of the primary undo step this created "
+        description="Stable English label of the primary undo step this created "
         "(the user can reverse it with Ctrl+Z; a reparent caused by move/"
         "set_position rides in that SAME step). set_active_layer is the one "
         "action with no undo step — the active layer is session state, not a "
@@ -914,8 +915,8 @@ class HistoryResult(BaseModel):
         description="The history operation performed."
     )
     command_description: str = Field(
-        description="Human-readable description of the command reversed by undo "
-        "or reapplied by redo."
+        description="Stable English description of the command reversed by undo "
+        "or reapplied by redo (independent of the UI locale)."
     )
     can_undo: bool = Field(
         description="Whether another undo operation is available after this call."
@@ -930,7 +931,9 @@ class HistoryState(BaseModel):
 
     Lets an agent assert the D2 undo contract — "one call = one undo step"
     and "refusals leave the stack untouched" — without reading the GUI's
-    Edit menu. Read-only: never mutates the stack.
+    Edit menu. Read-only: never mutates the stack. The texts are stable
+    English descriptions whatever the UI locale (ADR-084, #1112); the GUI's
+    Edit menu keeps its translated labels.
     """
 
     undo_depth: int = Field(
@@ -941,14 +944,14 @@ class HistoryState(BaseModel):
     )
     next_undo_text: str | None = Field(
         default=None,
-        description="Description of the command the next undo would reverse "
-        "(the same string the GUI's Edit menu shows), or null if the undo "
+        description="Stable English description of the command the next undo "
+        "would reverse (independent of the UI locale), or null if the undo "
         "stack is empty.",
     )
     next_redo_text: str | None = Field(
         default=None,
-        description="Description of the command the next redo would reapply "
-        "(the same string the GUI's Edit menu shows), or null if the redo "
+        description="Stable English description of the command the next redo "
+        "would reapply (independent of the UI locale), or null if the redo "
         "stack is empty.",
     )
 
@@ -1351,8 +1354,8 @@ class ObjectsWriteResult(BaseModel):
         "arrange_objects",
     ] = Field(description="The mutation performed.")
     undo_description: str = Field(
-        description="What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, "
-        "every object together."
+        description="Stable English label of what one undo (Ctrl+Z, or the undo "
+        "tool) reverses: the whole call, every object together."
     )
     item_ids: list[str] = Field(
         description="The objects acted on. For ungroup_objects, the members the groups "
@@ -1453,9 +1456,9 @@ class PropertyWriteResult(BaseModel):
         Field(description="The mutation performed.")
     )
     undo_description: str = Field(
-        description="The undo menu's text for this step, named after the call's first "
-        "change (e.g. 'Change name'); one undo (Ctrl+Z, or the undo tool) still "
-        "reverses the whole call."
+        description="Stable English label of this undo step, named after the call's "
+        "first change (e.g. 'Change name'; independent of the UI locale). One undo "
+        "(Ctrl+Z, or the undo tool) still reverses the whole call."
     )
     item_ids: list[str] = Field(description="Every object the call named.")
     changed_item_ids: list[str] = Field(

@@ -39,11 +39,23 @@ def history_from_command_manager(manager: _CommandManagerLike) -> HistoryState:
             same four properties).
 
     Returns:
-        A HistoryState with the current depths and next undo/redo texts.
+        A HistoryState with the current depths and next undo/redo texts
+        (stable English when the manager exposes ``undo_english_description``
+        / ``redo_english_description``, #1112).
     """
+    next_undo = (
+        manager.undo_english_description
+        if hasattr(manager, "undo_english_description")
+        else manager.undo_description
+    )
+    next_redo = (
+        manager.redo_english_description
+        if hasattr(manager, "redo_english_description")
+        else manager.redo_description
+    )
     return HistoryState(
         undo_depth=manager.undo_depth,
         redo_depth=manager.redo_depth,
-        next_undo_text=manager.undo_description,
-        next_redo_text=manager.redo_description,
+        next_undo_text=next_undo,
+        next_redo_text=next_redo,
     )

@@ -376,3 +376,81 @@ def test_server_states_display_preferences_do_not_change_api_units(canvas, qtbot
     get_unit_preference().set_system(UnitSystem.IMPERIAL)
     server = build_server(_providers(canvas.scene()))
     assert 'centimetres, whatever unit system' in server.instructions
+
+
+def test_schema_validation_errors_are_one_sentence_refusals_over_mcp(canvas, qtbot):
+    """#1146: bad enum and bad type reach the MCP client as clean one-sentence refusals."""
+    server, _ = start_server(_providers(canvas.scene()), write_token="tok", writes_enabled=True)
+    result: dict[str, Any] = {}
+
+    async def body(session: Any) -> None:
+        bad_enum = await session.call_tool("set_workspace_mode", {"mode": "bogus"})
+        bad_type = await session.call_tool("list_object_heights", {"limit": "not_an_int"})
+        bad_union = await session.call_tool(
+            "measure_points", {"a": 123, "b": {"x_cm": 0.0, "y_cm": 0.0}}
+        )
+        result["bad_enum_error"] = bad_enum.isError
+        result["bad_enum_text"] = bad_enum.content[0].text
+        result["bad_type_error"] = bad_type.isError
+        result["bad_type_text"] = bad_type.content[0].text
+        result["bad_union_error"] = bad_union.isError
+        result["bad_union_text"] = bad_union.content[0].text
+
+    threading.Thread(
+        target=_drive, args=(server, body, result), name="mcp-1146"
+    ).start()
+    try:
+        qtbot.waitUntil(lambda: result.get("done", False), timeout=15000)
+        assert result.get("error") is None, result.get("error")
+    finally:
+        server.stop()
+
+    assert result["bad_enum_error"] is True
+    enum_text = result["bad_enum_text"]
+    assert "mode" in enum_text
+    assert "'bogus'" in enum_text
+    assert "plan" in enum_text and "split" in enum_text and "3d" in enum_text
+    assert "\n" not in enum_text
+    assert "pydantic" not in enum_text.lower()
+    assert "http" not in enum_text.lower()
+
+    assert result["bad_type_error"] is True
+    type_text = result["bad_type_text"]
+    assert "limit" in type_text
+    assert "'not_an_int'" in type_text
+    assert "integer" in type_text.lower()
+    assert "\n" not in type_text
+    assert "pydantic" not in type_text.lower()
+    assert "http" not in type_text.lower()
+
+    assert result["bad_union_error"] is True
+    union_text = result["bad_union_text"]
+    assert "a" in union_text
+    assert "123" in union_text
+    assert "dictionary" in union_text.lower() and "string" in union_text.lower()
+    assert "\n" not in union_text
+    assert "pydantic" not in union_text.lower()
+    assert "http" not in union_text.lower()
+
+
+def test_only_argument_validation_is_reported_as_a_bad_argument() -> None:
+    """#1146 review: a malformed tool RESULT is a server bug, not an agent argument error."""
+    from pydantic import BaseModel, ValidationError
+
+    from open_garden_planner.agent_api.server import _is_argument_validation
+
+    class DemoArguments(BaseModel):
+        value: int
+
+    class DemoOutput(BaseModel):
+        value: int
+
+    def error(model: type[BaseModel]) -> ValidationError:
+        try:
+            model.model_validate({"value": "not an int"})
+        except ValidationError as exc:
+            return exc
+        raise AssertionError("expected a ValidationError")
+
+    assert _is_argument_validation(error(DemoArguments)) is True
+    assert _is_argument_validation(error(DemoOutput)) is False

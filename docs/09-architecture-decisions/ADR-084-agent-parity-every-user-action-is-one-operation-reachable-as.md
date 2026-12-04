@@ -528,7 +528,9 @@ decisions the issue left to the implementer.
   that the menu's Align Top and Bottom are a bug; until then the tool is "as the GUI" (the
   issue's rule) and its description says what really happens in map terms. Pinned by
   `tests/unit/test_selection_operations.py` (both the scene numbers and the screen position
-  through the view's transform).
+  through the view's transform). **Superseded by the #1125 addendum below:** `TOP` now aligns
+  the NORTH edges and `BOTTOM` the SOUTH edges; the paragraph above records the pre-#1125
+  measurement.
 - **Fixed-choice parameters are `Literal` names, not the `Enum`.** `AlignMode` and
   `DistributeMode` are `auto()` integers: an `Enum` in the tool signature would publish
   `1..6`. The tools use `Literal["LEFT", ...]`, and a test pins each `Literal` equal to its
@@ -708,7 +710,8 @@ code differs from the issue text:
   beziers and the helper lines and circles were not addressable. They do appear in
   `list_objects` and `get_object` (the snapshot reports them). `resolve_item` and
   `resolve_read_item` take `include_curves=True`, used by `delete_object`, `get_geometry` and
-  `set_curve_geometry` and nothing else, so no other write tool starts to accept them. On
+  `set_curve_geometry`. **Superseded by the #1131 addendum below:** the pre-package-2 tools
+  now resolve these kinds too; this paragraph records the package-2 contract at the time. On
   the package-2 merge with #817, `delete_objects` takes them too (`resolve_targets(...,
   include_curves=True)`, for that tool only): it is `delete_object` for a list, with the same
   body, so an id one accepts the other accepts (pinned by
@@ -881,9 +884,9 @@ The decisions they changed:
   list and array tools resolve them too (`include_curves`). A body that cannot handle a kind
   refuses it by its own code: mirror refuses helper geometry (`not_mirrorable`), the arrays a
   bezier and a helper line (`not_copyable`), boolean (`not_closed`) and split
-  (`split_not_closed_shape`) every open kind. The master single-object tools (`move_object`,
-  `rotate_object`, `set_object_position`, ...) are unchanged and still answer "No object with
-  id" for these kinds; that gap is reported for a follow-up issue.
+  (`split_not_closed_shape`) every open kind. **Superseded by the #1131 addendum below:** the
+  master single-object tools now resolve these kinds and refuse an unsupported edit by kind;
+  this paragraph records the package-2 state, and #1131 closed the follow-up.
 - **Shared preflights.** `resolve.require_unconstrained_items` is the one multi-object
   constraint gate (selection moves, a mirror that moves its sources). A constrained refusal
   names `list_constraints`, `remove_constraints` and, for a position lock,
@@ -1780,7 +1783,8 @@ autonomous #826 run; the owner may overrule each.
 - **A new operation and tool, `set_objects_layer`** (FR-AGENT-99, toolset `core`): several
   objects onto one layer as ONE `MoveToLayerCommand` step, the capability the selection's
   Move to Layer, the Properties panel's Layer field, the item Properties dialog and Find &
-  Replace's Apply need. The surface is 219 tools with writes on, 63 without.
+  Replace's Apply need. The surface was 219 tools with writes on, 63 without
+  (221/65 since the two #1141 read-backs).
 - **Find & Replace's Apply** runs `set_objects_layer` with the two GUI-only keywords. A match
   inside a group or on a locked layer is skipped and counted in the status bar, as Replace
   species in the same panel skips one (the old command moved it); when every match is
@@ -1828,3 +1832,37 @@ autonomous #826 run; the owner may overrule each.
 - **Result:** G1 52 → 34 constructions (21 command classes) and 59 → 26 pushes; G2 47 → 34
   writes (27 kinds); G7 134 → 42 actions and connections and 12 → 11 key tables (15 key
   codes), with 92 declarations added.
+
+## ADR-084 addendum: backlog follow-ups (#1112, #1117, #1125, #1131, #1141, #1146)
+
+- **English undo descriptions (#1112):** `Command.english_description` and
+  `CommandManager.undo_english_description` / `redo_english_description` return stable
+  untranslated English strings for Agent API results (`undo_description`,
+  `command_description`, `next_undo_text`, `next_redo_text`) while `Command.description`
+  keeps the UI-locale translation for the GUI Edit menu. Pinned under the `de` locale in
+  `tests/unit/test_agent_history.py` and over MCP in `tests/integration/test_constrained_agent_mcp.py`.
+  A command module must not call `QCoreApplication.translate` directly: use the
+  `english_command_descriptions` rule or the module's `_label` helper, so a new command
+  cannot return the GUI's language to an agent by omission. The published `get_history`
+  tool and `HistoryState` field descriptions were corrected to state the English contract
+  (authorized by the issue's package-decision comment); no tool name or parameter changed.
+- **Clean MCP schema validation refusals (#1146):** `AgentMCP.call_tool` (`agent_api/server.py`)
+  catches Pydantic `ValidationError` (direct or via `ToolError.__cause__`) at the MCP boundary
+  and formats one concise sentence per bad argument (argument name, value given, constraint;
+  no multi-line dump or `errors.pydantic.dev` URL).
+- **Align Top/Bottom match screen north/south (#1125):** `AlignMode.TOP` aligns to the
+  northernmost edge (largest Y, visual top on screen) and `AlignMode.BOTTOM` to the
+  southernmost edge (smallest Y, visual bottom on screen); `align_objects`'s docstring and
+  `FR-AGENT-42` updated to match. **Owner decision:** the menu labels and the behaviour match
+  what the user sees on screen; the pre-#1125 behaviour was the bug.
+- **Read-back for propagation overrides and permaculture auto-assign (#1141):** added open read
+  tools `get_propagation_dates(species_key?)` and `get_permaculture_auto_assign()` without
+  modifying frozen `get_tasks`.
+- **Pre-package-2 tools on curves and construction geometry (#1131):** all 13 pre-package-2
+  tools now resolve curves and construction geometry (`include_curves=True`); `move_object`,
+  `set_object_position` and `list_object_properties` handle all four kinds.
+  Curves can be arranged and relayered. Construction helpers carry no layer.
+  Unsupported edits report the resolved item kind and name an applicable tool where one exists.
+- **Site tools follow-ups (#1117):** geographic `{lat, lon}` refusal reworded so it does not
+  start with `{` (preventing empty MCP error text); multi-object site queries build a single
+  one-pass `item_id -> object` index per call.

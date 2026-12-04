@@ -424,6 +424,7 @@ def import_dxf(
     cmd = create if not result.new_layers else CompoundCommand(
         [AddImportedLayersCommand(ctx.scene, result.new_layers), create],
         description=create.description,
+        english_description=create.english_description,
     )
     ctx.command_manager.execute(cmd)
     return {
@@ -433,7 +434,7 @@ def import_dxf(
         "layers_created": [layer.name for layer in result.new_layers],
         "skipped_count": result.skipped_count,
         "skipped_types": list(result.skipped_types),
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
     }
 
 

@@ -92,6 +92,17 @@ def _check_dates(h: Harness, bag: Bag, result: Result) -> None:
         TOMATO: {"indoor_sow": {"start": value["start"], "end": value["end"]}}}
 
 
+def _check_dates_read(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert value["overrides"] == [
+        {"species_key": TOMATO, "step_id": "indoor_sow", "start": SOW["start"], "end": SOW["end"]}
+    ]
+
+
+def _check_dates_empty(h: Harness, bag: Bag, result: Result) -> None:
+    assert result.value()["overrides"] == []
+
+
 def _check_reset(h: Harness, bag: Bag, result: Result) -> None:
     assert result.value()["start"] is None and h.project.propagation_overrides == {}
 
@@ -252,6 +263,18 @@ SCENARIOS: dict[str, Scenario] = {
                     "already has the status", setup=_task_done),
             Refusal(lambda bag: {"task_id": bag["manual"], "status": "done",
                                  "snooze_until": _in(3)}, "only goes with status 'snoozed'"),
+        ),
+    ),
+    "get_propagation_dates": Scenario(
+        setup=_tomato_with_dates,
+        call={},
+        check=_check_dates_read,
+        variants=(
+            Variant({"species_key": TOMATO}, check=_check_dates_read),
+            Variant({}, setup=_tomato, check=_check_dates_empty),
+        ),
+        refusals=(
+            Refusal({"species_key": "   "}, "species_key must be a non-empty string"),
         ),
     ),
     "set_propagation_dates": Scenario(

@@ -2781,6 +2781,7 @@ class PropertiesPanel(QWidget):
                                 QCoreApplication.translate(
                                     "Commands", "Move item (constrained)"
                                 ),
+                                english_description="Move item (constrained)",
                                 delta_frame="local",
                             )
                             if self._command_manager:

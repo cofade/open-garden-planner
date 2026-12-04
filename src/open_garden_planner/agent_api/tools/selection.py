@@ -184,11 +184,10 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         'RIGHT' aligns every EAST edge to the easternmost edge;
         'CENTER_H' puts every object's centre on the set's central north-south line
         (objects slide east or west);
-        'TOP' aligns every object's SOUTH edge to the southernmost edge of the set --
-        the lowest edge on screen, NOT the northern one the word suggests, because
-        the app's Align Top works on the smallest y;
-        'BOTTOM' aligns every NORTH edge to the northernmost edge of the set (the
-        highest on screen);
+        'TOP' aligns every object's NORTH edge to the northernmost edge of the set
+        (the highest edge on screen, largest y in the Y-up scene);
+        'BOTTOM' aligns every object's SOUTH edge to the southernmost edge of the
+        set (the lowest edge on screen, smallest y);
         'CENTER_V' puts every object's centre on the set's central east-west line
         (objects slide north or south).
         Rotated objects and groups use their outer frame. Each object's move is

@@ -411,28 +411,135 @@ def _cosmetic_to_device_pen(pen: QPen, cosmetic_scale: float) -> QPen:
     return device_pen
 
 
-def _replay_stroke(
+def _split_subpaths(path: QPainterPath) -> list[QPainterPath]:
+    """Split *path* into individual subpaths starting at each ``MoveToElement`` (#1029)."""
+    count = path.elementCount()
+    if count == 0:
+        return []
+    subpaths: list[QPainterPath] = []
+    current: QPainterPath | None = None
+    i = 0
+    while i < count:
+        el = path.elementAt(i)
+        if el.type == QPainterPath.ElementType.MoveToElement:
+            if current is not None and current.elementCount() > 0:
+                subpaths.append(current)
+            current = QPainterPath()
+            current.moveTo(el.x, el.y)
+            i += 1
+        elif el.type == QPainterPath.ElementType.LineToElement:
+            if current is None:
+                current = QPainterPath()
+                current.moveTo(el.x, el.y)
+            else:
+                current.lineTo(el.x, el.y)
+            i += 1
+        elif el.type == QPainterPath.ElementType.CurveToElement and i + 2 < count:
+            c1 = path.elementAt(i + 1)
+            c2 = path.elementAt(i + 2)
+            if current is None:
+                current = QPainterPath()
+            current.cubicTo(el.x, el.y, c1.x, c1.y, c2.x, c2.y)
+            i += 3
+        else:
+            i += 1
+    if current is not None and current.elementCount() > 0:
+        subpaths.append(current)
+    return subpaths
+
+
+def _clip_axis_aligned_segment(
+    mapped: QPainterPath,
+    clip_rect: QRectF,
+    half_w: float,
+    *,
+    flat_cap: bool = True,
+) -> tuple[float, float, float, float] | None:
+    """Clip a single straight horizontal/vertical segment to *clip_rect* with exact coverage (#1029).
+
+    Returns ``(x1, y1, x2, y2)`` when the clipped stroke with ``FlatCap`` is
+    pixel-identical to ``createStroke().intersected(clip_rect)``; returns ``None``
+    when the subpath is curved, oblique, multi-segment, runs within ``half_w``
+    of the parallel clip edge, or has an untouched non-``FlatCap`` endpoint
+    inside the clip (so the caller falls back to the exact outline fill and
+    preserves the interior cap).
+    """
+    if mapped.elementCount() != 2:
+        return None
+    e0, e1 = mapped.elementAt(0), mapped.elementAt(1)
+    if (
+        e0.type != QPainterPath.ElementType.MoveToElement
+        or e1.type != QPainterPath.ElementType.LineToElement
+    ):
+        return None
+    x0, y0, x1, y1 = float(e0.x), float(e0.y), float(e1.x), float(e1.y)
+    left, right = clip_rect.left(), clip_rect.right()
+    top, bottom = clip_rect.top(), clip_rect.bottom()
+    if abs(y0 - y1) <= _EPSILON:
+        y = 0.5 * (y0 + y1)
+        if y - half_w < top - _EPSILON or y + half_w > bottom + _EPSILON:
+            return None
+        lo, hi = (x0, x1) if x0 <= x1 else (x1, x0)
+        lo_clipped = lo < left - _EPSILON
+        hi_clipped = hi > right + _EPSILON
+        if not flat_cap and (not lo_clipped or not hi_clipped):
+            return None
+        clo, chi = max(lo, left), min(hi, right)
+        if chi <= clo + _EPSILON:
+            return None
+        return (clo, y, chi, y) if x0 <= x1 else (chi, y, clo, y)
+    if abs(x0 - x1) <= _EPSILON:
+        x = 0.5 * (x0 + x1)
+        if x - half_w < left - _EPSILON or x + half_w > right + _EPSILON:
+            return None
+        lo, hi = (y0, y1) if y0 <= y1 else (y1, y0)
+        lo_clipped = lo < top - _EPSILON
+        hi_clipped = hi > bottom + _EPSILON
+        if not flat_cap and (not lo_clipped or not hi_clipped):
+            return None
+        clo, chi = max(lo, top), min(hi, bottom)
+        if chi <= clo + _EPSILON:
+            return None
+        return (x, clo, x, chi) if y0 <= y1 else (x, chi, x, clo)
+    return None
+
+
+def _stroke_half_width(pen: QPen, transform: QTransform, cosmetic_scale: float) -> float:
+    if pen.isCosmetic():
+        width_px = pen.widthF() if pen.widthF() > 0.0 else 1.0
+        return 0.5 * width_px * cosmetic_scale
+    scale = max(
+        math.hypot(transform.m11(), transform.m12()),
+        math.hypot(transform.m21(), transform.m22()),
+    )
+    width = pen.widthF() if pen.widthF() > 0.0 else 1.0
+    return 0.5 * width * scale
+
+
+def _draw_editable_stroke(
+    painter: QPainter, state: _State, path: QPainterPath, cosmetic_scale: float
+) -> None:
+    pen = state.pen
+    if pen.isCosmetic():
+        painter.setWorldTransform(QTransform())
+        painter.setPen(_cosmetic_to_device_pen(pen, cosmetic_scale))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPath(state.transform.map(path))
+        return
+    painter.setWorldTransform(state.transform)
+    painter.setPen(pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawPath(path)
+
+
+def _draw_clipped_outline(
     painter: QPainter,
     state: _State,
     path: QPainterPath,
-    *,
-    cosmetic_scale: float = 1.0,
+    clip: _Clip,
+    cosmetic_scale: float,
 ) -> None:
-    pen, clip = state.pen, state.clip
-    centre_line = state.transform.mapRect(path.controlPointRect())
-    if clip is None or clip.contains(centre_line):
-        if pen.isCosmetic():
-            painter.setWorldTransform(QTransform())
-            painter.setPen(_cosmetic_to_device_pen(pen, cosmetic_scale))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawPath(state.transform.map(path))
-            return
-        painter.setWorldTransform(state.transform)
-        painter.setPen(pen)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawPath(path)
-        return
-    # A clipped stroke: its outline, cut to the clip, as a fill.
+    pen = state.pen
     if pen.isCosmetic():
         device_pen = _cosmetic_to_device_pen(pen, cosmetic_scale)
         outline = QPainterPathStroker(device_pen).createStroke(state.transform.map(path))
@@ -446,6 +553,64 @@ def _replay_stroke(
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(pen.brush())
     painter.drawPath(outline)
+
+
+def _replay_stroke(
+    painter: QPainter,
+    state: _State,
+    path: QPainterPath,
+    *,
+    cosmetic_scale: float = 1.0,
+) -> None:
+    pen, clip = state.pen, state.clip
+    centre_line = state.transform.mapRect(path.controlPointRect())
+    if clip is None or clip.contains(centre_line):
+        _draw_editable_stroke(painter, state, path, cosmetic_scale)
+        return
+    # QSvgRenderer composites intersecting translucent subpaths even when they
+    # share one SVG stroke. A filled outline gives the coverage of the original draw.
+    subpaths = _split_subpaths(path)
+    if len(subpaths) > 1 and (state.opacity < 1.0 or pen.color().alpha() < 255):
+        _draw_clipped_outline(painter, state, path, clip, cosmetic_scale)
+        return
+    can_clip_segment = (
+        clip.rect is not None
+        and pen.style() == Qt.PenStyle.SolidLine
+        and pen.brush().style() == Qt.BrushStyle.SolidPattern
+        and (
+            pen.isCosmetic()
+            or (
+                state.transform.type() in _AXIS_ALIGNED
+                and abs(abs(state.transform.m11()) - abs(state.transform.m22())) <= _EPSILON
+            )
+        )
+    )
+    if not can_clip_segment or clip.rect is None:
+        _draw_clipped_outline(painter, state, path, clip, cosmetic_scale)
+        return
+    half_w = _stroke_half_width(pen, state.transform, cosmetic_scale)
+    clipped = QPainterPath()
+    for sub in subpaths:
+        seg = _clip_axis_aligned_segment(
+            state.transform.map(sub),
+            clip.rect,
+            half_w,
+            flat_cap=pen.capStyle() == Qt.PenCapStyle.FlatCap,
+        )
+        if seg is None:
+            _draw_clipped_outline(painter, state, path, clip, cosmetic_scale)
+            return
+        clipped.moveTo(seg[0], seg[1])
+        clipped.lineTo(seg[2], seg[3])
+
+    device_pen = QPen(pen)
+    device_pen.setCosmetic(False)
+    device_pen.setWidthF(2.0 * half_w)
+    device_pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+    painter.setWorldTransform(QTransform())
+    painter.setPen(device_pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawPath(clipped)
 
 
 def _explicit_font(font: QFont) -> QFont:

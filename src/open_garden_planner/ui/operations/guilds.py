@@ -337,7 +337,7 @@ def insert_guild(
     ctx.command_manager.execute(command)
     return {
         "action": "insert_guild",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "guild_id": guild_id,
         "item_ids": [str(item.item_id) for item, _old, _new in changes],
         "dissolved_guild_id": None,
@@ -418,7 +418,7 @@ def add_to_guild(ctx: OpContext, *, item_id: str, guild_id: str, role: str) -> d
     ctx.command_manager.execute(command)
     return {
         "action": "add_to_guild",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "guild_id": guild_id,
         "item_ids": [str(item.item_id)],
         "dissolved_guild_id": dissolved,
@@ -442,7 +442,7 @@ def remove_from_guild(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
     ctx.command_manager.execute(command)
     return {
         "action": "remove_from_guild",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "guild_id": None,
         "item_ids": [str(member.item_id) for member, _old, _new in command.changes],
         "dissolved_guild_id": dissolved,

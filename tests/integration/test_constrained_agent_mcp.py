@@ -12,6 +12,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import pytest
@@ -139,3 +141,264 @@ def test_the_owners_manual_tests_through_mcp(window: Any, qtbot: Any) -> None:
     assert bench.parentItem() is not None
     assert out["layer"][0] is True and "member of a group" in out["layer"][1]
     assert manager.can_undo
+
+
+@pytest.mark.parametrize("gesture", ["panel", "drag"])
+def test_constrained_gui_moves_have_english_mcp_history(
+    window: Any, qtbot: Any, gesture: str
+) -> None:
+    from PyQt6.QtCore import QCoreApplication, QPointF
+
+    from tests.integration.constrained_cases import build_case, panel_position
+
+    view = window.canvas_view
+    with _german_translation():
+        items = build_case(view.operation_context, "DISTANCE")
+        moving, partner = items["A"], items["B"]
+        if gesture == "panel":
+            panel_position(view.operation_context, moving, window.properties_panel)
+            english = "Move item (constrained)"
+            german = QCoreApplication.translate("Commands", "Move item (constrained)")
+        else:
+            view._drag_start_positions = {moving: QPointF(moving.pos())}
+            view._constraint_propagated_starts = {partner: QPointF(partner.pos())}
+            for item in (moving, partner):
+                item.moveBy(50, 0)
+            view._finalize_drag_move()
+            english = "Move items (constrained)"
+            german = QCoreApplication.translate("Commands", "Move items (constrained)")
+
+        assert english != german
+        assert view.command_manager.undo_description == german
+        server, _ = start_server(
+            window._agent_host.build_dispatcher(), write_token=TOKEN, writes_enabled=True
+        )
+
+        async def body(ctx: Any) -> None:
+            http_client, ClientSession, url = ctx
+            async with (
+                http_client(url, headers={"Authorization": f"Bearer {TOKEN}"}) as (r, w, _),
+                ClientSession(r, w) as session,
+            ):
+                await session.initialize()
+                history = await session.call_tool("get_history", {})
+                assert history.structuredContent["next_undo_text"] == english
+                undo = await session.call_tool("undo", {})
+                assert undo.structuredContent["command_description"] == english
+                redo = await session.call_tool("redo", {})
+                assert redo.structuredContent["command_description"] == english
+
+        try:
+            _run(server, body, qtbot)
+        finally:
+            server.stop()
+        assert view.command_manager.undo_description == german
+
+
+@contextmanager
+def _german_translation() -> Iterator[None]:
+    from pathlib import Path
+
+    from PyQt6.QtCore import QCoreApplication, QTranslator
+
+    qm_path = (
+        Path(__file__).resolve().parents[2]
+        / "src"
+        / "open_garden_planner"
+        / "resources"
+        / "translations"
+        / "open_garden_planner_de.qm"
+    )
+    translator = QTranslator()
+    assert translator.load(str(qm_path))
+    app = QCoreApplication.instance()
+    assert app is not None
+    app.installTranslator(translator)
+    try:
+        yield
+    finally:
+        app.removeTranslator(translator)
+
+
+def test_constrained_move_and_history_stay_english_over_mcp_under_de_locale(
+    window: Any, qtbot: Any
+) -> None:
+    """#1112: constrained compound moves and get_history stay English over MCP under de.qm."""
+    from PyQt6.QtCore import QCoreApplication
+
+    with _german_translation():
+        manager = window.canvas_view.command_manager
+        fence = _rect(window, 1000.0, 1000.0, 400.0, 20.0)
+        shed = _rect(window, 1000.0, 1200.0, 300.0, 200.0, ObjectType.GARAGE_SHED)
+        ids = {"fence": str(fence.item_id), "shed": str(shed.item_id)}
+        server, _ = start_server(
+            window._agent_host.build_dispatcher(), write_token=TOKEN, writes_enabled=True
+        )
+
+        async def body(ctx: Any) -> None:
+            http_client, ClientSession, url = ctx
+            async with (
+                http_client(url, headers={"Authorization": f"Bearer {TOKEN}"}) as (r, w, _),
+                ClientSession(r, w) as session,
+            ):
+                await session.initialize()
+                await session.call_tool(
+                    "add_constraint",
+                    {
+                        "constraint_type": "DISTANCE",
+                        "a_item_id": ids["shed"],
+                        "b_item_id": ids["fence"],
+                        "value": 200.0,
+                    },
+                )
+                move_res = await session.call_tool(
+                    "move_object", {"item_id": ids["fence"], "dx": 0.0, "dy": 80.0}
+                )
+                hist_res = await session.call_tool("get_history", {})
+                undo_res = await session.call_tool("undo", {})
+                resize_res = await session.call_tool(
+                    "set_canvas_size", {"width_cm": 4000, "height_cm": 3000}
+                )
+                resize_hist = await session.call_tool("get_history", {})
+                assert not resize_res.isError and not resize_hist.isError
+                body.out = {  # type: ignore[attr-defined]
+                    "move": move_res.structuredContent,
+                    "history": hist_res.structuredContent,
+                    "undo": undo_res.structuredContent,
+                    "resize": resize_res.structuredContent,
+                    "resize_history": resize_hist.structuredContent,
+                }
+
+        try:
+            _run(server, body, qtbot)
+        finally:
+            server.stop()
+
+        out = body.out  # type: ignore[attr-defined]
+        assert out["move"]["undo_description"] == "Move item"
+        assert out["history"]["next_undo_text"] == "Move item"
+        assert out["undo"]["command_description"] == "Move item"
+        assert out["resize"]["undo_description"] == "Resize canvas"
+        assert out["resize_history"]["next_undo_text"] == "Resize canvas"
+        gui_label = QCoreApplication.translate("Commands", "Resize canvas")
+        assert gui_label != "Resize canvas"
+        assert manager.undo_description == gui_label
+
+
+def test_mcp_refusals_for_construction_layer_and_object_height(
+    window: Any, qtbot: Any
+) -> None:
+    """#1131 & #1117: construction-helper layer refusal, site-read cleanliness, and set_object_height refusals."""
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.ui.canvas.items import BackgroundImageItem, TextItem
+    from open_garden_planner.ui.canvas.items.construction_item import (
+        ConstructionCircleItem,
+        ConstructionLineItem,
+    )
+
+    scene = window.canvas_scene
+    manager = window.canvas_view.command_manager
+    locked_layer = Layer(name="Locked", locked=True)
+    extra_layer = Layer(name="Extra")
+    scene.add_layer(locked_layer)
+    scene.add_layer(extra_layer)
+
+    cline = ConstructionLineItem(QPointF(100.0, 100.0), QPointF(400.0, 100.0))
+    ccircle = ConstructionCircleItem(500.0, 500.0, 100.0)
+    scene.addItem(cline)
+    scene.addItem(ccircle)
+
+    locked_rect = RectangleItem(
+        0, 0, 200, 100, object_type=ObjectType.GARAGE_SHED, layer_id=locked_layer.id
+    )
+    scene.addItem(locked_rect)
+    a = _rect(window, 1000.0, 1000.0, 150.0, 100.0)
+    b = _rect(window, 1300.0, 1000.0, 150.0, 100.0)
+    note = TextItem(200.0, 200.0, "Note", layer_id=scene.active_layer.id)
+    scene.addItem(note)
+    background = BackgroundImageItem("plan.png", _placeholder=True)
+    scene.addItem(background)
+
+    window._project_manager.mark_clean()
+    manager.clear()
+
+    server, _ = start_server(
+        window._agent_host.build_dispatcher(), write_token=TOKEN, writes_enabled=True
+    )
+
+    async def body(ctx: Any) -> None:
+        http_client, ClientSession, url = ctx
+        async with (
+            http_client(url, headers={"Authorization": f"Bearer {TOKEN}"}) as (r, w, _),
+            ClientSession(r, w) as session,
+        ):
+            await session.initialize()
+            # Site reads leave dirty=False and undo_depth=0 (#1117).
+            extents = await session.call_tool("site_extents", {})
+            dirty_after_read = window._project_manager.is_dirty
+            depth_after_read = manager.undo_depth
+
+            # Construction helpers refused by set_object_layer (#1131).
+            res_cline = await session.call_tool(
+                "set_object_layer",
+                {"item_id": str(cline.item_id), "layer_id": str(extra_layer.id)},
+            )
+            res_ccircle = await session.call_tool(
+                "set_object_layer",
+                {"item_id": str(ccircle.item_id), "layer_id": str(extra_layer.id)},
+            )
+
+            # Height refuses locked items, notes, backgrounds and group members (#1117).
+            res_locked = await session.call_tool(
+                "set_object_height",
+                {"item_id": str(locked_rect.item_id), "height_cm": 250.0},
+            )
+            res_note = await session.call_tool(
+                "set_object_height",
+                {"item_id": str(note.item_id), "height_cm": 250.0},
+            )
+            res_image = await session.call_tool(
+                "set_object_height",
+                {"item_id": str(background.image_id), "height_cm": 250.0},
+            )
+            dirty_after_refusals = window._project_manager.is_dirty
+            depth_after_refusals = manager.undo_depth
+            await session.call_tool(
+                "group_objects", {"item_ids": [str(a.item_id), str(b.item_id)]}
+            )
+            res_member = await session.call_tool(
+                "set_object_height",
+                {"item_id": str(a.item_id), "height_cm": 250.0},
+            )
+            body.out = {  # type: ignore[attr-defined]
+                "extents_err": extents.isError,
+                "dirty_after_read": dirty_after_read,
+                "depth_after_read": depth_after_read,
+                "cline": (res_cline.isError, res_cline.content[0].text),
+                "ccircle": (res_ccircle.isError, res_ccircle.content[0].text),
+                "locked": (res_locked.isError, res_locked.content[0].text),
+                "note": (res_note.isError, res_note.content[0].text),
+                "image": (res_image.isError, res_image.content[0].text),
+                "dirty_after_refusals": dirty_after_refusals,
+                "depth_after_refusals": depth_after_refusals,
+                "member": (res_member.isError, res_member.content[0].text),
+            }
+
+    try:
+        _run(server, body, qtbot)
+    finally:
+        server.stop()
+
+    out = body.out  # type: ignore[attr-defined]
+    assert out["extents_err"] is False
+    assert out["dirty_after_read"] is False
+    assert out["depth_after_read"] == 0
+    assert out["cline"][0] is True and "construction_line" in out["cline"][1]
+    assert out["ccircle"][0] is True and "construction_circle" in out["ccircle"][1]
+    assert out["locked"][0] is True and "locked" in out["locked"][1].lower()
+    assert out["note"][0] is True and "no vertical height" in out["note"][1].lower()
+    assert out["image"][0] is True and "No object with id" in out["image"][1]
+    assert out["dirty_after_refusals"] is False
+    assert out["depth_after_refusals"] == 0
+    assert out["member"][0] is True and "group" in out["member"][1].lower()

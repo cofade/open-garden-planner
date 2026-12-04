@@ -39,6 +39,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         listed here; they have their own tools (set_object_position,
         resize_object, rotate_object, set_object_layer, arrange_object,
         set_parent_bed). A plant's own details are read with get_plant_details.
+        Arcs, bezier curves and helper (construction) lines and circles are
+        accepted (reporting whatever editable properties they expose, if any).
 
         Args:
             item_id: The object's stable UUID (from list_objects/get_object).
@@ -95,6 +97,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             any of the keys, any value is invalid or out of range, nothing would
             change, or an object is on a locked layer (unlock it with
             set_layer_property(layer_id, locked=False)) or is a journal pin.
+            Arcs, bezier curves and construction lines/circles are accepted for
+            the keys list_object_properties reports on them (or refused if a key
+            does not apply).
             One Ctrl+Z (or the undo tool) undoes the whole call, for every object.
 
             Args:
@@ -125,7 +130,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             The allowed types depend on the object's shape: list_object_properties
             names them ('object_types'). Objects that already have the type are
             left unchanged. Fails, and nothing changes, if a type is not allowed
-            for one of the objects, every object already has it, or an object is
+            for one of the objects (including arcs, bezier curves and
+            construction lines/circles), every object already has it, or an object is
             on a locked layer, is a journal pin or is a member of a group.
             One Ctrl+Z (or the undo tool) undoes the whole call.
 
@@ -199,8 +205,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             source and plan date, exactly as get_object_height would report.
 
             Fails if the id is unknown, the object is a group member, a journal
-            pin, on a locked layer, or has no footprint to give a height to
-            (for example the background image). Example:
+            pin, an arc, Bezier curve or construction line/circle (no vertical
+            height), on a locked layer, or has no footprint to give a height to
+            (for example a text note). Example:
             set_object_height("<house id>", 520) -> height_cm 520, source custom.
 
             Args:

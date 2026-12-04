@@ -43,7 +43,11 @@ from open_garden_planner.core.operations import OperationRefused
 #: The kinds of canvas object the rules distinguish.
 Kind = Literal[
     "rectangle", "ellipse", "polygon", "circle", "polyline", "text", "callout",
-    "group", "reference_point", "other",
+    "group", "reference_point",
+    # Curves and construction helpers have no table property; named so a refusal says
+    # what the object is rather than "other" (#1131). Every rule treats them as "other".
+    "arc", "bezier", "construction_line", "construction_circle",
+    "other",
 ]
 
 #: How a value is written at the agent boundary.
@@ -466,6 +470,11 @@ def group_keys(group: str) -> tuple[str, ...]:
     return tuple(spec.key for spec in PROPERTIES if spec.group == group)
 
 
+def indefinite_article(word: str) -> str:
+    """``a`` or ``an`` for an agent-facing kind name (``an arc``, #1131)."""
+    return "an" if word[:1].lower() in "aeiou" else "a"
+
+
 def validate_request(facts: ItemFacts, values: Mapping[str, Any]) -> dict[str, Any]:
     """Validate a whole ``{key: value}`` request for one object; change nothing.
 
@@ -481,9 +490,11 @@ def validate_request(facts: ItemFacts, values: Mapping[str, Any]) -> dict[str, A
     for key, value in values.items():
         spec = spec_for(key)
         if not spec.applies(facts):
+            subject = str(facts.object_type or facts.kind)
+            article = indefinite_article(subject).capitalize()
             raise PropertyRefused(
                 "not_applicable",
-                f"A {facts.object_type or facts.kind} object has no property {key!r}; "
+                f"{article} {subject} object has no property {key!r}; "
                 "list_object_properties names the ones it has.",
             )
         out[key] = spec.validate(facts, value)

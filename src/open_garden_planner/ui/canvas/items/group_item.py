@@ -25,6 +25,16 @@ from .handle_geometry import selection_frame_rect
 from .resize_handle import RotationHandleMixin
 
 
+def is_group_member(item: QGraphicsItem) -> bool:
+    """Whether an ancestor of the item is a group."""
+    parent = item.parentItem()
+    while parent is not None:
+        if isinstance(parent, GroupItem):
+            return True
+        parent = parent.parentItem()
+    return False
+
+
 def groupable_selection(items: list[QGraphicsItem]) -> list[QGraphicsItem]:
     """The selection ``Ctrl+G`` acts on (issue #674).
 

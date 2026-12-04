@@ -50,7 +50,7 @@ def write_result(
     """The plain dict every record write returns (``RecordWriteResult``)."""
     return {
         "action": action,
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "record_id": record_id,
         "target_id": target_id,
         "pin_id": pin_id,

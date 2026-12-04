@@ -1093,7 +1093,7 @@ def save_camera_tour(
     ctx.command_manager.execute(command)
     return {
         "action": "save_camera_tour",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "name": tour.name,
         "replaced": existing is not None,
         "tour": tour.to_dict(),
@@ -1133,7 +1133,7 @@ def rename_camera_tour(ctx: OpContext, *, name: str, new_name: str) -> dict[str,
     ctx.command_manager.execute(command)
     return {
         "action": "rename_camera_tour",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "name": cleaned,
         "previous_name": tour.name,
     }
@@ -1149,6 +1149,6 @@ def delete_camera_tour(ctx: OpContext, *, name: str) -> dict[str, Any]:
     ctx.command_manager.execute(command)
     return {
         "action": "delete_camera_tour",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "name": tour.name,
     }

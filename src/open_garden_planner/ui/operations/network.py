@@ -256,7 +256,7 @@ def apply_species_record(
     return {
         "action": "apply_online_species",
         "item_id": item_id,
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "scientific_name": str(merged.get("scientific_name") or ""),
         "common_name": str(merged.get("common_name") or ""),
         "source": str(merged.get("data_source") or ""),
@@ -515,15 +515,22 @@ def apply_satellite_background(
         parts.append(DeleteItemsCommand(scene, old_images))
     parts.append(ResizeCanvasCommand(scene, width_cm, height_cm))
     parts.append(
-        CreateItemCommand(scene, item, QCoreApplication.translate("Commands", "background image"))
+        CreateItemCommand(
+            scene,
+            item,
+            QCoreApplication.translate("Commands", "background image"),
+            english_item_type="background image",
+        )
     )
     command = CompoundCommand(
-        parts, description=QCoreApplication.translate("Commands", "Load satellite background")
+        parts,
+        description=QCoreApplication.translate("Commands", "Load satellite background"),
+        english_description="Load satellite background",
     )
     ctx.command_manager.execute(command)
     return {
         "action": "load_satellite_background",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "canvas_width_cm": width_cm,
         "canvas_height_cm": height_cm,
         "replaced_images": len(old_images),

@@ -530,7 +530,9 @@ def plan_constrained(
     if refusal is not None:
         raise refusal
     final = primary if follow is None else CompoundCommand(
-        [primary, follow], primary.description
+        [primary, follow],
+        primary.description,
+        english_description=primary.english_description,
     )
     return final, list(getattr(follow, "moved_items", []))
 
@@ -635,4 +637,10 @@ def register_live_edit_with_solve(
     notify = getattr(command, "notify_applied", None)
     if callable(notify):
         notify()
-    manager.register_applied(CompoundCommand([command, follow], command.description))
+    manager.register_applied(
+        CompoundCommand(
+            [command, follow],
+            command.description,
+            english_description=command.english_description,
+        )
+    )

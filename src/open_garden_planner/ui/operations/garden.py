@@ -581,7 +581,7 @@ def set_succession_plan(
         dialog_cmd = SetSuccessionPlanCommand(ctx.project_manager, bed_id, plan)
         ctx.command_manager.execute(dialog_cmd)
         return WriteResult(
-            action="set_succession_plan", undo_description=dialog_cmd.description,
+            action="set_succession_plan", undo_description=dialog_cmd.english_description,
         ).model_dump()
 
     resolve_soil_bed(ctx, bed_id)
@@ -1139,7 +1139,7 @@ def record_soil_test(
     return WriteResult(
         action="record_soil_test",
         # The command's own label, as get_history shows it (it said "Remove soil test").
-        undo_description=command.description,
+        undo_description=command.english_description,
     ).model_dump()
 
 
@@ -1313,7 +1313,7 @@ def set_species(
         ctx.command_manager.execute(cmd)
         refresh_soil_mismatches(ctx)
         resulting_key = None
-        undo_description = cmd.description
+        undo_description = cmd.english_description
     else:
         record = lookup_species(species)
         if record is None:
@@ -1366,13 +1366,8 @@ def set_species(
             )
             refresh_soil_mismatches(ctx)
         resulting_key = species_dict.get("scientific_name") or species
-        # The command's label is a constant; name it directly rather than
-        # reading the undo stack's top or constructing a throwaway command.
-        # INVARIANT: this string must equal ApplySpeciesCommand.description;
-        # it is the same label the real command would have produced.
-        undo_description = QCoreApplication.translate(
-            "Commands", "Apply species data"
-        )
+        # Stable English label for the Agent API (#1112); matches ApplySpeciesCommand.english_description.
+        undo_description = "Apply species data"
 
     cx, cy = item_center(ctx, item)
     return {
@@ -1458,7 +1453,7 @@ def set_parent_bed(
     return {
         "item_id": item_id,
         "action": "set_parent_bed",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "x": cx,
         "y": cy,
         "bed_membership_changed": True,
@@ -2187,14 +2182,18 @@ def create_plant_grid(
         for position in plan["positions"]
     ]
     create = CreateItemsCommand(
-        ctx.scene, items, QCoreApplication.translate("PlantGridTool", "plants"))
+        ctx.scene,
+        items,
+        QCoreApplication.translate("PlantGridTool", "plants"),
+        english_item_type="plants",
+    )
     command = CompoundCommand([create, GroupCommand(ctx.scene, items)]) if group else create
     ctx.command_manager.execute(command)
     parent = items[0].parentItem() if group else None
     record = plan["species"]
     return {
         "action": "create_plant_grid",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_ids": [str(item.item_id) for item in items],
         "group_id": str(parent.item_id) if parent is not None else None,
         "species_key": species_key(record) or None,

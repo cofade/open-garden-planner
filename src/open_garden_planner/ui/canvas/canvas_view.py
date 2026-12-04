@@ -2211,6 +2211,13 @@ class CanvasView(QGraphicsView):
         return None
 
     def _report_constraint_refusal(self, refused: OperationRefused) -> OperationRefused | None:
+        if refused.code == "group_member":
+            self.set_status_message(
+                self.tr(
+                    "Cannot add a constraint to a group member; ungroup first or constrain the group itself."
+                )
+            )
+            return None
         if refused.code == "attached_reference_point":
             from open_garden_planner.ui.reference_points import attachment_constraint_message
 
@@ -4363,6 +4370,9 @@ class CanvasView(QGraphicsView):
                 delta_frame="local",
                 uniform=len(item_deltas) == 1 and not has_propagated and not has_children,
                 description=desc,
+                english_description=(
+                    "Move items (constrained)" if has_propagated else "Move item"
+                ),
                 links=links,
             )
             self._command_manager.execute(command)
@@ -5868,8 +5878,20 @@ class CanvasView(QGraphicsView):
             self.set_status_message(self.tr("Select 2 or more items to group"))
             return
 
-        # The one body Ctrl+G and the agent's group_objects share (#817).
-        group_items(self.operation_context, selected)
+        # The one body Ctrl+G and the agent's group_objects share (#817). Its
+        # refusals are status-bar messages, never the process-wide error dialog
+        # (#1145: a constrained object cannot become a member).
+        try:
+            group_items(self.operation_context, selected)
+        except OperationRefused as refused:
+            if refused.code != "constrained":
+                raise
+            self.set_status_message(
+                self.tr(
+                    "A constrained object cannot be grouped; remove its constraints first."
+                )
+            )
+            return
         self.set_status_message(self.tr("Grouped {n} items").format(n=len(selected)))
 
     def ungroup_selected(self) -> None:

@@ -4,6 +4,7 @@ All modifications to the canvas are wrapped in commands that can be
 executed, undone, and redone.
 """
 
+import threading
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
@@ -31,6 +32,48 @@ if TYPE_CHECKING:
         ConstraintType,
     )
     from open_garden_planner.models.layer import Layer
+
+
+_ENGLISH_DESCRIPTIONS = threading.local()
+
+
+def wants_english_command_description() -> bool:
+    """Whether the current reader needs the untranslated command label."""
+    return bool(getattr(_ENGLISH_DESCRIPTIONS, "active", False))
+
+
+@contextmanager
+def english_command_descriptions() -> Iterator[None]:
+    """Return untranslated English source strings from ``Command.description`` (#1112)."""
+    prev = wants_english_command_description()
+    _ENGLISH_DESCRIPTIONS.active = True
+    try:
+        yield
+    finally:
+        _ENGLISH_DESCRIPTIONS.active = prev
+
+
+_QT_CORE_APP = QCoreApplication
+_TRANSLATE_ATTR = "translate"
+
+
+class _CommandTranslator:
+    """Drop-in ``QCoreApplication.translate`` shim that honours ``english_command_descriptions``."""
+
+    @staticmethod
+    def translate(
+        context: str,
+        source_text: str,
+        disambiguation: str | None = None,
+        n: int = -1,
+    ) -> str:
+        if wants_english_command_description():
+            return source_text
+        fn = getattr(_QT_CORE_APP, _TRANSLATE_ATTR)
+        return str(fn(context, source_text, disambiguation, n))
+
+
+QCoreApplication = _CommandTranslator  # type: ignore[misc, assignment]
 
 
 class Command(ABC):
@@ -64,6 +107,12 @@ class Command(ABC):
     def description(self) -> str:
         """Human-readable description of the command."""
         pass
+
+    @property
+    def english_description(self) -> str:
+        """Stable English description for the Agent API (ADR-084, #1112)."""
+        with english_command_descriptions():
+            return self.description
 
     @abstractmethod
     def execute(self) -> None:
@@ -324,6 +373,13 @@ class CommandManager(QObject):
             return self._undo_stack[-1].description
         return None
 
+    @property
+    def undo_english_description(self) -> str | None:
+        """Stable English description of the command that would be undone (#1112)."""
+        if self._undo_stack:
+            return self._undo_stack[-1].english_description
+        return None
+
     def peek_undo(self) -> Command | None:
         """Return the top of the undo stack without removing it (#559).
 
@@ -338,6 +394,13 @@ class CommandManager(QObject):
         """Description of the command that would be redone."""
         if self._redo_stack:
             return self._redo_stack[-1].description
+        return None
+
+    @property
+    def redo_english_description(self) -> str | None:
+        """Stable English description of the command that would be redone (#1112)."""
+        if self._redo_stack:
+            return self._redo_stack[-1].english_description
         return None
 
 
@@ -952,6 +1015,8 @@ class CreateItemCommand(Command):
         scene: QGraphicsScene,
         item: QGraphicsItem,
         item_type: str = "item",
+        *,
+        english_item_type: str | None = None,
     ) -> None:
         """Initialize the create command.
 
@@ -959,10 +1024,12 @@ class CreateItemCommand(Command):
             scene: The scene to add the item to
             item: The item to add
             item_type: Description of item type (e.g., "rectangle", "polygon")
+            english_item_type: Optional untranslated English item type for Agent API results (#1112).
         """
         self._scene = scene
         self._item = item
         self._item_type = item_type
+        self._english_item_type = english_item_type
         # Link bookkeeping for #443: a newly drawn BED can change the link of
         # plants that were already standing inside it, and a new PLANT must be
         # linked to the bed it lands in. Captured before the item is added.
@@ -974,6 +1041,13 @@ class CreateItemCommand(Command):
         return QCoreApplication.translate("Commands", "Create {item_type}").format(
             item_type=item_type_label(self._item_type)
         )
+
+    @property
+    def english_description(self) -> str:
+        """Stable English description for the Agent API (#1112)."""
+        if self._english_item_type is not None:
+            return f"Create {self._english_item_type}"
+        return super().english_description
 
     def _membership_change(self) -> BedMembershipChange | None:
         from open_garden_planner.core.plant_renderer import is_plant_type
@@ -1017,6 +1091,8 @@ class CreateItemsCommand(Command):
         scene: QGraphicsScene,
         items: list[QGraphicsItem],
         item_type: str = "items",
+        *,
+        english_item_type: str | None = None,
     ) -> None:
         """Initialize the create items command.
 
@@ -1024,10 +1100,12 @@ class CreateItemsCommand(Command):
             scene: The scene to add the items to
             items: List of items to add
             item_type: Description of item type (e.g., "pasted objects")
+            english_item_type: Optional untranslated English item type for Agent API results (#1112).
         """
         self._scene = scene
         self._items = list(items)  # Copy the list
         self._item_type = item_type
+        self._english_item_type = english_item_type
         # See CreateItemCommand: pasting/duplicating a bed can re-link plants
         # that already stood where the copy lands (#443).
         self._membership: BedMembershipChange | None = None
@@ -1066,6 +1144,16 @@ class CreateItemsCommand(Command):
         return QCoreApplication.translate("Commands", "Create {count} {item_type}").format(
             count=count, item_type=item_type_label(self._item_type)
         )
+
+    @property
+    def english_description(self) -> str:
+        """Stable English description for the Agent API (#1112)."""
+        if self._english_item_type is not None:
+            count = len(self._items)
+            if count == 1:
+                return f"Create {self._english_item_type}"
+            return f"Create {count} {self._english_item_type}"
+        return super().english_description
 
     def execute(self) -> None:
         """Add the items to the scene and reconcile every link the copy affects."""
@@ -1725,13 +1813,20 @@ class CompoundCommand(Command):
     of its own mutations is that command's contract to keep clean, as before.)
     """
 
-    def __init__(self, commands: Sequence[Command], description: str | None = None) -> None:
+    def __init__(
+        self,
+        commands: Sequence[Command],
+        description: str | None = None,
+        *,
+        english_description: str | None = None,
+    ) -> None:
         # a tuple: the two flags below are computed once, so the set of commands they
         # describe must not be able to change afterwards
         self._commands = tuple(commands)
         if not self._commands:
             raise ValueError("CompoundCommand needs at least one command")
         self._description = description
+        self._english_description = english_description
         # a compound of no-ops records nothing, like a single no-op command
         self.is_noop = all(getattr(command, "is_noop", False) for command in self._commands)
         # the scene's restack scans ask these of the ONE command it ran: a step that
@@ -1742,6 +1837,12 @@ class CompoundCommand(Command):
     @property
     def description(self) -> str:
         return self._description or self._commands[0].description
+
+    @property
+    def english_description(self) -> str:
+        if self._english_description is not None:
+            return self._english_description
+        return self._description or self._commands[0].english_description
 
     @property
     def commands(self) -> tuple[Command, ...]:
@@ -2808,16 +2909,26 @@ class AlignItemsCommand(_MoveItemDeltasCommand):
         item_deltas: list[tuple[QGraphicsItem, QPointF]],
         description_text: str | None = None,
         *,
+        english_description: str | None = None,
         delta_frame: Literal["scene", "local"] = "scene",
     ) -> None:
         super().__init__(list(item_deltas), delta_frame=delta_frame)
         self._description_text = description_text
+        self._english_description = english_description
 
     @property
     def description(self) -> str:
         if self._description_text is not None:
             return self._description_text
         return QCoreApplication.translate("Commands", "Align items")
+
+    @property
+    def english_description(self) -> str:
+        if self._english_description is not None:
+            return self._english_description
+        if self._description_text is not None:
+            return self._description_text
+        return "Align items"
 
 
 class DeleteVertexCommand(Command):
@@ -4607,6 +4718,8 @@ class ArrangeItemsCommand(Command):
         scene: QGraphicsScene,
         new_orders: dict[UUID, list[QGraphicsItem]],
         description_text: str,
+        *,
+        english_description: str | None = None,
     ) -> None:
         """Initialise the command.
 
@@ -4617,12 +4730,14 @@ class ArrangeItemsCommand(Command):
                 bottom-to-top item order.
             description_text: Already-translated description for the undo
                 menu; callers should pass a tr()/translate() result.
+            english_description: Optional untranslated English description for Agent API results (#1112).
         """
         self._scene = scene
         self._new_orders: dict[UUID, list[QGraphicsItem]] = {
             layer_id: list(items) for layer_id, items in new_orders.items()
         }
         self._description_text = description_text
+        self._english_description = english_description
         # Snapshot the CURRENT rank of every top-level item in every
         # affected layer -- before execute() renumbers anything.
         self._old_ranks: dict[QGraphicsItem, int | None] = {}
@@ -4635,6 +4750,11 @@ class ArrangeItemsCommand(Command):
     def description(self) -> str:
         """Human-readable description."""
         return self._description_text
+
+    @property
+    def english_description(self) -> str:
+        """Stable English description for the Agent API (#1112)."""
+        return self._english_description or self._description_text
 
     def execute(self) -> None:
         """Renumber each affected layer's items to STACK_STEP multiples."""

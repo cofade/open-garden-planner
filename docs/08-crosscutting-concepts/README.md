@@ -4805,7 +4805,7 @@ the `garden://plant-lists` resource reads the library store itself) and `plan_da
 `plan-my-week` prompt's default date; else today). The app has both capabilities; a stub has
 one only when it answers that operation.
 
-The registered surface with editing on is **219 tools, 7 resources and 6 prompts** (63 tools
+The registered surface with editing on is **221 tools, 7 resources and 6 prompts** (65 tools
 with the write gate off, all of them `open`; `tests/data/agent_api_surface.json` is the exact
 record):
 
@@ -4813,7 +4813,7 @@ record):
 |---------|-------|-------------|------------------------|
 | `core` | 57 | 23: `find_objects`, `get_diagnostics`, `get_history`, `get_object`, `get_object_height`, `get_plan_summary`, `list_creatable_types`, `list_layers`, `list_object_heights`, `list_object_properties`, `list_objects`, the seven `measure_*`, `nearest_objects`, `objects_in`, `objects_in_region`, `plants_in_bed`, `site_extents` | 34: object create/move/position/delete (single and several), arrange, layers (create, rename, delete, reorder, active, property, object layer, several objects' layer), group/ungroup, copy/cut/paste/duplicate, properties, type, height, canvas size, background images (import, list, set, calibrate, remove, satellite), `undo`, `redo` |
 | `cad` | 37 | 4: `get_geometry`, `list_anchors`, `list_constraints`, `list_guides` | 33: resize, rotate, vertices, curves, arcs, text, construction lines and circles, reference points, trim/extend/split/offset/fillet/chamfer, mirror, boolean, align, distribute, the four arrays, constraints and the position lock, guides |
-| `garden` | 62 | 23: companions and compatible sets, placement, succession, tasks and calendar, soil status/mismatches/amendments, shopping list, location, north orientation, plant details, guilds, the record lists | 39: species and bed links, plant grids, succession plans, manual tasks and task status, soil tests, harvest, pest and journal records, propagation dates, planting records, amendment preferences, shopping items, location, north orientation, seasons, guilds, food-forest layers, online species |
+| `garden` | 64 | 25: companions and compatible sets, placement, succession, tasks and calendar, soil status/mismatches/amendments, shopping list, location, north orientation, plant details, guilds, the record lists, `get_propagation_dates`, `get_permaculture_auto_assign` | 39: species and bed links, plant grids, succession plans, manual tasks and task status, soil tests, harvest, pest and journal records, propagation dates, planting records, amendment preferences, shopping items, location, north orientation, seasons, guilds, food-forest layers, online species |
 | `library` | 20 | 5: `export_plant_list`, `list_custom_plants`, `list_plant_lists`, `list_seed_packets`, `search_plant_catalog` | 15: plant lists and favourites, custom plants, seed packets, guild templates, `search_plants_online`, `fetch_companion_data` |
 | `files` | 17 | 0 | 17: new/open/save, templates, recent plans, PDF/DXF/CSV/PNG/SVG export, DXF import, printing |
 | `view` | 24 | 7: `get_3d_state`, `get_selection`, `get_sun_clock`, `get_view_state`, `list_camera_tours`, `render_3d_view`, `render_canvas_image` | 17: workspace mode, 3D camera/analysis/walk/weather/years/photo mode, photos and tours, the plan's saved tours (save, rename, delete), active tool, selection, view state, sun clock |
@@ -4845,8 +4845,10 @@ south-west, 1 south-east, 2 north-east, 3 north-west before it turns). Arcs, bez
 the helper lines and circles are not `GardenItemMixin` items; `resolve_item(...,
 include_curves=True)` finds them for `delete_object`, `get_geometry`, `set_curve_geometry` and
 the drawing-board tools (which refuse a kind they cannot edit by name), and
-`resolve.resolve_ids(..., include_curves=True)` for every package-2 list tool (the package-2
-review: the master single-object tools such as `move_object` still do not find them).
+`resolve.resolve_ids(..., include_curves=True)` for every package-2 list tool. Since #1131
+the pre-package-2 single-object tools resolve them too (`move_object`, `set_object_position`,
+`arrange_object`, `set_object_layer`, `list_object_properties`); an unsupported edit refuses
+by the resolved kind, never `"No object with id"`.
 
 **The object property table (#816, ADR-084).** Every property the Properties panel
 edits is one `PropertySpec` row in the Qt-free `core/object_properties.py` (tool key,
@@ -4975,7 +4977,7 @@ in-memory, read-only `.ogp`-shaped dict (it does NOT run the journal-pin sync th
 the curated pydantic `schema.py` (`PlanSummary`); object classification inlines the
 bed/plant `ObjectType` name sets, drift-guarded by `tests/unit/test_agent_api_mapping.py`.
 
-**Site measurements and heights (FR-AGENT-33/34).** Nine more read tools answer "how far / how big / how tall" from the same snapshot (`core/agent/site_queries.py` over `core/site_measure.py`, Qt-free, no provider seam). Pick by question: centre-to-centre `measure_distance`, edge-to-edge `measure_clearance`, point-to-point `measure_points` (bearing uses the plan's `north_angle_deg`, not the canvas angle), along a route `measure_path`, point-to-edge `measure_to_object`. Inputs are untrusted: finite numbers within 100 km, at most 200 path points; unknown ids return null. A `{lat, lon}` point needs a georeference and otherwise errors. Heights are `core/object_height.resolve_height` at the snapshot's plan date.
+**Site measurements and heights (FR-AGENT-33/34).** Nine more read tools answer "how far / how big / how tall" from the same snapshot (`core/agent/site_queries.py` over `core/site_measure.py`, Qt-free, no provider seam). Pick by question: centre-to-centre `measure_distance`, edge-to-edge `measure_clearance`, point-to-point `measure_points` (bearing uses the plan's `north_angle_deg`, not the canvas angle), along a route `measure_path`, point-to-edge `measure_to_object`. Inputs are untrusted: finite numbers within 100 km, at most 200 path points; an unknown target id returns null, but an unknown id supplied as a point is a tool error. Geographic `{lat, lon}` points are not supported yet and always return an explicit refusal. Heights are `core/object_height.resolve_height` at the snapshot's plan date.
 
 **Read/query tools (US-D1.2).** `build_server`/`AgentApiServer` take the app's
 `OperationDispatcher` (Qt-free; until #826 a bundle of main-thread-marshaled callables);
@@ -5428,8 +5430,8 @@ refusals and the duplicate-UUID guard); the body under each operation takes live
 the one the GUI's Group, Ungroup, Align, Distribute, Arrange and Delete entries and the nudge
 share. A GUI selection can hold items without an id and, in drill-down, group members, so the
 GUI never passes ids. Compass facts an agent needs, pinned by
-`tests/unit/test_selection_operations.py`: `align_objects` mode `TOP` aligns the SOUTH edges and
-`BOTTOM` the NORTH edges (the scene is Y-up and the menu works on the smallest y), `LEFT` and
+`tests/unit/test_selection_operations.py`: `align_objects` mode `TOP` aligns the NORTH (visual top, max y) edges and
+`BOTTOM` the SOUTH (visual bottom, min y) edges (`#1125`), `LEFT` and
 `RIGHT` the west and east edges; `distribute_objects` keeps the two outermost objects.
 
 **i18n.** MCP tool/resource/prompt descriptions are an English API contract
@@ -11893,8 +11895,8 @@ package 2 (#817-#820, #832; 127 tools). Before it, 18 tests with 9 domain tests 
 10 s under `-n 6`; with 8 domains before #816 it took 10-18 s.
 
 **The state during the close-out (#826 in progress, measured 2026-12-02).** `check_agent_parity.py` passes;
-`tests/parity` has one scenario per registered tool (219, pinned by
-`test_every_registered_tool_has_exactly_one_scenario`); the exemption list is empty; G3's
+`tests/parity` has one scenario per registered tool (219 at the time; 221 since
+#1141, pinned by `test_every_registered_tool_has_exactly_one_scenario`); the exemption list is empty; G3's
 baseline is zero. The other baselines are NOT zero; #826's acceptance row asks for zero (apart
 from the live-preview entries), so that row is unmet (TD-043) and burns down in follow-up pull
 requests: G1 counts 34 constructions of 21 command classes and 26 pushes, G2 34 writes of 27

@@ -554,6 +554,9 @@ def test_deleting_a_group_removes_a_childs_constraint(qtbot) -> None:
 
     Before the fix the group vanished but its child's constraint stayed in the
     graph and was written to the plan with a dead anchor (round-7 review P1).
+    Since #1145 grouping a constrained object is refused, so this test builds the
+    state a legacy plan can still hold: group first, then attach the constraint
+    directly to the graph.
     """
     from open_garden_planner.core.constraints import AnchorRef
     from open_garden_planner.core.measure_snapper import AnchorType
@@ -564,17 +567,17 @@ def test_deleting_a_group_removes_a_childs_constraint(qtbot) -> None:
     peer = _rectangle(layer_id=scene.active_layer.id)
     scene.addItem(child)
     scene.addItem(peer)
+    child.setSelected(True)
+    peer.setSelected(True)
+    view.group_selected()
+    group = child.parentItem()
+    assert group is not None
     graph = scene.constraint_graph
     graph.add_constraint(
         AnchorRef(item_id=child.item_id, anchor_type=AnchorType.CENTER),
         AnchorRef(item_id=peer.item_id, anchor_type=AnchorType.CENTER),
         50.0,
     )
-    child.setSelected(True)
-    peer.setSelected(True)
-    view.group_selected()
-    group = child.parentItem()
-    assert group is not None
 
     view._delete_selected_items()
 
