@@ -29,3 +29,16 @@ record is not bloom-hardy by construction. `traits3d` reads the file once at imp
 maps records to sprites through the same resolver the gallery uses. The alternative —
 keeping the list and documenting it — was rejected because the two could silently disagree
 for a plant whose record was edited, which is what the drift guard existed to detect.
+
+**Addendum (2026-12-01, #1042 — `usda_symbol` is an import-owned record key).**
+A species record may carry `usda_symbol`, the plant's USDA PLANTS symbol, a database
+identifier that keeps the record linkable to USDA's checklist. The key belongs to
+`scripts/import_usda_species.py` (ADR-014's "one file" still holds: the symbol is a fact
+of the species and lives in its record); nothing else writes it. `--write` sets it only
+from a matching checklist row, removes it from a record that matches nothing, and
+`--check` fails on any difference, so the file never carries a symbol the checklist
+cannot back. The one hand-set symbol is the importer's named `OVERRIDES` table (the
+cultivated apple), verified against the checklist on every run. Because a plan stores the
+species snapshot, the symbol also travels into every `.ogp` that places the plant; a
+wrong symbol that ships is therefore copied into users' files (§8.39). The credit is given
+in the Data Sources dialog; terms and provenance: `resources/data/PROVENANCE.md`.

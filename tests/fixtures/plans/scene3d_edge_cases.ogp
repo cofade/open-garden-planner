@@ -253,7 +253,8 @@
           "p_demand": "medium",
           "k_demand": "high",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "SOLY2"
         },
         "plant_instance": {
           "planting_date": "2026-04-15"
@@ -322,7 +323,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "OCBA"
         },
         "plant_instance": {
           "planting_date": "2026-04-15"
@@ -406,7 +408,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "shrub",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "ROOF"
         },
         "plant_instance": {
           "planting_date": "2026-04-15",

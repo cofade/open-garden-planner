@@ -32,6 +32,7 @@ Each file carries:
 | file | sources |
 | ---- | ------- |
 | `plant_species.json` | RHS, Cornell, Kew, USDA/GRIN, UMN, OSU; the five #940 records (Japanese maple, bamboo, Miscanthus, windmill palm, grape vine) from general horticultural knowledge, curated in-repo, no text copied |
+| `tests/data/usda_plantlst_extract.txt` | test fixture, not shipped: the header line and 128 rows of USDA NRCS's PLANTS Complete Checklist (`plantlst.txt`, the copy fetched on 2026-11-29): only the rows whose names (accepted or synonym) match a record of `plant_species.json`, plus the accepted rows those point to. US government data, public domain; cite USDA, NRCS. The PLANTS Database, https://plants.usda.gov |
 | `companion_planting.json` | RHS, Riotte, Rodale |
 | `seed_viability.json` | OSU, Johnny's Selected Seeds, Mother Earth News, RHS |
 | `amendments.json` | Rodale, RHS, USDA Extension |
@@ -46,6 +47,84 @@ shown in-app (Plant Details panel + About dialog):
 | Permapeople | CC BY-SA 4.0 | Yes — link-back to permapeople.org |
 | Trefle | Per their API terms | Yes — attribution wording per Trefle docs |
 | Perenual | Free personal/commercial | Link-back recommended |
+
+## USDA sources (build-time import only)
+
+`scripts/import_usda_species.py` can merge USDA taxonomy into `plant_species.json`
+offline. The app never contacts USDA at run time, so `PRIVACY.md` and the dependency
+set are unchanged. Raw downloads are cached outside the repository and never committed.
+The script writes only the import-owned keys `usda_symbol`, `usda_duration`,
+`usda_growth_habit`, `usda_native_status` and `usda_state_presence`, and fills an absent
+`family`, `genus` or `cycle`. It never overwrites a hand-curated value. Each supplied source
+is checked for the keys it owns: a record the PLANTS checklist lacks loses its `usda_*`
+PLANTS keys even when GRIN knows it, and an empty supplied checklist is refused. A download
+follows redirects only to https on the allow-listed hosts.
+
+| source | provides | does NOT provide | terms (as established 2026-11-19) |
+| ------ | -------- | ---------------- | --------------------------------- |
+| USDA NRCS PLANTS (plants.usda.gov), official download lists | accepted name and synonyms, family, duration, growth habit, native status per jurisdiction (L48, AK, HI, PR, VI, CAN), presence in a state via a state checklist | edibility, water, sun, pH, size, hardiness, calendar; native status per US state (only presence per state) | data.gov lists the dataset as CC0; USDA's "Conditions of Image and Data Use" calls plant information uncopyrighted and asks for a citation (USDA, NRCS. The PLANTS Database, http://plants.usda.gov). **Images are separate and mostly need permission: none are used.** |
+| ARS GRIN taxonomy (ars-grin.gov, GRIN-Global) | accepted name, synonyms, family, genus, common names, economic-plant flags | per-plant hardiness or edibility fields in the bulk taxonomy export | data.gov lists GRIN-Global as US government public domain; the ARS site carries no separate data-use text; the GBIF copy of GRIN Taxonomy cites Wiersema (2019) |
+| `plantsservices.sc.egov.usda.gov` REST API | what the plants.usda.gov web app calls | n/a | undocumented, no published terms: **not used** |
+
+Retrieved 2026-11-20 (polite single requests, 2 s apart, cached outside the repo, never
+committed):
+
+- **PLANTS Complete Checklist**: `https://plants.sc.egov.usda.gov/DocumentLibrary/Txt/plantlst.txt`
+  (`plants.usda.gov/home/downloads` redirects there; the Downloads page links it as
+  "Download the Complete PLANTS Checklist"). 7,038,655 bytes, `Last-Modified` 2025-05-29,
+  columns Symbol, Synonym Symbol, Scientific Name with Authors, Common Name, Family. **It
+  carries no duration, growth habit or native status**, so the import fills only
+  `usda_symbol`. A record matches only the accepted name that is exactly its own: a variety
+  or subspecies has its own symbol and never stands in for its species, and a synonym marked
+  `non`/`auct.` or shared by two accepted rows is left unmatched. A hybrid sign
+  (`×` or a plain `x`) before the epithet is ignored on both sides, so `Fragaria ananassa`
+  matches the checklist's `Fragaria ×ananassa ... (pro sp.)`. Names that match nothing
+  (cultivar names) are listed by the importer's dry run; `--check` fails when the file is
+  not what the import produces. A record that matches nothing carries no import-owned key:
+  the importer removes it and `--check` reports it, so a symbol the checklist cannot back
+  never stays.
+  **`[excluded]` rows are accepted.** USDA marks a taxon outside the database's geographic
+  scope (not native or naturalized in the US) with `[excluded]`; it does not mean an invalid
+  name. For `Capsicum chinense` (`CACH30`) and `Rubus fruticosus` (`RUFR80`) the `[excluded]`
+  row is the only accepted row and the right symbol.
+  **One hand-set symbol, by a named override** (`OVERRIDES` in the importer): `Malus
+  domestica` takes `MAPU`. USDA files the cultivated apple under `Malus pumila` (`MAPU`);
+  `Malus domestica` appears only as the synonym row `MAPU`/`MADO4` "Malus domestica auct.
+  non Borkh.", which the general `non`/`auct.` rule skips because such rows can point at a
+  different plant (`Ziziphus jujuba`). The importer applies the override only after it finds
+  the symbol `MAPU` and that synonym row in the checklist it reads, and exits with an error
+  otherwise (`--check` and `--write` alike). No other hand-set symbol is allowed.
+  Observed on 2026-11-30, against the master this change is built on (it has no
+  `usda_symbol` at all): 119 of the 123 records matched and 4 did not (`Brassica rapa subsp.
+  pekinensis`, `Fargesia murielae`, `Magnolia x soulangeana`, `Rhododendron ponticum`), so
+  this change adds 119 symbols in total and no other value. `Fragaria ananassa` takes
+  `FRAN` (the checklist's `Fragaria ×ananassa ... (pro sp.)`), `Malus domestica` takes
+  `MAPU` through the override above, and `Pastinaca sativa` takes `PASA2`, the species' own
+  symbol; the checklist's `PASAS2` (a subspecies row marked `[excluded]`) is not used because
+  the species row itself matches. `Brassica oleracea var. capitata` and `var. acephala` take
+  `BROL`: the checklist lists them as the synonym rows `BROLC` and `BROLA` of `BROL`.
+  Family, genus and cycle were already present, so nothing else changed.
+  The suite runs `--check` on every test run against `tests/data/usda_plantlst_extract.txt`
+  (see Files), so a symbol edited by hand in `plant_species.json` fails
+  `tests/unit/test_import_usda_species.py`.
+- **State checklist**: the Downloads page offers per-state lists only to "NRCS personnel and
+  cooperators", and `DocumentLibrary/Txt/AZ_NRCS_csv.txt` is not served publicly (the host
+  returns the app shell). **Not imported**, so `usda_state_presence` stays unset.
+- **Duration, growth habit, native status** exist only through the site's Search Results
+  CSV, which the web app builds from the undocumented `plantsservices` REST API listed above
+  as not used. **Not imported**: needs the owner's decision to use that API.
+- **ARS GRIN**: `npgsweb.ars-grin.gov/gringlobal/taxon/taxonomysearch` answers 200 but the
+  taxonomy pages link no bulk export file (the obvious `taxonomydownload` URL is 404).
+  **Not imported.**
+
+Terms read at the primary source on 2026-11-20: the PLANTS Downloads and Usage pages state
+no terms for the data files; the Usage page's "not copyrighted" sentence is about images,
+and the live site no longer serves the older Citations/Help PDFs. The data licence therefore
+still rests on the data.gov CC0 entry and the earlier "uncopyrighted, please cite" wording
+above. The GRIN site states no data-use terms at all. Credit: USDA, NRCS. The
+PLANTS Database, https://plants.usda.gov. It is given in the app's Data Sources & Licenses
+dialog ("USDA PLANTS symbols", under Bundled data), because the PLANTS symbol is bundled
+data that travels into users' plan files.
 
 ## Rule
 

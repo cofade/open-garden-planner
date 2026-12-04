@@ -662,6 +662,43 @@ def test_hover_takes_the_cursor_back_after_the_view_resets_it(qtbot, monkeypatch
     assert view.cursor().shape() == Qt.CursorShape.OpenHandCursor
 
 
+def test_plant_grid_keeps_the_usda_symbol_through_save_and_reopen(qtbot, monkeypatch, tmp_path):
+    """Plant Grid reads the offline search result through ``PlantSpeciesData`` too."""
+    from open_garden_planner.core.project import ProjectManager
+    from open_garden_planner.services.species_catalog import search_offline
+
+    scene, view = _grid_view(qtbot)
+    record = next(r for r in search_offline("Solanum lycopersicum")
+                  if r.scientific_name == "Solanum lycopersicum")
+    monkeypatch.setattr(QDialog, "exec", lambda _dialog: QDialog.DialogCode.Accepted)
+
+    def choose_plant(dialog):
+        dialog._selected_plant = record
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(PlantSearchDialog, "exec", choose_plant)
+    monkeypatch.setattr(QMessageBox, "question", lambda *_a: QMessageBox.StandardButton.No)
+    view.set_active_tool(ToolType.PLANT_GRID)
+    grid = view.active_tool
+    _click(qtbot, view, QPointF(100, 100))
+    _click(qtbot, view, QPointF(400, 500))
+    assert grid._species["usda_symbol"] == "SOLY2"
+    grid._controls.findChild(QToolButton, "check").click()
+    planted = [i for i in scene.items() if isinstance(i, CircleItem)]
+    assert planted and all(
+        i.metadata["plant_species"]["usda_symbol"] == "SOLY2" for i in planted
+    )
+
+    path = tmp_path / "grid.ogp"
+    ProjectManager().save(scene, path)
+    reopened = CanvasScene(width_cm=1500, height_cm=1500)
+    ProjectManager().load(reopened, path)
+    again = [i for i in reopened.items() if isinstance(i, CircleItem)]
+    assert len(again) == len(planted)
+    assert all(i.metadata["plant_species"]["usda_symbol"] == "SOLY2" for i in again)
+
+
 def test_a_locked_layer_refuses_the_commit_before_the_group_question(qtbot, monkeypatch):
     """#826 review: the commit's checks (``prepare_plant_grid``) run before the tool asks
     whether to group the plants; a locked layer is said in the status bar, no question

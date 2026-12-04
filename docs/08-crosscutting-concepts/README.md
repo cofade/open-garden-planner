@@ -11978,3 +11978,30 @@ N times outside ui/operations/, baseline M`: move the change into an operation; 
 the number. `has no parity scenario`: add it under `tests/parity/scenarios/`. `one undo did not
 restore the plan` lists the JSON paths that differ: that is a product defect, not a test to
 loosen.
+
+## 8.39 The USDA PLANTS symbol import (#1042)
+
+- **Tool.** `scripts/import_usda_species.py` merges the PLANTS accepted-name list into
+  `plant_species.json` offline (tests: `tests/unit/test_import_usda_species.py`). A dry run
+  is the default, `--write` rewrites the file in its own LF/2-space format and `--check`
+  exits 1 when the file differs from what the import produces. Hand-curated keys are never
+  overwritten; only the `usda_*` keys are import-owned. Sources, terms and what each does
+  not provide: `resources/data/PROVENANCE.md`.
+- **Names.** A record matches the accepted row whose name, with rank and epithet, equals its
+  own (`normalize_name` keeps `var.`/`subsp.`/`f.`). A variety is never read as its species,
+  a misapplied synonym (`non Mill.`) is skipped, and a homonym or a synonym with two accepted
+  symbols stays unmatched, so a symbol is never chosen by row order. A hybrid sign (`×`/`x`)
+  before the epithet is ignored on both sides; an `[excluded]` row is accepted (it marks a
+  taxon outside USDA's geographic scope, not an invalid name).
+- **Unmatched means no symbol.** A record that matches nothing loses every import-owned key
+  and `--check` reports it; a record GRIN knows but the supplied PLANTS checklist lacks loses
+  its PLANTS-owned keys too (each source is checked for the keys it owns), and an empty
+  supplied checklist is an error (exit 2, nothing written). `--state XX` is the state the
+  `--state-csv` belongs to: it adds or removes only that code in `usda_state_presence`.
+  Name keys never read an author abbreviation (`Hook. f. ex Hemsl.`) as a rank. Downloads
+  re-check https and the host allow-list on every redirect. The only hand-set symbol is the named `OVERRIDES` table (the
+  cultivated apple, `Malus domestica` -> `MAPU`), which the importer verifies against the
+  checklist it reads and refuses to run without.
+- **Saved plans keep what they were given.** A plan stores the species snapshot with its
+  symbol, so a wrong symbol that ships is copied into users' files: verify with `--check`
+  against a fresh checklist before a release.
