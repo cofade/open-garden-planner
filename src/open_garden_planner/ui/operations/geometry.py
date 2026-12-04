@@ -485,7 +485,8 @@ def resolve_vertex_item(ctx: OpContext, item_id: str, tool_name: str) -> Any:
 
     item = resolve_item(ctx, item_id, include_curves=True)
     require_unique_items(ctx, [item], action=tool_name)
-    require_constrained_edit(ctx, item, item_id, tool_name)
+    # The permanent kind restriction comes before the lock/constraint preflight, so a
+    # locked arc is not told to unlock itself for an edit it can never take (#1131).
     if not is_vertex_editable(item):
         kind = object_type_name(item)
         if kind in ("arc", "bezier"):
@@ -503,6 +504,7 @@ def resolve_vertex_item(ctx: OpContext, item_id: str, tool_name: str) -> Any:
             f"a vertex-backed shape. set_vertex/add_vertex/delete_vertex only "
             f"edit polygon and polyline items; {hint}",
         )
+    require_constrained_edit(ctx, item, item_id, tool_name)
     return item
 
 

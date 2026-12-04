@@ -2640,6 +2640,11 @@ def test_pre_package_2_tools_address_curves_over_mcp(
                      {"item_id": item_id, "width": 100.0, "height": 100.0, "radius": None}),
                     ("rotate_object",
                      {"item_id": item_id, "angle": 45.0, "relative": False}),
+                    ("set_vertex",
+                     {"item_id": item_id, "index": 0, "x": 10.0, "y": 10.0}),
+                    ("add_vertex",
+                     {"item_id": item_id, "index": 0, "x": 10.0, "y": 10.0}),
+                    ("delete_vertex", {"item_id": item_id, "index": 0}),
                 ):
                     res = await call(name, args)
                     text = _result_text(res)

@@ -5878,8 +5878,21 @@ class CanvasView(QGraphicsView):
             self.set_status_message(self.tr("Select 2 or more items to group"))
             return
 
-        # The one body Ctrl+G and the agent's group_objects share (#817).
-        group_items(self.operation_context, selected)
+        # The one body Ctrl+G and the agent's group_objects share (#817). Its
+        # refusals are status-bar messages, never the process-wide error dialog
+        # (#1145: a constrained object cannot become a member).
+        try:
+            group_items(self.operation_context, selected)
+        except OperationRefused as refused:
+            if refused.code == "constrained":
+                self.set_status_message(
+                    self.tr(
+                        "A constrained object cannot be grouped; remove its constraints first."
+                    )
+                )
+            else:
+                self.set_status_message(str(refused))
+            return
         self.set_status_message(self.tr("Grouped {n} items").format(n=len(selected)))
 
     def ungroup_selected(self) -> None:
