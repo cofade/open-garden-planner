@@ -1866,3 +1866,5 @@ autonomous #826 run; the owner may overrule each.
 - **Site tools follow-ups (#1117):** geographic `{lat, lon}` refusal reworded so it does not
   start with `{` (preventing empty MCP error text); multi-object site queries build a single
   one-pass `item_id -> object` index per call.
+
+**Status:** shipped in v1.50.3 (PR #1185).
