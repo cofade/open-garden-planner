@@ -104,6 +104,11 @@
     "state": "CLOSED",
     "title": "Test suite latency: CI gate under 10 minutes, a parallel render tier, and a growth brake"
   },
+  "1050": {
+    "is_pr": true,
+    "state": "MERGED",
+    "title": "feat(3d): the 3D backlog package (#475, #736, #808, #888, #895, #971, #972, #974, #1013)"
+  },
   "1051": {
     "is_pr": false,
     "state": "CLOSED",
@@ -146,7 +151,7 @@
   },
   "1062": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Senior reviewer reads the requirements itself and reports coverage per requirement"
   },
   "1095": {
@@ -161,7 +166,7 @@
   },
   "1112": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Agent API: undo descriptions in tool results follow the UI locale instead of English"
   },
   "114": {
@@ -171,7 +176,7 @@
   },
   "1148": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Saving into an ACL-protected folder hangs the app on Windows (tempfile TMP_MAX retry loop): plan save, tour video, plant lists"
   },
   "1160": {
@@ -186,8 +191,13 @@
   },
   "1178": {
     "is_pr": true,
-    "state": "OPEN",
+    "state": "MERGED",
     "title": "fix: backlog package (#1033, #1062, #1132, #1148; partial #855, #1061, #1083, #1084, #1144)"
+  },
+  "1185": {
+    "is_pr": true,
+    "state": "MERGED",
+    "title": "fix: backlog package (#1117, #1112, #1125, #1146, #1145, #1141, #1131; partial #1029, #1109)"
   },
   "12": {
     "is_pr": true,
