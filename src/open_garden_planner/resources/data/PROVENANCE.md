@@ -76,13 +76,17 @@ committed):
   carries no duration, growth habit or native status**, so the import fills only
   `usda_symbol`. A record matches only the accepted name that is exactly its own: a variety
   or subspecies has its own symbol and never stands in for its species, and a synonym marked
-  `non`/`auct.` or shared by two accepted rows is left unmatched. A hybrid sign
+  `non`/`auct.` or shared by two accepted rows is left unmatched. A name that is both an
+  accepted row and a synonym of a *different* accepted symbol names two taxa without an
+  authority and is left unmatched too (`Crocus vernus` Mill. points at `CRAN5`, while
+  `Crocus vernus` (L.) Hill is the accepted `CRVE4`). A hybrid sign
   (`×` or a plain `x`) before the epithet is ignored on both sides, so `Fragaria ananassa`
   matches the checklist's `Fragaria ×ananassa ... (pro sp.)`. Names that match nothing
-  (cultivar names) are listed by the importer's dry run; `--check` fails when the file is
+  (cultivar names) are counted by the importer's dry run; `--check` fails when the file is
   not what the import produces. A record that matches nothing carries no import-owned key:
   the importer removes it and `--check` reports it, so a symbol the checklist cannot back
-  never stays.
+  never stays. A row that names a taxon but has a blank required `Symbol` is refused (exit 2,
+  nothing written), and conflicting duplicate rows are refused while identical repeats pass.
   **`[excluded]` rows are accepted.** USDA marks a taxon outside the database's geographic
   scope (not native or naturalized in the US) with `[excluded]`; it does not mean an invalid
   name. For `Capsicum chinense` (`CACH30`) and `Rubus fruticosus` (`RUFR80`) the `[excluded]`
@@ -94,11 +98,14 @@ committed):
   different plant (`Ziziphus jujuba`). The importer applies the override only after it finds
   the symbol `MAPU` and that synonym row in the checklist it reads, and exits with an error
   otherwise (`--check` and `--write` alike). No other hand-set symbol is allowed.
-  Observed on 2026-11-30, against the master this change is built on (it has no
-  `usda_symbol` at all): 119 of the 123 records matched and 4 did not (`Brassica rapa subsp.
-  pekinensis`, `Fargesia murielae`, `Magnolia x soulangeana`, `Rhododendron ponticum`), so
-  this change adds 119 symbols in total and no other value. `Fragaria ananassa` takes
-  `FRAN` (the checklist's `Fragaria ×ananassa ... (pro sp.)`), `Malus domestica` takes
+  Observed on 2026-12-06 against master v1.51.0 (which has no `usda_symbol` at all):
+  118 of the 123 records matched and 5 did not (`Brassica rapa subsp. pekinensis`,
+  `Crocus vernus`, `Fargesia murielae`, `Magnolia x soulangeana`, `Rhododendron ponticum`),
+  so the shipped file carries 118 symbols and no other value. `Crocus vernus` is ambiguous:
+  the checklist has an accepted `Crocus vernus` (L.) Hill (`CRVE4`) and a synonym `Crocus
+  vernus` Mill. of another accepted symbol (`CRAN5`), so the unqualified binomial names two
+  taxa and gets no symbol. `Fragaria ananassa` takes `FRAN` (the checklist's `Fragaria
+  ×ananassa ... (pro sp.)`), `Malus domestica` takes
   `MAPU` through the override above, and `Pastinaca sativa` takes `PASA2`, the species' own
   symbol; the checklist's `PASAS2` (a subspecies row marked `[excluded]`) is not used because
   the species row itself matches. `Brassica oleracea var. capitata` and `var. acephala` take

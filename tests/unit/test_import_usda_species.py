@@ -580,3 +580,203 @@ def test_the_default_opener_checks_redirects(imp: ModuleType) -> None:
     assert any(isinstance(h, imp._CheckedRedirects) for h in imp.checked_opener().handlers)
     # an allowed hop (https, allow-listed host) is not refused by the check itself
     imp.check_url("https://www.ars-grin.gov/next")
+
+
+# --- review 2026-12: source ownership, ambiguity and duplicate rows ---------------------------
+
+
+def test_a_plants_only_run_keeps_state_presence(imp: ModuleType, tmp_path: Path) -> None:
+    """A PLANTS checklist says nothing about a state list it was not given.
+
+    A record absent from PLANTS loses the PLANTS-owned keys, but its ``usda_state_presence``
+    stays: only a supplied state checklist may add or remove a state code.
+    """
+    species = _species_file(imp, tmp_path, [
+        {"scientific_name": "Unlisted plant", "common_name": "X",
+         "usda_state_presence": ["AZ", "CA"], "usda_symbol": "STALE",
+         "usda_native_status": "L48 (I)"},
+    ])
+    csv_path = tmp_path / "plants.csv"
+    csv_path.write_text(PLANTS_CSV, encoding="utf-8")
+    base = ["--plants-csv", str(csv_path), "--species-json", str(species)]
+    assert imp.main([*base, "--write"]) == 0
+    record = json.loads(species.read_text(encoding="utf-8"))["plants"][0]
+    assert record["usda_state_presence"] == ["AZ", "CA"]
+    assert "usda_symbol" not in record
+    assert "usda_native_status" not in record
+    assert imp.main([*base, "--check"]) == 0
+
+
+def test_a_state_checklist_without_a_plants_row_adds_only_its_state(
+    imp: ModuleType, tmp_path: Path
+) -> None:
+    """A state list is authoritative for presence even when PLANTS does not carry the taxon;
+    it adds or removes the selected code and leaves the other states alone."""
+    species = _species_file(imp, tmp_path, [
+        {"scientific_name": "Unlisted plant", "common_name": "X",
+         "usda_state_presence": ["AZ"]},
+    ])
+    csv_path = tmp_path / "plants.csv"
+    csv_path.write_text(PLANTS_CSV, encoding="utf-8")
+    state_csv = tmp_path / "state.csv"
+    state_csv.write_text(
+        PLANTS_CSV.split("\n", 1)[0] + '\n"UNLI","","Unlisted plant","",""\n',
+        encoding="utf-8",
+    )
+    base = ["--plants-csv", str(csv_path), "--state-csv", str(state_csv),
+            "--species-json", str(species)]
+    assert imp.main([*base, "--state", "CA", "--write"]) == 0
+    record = json.loads(species.read_text(encoding="utf-8"))["plants"][0]
+    assert record["usda_state_presence"] == ["AZ", "CA"]
+    assert imp.main([*base, "--state", "CA", "--check"]) == 0
+
+
+def test_a_state_checklist_naming_the_accepted_symbol_marks_presence(
+    imp: ModuleType, tmp_path: Path
+) -> None:
+    """A state list may carry the accepted symbol instead of the bundled synonym name.
+
+    ``Malus domestica`` is the named apple override for the checklist's accepted
+    ``Malus pumila``/``MAPU``; a state list naming ``MAPU`` therefore marks it present.
+    """
+    species = _species_file(imp, tmp_path, [
+        {"scientific_name": "Malus domestica", "common_name": "Apple",
+         "usda_state_presence": ["AZ"]},
+    ])
+    plants_csv = tmp_path / "plants.csv"
+    plants_csv.write_text(MALUS_CSV, encoding="utf-8")
+    state_csv = tmp_path / "state.csv"
+    state_csv.write_text(
+        '"Symbol","Synonym Symbol","Scientific Name with Author","Common Name","Family"\n'
+        '"MAPU","","Malus pumila Mill.","paradise apple","Rosaceae"\n',
+        encoding="utf-8",
+    )
+    base = ["--plants-csv", str(plants_csv), "--state-csv", str(state_csv),
+            "--species-json", str(species)]
+    assert imp.main([*base, "--state", "CA", "--write"]) == 0
+    record = json.loads(species.read_text(encoding="utf-8"))["plants"][0]
+    assert record["usda_state_presence"] == ["AZ", "CA"]
+    assert record["usda_symbol"] == "MAPU"
+    assert imp.main([*base, "--state", "CA", "--check"]) == 0
+
+
+def test_a_blank_required_symbol_is_refused_instead_of_backing_a_stale_value(
+    imp: ModuleType, tmp_path: Path
+) -> None:
+    """A row with a name but no Symbol cannot back anything: refuse the file, write nothing.
+
+    Skipping the blank value used to leave a stale ``usda_symbol`` in the catalog and let
+    ``--check`` report success.
+    """
+    species = _species_file(imp, tmp_path, [
+        {"scientific_name": "Olea europaea", "common_name": "Olive", "usda_symbol": "STALE"},
+    ])
+    bad = tmp_path / "blank-symbol.csv"
+    bad.write_text(
+        PLANTS_CSV.replace('"OLEU","","Olea europaea L."', '"","","Olea europaea L."'),
+        encoding="utf-8",
+    )
+    base = ["--plants-csv", str(bad), "--species-json", str(species)]
+    before = species.read_bytes()
+    for flag in ("--check", "--write"):
+        assert imp.main([*base, flag]) == 2
+        assert species.read_bytes() == before
+    with pytest.raises(ValueError, match="Symbol"):
+        imp.parse_plants(bad.read_text(encoding="utf-8"))
+
+
+CROCUS_ROWS = (
+    '"CRVE4","","Crocus vernus (L.) Hill","dutch crocus","Iridaceae"\n'
+    '"CRAN5","CRVE9","Crocus vernus Mill.","",""\n'
+)
+
+
+def test_an_accepted_name_that_is_also_a_synonym_of_another_taxon_is_ambiguous(
+    imp: ModuleType,
+) -> None:
+    """Two taxa share the unqualified binomial ``Crocus vernus``: no symbol is chosen.
+
+    USDA has an accepted ``Crocus vernus`` (CRVE4) and a synonym ``Crocus vernus`` Mill.
+    pointing at another accepted symbol (CRAN5). Without an authority, the name is
+    ambiguous, so the bundled record stays unmatched in either row order.
+    """
+    header = PLANTS_CSV.split("\n", 1)[0] + "\n"
+    for rows in (CROCUS_ROWS, "".join(reversed(CROCUS_ROWS.splitlines(keepends=True)))):
+        assert "crocus vernus" not in imp.parse_plants(header + rows)
+    assert "crocus vernus" not in imp.parse_plants(EXTRACT.read_text(encoding="utf-8"))
+
+
+@pytest.mark.guard
+def test_the_ambiguous_crocus_ships_without_a_symbol(imp: ModuleType) -> None:
+    assert "usda_symbol" not in _shipped(imp)["Crocus vernus"]
+
+
+def test_blank_characteristics_clear_the_import_owned_keys_but_absent_columns_do_not(
+    imp: ModuleType, tmp_path: Path
+) -> None:
+    """A supplied column that is blank says "not recorded"; a missing column says nothing."""
+    blank = (
+        '"Symbol","Synonym Symbol","Scientific Name with Author","Common Name","Family",'
+        '"Duration","Growth Habit","Native Status"\n'
+        '"OLEU","","Olea europaea L.","olive","Oleaceae","","",""\n'
+    )
+    record = {"scientific_name": "Olea europaea", "usda_duration": "Stale",
+              "usda_growth_habit": "Stale", "usda_native_status": "Stale"}
+    imp.merge_record(record, imp.parse_plants(blank)["olea europaea"], None)
+    assert "usda_duration" not in record
+    assert "usda_growth_habit" not in record
+    assert "usda_native_status" not in record
+
+    minimal = (
+        '"Symbol","Synonym Symbol","Scientific Name with Author","Common Name","Family"\n'
+        '"OLEU","","Olea europaea L.","olive","Oleaceae"\n'
+    )
+    kept = {"scientific_name": "Olea europaea", "usda_duration": "Kept"}
+    imp.merge_record(kept, imp.parse_plants(minimal)["olea europaea"], None)
+    assert kept["usda_duration"] == "Kept"
+
+    species = _species_file(imp, tmp_path, [
+        {"scientific_name": "Olea europaea", "common_name": "Olive",
+         "usda_duration": "Stale", "usda_growth_habit": "Stale",
+         "usda_native_status": "Stale"},
+    ])
+    csv_path = tmp_path / "blank.csv"
+    csv_path.write_text(
+        PLANTS_CSV.replace(
+            '"OLEU","","Olea europaea L.","common olive","Oleaceae",'
+            '"Perennial","Tree","L48 (I)"',
+            '"OLEU","","Olea europaea L.","common olive","Oleaceae","","",""',
+        ),
+        encoding="utf-8",
+    )
+    base = ["--plants-csv", str(csv_path), "--species-json", str(species)]
+    assert imp.main([*base, "--check"]) == 1
+    assert imp.main([*base, "--write"]) == 0
+    cleared = json.loads(species.read_text(encoding="utf-8"))["plants"][0]
+    assert "usda_duration" not in cleared
+    assert "usda_growth_habit" not in cleared
+    assert "usda_native_status" not in cleared
+    assert imp.main([*base, "--check"]) == 0
+
+
+def test_conflicting_duplicate_plants_rows_are_refused_in_any_order(imp: ModuleType) -> None:
+    """Two rows for the same name and symbol may repeat; they may not disagree."""
+    header = (
+        '"Symbol","Synonym Symbol","Scientific Name with Author","Common Name","Family"\n'
+    )
+    first = '"AAAA","","Aaa aaa L.","","FamOne"\n'
+    second = '"AAAA","","Aaa aaa L.","","FamTwo"\n'
+    for rows in (first + second, second + first):
+        with pytest.raises(ValueError, match="conflict"):
+            imp.parse_plants(header + rows)
+    assert imp.parse_plants(header + first + first)["aaa aaa"]["family"] == "FamOne"
+
+
+def test_conflicting_duplicate_grin_rows_are_refused_in_any_order(imp: ModuleType) -> None:
+    header = "Name\tFamily\tGenus\n"
+    first = "Tipuana tipu\tFabOne\tTipuana\n"
+    second = "Tipuana tipu\tFabTwo\tTipuana\n"
+    for rows in (first + second, second + first):
+        with pytest.raises(ValueError, match="conflict"):
+            imp.parse_grin(header + rows)
+    assert imp.parse_grin(header + first + first)["tipuana tipu"]["family"] == "FabOne"

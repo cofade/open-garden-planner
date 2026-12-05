@@ -12053,15 +12053,21 @@ loosen.
   not provide: `resources/data/PROVENANCE.md`.
 - **Names.** A record matches the accepted row whose name, with rank and epithet, equals its
   own (`normalize_name` keeps `var.`/`subsp.`/`f.`). A variety is never read as its species,
-  a misapplied synonym (`non Mill.`) is skipped, and a homonym or a synonym with two accepted
-  symbols stays unmatched, so a symbol is never chosen by row order. A hybrid sign (`×`/`x`)
+  a misapplied synonym (`non Mill.`) is skipped, and a homonym, a synonym with two accepted
+  symbols, or a name that is both an accepted row and a synonym of a *different* accepted
+  symbol stays unmatched, so a symbol is never chosen by row order. A hybrid sign (`×`/`x`)
   before the epithet is ignored on both sides; an `[excluded]` row is accepted (it marks a
-  taxon outside USDA's geographic scope, not an invalid name).
-- **Unmatched means no symbol.** A record that matches nothing loses every import-owned key
+  taxon outside USDA's geographic scope, not an invalid name). A row that names a taxon but
+  has a blank required `Symbol` is refused (exit 2, nothing written), and conflicting
+  duplicate rows (same name, different values) are refused while identical repeats pass.
+- **Unmatched means no symbol.** A record that matches nothing loses every PLANTS-owned key
   and `--check` reports it; a record GRIN knows but the supplied PLANTS checklist lacks loses
   its PLANTS-owned keys too (each source is checked for the keys it owns), and an empty
-  supplied checklist is an error (exit 2, nothing written). `--state XX` is the state the
-  `--state-csv` belongs to: it adds or removes only that code in `usda_state_presence`.
+  supplied checklist is an error (exit 2, nothing written). A supplied characteristics
+  column that is blank clears that import-owned key; a column absent from the file leaves it
+  alone. `usda_state_presence` belongs to the state checklist alone: `--state XX` is the
+  state the `--state-csv` belongs to and adds or removes only that code, and a state list
+  that carries the accepted symbol counts as carrying the taxon.
   Name keys never read an author abbreviation (`Hook. f. ex Hemsl.`) as a rank. Downloads
   re-check https and the host allow-list on every redirect. The only hand-set symbol is the named `OVERRIDES` table (the
   cultivated apple, `Malus domestica` -> `MAPU`), which the importer verifies against the

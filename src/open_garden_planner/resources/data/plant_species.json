@@ -4751,8 +4751,7 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "herbaceous",
-      "functions": [],
-      "usda_symbol": "CRVE4"
+      "functions": []
     },
     {
       "scientific_name": "Acer palmatum",

@@ -38,6 +38,7 @@ import time
 import urllib.parse
 import urllib.request
 from collections.abc import Iterable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -56,7 +57,6 @@ DEFAULT_DELAY_S = 2.0
 # Keys owned by the PLANTS checklist, and the one owned by the state checklist.
 PLANTS_OWNED = ("usda_symbol", "usda_duration", "usda_growth_habit", "usda_native_status")
 STATE_OWNED = "usda_state_presence"
-IMPORT_OWNED = (*PLANTS_OWNED, STATE_OWNED)
 
 # Header spellings seen in the PLANTS and GRIN downloads (case-insensitive).
 _PLANTS_HEADERS = {
@@ -171,14 +171,22 @@ def _rows(text: str, delimiter: str | None) -> tuple[list[str], list[list[str]]]
 
 def parse_plants(
     text: str, overrides: dict[str, tuple[str, str]] | None = None,
-) -> dict[str, dict[str, str]]:
+) -> dict[str, dict[str, Any]]:
     """Accepted-name records keyed by normalised name; synonyms resolve to them.
 
     A normalised name that two different accepted rows share is a homonym: it is left out
     (unmatched) rather than settled by row order. A synonym row marked ``non``/``auct.``/
     ``sensu`` is a misapplied name and is skipped; a synonym that still points at two
-    different accepted symbols is ambiguous and also left out. A row marked ``[excluded]``
-    is accepted: USDA marks a taxon outside the database's geographic scope with it.
+    different accepted symbols is ambiguous and also left out, and so is a name that is
+    both an accepted row and a synonym of a *different* accepted symbol (the unqualified
+    binomial names two taxa). A row marked ``[excluded]`` is accepted: USDA marks a taxon
+    outside the database's geographic scope with it.
+
+    A row that names a taxon must carry an accepted ``Symbol``; a blank required symbol is
+    refused instead of leaving a stale value in the catalog. Two rows for the same name and
+    symbol may repeat; a disagreement in any other field is refused. The record carries the
+    set of columns the file supplied in ``_columns``: a blank supplied characteristic says
+    "not recorded", while an absent column says nothing.
 
     ``overrides`` (the named ``OVERRIDES`` table) are applied last; each is verified
     against the rows of this file and raises ``OverrideError`` when they are not there.
@@ -187,14 +195,15 @@ def parse_plants(
     cols = _columns(header, _PLANTS_HEADERS)
     if "symbol" not in cols or "name" not in cols:
         raise ValueError(f"PLANTS file lacks Symbol/Scientific Name columns: {header}")
+    present = frozenset(cols)
 
     def cell(row: list[str], key: str) -> str:
         i = cols.get(key)
         return row[i].strip() if i is not None and i < len(row) else ""
 
-    accepted: dict[str, dict[str, str]] = {}
+    accepted: dict[str, dict[str, Any]] = {}
     homonyms: set[str] = set()
-    by_symbol: dict[str, dict[str, str]] = {}
+    by_symbol: dict[str, dict[str, Any]] = {}
     synonyms: dict[str, set[str]] = {}
     synonym_rows: set[tuple[str, str, str]] = set()
     for row in rows:
@@ -205,18 +214,37 @@ def parse_plants(
         name = normalize_name(raw)
         if not name:
             continue
+        if not symbol:
+            raise ValueError(f"PLANTS row {raw!r} has a name but no accepted Symbol")
         if synonym_symbol:
             synonym_rows.add((symbol, synonym_symbol, raw))
             if not _NON_HOMONYM.search(raw):
                 synonyms.setdefault(name, set()).add(symbol)
             continue
-        record = {"symbol": symbol, "name": name, "common": cell(row, "common"),
-                  "family": cell(row, "family"), "duration": cell(row, "duration"),
-                  "habit": cell(row, "habit"), "native": cell(row, "native")}
-        if name in accepted and accepted[name]["symbol"] != symbol:
-            homonyms.add(name)
+        record: dict[str, Any] = {
+            "symbol": symbol, "name": name, "common": cell(row, "common"),
+            "family": cell(row, "family"), "duration": cell(row, "duration"),
+            "habit": cell(row, "habit"), "native": cell(row, "native"),
+            "_columns": present,
+        }
+        if name in accepted:
+            if accepted[name]["symbol"] != symbol:
+                homonyms.add(name)
+            elif accepted[name] != record:
+                raise ValueError(
+                    f"conflicting duplicate PLANTS rows for {raw!r}: same name and "
+                    f"symbol {symbol}, different values"
+                )
         accepted.setdefault(name, record)
         by_symbol[symbol] = record
+    # A name that is both accepted and a synonym of another accepted symbol names two
+    # taxa: without an authority it is ambiguous (Crocus vernus Mill. is CRAN5, while
+    # Crocus vernus (L.) Hill is CRVE4).
+    for name, symbols in synonyms.items():
+        if name in accepted and any(
+            symbol != accepted[name]["symbol"] for symbol in symbols
+        ):
+            homonyms.add(name)
     for name in homonyms:
         del accepted[name]
     for name, symbols in synonyms.items():
@@ -231,9 +259,9 @@ def parse_plants(
 
 
 def _verified_override(
-    name: str, symbol: str, by_symbol: dict[str, dict[str, str]],
-    synonym_rows: set[tuple[str, str, str]], accepted: dict[str, dict[str, str]],
-) -> dict[str, str]:
+    name: str, symbol: str, by_symbol: dict[str, dict[str, Any]],
+    synonym_rows: set[tuple[str, str, str]], accepted: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
     evidence = OVERRIDE_EVIDENCE.get(name)
     if evidence is None or evidence[0] != symbol:
         raise OverrideError(f"override {name!r} -> {symbol} has no evidence entry")
@@ -250,9 +278,28 @@ def _verified_override(
     return by_symbol[symbol]
 
 
-def parse_state_checklist(text: str) -> set[str]:
-    """Normalised names present in a state checklist (state *presence* only)."""
-    return set(parse_plants(text))
+@dataclass(frozen=True)
+class StateChecklist:
+    """The taxa a state checklist carries: by normalised name and by accepted symbol.
+
+    A state list may name the accepted taxon (`Malus pumila`) while the bundled record
+    keeps the synonym name (`Malus domestica`); the symbol lets the two meet.
+    """
+
+    names: frozenset[str]
+    symbols: frozenset[str]
+
+    def __bool__(self) -> bool:
+        return bool(self.names or self.symbols)
+
+
+def parse_state_checklist(text: str) -> StateChecklist:
+    """Normalised names and accepted symbols present in a state checklist (presence only)."""
+    plants = parse_plants(text)
+    return StateChecklist(
+        frozenset(plants),
+        frozenset(record["symbol"] for record in plants.values()),
+    )
 
 
 def parse_grin(text: str) -> dict[str, dict[str, str]]:
@@ -264,8 +311,15 @@ def parse_grin(text: str) -> dict[str, dict[str, str]]:
     for row in rows:
         values = {key: (row[i].strip() if i < len(row) else "") for key, i in cols.items()}
         name = normalize_name(values["name"])
-        if name:
-            out[name] = {"family": values.get("family", ""), "genus": values.get("genus", "")}
+        if not name:
+            continue
+        record = {"family": values.get("family", ""), "genus": values.get("genus", "")}
+        if name in out and out[name] != record:
+            raise ValueError(
+                f"conflicting duplicate GRIN rows for {values['name']!r}: "
+                "same name, different values"
+            )
+        out[name] = record
     return out
 
 
@@ -281,14 +335,20 @@ def merge_record(
     record: dict[str, Any],
     plants: dict[str, Any] | None,
     grin: dict[str, Any] | None,
-    state_names: set[str] | None = None,
+    state_names: StateChecklist | None = None,
     state: str = "AZ",
 ) -> list[str]:
     """Merge into ``record`` in place; return the keys that changed.
 
+    Each supplied source answers only for its own columns. A PLANTS-owned key is cleared
+    when the supplied file has that column but the row leaves it blank (the checklist says
+    "not recorded"); a column absent from the file leaves the value alone. ``family`` and
+    ``cycle`` are hand-curated: they are only filled when absent, never overwritten.
+
     ``usda_state_presence`` lists the states whose checklist carries the record; a run adds
     (or, when the record is absent from that state's checklist, removes) only ``state``, so
-    other states already listed stay and a repeated run changes nothing.
+    other states already listed stay and a repeated run changes nothing. A state list that
+    carries the accepted symbol counts as carrying the record too.
     """
     changed: list[str] = []
 
@@ -299,21 +359,39 @@ def merge_record(
             record[key] = value
             changed.append(key)
 
+    present = plants.get("_columns", frozenset()) if plants else frozenset()
+
+    def put_owned(key: str, column: str, value: str) -> None:
+        if column not in present:
+            return  # the supplied file has no such column: it says nothing
+        if not value:
+            if key in record:
+                del record[key]
+                changed.append(key)
+        elif record.get(key) != value:
+            record[key] = value
+            changed.append(key)
+
     if plants:
         put("family", plants["family"])
         cycle = _first_duration(plants["duration"])
         if cycle:
             put("cycle", cycle)
-        put("usda_symbol", plants["symbol"], owned=True)
-        put("usda_duration", plants["duration"], owned=True)
-        put("usda_growth_habit", plants["habit"], owned=True)
-        put("usda_native_status", plants["native"], owned=True)
+        put_owned("usda_symbol", "symbol", plants["symbol"])
+        put_owned("usda_duration", "duration", plants["duration"])
+        put_owned("usda_growth_habit", "habit", plants["habit"])
+        put_owned("usda_native_status", "native", plants["native"])
     if grin:
         put("family", grin["family"])
         put("genus", grin["genus"])
     if state_names is not None:
         listed = {s for s in record.get(STATE_OWNED, []) if s != state}
-        if normalize_name(record["scientific_name"]) in state_names:
+        symbol = plants.get("symbol", "") if plants else ""
+        carried = (
+            normalize_name(record["scientific_name"]) in state_names.names
+            or bool(symbol) and symbol in state_names.symbols
+        )
+        if carried:
             listed.add(state)
         if listed:
             put(STATE_OWNED, sorted(listed), owned=True)
@@ -327,14 +405,16 @@ def merge_all(
     data: dict[str, Any],
     plants: dict[str, Any] | None,
     grin: dict[str, Any] | None,
-    state_names: set[str] | None,
+    state_names: StateChecklist | None,
     state: str = "AZ",
 ) -> tuple[dict[str, list[str]], list[str]]:
     """Merge every record; ``None`` means that source was not supplied.
 
     Each supplied source answers only for the keys it owns: a record the PLANTS checklist
     does not carry loses its PLANTS-owned keys even when GRIN knows it, so a symbol the
-    checklist cannot back never stays. A record no supplied source knows is unmatched.
+    checklist cannot back never stays. It keeps ``usda_state_presence``: only a supplied
+    state checklist may add or remove a state code. A record no supplied source knows is
+    unmatched.
     """
     changes: dict[str, list[str]] = {}
     unmatched: list[str] = []
@@ -347,8 +427,6 @@ def merge_all(
             stale = [k for k in PLANTS_OWNED if k in record]
         if not p and not g:
             unmatched.append(record["scientific_name"])
-            if plants is not None:  # a GRIN-only run says nothing about PLANTS or a state
-                stale = [k for k in IMPORT_OWNED if k in record]
         for k in stale:
             del record[k]
         changed = list(stale)
