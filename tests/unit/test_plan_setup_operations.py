@@ -672,12 +672,33 @@ def test_create_season_refusals(ctx: OpContext, tmp_path: Path) -> None:
     _refuses(ctx, "file_exists", ops.create_season, year=2026, file_path=str(taken))
     assert taken.read_text() == "keep me"
     _refuses(ctx, "current_file", ops.create_season, year=2026, file_path=str(plan), overwrite=True)
-    _refuses(ctx, "not_ogp", ops.create_season, year=2026, file_path=str(tmp_path / "x.txt"))
     _refuses(ctx, "no_folder", ops.create_season, year=2026,
              file_path=str(tmp_path / "missing" / "x.ogp"))
     _refuses(ctx, "no_file", ops.create_season, year=2026, file_path="  ")
     _refuses(ctx, "invalid_keep_plants", ops.create_season, year=2026, keep_plants="yes")
     assert not (tmp_path / "Garden_2026.ogp").exists()
+
+
+def test_create_season_forces_the_ogp_suffix(ctx: OpContext, tmp_path: Path) -> None:
+    _saved(ctx, tmp_path)
+    result = ops.create_season(ctx, year=2026, file_path=str(tmp_path / "next.txt"))
+    assert (tmp_path / "next.ogp").exists()
+    assert not (tmp_path / "next.txt").exists()
+    assert result["details"]["new_file_path"] == str(tmp_path / "next.ogp")
+
+
+def test_create_season_refuses_a_case_variant_of_an_existing_file(
+    ctx: OpContext, tmp_path: Path
+) -> None:
+    """bed.OGP must not pass the checks and then overwrite bed.ogp (#1175 review)."""
+    _saved(ctx, tmp_path)
+    existing = tmp_path / "bed.ogp"
+    existing.write_text("keep me", encoding="utf-8")
+    _refuses(
+        ctx, "file_exists", ops.create_season, year=2026,
+        file_path=str(tmp_path / "bed.OGP"),
+    )
+    assert existing.read_text(encoding="utf-8") == "keep me"
 
 
 def test_create_season_refuses_the_plans_own_or_a_linked_year(

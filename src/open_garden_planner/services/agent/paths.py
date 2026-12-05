@@ -38,7 +38,11 @@ import socket
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from open_garden_planner.config.paths import default_dialog_dir, default_save_path
+from open_garden_planner.config.paths import (
+    default_save_path,
+    get_projects_dir,
+    projects_dir_path,
+)
 from open_garden_planner.core.operations import AGENT_CALL
 
 if TYPE_CHECKING:
@@ -177,22 +181,31 @@ def resolve_plan_relative(requested: str, *, project_manager: ProjectManager) ->
     :func:`resolve_input_path` add their own checks on top.
 
     In an Agent API call (``AGENT_CALL``), the EFFECTIVE path is checked before the plan
-    folder is probed with ``is_dir``: a relative path with the plan on another computer
-    is refused as ``network_path`` rather than making the app open an SMB connection
-    (#1175 review). The GUI's own calls skip that check: the owner picked the share.
+    folder (or the Documents fallback) is probed or created: a relative path with the
+    plan on another computer, or with Documents redirected to one, is refused as
+    ``network_path`` rather than making the app open an SMB connection (#1175 review).
+    The GUI's own calls skip that check: the owner picked the share.
     """
     path = Path(requested).expanduser()
     if not path.is_absolute():
         current = project_manager.current_file
+        base: Path | None = None
         if current is not None:
             base = Path(current).parent
             if AGENT_CALL.get():
                 check_agent_path(str(base / path))
             if not base.is_dir():
-                base = default_dialog_dir(None)
+                base = None
+        if base is None:
+            # Compute the Documents default, check the effective path, and only then
+            # create the directory (#1175 review).
+            base = projects_dir_path()
+            path = base / path
+            if AGENT_CALL.get():
+                check_agent_path(str(path))
+            get_projects_dir()
         else:
-            base = default_dialog_dir(None)
-        path = base / path
+            path = base / path
     if AGENT_CALL.get():
         check_agent_path(str(path))
     return path

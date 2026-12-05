@@ -448,6 +448,55 @@ def test_the_real_file_tools_write_and_replace_files_under_home(
         text = targets[name].read_text(encoding="utf-8")
         assert text.lstrip().startswith("{") and text != "old", name
 
+    # The same tools through a RELATIVE path whose name ends in dots: the plan's
+    # folder is the base and the suffix is forced after the dots are stripped.
+    plans = tmp_path / "plans"
+    plans.mkdir()
+    relative_targets = {
+        "export_csv": tmp_path / "rel.csv",
+        "export_png": tmp_path / "rel.png",
+        "export_svg": tmp_path / "rel.svg",
+        "export_dxf": tmp_path / "rel.dxf",
+        "export_pdf": tmp_path / "rel.pdf",
+        "save_plan": tmp_path / "rel.ogp",
+        "save_plan_as_template": tmp_path / "rel-template.ogp",
+    }
+    for target in relative_targets.values():
+        target.write_text("old", encoding="utf-8")
+    relative_calls = [
+        ("export_csv", "../rel.csv..."),
+        ("export_png", "../rel.png..."),
+        ("export_svg", "../rel.svg..."),
+        ("export_dxf", "../rel.dxf..."),
+        ("export_pdf", "../rel.pdf..."),
+        ("save_plan", "../rel.ogp..."),
+        ("save_plan_as_template", "../rel-template.ogp..."),
+    ]
+    original = h.project.current_file
+    try:
+        for tool, relative in relative_calls:
+            h.project._current_file = plans / "garden.ogp"
+            arguments = {"file_path": relative}
+            if tool == "export_csv":
+                arguments["kind"] = "shopping_list"
+            result = h.call(tool, arguments)
+            assert not result.is_error, f"{tool}: {result.text}"
+            assert (
+                Path(result.value()["file_path"]).resolve()
+                == relative_targets[tool].resolve()
+            ), tool
+    finally:
+        h.project._current_file = original
+    assert "category" in relative_targets["export_csv"].read_text(encoding="utf-8-sig")
+    assert QImage(str(relative_targets["export_png"])).width() > 0
+    assert ET.parse(relative_targets["export_svg"]).getroot().tag.endswith("svg")
+    assert relative_targets["export_dxf"].stat().st_size > 0
+    assert relative_targets["export_dxf"].read_text(encoding="utf-8") != "old"
+    assert _pages(relative_targets["export_pdf"]) > 0
+    for name in ("save_plan", "save_plan_as_template"):
+        text = relative_targets[name].read_text(encoding="utf-8")
+        assert text.lstrip().startswith("{") and text != "old", name
+
 
 def test_export_pdf_over_mcp_page_count_follows_the_options(h: Harness, tmp_path: Path) -> None:
     plant(h, {})
