@@ -9,6 +9,8 @@ Every write is declared ``effect="app_data"`` and ``undo="not_undoable"``: it pu
 command, and a refusal leaves the store (and the file behind it) as it was. The stores
 come from the context (``ctx.plant_list_store``, ``ctx.seed_inventory``,
 ``ctx.plant_library``), never from a ``get_...()`` accessor, so a test injects one.
+The one plan write here is :func:`apply_custom_species` (#1168): it assigns a library
+record to a placed plant, which IS one undo step (``effect="plan_write"``).
 
 The helpers that a GUI handler needs to build an operation's argument
 (:func:`plant_species_of_item`, :func:`species_record`) are public, so the panel and the
@@ -63,6 +65,10 @@ MAX_TEXT = 100_000
 #: bound (the MCP tool, whose transport answers HTTP 413 over a 4 MiB body) passes
 #: ``max_chars``; that bound is the tool layer's, not this operation's.
 MAX_IMPORT_CHARS = 5_000_000
+
+#: The refusal codes ``apply_custom_species`` adds to the species-apply ones, for the GUI's
+#: status text.
+APPLY_CUSTOM_SPECIES_CODES = frozenset({"unknown_plant"})
 
 # -- shared pieces --------------------------------------------------------------------
 
@@ -1103,6 +1109,66 @@ def save_custom_plant(
     ctx.refresh_custom_plants()
     return {"action": "save_custom_plant", "plant_id": new_id,
             "detail": "added" if existing is None else "changed"}
+
+
+@operation(domain="libraries", effect="plan_write", gate="write_token")
+def apply_custom_species(
+    ctx: OpContext,
+    *,
+    item_id: str,
+    plant_id: str,
+    apply_database_size: bool = True,
+    allow_constrained: bool = False,
+    allow_group_member: bool = False,
+) -> dict[str, Any]:
+    """Give an existing plant a custom-library species as ONE undo step (#1168).
+
+    The path "Load Custom Plant" and "Create Custom" run (and the Ctrl+K search, for a
+    custom result): the library record is assigned through ``apply_species_record``, the
+    one body every species assignment uses, so the plant keeps its id, its records and
+    its links; only its species data, its species name/picture and its footprint (which
+    adopts the record's mature spread) change. ``apply_database_size`` answers the
+    panel's question when a manual spacing override disagrees with the record, exactly as
+    in ``set_species``.
+
+    Refuses an unknown ``plant_id`` before touching the plan, and otherwise the plant
+    refusals ``apply_species_record`` makes (not a plant, locked layer, group member,
+    constrained, unchanged).
+
+    ``allow_constrained`` and ``allow_group_member`` are GUI-only
+    (``core.operations.GUI_ONLY_KWARGS``): Load/Create Custom always reached a constrained
+    plant and a drilled-down member.
+    """
+    from open_garden_planner.ui.operations.network import apply_species_record
+    from open_garden_planner.ui.operations.resolve import require_unconstrained, resolve_plant
+
+    plant = ctx.plant_library.get_plant(plant_id) if isinstance(plant_id, str) else None
+    if plant is None:
+        raise OperationRefused(
+            "unknown_plant",
+            f"No custom plant has the id {plant_id!r}. See list_custom_plants.",
+        )
+    # The plant checks with this operation's own name, so a refusal tells the agent which
+    # tool refused; the apply below resolves the same plant again and finds it unchanged.
+    item = resolve_plant(
+        ctx, item_id, "apply_custom_species", allow_group_member=allow_group_member
+    )
+    if not allow_constrained:
+        require_unconstrained(ctx, item, item_id, "apply_custom_species")
+    record = plant.to_dict()
+    record["data_source"] = "custom"
+    record["source_id"] = plant_id
+    result = apply_species_record(
+        ctx,
+        item_id=item_id,
+        species=record,
+        apply_database_size=apply_database_size,
+        allow_constrained=allow_constrained,
+        allow_group_member=allow_group_member,
+    )
+    result["action"] = "apply_custom_species"
+    result["plant_id"] = plant_id
+    return result
 
 
 @operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",

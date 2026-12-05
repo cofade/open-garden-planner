@@ -1868,3 +1868,35 @@ autonomous #826 run; the owner may overrule each.
   one-pass `item_id -> object` index per call.
 
 **Status:** shipped in v1.50.3 (PR #1185).
+
+## ADR-084 addendum: a placed plant's species fields and a custom species (#1168)
+
+- **The #816 addendum's "species fields: defer to #822" decision is reversed.** #822
+  shipped the libraries toolset but no species-field write; a user could edit a placed
+  plant's own species record in the Plant Details panel while an agent had no call to
+  make. `set_plant_species_fields(item_id, fields)` (FR-AGENT-101) now owns that edit.
+  The panel and the tool run the same operation, and the panel no longer constructs
+  `PlantSpeciesEditCommand` itself (G1 for that class drops to zero; the lowered
+  `quality/agent-parity-baseline.json` records it).
+- **One table.** `core/plant_species_fields.py` names the species fields the panel edits,
+  each with its kind, enum or choices; the panel reads its widgets from it and the
+  operation validates against it. A drift test
+  (`tests/unit/test_plant_species_operations.py`) asserts the panel's keys equal the
+  table.
+- **The library write stays outside undo.** Exactly as the panel always did, an edit is
+  saved to the app-wide custom-plant library first through
+  `save_custom_plant(trusted=True)`; one undo restores the plant's species data and
+  footprint, never the library entry (#559). A failed library write refuses before the
+  plan changes.
+- **The keystroke merge is declared, not hidden.** The panel's spin drag passes
+  `merge_into_last=True`, listed in `core.operations.GUI_ONLY_KWARGS` with its reason;
+  gate G4 fails any tool that passes it. Each tick still writes the library, as the panel
+  always did.
+- **`apply_custom_species(item_id, plant_id)`** (FR-AGENT-102) is the custom-library
+  counterpart of `set_species`: it reuses `apply_species_record`'s body, keeps the plant's
+  id/records/links, and is the operation behind Load Custom Plant, Create Custom and the
+  Ctrl+K search's custom results (`op="apply_custom_species"`). `set_plant_details` and
+  `save_custom_plant` descriptions name the new tools; no other tool's published surface
+  changed.
+
+**Status:** part of the Fable-review follow-ups (#1168).

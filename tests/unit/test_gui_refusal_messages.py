@@ -169,14 +169,15 @@ def _p3_cases() -> list[tuple[str, frozenset[str], tuple[Callable[..., Any], ...
     from open_garden_planner.ui.operations import guilds, libraries, network
 
     return [
-        ("apply_species", network.APPLY_SPECIES_CODES,
+        ("apply_species", network.APPLY_SPECIES_CODES | libraries.APPLY_CUSTOM_SPECIES_CODES,
          (network.apply_species_record, network.require_species_target, resolve.resolve_plant,
-          resolve.resolve_item, resolve.require_unconstrained),
+          resolve.resolve_item, resolve.require_unconstrained, libraries.apply_custom_species),
          _species_map),
-        # #826 group B2: Load and Create Custom Plant run the same apply
-        ("apply_species_panel", network.APPLY_SPECIES_CODES,
+        # #826 group B2: Load and Create Custom Plant run the same apply (#1168: as
+        # apply_custom_species)
+        ("apply_species_panel", network.APPLY_SPECIES_CODES | libraries.APPLY_CUSTOM_SPECIES_CODES,
          (network.apply_species_record, network.require_species_target, resolve.resolve_plant,
-          resolve.resolve_item, resolve.require_unconstrained),
+          resolve.resolve_item, resolve.require_unconstrained, libraries.apply_custom_species),
          _panel_species_map),
         ("satellite", network.SATELLITE_CODES, (network.apply_satellite_background,),
          _satellite_map),

@@ -198,6 +198,40 @@ def _check_customs_read(h: Harness, bag: Bag, result: Result) -> None:
     assert plants[bag["custom"]]["common_name"] == "Scenario thyme"
 
 
+def _custom_and_plant(h: Harness, bag: Bag) -> None:
+    bag["custom"] = h.setup(
+        "save_custom_plant",
+        {"common_name": "Scenario mint", "scientific_name": "Mentha scenario",
+         "max_spread_cm": 80},
+    )["plant_id"]
+    plant(h, bag)
+
+
+def _custom_and_rect(h: Harness, bag: Bag) -> None:
+    _custom_and_plant(h, bag)
+    rectangle(h, bag)
+
+
+def _custom_applied(h: Harness, bag: Bag) -> None:
+    _custom_and_plant(h, bag)
+    h.setup("apply_custom_species", {"item_id": bag["plant"], "plant_id": bag["custom"]})
+
+
+def _locked_custom_and_plant(h: Harness, bag: Bag) -> None:
+    layer = h.setup("create_layer", {"name": "Locked"})["layer_id"]
+    _custom_and_plant(h, bag)
+    h.setup("set_layer_property", {"layer_id": layer, "locked": True})
+
+
+def _check_custom_applied(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert (value["item_id"], value["plant_id"]) == (bag["plant"], bag["custom"]), value
+    assert value["scientific_name"] == "Mentha scenario", value
+    species = h.setup("get_plant_details", {"item_id": bag["plant"]})["species"]
+    assert species["source_id"] == bag["custom"], species
+    assert species["scientific_name"] == "Mentha scenario", species
+
+
 SCENARIOS: dict[str, Scenario] = {
     "list_plant_lists": Scenario(
         setup=_list, call={}, check=_check_lists_read,
@@ -349,5 +383,21 @@ SCENARIOS: dict[str, Scenario] = {
         call=lambda bag: {"plant_id": bag["custom"]},
         check=_check_custom_deleted,
         refusals=(Refusal({"plant_id": "no-such-plant"}, "No custom plant has the id"),),
+    ),
+    "apply_custom_species": Scenario(
+        setup=_custom_and_plant,
+        call=lambda bag: {"item_id": bag["plant"], "plant_id": bag["custom"]},
+        check=_check_custom_applied,
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["plant"], "plant_id": "no-such-plant"},
+                    "No custom plant has the id", setup=_custom_and_plant, redo=True),
+            Refusal(lambda bag: {"item_id": bag["rect"], "plant_id": bag["custom"]},
+                    "not a plant, so apply_custom_species does not apply",
+                    setup=_custom_and_rect),
+            Refusal(lambda bag: {"item_id": bag["plant"], "plant_id": bag["custom"]},
+                    "is on a locked layer", setup=_locked_custom_and_plant),
+            Refusal(lambda bag: {"item_id": bag["plant"], "plant_id": bag["custom"]},
+                    "already has exactly this species record", setup=_custom_applied),
+        ),
     ),
 }

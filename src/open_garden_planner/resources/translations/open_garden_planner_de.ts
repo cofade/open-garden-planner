@@ -8109,6 +8109,12 @@ Bitte speichern Sie Ihr Projekt an einem dauerhaften Speicherort.</translation>
             <source>{n} minute(s)</source>
             <translation>{n} Minute(n)</translation>
         </message>
+        <message>
+            <location filename="../../app/application.py" line="5720" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2192" />
+            <source>The custom plant no longer exists</source>
+            <translation>Die eigene Pflanze existiert nicht mehr</translation>
+        </message>
     </context>
     <context>
         <name>GardenPrintManager</name>

@@ -8017,6 +8017,12 @@ Please save your project to a permanent location.</translation>
             <source>{n} minute(s)</source>
             <translation>{n} minute(s)</translation>
         </message>
+        <message>
+            <location filename="../../app/application.py" line="5720" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2192" />
+            <source>The custom plant no longer exists</source>
+            <translation>The custom plant no longer exists</translation>
+        </message>
     </context>
     <context>
         <name>GardenPrintManager</name>

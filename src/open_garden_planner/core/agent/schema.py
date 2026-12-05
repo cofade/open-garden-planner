@@ -1467,6 +1467,60 @@ class PropertyWriteResult(BaseModel):
     )
 
 
+class PlantSpeciesWriteResult(BaseModel):
+    """Result of set_plant_species_fields (#1168).
+
+    Its own model rather than a ``WriteResult`` action, so the shared write result's
+    schema (and every other write tool's published output schema) stays unchanged.
+    """
+
+    action: Literal["set_plant_species_fields"] = Field(
+        description="The mutation performed."
+    )
+    item_id: str = Field(description="The plant whose species fields were changed.")
+    undo_description: str = Field(
+        description="Stable English label of this undo step. One undo (Ctrl+Z, or the "
+        "undo tool) restores the plant's species data and its footprint; the custom-plant "
+        "library record is not undone."
+    )
+    changed_fields: list[str] = Field(
+        description="The species fields whose value really changed, in the Plant Details "
+        "panel's order."
+    )
+    radius_cm: float | None = Field(
+        description="The plant's footprint radius after the edit, in cm."
+    )
+    max_spread_cm: float | None = Field(
+        description="The species' maximum spread now recorded, in cm (null when unset)."
+    )
+    custom_plant_id: str | None = Field(
+        description="The custom-plant library record this edit was saved to: an existing "
+        "one (one of list_custom_plants) or the new one the edit created."
+    )
+    custom_plant_detail: Literal["created", "updated"] | None = Field(
+        description="Whether the edit created a new custom-plant record or updated one."
+    )
+
+
+class ApplyCustomSpeciesResult(BaseModel):
+    """Result of apply_custom_species (#1168)."""
+
+    action: Literal["apply_custom_species"] = Field(description="The mutation performed.")
+    item_id: str = Field(description="The plant that got the species.")
+    plant_id: str = Field(description="The custom-plant library record that was applied.")
+    undo_description: str = Field(
+        description="What one undo (Ctrl+Z, or the undo tool) reverses: the whole "
+        "assignment. The plant keeps its id, records and links."
+    )
+    scientific_name: str = Field(description="The species now assigned.")
+    common_name: str = Field(description="Its common name, from the custom plant.")
+    source: str = Field(description="The record's source (always 'custom').")
+    x: float = Field(description="The plant's centre x after the change, scene cm.")
+    y: float = Field(
+        description="The plant's centre y after the change, scene cm (a larger y is north)."
+    )
+
+
 class PlantDetails(BaseModel):
     """One plant's details, as the Plant Details panel shows them (#816)."""
 
