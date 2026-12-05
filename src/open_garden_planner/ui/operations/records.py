@@ -509,7 +509,8 @@ def edit_soil_record(
 ) -> dict[str, Any]:
     """Execute one ``EditSoilTestCommand`` and refresh. The dialog's edit lands here with
     the whole record (a lab test included); ``edit_soil_test`` refuses a lab test first,
-    ``edit_lab_soil_test`` refuses a kit test first (#1169). ``action`` is the name of
+    ``edit_lab_soil_test`` writes the laboratory fields first (converting a kit record
+    when it is given a ppm reading, #1169). ``action`` is the name of
     the operation whose result this is."""
     from open_garden_planner.core.commands import EditSoilTestCommand
 

@@ -6291,15 +6291,15 @@ class GardenPlannerApp(QMainWindow):
     def _open_soil_test_dialog(self, target_id: str, display_name: str) -> None:
         """Open the soil test dialog and write its accepted record (one undo step).
 
-        A laboratory record (the dialog's Lab (ppm) mode) runs ``record_lab_soil_test``,
-        the body the agent's tool runs (#1169); a kit record keeps the shared record
-        helper behind ``record_soil_test``.
+        The dialog's Save runs the writer BEFORE accepting, so a refused laboratory
+        record (an out-of-range date, an empty ppm, a deleted bed) shows its translated
+        text and keeps the dialog open with the entered values (#1169). A laboratory
+        record runs ``record_lab_soil_test``, the body the agent's tool runs; a kit
+        record keeps the shared record helper behind ``record_soil_test``.
         """
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core.operations import OperationRefused
-        from open_garden_planner.core.tools.refusal_messages import message_for
-        from open_garden_planner.models.soil_test import LAB_PPM_KEYS
+        from open_garden_planner.models.soil_test import LAB_PPM_KEYS, SoilTestRecord
         from open_garden_planner.ui.dialogs import SoilTestDialog
         from open_garden_planner.ui.operations.garden import record_lab_soil_test
         from open_garden_planner.ui.operations.records import add_soil_record
@@ -6318,32 +6318,11 @@ class GardenPlannerApp(QMainWindow):
             else self._soil_service.get_history("global")
         )
 
-        dialog = SoilTestDialog(
-            parent=self,
-            target_id=target_id,
-            target_name=display_name,
-            existing_latest=existing,
-            existing_history=history,
-            existing_default_history=default_history,
-            bed_area_m2=bed_area_m2,
-            project_manager=self._project_manager,
-            operation_context=self._agent_host.op_context,
-            refusal_messages=self.lab_soil_refusal_messages(),
-        )
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-
-        record = dialog.result_record()
-        latest_after = self._soil_service.get_history(target_id).latest
-        if _should_skip_add_after_dialog(record, existing, latest_after):
-            self.statusBar().showMessage(self.tr("No changes"), 3000)
-            return
-        ppm = {
-            key: getattr(record, key)
-            for key in LAB_PPM_KEYS
-            if getattr(record, key) is not None
-        }
-        try:
+        def save_record(record: SoilTestRecord) -> bool:
+            """Write one new record; ``False`` when nothing changed. A refusal raises."""
+            latest_after = self._soil_service.get_history(target_id).latest
+            if _should_skip_add_after_dialog(record, existing, latest_after):
+                return False
             if record.mode == "lab":
                 # Every laboratory save goes through the one operation the agent's
                 # record_lab_soil_test tool calls (#1169), an empty ppm included: it
@@ -6354,7 +6333,11 @@ class GardenPlannerApp(QMainWindow):
                     self._agent_host.op_context,
                     bed_id=None if target_id == "global" else target_id,
                     date=record.date,
-                    ppm=ppm,
+                    ppm={
+                        key: getattr(record, key)
+                        for key in LAB_PPM_KEYS
+                        if getattr(record, key) is not None
+                    },
                     ph=record.ph,
                     n_level=record.n_level,
                     p_level=record.p_level,
@@ -6369,14 +6352,28 @@ class GardenPlannerApp(QMainWindow):
                 # One undo step; the helper also repaints the soil overlay and refreshes
                 # the mismatch borders, the reminder badges, the calendar and the Tasks tab.
                 add_soil_record(self._agent_host.op_context, target_id, record)
-        except OperationRefused as refused:
-            # Never raise out of a dialog slot, and never show the agent's English
-            # sentence: map the code to the user's language.
-            self._show_status_message(
-                message_for(self.lab_soil_refusal_messages(), refused), 5000
-            )
+            return True
+
+        dialog = SoilTestDialog(
+            parent=self,
+            target_id=target_id,
+            target_name=display_name,
+            existing_latest=existing,
+            existing_history=history,
+            existing_default_history=default_history,
+            bed_area_m2=bed_area_m2,
+            project_manager=self._project_manager,
+            operation_context=self._agent_host.op_context,
+            save_handler=save_record,
+            refusal_messages=self.lab_soil_refusal_messages(),
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        self.statusBar().showMessage(self.tr("Soil test recorded"), 3000)
+        self.statusBar().showMessage(
+            self.tr("Soil test recorded") if dialog.last_save_result
+            else self.tr("No changes"),
+            3000,
+        )
 
     @staticmethod
     def lab_soil_refusal_messages() -> dict[str, str]:

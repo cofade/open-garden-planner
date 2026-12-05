@@ -86,7 +86,8 @@ def test_the_dialogs_lab_save_is_the_agents_lab_record(
             mode="lab", date="2026-04-01", ph=6.4, ppm=LAB,
             soil_texture="loamy", notes="lab",
         )
-        return QDialog.DialogCode.Accepted
+        self._on_save()
+        return self.result()
 
     monkeypatch.setattr(SoilTestDialog, "exec", accept)
     depth = _depth(window)
@@ -180,31 +181,43 @@ def test_a_non_canonical_bed_id_reaches_the_same_lab_record(
     assert window._soil_service.get_history(bed).records[0].n_ppm == 55.0
 
 
-def test_a_lab_refusal_is_a_translated_status_text_not_the_agent_sentence(
+def test_a_refused_new_lab_report_keeps_the_dialog_open_and_can_be_corrected(
     window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The dialog's save maps a refusal code to the user's language."""
+    """The new report's Save validates before accepting: a bad date keeps the form."""
     bed = _add_bed(window)
-    depth, start = _depth(window), _snapshot(window)
-    messages: list[str] = []
+    depth = _depth(window)
+    warnings: list[tuple[str, str]] = []
     monkeypatch.setattr(
-        window, "_show_status_message", lambda text, _timeout=0: messages.append(text)
+        QMessageBox, "warning",
+        lambda _parent, title, text, *_a, **_k: warnings.append((title, text)),
     )
+    seen: dict[str, Any] = {}
 
-    # Delete the bed while the dialog is open: the operation's target resolution
-    # then refuses the save (the dialog's own fields cannot produce a bad value).
-    def accept(self: SoilTestDialog) -> QDialog.DialogCode:
-        window.canvas_scene.removeItem(
-            next(i for i in window.canvas_scene.items() if str(getattr(i, "item_id", "")) == bed)
-        )
-        self.set_values(mode="lab", date="2026-04-01", ppm=LAB)
-        return QDialog.DialogCode.Accepted
+    def exec_dialog(self: SoilTestDialog) -> QDialog.DialogCode:
+        self.set_values(mode="lab", date="1960-06-01", ph=6.4, ppm=LAB)
+        self._on_save()
+        seen["refused_result"] = self.result()
+        seen["kept"] = self.result_record()
+        # The dialog is still open with the entered values; correct only the date.
+        self.set_values(date="2026-04-01")
+        self._on_save()
+        return self.result()
 
-    monkeypatch.setattr(SoilTestDialog, "exec", accept)
+    monkeypatch.setattr(SoilTestDialog, "exec", exec_dialog)
     window._open_soil_test_dialog(bed, "South bed")
+    assert seen["refused_result"] != QDialog.DialogCode.Accepted  # stayed open
+    kept = seen["kept"]
+    assert (kept.date, kept.n_ppm, kept.p_ppm, kept.ph) == (
+        "1960-06-01", 40.0, 12.5, 6.4)
+    assert warnings == [
+        ("Soil test not saved", "The date is outside the plan's supported range")]
+    records = window._soil_service.get_history(bed).records
+    assert [(r.date, r.n_ppm) for r in records] == [("2026-04-01", 40.0)]
+    assert _depth(window) == depth + 1
+    window.canvas_view.command_manager.undo()
+    assert window._soil_service.get_history(bed).records == []
     assert _depth(window) == depth
-    assert messages and messages[0] and "No object with id" not in messages[0]
-    assert _snapshot(window) != start  # the removed bed is the only change
 
 
 def test_a_lab_save_without_any_ppm_is_refused_and_writes_nothing(
@@ -213,20 +226,23 @@ def test_a_lab_save_without_any_ppm_is_refused_and_writes_nothing(
     """Every Lab-mode save runs the operation, so an empty ppm is refused, not stored."""
     bed = _add_bed(window)
     start, depth = _snapshot(window), _depth(window)
-    messages: list[str] = []
+    warnings: list[tuple[str, str]] = []
     monkeypatch.setattr(
-        window, "_show_status_message", lambda text, _timeout=0: messages.append(text)
+        QMessageBox, "warning",
+        lambda _parent, title, text, *_a, **_k: warnings.append((title, text)),
     )
 
     def accept(self: SoilTestDialog) -> QDialog.DialogCode:
         self.set_values(mode="lab", date="2026-04-01", ph=6.4)
-        return QDialog.DialogCode.Accepted
+        self._on_save()
+        return self.result()
 
     monkeypatch.setattr(SoilTestDialog, "exec", accept)
     window._open_soil_test_dialog(bed, "South bed")
     assert window._soil_service.get_history(bed).records == []
     assert _depth(window) == depth and _snapshot(window) == start
-    assert messages == ["Enter at least one laboratory reading in ppm"]
+    assert warnings == [
+        ("Soil test not saved", "Enter at least one laboratory reading in ppm")]
 
 
 def _lab_history_dialog(
