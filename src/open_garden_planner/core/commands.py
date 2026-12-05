@@ -79,6 +79,11 @@ QCoreApplication = _CommandTranslator  # type: ignore[misc, assignment]
 class Command(ABC):
     """Abstract base class for all undoable commands."""
 
+    #: The Plant Details panel's spin-drag merge tag ("species" or "instance"): the
+    #: panel sets it after a command is built, so consecutive ticks of one gesture
+    #: fold into the gesture's first undo step (#1168).
+    _cmd_kind: str | None = None
+
     #: A command that knows it changes nothing may say so; ``CommandManager``
     #: then runs nothing and records no empty undo step. Commands default to
     #: doing work (a command double without the attribute is treated the same).

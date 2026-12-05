@@ -1886,8 +1886,9 @@ autonomous #826 run; the owner may overrule each.
   record's own `*_ppm` fields and the dialog's panel. The dialog's date field is bounded by
   `core.sim_clock.MIN_PLAN_DATE`/`MAX_PLAN_DATE`, the range the operation validates.
 - **The dialog's lab-mode Save runs the operation.** `GardenPlannerApp._open_soil_test_dialog`
-  writes a lab-mode answer through `record_lab_soil_test` (the Save is declared `op=` in
-  `ui/operations/binding.py`); kit mode keeps the shared record helper. The operation's
+  writes a lab-mode answer through `record_lab_soil_test` (the Save is declared with
+  `bind_signal(..., op="record_lab_soil_test")`, the binding module's GUI declaration); kit
+  mode keeps the shared record helper. The operation's
   refusals are mapped to translated status texts (`GardenPlannerApp.lab_soil_refusal_messages`,
   `garden.LAB_SOIL_CODES`). `edit_soil_test`'s parameters and description are unchanged; only
   its `lab_record` refusal message names `edit_lab_soil_test`.

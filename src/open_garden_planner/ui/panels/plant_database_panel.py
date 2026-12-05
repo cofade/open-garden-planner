@@ -936,7 +936,7 @@ class PlantDatabasePanel(QWidget):
                 self._current_plant_data = PlantSpeciesData.from_dict(data)
         top = manager.peek_undo() if manager is not None else None
         if isinstance(top, PlantSpeciesEditCommand):
-            top._cmd_kind = "species"  # type: ignore[attr-defined]
+            top._cmd_kind = "species"
             self._last_spin_cmd = top if spin is not None else None
             self._last_spin_widget = spin
         else:
@@ -2117,15 +2117,19 @@ class PlantDatabasePanel(QWidget):
             self.tr("Remove from Favorites") if is_fav else self.tr("Add to Favorites")
         )
 
-    def _apply_species_to_item(self, plant_item: QGraphicsItem, plant_id: str) -> bool:
-        """Give a plant a custom-library species: one undo step (#213, #826, #1168).
+    def _apply_species_to_item(
+        self, plant_item: QGraphicsItem, species_or_plant_id: str | dict
+    ) -> bool:
+        """Give a plant a species: one undo step (#213, #826, #1168).
 
-        The agent's ``apply_custom_species`` (the operation Load Custom Plant, Create
-        Custom and the Ctrl+K search's custom results run): the library record merged
-        with the bundled calendar, the plant's species name and its footprint. The
-        question about a conflicting manual spacing override is asked here, before the
-        operation, and its answer is the operation's ``apply_database_size``; a plant the
-        operation refuses (a locked or grouped one) is refused BEFORE the question. A
+        A custom-library id runs the agent's ``apply_custom_species`` (Load Custom Plant
+        and Create Custom); a species record runs ``apply_species_record`` (the bundled
+        or online record path, and the tests' direct call). Both are the shared
+        operations the agent's tools run, so this helper holds no second write path.
+
+        The question about a conflicting manual spacing override is asked here, before
+        the operation, and its answer is the operation's ``apply_database_size``; a plant
+        the operation refuses (a locked or grouped one) is refused BEFORE the question. A
         constrained plant takes the record as it always did here (``allow_constrained``,
         the panel's alone). Returns ``False`` when it was refused, with the reason in the
         canvas status bar.
@@ -2134,7 +2138,10 @@ class PlantDatabasePanel(QWidget):
         from open_garden_planner.services.bundled_species_db import merge_calendar_data
         from open_garden_planner.ui.operations.context import item_context
         from open_garden_planner.ui.operations.libraries import apply_custom_species
-        from open_garden_planner.ui.operations.network import require_species_target
+        from open_garden_planner.ui.operations.network import (
+            apply_species_record,
+            require_species_target,
+        )
         from open_garden_planner.ui.plant_species_assignment import (
             species_override_conflicts,
         )
@@ -2148,16 +2155,28 @@ class PlantDatabasePanel(QWidget):
                 context, item_id, allow_constrained=True, allow_group_member=True
             )
             apply_database_size = True
-            record = context.plant_library.get_plant(plant_id)
-            if record is not None and species_override_conflicts(
-                plant_item, merge_calendar_data(record.to_dict())
-            ):
-                apply_database_size = self._confirm_apply_database_values()
-            apply_custom_species(
-                context, item_id=item_id, plant_id=plant_id,
-                apply_database_size=apply_database_size, allow_constrained=True,
-                allow_group_member=True,
-            )
+            if isinstance(species_or_plant_id, str):
+                record = context.plant_library.get_plant(species_or_plant_id)
+                if record is not None and species_override_conflicts(
+                    plant_item, merge_calendar_data(record.to_dict())
+                ):
+                    apply_database_size = self._confirm_apply_database_values()
+                apply_custom_species(
+                    context, item_id=item_id, plant_id=species_or_plant_id,
+                    apply_database_size=apply_database_size, allow_constrained=True,
+                    allow_group_member=True,
+                )
+            else:
+                species_dict = dict(species_or_plant_id)
+                if species_override_conflicts(
+                    plant_item, merge_calendar_data(species_dict)
+                ):
+                    apply_database_size = self._confirm_apply_database_values()
+                apply_species_record(
+                    context, item_id=item_id, species=species_dict,
+                    apply_database_size=apply_database_size, allow_constrained=True,
+                    allow_group_member=True,
+                )
         except OperationRefused as refused:
             if refused.code == "unchanged":
                 return True  # already this record: nothing to do, nothing to say

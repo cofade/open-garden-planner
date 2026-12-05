@@ -540,7 +540,7 @@ def species_fields_command(
         old_spacing_override=old_spacing,
         new_spacing_override=old_spacing,
     )
-    command._cmd_kind = "species"  # type: ignore[attr-defined]
+    command._cmd_kind = "species"
     return command, changed, plant_id, library_detail
 
 
@@ -644,7 +644,7 @@ def edit_plant_species_fields(
         _finish_species_edit(item)
         return True
     context = item_context(widget, item, command_manager)
-    if context is None:  # pragma: no cover - an item in a plan's scene has a context
+    if context is None:  # an item in a plan's scene has a context
         return False
     try:
         set_plant_species_fields(
