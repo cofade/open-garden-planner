@@ -9717,6 +9717,7 @@
         "set_object_properties",
         "change_object_type",
         "set_plant_details",
+        "set_plant_species_fields",
         "set_object_height",
         "list_layers",
         "set_object_layer",
@@ -9792,6 +9793,7 @@
         "save_seed_packet",
         "delete_seed_packet",
         "save_custom_plant",
+        "apply_custom_species",
         "delete_custom_plant",
         "list_guilds",
         "list_guild_templates",
@@ -11279,6 +11281,103 @@
               "item_ids"
             ],
             "title": "ObjectsWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Give an existing plant a custom-plant library species (one undoable step).\n\n            This is what the app's \"Load Custom Plant\" does: the record of `plant_id` (from\n            list_custom_plants) is merged with the planting calendar and assigned as one\n            undo step. The plant KEEPS its id, its own records and its links (notes, dates,\n            seed packet, tasks); only its species data, its species name and picture and\n            its footprint change, the footprint adopting the record's mature spread. To\n            apply bundled species use set_species; to create the record use\n            save_custom_plant first.\n\n            apply_database_size decides a conflict with a manual spacing override, exactly\n            as set_species does: true applies the record's size (clearing the override),\n            false keeps the user's. Without a conflicting override the footprint always\n            adopts the record's size.\n\n            Fails, and nothing changes, if plant_id is not a custom plant; the object is\n            not a plant (TREE, SHRUB or PERENNIAL); it is on a locked layer, is a group\n            member, has a geometric constraint (the footprint resize), or already has\n            exactly this record and footprint (unchanged). A refused call changes nothing.\n\n            One Ctrl+Z (or the undo tool) restores the plant's previous species data and\n            footprint. The plant is not created or deleted: its id does not change.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects/get_object).\n                plant_id: The custom-plant id from list_custom_plants.\n                apply_database_size: How to settle a conflicting manual spacing override:\n                    true applies the record's size, false keeps the user's.\n            ",
+          "inputSchema": {
+            "properties": {
+              "apply_database_size": {
+                "default": true,
+                "title": "Apply Database Size",
+                "type": "boolean"
+              },
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "plant_id": {
+                "title": "Plant Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id",
+              "plant_id"
+            ],
+            "title": "apply_custom_speciesArguments",
+            "type": "object"
+          },
+          "name": "apply_custom_species",
+          "outputSchema": {
+            "description": "Result of apply_custom_species (#1168).",
+            "properties": {
+              "action": {
+                "const": "apply_custom_species",
+                "description": "The mutation performed.",
+                "title": "Action",
+                "type": "string"
+              },
+              "common_name": {
+                "description": "Its common name, from the custom plant.",
+                "title": "Common Name",
+                "type": "string"
+              },
+              "item_id": {
+                "description": "The plant that got the species.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "plant_id": {
+                "description": "The custom-plant library record that was applied.",
+                "title": "Plant Id",
+                "type": "string"
+              },
+              "scientific_name": {
+                "description": "The species now assigned.",
+                "title": "Scientific Name",
+                "type": "string"
+              },
+              "source": {
+                "description": "The record's source (always 'custom').",
+                "title": "Source",
+                "type": "string"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole assignment. The plant keeps its id, records and links.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "x": {
+                "description": "The plant's centre x after the change, scene cm.",
+                "title": "X",
+                "type": "number"
+              },
+              "y": {
+                "description": "The plant's centre y after the change, scene cm (a larger y is north).",
+                "title": "Y",
+                "type": "number"
+              }
+            },
+            "required": [
+              "action",
+              "item_id",
+              "plant_id",
+              "undo_description",
+              "scientific_name",
+              "common_name",
+              "source",
+              "x",
+              "y"
+            ],
+            "title": "ApplyCustomSpeciesResult",
             "type": "object"
           }
         },
@@ -35415,7 +35514,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Add a custom plant to the library, or change fields of one (#822).\n\n            Without plant_id a NEW custom plant is added (a scientific_name or a\n            common_name is required; every other field is optional). With plant_id (from\n            list_custom_plants) only the fields you pass change. To EMPTY a nullable\n            field (a size, a hardiness zone, pH, a calendar week, a day count, a\n            tolerance or a demand) list its name in clear_fields.\n\n            NOT an undo step: the custom plants are app-wide and kept outside the plan,\n            so undo does not reverse it; call this tool again with the old values.\n            Plants ALREADY PLACED in a plan keep their own copy of the species data and\n            are not rewritten; this tool never changes the plan. set_species assigns\n            bundled species only; a custom plant joins a plan through insert_guild (its\n            plant_id is a valid species key there) or the app's own Load Custom Plant\n            button. The result's `plant_id` is the species key of the plant. The library\n            file is read back after the write; if it was not written the call is refused\n            and nothing changes.\n\n            Values are English keys, never translated. cycle: annual, biennial,\n            perennial, unknown. growth_rate: slow, medium, fast, unknown.\n            permaculture_layer: canopy, sub_canopy, shrub, herbaceous, ground_cover,\n            root, vine, unknown. flower_type: hermaphrodite, monoecious, dioecious_male,\n            dioecious_female, unknown. pollination_type: self_fertile,\n            partially_self_fertile, self_sterile, triploid, unknown. sun_requirement:\n            full_sun, partial_sun, partial_shade, full_shade, unknown. water_needs: low,\n            medium, high, unknown. frost_tolerance: hardy, half-hardy, tender.\n            nutrient_demand: heavy, medium, light, fixer. n_demand, p_demand, k_demand:\n            high, medium, low, fixer. functions: any of nitrogen_fixer,\n            dynamic_accumulator, pollinator_attractor, pest_deterrent, ground_cover,\n            mulch_maker, windbreak, hedgerow, animal_feed, medicinal, dye, fiber. Sizes\n            are centimetres. The sowing, transplant and harvest fields are WEEKS relative\n            to the plan's last spring frost; negative is before it.\n\n            Refused when plant_id is unknown; a new plant has no name; a value is not one\n            of the keys above or is out of range (a negative size, a hardiness zone\n            outside 1-13, a pH outside 0-14); a minimum is above its maximum; a name in\n            clear_fields is not nullable or is also passed; or the write was lost. A\n            refusal changes nothing.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                plant_id: The custom plant to change, or omit to add a new one.\n                scientific_name: Latin name.\n                common_name: Everyday name.\n                family: Botanical family.\n                genus: Botanical genus.\n                soil_type: Free text, e.g. 'Light (sandy), medium'.\n                flower_color: Flower colour, free text.\n                foliage_color: Foliage colour, free text.\n                foliage_texture: Foliage texture, free text.\n                description: Free text.\n                cycle: 'annual', 'biennial', 'perennial' or 'unknown'.\n                growth_rate: 'slow', 'medium', 'fast' or 'unknown'.\n                permaculture_layer: A permaculture layer key (see above).\n                flower_type: A flower type key (see above).\n                pollination_type: A pollination key (see above).\n                sun_requirement: A sun key (see above).\n                water_needs: 'low', 'medium', 'high' or 'unknown'.\n                edible: True when parts of it can be eaten.\n                flowering: True when it flowers.\n                functions: Recorded permaculture functions (keys above); replaces the list.\n                edible_parts: Edible parts, e.g. ['leaves', 'roots']; replaces the list.\n                min_height_cm: Mature height, minimum, centimetres.\n                max_height_cm: Mature height, maximum, centimetres.\n                min_spread_cm: Mature spread, minimum, centimetres.\n                max_spread_cm: Mature spread, maximum, centimetres.\n                hardiness_zone_min: USDA hardiness zone, coldest (1-13).\n                hardiness_zone_max: USDA hardiness zone, warmest (1-13).\n                ph_min: Soil pH, lowest (0-14).\n                ph_max: Soil pH, highest (0-14).\n                indoor_sow_start: Weeks from the last spring frost the indoor sowing starts.\n                indoor_sow_end: Weeks from the last spring frost the indoor sowing ends.\n                direct_sow_start: Weeks from the last spring frost direct sowing starts.\n                direct_sow_end: Weeks from the last spring frost direct sowing ends.\n                transplant_start: Weeks from the last spring frost transplanting starts.\n                transplant_end: Weeks from the last spring frost transplanting ends.\n                harvest_start: Weeks from the last spring frost the harvest starts.\n                harvest_end: Weeks from the last spring frost the harvest ends.\n                days_to_germination_min: Fewest days to germinate.\n                days_to_germination_max: Most days to germinate.\n                days_to_maturity_min: Fewest days to maturity.\n                days_to_maturity_max: Most days to maturity.\n                min_germination_temp_c: Lowest germination temperature in degrees Celsius.\n                seed_depth_cm: Sowing depth in centimetres.\n                prick_out_after_days: Days after indoor sowing to prick out.\n                harden_off_days: Days of hardening off.\n                frost_tolerance: 'hardy', 'half-hardy' or 'tender'.\n                nutrient_demand: 'heavy', 'medium', 'light' or 'fixer'.\n                n_demand: Nitrogen demand: 'high', 'medium', 'low' or 'fixer'.\n                p_demand: Phosphorus demand: 'high', 'medium', 'low' or 'fixer'.\n                k_demand: Potassium demand: 'high', 'medium', 'low' or 'fixer'.\n                clear_fields: Names of nullable fields to empty.\n            ",
+          "description": "Add a custom plant to the library, or change fields of one (#822).\n\n            Without plant_id a NEW custom plant is added (a scientific_name or a\n            common_name is required; every other field is optional). With plant_id (from\n            list_custom_plants) only the fields you pass change. To EMPTY a nullable\n            field (a size, a hardiness zone, pH, a calendar week, a day count, a\n            tolerance or a demand) list its name in clear_fields.\n\n            NOT an undo step: the custom plants are app-wide and kept outside the plan,\n            so undo does not reverse it; call this tool again with the old values.\n            Plants ALREADY PLACED in a plan keep their own copy of the species data and\n            are not rewritten; this tool never changes the plan. set_species assigns\n            bundled species only; apply_custom_species gives an existing plant a custom\n            one, and a custom plant also joins a plan through insert_guild (its plant_id\n            is a valid species key there) or the app's own Load Custom Plant button. The\n            result's `plant_id` is the species key of the plant. The library\n            file is read back after the write; if it was not written the call is refused\n            and nothing changes.\n\n            Values are English keys, never translated. cycle: annual, biennial,\n            perennial, unknown. growth_rate: slow, medium, fast, unknown.\n            permaculture_layer: canopy, sub_canopy, shrub, herbaceous, ground_cover,\n            root, vine, unknown. flower_type: hermaphrodite, monoecious, dioecious_male,\n            dioecious_female, unknown. pollination_type: self_fertile,\n            partially_self_fertile, self_sterile, triploid, unknown. sun_requirement:\n            full_sun, partial_sun, partial_shade, full_shade, unknown. water_needs: low,\n            medium, high, unknown. frost_tolerance: hardy, half-hardy, tender.\n            nutrient_demand: heavy, medium, light, fixer. n_demand, p_demand, k_demand:\n            high, medium, low, fixer. functions: any of nitrogen_fixer,\n            dynamic_accumulator, pollinator_attractor, pest_deterrent, ground_cover,\n            mulch_maker, windbreak, hedgerow, animal_feed, medicinal, dye, fiber. Sizes\n            are centimetres. The sowing, transplant and harvest fields are WEEKS relative\n            to the plan's last spring frost; negative is before it.\n\n            Refused when plant_id is unknown; a new plant has no name; a value is not one\n            of the keys above or is out of range (a negative size, a hardiness zone\n            outside 1-13, a pH outside 0-14); a minimum is above its maximum; a name in\n            clear_fields is not nullable or is also passed; or the write was lost. A\n            refusal changes nothing.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                plant_id: The custom plant to change, or omit to add a new one.\n                scientific_name: Latin name.\n                common_name: Everyday name.\n                family: Botanical family.\n                genus: Botanical genus.\n                soil_type: Free text, e.g. 'Light (sandy), medium'.\n                flower_color: Flower colour, free text.\n                foliage_color: Foliage colour, free text.\n                foliage_texture: Foliage texture, free text.\n                description: Free text.\n                cycle: 'annual', 'biennial', 'perennial' or 'unknown'.\n                growth_rate: 'slow', 'medium', 'fast' or 'unknown'.\n                permaculture_layer: A permaculture layer key (see above).\n                flower_type: A flower type key (see above).\n                pollination_type: A pollination key (see above).\n                sun_requirement: A sun key (see above).\n                water_needs: 'low', 'medium', 'high' or 'unknown'.\n                edible: True when parts of it can be eaten.\n                flowering: True when it flowers.\n                functions: Recorded permaculture functions (keys above); replaces the list.\n                edible_parts: Edible parts, e.g. ['leaves', 'roots']; replaces the list.\n                min_height_cm: Mature height, minimum, centimetres.\n                max_height_cm: Mature height, maximum, centimetres.\n                min_spread_cm: Mature spread, minimum, centimetres.\n                max_spread_cm: Mature spread, maximum, centimetres.\n                hardiness_zone_min: USDA hardiness zone, coldest (1-13).\n                hardiness_zone_max: USDA hardiness zone, warmest (1-13).\n                ph_min: Soil pH, lowest (0-14).\n                ph_max: Soil pH, highest (0-14).\n                indoor_sow_start: Weeks from the last spring frost the indoor sowing starts.\n                indoor_sow_end: Weeks from the last spring frost the indoor sowing ends.\n                direct_sow_start: Weeks from the last spring frost direct sowing starts.\n                direct_sow_end: Weeks from the last spring frost direct sowing ends.\n                transplant_start: Weeks from the last spring frost transplanting starts.\n                transplant_end: Weeks from the last spring frost transplanting ends.\n                harvest_start: Weeks from the last spring frost the harvest starts.\n                harvest_end: Weeks from the last spring frost the harvest ends.\n                days_to_germination_min: Fewest days to germinate.\n                days_to_germination_max: Most days to germinate.\n                days_to_maturity_min: Fewest days to maturity.\n                days_to_maturity_max: Most days to maturity.\n                min_germination_temp_c: Lowest germination temperature in degrees Celsius.\n                seed_depth_cm: Sowing depth in centimetres.\n                prick_out_after_days: Days after indoor sowing to prick out.\n                harden_off_days: Days of hardening off.\n                frost_tolerance: 'hardy', 'half-hardy' or 'tender'.\n                nutrient_demand: 'heavy', 'medium', 'light' or 'fixer'.\n                n_demand: Nitrogen demand: 'high', 'medium', 'low' or 'fixer'.\n                p_demand: Phosphorus demand: 'high', 'medium', 'low' or 'fixer'.\n                k_demand: Potassium demand: 'high', 'medium', 'low' or 'fixer'.\n                clear_fields: Names of nullable fields to empty.\n            ",
           "inputSchema": {
             "properties": {
               "clear_fields": {
@@ -42270,7 +42369,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Set one plant's own details, dates and traits (one undoable step).\n\n            Allowed keys: variety_cultivar, notes and seed_packet_id (text);\n            current_height_cm and current_spread_cm (measured size, 0 to 10000\n            cm); custom_fields (an object of text to text, which replaces the\n            plant's custom fields; {} removes them); planting_date and removal_date (ISO\n            'YYYY-MM-DD'; the removal must follow the planting and both must\n            lie in the plan's date range); permaculture_layer (one of canopy,\n            sub_canopy, shrub, herbaceous, ground_cover, root, vine, unknown) and\n            functions (a list, possibly empty, of nitrogen_fixer,\n            dynamic_accumulator, pollinator_attractor, pest_deterrent,\n            ground_cover, mulch_maker, windbreak, hedgerow, animal_feed,\n            medicinal, dye, fiber). For the fields and dates, null, an empty text\n            or 0 for a size removes the value. Species fields (name, spread,\n            needs, ...) cannot be set here; choose a different species with\n            set_species.\n\n            The whole call is refused, and nothing changes, if a key is unknown, a\n            value is invalid, nothing would change, or the object is not a plant\n            (TREE, SHRUB or PERENNIAL) or is on a locked layer. One Ctrl+Z (or the\n            undo tool) undoes the whole call.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects/get_object).\n                details: Detail keys (listed above) to new values.\n            ",
+          "description": "Set one plant's own details, dates and traits (one undoable step).\n\n            Allowed keys: variety_cultivar, notes and seed_packet_id (text);\n            current_height_cm and current_spread_cm (measured size, 0 to 10000\n            cm); custom_fields (an object of text to text, which replaces the\n            plant's custom fields; {} removes them); planting_date and removal_date (ISO\n            'YYYY-MM-DD'; the removal must follow the planting and both must\n            lie in the plan's date range); permaculture_layer (one of canopy,\n            sub_canopy, shrub, herbaceous, ground_cover, root, vine, unknown) and\n            functions (a list, possibly empty, of nitrogen_fixer,\n            dynamic_accumulator, pollinator_attractor, pest_deterrent,\n            ground_cover, mulch_maker, windbreak, hedgerow, animal_feed,\n            medicinal, dye, fiber). For the fields and dates, null, an empty text\n            or 0 for a size removes the value. Species fields are set with\n            set_plant_species_fields; choose a different species with set_species\n            or apply_custom_species.\n\n            The whole call is refused, and nothing changes, if a key is unknown, a\n            value is invalid, nothing would change, or the object is not a plant\n            (TREE, SHRUB or PERENNIAL) or is on a locked layer. One Ctrl+Z (or the\n            undo tool) undoes the whole call.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects/get_object).\n                details: Detail keys (listed above) to new values.\n            ",
           "inputSchema": {
             "properties": {
               "details": {
@@ -42333,6 +42432,128 @@
               "changed_item_ids"
             ],
             "title": "PropertyWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Change one placed plant's own species fields (one undoable step).\n\n            These are the fields the app's Plant Details panel edits on the plant's own\n            copy of its species record (not the app-wide library): common_name,\n            scientific_name and family (text); cycle, flower_type, pollination_type,\n            sun_requirement and water_needs (choices); max_height_cm and max_spread_cm\n            (mature size in cm, 0 or null clears); hardiness_zone_min and\n            hardiness_zone_max (whole zones, 0 or null clears); edible (true/false);\n            edible_parts (a list of text, for example [\"fruit\", \"leaves\"]); ph_min and\n            ph_max (0 to 14, 0 or null clears); n_demand, p_demand and k_demand\n            (high, medium, low, fixer, or null); nutrient_demand (heavy, medium,\n            light, fixer, or null).\n\n            Values are English keys, never translated. cycle: annual, biennial,\n            perennial, unknown. flower_type: hermaphrodite, monoecious, dioecious_male,\n            dioecious_female, unknown. pollination_type: self_fertile,\n            partially_self_fertile, self_sterile, triploid, unknown. sun_requirement:\n            full_sun, partial_sun, partial_shade, full_shade, unknown. water_needs: low,\n            medium, high, unknown.\n\n            The edit is saved to the custom-plant library too, exactly as the panel does\n            (an API-sourced record becomes a custom plant). That library write is NOT an\n            undo step: it is app-wide and shared by every plan. When max_spread_cm\n            changes and the drawn footprint follows the species size, the footprint is\n            resized about its centre in the same step; a manual spacing override or a\n            measured current spread keeps the footprint. The result names the changed\n            fields, the new radius and the custom-library record (custom_plant_id).\n\n            Fails, and nothing changes in the plan, if a field is unknown, a value is\n            invalid or out of range, the object is not a plant (TREE, SHRUB or\n            PERENNIAL), it is on a locked layer, it has no species data yet (give it one\n            with set_species or apply_custom_species), or the fields already have these\n            values (unchanged).\n\n            One Ctrl+Z (or the undo tool) restores the plant's species data and\n            footprint; it does not undo the library record. To give the plant a\n            different species record, use set_species or apply_custom_species.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects/get_object).\n                fields: Species fields (listed above) to new values; a field left out\n                    keeps its value.\n            ",
+          "inputSchema": {
+            "properties": {
+              "fields": {
+                "additionalProperties": true,
+                "title": "Fields",
+                "type": "object"
+              },
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id",
+              "fields"
+            ],
+            "title": "set_plant_species_fieldsArguments",
+            "type": "object"
+          },
+          "name": "set_plant_species_fields",
+          "outputSchema": {
+            "description": "Result of set_plant_species_fields (#1168).\n\nIts own model rather than a ``WriteResult`` action, so the shared write result's\nschema (and every other write tool's published output schema) stays unchanged.",
+            "properties": {
+              "action": {
+                "const": "set_plant_species_fields",
+                "description": "The mutation performed.",
+                "title": "Action",
+                "type": "string"
+              },
+              "changed_fields": {
+                "description": "The species fields whose value really changed, in the Plant Details panel's order.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Changed Fields",
+                "type": "array"
+              },
+              "custom_plant_detail": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "created",
+                      "updated"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Whether the edit created a new custom-plant record or updated one.",
+                "title": "Custom Plant Detail"
+              },
+              "custom_plant_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The custom-plant library record this edit was saved to: an existing one (one of list_custom_plants) or the new one the edit created.",
+                "title": "Custom Plant Id"
+              },
+              "item_id": {
+                "description": "The plant whose species fields were changed.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "max_spread_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The species' maximum spread now recorded, in cm (null when unset).",
+                "title": "Max Spread Cm"
+              },
+              "radius_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The plant's footprint radius after the edit, in cm.",
+                "title": "Radius Cm"
+              },
+              "undo_description": {
+                "description": "Stable English label of this undo step. One undo (Ctrl+Z, or the undo tool) restores the plant's species data and its footprint; the custom-plant library record is not undone.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "item_id",
+              "undo_description",
+              "changed_fields",
+              "radius_cm",
+              "max_spread_cm",
+              "custom_plant_id",
+              "custom_plant_detail"
+            ],
+            "title": "PlantSpeciesWriteResult",
             "type": "object"
           }
         },

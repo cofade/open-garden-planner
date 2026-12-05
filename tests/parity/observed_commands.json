@@ -26,6 +26,9 @@
   "align_objects": [
     "AlignItemsCommand"
   ],
+  "apply_custom_species": [
+    "ApplySpeciesCommand"
+  ],
   "apply_online_species": [
     "ApplySpeciesCommand"
   ],
@@ -426,6 +429,9 @@
     "ChangePropertyCommand",
     "CompoundCommand",
     "PlantInstanceEditCommand"
+  ],
+  "set_plant_species_fields": [
+    "PlantSpeciesEditCommand"
   ],
   "set_planting_records": [
     "SetCropRotationCommand"

@@ -60,8 +60,8 @@ READ_REASON = "A read changes nothing."
 #: docstring that says "GUI-only" points here. Name -> what the GUI keeps with it.
 GUI_ONLY_KWARGS: dict[str, str] = {
     "onto_locked": "set_objects_layer: the layer menus list a locked target layer too",
-    "allow_constrained": "apply_species_record: Load/Create Custom Plant reach a constrained plant",
-    "allow_group_member": "set_parent_bed, apply_species_record: a drilled-down member",
+    "allow_constrained": "apply_species_record, apply_custom_species: Load/Create Custom Plant reach a constrained plant",
+    "allow_group_member": "set_parent_bed, apply_species_record, apply_custom_species: a drilled-down member",
     "allow_journal_pin": "set_objects_layer: a selected journal pin moves with the selection",
     "allow_journal_pins": "move_objects: the arrow-key nudge moves a selected journal pin",
     "riders": "move_objects: the nudge moves an id-less item (a background image) along",
@@ -73,6 +73,7 @@ GUI_ONLY_KWARGS: dict[str, str] = {
     "prompts": "CanvasView.set_active_tool: arming a tool from the GUI may open its prompt",
     "hide_recording": "set_view_state: the owner's own shortcuts during a recording",
     "zoom_at_cursor": "set_view_state: the View menu's zoom keeps the view's anchor",
+    "merge_into_last": "set_plant_species_fields: a spin drag's ticks fold into one undo step",
     # Older ones, found when the table was made (#826 group B review):
     "trusted": "save_custom_plant: Plant Details saves the provider fields only the app sets",
     "overwrite": "create_season: its save dialog has already asked about the file",

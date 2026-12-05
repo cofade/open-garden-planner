@@ -559,7 +559,7 @@ bed-reparenting behavior. All constrained geometry writes refuse at the shared
 perimeter; `get_geometry` remains the unauthenticated explanatory read.
 
 D3 adds domain adapters over companion, succession, task and soil services. With
-editing enabled, the registered surface is **224 tools, 7 resources and 6 prompts** (`reorder_layers` joined in #813,
+editing enabled, the registered surface is **226 tools, 7 resources and 6 prompts** (`reorder_layers` joined in #813,
 the five property tools of `agent_api/tools/properties.py` in #816, the ten site-measurement and
 height tools of #1043 on the merge of master, the seven multi-object tools of `agent_api/tools/selection.py` in #817,
 the twelve copy-and-repeat tools of `agent_api/tools/editing.py` in #832, the twelve drawing-board tools of #818,
@@ -574,7 +574,8 @@ the five network tools of `agent_api/tools/network.py` in #834,
 the nine settings, view-state, selection and sun-clock tools of #824,
 the eleven 3D workspace tools of `agent_api/tools/view3d.py` in #835, and the nine tools of
 #826's group A: north orientation, the plan's saved camera tours, reference points and the
-plant grid, and `set_objects_layer` of #826's group B, plus `get_propagation_dates` and `get_permaculture_auto_assign` in #1141, and `move_background_image` in #1170)
+plant grid, and `set_objects_layer` of #826's group B, plus `get_propagation_dates` and `get_permaculture_auto_assign` in #1141,
+`move_background_image` in #1170, and `set_plant_species_fields` and `apply_custom_species` in #1168)
 (65 tools with the write gate off since #812, which moved saving and exporting behind it; the write tools disappear then). The committed
 snapshot `tests/data/agent_api_surface.json` is the exact record (#811, ADR-084). `services/agent/domain.py`
 curates task lists/month buckets and soil records/recommendations/mismatches;

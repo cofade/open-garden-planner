@@ -257,10 +257,8 @@ def test_the_vertex_menu_runs_add_vertex_and_delete_vertex(
 
 def test_load_custom_plant_reaches_a_drilled_down_member(window: GardenPlannerApp) -> None:
     """A group member plant takes a species record from the panel, as it always did."""
-    from open_garden_planner.services.bundled_species_db import (
-        lookup_species,
-        merge_calendar_data,
-    )
+    from open_garden_planner.services.bundled_species_db import lookup_species
+    from open_garden_planner.ui.operations.libraries import save_custom_plant
     from open_garden_planner.ui.operations.selection import group_items
 
     layer = window.canvas_scene.active_layer
@@ -270,13 +268,16 @@ def test_load_custom_plant_reaches_a_drilled_down_member(window: GardenPlannerAp
     assert plant.parentItem() is not None
     record = lookup_species("Zucchini")
     assert record is not None
+    plant_id = save_custom_plant(
+        window._agent_host.op_context, fields=dict(record), trusted=True
+    )["plant_id"]
     manager = window.canvas_view.command_manager
     depth = manager.undo_depth
 
-    assert window.plant_database_panel._apply_species_to_item(
-        plant, merge_calendar_data(dict(record)))
+    assert window.plant_database_panel._apply_species_to_item(plant, plant_id)
 
     assert plant.metadata["plant_species"]["scientific_name"] == record["scientific_name"]
+    assert plant.metadata["plant_species"]["source_id"] == plant_id
     assert manager.undo_depth == depth + 1
 
 

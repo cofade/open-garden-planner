@@ -75,6 +75,8 @@ def _state(ctx: OpContext, *items: Any) -> list[Any]:
     ("change_object_type", "plan_write", "write_token", "one_step", ("item_ids", "object_type")),
     ("get_plant_details", "read", "open", "not_undoable", ("item_id",)),
     ("set_plant_details", "plan_write", "write_token", "one_step", ("item_id", "details")),
+    ("set_plant_species_fields", "plan_write", "write_token", "one_step",
+     ("item_id", "fields", "merge_into_last")),
 ])
 def test_each_operation_is_registered_with_its_effect_and_gate(
     name: str, effect: str, gate: str, undo: str, params: tuple[str, ...]

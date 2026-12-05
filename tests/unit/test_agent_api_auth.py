@@ -278,6 +278,9 @@ WRITE_TOOL_NAMES = frozenset(
         "edit_reference_point",
         # #826: the Plant Grid tool's commit
         "create_plant_grid",
+        # #1168: a placed plant's species fields and a custom-library species
+        "set_plant_species_fields",
+        "apply_custom_species",
     }
 )
 
@@ -346,9 +349,10 @@ def test_write_tool_names_count() -> None:
     # 143) and the five writes of #824 (settings, view state, selection, tool and sun
     # clock; 148). #826 group A: set_north_orientation (149), the three tour writes (152),
     # the two reference-point writes (154), create_plant_grid (155). #826 group B:
-    # set_objects_layer (156), move_background_image (157). #1169: the two
-    # laboratory soil-test writes (159).
-    assert len(WRITE_TOOL_NAMES) == 159
+    # set_objects_layer (156), move_background_image (157), the two #1169
+    # laboratory soil-test writes (159) and the two #1168 plant-species writes
+    # (161).
+    assert len(WRITE_TOOL_NAMES) == 161
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

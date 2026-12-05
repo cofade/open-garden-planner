@@ -1328,7 +1328,7 @@ class GardenPlannerApp(QMainWindow):
         # Search Plant Database
         search_action = bind_action(
             self.tr("&Search Plant Database"),
-            op="apply_species_record",
+            op="apply_custom_species",
             shortcut=QKeySequence("Ctrl+K"),
             parent=self,
             triggered=self._on_search_plant_database,
@@ -5703,7 +5703,7 @@ class GardenPlannerApp(QMainWindow):
     @staticmethod
     def species_refusal_messages() -> dict[str, str]:
         """The status text Search Plant Database shows for each refusal of its apply
-        (``network.APPLY_SPECIES_CODES``)."""
+        (``network.APPLY_SPECIES_CODES`` and ``libraries.APPLY_CUSTOM_SPECIES_CODES``)."""
         from PyQt6.QtCore import QCoreApplication
 
         from open_garden_planner.core.tools.refusal_messages import common_messages
@@ -5717,19 +5717,24 @@ class GardenPlannerApp(QMainWindow):
             "unchanged": QCoreApplication.translate("GardenPlannerApp", "The plant already has this species data"),
             "invalid_species": QCoreApplication.translate("GardenPlannerApp", "The species record is incomplete"),
             "not_a_bool": QCoreApplication.translate("GardenPlannerApp", "The species record is incomplete"),
+            "unknown_plant": QCoreApplication.translate(
+                "GardenPlannerApp", "The custom plant no longer exists"
+            ),
         }
 
     def _apply_searched_species(self, plant_item: Any, plant_data: Any) -> None:
         """Give the selected plant the species the search dialog returned (#834).
 
-        Through ``apply_species_record``, the operation the agent's
-        ``apply_online_species`` applies with: one undo step that sets the species data
-        (merged with the bundled calendar), the plant's species name and its footprint.
-        The question about a conflicting manual spacing override is asked here, before
-        the operation, and its answer is the operation's ``apply_database_size``.
+        Through ``apply_custom_species`` when the chosen result is a custom-library plant,
+        or ``apply_species_record`` for a bundled/online record: one undo step that sets
+        the species data (merged with the bundled calendar), the plant's species name and
+        its footprint. The question about a conflicting manual spacing override is asked
+        here, before the operation, and its answer is the operation's
+        ``apply_database_size``.
         """
         from open_garden_planner.core.tools.refusal_messages import message_for
         from open_garden_planner.services.bundled_species_db import merge_calendar_data
+        from open_garden_planner.ui.operations.libraries import apply_custom_species
         from open_garden_planner.ui.operations.network import (
             apply_species_record,
             require_species_target,
@@ -5742,6 +5747,11 @@ class GardenPlannerApp(QMainWindow):
         context = self._agent_host.op_context
         item_id = str(plant_item.item_id)
         record = plant_data.to_dict()
+        custom_plant_id = (
+            str(record.get("source_id") or "")
+            if record.get("data_source") == "custom"
+            else ""
+        )
         try:
             # A locked, grouped or constrained plant is refused BEFORE the question
             # below: asking first and refusing after would waste the user's answer.
@@ -5749,12 +5759,20 @@ class GardenPlannerApp(QMainWindow):
             apply_database_size = True
             if species_override_conflicts(plant_item, merge_calendar_data(dict(record))):
                 apply_database_size = confirm_apply_database_values(self)
-            apply_species_record(
-                context,
-                item_id=item_id,
-                species=record,
-                apply_database_size=apply_database_size,
-            )
+            if custom_plant_id:
+                apply_custom_species(
+                    context,
+                    item_id=item_id,
+                    plant_id=custom_plant_id,
+                    apply_database_size=apply_database_size,
+                )
+            else:
+                apply_species_record(
+                    context,
+                    item_id=item_id,
+                    species=record,
+                    apply_database_size=apply_database_size,
+                )
         except OperationRefused as refused:
             status = self.statusBar()
             if status is not None:

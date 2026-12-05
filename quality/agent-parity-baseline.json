@@ -69,13 +69,12 @@
     "MoveVertexCommand": 1,
     "MultiVertexMoveCommand": 1,
     "PlantInstanceEditCommand": 1,
-    "PlantSpeciesEditCommand": 1,
     "ReconcileBedMembershipCommand": 2,
     "RemoveConstraintCommand": 1,
     "ResizeItemCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 11,
+    "execute": 10,
     "register_applied": 8,
     "register_applied_with_membership": 7
   },
@@ -98,7 +97,7 @@
     "AppSettings.view3d_auto_level=": 1,
     "PlantLibrary.import_from_dict": 1,
     "ProjectManager.load": 3,
-    "ProjectManager.mark_dirty": 4,
+    "ProjectManager.mark_dirty": 3,
     "ProjectManager.new_project": 1,
     "ProjectManager.restore_dirty": 1,
     "ProjectManager.save": 1,

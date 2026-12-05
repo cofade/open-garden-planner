@@ -10,6 +10,7 @@ from pydantic import StrictFloat, StrictInt
 from open_garden_planner.core.agent.schema import (
     ObjectProperties,
     PlantDetails,
+    PlantSpeciesWriteResult,
     PropertyWriteResult,
     SetObjectHeightResult,
 )
@@ -163,9 +164,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             dynamic_accumulator, pollinator_attractor, pest_deterrent,
             ground_cover, mulch_maker, windbreak, hedgerow, animal_feed,
             medicinal, dye, fiber). For the fields and dates, null, an empty text
-            or 0 for a size removes the value. Species fields (name, spread,
-            needs, ...) cannot be set here; choose a different species with
-            set_species.
+            or 0 for a size removes the value. Species fields are set with
+            set_plant_species_fields; choose a different species with set_species
+            or apply_custom_species.
 
             The whole call is refused, and nothing changes, if a key is unknown, a
             value is invalid, nothing would change, or the object is not a plant
@@ -180,6 +181,61 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 lambda: providers.call("set_plant_details", item_id=item_id, details=details)
             )
             return PropertyWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=False)
+        async def set_plant_species_fields(
+            item_id: str, fields: dict[str, Any]
+        ) -> PlantSpeciesWriteResult:
+            """Change one placed plant's own species fields (one undoable step).
+
+            These are the fields the app's Plant Details panel edits on the plant's own
+            copy of its species record (not the app-wide library): common_name,
+            scientific_name and family (text); cycle, flower_type, pollination_type,
+            sun_requirement and water_needs (choices); max_height_cm and max_spread_cm
+            (mature size in cm, 0 or null clears); hardiness_zone_min and
+            hardiness_zone_max (whole zones, 0 or null clears); edible (true/false);
+            edible_parts (a list of text, for example ["fruit", "leaves"]); ph_min and
+            ph_max (0 to 14, 0 or null clears); n_demand, p_demand and k_demand
+            (high, medium, low, fixer, or null); nutrient_demand (heavy, medium,
+            light, fixer, or null).
+
+            Values are English keys, never translated. cycle: annual, biennial,
+            perennial, unknown. flower_type: hermaphrodite, monoecious, dioecious_male,
+            dioecious_female, unknown. pollination_type: self_fertile,
+            partially_self_fertile, self_sterile, triploid, unknown. sun_requirement:
+            full_sun, partial_sun, partial_shade, full_shade, unknown. water_needs: low,
+            medium, high, unknown.
+
+            The edit is saved to the custom-plant library too, exactly as the panel does
+            (an API-sourced record becomes a custom plant). That library write is NOT an
+            undo step: it is app-wide and shared by every plan. When max_spread_cm
+            changes and the drawn footprint follows the species size, the footprint is
+            resized about its centre in the same step; a manual spacing override or a
+            measured current spread keeps the footprint. The result names the changed
+            fields, the new radius and the custom-library record (custom_plant_id).
+
+            Fails, and nothing changes in the plan, if a field is unknown, a value is
+            invalid or out of range, the object is not a plant (TREE, SHRUB or
+            PERENNIAL), it is on a locked layer, it has no species data yet (give it one
+            with set_species or apply_custom_species), or the fields already have these
+            values (unchanged).
+
+            One Ctrl+Z (or the undo tool) restores the plant's species data and
+            footprint; it does not undo the library record. To give the plant a
+            different species record, use set_species or apply_custom_species.
+
+            Args:
+                item_id: The plant's stable UUID (from list_objects/get_object).
+                fields: Species fields (listed above) to new values; a field left out
+                    keeps its value.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "set_plant_species_fields", item_id=item_id, fields=fields
+                )
+            )
+            return PlantSpeciesWriteResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="core",
                 additive=False, idempotent=True)
