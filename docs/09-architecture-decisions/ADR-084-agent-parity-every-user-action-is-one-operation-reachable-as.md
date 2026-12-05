@@ -1917,8 +1917,9 @@ autonomous #826 run; the owner may overrule each.
 ## ADR-084 addendum: six corrected tool descriptions (#1181)
 
 - **Descriptions corrected.** `get_app_settings` now names the unit settings and
-  `skipped_version`; `set_view_state` reports an unchanged fullscreen preview only when it
-  actually changed (a result-content fix; the return type is unchanged); `paste_objects`
+  `skipped_version`; `set_view_state` no longer reports `fullscreen_preview` when the
+  requested value equals the current one (a result-content fix; the return type is
+  unchanged); `paste_objects`
   lists `ridge_only` and `nothing_created`; `save_3d_photo` lists `write_failed`;
   `render_3d_view` says the first call starts the 3D engine and keeps it ready for about
   two minutes at a cost of graphics memory, not data (also in section 8.19); and
@@ -1970,7 +1971,7 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
   2026-12-02 keeps the rule and closes the gap: there is **no** dedicated per-plant
   species-field tool. An agent edits species fields by saving the edited record with
   `save_custom_plant` (the library write is outside undo, #559) and then applying it with
-  `apply_custom_species(item_id, plant_id)` (FR-AGENT-102), one undo step. A plant's
+  `apply_custom_species(item_id, plant_id)` (FR-AGENT-101), one undo step. A plant's
   species changes only by applying a library record (`set_species`,
   `apply_online_species`, `apply_custom_species`).
 - **`apply_custom_species` keeps the panel's footprint semantics.** Its default path is
