@@ -61,6 +61,16 @@ unmet. Check the recorded normal refusal/acceptance evidence in quality/protecti
 Repeat it on a temporary protected validation base if the proposed policy changed; never try
 a deliberately broken commit on master. Clean up any temporary validation PR/branch.
 
+**Reconcile a package's claim ledger before `gh pr ready`.** If the PR body carries a claim ledger
+or links to the package's authoritative ledger, read that record — the first draft PR of the
+package, not a sibling's stale copy — and apply the disposition rules in `deliver-package` §8 to
+every outstanding entry; do not restate or shorten them. A live sibling branch/PR keeps its claim,
+a completed release stays completed, owner-blocked work becomes `owner-decision`, and only an
+issue this package still owns and is not landing is released (with the assignment only if the
+claim added it). Once the PR's verified `closingIssuesReferences` are available, write each
+verified result into the authoritative ledger, then evaluate readiness. A pending entry that
+cannot be verified blocks ready as an unmet gate. A PR with no ledger has nothing to reconcile.
+
 ```text
 gh pr ready N
 gh pr merge N --squash --delete-branch --match-head-commit VERIFIED_HEAD

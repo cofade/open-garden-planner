@@ -97,9 +97,10 @@ Right after finalizing the package selection — and **before** proceeding to St
 any code — claim every issue in the package so multi-contributor and multi-agent sessions do not
 duplicate work or collide:
 
-1. Re-verify none of the selected issues gained the `claimed` label since Step 1:
+1. Re-verify none of the selected issues gained the `claimed` label since Step 1, and record the
+   assignees each issue already has:
    ```bash
-   "$GH" issue view <id> --json labels --jq '.labels[].name'
+   "$GH" issue view <id> --json number,labels,assignees
    ```
 2. Add the `"claimed"` label and assign each issue to the active GitHub account (`@me`):
    ```bash
@@ -107,8 +108,16 @@ duplicate work or collide:
      "$GH" issue edit "$id" --add-label "claimed" --add-assignee "@me"
    done
    ```
-   In a Linux/cloud session without `gh.exe` (`ogp-change-control` §2.6), use the corresponding
-   GitHub MCP issue-update tool to add the `"claimed"` label and assign the active account.
+   In a Linux/cloud session without `gh.exe` (`ogp-change-control` §2.6), use the connector's
+   targeted `github_add_issue_labels` and `github_add_issue_assignees` actions; do not use a
+   full-list update, which can clear unrelated labels or prior assignees.
+
+A claim is a **reservation for the duration of the package**, not a permanent assignment. Keep a
+ledger with one row per issue: the issue number, the claiming login (`"$GH" api user --jq .login`),
+and whether the claim added the assignment (the issue had no assignee, or the claiming login was
+not already among them). Step 8 uses the ledger to release exactly what this package took and
+writes it into the draft PR body for the finalizer; a cleanup session after a handoff may run as
+a different account, and an assignment that predates the claim must survive it.
 
 ## 3. Plan against the issue specs, not against a summary
 
@@ -287,9 +296,74 @@ Six things that only bite at package scale:
   and every issue it only touches under "Refers to without closing". A review whose
   "Requirements coverage" section misses one of the package's issues is not a clean pass.
 
+### Open the draft with the ledger, then apply the claim dispositions
+
+The package's **first draft PR is the authoritative ledger**. A sibling draft links to it and
+reads/updates that record; it does not fork a copy. Open the reviewed draft with the ledger already
+present (the first draft) or linked (a sibling), carrying every verified disposition and marking
+only unresolved rows `pending — reconciliation not yet run`. Then verify the draft's closing
+references and apply the disposition list below, writing each result to the authoritative record.
+The handoff paragraph below explains the stop rule. `claimed` means "actively being worked on" (that is its label description),
+and the README tells contributors that anything open without it is fair game. A package that
+merges partial work, pauses or abandons must release the claims it is not landing, or the next
+selection skips that work as if someone were on it.
+
+**Start from the claim ledger record, not from the PR's prose.** Once the draft exists, read its
+verified closing references:
+
+```bash
+"$GH" pr view <n> --json closingIssuesReferences
+```
+
+Use one disposition list for the ledger and the draft's closing references:
+
+- **Retained for closure on merge:** this draft closes it; leave the claim alone.
+- **Retained, active follow-up:** the package is still carrying the work on a sibling branch or
+  PR. Keep `claimed`, and Step 9 names the branch or PR. A parked branch waiting on the owner is
+  not active.
+- **Waiting on the owner:** `owner-decision` wins; treat it as a release and add the label, even
+  when a follow-up branch exists.
+- **Released:** remove `claimed`; remove the assignment only if the claim added it. An assignment
+  that predates the claim stays.
+- **Dropped during planning or review:** it is in the ledger even if it appears in neither the
+  "Closes" nor the "Refers to" list of the PR body. Release it.
+- **Never claimed by this package:** leave it alone even if the draft names it as context.
+- **Pending verification:** the connector cannot return `closingIssuesReferences`; mark the
+  affected draft-dependent decisions pending in Step 9, naming the missing route. A pause or
+  abandonment still releases every claim below, without a PR lookup.
+
+The release command is `"$GH" issue edit <n> --remove-label "claimed"`; add
+`--remove-assignee "<claimed-login>"` only when the ledger says the claim added the assignment.
+
+**Paused or abandoned:** release every claim, including claims on issues with a follow-up branch.
+A pause can happen before a draft exists, so this path needs no PR number. A live draft awaiting
+manual testing is not a pause: it keeps its closing issues claimed and applies the dispositions
+above to every other claimed issue. **Resuming after a pause:** repeat Step 2's claim check and
+reacquire every issue before writing code; another contributor may have taken a released issue.
+
+Step 9 reports the ledger with verified GitHub state: every claimed issue is either retained for
+closure on merge by this draft, retained with a named live follow-up branch/PR, released, or
+pending with the missing route named; owner-blocked work carries `owner-decision`.
+
+The first draft PR's body is the **authoritative ledger** for the package; a sibling draft links to
+it and reads/updates that record rather than copying it. Update each entry's disposition as it is
+verified, so Step 9 and `finalize-us` read one current record.
+
+In a Linux/cloud session, use the GitHub connector's user-read and dedicated add/remove label and
+assignee actions for the ledger and cleanup (`ogp-change-control` §2.6); do not replace a full
+label or assignee list. Verify the closing references through the GitHub GraphQL
+`closingIssuesReferences` field (the `gh pr view` read above uses it). If the connector cannot
+return that field, use the pending disposition above; the pause and abandonment rule still
+releases every claim.
+
+This rule exists because three package batches (#1050, #1178, #1185) left 11 issues carrying
+`claimed` after their PRs merged partial work — no branch, no PR, and four of them (#806, #809,
+#831, #1012) explicitly waiting on owner calls. Contributors read them as live work and skipped
+them.
+
 Then hand off: `ogp-change-control` owns the landing decision, `finalize-us` the post-approval
-sequence (CI wait, tag-transition wait, version sync, wiki push). **Open the PR as a draft and
-stop there** — never mark ready or merge until the owner confirms manual testing passed (§2.3
+sequence (CI wait, tag-transition wait, version sync, wiki push). **Stop at the draft** — never
+mark ready or merge until the owner confirms manual testing passed (§2.3
 carries the list of designs that testing has killed).
 
 ## 9. Report
@@ -311,6 +385,9 @@ Close with, in this order:
    ```
    A package is by construction a multi-issue PR — the highest-density case for one issue
    silently missing its keyword and staying open forever.
+7. the Step 2 claim ledger, verified on GitHub: every claimed issue is either retained for closure
+   on merge by this PR, retained with a named live follow-up branch/PR, released, or pending with
+   the missing route named; owner-blocked work carries `owner-decision`, not `claimed`.
 
 A short honest list beats a long padded one. If something is blocked on the owner, name it and
 stop there — **stopping at a draft PR with an honest checklist is a successful outcome.**

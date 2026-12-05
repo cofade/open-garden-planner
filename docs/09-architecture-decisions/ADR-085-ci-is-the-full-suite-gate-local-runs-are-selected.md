@@ -229,3 +229,25 @@ here: `test_retracted_figures.py` runs a measuring harness (15 s), and `test_i18
 (the four largest workers: 5.92 GB against 4.04 GB, 1.88 GB more in all). A guard reads shared trees and must not change
 them; nothing enforces that but review. A planted file goes through `tree_or_parse` / `text_or_read`
 and never enters the cache.
+
+## ADR-085 addendum: per-test coverage map support and measurements (#1109)
+
+`scripts/affected_tests.py` now supports `--build-coverage-map <db> [--output <json>]`
+(building a compact `{source_rel: [test_file_rel, ...]}` map from a `--cov-context=test`
+`.coverage` SQLite database via stdlib `sqlite3`) and `--coverage-map <path>` (loading
+either the compact JSON map or a raw `.coverage` SQLite DB and unioning its live test files
+into both `selected` and `direct` alongside the static import graph — never replacing the
+static graph, so newly added tests are never missed and deleted test files are ignored).
+
+**Measurements** (developer machine, 2026-12-03, 3 unit test files / 95 tests:
+`test_site_measure.py`, `test_alignment.py`, `test_agent_history.py`, with `-o addopts=`):
+
+- Plain `--cov --cov-branch`: 2.91 s, SQLite DB 1.34 MB (1,335,296 bytes).
+- With `--cov-context=test`: 3.45 s (+18.6 % wall time), SQLite DB 1.92 MB (+43.9 %).
+- Compact JSON map (`--build-coverage-map`): 43.4 KB (43,430 bytes, 44x smaller than the DB),
+  mapping 367 executed source files.
+- **Measured `pytest-cov` / `xdist` trap:** with `addopts = "-n auto ..."` active in
+  `pyproject.toml`, passing `-n 0 --cov-context=test` still left the `context` table with
+  only `''`; clearing `addopts` (`-o addopts=`) recorded all per-test contexts. Because of
+  the ~19 % runtime cost and the `xdist` interaction, CI's existing `coverage` job is left
+  unchanged until the owner decides whether to add a dedicated master-only map job.

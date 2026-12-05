@@ -20,13 +20,23 @@ def get_documents_dir() -> Path:
     return Path(docs) if docs else Path.home() / "Documents"
 
 
+def projects_dir_path() -> Path:
+    """The default projects folder path, WITHOUT creating it.
+
+    Split from :func:`get_projects_dir` so a caller can check the effective path
+    (the Agent API does) before any directory is created; a redirected Documents
+    folder may be on another computer (#1175 review).
+    """
+    return get_documents_dir() / PROJECTS_FOLDER_NAME
+
+
 def get_projects_dir() -> Path:
-    """Return the default directory for user ``.ogp`` projects.
+    """Return the default directory for user ``.ogp`` projects, creating it.
 
     This is ``<Documents>/Open Garden Planner``. The directory is created if it
     does not yet exist so file dialogs always open in a valid location.
     """
-    projects = get_documents_dir() / PROJECTS_FOLDER_NAME
+    projects = projects_dir_path()
     projects.mkdir(parents=True, exist_ok=True)
     return projects
 

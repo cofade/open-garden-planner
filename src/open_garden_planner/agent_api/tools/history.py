@@ -31,7 +31,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
         Returns:
             HistoryState with undo_depth, redo_depth, next_undo_text, and
-            next_redo_text (the same strings the GUI's Edit menu shows).
+            next_redo_text. The texts are stable English descriptions whatever
+            the UI locale; the GUI's Edit menu keeps its translated labels.
         """
         result = await anyio.to_thread.run_sync(lambda: providers.call("get_history"))
         return HistoryState(**result)

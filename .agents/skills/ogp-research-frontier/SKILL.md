@@ -55,10 +55,10 @@ Hard rules for using this file:
 
 Status: **OPEN, moved.** As of 2026-12-02 the read surface (D1), the token-gated writes
 (D2) and the parity epic #810 (ADR-084, close-out #826 in review) have shipped: each
-tool runs its operation (219 tools with editing on, one parity scenario each, gates
+tool runs its operation (221 tools with editing on, one parity scenario each, gates
 G1-G7); GUI sites that still build their own command are TD-043. What is still open is no longer
 "can an agent edit": it is the evaluation of mixed human/agent sessions and the size of
-the surface (219 tools against the budget of about 110, TD-046).
+the surface (221 tools against the budget of about 110, TD-046).
 
 ### (a) Why the state of the art falls short
 
@@ -111,7 +111,7 @@ its token, every stored API key) stay out of every tool. See §8.11 and §8.19 i
    `tests/parity/harness.py`, already checks one tool at a time).
 2. **Live-client pass per toolset** against the built exe (`scripts/dogfood_agent_api.py`;
    #826 part 2 extends it to core, cad, garden, library, files, view, settings).
-3. **Surface size**: measure what listing 219 tools costs a client and decide, with the
+3. **Surface size**: measure what listing 221 tools costs a client and decide, with the
    owner, between merging near-identical tools and leaning on `?toolsets=` (TD-046).
 
 ### (d) You have a result when…

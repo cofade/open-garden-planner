@@ -280,11 +280,16 @@ powershell -File smoke.ps1
 
 - The issue tracker is the only work list. Read the issue and the roadmap's
   "Current work" section, then `git status` and `git log --oneline -20`.
-- Current release: **v1.50.1** (2026-12-02). No roadmap phase is active.
+- Current release: **v1.51.0** (2026-12-05). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
+- The Fable-review follow-up package (#1168, #1169, #1170, #1174, #1175, #1181)
+  shipped in **v1.51.0** (PR #1189); all six issues are closed. Open follow-ups:
+  #1190 (kit/lab ppm leak), #1191 (kit-level scale) and #1188 (mixed-selection
+  background-image drag).
 - Open follow-ups: #1061 (3D backlog smells, `priority: high`), #804 (a year lapse;
   a recorded tour costs ~11-17 MB a date), #855 (open-frame path cost at a grazing
-  sun), #1029 (SVG polish). Owner calls
+  sun), #1029 (remaining SVG polish: oblique/curved clipped strokes, halo metrics,
+  serif badge fallback), #1109 (coverage map trial in CI). Owner calls
   wait on #806 (eye-level night), #809, #831 (pane AO) and #1012 (`aoBias` swim).
 - Live decisions that constrain the next change:
   - Agent parity (epic #810, ADR-084): P1-P4 and #826 parts 1–2 shipped;

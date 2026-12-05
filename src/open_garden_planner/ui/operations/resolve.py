@@ -476,10 +476,18 @@ def resolve_plant(
 
 
 def object_type_name(item: Any) -> str:
-    """``item``'s ``ObjectType`` name, or a readable stand-in."""
+    """``item``'s ``ObjectType`` name, or a readable stand-in (#1131)."""
     object_type = getattr(item, "object_type", None)
     name = getattr(object_type, "name", None)
-    return str(name) if name else type(item).__name__
+    if name:
+        return str(name)
+    cls_name = type(item).__name__
+    return {
+        "ArcItem": "arc",
+        "BezierItem": "bezier",
+        "ConstructionLineItem": "construction_line",
+        "ConstructionCircleItem": "construction_circle",
+    }.get(cls_name, cls_name)
 
 
 def item_center(ctx: OpContext, item: Any) -> tuple[float, float]:  # noqa: ARG001  (callers pass it)

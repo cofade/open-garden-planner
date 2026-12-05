@@ -77,7 +77,7 @@ def create_construction_line(
     command = _create(ctx, item, "construction_line")
     return {
         "action": "create_construction_line",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_id": str(item.item_id),
         "kind": "construction_line",
         "length_cm": length,
@@ -105,7 +105,7 @@ def create_construction_circle(
     command = _create(ctx, item, "construction_circle")
     return {
         "action": "create_construction_circle",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_id": str(item.item_id),
         "kind": "construction_circle",
         "radius_cm": radius,
@@ -147,7 +147,7 @@ def create_text(
     command = _create(ctx, item, "text")
     return {
         "action": "create_text",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_id": str(item.item_id),
         "kind": "text",
         "text": item.content,
@@ -232,7 +232,7 @@ def create_arc(
     command = _create(ctx, item, "arc")
     return {
         "action": "create_arc",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_id": str(item.item_id),
         "kind": "arc",
         "radius_cm": float(radius),
@@ -350,7 +350,7 @@ def create_bezier(
     command = _create(ctx, item, "bezier")
     return {
         "action": "create_bezier",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_id": str(item.item_id),
         "kind": "bezier",
         "anchor_count": len(anchor_points),
@@ -666,7 +666,11 @@ def create_reference_point(
         metadata=options.to_metadata(), layer_id=layer.id,
     )
     command = CreateItemCommand(
-        ctx.scene, item, QCoreApplication.translate("Commands", "reference point"))
+        ctx.scene,
+        item,
+        QCoreApplication.translate("Commands", "reference point"),
+        english_item_type="reference point",
+    )
     ctx.command_manager.execute(command)
     return _point_result("create_reference_point", command, item)
 
@@ -678,7 +682,7 @@ def _point_result(action: str, command: Any, item: Any) -> dict[str, Any]:
     parent = ref.parent_id(item.metadata)
     return {
         "action": action,
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_id": str(item.item_id),
         "x": float(centre.x()),
         "y": float(centre.y()),

@@ -4,9 +4,15 @@ from typing import Any, cast
 
 from PyQt6.QtCore import QCoreApplication
 
-from open_garden_planner.core.commands import Command
+from open_garden_planner.core.commands import Command, wants_english_command_description
 from open_garden_planner.models.layer import Layer
 from open_garden_planner.models.plant_data import PermacultureLayer
+
+
+def _label(source: str) -> str:
+    if wants_english_command_description():
+        return source
+    return QCoreApplication.translate("Commands", source)
 
 
 class FoodForestLayersCommand(Command):
@@ -22,7 +28,7 @@ class FoodForestLayersCommand(Command):
 
     @property
     def description(self) -> str:
-        return QCoreApplication.translate("Commands", "Create food-forest layer set")
+        return _label("Create food-forest layer set")
 
     def execute(self) -> None:
         self.scene.reorder_layers(self.previous + self.added)
@@ -44,7 +50,7 @@ class AutoAssignPermacultureCommand(Command):
 
     @property
     def description(self) -> str:
-        return QCoreApplication.translate("Commands", "Change food-forest auto-assignment")
+        return _label("Change food-forest auto-assignment")
 
     def execute(self) -> None:
         self.manager.auto_assign_permaculture_layers = self.after

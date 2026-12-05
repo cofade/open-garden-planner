@@ -25,7 +25,7 @@ from PyQt6.QtCore import QCoreApplication, QRectF
 
 from open_garden_planner.core.commands import CreateItemCommand, DeleteItemsCommand
 from open_garden_planner.core.measurement_display import length_text
-from open_garden_planner.core.operations import OperationRefused, operation
+from open_garden_planner.core.operations import AGENT_CALL, OperationRefused, operation
 from open_garden_planner.core.plan_io import (
     MAX_CANVAS_CM,
     MIN_CANVAS_CM,
@@ -67,7 +67,7 @@ def _done(action: str, command: Command | None, details: dict[str, Any]) -> dict
     """The result every write returns: what ran, the label of its ONE undo step, the facts."""
     return {
         "action": action,
-        "undo_description": command.description if command is not None else None,
+        "undo_description": command.english_description if command is not None else None,
         "details": details,
     }
 
@@ -171,7 +171,7 @@ def set_north_orientation(ctx: OpContext, *, angle_deg: float) -> dict[str, Any]
     ctx.command_manager.execute(command)
     return {
         "action": "set_north_orientation",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "north_angle_deg": float(pm.north_angle_deg),
         "previous_north_angle_deg": previous,
     }
@@ -312,12 +312,21 @@ def import_background_image(ctx: OpContext, *, file_path: str) -> dict[str, Any]
 
     File > Import Background Image's body; the file dialog stays in the GUI.
     """
-    from open_garden_planner.config.paths import default_dialog_dir
+    from open_garden_planner.services.agent.paths import PathRefused, resolve_plan_relative
     from open_garden_planner.ui.canvas.items import BackgroundImageItem
 
-    path = check_image_path(
-        file_path, base_dir=default_dialog_dir(ctx.project_manager.current_file)
-    )
+    # Resolve first: for an agent, a relative path with the plan on another computer is
+    # refused before any folder is probed (#1175 review); the result is absolute.
+    if isinstance(file_path, str) and file_path.strip():
+        try:
+            resolved = str(
+                resolve_plan_relative(file_path.strip(), project_manager=ctx.project_manager)
+            )
+        except PathRefused as refused:
+            raise OperationRefused(refused.code, str(refused)) from None
+    else:
+        resolved = file_path
+    path = check_image_path(resolved, base_dir=None)
     try:
         item = BackgroundImageItem(str(path))
     except (ValueError, OSError) as error:
@@ -329,7 +338,10 @@ def import_background_image(ctx: OpContext, *, file_path: str) -> dict[str, Any]
     box = item.boundingRect()
     item.setPos(centre.x() - box.width() / 2, centre.y() - box.height() / 2)
     command = CreateItemCommand(
-        scene, item, QCoreApplication.translate("Commands", "background image")
+        scene,
+        item,
+        QCoreApplication.translate("Commands", "background image"),
+        english_item_type="background image",
     )
     ctx.command_manager.execute(command)
     return _done("import_background_image", command, {"image": _image_view(item)})
@@ -367,6 +379,47 @@ def set_background_image(
     command = SetBackgroundImageStateCommand(item, opacity=new_opacity, locked=locked)
     ctx.command_manager.execute(command)
     return _done("set_background_image", command, {"image": _image_view(item)})
+
+
+@operation(domain="plan_setup", effect="plan_write", gate="write_token")
+def move_background_image(
+    ctx: OpContext, *, image_id: str, dx: float, dy: float
+) -> dict[str, Any]:
+    """Move a background image by ``(dx, dy)`` scene centimetres: ONE ``MoveItemsCommand``.
+
+    The same frame and sign convention as ``move_objects``: a positive ``dx`` moves the
+    image east, a positive ``dy`` moves it NORTH (CAD Y-up), so a negative ``dy`` moves it
+    south. ``list_background_images`` reports the image's south-west corner as
+    ``x_cm``/``y_cm``; after this call that corner is at ``(x_cm + dx, y_cm + dy)``.
+
+    The image is NOT clamped to the canvas: the app's mouse drag and arrow keys leave a
+    background image free to overhang the plan edge, and this matches them. One Ctrl+Z
+    restores the old position exactly.
+
+    Refuses an unknown or malformed id, a locked image (unlock it first with
+    ``set_background_image(image_id, locked=False)``), a value that is not a finite
+    number, and an offset of zero in both directions.
+    """
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.core.commands import MoveItemsCommand
+
+    dx = check_number(dx, "dx")
+    dy = check_number(dy, "dy")
+    item = resolve_image(ctx, image_id)
+    if item.locked:
+        raise OperationRefused(
+            "locked",
+            f"The background image {image_id} is locked, so it cannot be moved. Unlock it "
+            "first with set_background_image(image_id, locked=False).",
+        )
+    if dx == 0.0 and dy == 0.0:
+        raise OperationRefused(
+            "unchanged", "dx and dy are both 0; pass a non-zero offset in centimetres."
+        )
+    command = MoveItemsCommand([item], QPointF(dx, dy), delta_frame="scene")
+    ctx.command_manager.execute(command)
+    return _done("move_background_image", command, {"image": _image_view(item)})
 
 
 @operation(domain="plan_setup", effect="plan_write", gate="write_token")
@@ -418,6 +471,30 @@ def remove_background_image(ctx: OpContext, *, image_id: str) -> dict[str, Any]:
 # --------------------------------------------------------------------------- seasons
 
 
+def _check_agent_linked_seasons(pm: Any, current: Path | None) -> None:
+    """Refuse an agent's season read/write when a linked season file is on another computer.
+
+    ``season_entries`` checks ``exists()`` on every linked file, which would probe a
+    remote share. The GUI may do that for a share its owner picked; an agent call may
+    not (#1175 review). Text only: the paths are computed, never probed.
+    """
+    if not AGENT_CALL.get():
+        return
+    from open_garden_planner.services.agent.paths import PathRefused, check_agent_path
+
+    for entry in pm.linked_seasons:
+        text = entry.get("file") or ""
+        if not text:
+            continue
+        path = Path(text)
+        if current is not None and not path.is_absolute():
+            path = current.parent / path
+        try:
+            check_agent_path(str(path))
+        except PathRefused as refused:
+            raise OperationRefused(refused.code, str(refused)) from None
+
+
 def _same_path(a: Path, b: Path) -> bool:
     """Whether two paths name the same file (case and ``..`` as the system resolves them)."""
     if a.exists() and b.exists():
@@ -438,6 +515,8 @@ def _season_overview(ctx: OpContext) -> dict[str, Any]:
 @operation(domain="plan_setup", effect="read", gate="write_token")
 def list_seasons(ctx: OpContext) -> dict[str, Any]:
     """This plan's season year and its linked seasons with their file paths."""
+    pm = ctx.project_manager
+    _check_agent_linked_seasons(pm, pm.current_file)
     return _season_overview(ctx)
 
 
@@ -475,6 +554,15 @@ def create_season(
             "The plan has not been saved yet, and a season is linked to the saved plan file. "
             "Save it first with save_plan(file_path), then create the season.",
         )
+    if AGENT_CALL.get():
+        from open_garden_planner.services.agent.paths import PathRefused, check_agent_path
+
+        # The source plan is rewritten with the new season link; an agent must not touch
+        # it when the owner opened it on another computer (#1175 review).
+        try:
+            check_agent_path(str(current))
+        except PathRefused as refused:
+            raise OperationRefused(refused.code, str(refused)) from None
     if year == pm.season_year:
         raise OperationRefused(
             "year_exists",
@@ -482,17 +570,36 @@ def create_season(
         )
     if file_path is None:
         target = suggest_season_path(current, year)
+        if AGENT_CALL.get():
+            from open_garden_planner.services.agent.paths import PathRefused, check_agent_path
+
+            # The suggested file is next to the saved plan: an agent must not write it
+            # when the owner opened the plan on another computer (#1175 review).
+            try:
+                check_agent_path(str(target))
+            except PathRefused as refused:
+                raise OperationRefused(refused.code, str(refused)) from None
     elif not isinstance(file_path, str) or not file_path.strip():
         raise OperationRefused("no_file", "file_path is empty; leave it out to use the suggested name.")
     else:
-        from open_garden_planner.services.agent.exports import resolve_plan_relative
+        from open_garden_planner.services.agent.paths import PathRefused, resolve_plan_relative
 
         # The base folder every tool path has (the plan's), never the working folder.
-        target = resolve_plan_relative(file_path.strip(), project_manager=pm)
-    if target.suffix.lower() != ".ogp":
-        raise OperationRefused(
-            "not_ogp", f"A season file must end in .ogp, got {target.name!r}."
-        )
+        try:
+            target = resolve_plan_relative(file_path.strip(), project_manager=pm)
+        except PathRefused as refused:
+            raise OperationRefused(refused.code, str(refused)) from None
+    from open_garden_planner.services.agent.paths import PathRefused, with_forced_suffix
+
+    # The writer forces .ogp; normalize the FINAL destination first, so the exists,
+    # alias, current-plan and linked-file checks see the path that will be written.
+    # bed.OGP must not pass the checks and then overwrite bed.ogp on a case-sensitive
+    # filesystem (#1175 review).
+    try:
+        target = with_forced_suffix(target, ".ogp")
+    except PathRefused as refused:
+        raise OperationRefused(refused.code, str(refused)) from None
+    _check_agent_linked_seasons(pm, current)
     if not target.parent.is_dir():
         raise OperationRefused("no_folder", f"The folder does not exist: {target.parent}")
     linked = [
@@ -558,6 +665,12 @@ def create_food_forest_layers(ctx: OpContext) -> dict[str, Any]:
     )
 
 
+@operation(domain="plan_setup", effect="read", gate="open")
+def get_permaculture_auto_assign(ctx: OpContext) -> dict[str, Any]:
+    """Read whether automatic food-forest layer assignment is enabled (#1141)."""
+    return {"enabled": bool(ctx.project_manager.auto_assign_permaculture_layers)}
+
+
 @operation(domain="plan_setup", effect="plan_write", gate="write_token")
 def set_permaculture_auto_assign(ctx: OpContext, *, enabled: bool) -> dict[str, Any]:
     """Switch automatic food-forest layer assignment on or off: ONE ``AutoAssignPermacultureCommand``."""
@@ -583,7 +696,8 @@ def set_permaculture_auto_assign(ctx: OpContext, *, enabled: bool) -> dict[str, 
 GUI_CODES = frozenset({
     "invalid_size", "unsupported_image_type", "no_such_file", "not_a_file", "unreadable_image",
     "invalid_distance", "same_points", "current_file", "no_folder", "write_failed",
-    "year_out_of_range", "unknown_image", "invalid_number", "year_exists", "invalid_angle",
+    "year_out_of_range", "unknown_image", "locked", "invalid_number", "year_exists",
+    "invalid_angle",
 })
 
 
@@ -603,6 +717,9 @@ def refusal_messages() -> dict[str, str]:
         "invalid_number": QCoreApplication.translate("PlanSetup", "The value is not a usable number"),
         "invalid_angle": QCoreApplication.translate("PlanSetup", "The value is not a usable number"),
         "unknown_image": QCoreApplication.translate("PlanSetup", "The image is no longer in the plan"),
+        "locked": QCoreApplication.translate(
+            "PlanSetup", "The image is locked; unlock it before moving it"
+        ),
         "same_points": QCoreApplication.translate("PlanSetup", "Pick two different points"),
         "current_file": QCoreApplication.translate(
             "PlanSetup", "A season needs its own file; choose a different name"

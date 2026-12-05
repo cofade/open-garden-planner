@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Literal
 import anyio
 from pydantic import StrictBool
 
+from open_garden_planner.agent_api.registry import doc_values
 from open_garden_planner.core.agent.schema_view3d import (
     CameraTourChange,
     CameraTourList,
@@ -25,6 +26,7 @@ from open_garden_planner.core.agent.schema_view3d import (
     TourOrbit,
     TourStarted,
 )
+from open_garden_planner.services.agent.paths import write_path_rule
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import OperationDispatcher
@@ -264,7 +266,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             return ThreeDChange(**result)
 
         @r.tool(effect="file", gate="write_token", toolset="view",
-                additive=False, idempotent=True)
+                additive=False, idempotent=True, paths=("file_path",))
+        @doc_values(path_rule=write_path_rule(".png, .jpg or .jpeg"))
         async def save_3d_photo(
             file_path: str | None = None,
             size: Literal["window", "1080p", "1440p", "4k"] = "4k",
@@ -273,19 +276,20 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
             The picture is the owner's current view at the plan's date and time, in the
             view's weather, developed with photo mode's settings while photo mode is on
-            (set_3d_photo_mode). It never moves the camera. An existing file at the path
-            is replaced. Not an undo step: it writes a file. A 4K picture needs graphics
-            memory: if there is not enough it is saved smaller and size_saved says so.
-            Unlike render_3d_view this needs the owner's own 3D view open and showing.
+            (set_3d_photo_mode). It never moves the camera. Not an undo step: it writes
+            a file. A 4K picture needs graphics memory: if there is not enough it is
+            saved smaller and size_saved says so. Unlike render_3d_view this needs the
+            owner's own 3D view open and showing.
 
             Fails with the blocker's sentence (not_open, warming_up, recording,
             unavailable, memory, device_lost) when no picture can be taken, if size is
-            unknown, or if the folder of file_path does not exist.
+            unknown, if the folder of file_path does not exist, or if the picture is
+            rendered but the file cannot be written (write_failed).
 
             Args:
-                file_path: Optional destination; .png, .jpg or .jpeg (else .png), a
-                    relative path is taken next to the open plan. Omit for a default name
-                    there (or in the Documents folder).
+                file_path: Optional destination; .png, .jpg or .jpeg (any other suffix
+                    becomes .png). Omit for a default name next to the open plan (or in
+                    the Documents folder). {path_rule}
                 size: '4k' (3840x2160, default), '1440p', '1080p' or 'window' (the size
                     of the 3D pane in device pixels).
             """
@@ -295,7 +299,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             return PhotoSaved(**result)
 
         @r.tool(effect="file", gate="write_token", toolset="view",
-                additive=False, idempotent=False)
+                additive=False, idempotent=False, paths=("file_path",))
+        @doc_values(path_rule=write_path_rule(".mp4"))
         async def record_3d_tour(
             file_path: str | None = None,
             format: Literal["mp4", "png"] = "mp4",
@@ -323,10 +328,10 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             returns to the first). motion 'held' keeps one camera still (one key, or the
             owner's view). Positions are scene centimetres: east, north (+y), height.
 
-            An mp4 file_path gets the .mp4 suffix and replaces an existing file; for
-            'png' it is a FOLDER (created, and refused when it already holds another
-            tour's frames). A relative path is taken next to the open plan. Not an undo
-            step. The video is rendered at the plan's date, time and weather as they are.
+            An mp4 file_path is a file; for 'png' it is a FOLDER (created, and refused
+            when it already holds another tour's frames), so the suffix and overwrite
+            clauses below do not apply to it. {path_rule} Not an undo step. The video is
+            rendered at the plan's date, time and weather as they are.
 
             Fails with the blocker's sentence (not_open, warming_up, unavailable, memory)
             when the 3D view cannot render now, if a recording already runs, if a value is

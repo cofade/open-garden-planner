@@ -30,6 +30,7 @@ from open_garden_planner.core.stacking import ArrangeMode
 from open_garden_planner.models.layer import Layer
 from open_garden_planner.ui.canvas.items import CircleItem, RectangleItem
 from open_garden_planner.ui.operations.context import OpContext
+from open_garden_planner.ui.operations.objects import move_object
 from open_garden_planner.ui.operations.selection import (
     align_objects,
     arrange_objects,
@@ -289,8 +290,8 @@ ALIGN_EXPECTED = {
     # mode: (which object moves, its new (left, bottom-or-south y, right, top-or-north y))
     "LEFT": ("ne", (100, 600, 150, 650)),     # its WEST edge goes to the westernmost edge
     "RIGHT": ("sw", (400, 100, 450, 150)),    # its EAST edge goes to the easternmost edge
-    "TOP": ("ne", (400, 100, 450, 150)),      # NORTHERN object comes DOWN to the SOUTH edge
-    "BOTTOM": ("sw", (100, 600, 150, 650)),   # SOUTHERN object goes UP to the NORTH edge
+    "TOP": ("sw", (100, 600, 150, 650)),      # SOUTHERN object goes UP to the NORTH edge (#1125)
+    "BOTTOM": ("ne", (400, 100, 450, 150)),   # NORTHERN object comes DOWN to the SOUTH edge (#1125)
     "CENTER_H": ("sw", (250, 100, 300, 150)),  # centres on the middle north-south line
     "CENTER_V": ("sw", (100, 350, 150, 400)),  # centres on the middle east-west line
 }
@@ -318,11 +319,10 @@ def test_align_compass_meaning_of_every_mode(ctx: OpContext, mode: str) -> None:
     one_undo_restores(ctx, before, start)
 
 
-def test_align_top_puts_the_objects_on_the_southernmost_edge(
+def test_align_top_puts_the_objects_on_the_northernmost_edge(
     ctx: OpContext, window: GardenPlannerApp
 ) -> None:
-    """The measured fact the tool description states: ``TOP`` aligns the SOUTH edges,
-    which is the LOWER edge on the (y-flipped) screen."""
+    """``TOP`` aligns the NORTH edges — the UPPER edge on the (y-flipped) screen (#1125)."""
     south, north = rect(ctx, 0, 100), rect(ctx, 300, 700)
     view = window.canvas_view
     screen_y = {item: view.mapFromScene(scene_frame_rect(item).center()).y()
@@ -331,17 +331,18 @@ def test_align_top_puts_the_objects_on_the_southernmost_edge(
 
     align_objects(ctx, item_ids=[sid(south), sid(north)], mode="TOP")
 
-    assert frame(south)[1] == frame(north)[1] == pytest.approx(100)  # the smallest y
-    assert south.pos().y() == 0 and north.pos().y() == pytest.approx(-600)
+    assert frame(south)[3] == frame(north)[3] == pytest.approx(750)  # largest y (north edge)
+    assert north.pos().y() == 0 and south.pos().y() == pytest.approx(600)
     after = [view.mapFromScene(scene_frame_rect(i).center()).y() for i in (south, north)]
-    assert after[0] == after[1] == screen_y[south], "both stand where the LOWER one stood"
+    assert after[0] == after[1] == screen_y[north], "both stand where the UPPER one stood"
 
 
-def test_align_bottom_puts_the_objects_on_the_northernmost_edge(ctx: OpContext) -> None:
+def test_align_bottom_puts_the_objects_on_the_southernmost_edge(ctx: OpContext) -> None:
+    """``BOTTOM`` aligns the SOUTH edges — the LOWER edge on screen (#1125)."""
     south, north = rect(ctx, 0, 100), rect(ctx, 300, 700)
     align_objects(ctx, item_ids=[sid(south), sid(north)], mode="BOTTOM")
-    assert frame(south)[3] == frame(north)[3] == pytest.approx(750)  # max y + height
-    assert north.pos().y() == 0 and south.pos().y() == pytest.approx(600)
+    assert frame(south)[1] == frame(north)[1] == pytest.approx(100)  # smallest y (south edge)
+    assert south.pos().y() == 0 and north.pos().y() == pytest.approx(-600)
 
 
 @pytest.mark.parametrize("mode, axis", [("HORIZONTAL", 0), ("VERTICAL", 1)])
@@ -489,6 +490,128 @@ def test_a_plant_that_is_listed_too_moves_once(ctx: OpContext, window: GardenPla
     assert plant.pos() - start == QPointF(10, 0)
 
 
+def _bed_with_locked_plant(ctx: OpContext) -> tuple[Any, Any, Layer]:
+    """Fable's live case (#1174): a tomato on a locked layer inside a bed on an open one."""
+    locked = Layer(name="Locked")
+    ctx.scene.add_layer(locked)
+    bed = rect(ctx, 100, 100, 400, 300, object_type=ObjectType.GARDEN_BED)
+    plant = CircleItem(
+        200, 200, 20, object_type=ObjectType.PERENNIAL, name="Tomato", layer_id=locked.id
+    )
+    ctx.scene.addItem(plant)
+    bed.add_child_id(plant.item_id)
+    plant.parent_bed_id = bed.item_id
+    ctx.scene.update_layer_lock(locked.id, True)
+    return bed, plant, locked
+
+
+def test_move_objects_refuses_a_bed_carrying_a_locked_plant(ctx: OpContext) -> None:
+    bed, plant, _locked = _bed_with_locked_plant(ctx)
+    bed_before, plant_before = QPointF(bed.pos()), QPointF(plant.pos())
+
+    error = refuses(
+        ctx,
+        "carries_locked",
+        lambda: move_objects(ctx, item_ids=[sid(bed)], dx=50.0, dy=0.0),
+    )
+
+    assert "Tomato" in error.message and "'Locked'" in error.message
+    assert bed.pos() == bed_before and plant.pos() == plant_before, "nothing moved"
+
+
+def test_move_object_refuses_a_bed_carrying_a_locked_plant(ctx: OpContext) -> None:
+    bed, plant, _locked = _bed_with_locked_plant(ctx)
+    plant_before = QPointF(plant.pos())
+
+    refuses(
+        ctx,
+        "carries_locked",
+        lambda: move_object(ctx, item_id=sid(bed), dx=50.0, dy=0.0),
+    )
+
+    assert plant.pos() == plant_before
+
+
+def _follower_bed_with_locked_plant(ctx: OpContext) -> tuple[Any, Any, Any]:
+    """A mover constrained to a bed whose external plant is on a locked layer."""
+    locked = Layer(name="Locked")
+    ctx.scene.add_layer(locked)
+    mover = rect(ctx, 100, 100)
+    bed = rect(ctx, 500, 500, 400, 300, object_type=ObjectType.GARDEN_BED)
+    plant = CircleItem(
+        600, 600, 20, object_type=ObjectType.PERENNIAL, name="Tomato", layer_id=locked.id
+    )
+    ctx.scene.addItem(plant)
+    bed.add_child_id(plant.item_id)
+    plant.parent_bed_id = bed.item_id
+    ctx.scene.update_layer_lock(locked.id, True)
+    a_centre = mover.mapToScene(mover.rect().center())
+    b_centre = bed.mapToScene(bed.rect().center())
+    ctx.scene.constraint_graph.add_constraint(
+        AnchorRef(mover.item_id, AnchorType.CENTER),
+        AnchorRef(bed.item_id, AnchorType.CENTER),
+        math.hypot(b_centre.x() - a_centre.x(), b_centre.y() - a_centre.y()),
+    )
+    return mover, bed, plant
+
+
+@pytest.mark.parametrize("tool", ["move_objects", "move_object"])
+def test_a_solver_following_bed_refuses_a_locked_plant(ctx: OpContext, tool: str) -> None:
+    """The requested mover is clear; the SOLVER moves the bed (#1174 review P0)."""
+    mover, bed, plant = _follower_bed_with_locked_plant(ctx)
+    before = (QPointF(mover.pos()), QPointF(bed.pos()), QPointF(plant.pos()))
+    error = (
+        refuses(
+            ctx,
+            "carries_locked",
+            lambda: move_objects(ctx, item_ids=[sid(mover)], dx=20.0, dy=0.0),
+        )
+        if tool == "move_objects"
+        else refuses(
+            ctx,
+            "carries_locked",
+            lambda: move_object(ctx, item_id=sid(mover), dx=20.0, dy=0.0),
+        )
+    )
+    assert "Tomato" in error.message and "'Locked'" in error.message
+    assert (QPointF(mover.pos()), QPointF(bed.pos()), QPointF(plant.pos())) == before
+
+
+def test_moving_a_group_that_holds_a_bed_refuses_a_locked_external_plant(
+    ctx: OpContext,
+) -> None:
+    """The command walks into groups, so the preflight must too (#1174 review P0)."""
+    from open_garden_planner.core.commands import GroupCommand
+    from open_garden_planner.ui.canvas.items.group_item import GroupItem
+
+    locked = Layer(name="Locked")
+    ctx.scene.add_layer(locked)
+    bed = rect(ctx, 100, 100, 400, 300, object_type=ObjectType.GARDEN_BED)
+    other = rect(ctx, 1000, 1000)
+    plant = CircleItem(
+        200, 200, 20, object_type=ObjectType.PERENNIAL, name="Tomato", layer_id=locked.id
+    )
+    ctx.scene.addItem(plant)
+    bed.add_child_id(plant.item_id)
+    plant.parent_bed_id = bed.item_id
+    ctx.command_manager.execute(GroupCommand(ctx.scene, [bed, other]))
+    group = next(i for i in ctx.scene.items() if isinstance(i, GroupItem))
+    ctx.scene.update_layer_lock(locked.id, True)
+    plant_before = QPointF(plant.pos())
+
+    refuses(
+        ctx,
+        "carries_locked",
+        lambda: move_object(ctx, item_id=sid(group), dx=50.0, dy=0.0),
+    )
+    refuses(
+        ctx,
+        "carries_locked",
+        lambda: move_objects(ctx, item_ids=[sid(group)], dx=50.0, dy=0.0),
+    )
+    assert plant.pos() == plant_before
+
+
 def test_move_offsets_are_in_the_north_up_frame(ctx: OpContext) -> None:
     a, b = rect(ctx, 0, 100), rect(ctx, 300, 100)
     move_objects(ctx, item_ids=[sid(a), sid(b)], dx=0, dy=40)  # NORTH is +y
@@ -561,6 +684,25 @@ def test_delete_with_the_plants_takes_them_along_in_one_step(
     assert bed.scene() is None and plant.scene() is None
     one_undo_restores(ctx, before, start)
     assert plant.scene() is ctx.scene and plant.parent_bed_id == bed.item_id
+
+
+def test_delete_with_the_plants_refuses_a_locked_plant_and_keep_leaves_it(
+    ctx: OpContext,
+) -> None:
+    bed, plant, _locked = _bed_with_locked_plant(ctx)
+
+    refuses(
+        ctx,
+        "contains_locked",
+        lambda: delete_objects(ctx, item_ids=[sid(bed)], contained_plants="delete"),
+    )
+
+    result = delete_objects(ctx, item_ids=[sid(bed)], contained_plants="keep")
+    assert result["deleted_count"] == 1
+    assert bed.scene() is None
+    assert plant.scene() is ctx.scene and plant.parent_bed_id is None
+    ctx.command_manager.undo()
+    assert bed.scene() is ctx.scene and plant.parent_bed_id == bed.item_id
 
 
 def test_delete_removes_constraints_in_the_same_step_and_undo_brings_them_back(

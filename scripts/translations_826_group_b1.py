@@ -63,6 +63,11 @@ DE = {
         "Two objects of the plan share one id; nothing changed":
             "Zwei Objekte des Plans haben dieselbe ID; nichts wurde geändert",
     },
+    "CanvasView": {
+        'The bed or container holds a plant on a locked layer; unlock the layer first. Nothing was moved': 'Das Beet oder der Behälter enthält eine Pflanze auf einer gesperrten Ebene; entsperren Sie die Ebene zuerst. Nichts wurde verschoben',
+        'The bed or container holds a plant on a locked layer; unlock the layer first, or keep the plants. Nothing was deleted': 'Das Beet oder der Behälter enthält eine Pflanze auf einer gesperrten Ebene; entsperren Sie die Ebene zuerst oder behalten Sie die Pflanzen. Nichts wurde gelöscht',
+        "The copied objects' layer is locked; unlock it before pasting": 'Die Ebene der kopierten Objekte ist gesperrt; entsperren Sie sie vor dem Einfügen',
+    },
 }
 
 ES = {
@@ -119,6 +124,11 @@ ES = {
             "Esta forma no tiene vértices que editar",
         "Two objects of the plan share one id; nothing changed":
             "Dos objetos del plano comparten un id; no se cambió nada",
+    },
+    "CanvasView": {
+        'The bed or container holds a plant on a locked layer; unlock the layer first. Nothing was moved': 'El bancal o contenedor contiene una planta en una capa bloqueada; desbloquea la capa primero. No se movió nada',
+        'The bed or container holds a plant on a locked layer; unlock the layer first, or keep the plants. Nothing was deleted': 'El bancal o contenedor contiene una planta en una capa bloqueada; desbloquea la capa primero o conserva las plantas. No se eliminó nada',
+        "The copied objects' layer is locked; unlock it before pasting": 'La capa de los objetos copiados está bloqueada; desbloquéala antes de pegar',
     },
 }
 
@@ -177,6 +187,11 @@ FR = {
         "Two objects of the plan share one id; nothing changed":
             "Deux objets du plan partagent un même identifiant ; rien n'a changé",
     },
+    "CanvasView": {
+        'The bed or container holds a plant on a locked layer; unlock the layer first. Nothing was moved': 'Le bancal ou le contenant contient une plante sur un calque verrouillé ; déverrouillez le calque d’abord. Rien n’a été déplacé',
+        'The bed or container holds a plant on a locked layer; unlock the layer first, or keep the plants. Nothing was deleted': 'Le bancal ou le contenant contient une plante sur un calque verrouillé ; déverrouillez le calque d’abord ou conservez les plantes. Rien n’a été supprimé',
+        "The copied objects' layer is locked; unlock it before pasting": 'Le calque des objets copiés est verrouillé ; déverrouillez-le avant de coller',
+    },
 }
 
 RU = {
@@ -233,5 +248,10 @@ RU = {
             "У этой фигуры нет вершин для редактирования",
         "Two objects of the plan share one id; nothing changed":
             "Два объекта плана имеют один и тот же идентификатор; ничего не изменено",
+    },
+    "CanvasView": {
+        'The bed or container holds a plant on a locked layer; unlock the layer first. Nothing was moved': 'Грядка или контейнер содержит растение на заблокированном слое; сначала разблокируйте слой. Ничего не перемещено',
+        'The bed or container holds a plant on a locked layer; unlock the layer first, or keep the plants. Nothing was deleted': 'Грядка или контейнер содержит растение на заблокированном слое; сначала разблокируйте слой или оставьте растения. Ничего не удалено',
+        "The copied objects' layer is locked; unlock it before pasting": 'Слой скопированных объектов заблокирован; разблокируйте его перед вставкой',
     },
 }

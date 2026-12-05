@@ -58,7 +58,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             original layer AND its exact stacking position within it.
 
             Layer ids come from list_layers (or any object's layer_id field).
-            Fails if the object is on a locked layer, if the TARGET layer is
+            Arcs and bezier curves move between layers like any other object;
+            helper (construction) lines and circles carry no layer and are
+            refused. Fails if the object is on a locked layer, if the TARGET layer is
             locked, if the object is a journal pin or a group member, if
             either id is unknown, or if the object is already on that layer.
 
@@ -154,7 +156,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             set_layer_property(layer_id, locked=False) — a locked layer's
             objects are protected, but the lock itself is agent-writable since
             issue #365), if it is the plan's only layer, or if the id is
-            unknown.
+            unknown. It also fails if the replacement layer is locked: unlock
+            the replacement layer first.
 
             Args:
                 layer_id: The layer's stable UUID (from list_layers).

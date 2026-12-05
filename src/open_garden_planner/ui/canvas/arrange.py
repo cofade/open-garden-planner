@@ -140,5 +140,8 @@ def build_arrange_command(
     description = QCoreApplication.translate("Commands", _DESCRIPTIONS[mode]).format(
         count=len(eligible)
     )
-    command = ArrangeItemsCommand(scene, new_orders, description)
+    english_description = _DESCRIPTIONS[mode].format(count=len(eligible))
+    command = ArrangeItemsCommand(
+        scene, new_orders, description, english_description=english_description
+    )
     return command, ArrangeOutcome.CHANGED

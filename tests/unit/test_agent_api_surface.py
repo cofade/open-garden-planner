@@ -64,6 +64,32 @@ def test_live_surface_matches_snapshot(live: dict[str, Any]) -> None:
     assert ok, message
 
 
+def test_get_history_text_promises_stable_english(live: dict[str, Any]) -> None:
+    """#1112: the published history contract must not claim the GUI's translated strings."""
+    for configuration in live["configurations"].values():
+        tool = next(t for t in configuration["tools"] if t["name"] == "get_history")
+        assert "same strings the GUI" not in tool["description"]
+        assert "English" in tool["description"]
+        for field in ("next_undo_text", "next_redo_text"):
+            description = tool["outputSchema"]["properties"][field]["description"]
+            assert "English" in description
+            assert "same string the GUI" not in description
+
+
+def test_property_write_text_promises_stable_english(live: dict[str, Any]) -> None:
+    """#1112 review: PropertyWriteResult returns English, not the undo menu's text."""
+    for configuration in live["configurations"].values():
+        tools = {t["name"]: t for t in configuration["tools"]}
+        for name in ("set_object_properties", "change_object_type", "set_plant_details"):
+            if name not in tools:
+                continue
+            description = tools[name]["outputSchema"]["properties"]["undo_description"][
+                "description"
+            ]
+            assert "English" in description, (name, description)
+            assert "undo menu" not in description, (name, description)
+
+
 #: Capitals in a description that look like a type name but are not one, each for
 #: its reason: prose ("a resize of a BED", "a DISPLAY STRING"), a date format, and
 #: SEASON_SEGMENTS, an internal constant named in an existing succession tool's

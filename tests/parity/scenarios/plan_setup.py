@@ -69,6 +69,7 @@ def _image(h: Harness, bag: Bag) -> None:
     bag["image"] = h.setup("import_background_image", {"file_path": bag["png"]})["details"][
         "image"
     ]["image_id"]
+    bag["image_view"] = h.setup("list_background_images")["images"][0]
 
 
 def _calibrated_image(h: Harness, bag: Bag) -> None:
@@ -169,6 +170,15 @@ def _check_calibrated(h: Harness, bag: Bag, result: Result) -> None:
     assert result.value()["details"]["image"]["width_cm"] == 800.0
 
 
+def _check_moved_image(h: Harness, bag: Bag, result: Result) -> None:
+    image = result.value()["details"]["image"]
+    assert image == h.setup("list_background_images")["images"][0]
+    assert (image["x_cm"], image["y_cm"]) == (
+        bag["image_view"]["x_cm"] + 50.0,
+        bag["image_view"]["y_cm"] - 20.0,
+    ), "the south-west corner moves with the scene dx/dy"
+
+
 def _check_removed(h: Harness, bag: Bag, result: Result) -> None:
     listed = h.setup("list_background_images")
     assert listed["images"] == []
@@ -178,6 +188,13 @@ def _check_seasons_read(h: Harness, bag: Bag, result: Result) -> None:
     listed = result.value()
     assert listed["file_path"] == bag["plan"]
     assert [(s["year"], s["exists"]) for s in listed["seasons"]] == [(2026, True)]
+
+
+def _check_forced_suffix(h: Harness, bag: Bag, result: Result) -> None:
+    """#1175: a different suffix is replaced with .ogp, not appended."""
+    written = Path(result.value()["details"]["new_file_path"])
+    assert written.name == "next.ogp"
+    assert written.exists()
 
 
 def _check_season_written(h: Harness, bag: Bag, result: Result) -> None:
@@ -202,6 +219,18 @@ def _check_auto_assign(h: Harness, bag: Bag, result: Result) -> None:
 def _two_seasons(h: Harness, bag: Bag) -> None:
     _saved(h, bag)
     h.setup("create_season", {"year": 2026})
+
+
+def _auto_assign_on(h: Harness, bag: Bag) -> None:
+    h.setup("set_permaculture_auto_assign", {"enabled": True})
+
+
+def _check_auto_assign_off(h: Harness, bag: Bag, result: Result) -> None:
+    assert result.value() == {"enabled": False}
+
+
+def _check_auto_assign_on(h: Harness, bag: Bag, result: Result) -> None:
+    assert result.value() == {"enabled": True}
 
 
 SCENARIOS: dict[str, Scenario] = {
@@ -328,7 +357,8 @@ SCENARIOS: dict[str, Scenario] = {
         check=_check_season_written,
         variants=(
             Variant(lambda bag: {"year": 2027, "keep_plants": True,
-                                 "file_path": str(Path(bag["files"]) / "next.ogp")}),
+                                 "file_path": str(Path(bag["files"]) / "next.txt")},
+                    check=_check_forced_suffix),
         ),
         refusals=(
             Refusal({"year": 2026}, "The plan has not been saved yet", setup=_nothing, redo=True),
@@ -336,8 +366,6 @@ SCENARIOS: dict[str, Scenario] = {
                     setup=_saved),
             Refusal(lambda bag: {"year": 2026, "file_path": bag["plan"]},
                     "That is the plan's own file", setup=_saved),
-            Refusal(lambda bag: {"year": 2026, "file_path": str(Path(bag["files"]) / "x.txt")},
-                    "A season file must end in .ogp", setup=_saved),
         ),
     ),
     "create_food_forest_layers": Scenario(
@@ -346,6 +374,11 @@ SCENARIOS: dict[str, Scenario] = {
         refusals=(
             Refusal({}, "already has every food-forest layer", setup=_all_layers, redo=True),
         ),
+    ),
+    "get_permaculture_auto_assign": Scenario(
+        call={},
+        check=_check_auto_assign_off,
+        variants=(Variant({}, setup=_auto_assign_on, check=_check_auto_assign_on),),
     ),
     "set_permaculture_auto_assign": Scenario(
         call={"enabled": True},
@@ -367,6 +400,21 @@ SCENARIOS: dict[str, Scenario] = {
         variants=(Variant({"angle_deg": -90.0}, setup=_north_45, check=_check_north_wrapped),),
         refusals=(
             Refusal({"angle_deg": 405.0}, "North already lies at 45 degrees", setup=_north_45),
+        ),
+    ),
+    # #1170: last, so its image set-up does not shift list_seasons and create_season
+    # into one case (a case shares one tmp_path; see the comment above).
+    "move_background_image": Scenario(
+        setup=_image,
+        call=lambda bag: {"image_id": bag["image"], "dx": 50.0, "dy": -20.0},
+        check=_check_moved_image,
+        refusals=(
+            Refusal(lambda bag: {"image_id": bag["image"], "dx": 0.0, "dy": 0.0},
+                    "pass a non-zero offset", redo=True),
+            Refusal(lambda bag: {"image_id": bag["image"], "dx": 10.0, "dy": 0.0},
+                    "is locked, so it cannot be moved", setup=_calibrated_image),
+            Refusal({"image_id": UNKNOWN, "dx": 10.0, "dy": 0.0},
+                    "No background image with id"),
         ),
     ),
 }

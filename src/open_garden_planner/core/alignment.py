@@ -69,15 +69,18 @@ def align_items(
             result.append((item, QPointF(dx, 0)))
 
     elif mode == AlignMode.TOP:
-        target = min(r.top() for _, r in rects)
-        for item, rect in rects:
-            dy = target - rect.top()
-            result.append((item, QPointF(0, dy)))
-
-    elif mode == AlignMode.BOTTOM:
+        # Scene Y points north (up on screen after view Y-flip), so the visual top
+        # edge is QRectF.bottom() (largest y) (#1125).
         target = max(r.bottom() for _, r in rects)
         for item, rect in rects:
             dy = target - rect.bottom()
+            result.append((item, QPointF(0, dy)))
+
+    elif mode == AlignMode.BOTTOM:
+        # Visual bottom on screen is the southernmost edge: QRectF.top() (smallest y) (#1125).
+        target = min(r.top() for _, r in rects)
+        for item, rect in rects:
+            dy = target - rect.top()
             result.append((item, QPointF(0, dy)))
 
     elif mode == AlignMode.CENTER_H:

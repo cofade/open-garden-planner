@@ -60,7 +60,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         Fails, changing nothing, if the list is empty or names an object twice (in any spelling of its id), if
         any id is invalid or unknown, is a member of a group (address the group
         itself), is a journal pin (not supported) or is on a locked layer (unlock
-        it first with set_layer_property(layer_id, locked=False)).
+        it first with set_layer_property(layer_id, locked=False)). With
+        contained_plants='delete' it also fails, changing nothing, if a plant it would
+        delete is on a locked layer; 'keep' leaves those plants in the plan.
 
         Args:
             item_ids: Stable UUIDs of the objects to delete (from list_objects),
@@ -102,7 +104,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         with unlock_object_position), if the constraints cannot all hold afterwards
         (remove the one in the way with remove_constraints) or a constraint reaches
         into a group, if dx and dy are both 0, or if the clamp reduces the move to
-        nothing because the objects are already at the canvas edge.
+        nothing because the objects are already at the canvas edge. It also fails,
+        changing nothing, if a moved bed, container or trellis holds a plant on a locked
+        layer: unlock that layer first with set_layer_property(layer_id, locked=False).
 
         Args:
             item_ids: Stable UUIDs of the objects (from list_objects), each at most
@@ -184,11 +188,10 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         'RIGHT' aligns every EAST edge to the easternmost edge;
         'CENTER_H' puts every object's centre on the set's central north-south line
         (objects slide east or west);
-        'TOP' aligns every object's SOUTH edge to the southernmost edge of the set --
-        the lowest edge on screen, NOT the northern one the word suggests, because
-        the app's Align Top works on the smallest y;
-        'BOTTOM' aligns every NORTH edge to the northernmost edge of the set (the
-        highest on screen);
+        'TOP' aligns every object's NORTH edge to the northernmost edge of the set
+        (the highest edge on screen, largest y in the Y-up scene);
+        'BOTTOM' aligns every object's SOUTH edge to the southernmost edge of the
+        set (the lowest edge on screen, smallest y);
         'CENTER_V' puts every object's centre on the set's central east-west line
         (objects slide north or south).
         Rotated objects and groups use their outer frame. Each object's move is

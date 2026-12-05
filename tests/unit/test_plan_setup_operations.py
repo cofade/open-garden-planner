@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from PyQt6.QtGui import QColor, QImage
 
-from open_garden_planner.core.operations import OPERATIONS, OperationRefused
+from open_garden_planner.core.operations import AGENT_CALL, OPERATIONS, OperationRefused
 from open_garden_planner.core.project import ProjectManager
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
@@ -96,6 +96,7 @@ def _one_undo_restores(ctx: OpContext, call: Any, **params: Any) -> dict[str, An
         ("list_background_images", "read", "write_token", "not_undoable"),
         ("import_background_image", "plan_write", "write_token", "one_step"),
         ("set_background_image", "plan_write", "write_token", "one_step"),
+        ("move_background_image", "plan_write", "write_token", "one_step"),
         ("calibrate_background_image", "plan_write", "write_token", "one_step"),
         ("remove_background_image", "plan_write", "write_token", "one_step"),
         ("list_seasons", "read", "write_token", "not_undoable"),
@@ -511,6 +512,72 @@ def test_calibration_keeps_the_images_centre(ctx: OpContext, png: Path) -> None:
     assert item.sceneBoundingRect().center().y() == pytest.approx(centre.y())
 
 
+def test_move_background_image_moves_the_south_west_corner_in_one_step(
+    ctx: OpContext, png: Path
+) -> None:
+    image_id = _import(ctx, png)
+    item = ops.resolve_image(ctx, image_id)
+    before = ops.list_background_images(ctx)["images"][0]
+    before_dict = item.to_dict()
+
+    result = _one_undo_restores(
+        ctx, ops.move_background_image, image_id=image_id, dx=50.0, dy=-20.0
+    )
+
+    image = result["details"]["image"]
+    assert image["x_cm"] == pytest.approx(before["x_cm"] + 50.0)
+    assert image["y_cm"] == pytest.approx(before["y_cm"] - 20.0), "positive dy is NORTH"
+    assert (image["width_cm"], image["height_cm"]) == (
+        before["width_cm"], before["height_cm"]
+    )
+    assert image["image_id"] == image_id
+    moved = item.to_dict()
+    ctx.command_manager.undo()
+    assert item.to_dict() == before_dict, "one undo restores the saved image exactly"
+    ctx.command_manager.redo()
+    assert item.to_dict() == moved
+
+
+def test_move_background_image_is_not_clamped_to_the_canvas(ctx: OpContext, png: Path) -> None:
+    """The app's drag and arrow keys leave a background image free to overhang (#1170)."""
+    image_id = _import(ctx, png)
+    item = ops.resolve_image(ctx, image_id)
+
+    ops.move_background_image(ctx, image_id=image_id, dx=10_000.0, dy=10_000.0)
+
+    assert item.pos().x() > ctx.scene.width_cm
+    assert item.pos().y() > ctx.scene.height_cm
+
+
+def test_move_background_image_refuses_a_locked_image(ctx: OpContext, png: Path) -> None:
+    image_id = _import(ctx, png)
+    ops.set_background_image(ctx, image_id=image_id, locked=True)
+    _refuses(
+        ctx, "locked", ops.move_background_image, image_id=image_id, dx=10.0, dy=0.0
+    )
+
+
+@pytest.mark.parametrize(
+    ("code", "params"),
+    [
+        ("unknown_image", {"image_id": UNKNOWN, "dx": 10.0, "dy": 0.0}),
+        ("invalid_id", {"image_id": "not-an-id", "dx": 10.0, "dy": 0.0}),
+        ("unchanged", {"image_id": "<image>", "dx": 0.0, "dy": 0.0}),
+        ("invalid_number", {"image_id": "<image>", "dx": float("nan"), "dy": 0.0}),
+        ("invalid_number", {"image_id": "<image>", "dx": float("inf"), "dy": 0.0}),
+        ("invalid_number", {"image_id": "<image>", "dx": True, "dy": 0.0}),
+        ("invalid_number", {"image_id": "<image>", "dx": "10", "dy": 0.0}),
+    ],
+)
+def test_move_background_image_refusals(
+    ctx: OpContext, png: Path, code: str, params: dict[str, Any]
+) -> None:
+    image_id = _import(ctx, png) if params.get("image_id") == "<image>" else None
+    if image_id is not None:
+        params = {**params, "image_id": image_id}
+    _refuses(ctx, code, ops.move_background_image, **params)
+
+
 @pytest.mark.parametrize(
     ("code", "params"),
     [
@@ -568,6 +635,88 @@ def test_create_season_writes_and_links_the_files_and_pushes_no_step(
     assert [(s["year"], s["exists"]) for s in listed["seasons"]] == [(2026, True)]
 
 
+def test_create_season_refuses_a_remote_plan_for_an_agent_before_probing_it(
+    ctx: OpContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _saved(ctx, tmp_path)
+    ctx.project_manager._current_file = Path("//10.0.0.1/share/garden.ogp")
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the remote plan folder was probed")
+
+    token = AGENT_CALL.set(True)
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "is_dir", fail)
+            _refuses(ctx, "network_path", ops.create_season, year=2026)
+    finally:
+        AGENT_CALL.reset(token)
+
+
+def test_create_season_refuses_a_remote_source_plan_for_an_agent_before_probing(
+    ctx: OpContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _saved(ctx, tmp_path)
+    ctx.project_manager._current_file = Path("//10.0.0.1/share/garden.ogp")
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the remote source plan was probed")
+
+    token = AGENT_CALL.set(True)
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "exists", fail)
+            _refuses(
+                ctx, "network_path", ops.create_season, year=2026,
+                file_path=str(tmp_path / "next.ogp"),
+            )
+    finally:
+        AGENT_CALL.reset(token)
+
+
+def test_create_season_refuses_a_remote_linked_season_for_an_agent_before_probing(
+    ctx: OpContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _saved(ctx, tmp_path)
+    ctx.project_manager._linked_seasons = [
+        {"year": 2024, "file": "//10.0.0.1/share/2024.ogp"}
+    ]
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the remote linked season was probed")
+
+    token = AGENT_CALL.set(True)
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "exists", fail)
+            _refuses(
+                ctx, "network_path", ops.create_season, year=2026,
+                file_path=str(tmp_path / "next.ogp"),
+            )
+    finally:
+        AGENT_CALL.reset(token)
+
+
+def test_list_seasons_refuses_a_remote_linked_season_for_an_agent_before_probing(
+    ctx: OpContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _saved(ctx, tmp_path)
+    ctx.project_manager._linked_seasons = [
+        {"year": 2024, "file": "//10.0.0.1/share/2024.ogp"}
+    ]
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the remote linked season was probed")
+
+    token = AGENT_CALL.set(True)
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "exists", fail)
+            _refuses(ctx, "network_path", ops.list_seasons)
+    finally:
+        AGENT_CALL.reset(token)
+
+
 def test_create_season_opens_nothing_and_keeps_the_plan_clean(ctx: OpContext, tmp_path: Path) -> None:
     plan = _saved(ctx, tmp_path)
     ops.create_season(ctx, year=2027, file_path=str(tmp_path / "next.ogp"), keep_plants=True)
@@ -590,12 +739,33 @@ def test_create_season_refusals(ctx: OpContext, tmp_path: Path) -> None:
     _refuses(ctx, "file_exists", ops.create_season, year=2026, file_path=str(taken))
     assert taken.read_text() == "keep me"
     _refuses(ctx, "current_file", ops.create_season, year=2026, file_path=str(plan), overwrite=True)
-    _refuses(ctx, "not_ogp", ops.create_season, year=2026, file_path=str(tmp_path / "x.txt"))
     _refuses(ctx, "no_folder", ops.create_season, year=2026,
              file_path=str(tmp_path / "missing" / "x.ogp"))
     _refuses(ctx, "no_file", ops.create_season, year=2026, file_path="  ")
     _refuses(ctx, "invalid_keep_plants", ops.create_season, year=2026, keep_plants="yes")
     assert not (tmp_path / "Garden_2026.ogp").exists()
+
+
+def test_create_season_forces_the_ogp_suffix(ctx: OpContext, tmp_path: Path) -> None:
+    _saved(ctx, tmp_path)
+    result = ops.create_season(ctx, year=2026, file_path=str(tmp_path / "next.txt"))
+    assert (tmp_path / "next.ogp").exists()
+    assert not (tmp_path / "next.txt").exists()
+    assert result["details"]["new_file_path"] == str(tmp_path / "next.ogp")
+
+
+def test_create_season_refuses_a_case_variant_of_an_existing_file(
+    ctx: OpContext, tmp_path: Path
+) -> None:
+    """bed.OGP must not pass the checks and then overwrite bed.ogp (#1175 review)."""
+    _saved(ctx, tmp_path)
+    existing = tmp_path / "bed.ogp"
+    existing.write_text("keep me", encoding="utf-8")
+    _refuses(
+        ctx, "file_exists", ops.create_season, year=2026,
+        file_path=str(tmp_path / "bed.OGP"),
+    )
+    assert existing.read_text(encoding="utf-8") == "keep me"
 
 
 def test_create_season_refuses_the_plans_own_or_a_linked_year(

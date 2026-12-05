@@ -47,6 +47,20 @@ def _plant_category_name(plant_item: QGraphicsItem) -> str | None:
     return category.name if category is not None else None
 
 
+def species_display_name(
+    plant_item: QGraphicsItem, species_dict: dict[str, Any]
+) -> str:
+    """The species STRING a plant should carry for a record (#1168).
+
+    The one name the 2D renderer and the 3D plant builder resolve from
+    (``species_name_for_record`` with this item's kind and category), so a species
+    applied to an existing plant changes the picture it draws, not only its metadata.
+    """
+    return species_name_for_record(
+        species_dict, _plant_kind(plant_item), _plant_category_name(plant_item)
+    )
+
+
 def _tr(text: str) -> str:
     # Keep the same context the strings are registered under in
     # scripts/fill_translations.py so translations resolve.

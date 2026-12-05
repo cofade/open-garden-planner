@@ -4,6 +4,7 @@ All modifications to the canvas are wrapped in commands that can be
 executed, undone, and redone.
 """
 
+import threading
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
@@ -33,8 +34,55 @@ if TYPE_CHECKING:
     from open_garden_planner.models.layer import Layer
 
 
+_ENGLISH_DESCRIPTIONS = threading.local()
+
+
+def wants_english_command_description() -> bool:
+    """Whether the current reader needs the untranslated command label."""
+    return bool(getattr(_ENGLISH_DESCRIPTIONS, "active", False))
+
+
+@contextmanager
+def english_command_descriptions() -> Iterator[None]:
+    """Return untranslated English source strings from ``Command.description`` (#1112)."""
+    prev = wants_english_command_description()
+    _ENGLISH_DESCRIPTIONS.active = True
+    try:
+        yield
+    finally:
+        _ENGLISH_DESCRIPTIONS.active = prev
+
+
+_QT_CORE_APP = QCoreApplication
+_TRANSLATE_ATTR = "translate"
+
+
+class _CommandTranslator:
+    """Drop-in ``QCoreApplication.translate`` shim that honours ``english_command_descriptions``."""
+
+    @staticmethod
+    def translate(
+        context: str,
+        source_text: str,
+        disambiguation: str | None = None,
+        n: int = -1,
+    ) -> str:
+        if wants_english_command_description():
+            return source_text
+        fn = getattr(_QT_CORE_APP, _TRANSLATE_ATTR)
+        return str(fn(context, source_text, disambiguation, n))
+
+
+QCoreApplication = _CommandTranslator  # type: ignore[misc, assignment]
+
+
 class Command(ABC):
     """Abstract base class for all undoable commands."""
+
+    #: The Plant Details panel's spin-drag merge tag ("species" or "instance"): the
+    #: panel sets it after a command is built, so consecutive ticks of one gesture
+    #: fold into the gesture's first undo step (#1168).
+    _cmd_kind: str | None = None
 
     #: A command that knows it changes nothing may say so; ``CommandManager``
     #: then runs nothing and records no empty undo step. Commands default to
@@ -64,6 +112,12 @@ class Command(ABC):
     def description(self) -> str:
         """Human-readable description of the command."""
         pass
+
+    @property
+    def english_description(self) -> str:
+        """Stable English description for the Agent API (ADR-084, #1112)."""
+        with english_command_descriptions():
+            return self.description
 
     @abstractmethod
     def execute(self) -> None:
@@ -324,6 +378,13 @@ class CommandManager(QObject):
             return self._undo_stack[-1].description
         return None
 
+    @property
+    def undo_english_description(self) -> str | None:
+        """Stable English description of the command that would be undone (#1112)."""
+        if self._undo_stack:
+            return self._undo_stack[-1].english_description
+        return None
+
     def peek_undo(self) -> Command | None:
         """Return the top of the undo stack without removing it (#559).
 
@@ -338,6 +399,13 @@ class CommandManager(QObject):
         """Description of the command that would be redone."""
         if self._redo_stack:
             return self._redo_stack[-1].description
+        return None
+
+    @property
+    def redo_english_description(self) -> str | None:
+        """Stable English description of the command that would be redone (#1112)."""
+        if self._redo_stack:
+            return self._redo_stack[-1].english_description
         return None
 
 
@@ -952,6 +1020,8 @@ class CreateItemCommand(Command):
         scene: QGraphicsScene,
         item: QGraphicsItem,
         item_type: str = "item",
+        *,
+        english_item_type: str | None = None,
     ) -> None:
         """Initialize the create command.
 
@@ -959,10 +1029,12 @@ class CreateItemCommand(Command):
             scene: The scene to add the item to
             item: The item to add
             item_type: Description of item type (e.g., "rectangle", "polygon")
+            english_item_type: Optional untranslated English item type for Agent API results (#1112).
         """
         self._scene = scene
         self._item = item
         self._item_type = item_type
+        self._english_item_type = english_item_type
         # Link bookkeeping for #443: a newly drawn BED can change the link of
         # plants that were already standing inside it, and a new PLANT must be
         # linked to the bed it lands in. Captured before the item is added.
@@ -974,6 +1046,13 @@ class CreateItemCommand(Command):
         return QCoreApplication.translate("Commands", "Create {item_type}").format(
             item_type=item_type_label(self._item_type)
         )
+
+    @property
+    def english_description(self) -> str:
+        """Stable English description for the Agent API (#1112)."""
+        if self._english_item_type is not None:
+            return f"Create {self._english_item_type}"
+        return super().english_description
 
     def _membership_change(self) -> BedMembershipChange | None:
         from open_garden_planner.core.plant_renderer import is_plant_type
@@ -1017,6 +1096,8 @@ class CreateItemsCommand(Command):
         scene: QGraphicsScene,
         items: list[QGraphicsItem],
         item_type: str = "items",
+        *,
+        english_item_type: str | None = None,
     ) -> None:
         """Initialize the create items command.
 
@@ -1024,10 +1105,12 @@ class CreateItemsCommand(Command):
             scene: The scene to add the items to
             items: List of items to add
             item_type: Description of item type (e.g., "pasted objects")
+            english_item_type: Optional untranslated English item type for Agent API results (#1112).
         """
         self._scene = scene
         self._items = list(items)  # Copy the list
         self._item_type = item_type
+        self._english_item_type = english_item_type
         # See CreateItemCommand: pasting/duplicating a bed can re-link plants
         # that already stood where the copy lands (#443).
         self._membership: BedMembershipChange | None = None
@@ -1066,6 +1149,16 @@ class CreateItemsCommand(Command):
         return QCoreApplication.translate("Commands", "Create {count} {item_type}").format(
             count=count, item_type=item_type_label(self._item_type)
         )
+
+    @property
+    def english_description(self) -> str:
+        """Stable English description for the Agent API (#1112)."""
+        if self._english_item_type is not None:
+            count = len(self._items)
+            if count == 1:
+                return f"Create {self._english_item_type}"
+            return f"Create {count} {self._english_item_type}"
+        return super().english_description
 
     def execute(self) -> None:
         """Add the items to the scene and reconcile every link the copy affects."""
@@ -1725,13 +1818,20 @@ class CompoundCommand(Command):
     of its own mutations is that command's contract to keep clean, as before.)
     """
 
-    def __init__(self, commands: Sequence[Command], description: str | None = None) -> None:
+    def __init__(
+        self,
+        commands: Sequence[Command],
+        description: str | None = None,
+        *,
+        english_description: str | None = None,
+    ) -> None:
         # a tuple: the two flags below are computed once, so the set of commands they
         # describe must not be able to change afterwards
         self._commands = tuple(commands)
         if not self._commands:
             raise ValueError("CompoundCommand needs at least one command")
         self._description = description
+        self._english_description = english_description
         # a compound of no-ops records nothing, like a single no-op command
         self.is_noop = all(getattr(command, "is_noop", False) for command in self._commands)
         # the scene's restack scans ask these of the ONE command it ran: a step that
@@ -1742,6 +1842,12 @@ class CompoundCommand(Command):
     @property
     def description(self) -> str:
         return self._description or self._commands[0].description
+
+    @property
+    def english_description(self) -> str:
+        if self._english_description is not None:
+            return self._english_description
+        return self._description or self._commands[0].english_description
 
     @property
     def commands(self) -> tuple[Command, ...]:
@@ -2484,12 +2590,12 @@ class RotateItemCommand(Command):
 
 
 class PlantSpeciesEditCommand(Command):
-    """One committed Plant Details species edit as a single undo step (#559).
+    """One committed Plant Details species edit as a single undo step (#559, #1168).
 
-    Captures the ``metadata['plant_species']`` dict, the user's
-    ``spacing_radius_cm`` override, and the drawn footprint radius so a
-    species-field edit — including a Max Spread change that resizes the
-    footprint (#558) — undoes/redoes together. Library writes
+    Captures the ``metadata['plant_species']`` dict, the item's species STRING (what the
+    sprite resolver paints from), the user's ``spacing_radius_cm`` override, and the drawn
+    footprint radius so a species-field edit — including a Max Spread change that resizes
+    the footprint (#558) — undoes/redoes together. Library writes
     (``update_plant``/``add_plant``) are explicitly NOT part of undo: they
     are shared-library side effects, documented in the panel.
     """
@@ -2503,6 +2609,9 @@ class PlantSpeciesEditCommand(Command):
         new_radius: float | None = None,
         old_spacing_override: float | None = None,
         new_spacing_override: float | None = None,
+        *,
+        old_name: str | None = None,
+        new_name: str | None = None,
     ) -> None:
         self._item = item
         self._old_species = deepcopy(old_species)
@@ -2511,6 +2620,10 @@ class PlantSpeciesEditCommand(Command):
         self._new_radius = new_radius
         self._old_spacing_override = old_spacing_override
         self._new_spacing_override = new_spacing_override
+        # ``None`` keeps the item's string untouched (an old caller that edits only the
+        # record, e.g. the pre-#1168 unit test); applying a library record passes both.
+        self._old_name = old_name
+        self._new_name = new_name
 
     @property
     def description(self) -> str:
@@ -2522,6 +2635,7 @@ class PlantSpeciesEditCommand(Command):
         species: dict[str, Any] | None,
         radius: float | None,
         spacing_override: float | None,
+        name: str | None,
     ) -> None:
         if radius is not None:
             self._item.set_radius_centered(radius)  # type: ignore[attr-defined]
@@ -2530,6 +2644,9 @@ class PlantSpeciesEditCommand(Command):
             metadata.pop("plant_species", None)
         else:
             metadata["plant_species"] = deepcopy(species)
+        if name is not None and hasattr(self._item, "plant_species"):
+            # The species STRING is what the 2D and 3D renderers resolve (#445, #1168).
+            cast(Any, self._item).plant_species = name
         if hasattr(self._item, "spacing_radius_cm"):
             self._item.spacing_radius_cm = spacing_override
         with suppress(Exception):
@@ -2537,21 +2654,33 @@ class PlantSpeciesEditCommand(Command):
                 self._item.update()
 
     def execute(self) -> None:
-        """Apply the new species dict + footprint radius."""
-        self._apply(self._new_species, self._new_radius, self._new_spacing_override)
+        """Apply the new species dict, name and footprint radius."""
+        self._apply(
+            self._new_species, self._new_radius, self._new_spacing_override, self._new_name
+        )
 
     def undo(self) -> None:
-        """Restore the old species dict + footprint radius."""
-        self._apply(self._old_species, self._old_radius, self._old_spacing_override)
+        """Restore the old species dict, name and footprint radius."""
+        self._apply(
+            self._old_species, self._old_radius, self._old_spacing_override, self._old_name
+        )
 
     def merge_from(self, edit: "PlantSpeciesEditCommand") -> None:
-        """Apply the next tick while preserving this gesture's original snapshot."""
+        """Apply the next tick while preserving this gesture's original snapshot.
+
+        A tick that leaves geometry alone (``new_radius`` is ``None``: a cleared
+        max_spread, an override, a measured spread) must not erase the radius the
+        gesture last applied, or a redo would restore the cleared record with a stale
+        footprint (#1168).
+        """
         if edit._item is not self._item:
             raise ValueError("Cannot merge edits to different plants")
         edit.execute()
         self._new_species = deepcopy(edit._new_species)
-        self._new_radius = edit._new_radius
+        if edit._new_radius is not None:
+            self._new_radius = edit._new_radius
         self._new_spacing_override = edit._new_spacing_override
+        self._new_name = edit._new_name
 
 
 class PlantInstanceEditCommand(Command):
@@ -2808,16 +2937,26 @@ class AlignItemsCommand(_MoveItemDeltasCommand):
         item_deltas: list[tuple[QGraphicsItem, QPointF]],
         description_text: str | None = None,
         *,
+        english_description: str | None = None,
         delta_frame: Literal["scene", "local"] = "scene",
     ) -> None:
         super().__init__(list(item_deltas), delta_frame=delta_frame)
         self._description_text = description_text
+        self._english_description = english_description
 
     @property
     def description(self) -> str:
         if self._description_text is not None:
             return self._description_text
         return QCoreApplication.translate("Commands", "Align items")
+
+    @property
+    def english_description(self) -> str:
+        if self._english_description is not None:
+            return self._english_description
+        if self._description_text is not None:
+            return self._description_text
+        return "Align items"
 
 
 class DeleteVertexCommand(Command):
@@ -4607,6 +4746,8 @@ class ArrangeItemsCommand(Command):
         scene: QGraphicsScene,
         new_orders: dict[UUID, list[QGraphicsItem]],
         description_text: str,
+        *,
+        english_description: str | None = None,
     ) -> None:
         """Initialise the command.
 
@@ -4617,12 +4758,14 @@ class ArrangeItemsCommand(Command):
                 bottom-to-top item order.
             description_text: Already-translated description for the undo
                 menu; callers should pass a tr()/translate() result.
+            english_description: Optional untranslated English description for Agent API results (#1112).
         """
         self._scene = scene
         self._new_orders: dict[UUID, list[QGraphicsItem]] = {
             layer_id: list(items) for layer_id, items in new_orders.items()
         }
         self._description_text = description_text
+        self._english_description = english_description
         # Snapshot the CURRENT rank of every top-level item in every
         # affected layer -- before execute() renumbers anything.
         self._old_ranks: dict[QGraphicsItem, int | None] = {}
@@ -4635,6 +4778,11 @@ class ArrangeItemsCommand(Command):
     def description(self) -> str:
         """Human-readable description."""
         return self._description_text
+
+    @property
+    def english_description(self) -> str:
+        """Stable English description for the Agent API (#1112)."""
+        return self._english_description or self._description_text
 
     def execute(self) -> None:
         """Renumber each affected layer's items to STACK_STEP multiples."""

@@ -709,6 +709,52 @@ def test_the_setup_tools_are_one_undo_step_each_over_mcp(
     assert window.canvas_scene.guide_lines == []
 
 
+def test_move_background_image_over_mcp_is_one_undo_step(
+    window: GardenPlannerApp, qtbot: Any, png: Path
+) -> None:
+    """#1170: an agent positions a background image; one undo restores the plan."""
+    depth = _depth(window)
+
+    async def calls(session: Any, out: dict[str, Any]) -> None:
+        imported = await session.call_tool("import_background_image", {"file_path": str(png)})
+        image = imported.structuredContent["details"]["image"]
+        out["before"] = image
+        out["moved"] = await session.call_tool(
+            "move_background_image",
+            {"image_id": image["image_id"], "dx": 35.0, "dy": -15.0},
+        )
+        out["listed"] = (
+            await session.call_tool("list_background_images", {})
+        ).structuredContent
+        out["undo"] = await session.call_tool("undo", {})
+        out["after_undo"] = (
+            await session.call_tool("list_background_images", {})
+        ).structuredContent
+        await session.call_tool(
+            "set_background_image", {"image_id": image["image_id"], "locked": True}
+        )
+        out["locked"] = await session.call_tool(
+            "move_background_image",
+            {"image_id": image["image_id"], "dx": 1.0, "dy": 0.0},
+        )
+
+    out = _session(window, qtbot, calls)
+
+    assert not out["moved"].isError, out["moved"].content
+    before = out["before"]
+    moved = out["moved"].structuredContent["details"]["image"]
+    assert (moved["x_cm"], moved["y_cm"]) == (
+        before["x_cm"] + 35.0,
+        before["y_cm"] - 15.0,
+    )
+    assert out["listed"]["images"][0] == moved
+    assert not out["undo"].isError
+    assert out["after_undo"]["images"][0]["x_cm"] == before["x_cm"]
+    assert out["after_undo"]["images"][0]["y_cm"] == before["y_cm"]
+    assert out["locked"].isError and "locked" in out["locked"].content[0].text
+    assert _depth(window) == depth + 2, "import, move; the refusal pushed nothing"
+
+
 def test_the_write_tools_are_absent_without_the_token_and_the_reads_stay(
     window: GardenPlannerApp, qtbot: Any
 ) -> None:
@@ -726,13 +772,33 @@ def test_the_write_tools_are_absent_without_the_token_and_the_reads_stay(
         _run(server, body, qtbot)
     finally:
         server.stop()
-    assert {"get_garden_location", "list_guides"} <= names["tools"]
+    assert {"get_garden_location", "list_guides", "get_permaculture_auto_assign"} <= names["tools"]
     # A read that names files on this computer needs the token (§8.19).
     assert not names["tools"] & {
         "list_background_images", "list_seasons",
         "set_garden_location", "clear_garden_location", "set_canvas_size", "set_guides",
-        "import_background_image", "set_background_image", "calibrate_background_image",
-        "remove_background_image", "create_season", "create_food_forest_layers",
+        "import_background_image", "set_background_image", "move_background_image",
+        "calibrate_background_image", "remove_background_image", "create_season",
+        "create_food_forest_layers",
         "set_permaculture_auto_assign",
     }
+
+
+def test_agent_reads_back_permaculture_auto_assign_over_mcp(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    """#1141: set_permaculture_auto_assign can be read back over live MCP."""
+    async def calls(session: Any, out: dict[str, Any]) -> None:
+        out["before"] = (await session.call_tool("get_permaculture_auto_assign", {})).structuredContent
+        out["set"] = await session.call_tool("set_permaculture_auto_assign", {"enabled": True})
+        out["after"] = (await session.call_tool("get_permaculture_auto_assign", {})).structuredContent
+        out["undo"] = await session.call_tool("undo", {})
+        out["reverted"] = (await session.call_tool("get_permaculture_auto_assign", {})).structuredContent
+
+    out = _session(window, qtbot, calls)
+    assert out["before"] == {"enabled": False}
+    assert not out["set"].isError
+    assert out["after"] == {"enabled": True}
+    assert not out["undo"].isError
+    assert out["reverted"] == {"enabled": False}
 

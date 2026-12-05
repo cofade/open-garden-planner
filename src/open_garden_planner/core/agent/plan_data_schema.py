@@ -49,6 +49,28 @@ class TaskStatusResult(BaseModel):
     )
 
 
+class PropagationDateOverride(BaseModel):
+    """One stored propagation step date override (#1141)."""
+
+    species_key: str = Field(description="Stored species key (trimmed and lower-cased).")
+    step_id: str = Field(
+        description="Propagation step: indoor_sow, germination, prick_out, harden_off or transplant."
+    )
+    start: str = Field(description="Stored ISO start date (YYYY-MM-DD).")
+    end: str = Field(description="Stored ISO end date (YYYY-MM-DD).")
+
+
+class PropagationDatesView(BaseModel):
+    """Result of ``get_propagation_dates`` (#1141)."""
+
+    species_key: str | None = Field(
+        description="The species filter requested (normalised), or null when all species are listed."
+    )
+    overrides: list[PropagationDateOverride] = Field(
+        description="Stored propagation date overrides, sorted by species_key and step order."
+    )
+
+
 class PropagationDatesResult(BaseModel):
     """Result of ``set_propagation_dates`` and ``reset_propagation_dates``."""
 
