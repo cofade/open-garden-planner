@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from PyQt6.QtPrintSupport import QPrinter, QPrinterInfo
 
-from open_garden_planner.core.operations import OperationRefused, operation
+from open_garden_planner.core.operations import AGENT_CALL, OperationRefused, operation
 from open_garden_planner.services.agent.exports import (
     ExportRefused,
     export_csv_file,
@@ -648,6 +648,18 @@ def save_plan_as_template(
     state, nor the recent list.
     """
     target = _template_target(ctx, name, file_path)
+    if AGENT_CALL.get():
+        current = ctx.project_manager.current_file
+        if current is not None:
+            from open_garden_planner.services.agent.paths import PathRefused, check_agent_path
+
+            # is_forbidden_template_target resolves the current plan for a same-file
+            # comparison; an agent must not make that probe when the plan is on another
+            # computer (#1175 review).
+            try:
+                check_agent_path(str(current))
+            except PathRefused as refused:
+                raise OperationRefused(refused.code, str(refused)) from None
     # The target rule is asked first, by itself: every other failure of the write (a
     # plan that does not validate, a value JSON cannot hold, a disk error) is its own
     # refusal, never "choose another file".

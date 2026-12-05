@@ -4920,7 +4920,9 @@ and `edit_lab_soil_test`, which REPLACES the laboratory ones; a
 call that changes nothing is refused (`unchanged`); the target of a pest or harvest entry is a bed
 (`is_plant_parent_type`) or a plant (`is_plant_type`); a list, an edit and a delete are resolved
 against the STORED histories, so a deleted plant's entries stay readable and editable; and a photo
-is named by absolute path in `photo_file`, checked (an existing file, an image extension the
+is named in `photo_file` under the **Path rules (#1175)** below (`~`, a relative path from the
+plan's folder, or an absolute path; an agent's source and the plan's photo folder are local),
+checked (an existing file, an image extension the
 dialogs offer AND an image `QImageReader` can read, a plan that has been saved), and copied next
 to the plan by `core/record_photos.copy_photo_into_project` as the LAST step, so a refusal leaves
 no file. Only soil needs explicit refreshes (`records.refresh_after_soil_write`: overlay,
@@ -5137,38 +5139,49 @@ plan) is behind the write token, even when it only reads (`list_seasons`,
 `list_background_images`, `list_guild_templates`, `list_plan_templates`, `list_recent_plans`,
 `list_dxf_layers`); an open read returns ids and values only. Tools that existed before P3 keep
 the gate they shipped with. A path a tool TAKES is never resolved against the process's working
-folder (the install folder in the frozen build, #199): `resolve_plan_relative` joins a relative
-path to the folder the GUI's dialogs open in (`default_dialog_dir`); `resolve_export_path`
-(an output: suffix applied, folder must exist) and `resolve_input_path` (an input: the name as
-given, since the open dialogs offer All Files, and the file must exist) are built on it. The DXF
-import reads through `resolve_input_path`; a template to open, a background image and
-`create_season`'s target (an output that keeps its own `.ogp` check) join the same base folder
-through `resolve_plan_relative` / `check_image_path(base_dir=...)` and keep their own checks,
-codes and agent text (`validate_open_plan`, `check_image_path`).
+folder (the install folder in the frozen build, #199). The rules are stated once under
+**Path rules (#1175)** below; `resolve_plan_relative`, `resolve_export_path`,
+`resolve_input_path` and `check_image_path` are their implementation. The DXF import reads
+through `resolve_input_path`; a template to open, a background image and a season's target
+join the same base folder and keep their own checks, codes and agent text
+(`validate_open_plan`, `check_image_path`).
 
-**One agent path policy (#1175).** Every path parameter is declared on its registration
+**Path rules (#1175).** The rules below are stated once; the callers above and the record
+tools link here. Every path parameter is declared on its registration
 (`@r.tool(paths=("file_path",))`) and checked by
 `services/agent/paths.check_agent_path` before the tool body and before any filesystem
-call: a colon after the drive specifier (an NTFS alternate data stream) and a
-drive-relative name (`C:foo`) are refused with `invalid_path`; a UNC path is accepted only
-when its host is this computer (`localhost`, `127.0.0.1`, `::1` or
-`socket.gethostname()`), and any other host and every `\\?\` / `\\.\` device path is
-refused with `network_path`, so an agent's path never opens an SMB connection to another
-host. `~` is expanded; a relative path joins the plan's folder (or Documents for an
-unsaved plan), also for `open_plan` since #1175; a written file gets its suffix after
-trailing dots and spaces are stripped (`dots.csv...` becomes `dots.csv`, never
-`dots.csv....csv`), and a photo's format is chosen from that stripped name; an existing
-file is replaced. In an Agent API call (`AGENT_CALL`, set by `AgentHost.dispatch` around
-the operation body) a resolver re-checks the EFFECTIVE path after joining a relative or
-default name to the plan's folder, before the folder is probed; a plan on another
-computer is refused, and `save_plan` with no path refuses the current remote plan. The
-photo destination (next to the plan), the season destination, every linked season file
-and the season's source plan are checked too, before they are probed or written. The
-GUI's own dialogs do not run those refusals: a user who picks a network share there
-meant it. Each path-taking description states the rule from `PATH_READ_RULE` /
-`write_path_rule` (one constant per variant), and
-`tests/unit/test_agent_file_paths.py` derives the tool list from the surface snapshot so a
-new path tool is covered automatically.
+call:
+
+- A colon after the drive specifier (an NTFS alternate data stream) and a drive-relative
+  name (`C:foo`) are refused with `invalid_path`.
+- A UNC path is accepted only when its host is this computer (`localhost`, `127.0.0.1`,
+  `::1` or `socket.gethostname()`, case-insensitively); any other host and every `\\?\` /
+  `\\.\` device path is refused with `network_path`, so an agent never opens an SMB
+  connection to another host.
+- `~` is expanded. A relative path joins the plan's folder, or
+  `<Documents>/Open Garden Planner` for an unsaved plan; the Documents default is computed
+  and checked BEFORE the folder is created. `open_plan` follows the same rule. The GUI's
+  own calls skip the agent-only refusals: a share the owner picked is allowed.
+- A written file gets its tool's suffix after trailing dots and spaces are stripped
+  (`dots.csv...` becomes `dots.csv`, never `dots.csv....csv`), and a photo's format is
+  chosen from that stripped name. `create_season` normalizes its final destination to
+  `.ogp` before its checks; an existing season file is refused (the one written-file
+  exception), while the other writers replace an existing file.
+- A photo (`photo_file`) follows the same source rule; it is validated and copied next to
+  the plan as the last step. For an agent, the source and the plan's photo folder must
+  both be local (the folder is the destination).
+- In an Agent API call (`AGENT_CALL`, set by `AgentHost.dispatch` around the operation
+  body) a resolver re-checks the EFFECTIVE path after joining a relative/default name to
+  the plan's folder, before it is probed; a plan on another computer is refused, and
+  `save_plan` with no path refuses the current remote plan. The photo destination, the
+  season destination, every linked season file and the season's source plan are checked
+  too, before they are probed or written.
+
+Each path-taking description states the rule from `PATH_READ_RULE` / `write_path_rule`
+(one constant per variant). `tests/unit/test_agent_file_paths.py` derives the tool list
+from the surface snapshot, runs every registered handler for the accepted rules and checks
+the refused ones; the real writers' files and read-backs are in
+`tests/integration/test_agent_file_actions.py` and `test_agent_3d_control_app.py`.
 
 **A refusal in the GUI.** A GUI handler never shows a refusal's `str()`: that is the agent's
 English sentence and names tools. It maps `refused.code` with

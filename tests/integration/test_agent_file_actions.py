@@ -707,6 +707,28 @@ def test_save_plan_as_template_leaves_the_open_plan_exactly_as_it_was(
     assert h.call("save_plan_as_template", {"name": "a/b"}).is_error
 
 
+def test_save_plan_as_template_with_a_remote_current_plan_refuses_before_resolving_it(
+    h: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """is_forbidden_template_target resolves the current plan; an agent must not touch it."""
+    original = h.project.current_file
+    h.project._current_file = REMOTE_PLAN
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the remote current plan was resolved or probed")
+
+    target = tmp_path / "template.ogp"
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "resolve", fail)
+            patch.setattr(Path, "exists", fail)
+            result = h.call("save_plan_as_template", {"file_path": str(target)})
+    finally:
+        h.project._current_file = original
+    assert result.is_error and "Network paths to other computers" in result.text
+    assert not target.exists()
+
+
 def test_the_template_menu_entries_run_the_same_operations(
     h: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
