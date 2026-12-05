@@ -899,7 +899,12 @@ _PLANT_CHOICES: dict[str, tuple[str, ...]] = {
 #: The fields only the app sets (the provider a plant came from, its picture, the raw
 #: provider payload): an agent cannot, and a GUI save that carries them passes
 #: ``trusted=True``.
-_PLANT_MANAGED = ("data_source", "source_id", "slug", "image_url", "thumbnail_url", "raw_data")
+#: Species fields only the app sets: provider identity and the USDA symbol the importer
+#: owns. A ``trusted=True`` GUI save preserves them; an agent save refuses them.
+_PLANT_MANAGED = (
+    "data_source", "source_id", "slug", "image_url", "thumbnail_url", "raw_data",
+    "usda_symbol",
+)
 #: Every editable species field (what ``save_custom_plant`` takes).
 PLANT_FIELDS = (
     *_PLANT_TEXT, *_PLANT_ENUMS, *_PLANT_BOOLS, *_PLANT_LISTS, *_PLANT_NUMBERS, *_PLANT_CHOICES,

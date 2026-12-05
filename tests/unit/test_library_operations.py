@@ -472,6 +472,23 @@ def test_add_change_and_delete_a_custom_plant(ctx: OpContext, libs: Libraries) -
     assert libs.plants.stored_record(plant_id) is None
 
 
+def test_a_trusted_save_keeps_the_import_owned_usda_symbol(
+    ctx: OpContext, libs: Libraries
+) -> None:
+    """A custom copy of a bundled species keeps its symbol; an agent cannot set it.
+
+    ``usda_symbol`` is import-owned, like the provider identity fields: the GUI's trusted
+    save carries it through, while the agent's untrusted save is refused (the parametrised
+    refusal list above).
+    """
+    made = ops.save_custom_plant(
+        ctx, fields={"common_name": "Tomato copy", "usda_symbol": "SOLY2"}, trusted=True
+    )
+    plant = libs.plants.get_plant(made["plant_id"])
+    assert plant is not None and plant.usda_symbol == "SOLY2"
+    assert libs.plants.stored_record(made["plant_id"])["usda_symbol"] == "SOLY2"
+
+
 def test_a_custom_plant_joins_the_catalogue_the_tools_use(ctx: OpContext, libs: Libraries) -> None:
     plant_id = ops.save_custom_plant(ctx, fields={"common_name": "Moonflower X"})["plant_id"]
     a = ops.create_plant_list(ctx, name="Mine")["list_id"]
@@ -497,6 +514,7 @@ def test_a_custom_plant_joins_the_catalogue_the_tools_use(ctx: OpContext, libs: 
         ({"common_name": "A", "source_id": "x"}, "unknown_field"),
         ({"common_name": "A", "raw_data": {}}, "unknown_field"),
         ({"common_name": "A", "data_source": "perenual"}, "unknown_field"),
+        ({"common_name": "A", "usda_symbol": "SOLY2"}, "unknown_field"),
         ({"common_name": "A", "nonsense": 1}, "unknown_field"),
         ({"common_name": None}, "invalid_value"),
     ],
