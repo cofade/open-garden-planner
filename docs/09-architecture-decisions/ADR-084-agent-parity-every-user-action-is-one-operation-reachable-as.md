@@ -1893,8 +1893,8 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
   runs, naming the plant and the layer. The mouse drag applies the same shared rule at
   mouse press (`require_carried_children_unlocked`), freezes the gesture and shows the
   translated status text, so the live preview cannot move the child and no undo step is
-  pushed. The arrow-key nudge and the Move path already run `move_objects`, so their maps
-  gained the same text.
+  pushed. The arrow-key nudge already runs `move_objects`, so its map gained the same
+  text (there is no separate Move dialog in this app).
 - **A delete with `contained_plants="delete"` may not remove a plant on a locked layer.**
   `delete_objects` and the Delete key refuse with `contains_locked`; `"keep"` stays allowed
   and detaches the plants, leaving them in the plan.
