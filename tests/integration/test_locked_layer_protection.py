@@ -85,6 +85,32 @@ def _bed_with_locked_plant(
     return bed, plant, layer
 
 
+def _follower_bed_with_locked_plant(
+    canvas: CanvasView,
+) -> tuple[RectangleItem, RectangleItem, CircleItem]:
+    """A mover constrained to a bed whose external plant is on a locked layer."""
+    active = canvas.scene().active_layer
+    assert active is not None
+    mover = RectangleItem(
+        x=100.0,
+        y=100.0,
+        width=100.0,
+        height=100.0,
+        object_type=ObjectType.GENERIC_RECTANGLE,
+        layer_id=active.id,
+    )
+    canvas.scene().addItem(mover)
+    bed, plant, _layer = _bed_with_locked_plant(canvas)
+    a_centre = mover.mapToScene(mover.rect().center())
+    b_centre = bed.mapToScene(bed.rect().center())
+    canvas.scene().constraint_graph.add_constraint(
+        AnchorRef(mover.item_id, AnchorType.CENTER),
+        AnchorRef(bed.item_id, AnchorType.CENTER),
+        math.hypot(b_centre.x() - a_centre.x(), b_centre.y() - a_centre.y()),
+    )
+    return mover, bed, plant
+
+
 def _select(canvas: CanvasView, *items: Any) -> None:
     canvas.scene().clearSelection()
     for item in items:
@@ -188,6 +214,26 @@ def test_a_mouse_drag_refuses_a_bed_that_carries_a_locked_plant(
 
     assert said == [canvas.nudge_refusal_messages()["carries_locked"]]
     assert (QPointF(bed.pos()), QPointF(plant.pos())) == before
+    assert canvas.command_manager.undo_depth == depth
+    assert _plan(canvas) == before_plan
+
+
+def test_the_nudge_refuses_a_solver_following_bed_with_a_locked_plant(
+    canvas: CanvasView,
+) -> None:
+    """The requested mover is clear; the nudge's solver moves the bed (#1174 P0)."""
+    mover, bed, plant = _follower_bed_with_locked_plant(canvas)
+    before = (QPointF(mover.pos()), QPointF(bed.pos()), QPointF(plant.pos()))
+    depth, before_plan = canvas.command_manager.undo_depth, _plan(canvas)
+    _select(canvas, mover)
+    said = _status(canvas)
+
+    canvas._move_selected_items(
+        QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
+    )
+
+    assert said == [canvas.nudge_refusal_messages()["carries_locked"]]
+    assert (QPointF(mover.pos()), QPointF(bed.pos()), QPointF(plant.pos())) == before
     assert canvas.command_manager.undo_depth == depth
     assert _plan(canvas) == before_plan
 

@@ -532,6 +532,51 @@ def test_move_object_refuses_a_bed_carrying_a_locked_plant(ctx: OpContext) -> No
     assert plant.pos() == plant_before
 
 
+def _follower_bed_with_locked_plant(ctx: OpContext) -> tuple[Any, Any, Any]:
+    """A mover constrained to a bed whose external plant is on a locked layer."""
+    locked = Layer(name="Locked")
+    ctx.scene.add_layer(locked)
+    mover = rect(ctx, 100, 100)
+    bed = rect(ctx, 500, 500, 400, 300, object_type=ObjectType.GARDEN_BED)
+    plant = CircleItem(
+        600, 600, 20, object_type=ObjectType.PERENNIAL, name="Tomato", layer_id=locked.id
+    )
+    ctx.scene.addItem(plant)
+    bed.add_child_id(plant.item_id)
+    plant.parent_bed_id = bed.item_id
+    ctx.scene.update_layer_lock(locked.id, True)
+    a_centre = mover.mapToScene(mover.rect().center())
+    b_centre = bed.mapToScene(bed.rect().center())
+    ctx.scene.constraint_graph.add_constraint(
+        AnchorRef(mover.item_id, AnchorType.CENTER),
+        AnchorRef(bed.item_id, AnchorType.CENTER),
+        math.hypot(b_centre.x() - a_centre.x(), b_centre.y() - a_centre.y()),
+    )
+    return mover, bed, plant
+
+
+@pytest.mark.parametrize("tool", ["move_objects", "move_object"])
+def test_a_solver_following_bed_refuses_a_locked_plant(ctx: OpContext, tool: str) -> None:
+    """The requested mover is clear; the SOLVER moves the bed (#1174 review P0)."""
+    mover, bed, plant = _follower_bed_with_locked_plant(ctx)
+    before = (QPointF(mover.pos()), QPointF(bed.pos()), QPointF(plant.pos()))
+    error = (
+        refuses(
+            ctx,
+            "carries_locked",
+            lambda: move_objects(ctx, item_ids=[sid(mover)], dx=20.0, dy=0.0),
+        )
+        if tool == "move_objects"
+        else refuses(
+            ctx,
+            "carries_locked",
+            lambda: move_object(ctx, item_id=sid(mover), dx=20.0, dy=0.0),
+        )
+    )
+    assert "Tomato" in error.message and "'Locked'" in error.message
+    assert (QPointF(mover.pos()), QPointF(bed.pos()), QPointF(plant.pos())) == before
+
+
 def test_moving_a_group_that_holds_a_bed_refuses_a_locked_external_plant(
     ctx: OpContext,
 ) -> None:

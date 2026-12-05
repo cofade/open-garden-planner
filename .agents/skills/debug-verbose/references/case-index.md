@@ -305,3 +305,4 @@
 | Case study: a fullscreen grab already had the new size (PR #1178) | [Read](306-case-study-fullscreen-grab-already-had-the-new-size.md) |
 | Case study: clipped SVG crossings and locale-dependent command history (#1029, #1112) | [Read](307-case-study-clipped-svg-crossings-and-command-locales.md) |
 | Case study: a History edit rewrote untouched soil readings and a mode switch bypassed lab validation (#1169) | [Read](308-case-study-history-edit-rewrote-untouched-readings-1169.md) |
+| Case study: a solver follower carried a plant on a locked layer (#1174) | [Read](308-case-study-solver-carrier-lock-1174.md) |

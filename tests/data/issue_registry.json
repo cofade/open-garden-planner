@@ -194,6 +194,11 @@
     "state": "OPEN",
     "title": "Agent parity: record and edit a laboratory (ppm) soil test (Fable P0-2; epic #810)"
   },
+  "1174": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Locked layer does not protect its objects from move_objects, delete_objects, paste_objects (Fable P1-13; epic #810)"
+  },
   "1178": {
     "is_pr": true,
     "state": "MERGED",

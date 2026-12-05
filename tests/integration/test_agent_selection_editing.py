@@ -10,6 +10,7 @@ own methods (``group_selected``, ``align_selected``, the Delete key's question a
 
 from __future__ import annotations
 
+import math
 from typing import Any
 from uuid import UUID
 
@@ -269,6 +270,42 @@ def test_a_bed_carrying_a_locked_plant_is_refused_over_mcp(
     (pasted,) = call_tools(window, qtbot, [("paste_objects", {"dx": 20, "dy": 20})])
 
     assert pasted.isError and "locked" in text(pasted).lower()
+    assert manager.undo_depth == start and centres(window) == before
+
+
+def test_a_solver_following_bed_refuses_a_locked_plant_over_mcp(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    """The requested mover is clear; the solver moves the bed (#1174 review P0)."""
+    from open_garden_planner.core.constraints import AnchorRef
+    from open_garden_planner.core.measure_snapper import AnchorType
+    from open_garden_planner.models.layer import Layer
+
+    mover = rect(window, 100, 100)
+    locked = Layer(name="Locked")
+    window.canvas_scene.add_layer(locked)
+    bed = rect(window, 500, 500, 400, 300, ObjectType.GARDEN_BED)
+    plant = CircleItem(600, 600, 20, object_type=ObjectType.PERENNIAL,
+                       name="Tomato", layer_id=locked.id)
+    window.canvas_scene.addItem(plant)
+    bed.add_child_id(plant.item_id)
+    plant.parent_bed_id = bed.item_id
+    window.canvas_scene.update_layer_lock(locked.id, True)
+    a_centre = mover.mapToScene(mover.rect().center())
+    b_centre = bed.mapToScene(bed.rect().center())
+    window.canvas_scene.constraint_graph.add_constraint(
+        AnchorRef(mover.item_id, AnchorType.CENTER),
+        AnchorRef(bed.item_id, AnchorType.CENTER),
+        math.hypot(b_centre.x() - a_centre.x(), b_centre.y() - a_centre.y()),
+    )
+    manager = window.canvas_view.command_manager
+    start, before = manager.undo_depth, centres(window)
+
+    (result,) = call_tools(window, qtbot, [
+        ("move_objects", {"item_ids": ids(mover), "dx": 20, "dy": 0}),
+    ])
+
+    assert result.isError and "locked" in text(result).lower()
     assert manager.undo_depth == start and centres(window) == before
 
 

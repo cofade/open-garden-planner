@@ -447,6 +447,17 @@ def plan_constrained(
                 extra_pinned=set(pinned), scope_ids=set(scope), drop_below=0.0
             )
             if moves or vertex_moves:
+                # The follower command carries a moved bed's plants. The requested
+                # movers were checked already; a DIFFERENT follower bed was not, so
+                # validate the solver's actual moves before the command runs (#1174).
+                from open_garden_planner.ui.operations.objects import (
+                    require_carried_children_unlocked,
+                )
+
+                follower_parents = [item for item, _before, _after in moves]
+                require_carried_children_unlocked(
+                    ctx, follower_parents, moved=set(follower_parents)
+                )
                 pending = ConstraintFollowCommand(moves, vertex_moves)
                 pending.execute()
                 follow = pending

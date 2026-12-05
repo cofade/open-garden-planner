@@ -18,6 +18,8 @@ from PyQt6.QtGui import QColor, QImage, QKeyEvent
 from open_garden_planner.app.application import GardenPlannerApp
 from open_garden_planner.ui.canvas.items import BackgroundImageItem
 from open_garden_planner.ui.operations import plan_setup
+from tests.agent_api_helpers import start_server
+from tests.integration.test_agent_api_writes import TOKEN, _run
 
 
 @pytest.fixture
@@ -53,6 +55,33 @@ def _nudge(window: GardenPlannerApp) -> None:
     window.canvas_view._move_selected_items(
         QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
     )
+
+
+def _move_over_mcp(
+    window: GardenPlannerApp, qtbot: Any, image_id: str, dx: float, dy: float
+) -> Any:
+    """Call the real ``move_background_image`` tool through a live MCP client."""
+    server, _ = start_server(
+        window._agent_host.build_dispatcher(), write_token=TOKEN, writes_enabled=True
+    )
+    out: dict[str, Any] = {}
+
+    async def body(ctx: Any) -> None:
+        http_client, ClientSession, url = ctx
+        async with (
+            http_client(url, headers={"Authorization": f"Bearer {TOKEN}"}) as (r, w, _),
+            ClientSession(r, w) as session,
+        ):
+            await session.initialize()
+            out["result"] = await session.call_tool(
+                "move_background_image", {"image_id": image_id, "dx": dx, "dy": dy}
+            )
+
+    try:
+        _run(server, body, qtbot)
+    finally:
+        server.stop()
+    return out["result"]
 
 
 def test_a_nudge_and_the_tool_save_the_same_position(window: GardenPlannerApp, png: Path) -> None:
@@ -144,13 +173,10 @@ def test_a_mouse_drag_and_the_tool_save_the_same_position(
     view.command_manager.undo()
     assert item.to_dict() == before
 
-    plan_setup.move_background_image(
-        view.operation_context,
-        image_id=str(item.image_id),
-        dx=delta.x(),
-        dy=delta.y(),
-    )
+    moved = _move_over_mcp(window, qtbot, str(item.image_id), delta.x(), delta.y())
 
-    assert item.to_dict() == dragged, "the drag and the tool save the same position"
+    assert not moved.isError, moved.content
+    assert item.to_dict() == dragged, "the drag and the MCP tool save the same position"
+    assert view.command_manager.undo_depth == depth + 1, "the tool call is exactly one step"
     view.command_manager.undo()
     assert item.to_dict() == before
