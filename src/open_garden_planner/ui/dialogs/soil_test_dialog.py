@@ -489,7 +489,9 @@ class SoilTestDialog(QDialog):
         operation_context = self._operation_context
         if operation_context is None:  # the History buttons are only built with it
             return
-        if new_record.mode == "lab":
+        if new_record.mode == "lab" or any(
+            getattr(new_record, key) is not None for key in LAB_PPM_KEYS
+        ):
             ppm: dict[str, float] = {
                 key: getattr(new_record, key)
                 for key in LAB_PPM_KEYS

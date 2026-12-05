@@ -1885,17 +1885,17 @@ autonomous #826 run; the owner may overrule each.
   date unchanged (an older out-of-range date survives an unrelated History edit, which sends
   the date only when the user changed it).
 - **The dialog's lab-mode writes run the operations.** `GardenPlannerApp._open_soil_test_dialog`
-  writes every Lab-mode answer through `record_lab_soil_test` - the Save validates BEFORE
-  the dialog accepts, so an empty ppm or an out-of-range date is refused with translated
-  feedback and the entered values stay in the open dialog - and the History tab's editor
-  saves every Lab-mode answer through `edit_lab_soil_test` (a kit record switched to Lab
-  converts when it names a reading, carrying the kit levels the dialog's form holds through
-  the GUI-only ``kit_levels`` keyword; a refusal is shown in the editor's own translated
-  text and the editor stays open). The Save is declared `op=` in
-  `ui/operations/binding.py`; kit mode keeps the shared record helper. Untouched stored
-  pH/ppm readings keep their exact stored value (a measured 0.0 is not the blank sentinel,
-  and 12.345 is not rounded by a one-decimal widget), so a notes-only History edit changes
-  no reading. The operations' refusals are mapped to translated status texts
-  (`GardenPlannerApp.lab_soil_refusal_messages`, `garden.LAB_SOIL_CODES`).
-  `edit_soil_test`'s parameters and description are unchanged; only its `lab_record`
-  refusal message names `edit_lab_soil_test`.
+  writes every answer that carries ppm - whatever page the dialog shows, so a Lab-to-Kit switch
+  cannot save hidden readings unchecked - through `record_lab_soil_test`; the Save validates
+  BEFORE the dialog accepts, so an empty ppm or an out-of-range date is refused with translated
+  feedback and the entered values stay in the open dialog. The History tab's editor does the
+  same through `edit_lab_soil_test` (a kit record switched to Lab converts when it names a
+  reading, carrying the kit levels the dialog's form holds through the GUI-only ``kit_levels``
+  keyword; a refusal is shown in the editor's own translated text and the editor stays open).
+  The Save is declared `op=` in `ui/operations/binding.py`; kit mode with no readings keeps the
+  shared record helper. Untouched stored pH/ppm readings keep their exact stored value (a
+  measured 0.0 is not the blank sentinel, and 12.345 is not rounded by a one-decimal widget),
+  so a notes-only History edit changes no reading. The operations' refusals are mapped to
+  translated status texts (`GardenPlannerApp.lab_soil_refusal_messages`,
+  `garden.LAB_SOIL_CODES`). `edit_soil_test`'s parameters and description are unchanged; only
+  its `lab_record` refusal message names `edit_lab_soil_test`.
