@@ -61,6 +61,9 @@ NOT_ISOLATED: dict[str, str] = {
     "measure_harvest_offsets.py":
         "imports the species data and nothing with a store; no application, no plan; three unit "
         "tests import it into the pytest process, where an isolation of its own would be wrong",
+    "import_usda_species.py":
+        "a build-time JSON importer that reaches only the stdlib-only models.atomic_io writer "
+        "on --write; it builds no QApplication and no settings store, and saves or loads no plan",
     "measure_task_window_sweep.py":
         "imports the species database and the task generator; no application, no plan saved or "
         "loaded; a unit test imports it into the pytest process",

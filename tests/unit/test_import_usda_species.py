@@ -691,6 +691,7 @@ CROCUS_ROWS = (
 )
 
 
+@pytest.mark.guard
 def test_an_accepted_name_that_is_also_a_synonym_of_another_taxon_is_ambiguous(
     imp: ModuleType,
 ) -> None:
