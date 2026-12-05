@@ -400,7 +400,7 @@ def move_background_image(
     item = resolve_image(ctx, image_id)
     if item.locked:
         raise OperationRefused(
-            "locked_image",
+            "locked",
             f"The background image {image_id} is locked, so it cannot be moved. Unlock it "
             "first with set_background_image(image_id, locked=False).",
         )
@@ -633,7 +633,7 @@ def set_permaculture_auto_assign(ctx: OpContext, *, enabled: bool) -> dict[str, 
 GUI_CODES = frozenset({
     "invalid_size", "unsupported_image_type", "no_such_file", "not_a_file", "unreadable_image",
     "invalid_distance", "same_points", "current_file", "no_folder", "write_failed",
-    "year_out_of_range", "unknown_image", "locked_image", "invalid_number", "year_exists",
+    "year_out_of_range", "unknown_image", "locked", "invalid_number", "year_exists",
     "invalid_angle",
 })
 
@@ -654,7 +654,7 @@ def refusal_messages() -> dict[str, str]:
         "invalid_number": QCoreApplication.translate("PlanSetup", "The value is not a usable number"),
         "invalid_angle": QCoreApplication.translate("PlanSetup", "The value is not a usable number"),
         "unknown_image": QCoreApplication.translate("PlanSetup", "The image is no longer in the plan"),
-        "locked_image": QCoreApplication.translate(
+        "locked": QCoreApplication.translate(
             "PlanSetup", "The image is locked; unlock it before moving it"
         ),
         "same_points": QCoreApplication.translate("PlanSetup", "Pick two different points"),

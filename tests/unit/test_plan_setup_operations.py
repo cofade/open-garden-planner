@@ -553,7 +553,7 @@ def test_move_background_image_refuses_a_locked_image(ctx: OpContext, png: Path)
     image_id = _import(ctx, png)
     ops.set_background_image(ctx, image_id=image_id, locked=True)
     _refuses(
-        ctx, "locked_image", ops.move_background_image, image_id=image_id, dx=10.0, dy=0.0
+        ctx, "locked", ops.move_background_image, image_id=image_id, dx=10.0, dy=0.0
     )
 
 
