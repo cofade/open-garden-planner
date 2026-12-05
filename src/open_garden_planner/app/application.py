@@ -6289,10 +6289,19 @@ class GardenPlannerApp(QMainWindow):
         return ""
 
     def _open_soil_test_dialog(self, target_id: str, display_name: str) -> None:
-        """Open the soil test dialog and execute AddSoilTestCommand on accept."""
+        """Open the soil test dialog and write its accepted record (one undo step).
+
+        A laboratory record (the dialog's Lab (ppm) mode) runs ``record_lab_soil_test``,
+        the body the agent's tool runs (#1169); a kit record keeps the shared record
+        helper behind ``record_soil_test``.
+        """
         from PyQt6.QtWidgets import QDialog
 
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.models.soil_test import LAB_PPM_KEYS
         from open_garden_planner.ui.dialogs import SoilTestDialog
+        from open_garden_planner.ui.operations.garden import record_lab_soil_test
         from open_garden_planner.ui.operations.records import add_soil_record
 
         history = self._soil_service.get_history(target_id)
@@ -6328,10 +6337,89 @@ class GardenPlannerApp(QMainWindow):
         if _should_skip_add_after_dialog(record, existing, latest_after):
             self.statusBar().showMessage(self.tr("No changes"), 3000)
             return
-        # One undo step; the helper also repaints the soil overlay and refreshes the
-        # mismatch borders, the reminder badges, the calendar and the Tasks tab.
-        add_soil_record(self._agent_host.op_context, target_id, record)
+        ppm = {
+            key: getattr(record, key)
+            for key in LAB_PPM_KEYS
+            if getattr(record, key) is not None
+        }
+        try:
+            if record.mode == "lab" and ppm:
+                # The dialog's lab-mode Save, through the one operation the agent's
+                # record_lab_soil_test tool calls (#1169). The kit levels ride along
+                # because the dialog's hidden Kit page can carry them into the record.
+                record_lab_soil_test(
+                    self._agent_host.op_context,
+                    bed_id=None if target_id == "global" else target_id,
+                    date=record.date,
+                    ppm=ppm,
+                    ph=record.ph,
+                    n_level=record.n_level,
+                    p_level=record.p_level,
+                    k_level=record.k_level,
+                    ca_level=record.ca_level,
+                    mg_level=record.mg_level,
+                    s_level=record.s_level,
+                    soil_texture=record.soil_texture,
+                    notes=record.notes,
+                )
+            else:
+                # One undo step; the helper also repaints the soil overlay and refreshes
+                # the mismatch borders, the reminder badges, the calendar and the Tasks tab.
+                add_soil_record(self._agent_host.op_context, target_id, record)
+        except OperationRefused as refused:
+            # Never raise out of a dialog slot, and never show the agent's English
+            # sentence: map the code to the user's language.
+            self._show_status_message(
+                message_for(self.lab_soil_refusal_messages(), refused), 5000
+            )
+            return
         self.statusBar().showMessage(self.tr("Soil test recorded"), 3000)
+
+    @staticmethod
+    def lab_soil_refusal_messages() -> dict[str, str]:
+        """The status texts the Soil Test dialog's laboratory save shows by refusal
+        code (``garden.LAB_SOIL_CODES``; #1169)."""
+        from PyQt6.QtCore import QCoreApplication
+
+        translate = QCoreApplication.translate
+        return {
+            "invalid_bed_id": translate(
+                "GardenPlannerApp", "That bed is no longer in the plan"),
+            "unknown_bed": translate(
+                "GardenPlannerApp", "That bed is no longer in the plan"),
+            "not_a_bed": translate(
+                "GardenPlannerApp", "The object no longer holds soil"),
+            "empty_ppm": translate(
+                "GardenPlannerApp", "Enter at least one laboratory reading in ppm"),
+            "unknown_ppm_key": translate(
+                "GardenPlannerApp", "A laboratory reading is not one the dialog stores"),
+            "invalid_ppm_value": translate(
+                "GardenPlannerApp",
+                "A laboratory reading must be a number from 0 to 100000 ppm"),
+            "ppm_not_a_mapping": translate(
+                "GardenPlannerApp",
+                "A laboratory reading must be a number from 0 to 100000 ppm"),
+            "invalid_ph": translate(
+                "GardenPlannerApp", "The pH must be between 0 and 14"),
+            "invalid_level": translate(
+                "GardenPlannerApp", "A kit level is outside its scale"),
+            "unknown_soil_texture": translate(
+                "GardenPlannerApp", "The soil texture is not one the dialog offers"),
+            "invalid_date": translate(
+                "GardenPlannerApp", "The date is not a valid date"),
+            "date_out_of_range": translate(
+                "GardenPlannerApp", "The date is outside the plan's supported range"),
+            "not_text": translate(
+                "GardenPlannerApp", "The notes must be text"),
+            "record_not_found": translate(
+                "GardenPlannerApp", "That soil test is no longer in the plan"),
+            "unchanged": translate(
+                "GardenPlannerApp", "The soil test already has those values"),
+            "kit_record": translate(
+                "GardenPlannerApp", "That soil test is a kit test, not a laboratory report"),
+            "empty_date": translate(
+                "GardenPlannerApp", "The date is empty"),
+        }
 
     def _on_pest_log_requested(self, target_id: str, display_name: str) -> None:
         """Open PestLogDialog for a bed/plant (US-12.7)."""

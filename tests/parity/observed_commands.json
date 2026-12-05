@@ -160,6 +160,9 @@
   "edit_journal_note": [
     "EditJournalNoteCommand"
   ],
+  "edit_lab_soil_test": [
+    "EditSoilTestCommand"
+  ],
   "edit_manual_task": [
     "EditManualTaskCommand"
   ],
@@ -301,6 +304,9 @@
   "print_plan": [],
   "recommend_amendments": [],
   "record_3d_tour": [],
+  "record_lab_soil_test": [
+    "AddSoilTestCommand"
+  ],
   "record_soil_test": [
     "AddSoilTestCommand"
   ],

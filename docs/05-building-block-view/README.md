@@ -559,12 +559,13 @@ bed-reparenting behavior. All constrained geometry writes refuse at the shared
 perimeter; `get_geometry` remains the unauthenticated explanatory read.
 
 D3 adds domain adapters over companion, succession, task and soil services. With
-editing enabled, the registered surface is **221 tools, 7 resources and 6 prompts** (`reorder_layers` joined in #813,
+editing enabled, the registered surface is **223 tools, 7 resources and 6 prompts** (`reorder_layers` joined in #813,
 the five property tools of `agent_api/tools/properties.py` in #816, the ten site-measurement and
 height tools of #1043 on the merge of master, the seven multi-object tools of `agent_api/tools/selection.py` in #817,
 the twelve copy-and-repeat tools of `agent_api/tools/editing.py` in #832, the twelve drawing-board tools of #818,
 the seven constraint tools of `agent_api/tools/constraints.py` in #819,
-the fifteen garden-record tools of `agent_api/tools/garden.py` in #820,
+the fifteen garden-record tools of `agent_api/tools/garden.py` in #820 and the two laboratory
+soil-test tools of #1169,
 the nine plan-data tools of `agent_api/tools/plan_data.py` in #821,
 the sixteen library tools of `agent_api/tools/libraries.py` and the six guild tools of `agent_api/tools/guilds.py` in #822,
 the eleven File-menu tools of `agent_api/tools/files.py` in #823,

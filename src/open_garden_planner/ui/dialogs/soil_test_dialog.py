@@ -44,8 +44,15 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.i18n import LocalizedNumber, format_decimal
 from open_garden_planner.core.operations import OperationRefused
+from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE
 from open_garden_planner.models.amendment import AmendmentRecommendation
-from open_garden_planner.models.soil_test import SoilTestHistory, SoilTestRecord
+from open_garden_planner.models.soil_test import (
+    LAB_PPM_KEYS,
+    LAB_PPM_RANGE,
+    SOIL_PH_RANGE,
+    SoilTestHistory,
+    SoilTestRecord,
+)
 from open_garden_planner.services.soil_service import SoilService
 from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.operations.binding import bind_signal
@@ -147,9 +154,20 @@ class SoilTestDialog(QDialog):
         button_box = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
-        button_box.accepted.connect(self.accept)
+        # The window writes an accepted laboratory record through the
+        # record_lab_soil_test operation (the same body the agent's tool calls); a kit
+        # record keeps the shared record helper behind record_soil_test (#1169).
+        bind_signal(
+            button_box.accepted,
+            self._on_save,
+            op="record_lab_soil_test",
+        )
         button_box.rejected.connect(self.reject)
         layout.addWidget(button_box)
+
+    def _on_save(self) -> None:
+        """Accept the dialog; the window records the answer (see ``_setup_ui``)."""
+        self.accept()
 
     def _build_entry_tab(self) -> QWidget:
         page = QWidget()
@@ -158,6 +176,12 @@ class SoilTestDialog(QDialog):
         # Date row
         meta_form = QFormLayout()
         self._date_edit = as_date_field(QDateEdit())
+        # The plan's supported date range (the same bounds the write operations
+        # check), so the dialog cannot produce a date its operation refuses (#1169).
+        self._date_edit.setDateRange(
+            QDate(MIN_PLAN_DATE.year, MIN_PLAN_DATE.month, MIN_PLAN_DATE.day),
+            QDate(MAX_PLAN_DATE.year, MAX_PLAN_DATE.month, MAX_PLAN_DATE.day),
+        )
         today = _date.today()
         self._date_edit.setDate(QDate(today.year, today.month, today.day))
         meta_form.addRow(self.tr("Date"), self._date_edit)
@@ -186,7 +210,7 @@ class SoilTestDialog(QDialog):
         # pH (shared between both modes)
         ph_form = QFormLayout()
         self._ph_spin = QDoubleSpinBox()
-        self._ph_spin.setRange(0.0, 14.0)
+        self._ph_spin.setRange(*SOIL_PH_RANGE)
         self._ph_spin.setDecimals(1)
         self._ph_spin.setSingleStep(0.1)
         self._ph_spin.setSpecialValueText(self.tr("—"))  # 0.0 = "not entered"
@@ -468,22 +492,28 @@ class SoilTestDialog(QDialog):
         return panel
 
     def _build_lab_panel(self) -> QWidget:
-        """Build the Lab-mode panel: numeric ppm spinboxes for each nutrient."""
+        """Build the Lab-mode panel: numeric ppm spinboxes for each nutrient.
+
+        The fields come from :data:`models.soil_test.LAB_PPM_FIELDS`, the one table
+        the Agent API's lab tools read too (#1169). The labels stay literal
+        ``self.tr()`` calls so Qt Linguist extracts them.
+        """
         panel = QGroupBox(self.tr("Lab (ppm)"))
         form = QFormLayout(panel)
 
-        self._n_ppm_spin = self._make_ppm_spin()
-        self._p_ppm_spin = self._make_ppm_spin()
-        self._k_ppm_spin = self._make_ppm_spin()
-        self._ca_ppm_spin = self._make_ppm_spin()
-        self._mg_ppm_spin = self._make_ppm_spin()
-        self._s_ppm_spin = self._make_ppm_spin()
-        form.addRow(self.tr("Nitrogen (N)"), self._n_ppm_spin)
-        form.addRow(self.tr("Phosphorus (P)"), self._p_ppm_spin)
-        form.addRow(self.tr("Potassium (K)"), self._k_ppm_spin)
-        form.addRow(self.tr("Calcium (Ca)"), self._ca_ppm_spin)
-        form.addRow(self.tr("Magnesium (Mg)"), self._mg_ppm_spin)
-        form.addRow(self.tr("Sulfur (S)"), self._s_ppm_spin)
+        labels = {
+            "n_ppm": self.tr("Nitrogen (N)"),
+            "p_ppm": self.tr("Phosphorus (P)"),
+            "k_ppm": self.tr("Potassium (K)"),
+            "ca_ppm": self.tr("Calcium (Ca)"),
+            "mg_ppm": self.tr("Magnesium (Mg)"),
+            "s_ppm": self.tr("Sulfur (S)"),
+        }
+        self._ppm_spins: dict[str, QDoubleSpinBox] = {}
+        for field in LAB_PPM_KEYS:
+            spin = self._make_ppm_spin()
+            self._ppm_spins[field] = spin
+            form.addRow(labels[field], spin)
 
         return panel
 
@@ -560,7 +590,7 @@ class SoilTestDialog(QDialog):
     def _make_ppm_spin() -> QDoubleSpinBox:
         """Build a ppm spinbox. 0.0 with special-value text means 'not entered'."""
         spin = QDoubleSpinBox()
-        spin.setRange(0.0, 100000.0)
+        spin.setRange(*LAB_PPM_RANGE)
         spin.setDecimals(1)
         spin.setSingleStep(1.0)
         spin.setSuffix(" ppm")
@@ -613,18 +643,10 @@ class SoilTestDialog(QDialog):
         self._set_combo_value(self._ca_combo, record.ca_level)
         self._set_combo_value(self._mg_combo, record.mg_level)
         self._set_combo_value(self._s_combo, record.s_level)
-        if record.n_ppm is not None:
-            self._n_ppm_spin.setValue(record.n_ppm)
-        if record.p_ppm is not None:
-            self._p_ppm_spin.setValue(record.p_ppm)
-        if record.k_ppm is not None:
-            self._k_ppm_spin.setValue(record.k_ppm)
-        if record.ca_ppm is not None:
-            self._ca_ppm_spin.setValue(record.ca_ppm)
-        if record.mg_ppm is not None:
-            self._mg_ppm_spin.setValue(record.mg_ppm)
-        if record.s_ppm is not None:
-            self._s_ppm_spin.setValue(record.s_ppm)
+        for field in LAB_PPM_KEYS:
+            value = getattr(record, field)
+            if value is not None:
+                self._ppm_spins[field].setValue(value)
         if record.notes:
             self._notes_edit.setPlainText(record.notes)
         # F5: mode is now persisted on the record. Older records default to
@@ -632,8 +654,7 @@ class SoilTestDialog(QDialog):
         # ppm-presence heuristic as a fallback when mode == "kit" but ppm
         # values are present (i.e. records saved before F5 shipped).
         if record.mode == "lab" or any(
-            getattr(record, k) is not None
-            for k in ("n_ppm", "p_ppm", "k_ppm", "ca_ppm", "mg_ppm", "s_ppm")
+            getattr(record, k) is not None for k in LAB_PPM_KEYS
         ):
             self._mode_combo.setCurrentIndex(1)
         # US-12.11: restore soil-texture selection (None → index 0).
@@ -664,6 +685,9 @@ class SoilTestDialog(QDialog):
         # 0.0 is the "not entered" sentinel (special-value text active)
         ph_value: float | None = ph if ph > 0.0 else None
         mode = "lab" if self._mode_combo.currentIndex() == 1 else "kit"
+        ppm_values = {
+            field: self._ppm_value(self._ppm_spins[field]) for field in LAB_PPM_KEYS
+        }
         kwargs: dict[str, Any] = {
             "date": date_iso,
             "ph": ph_value,
@@ -673,12 +697,7 @@ class SoilTestDialog(QDialog):
             "ca_level": self._ca_combo.currentData(),
             "mg_level": self._mg_combo.currentData(),
             "s_level": self._s_combo.currentData(),
-            "n_ppm": self._ppm_value(self._n_ppm_spin),
-            "p_ppm": self._ppm_value(self._p_ppm_spin),
-            "k_ppm": self._ppm_value(self._k_ppm_spin),
-            "ca_ppm": self._ppm_value(self._ca_ppm_spin),
-            "mg_ppm": self._ppm_value(self._mg_ppm_spin),
-            "s_ppm": self._ppm_value(self._s_ppm_spin),
+            **ppm_values,
             "notes": self._notes_edit.toPlainText().strip(),
             "mode": mode,
             "soil_texture": self._soil_texture_combo.currentData(),
@@ -706,6 +725,9 @@ class SoilTestDialog(QDialog):
         ca_level: int | None = None,
         mg_level: int | None = None,
         s_level: int | None = None,
+        ppm: dict[str, float] | None = None,
+        mode: str | None = None,
+        soil_texture: str | None = None,
         notes: str | None = None,
     ) -> None:
         """Programmatic field-setter for tests."""
@@ -729,6 +751,15 @@ class SoilTestDialog(QDialog):
             self._set_combo_value(self._mg_combo, mg_level)
         if s_level is not None:
             self._set_combo_value(self._s_combo, s_level)
+        for field, value in (ppm or {}).items():
+            self._ppm_spins[field].setValue(value)
+        if mode is not None:
+            self._mode_combo.setCurrentIndex(1 if mode == "lab" else 0)
+        if soil_texture is not None:
+            for idx in range(self._soil_texture_combo.count()):
+                if self._soil_texture_combo.itemData(idx) == soil_texture:
+                    self._soil_texture_combo.setCurrentIndex(idx)
+                    break
         if notes is not None:
             self._notes_edit.setPlainText(notes)
 

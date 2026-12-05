@@ -841,12 +841,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 k_level            integer 1-4 (the kit has no zero for K)
                 ca_level, mg_level, s_level   integers 0-2
 
-            A lab report in ppm is NOT accepted here, and this is deliberate: the
-            plan stores lab ppm values separately, but no engine reads them - the
-            health ratings, the amendment recommendations and the mismatch checks
-            all read the kit levels. A test recorded from ppm alone would report
-            unknown health and recommend nothing while looking complete. Enter a
-            lab report in the Soil Test dialog instead.
+            A lab report in ppm is recorded with record_lab_soil_test.
 
             ONE call is ONE undo step, so a single Ctrl+Z removes the record.
 
@@ -895,6 +890,90 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 )
             )
             return WriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=True, idempotent=False)
+        async def record_lab_soil_test(
+            date: str,
+            ppm: dict[str, float],
+            bed_id: str | None = None,
+            ph: StrictFloat | None = None,
+            n_level: StrictInt | None = None,
+            p_level: StrictInt | None = None,
+            k_level: StrictInt | None = None,
+            ca_level: StrictInt | None = None,
+            mg_level: StrictInt | None = None,
+            s_level: StrictInt | None = None,
+            soil_texture: str | None = None,
+            notes: str | None = None,
+        ) -> RecordWriteResult:
+            """Record a laboratory soil test, in parts per million (#1169).
+
+            This is the Agent API's laboratory mode of the Soil Test dialog: one
+            record with mode 'lab' that keeps the `*_ppm` readings, exactly as the
+            dialog's Lab (ppm) page saves it. The health ratings, amendment
+            recommendations and mismatch checks still read the Rapitest kit levels,
+            so a laboratory report usually carries no kit levels; `get_soil_status`
+            reports such a test as UNKNOWN health until a kit test exists.
+
+            `ppm` is an OBJECT whose keys are the laboratory readings the dialog
+            stores - `n_ppm`, `p_ppm`, `k_ppm`, `ca_ppm`, `mg_ppm`, `s_ppm` - and
+            whose values are parts per million, 0 or more (the dialog's 0 to 100000
+            range). A nutrient you leave out was not measured and stays null; at
+            least one reading is required. The kit-level arguments exist only for
+            the app's own save of a record that also holds hidden kit readings;
+            normally omit them.
+
+            ONE call is ONE undo step, so a single Ctrl+Z removes the record.
+
+            Refused, leaving the soil-test store and the undo stack untouched, when
+            `ppm` is empty or has a key other than the six above; a ppm value is not
+            a finite number or is negative or above 100000; `date` is not an ISO
+            YYYY-MM-DD date or is outside the plan's supported range; `ph` is
+            outside 0.0-14.0 or not finite; a kit level is outside its own range;
+            `soil_texture` is not one of sandy, loamy, clayey, compacted; `bed_id` is
+            unknown or names an object that holds no soil (a TRELLIS holds none); or
+            `notes` is not text.
+
+            Pass bed_id=None to record the plan-wide default, as in
+            record_soil_test. Read the records back with list_soil_tests.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                date: ISO date the sample was taken (YYYY-MM-DD).
+                ppm: Laboratory readings by key: n_ppm, p_ppm, k_ppm, ca_ppm,
+                    mg_ppm, s_ppm. At least one key.
+                bed_id: Soil-capable bed UUID, or omit for the plan-wide default.
+                ph: Measured pH, 0.0-14.0.
+                n_level: Optional Rapitest nitrogen level, 0-4, only if the record
+                    also carries kit readings (normally omit).
+                p_level: Optional Rapitest phosphorus level, 0-4.
+                k_level: Optional Rapitest potassium level, 1-4.
+                ca_level: Optional Rapitest calcium level, 0-2.
+                mg_level: Optional Rapitest magnesium level, 0-2.
+                s_level: Optional Rapitest sulfur level, 0-2.
+                soil_texture: One of sandy, loamy, clayey, compacted.
+                notes: Free-text detail.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "record_lab_soil_test",
+                    bed_id=bed_id,
+                    date=date,
+                    ppm=ppm,
+                    ph=ph,
+                    n_level=n_level,
+                    p_level=p_level,
+                    k_level=k_level,
+                    ca_level=ca_level,
+                    mg_level=mg_level,
+                    s_level=s_level,
+                    soil_texture=soil_texture,
+                    notes=notes,
+                )
+            )
+            return RecordWriteResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="garden",
                 additive=False, idempotent=True)
@@ -1382,6 +1461,68 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                     s_level=s_level,
                     soil_texture=soil_texture,
                     test_date=test_date,
+                    notes=notes,
+                )
+            )
+            return RecordWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def edit_lab_soil_test(
+            record_id: str,
+            ppm: dict[str, float],
+            bed_id: str | None = None,
+            ph: StrictFloat | None = None,
+            soil_texture: str | None = None,
+            date: str | None = None,
+            notes: str | None = None,
+        ) -> RecordWriteResult:
+            """Replace the laboratory readings of one recorded soil test (#1169).
+
+            The counterpart of edit_soil_test for a laboratory report. It REPLACES
+            the record's `*_ppm` readings with exactly the keys you pass: a nutrient
+            you leave out is CLEARED, not kept, so read the test with
+            list_soil_tests and send every reading you want to keep. `ph` and
+            `notes` are replaced too (null clears them); `soil_texture` is replaced
+            (null clears it); the date stays unless you pass `date`. The existing
+            Rapitest kit levels, if the record carries any, are kept. The test's id
+            stays. ONE call is ONE undo step: a single Ctrl+Z restores the test
+            exactly. The soil mismatch borders, the reminder badges, the planting
+            calendar and the Tasks tab refresh.
+
+            Refused, leaving the plan and the undo stack untouched, when the test is
+            not found (see list_soil_tests); its mode is 'kit' and it carries no ppm
+            value (use edit_soil_test); `ppm` is empty or has an unknown key; a ppm
+            value is not a finite number or is negative or above 100000; `ph` is
+            outside 0.0-14.0; `soil_texture` is not one of sandy, loamy, clayey,
+            compacted; `date` is empty, not ISO YYYY-MM-DD or outside the plan's
+            supported range; bed_id is unknown or names an object that holds no
+            soil; or the values equal the stored ones.
+
+            Pass bed_id=None for a plan-wide default test, as in record_soil_test.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                record_id: The test's record_id from list_soil_tests.
+                ppm: The complete new laboratory readings by key: n_ppm, p_ppm,
+                    k_ppm, ca_ppm, mg_ppm, s_ppm. At least one key; a nutrient left
+                    out is cleared.
+                bed_id: Soil-capable bed UUID, or omit for the plan-wide default.
+                ph: Measured pH, 0.0-14.0, or null to clear it.
+                soil_texture: sandy, loamy, clayey or compacted, or null to clear it.
+                date: ISO date; omit to keep the test's date (an empty text is refused).
+                notes: Free-text detail, or null to clear it.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "edit_lab_soil_test",
+                    record_id=record_id,
+                    bed_id=bed_id,
+                    ppm=ppm,
+                    ph=ph,
+                    soil_texture=soil_texture,
+                    date=date,
                     notes=notes,
                 )
             )

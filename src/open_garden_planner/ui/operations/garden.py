@@ -16,6 +16,7 @@ from uuid import UUID
 from PyQt6.QtCore import QCoreApplication
 
 from open_garden_planner.core.operations import OperationRefused, operation
+from open_garden_planner.services.agent.domain import LAB_SOIL_READING_CODES
 from open_garden_planner.services.soil_service import SoilService
 from open_garden_planner.ui.operations.resolve import (
     item_center,
@@ -30,6 +31,19 @@ if TYPE_CHECKING:
     from open_garden_planner.ui.operations.context import OpContext
 
 logger = logging.getLogger(__name__)
+
+#: Every refusal code the laboratory soil-test operations raise (#1169): the builder's
+#: reading checks, the target resolution and the record edit's own. The Soil Test
+#: dialog's Save maps each to a translated status text.
+LAB_SOIL_CODES: frozenset[str] = LAB_SOIL_READING_CODES | frozenset({
+    "invalid_bed_id",
+    "unknown_bed",
+    "not_a_bed",
+    "record_not_found",
+    "unchanged",
+    "kit_record",
+    "empty_date",
+})
 
 
 def _entry_species_names(entry: dict[str, Any]) -> list[str]:
@@ -1143,6 +1157,70 @@ def record_soil_test(
     ).model_dump()
 
 
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def record_lab_soil_test(
+    ctx: OpContext,
+    *,
+    bed_id: str | None,
+    date: str,
+    ppm: dict[str, float],
+    ph: float | None,
+    n_level: int | None,
+    p_level: int | None,
+    k_level: int | None,
+    ca_level: int | None,
+    mg_level: int | None,
+    s_level: int | None,
+    soil_texture: str | None,
+    notes: str | None,
+) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``record_lab_soil_test`` tool (#1169).
+
+    Builds the same ``SoilTestRecord(mode="lab")`` the Soil Test dialog's Lab mode
+    builds for the same input (``build_lab_soil_record_for_agent``, over the shared
+    ``models.soil_test.LAB_PPM_FIELDS`` table), then runs the one soil-add path the
+    dialog runs: one ``AddSoilTestCommand`` and the same five refreshes.
+
+    The optional kit levels carry the dialog's hidden Kit panel readings into a
+    lab-mode record, as its save does; an agent normally leaves them out.
+
+    Validation runs BEFORE the command is built, so a refused call leaves
+    ``ProjectManager.soil_tests`` and the undo stack untouched.
+    """
+    from open_garden_planner.services.agent.domain import (
+        LabSoilTestError,
+        build_lab_soil_record_for_agent,
+    )
+    from open_garden_planner.ui.operations import records
+
+    target_id, _name, _is_global = soil_target(ctx, bed_id)
+    if not isinstance(date, str) or not date.strip():
+        raise OperationRefused(
+            "invalid_date", "date is required: pass the sample date as YYYY-MM-DD."
+        )
+    try:
+        record = build_lab_soil_record_for_agent(
+            ppm=ppm,
+            date=date,
+            ph=ph,
+            n_level=n_level,
+            p_level=p_level,
+            k_level=k_level,
+            ca_level=ca_level,
+            mg_level=mg_level,
+            s_level=s_level,
+            soil_texture=soil_texture,
+            notes=notes,
+        )
+    except LabSoilTestError as exc:
+        raise OperationRefused(exc.code, str(exc)) from exc
+
+    command = records.add_soil_record(ctx, target_id, record)
+    return records.write_result(
+        "record_lab_soil_test", command, record.id, target_id
+    )
+
+
 @operation(domain="garden", effect="read", gate="open")
 def get_plant_lists(ctx: OpContext) -> list[dict[str, Any]]:  # noqa: ARG001  (app-wide store)
     from open_garden_planner.models.plant_lists import get_plant_list_store
@@ -1789,9 +1867,9 @@ def edit_soil_test(
     REPLACES the kit readings, the texture and the notes of one record with the values
     given (a value left out is cleared, as when the test was recorded); the date stays
     unless ``test_date`` is given. The checks are ``record_soil_test``'s own
-    (``build_soil_record_for_agent``). A laboratory test is refused: the ppm values stay
-    with the dialog (a recorded decision), and rewriting its kit levels would leave them
-    contradicting the ppm.
+    (``build_soil_record_for_agent``). A laboratory test is refused — its ppm values
+    are edited with ``edit_lab_soil_test`` (#1169) — because rewriting its kit levels
+    would leave them contradicting the ppm.
     """
     import dataclasses
 
@@ -1818,9 +1896,9 @@ def edit_soil_test(
         raise OperationRefused(
             "lab_record",
             "This soil test was entered from a laboratory report (mode 'lab'). Its ppm "
-            "values are edited in the Soil Test dialog's History tab; edit_soil_test only "
-            "changes kit readings. To replace it, delete_soil_test it and record_soil_test "
-            "the kit readings.",
+            "values are edited with edit_lab_soil_test; edit_soil_test only changes kit "
+            "readings. To replace it, delete_soil_test it and record it again with "
+            "record_lab_soil_test.",
         )
     try:
         built = build_soil_record_for_agent(
@@ -1842,6 +1920,93 @@ def edit_soil_test(
             "unchanged", "The soil test already has those values; nothing to change."
         )
     return records.edit_soil_record(ctx, target_id, replacement)
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def edit_lab_soil_test(
+    ctx: OpContext,
+    *,
+    record_id: str,
+    bed_id: str | None,
+    ppm: dict[str, float],
+    ph: float | None,
+    soil_texture: str | None,
+    date: str | None,
+    notes: str | None,
+) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``edit_lab_soil_test`` tool (#1169).
+
+    REPLACES the laboratory readings of one record with the ``ppm`` set given (a
+    nutrient left out is cleared), and with it the pH, texture and notes; the date
+    stays unless ``date`` is given. It is ``edit_soil_test``'s counterpart: that one
+    REFUSES a lab record, this one REFUSES a kit record (``kit_record``).
+
+    The kit levels the record already carries are kept, as ``edit_soil_test`` keeps
+    a record's ppm values, so editing a laboratory reading cannot silently change
+    the Rapitest rating the engine reads.
+
+    A request that changes nothing is refused (``unchanged``) and no undo step is
+    pushed. ONE call is ONE undo step (``EditSoilTestCommand``) plus the same
+    refreshes as the dialog.
+    """
+    import dataclasses
+
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.services.agent.domain import (
+        LabSoilTestError,
+        build_lab_soil_record_for_agent,
+    )
+    from open_garden_planner.ui.operations import records
+
+    target_id = _record_soil_target(ctx, bed_id)
+    existing = records.find_record(ctx.soil_service.get_history(target_id).records, record_id)
+    if existing is None:
+        raise records.no_soil_record(target_id, record_id)
+    has_ppm = any(
+        getattr(existing, f"{name}_ppm", None) is not None
+        for name in ("n", "p", "k", "ca", "mg", "s")
+    )
+    if existing.mode != "lab" and not has_ppm:
+        raise OperationRefused(
+            "kit_record",
+            "This soil test was recorded on the Rapitest kit scale (mode 'kit'), not from "
+            "a laboratory report. Its readings are edited with edit_soil_test; "
+            "edit_lab_soil_test only changes laboratory ppm readings.",
+        )
+    if date is not None and (not isinstance(date, str) or not date.strip()):
+        raise OperationRefused(
+            "empty_date",
+            "date is empty. Pass a date as YYYY-MM-DD, or leave date out to keep "
+            "the record's date.",
+        )
+    try:
+        built = build_lab_soil_record_for_agent(
+            ppm=ppm,
+            date=date,
+            ph=ph,
+            soil_texture=soil_texture,
+            notes=notes,
+        )
+    except LabSoilTestError as exc:
+        raise OperationRefused(exc.code, str(exc)) from exc
+    replacement = dataclasses.replace(
+        built,
+        id=existing.id,
+        date=built.date if date else existing.date,
+        n_level=existing.n_level,
+        p_level=existing.p_level,
+        k_level=existing.k_level,
+        ca_level=existing.ca_level,
+        mg_level=existing.mg_level,
+        s_level=existing.s_level,
+    )
+    if replacement.to_dict() == existing.to_dict():
+        raise OperationRefused(
+            "unchanged", "The laboratory soil test already has those values; nothing to change."
+        )
+    return records.edit_soil_record(
+        ctx, target_id, replacement, action="edit_lab_soil_test"
+    )
 
 
 @operation(domain="garden", effect="plan_write", gate="write_token")

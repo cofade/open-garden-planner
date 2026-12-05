@@ -4805,7 +4805,7 @@ the `garden://plant-lists` resource reads the library store itself) and `plan_da
 `plan-my-week` prompt's default date; else today). The app has both capabilities; a stub has
 one only when it answers that operation.
 
-The registered surface with editing on is **221 tools, 7 resources and 6 prompts** (65 tools
+The registered surface with editing on is **223 tools, 7 resources and 6 prompts** (65 tools
 with the write gate off, all of them `open`; `tests/data/agent_api_surface.json` is the exact
 record):
 
@@ -4813,7 +4813,7 @@ record):
 |---------|-------|-------------|------------------------|
 | `core` | 57 | 23: `find_objects`, `get_diagnostics`, `get_history`, `get_object`, `get_object_height`, `get_plan_summary`, `list_creatable_types`, `list_layers`, `list_object_heights`, `list_object_properties`, `list_objects`, the seven `measure_*`, `nearest_objects`, `objects_in`, `objects_in_region`, `plants_in_bed`, `site_extents` | 34: object create/move/position/delete (single and several), arrange, layers (create, rename, delete, reorder, active, property, object layer, several objects' layer), group/ungroup, copy/cut/paste/duplicate, properties, type, height, canvas size, background images (import, list, set, calibrate, remove, satellite), `undo`, `redo` |
 | `cad` | 37 | 4: `get_geometry`, `list_anchors`, `list_constraints`, `list_guides` | 33: resize, rotate, vertices, curves, arcs, text, construction lines and circles, reference points, trim/extend/split/offset/fillet/chamfer, mirror, boolean, align, distribute, the four arrays, constraints and the position lock, guides |
-| `garden` | 64 | 25: companions and compatible sets, placement, succession, tasks and calendar, soil status/mismatches/amendments, shopping list, location, north orientation, plant details, guilds, the record lists, `get_propagation_dates`, `get_permaculture_auto_assign` | 39: species and bed links, plant grids, succession plans, manual tasks and task status, soil tests, harvest, pest and journal records, propagation dates, planting records, amendment preferences, shopping items, location, north orientation, seasons, guilds, food-forest layers, online species |
+| `garden` | 66 | 25: companions and compatible sets, placement, succession, tasks and calendar, soil status/mismatches/amendments, shopping list, location, north orientation, plant details, guilds, the record lists, `get_propagation_dates`, `get_permaculture_auto_assign` | 41: species and bed links, plant grids, succession plans, manual tasks and task status, soil tests (kit and laboratory), harvest, pest and journal records, propagation dates, planting records, amendment preferences, shopping items, location, north orientation, seasons, guilds, food-forest layers, online species |
 | `library` | 20 | 5: `export_plant_list`, `list_custom_plants`, `list_plant_lists`, `list_seed_packets`, `search_plant_catalog` | 15: plant lists and favourites, custom plants, seed packets, guild templates, `search_plants_online`, `fetch_companion_data` |
 | `files` | 17 | 0 | 17: new/open/save, templates, recent plans, PDF/DXF/CSV/PNG/SVG export, DXF import, printing |
 | `view` | 24 | 7: `get_3d_state`, `get_selection`, `get_sun_clock`, `get_view_state`, `list_camera_tours`, `render_3d_view`, `render_canvas_image` | 17: workspace mode, 3D camera/analysis/walk/weather/years/photo mode, photos and tours, the plan's saved tours (save, rename, delete), active tool, selection, view state, sun clock |
@@ -4889,17 +4889,22 @@ back and roll the memory back (`PlantLibrary.stored_record`); never return a pat
 `clear_fields` for the nullable ones. Tests build their stores with `tests/library_helpers.py`.
 
 **The garden records (#820, ADR-084).** Soil tests, pest and disease logs, harvest entries and
-journal notes with their pins have fifteen tools in the `garden` toolset (`list_*`, then `add_*`
-or `record_soil_test`, `edit_*`, `delete_*` for each kind). A record has two writers, a dialog
-and an agent, and the dialog may hold what a tool must refuse (a lab-mode soil test, a pest entry
+journal notes with their pins have seventeen tools in the `garden` toolset (`list_*`, then
+`add_*` or `record_soil_test`, `edit_*`, `delete_*` for each kind; the laboratory soil test has
+`record_lab_soil_test` and `edit_lab_soil_test`, #1169). A record has two writers, a dialog
+and an agent, and the dialog may hold what a tool refuses on purpose (a pest entry
 without a name or a harvest of zero that the user confirmed). So each kind has TWO layers:
 `ui/operations/records.py` holds the record-level helpers (`add_pest_record`, `edit_soil_record`,
 ...), the one place that constructs the twelve commands, and the operations in
 `ui/operations/garden.py` take the tool's flat values, refuse what an agent must not do, build the
 record and call the same helper. The dialogs call the helper with the record they built; their
 History tabs' Edit and Delete run through the `OpContext` the main window hands them
-(`operation_context=`, which replaced `command_manager=`). Rules a new record tool follows: an
-edit changes only the fields given, except `edit_soil_test`, which REPLACES the kit readings; a
+(`operation_context=`, which replaced `command_manager=`). A laboratory record is built by
+`services/agent/domain.build_lab_soil_record_for_agent` over the one table
+`models/soil_test.LAB_PPM_FIELDS`, which the dialog's Lab (ppm) page reads too; the dialog's
+lab-mode Save runs `record_lab_soil_test`. Rules a new record tool follows: an
+edit changes only the fields given, except `edit_soil_test`, which REPLACES the kit readings,
+and `edit_lab_soil_test`, which REPLACES the laboratory ones; a
 call that changes nothing is refused (`unchanged`); the target of a pest or harvest entry is a bed
 (`is_plant_parent_type`) or a plant (`is_plant_type`); a list, an edit and a delete are resolved
 against the STORED histories, so a deleted plant's entries stay readable and editable; and a photo
@@ -11895,8 +11900,8 @@ package 2 (#817-#820, #832; 127 tools). Before it, 18 tests with 9 domain tests 
 10 s under `-n 6`; with 8 domains before #816 it took 10-18 s.
 
 **The state during the close-out (#826 in progress, measured 2026-12-02).** `check_agent_parity.py` passes;
-`tests/parity` has one scenario per registered tool (219 at the time; 221 since
-#1141, pinned by `test_every_registered_tool_has_exactly_one_scenario`); the exemption list is empty; G3's
+`tests/parity` has one scenario per registered tool (219 at the time; 223 since
+#1169, pinned by `test_every_registered_tool_has_exactly_one_scenario`); the exemption list is empty; G3's
 baseline is zero. The other baselines are NOT zero; #826's acceptance row asks for zero (apart
 from the live-preview entries), so that row is unmet (TD-043) and burns down in follow-up pull
 requests: G1 counts 34 constructions of 21 command classes and 26 pushes, G2 34 writes of 27

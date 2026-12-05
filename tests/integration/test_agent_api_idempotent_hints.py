@@ -357,6 +357,17 @@ async def _case_edit_soil_test(session: Any, _tmp: Path, _gui: Gui) -> Case:
     return "edit_soil_test", args, [bed], []
 
 
+async def _case_edit_lab_soil_test(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    bed = await _create(
+        session, object_type="RAISED_BED", x=800.0, y=600.0, width=400.0, height=300.0
+    )
+    await _ok(session, "record_lab_soil_test",
+               {"bed_id": bed, "date": "2026-04-01", "ppm": {"n_ppm": 40.0}, "ph": 6.5})
+    record = (await _ok(session, "list_soil_tests", {"bed_id": bed}))["records"][0]["record_id"]
+    args = {"bed_id": bed, "record_id": record, "ppm": {"n_ppm": 55.0}, "ph": 6.8}
+    return "edit_lab_soil_test", args, [bed], []
+
+
 async def _case_delete_soil_test(session: Any, _tmp: Path, _gui: Gui) -> Case:
     # the plan-wide default test: list_soil_tests() with no bed is part of the compared state
     await _ok(session, "record_soil_test", {"ph": 6.5})
@@ -665,6 +676,7 @@ _REST: dict[str, Setup] = {
     "delete_pest_log": _case_delete_pest_log,
     "delete_harvest_record": _case_delete_harvest_record,
     "edit_soil_test": _case_edit_soil_test,
+    "edit_lab_soil_test": _case_edit_lab_soil_test,
     "delete_soil_test": _case_delete_soil_test,
     "delete_journal_note": _case_delete_journal_note,
     "export_pdf": _case_export_pdf,
@@ -720,6 +732,8 @@ _REFUSES_REPEAT = {
     "set_garden_location", "set_canvas_size", "set_guides", "set_background_image",
     # #826 group A: "already lies at", "already keeps exactly", "already looks and sits"
     "set_north_orientation", "save_camera_tour", "edit_reference_point",
+    # #1169: a repeat of a laboratory edit is refused ("already has those values")
+    "edit_lab_soil_test",
 }
 
 
