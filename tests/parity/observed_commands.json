@@ -276,6 +276,9 @@
   "mirror_objects": [
     "MirrorItemsCommand"
   ],
+  "move_background_image": [
+    "MoveItemsCommand"
+  ],
   "move_object": [
     "AlignItemsCommand",
     "CompoundCommand",

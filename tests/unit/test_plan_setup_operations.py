@@ -96,6 +96,7 @@ def _one_undo_restores(ctx: OpContext, call: Any, **params: Any) -> dict[str, An
         ("list_background_images", "read", "write_token", "not_undoable"),
         ("import_background_image", "plan_write", "write_token", "one_step"),
         ("set_background_image", "plan_write", "write_token", "one_step"),
+        ("move_background_image", "plan_write", "write_token", "one_step"),
         ("calibrate_background_image", "plan_write", "write_token", "one_step"),
         ("remove_background_image", "plan_write", "write_token", "one_step"),
         ("list_seasons", "read", "write_token", "not_undoable"),
@@ -509,6 +510,72 @@ def test_calibration_keeps_the_images_centre(ctx: OpContext, png: Path) -> None:
                                    real_distance_cm=400)
     assert item.sceneBoundingRect().center().x() == pytest.approx(centre.x())
     assert item.sceneBoundingRect().center().y() == pytest.approx(centre.y())
+
+
+def test_move_background_image_moves_the_south_west_corner_in_one_step(
+    ctx: OpContext, png: Path
+) -> None:
+    image_id = _import(ctx, png)
+    item = ops.resolve_image(ctx, image_id)
+    before = ops.list_background_images(ctx)["images"][0]
+    before_dict = item.to_dict()
+
+    result = _one_undo_restores(
+        ctx, ops.move_background_image, image_id=image_id, dx=50.0, dy=-20.0
+    )
+
+    image = result["details"]["image"]
+    assert image["x_cm"] == pytest.approx(before["x_cm"] + 50.0)
+    assert image["y_cm"] == pytest.approx(before["y_cm"] - 20.0), "positive dy is NORTH"
+    assert (image["width_cm"], image["height_cm"]) == (
+        before["width_cm"], before["height_cm"]
+    )
+    assert image["image_id"] == image_id
+    moved = item.to_dict()
+    ctx.command_manager.undo()
+    assert item.to_dict() == before_dict, "one undo restores the saved image exactly"
+    ctx.command_manager.redo()
+    assert item.to_dict() == moved
+
+
+def test_move_background_image_is_not_clamped_to_the_canvas(ctx: OpContext, png: Path) -> None:
+    """The app's drag and arrow keys leave a background image free to overhang (#1170)."""
+    image_id = _import(ctx, png)
+    item = ops.resolve_image(ctx, image_id)
+
+    ops.move_background_image(ctx, image_id=image_id, dx=10_000.0, dy=10_000.0)
+
+    assert item.pos().x() > ctx.scene.width_cm
+    assert item.pos().y() > ctx.scene.height_cm
+
+
+def test_move_background_image_refuses_a_locked_image(ctx: OpContext, png: Path) -> None:
+    image_id = _import(ctx, png)
+    ops.set_background_image(ctx, image_id=image_id, locked=True)
+    _refuses(
+        ctx, "locked_image", ops.move_background_image, image_id=image_id, dx=10.0, dy=0.0
+    )
+
+
+@pytest.mark.parametrize(
+    ("code", "params"),
+    [
+        ("unknown_image", {"image_id": UNKNOWN, "dx": 10.0, "dy": 0.0}),
+        ("invalid_id", {"image_id": "not-an-id", "dx": 10.0, "dy": 0.0}),
+        ("unchanged", {"image_id": "<image>", "dx": 0.0, "dy": 0.0}),
+        ("invalid_number", {"image_id": "<image>", "dx": float("nan"), "dy": 0.0}),
+        ("invalid_number", {"image_id": "<image>", "dx": float("inf"), "dy": 0.0}),
+        ("invalid_number", {"image_id": "<image>", "dx": True, "dy": 0.0}),
+        ("invalid_number", {"image_id": "<image>", "dx": "10", "dy": 0.0}),
+    ],
+)
+def test_move_background_image_refusals(
+    ctx: OpContext, png: Path, code: str, params: dict[str, Any]
+) -> None:
+    image_id = _import(ctx, png) if params.get("image_id") == "<image>" else None
+    if image_id is not None:
+        params = {**params, "image_id": image_id}
+    _refuses(ctx, code, ops.move_background_image, **params)
 
 
 @pytest.mark.parametrize(

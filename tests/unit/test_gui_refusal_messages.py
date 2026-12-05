@@ -896,6 +896,31 @@ def test_the_arrow_key_nudge_has_a_text_for_every_move_code(qtbot: Any) -> None:
     assert all(isinstance(text, str) and text for text in messages.values())
 
 
+def test_the_locked_carrier_delete_and_paste_handlers_have_texts(qtbot: Any) -> None:
+    """#1174: the mouse drag, the Delete key and Ctrl+V show their own translated text."""
+    from open_garden_planner.ui.canvas.canvas_view import CanvasView
+    from open_garden_planner.ui.operations import editing, objects
+
+    carried = literal_codes(objects.require_carried_children_unlocked)
+    deleted = literal_codes(objects.require_deleted_children_unlocked)
+    pasted = literal_codes(editing._require_records_unlocked)
+    assert carried == {"carries_locked"}
+    assert deleted == {"contains_locked"}
+    assert pasted == {"locked_layer"}
+    assert carried <= set(CanvasView.nudge_refusal_messages())
+    assert deleted <= set(CanvasView.delete_refusal_messages())
+    assert pasted <= set(CanvasView.paste_refusal_messages())
+    assert all(
+        text
+        for messages in (
+            CanvasView.nudge_refusal_messages(),
+            CanvasView.delete_refusal_messages(),
+            CanvasView.paste_refusal_messages(),
+        )
+        for text in messages.values()
+    )
+
+
 def test_attach_photo_has_a_text_for_every_photo_code(qtbot: Any) -> None:
     """#826 group B: the pest, harvest and journal dialogs' Attach Photo run the record
     operations' own photo half; every code it can raise has a text."""

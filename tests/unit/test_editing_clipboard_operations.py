@@ -6,6 +6,7 @@ each refusal leaves the plan, the undo stack and the clipboard as they were.
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
@@ -14,6 +15,7 @@ import pytest
 
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.core.operations import OPERATIONS, OperationRefused
+from open_garden_planner.core.project import ProjectManager
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.canvas.items import CircleItem, RectangleItem
@@ -33,7 +35,19 @@ def ctx(qtbot: Any) -> OpContext:
     scene = CanvasScene(width_cm=3000, height_cm=3000)
     view = CanvasView(scene=scene)
     qtbot.addWidget(view)
-    return OpContext(SimpleNamespace(canvas_scene=scene, canvas_view=view))
+    return OpContext(
+        SimpleNamespace(
+            canvas_scene=scene, canvas_view=view, _project_manager=ProjectManager()
+        )
+    )
+
+
+def _plan(ctx: OpContext) -> str:
+    """The plan as saved, without the volatile runtime keys the snapshot also carries."""
+    data = ctx.project_manager.snapshot_dict(ctx.scene)
+    data.pop("agent_meta", None)
+    data.get("metadata", {}).pop("modified", None)
+    return json.dumps(data, default=str, sort_keys=True)
 
 
 def _rect(ctx: OpContext, x: float = 100.0, y: float = 100.0, name: str = "Box") -> RectangleItem:
@@ -327,6 +341,30 @@ def test_paste_restores_the_layer_or_falls_back_to_the_active_one(ctx: OpContext
     ctx.view._clipboard[0]["layer_id"] = UNKNOWN
     fallback = _find(ctx, paste_objects(ctx)["item_ids"][0])
     assert fallback.layer_id == (ctx.scene.active_layer.id if ctx.scene.active_layer else None)
+
+
+def test_paste_refuses_a_copied_objects_locked_layer(ctx: OpContext) -> None:
+    """Fable's third live case (#1174): the copy's original layer is locked."""
+    from open_garden_planner.models.layer import Layer
+
+    layer = Layer(name="Locked")
+    ctx.scene.add_layer(layer)
+    source = _rect(ctx)
+    source.layer_id = layer.id
+    copy_objects(ctx, item_ids=[_ids(source)])
+    clipboard = list(ctx.view._clipboard)
+    count, depth = _count(ctx), _depth(ctx)
+    layer.locked = True
+    before = _plan(ctx)
+
+    with pytest.raises(OperationRefused) as refused:
+        paste_objects(ctx)
+
+    assert refused.value.code == "locked_layer"
+    assert "Locked" in str(refused.value)
+    assert (_count(ctx), _depth(ctx)) == (count, depth), "nothing was pasted"
+    assert _plan(ctx) == before, "a refusal changes nothing"
+    assert ctx.view._clipboard == clipboard
 
 
 def _house_with_ridge(ctx: OpContext) -> tuple[RectangleItem, Any]:

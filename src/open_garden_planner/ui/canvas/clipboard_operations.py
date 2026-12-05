@@ -277,7 +277,13 @@ class ClipboardOperations:
                 delete_contained_plants=delete_plants,
                 note_commands=host._journal_note_commands,
             )
-        except OperationRefused:
+        except OperationRefused as refused:
+            if refused.code == "contains_locked":
+                from open_garden_planner.core.tools.refusal_messages import message_for
+
+                host.set_status_message(
+                    message_for(host.delete_refusal_messages(), refused)
+                )
             return
         host.set_status_message(
             QCoreApplication.translate("CanvasView", "Cut {count} item(s)").format(
@@ -299,8 +305,10 @@ class ClipboardOperations:
             item.setSelected(False)
         try:
             outcome = paste_clipboard(host.operation_context, host._paste_offset, host._paste_offset)
-        except OperationRefused:
-            host.set_status_message(QCoreApplication.translate("CanvasView", "Nothing to paste"))
+        except OperationRefused as refused:
+            from open_garden_planner.core.tools.refusal_messages import message_for
+
+            host.set_status_message(message_for(host.paste_refusal_messages(), refused))
             return
         for item in outcome.items:
             item.setSelected(True)

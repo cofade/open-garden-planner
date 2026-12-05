@@ -21,6 +21,7 @@ from open_garden_planner.ui.operations.resolve import (
     document_items,
     item_center,
     item_constraints,
+    item_is_locked,
     item_uuid,
     linked_roof_ridge,
     object_type_name,
@@ -454,6 +455,7 @@ def move_item_deltas(ctx: OpContext, item: Any, delta: Any) -> list[tuple[Any, A
 
     item_deltas: list[tuple[Any, Any]] = [(item, delta)]
     if isinstance(item, GardenItemMixin) and is_plant_parent_type(item.object_type):
+        require_carried_children_unlocked(ctx, [item], moved={item})
         for child in contained_plants(ctx.scene, item, moved={item}, skip_constrained=True):
             item_deltas.append((child, delta))
     return item_deltas
@@ -484,6 +486,83 @@ def contained_plants(
         if skip_constrained and bed_child_has_constraints(scene, child_id):
             continue
         yield child
+
+
+def _child_lock_message(
+    ctx: OpContext, parent: Any, child: Any, *, verb: str, advice: str
+) -> str:
+    """The sentence that names the parent, the child and the locked layer (#1174)."""
+    layer_id = getattr(child, "layer_id", None)
+    layer = ctx.scene.get_layer_by_id(layer_id) if layer_id is not None else None
+    layer_name = getattr(layer, "name", "")
+    parent_name = getattr(parent, "name", "") or object_type_name(parent)
+    child_name = getattr(child, "name", "") or object_type_name(child)
+    return (
+        f"Cannot {verb} {parent_name}: it holds {child_name} on the locked layer "
+        f"{layer_name!r}. {advice}"
+    )
+
+
+def require_carried_children_unlocked(
+    ctx: OpContext,
+    parents: Sequence[Any],
+    *,
+    moved: set[Any],
+    skip_constrained: bool = True,
+) -> None:
+    """Refuse a move that would carry a child on a locked layer (#1174, option A).
+
+    The one rule ``move_object``, ``set_object_position``, ``move_objects`` and the
+    canvas's mouse drag share: moving a bed, container or trellis carries the plants it
+    holds, and the lock protects them too. Refused before any command runs, with
+    ``carries_locked`` naming the plant and the layer. ``moved`` and
+    ``skip_constrained`` are :func:`contained_plants`' own: a child a listed ancestor
+    already carries (a group move) and a child with its own constraints are not carried.
+    """
+    from open_garden_planner.core.commands import iter_plant_parents
+
+    for parent in iter_plant_parents(list(parents)):
+        for child in contained_plants(
+            ctx.scene, parent, moved=moved, skip_constrained=skip_constrained
+        ):
+            if item_is_locked(ctx, child):
+                raise OperationRefused(
+                    "carries_locked",
+                    _child_lock_message(
+                        ctx, parent, child, verb="move", advice="Unlock the layer first."
+                    ),
+                )
+
+
+def require_deleted_children_unlocked(
+    ctx: OpContext, items: Sequence[Any], selected_ids: set[Any]
+) -> None:
+    """Refuse a delete-with-plants that would remove a plant on a locked layer (#1174).
+
+    ``items`` is the delete's selection, ``selected_ids`` the ids already listed (those
+    were resolved and are not on a locked layer). The "keep" answer never reaches this:
+    it detaches the plants and leaves them in the plan, which the lock permits.
+    """
+    from open_garden_planner.core.commands import iter_plant_parents
+
+    for parent in iter_plant_parents(list(items)):
+        if not parent.has_children:
+            continue
+        for child_id in parent.child_item_ids:
+            if child_id in selected_ids:
+                continue
+            child = ctx.scene.find_item_by_id(child_id)
+            if child is not None and item_is_locked(ctx, child):
+                raise OperationRefused(
+                    "contains_locked",
+                    _child_lock_message(
+                        ctx,
+                        parent,
+                        child,
+                        verb="delete",
+                        advice="Unlock the layer first, or choose to keep the plants.",
+                    ),
+                )
 
 
 def bed_link_change(
@@ -690,6 +769,7 @@ def delete_items(
     selected_ids = {item_uuid(item) for item in selected} - {None}
 
     if delete_contained_plants:
+        require_deleted_children_unlocked(ctx, selected, selected_ids)
         for parent in iter_plant_parents(list(selected)):
             if not parent.has_children:
                 continue

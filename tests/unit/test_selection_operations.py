@@ -30,6 +30,7 @@ from open_garden_planner.core.stacking import ArrangeMode
 from open_garden_planner.models.layer import Layer
 from open_garden_planner.ui.canvas.items import CircleItem, RectangleItem
 from open_garden_planner.ui.operations.context import OpContext
+from open_garden_planner.ui.operations.objects import move_object
 from open_garden_planner.ui.operations.selection import (
     align_objects,
     arrange_objects,
@@ -489,6 +490,48 @@ def test_a_plant_that_is_listed_too_moves_once(ctx: OpContext, window: GardenPla
     assert plant.pos() - start == QPointF(10, 0)
 
 
+def _bed_with_locked_plant(ctx: OpContext) -> tuple[Any, Any, Layer]:
+    """Fable's live case (#1174): a tomato on a locked layer inside a bed on an open one."""
+    locked = Layer(name="Locked")
+    ctx.scene.add_layer(locked)
+    bed = rect(ctx, 100, 100, 400, 300, object_type=ObjectType.GARDEN_BED)
+    plant = CircleItem(
+        200, 200, 20, object_type=ObjectType.PERENNIAL, name="Tomato", layer_id=locked.id
+    )
+    ctx.scene.addItem(plant)
+    bed.add_child_id(plant.item_id)
+    plant.parent_bed_id = bed.item_id
+    ctx.scene.update_layer_lock(locked.id, True)
+    return bed, plant, locked
+
+
+def test_move_objects_refuses_a_bed_carrying_a_locked_plant(ctx: OpContext) -> None:
+    bed, plant, _locked = _bed_with_locked_plant(ctx)
+    bed_before, plant_before = QPointF(bed.pos()), QPointF(plant.pos())
+
+    error = refuses(
+        ctx,
+        "carries_locked",
+        lambda: move_objects(ctx, item_ids=[sid(bed)], dx=50.0, dy=0.0),
+    )
+
+    assert "Tomato" in error.message and "'Locked'" in error.message
+    assert bed.pos() == bed_before and plant.pos() == plant_before, "nothing moved"
+
+
+def test_move_object_refuses_a_bed_carrying_a_locked_plant(ctx: OpContext) -> None:
+    bed, plant, _locked = _bed_with_locked_plant(ctx)
+    plant_before = QPointF(plant.pos())
+
+    refuses(
+        ctx,
+        "carries_locked",
+        lambda: move_object(ctx, item_id=sid(bed), dx=50.0, dy=0.0),
+    )
+
+    assert plant.pos() == plant_before
+
+
 def test_move_offsets_are_in_the_north_up_frame(ctx: OpContext) -> None:
     a, b = rect(ctx, 0, 100), rect(ctx, 300, 100)
     move_objects(ctx, item_ids=[sid(a), sid(b)], dx=0, dy=40)  # NORTH is +y
@@ -561,6 +604,25 @@ def test_delete_with_the_plants_takes_them_along_in_one_step(
     assert bed.scene() is None and plant.scene() is None
     one_undo_restores(ctx, before, start)
     assert plant.scene() is ctx.scene and plant.parent_bed_id == bed.item_id
+
+
+def test_delete_with_the_plants_refuses_a_locked_plant_and_keep_leaves_it(
+    ctx: OpContext,
+) -> None:
+    bed, plant, _locked = _bed_with_locked_plant(ctx)
+
+    refuses(
+        ctx,
+        "contains_locked",
+        lambda: delete_objects(ctx, item_ids=[sid(bed)], contained_plants="delete"),
+    )
+
+    result = delete_objects(ctx, item_ids=[sid(bed)], contained_plants="keep")
+    assert result["deleted_count"] == 1
+    assert bed.scene() is None
+    assert plant.scene() is ctx.scene and plant.parent_bed_id is None
+    ctx.command_manager.undo()
+    assert bed.scene() is ctx.scene and plant.parent_bed_id == bed.item_id
 
 
 def test_delete_removes_constraints_in_the_same_step_and_undo_brings_them_back(
