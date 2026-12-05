@@ -594,17 +594,17 @@
             <translation type="vanished">Здание и его конёк нельзя разделить</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5595" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5642" />
             <source>A constrained member or group cannot be moved while drilled down</source>
             <translation>Элемент или группа с ограничениями не могут перемещаться в режиме детализации</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5889" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5937" />
             <source>A constrained object cannot be grouped; remove its constraints first.</source>
             <translation>Объект с ограничениями нельзя сгруппировать; сначала удалите его ограничения.</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5986" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6032" />
             <source>A constrained shape cannot be split</source>
             <translation>Форму с ограничениями нельзя разделить</translation>
         </message>
@@ -624,17 +624,17 @@
             <translation>Копия оказалась бы за краем холста, и её ограничение не могло бы выполняться; отключите ограничения или уменьшите шаг</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6185" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6231" />
             <source>All shapes must be on the same layer</source>
             <translation>Все фигуры должны быть на одном слое</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6336" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6382" />
             <source>Already at back</source>
             <translation>Уже на заднем плане</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6335" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6381" />
             <source>Already at front</source>
             <translation>Уже на переднем плане</translation>
         </message>
@@ -659,12 +659,12 @@
             <translation>Угол</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6168" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6214" />
             <source>Applied boolean {op}</source>
             <translation>Применена булева операция {op}</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6157" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6203" />
             <source>Apply boolean {op}?</source>
             <translation>Применить булеву операцию {op}?</translation>
         </message>
@@ -684,12 +684,12 @@
             <translation>Купалка для птиц</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6180" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6226" />
             <source>Boolean operations refuse plants, linked objects, constraints, and locked layers</source>
             <translation>Булевы операции не поддерживают растения, связанные объекты, ограничения и заблокированные слои</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6192" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6238" />
             <source>Boolean operations require closed shapes (polygon, rectangle, circle, or ellipse)</source>
             <translation>Булевы операции требуют замкнутых фигур (полигон, прямоугольник, круг или эллипс)</translation>
         </message>
@@ -698,12 +698,12 @@
             <translation type="vanished">Для булевых операций требуются замкнутые фигуры (многоугольник, прямоугольник или окружность)</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6156" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6202" />
             <source>Boolean {op}</source>
             <translation>Булева операция {op}</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6211" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6257" />
             <source>Boolean {op} produced an empty result</source>
             <translation>Булева операция {op} дала пустой результат</translation>
         </message>
@@ -722,7 +722,7 @@
             <translation type="vanished">Щёлкните замкнутую форму для разделения</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6097" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6143" />
             <source>Click the first point of the cutting line. Esc cancels.</source>
             <translation>Щёлкните первую точку линии разреза. Esc отменяет.</translation>
         </message>
@@ -819,17 +819,17 @@
             <translation>Расстояние</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5042" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5089" />
             <source>Distance in cm</source>
             <translation>Расстояние в см</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6296" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6342" />
             <source>Distance must be positive</source>
             <translation>Расстояние должно быть положительным</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5043" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5090" />
             <source>Distance, e.g. 12' 6"</source>
             <translation>Расстояние, например 12' 6"</translation>
         </message>
@@ -894,12 +894,12 @@
             <translation>Теплица</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5896" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5942" />
             <source>Grouped {n} items</source>
             <translation>Сгруппировано {n} объектов</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5240" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5287" />
             <source>Guide position</source>
             <translation>Позиция направляющей</translation>
         </message>
@@ -948,12 +948,12 @@
             <translation>Импортировать фоновое изображение…</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6300" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6346" />
             <source>Invalid distance. Enter a length such as 12' 6" or 150 in.</source>
             <translation>Недопустимое расстояние. Введите длину, например 12' 6" или 150 in.</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6299" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6345" />
             <source>Invalid distance. Enter a number in centimeters.</source>
             <translation>Некорректное расстояние. Введите число в сантиметрах.</translation>
         </message>
@@ -973,7 +973,7 @@
             <translation>Шезлонг</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5449" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5496" />
             <source>N</source>
             <translation>С</translation>
         </message>
@@ -983,17 +983,17 @@
             <translation>Не удалось создать ни одной копии</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5928" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5974" />
             <source>No group selected</source>
             <translation>Группа не выбрана</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6338" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6384" />
             <source>No overlapping object behind</source>
             <translation>Нет перекрывающегося объекта сзади</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6337" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6383" />
             <source>No overlapping object in front</source>
             <translation>Нет перекрывающегося объекта спереди</translation>
         </message>
@@ -1020,7 +1020,7 @@
             <translation>Для смещения многоугольника нужен дополнительный пакет pyclipper</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5979" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6025" />
             <source>Only closed shapes (polygon, rectangle, circle, or ellipse) can be split</source>
             <translation>Разделять можно только замкнутые формы (многоугольник, прямоугольник, круг или эллипс)</translation>
         </message>
@@ -1070,7 +1070,7 @@
             <translation>Кашпо/Горшок/Pot</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5987" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6033" />
             <source>Plants and linked objects cannot be split</source>
             <translation>Растения и связанные объекты нельзя разделить</translation>
         </message>
@@ -1091,7 +1091,7 @@
         </message>
         <message>
             <location filename="../../ui/canvas/canvas_view.py" line="3970" />
-            <location filename="../../ui/canvas/canvas_view.py" line="5944" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5990" />
             <source>Press Esc to leave the group before cutting or deleting one of its members</source>
             <translation>Нажмите Esc, чтобы выйти из группы, прежде чем вырезать или удалять её элемент</translation>
         </message>
@@ -1120,7 +1120,7 @@
             <translation>Песочница</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5878" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5925" />
             <source>Select 2 or more items to group</source>
             <translation>Выберите 2 или более объектов для группировки</translation>
         </message>
@@ -1130,23 +1130,23 @@
             <translation>Выберите фигуру для смещения</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6334" />
-            <location filename="../../ui/canvas/canvas_view.py" line="6341" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6380" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6387" />
             <source>Select an object to arrange</source>
             <translation>Выберите объект для упорядочивания</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6311" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6357" />
             <source>Select at least 2 objects to align</source>
             <translation>Выберите не менее 2 объектов для выравнивания</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6355" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6401" />
             <source>Select at least 3 objects to distribute</source>
             <translation>Выберите не менее 3 объектов для распределения</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6132" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6178" />
             <source>Select at least two shapes (intersection and subtraction need exactly two)</source>
             <translation>Выберите как минимум две фигуры (для пересечения и вычитания требуется ровно две)</translation>
         </message>
@@ -1184,12 +1184,12 @@
             <translation type="vanished">Фигуры должны пересекаться для выполнения булевых операций</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6209" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6255" />
             <source>Shapes must overlap for this operation</source>
             <translation>Для этой операции фигуры должны перекрываться</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6197" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6243" />
             <source>Shapes must touch or overlap</source>
             <translation>Фигуры должны соприкасаться или перекрываться</translation>
         </message>
@@ -1234,7 +1234,7 @@
             <translation>При таком шаге получится более {limit} копий; увеличьте шаг</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6204" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6250" />
             <source>The merged outline would contain a hole; keep the shapes separate</source>
             <translation>Объединённый контур содержал бы отверстие; оставьте фигуры раздельными</translation>
         </message>
@@ -1264,17 +1264,17 @@
             <translation>Путь должен быть ломаной линией</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6213" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6259" />
             <source>The result would have {count} vertices; the plan supports at most {limit}. Keep the shapes separate.</source>
             <translation>Результат содержал бы {count} вершин; план поддерживает не более {limit}. Оставьте фигуры раздельными.</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5988" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6034" />
             <source>The roof ridge is on a locked layer</source>
             <translation>Конёк крыши находится на заблокированном слое</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6199" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6245" />
             <source>The second shape lies inside the first; subtracting it would leave a hole, so keep the shapes separate</source>
             <translation>Вторая фигура лежит внутри первой; её вычитание оставило бы отверстие, поэтому оставьте фигуры раздельными</translation>
         </message>
@@ -1289,29 +1289,29 @@
             <translation>Выделение уже находится у края плана</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5989" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6035" />
             <source>The shape carries links that a split cannot preserve</source>
             <translation>Форма содержит связи, которые нельзя сохранить при разделении</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5991" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6037" />
             <source>The shape has tracking records that a split cannot preserve</source>
             <translation>У формы есть записи отслеживания, которые нельзя сохранить при разделении</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5982" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6028" />
             <source>The shape is no longer in this plan</source>
             <translation>Формы больше нет в этом плане</translation>
         </message>
         <message>
             <location filename="../../core/tools/trim_tool.py" line="454" />
             <location filename="../../core/tools/trim_tool.py" line="503" />
-            <location filename="../../ui/canvas/canvas_view.py" line="5985" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6031" />
             <source>The shape is on a locked layer</source>
             <translation>Форма находится на заблокированном слое</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6187" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6233" />
             <source>The shapes contain different data; keep them separate or make their data consistent</source>
             <translation>Фигуры содержат разные данные; оставьте их раздельными или согласуйте их данные</translation>
         </message>
@@ -1336,7 +1336,7 @@
             <translation>Эта длина ребра принадлежит жёсткой фигуре. Удалите ограничение и измените размер фигуры.</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5923" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5969" />
             <source>This group has an unsupported transform and cannot be edited</source>
             <translation>Эта группа имеет неподдерживаемое преобразование и не может быть изменена</translation>
         </message>
@@ -1361,12 +1361,12 @@
             <translation>Это направление смещения не подходит для объекта</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5984" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6030" />
             <source>This shape has no closed outline to split</source>
             <translation>У этой формы нет замкнутого контура для разделения</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5990" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6036" />
             <source>This shape type has no polygonal form to split into</source>
             <translation>У этого типа формы нет многоугольной формы для разделения</translation>
         </message>
@@ -1396,7 +1396,7 @@
             <translation>Два объекта плана имеют один и тот же идентификатор; ничего не перемещено</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5983" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6029" />
             <source>Ungroup the shape before splitting it</source>
             <translation>Разгруппируйте форму перед разделением</translation>
         </message>
@@ -1406,12 +1406,12 @@
             <translation>Разгруппировать {n} групп</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5933" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5979" />
             <source>Ungrouped</source>
             <translation>Разгруппировано</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5935" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5981" />
             <source>Ungrouped {n} groups</source>
             <translation>Разгруппировано {n} групп</translation>
         </message>
@@ -1451,12 +1451,12 @@
             <translation>Тачка</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5235" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5282" />
             <source>X</source>
             <translation>X</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5235" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5282" />
             <source>Y</source>
             <translation>Y</translation>
         </message>
@@ -1471,12 +1471,12 @@
             <translation>наружу</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5236" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5283" />
             <source>{axis} position</source>
             <translation>Позиция {axis}</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5236" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5283" />
             <source>{axis} position (cm)</source>
             <translation>Позиция по оси {axis} (см)</translation>
         </message>
@@ -2145,7 +2145,7 @@
         </message>
         <message>
             <location filename="../../core/commands.py" line="1794" />
-            <location filename="../../ui/canvas/canvas_view.py" line="4362" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4377" />
             <location filename="../../ui/operations/objects.py" line="397" />
             <source>Move item</source>
             <translation>Переместить объект</translation>
@@ -2157,7 +2157,7 @@
         </message>
         <message>
             <location filename="../../core/commands.py" line="3147" />
-            <location filename="../../ui/canvas/canvas_view.py" line="4360" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4375" />
             <source>Move items (constrained)</source>
             <translation>Переместить объекты (с ограничениями)</translation>
         </message>
@@ -11019,73 +11019,78 @@ You can capture the satellite view directly from the map below instead.</source>
     <context>
         <name>PlanSetup</name>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="616" />
+            <location filename="../../ui/operations/plan_setup.py" line="661" />
             <source>A season needs its own file; choose a different name</source>
             <translation>Сезону нужен собственный файл; выберите другое имя</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="611" />
+            <location filename="../../ui/operations/plan_setup.py" line="653" />
             <source>Distance must be positive</source>
             <translation>Расстояние должно быть положительным</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="615" />
+            <location filename="../../ui/operations/plan_setup.py" line="660" />
             <source>Pick two different points</source>
             <translation>Выберите две разные точки</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="609" />
+            <location filename="../../ui/operations/plan_setup.py" line="651" />
             <source>That is not a file</source>
             <translation>Это не файл</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="602" />
+            <location filename="../../ui/operations/plan_setup.py" line="644" />
             <source>The canvas size must be between {low} and {high}</source>
             <translation>Размер холста должен быть от {low} до {high}</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="608" />
+            <location filename="../../ui/operations/plan_setup.py" line="650" />
             <source>The file no longer exists</source>
             <translation>Файл больше не существует</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="619" />
+            <location filename="../../ui/operations/plan_setup.py" line="664" />
             <source>The folder does not exist</source>
             <translation>Папка не существует</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="610" />
+            <location filename="../../ui/operations/plan_setup.py" line="652" />
             <source>The image could not be loaded</source>
             <translation>Не удалось загрузить изображение</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="614" />
+            <location filename="../../ui/operations/plan_setup.py" line="657" />
+            <source>The image is locked; unlock it before moving it</source>
+            <translation>Изображение заблокировано; разблокируйте его перед перемещением</translation>
+        </message>
+        <message>
+            <location filename="../../ui/operations/plan_setup.py" line="656" />
             <source>The image is no longer in the plan</source>
             <translation>Изображения больше нет в плане</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="620" />
+            <location filename="../../ui/operations/plan_setup.py" line="665" />
             <source>The season file could not be written</source>
             <translation>Не удалось записать файл сезона</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="621" />
+            <location filename="../../ui/operations/plan_setup.py" line="666" />
             <source>The season year must be between {low} and {high}</source>
             <translation>Год сезона должен быть от {low} до {high}</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="612" />
-            <location filename="../../ui/operations/plan_setup.py" line="613" />
+            <location filename="../../ui/operations/plan_setup.py" line="654" />
+            <location filename="../../ui/operations/plan_setup.py" line="655" />
             <source>The value is not a usable number</source>
             <translation>Значение не является допустимым числом</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="624" />
+            <location filename="../../ui/operations/plan_setup.py" line="669" />
             <source>This plan is, or already links, a season of that year in another file</source>
             <translation>Этот план уже является сезоном этого года или уже связывает его в другом файле</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="605" />
+            <location filename="../../ui/operations/plan_setup.py" line="647" />
             <source>Use a PNG, JPG, TIFF or BMP image</source>
             <translation>Используйте изображение PNG, JPG, TIFF или BMP</translation>
         </message>

@@ -1868,3 +1868,15 @@ autonomous #826 run; the owner may overrule each.
   one-pass `item_id -> object` index per call.
 
 **Status:** shipped in v1.50.3 (PR #1185).
+
+## ADR-084 addendum: a background image moves by tool (#1170)
+
+- **`move_background_image(image_id, dx, dy)`** is the tool for the one user change that had
+  none: dragging or nudging an unlocked background image. It pushes ONE `MoveItemsCommand`
+  in the scene frame (x east, y north), returns the image view, and refuses an unknown id, a
+  locked image, a non-finite value and an offset of zero. The image is not clamped, as the
+  GUI's drag and arrow keys leave it free to overhang. A lone image's mouse drag keeps its
+  live preview, resets to the gesture's start and commits through the same operation.
+  `binding.py` has no declaration form for a mouse gesture, so G7 does not count it; the
+  drag is not a menu entry, a signal connection or a key test.
+- **Delivered in the canvas follow-up package (#1170, #1174).**

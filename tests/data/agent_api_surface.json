@@ -9841,6 +9841,7 @@
         "set_guides",
         "import_background_image",
         "set_background_image",
+        "move_background_image",
         "calibrate_background_image",
         "remove_background_image",
         "create_season",
@@ -28905,6 +28906,74 @@
               "undo_description"
             ],
             "title": "CopiesResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Move a background image by a relative offset in scene centimetres (one undoable step).\n\n            The same frame and sign convention as move_objects: the canvas is CAD Y-up,\n            so a positive dx moves the image EAST (right), a negative dx WEST (left), a\n            positive dy NORTH (up on the plan) and a negative dy SOUTH (down). To move an\n            image south, pass a NEGATIVE dy. list_background_images reports the image's\n            SOUTH-WEST corner as x_cm/y_cm; after this call that corner is at\n            (x_cm + dx, y_cm + dy). width_cm/height_cm and scale_factor do not change.\n\n            The image is NOT clamped to the canvas: the app's mouse drag and arrow keys\n            let a background image overhang the plan edge, and this matches them. One\n            Ctrl+Z restores the old position exactly.\n\n            Fails, changing nothing, if image_id is unknown, if the image is locked\n            (unlock it first with set_background_image(image_id, locked=false)), if a\n            value is not a finite number, or if dx and dy are both 0.\n\n            Args:\n                image_id: The image's id (from list_background_images).\n                dx: Eastward offset in scene cm (negative = west).\n                dy: Northward offset in scene cm (negative = south).\n            ",
+          "inputSchema": {
+            "properties": {
+              "dx": {
+                "title": "Dx",
+                "type": "number"
+              },
+              "dy": {
+                "title": "Dy",
+                "type": "number"
+              },
+              "image_id": {
+                "title": "Image Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "image_id",
+              "dx",
+              "dy"
+            ],
+            "title": "move_background_imageArguments",
+            "type": "object"
+          },
+          "name": "move_background_image",
+          "outputSchema": {
+            "description": "Outcome of a plan-setup write tool.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'set_canvas_size'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "details": {
+                "additionalProperties": true,
+                "description": "What the call did. set_garden_location / clear_garden_location: {'location'}. set_canvas_size: {'width_cm', 'height_cm', 'previous_width_cm', 'previous_height_cm'}. set_guides: {'guides'}. import_background_image, set_background_image, calibrate_background_image: {'image'} (the BackgroundImage fields). remove_background_image: {'image_id'}. create_season: {'year', 'new_file_path', 'keep_plants', 'season_year', 'file_path', 'seasons'}. create_food_forest_layers: {'layer_ids', 'layer_names'}. set_permaculture_auto_assign: {'enabled'}.",
+                "title": "Details",
+                "type": "object"
+              },
+              "undo_description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The label of the ONE undo step the call pushed (in English), or null for create_season, which writes a file and pushes none.",
+                "title": "Undo Description"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "details"
+            ],
+            "title": "SetupWriteResult",
             "type": "object"
           }
         },

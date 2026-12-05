@@ -4291,6 +4291,21 @@ class CanvasView(QGraphicsView):
             if delta.x() != 0 or delta.y() != 0:
                 item_deltas.append((item, delta))
 
+        # A lone background image drag commits through the agent's own operation
+        # (#1170): the live preview stays, the image goes back to where the gesture
+        # started, and the operation makes the one MoveItemsCommand. A drag that
+        # carries other items keeps the shared builder below (only the image is not
+        # addressable as an object, so no tool can move more than one at a time).
+        if len(item_deltas) == 1 and not self._constraint_propagated_starts:
+            from open_garden_planner.ui.canvas.items import BackgroundImageItem
+
+            dragged, delta = item_deltas[0]
+            if isinstance(dragged, BackgroundImageItem):
+                self._set_position_exact(dragged, self._drag_start_positions[dragged])
+                self._commit_background_image_drag(dragged, delta)
+                self._clear_drag_tracking()
+                return
+
         # Propagate parent (bed/container/trellis) movement to child plants: the
         # same contained plants the nudge and the agent's moves take (#813).
         from open_garden_planner.core.commands import (
@@ -4380,12 +4395,44 @@ class CanvasView(QGraphicsView):
         # Since #443 every command that moves/reshapes an item reconciles its own
         # links, so doing it on a bare click would overrule an explicit Link
         # action the user made on purpose (ADR-037 addendum decision 5).
+        self._clear_drag_tracking()
+
+    def _clear_drag_tracking(self) -> None:
+        """Forget the drag's start positions after its one command (or a refusal)."""
         self._drag_start_positions.clear()
         self._constraint_propagated_starts.clear()
         self._drag_carried_points.clear()
         self._drag_carried_points_built = False
         if hasattr(self, "_child_drag_origins"):
             self._child_drag_origins.clear()
+
+    def _commit_background_image_drag(self, item: QGraphicsItem, delta: QPointF) -> None:
+        """Commit a lone background image drag through ``move_background_image`` (#1170).
+
+        The live preview is kept; the caller has already put the image back where the
+        gesture started, so the operation's one ``MoveItemsCommand`` makes exactly the
+        undo step the generic drag would have made. A refusal (the image was locked or
+        removed while the drag was in flight) leaves it at its start and says why.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.canvas.items import BackgroundImageItem
+        from open_garden_planner.ui.operations.plan_setup import (
+            move_background_image,
+            refusal_messages,
+        )
+
+        if not isinstance(item, BackgroundImageItem):  # defensive: the caller checks
+            return
+        try:
+            move_background_image(
+                self.operation_context,
+                image_id=str(item.image_id),
+                dx=delta.x(),
+                dy=delta.y(),
+            )
+        except OperationRefused as refused:
+            self.set_status_message(message_for(refusal_messages(), refused))
 
     @staticmethod
     def _set_position_exact(item: QGraphicsItem, position: QPointF) -> None:

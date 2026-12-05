@@ -69,6 +69,7 @@ def _image(h: Harness, bag: Bag) -> None:
     bag["image"] = h.setup("import_background_image", {"file_path": bag["png"]})["details"][
         "image"
     ]["image_id"]
+    bag["image_view"] = h.setup("list_background_images")["images"][0]
 
 
 def _calibrated_image(h: Harness, bag: Bag) -> None:
@@ -167,6 +168,15 @@ def _check_set_image(h: Harness, bag: Bag, result: Result) -> None:
 
 def _check_calibrated(h: Harness, bag: Bag, result: Result) -> None:
     assert result.value()["details"]["image"]["width_cm"] == 800.0
+
+
+def _check_moved_image(h: Harness, bag: Bag, result: Result) -> None:
+    image = result.value()["details"]["image"]
+    assert image == h.setup("list_background_images")["images"][0]
+    assert (image["x_cm"], image["y_cm"]) == (
+        bag["image_view"]["x_cm"] + 50.0,
+        bag["image_view"]["y_cm"] - 20.0,
+    ), "the south-west corner moves with the scene dx/dy"
 
 
 def _check_removed(h: Harness, bag: Bag, result: Result) -> None:
@@ -384,6 +394,21 @@ SCENARIOS: dict[str, Scenario] = {
         variants=(Variant({"angle_deg": -90.0}, setup=_north_45, check=_check_north_wrapped),),
         refusals=(
             Refusal({"angle_deg": 405.0}, "North already lies at 45 degrees", setup=_north_45),
+        ),
+    ),
+    # #1170: last, so its image set-up does not shift list_seasons and create_season
+    # into one case (a case shares one tmp_path; see the comment above).
+    "move_background_image": Scenario(
+        setup=_image,
+        call=lambda bag: {"image_id": bag["image"], "dx": 50.0, "dy": -20.0},
+        check=_check_moved_image,
+        refusals=(
+            Refusal(lambda bag: {"image_id": bag["image"], "dx": 0.0, "dy": 0.0},
+                    "pass a non-zero offset", redo=True),
+            Refusal(lambda bag: {"image_id": bag["image"], "dx": 10.0, "dy": 0.0},
+                    "is locked, so it cannot be moved", setup=_calibrated_image),
+            Refusal({"image_id": UNKNOWN, "dx": 10.0, "dy": 0.0},
+                    "No background image with id"),
         ),
     ),
 }

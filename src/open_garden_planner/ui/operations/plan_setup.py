@@ -373,6 +373,47 @@ def set_background_image(
 
 
 @operation(domain="plan_setup", effect="plan_write", gate="write_token")
+def move_background_image(
+    ctx: OpContext, *, image_id: str, dx: float, dy: float
+) -> dict[str, Any]:
+    """Move a background image by ``(dx, dy)`` scene centimetres: ONE ``MoveItemsCommand``.
+
+    The same frame and sign convention as ``move_objects``: a positive ``dx`` moves the
+    image east, a positive ``dy`` moves it NORTH (CAD Y-up), so a negative ``dy`` moves it
+    south. ``list_background_images`` reports the image's south-west corner as
+    ``x_cm``/``y_cm``; after this call that corner is at ``(x_cm + dx, y_cm + dy)``.
+
+    The image is NOT clamped to the canvas: the app's mouse drag and arrow keys leave a
+    background image free to overhang the plan edge, and this matches them. One Ctrl+Z
+    restores the old position exactly.
+
+    Refuses an unknown or malformed id, a locked image (unlock it first with
+    ``set_background_image(image_id, locked=False)``), a value that is not a finite
+    number, and an offset of zero in both directions.
+    """
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.core.commands import MoveItemsCommand
+
+    dx = check_number(dx, "dx")
+    dy = check_number(dy, "dy")
+    item = resolve_image(ctx, image_id)
+    if item.locked:
+        raise OperationRefused(
+            "locked_image",
+            f"The background image {image_id} is locked, so it cannot be moved. Unlock it "
+            "first with set_background_image(image_id, locked=False).",
+        )
+    if dx == 0.0 and dy == 0.0:
+        raise OperationRefused(
+            "unchanged", "dx and dy are both 0; pass a non-zero offset in centimetres."
+        )
+    command = MoveItemsCommand([item], QPointF(dx, dy), delta_frame="scene")
+    ctx.command_manager.execute(command)
+    return _done("move_background_image", command, {"image": _image_view(item)})
+
+
+@operation(domain="plan_setup", effect="plan_write", gate="write_token")
 def calibrate_background_image(
     ctx: OpContext,
     *,
@@ -592,7 +633,8 @@ def set_permaculture_auto_assign(ctx: OpContext, *, enabled: bool) -> dict[str, 
 GUI_CODES = frozenset({
     "invalid_size", "unsupported_image_type", "no_such_file", "not_a_file", "unreadable_image",
     "invalid_distance", "same_points", "current_file", "no_folder", "write_failed",
-    "year_out_of_range", "unknown_image", "invalid_number", "year_exists", "invalid_angle",
+    "year_out_of_range", "unknown_image", "locked_image", "invalid_number", "year_exists",
+    "invalid_angle",
 })
 
 
@@ -612,6 +654,9 @@ def refusal_messages() -> dict[str, str]:
         "invalid_number": QCoreApplication.translate("PlanSetup", "The value is not a usable number"),
         "invalid_angle": QCoreApplication.translate("PlanSetup", "The value is not a usable number"),
         "unknown_image": QCoreApplication.translate("PlanSetup", "The image is no longer in the plan"),
+        "locked_image": QCoreApplication.translate(
+            "PlanSetup", "The image is locked; unlock it before moving it"
+        ),
         "same_points": QCoreApplication.translate("PlanSetup", "Pick two different points"),
         "current_file": QCoreApplication.translate(
             "PlanSetup", "A season needs its own file; choose a different name"

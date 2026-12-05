@@ -304,6 +304,38 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
         @r.tool(effect="plan_write", gate="write_token", toolset="core",
                 additive=False, idempotent=False)
+        async def move_background_image(image_id: str, dx: float, dy: float) -> SetupWriteResult:
+            """Move a background image by a relative offset in scene centimetres (one undoable step).
+
+            The same frame and sign convention as move_objects: the canvas is CAD Y-up,
+            so a positive dx moves the image EAST (right), a negative dx WEST (left), a
+            positive dy NORTH (up on the plan) and a negative dy SOUTH (down). To move an
+            image south, pass a NEGATIVE dy. list_background_images reports the image's
+            SOUTH-WEST corner as x_cm/y_cm; after this call that corner is at
+            (x_cm + dx, y_cm + dy). width_cm/height_cm and scale_factor do not change.
+
+            The image is NOT clamped to the canvas: the app's mouse drag and arrow keys
+            let a background image overhang the plan edge, and this matches them. One
+            Ctrl+Z restores the old position exactly.
+
+            Fails, changing nothing, if image_id is unknown, if the image is locked
+            (unlock it first with set_background_image(image_id, locked=false)), if a
+            value is not a finite number, or if dx and dy are both 0.
+
+            Args:
+                image_id: The image's id (from list_background_images).
+                dx: Eastward offset in scene cm (negative = west).
+                dy: Northward offset in scene cm (negative = south).
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "move_background_image", image_id=image_id, dx=dx, dy=dy
+                )
+            )
+            return SetupWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=False, idempotent=False)
         async def calibrate_background_image(
             image_id: str, x1: float, y1: float, x2: float, y2: float, real_distance_cm: float
         ) -> SetupWriteResult:

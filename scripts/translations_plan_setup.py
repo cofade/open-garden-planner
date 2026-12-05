@@ -34,6 +34,8 @@ DE = {
         "The file no longer exists": "Die Datei existiert nicht mehr",
         "The folder does not exist": "Der Ordner existiert nicht",
         "The image could not be loaded": "Das Bild konnte nicht geladen werden",
+        "The image is locked; unlock it before moving it":
+            "Das Bild ist gesperrt; entsperren Sie es, bevor Sie es verschieben",
         "The image is no longer in the plan": "Das Bild ist nicht mehr im Plan",
         "The season file could not be written": "Die Saisondatei konnte nicht geschrieben werden",
         "The season year must be between {low} and {high}":
@@ -71,6 +73,8 @@ ES = {
         "The file no longer exists": "El archivo ya no existe",
         "The folder does not exist": "La carpeta no existe",
         "The image could not be loaded": "No se pudo cargar la imagen",
+        "The image is locked; unlock it before moving it":
+            "La imagen está bloqueada; desbloquéala antes de moverla",
         "The image is no longer in the plan": "La imagen ya no está en el plan",
         "The season file could not be written":
             "No se pudo escribir el archivo de la temporada",
@@ -109,6 +113,8 @@ FR = {
         "The file no longer exists": "Le fichier n’existe plus",
         "The folder does not exist": "Le dossier n’existe pas",
         "The image could not be loaded": "L’image n’a pas pu être chargée",
+        "The image is locked; unlock it before moving it":
+            "L’image est verrouillée ; déverrouillez-la avant de la déplacer",
         "The image is no longer in the plan": "L’image n’est plus dans le plan",
         "The season file could not be written":
             "Le fichier de la saison n’a pas pu être écrit",
@@ -147,6 +153,8 @@ RU = {
         "The file no longer exists": "Файл больше не существует",
         "The folder does not exist": "Папка не существует",
         "The image could not be loaded": "Не удалось загрузить изображение",
+        "The image is locked; unlock it before moving it":
+            "Изображение заблокировано; разблокируйте его перед перемещением",
         "The image is no longer in the plan": "Изображения больше нет в плане",
         "The season file could not be written": "Не удалось записать файл сезона",
         "The season year must be between {low} and {high}":
