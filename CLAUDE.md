@@ -285,8 +285,9 @@ powershell -File smoke.ps1
 - The Fable-review follow-up package (#1168, #1169, #1170, #1174, #1175, #1181)
   is in draft PR #1189. The full suite, the frozen exe smoke/selftest and the live
   dogfood pass; the MCP surface was re-checked live against the running
-  "Schrebergarten" plan. It waits for the owner's GUI-only manual test before it
-  may be marked ready (full checklist in the PR body):
+  "Schrebergarten" plan. The owner's GUI-only manual test passed on 2026-12-05
+  (tomato #1168 case, #1169 A/C, #1170, #1174); the package is being finalized
+  with the follow-ups below:
   - #1168: Plant Details max-spread edit on a plant **without** a manual
     spacing-radius override; the example potato carries 29 cm, which deliberately
     wins (FR-PLANT-23), so use a tomato (90 -> 45 cm) or clear the override. Then
