@@ -987,3 +987,54 @@ def test_a_nationally_ambiguous_name_is_not_matched_by_state_name(
     assert "usda_state_presence" not in record
     assert "usda_symbol" not in record
     assert imp.main([*base, "--state", "AZ", "--check"]) == 0
+
+
+def test_state_name_fallback_skips_a_national_synonym_collision(
+    imp: ModuleType, tmp_path: Path
+) -> None:
+    """A name two national synonyms share is ambiguous even without an accepted collision."""
+    species = _species_file(imp, tmp_path, [
+        {"scientific_name": "Shared name", "common_name": "X"},
+    ])
+    national = tmp_path / "plants.csv"
+    national.write_text(
+        PLANTS_CSV
+        + '"AAAA","SYN1","Shared name","","","","",""\n'
+        + '"BBBB","SYN2","Shared name","","","","",""\n',
+        encoding="utf-8",
+    )
+    state = tmp_path / "state.csv"
+    state.write_text(
+        STATE_CSV.split("\n", 1)[0]
+        + '\n"AAAA","","Aaa aaa L.","","FamA"\n'
+        + '"AAAA","SYN1","Shared name","",""\n',
+        encoding="utf-8",
+    )
+    base = ["--plants-csv", str(national), "--state-csv", str(state),
+            "--species-json", str(species)]
+    assert imp.main([*base, "--state", "AZ", "--write"]) == 0
+    record = json.loads(species.read_text(encoding="utf-8"))["plants"][0]
+    assert "usda_state_presence" not in record
+    assert imp.main([*base, "--state", "AZ", "--check"]) == 0
+
+
+def test_a_populated_row_without_a_scientific_name_is_refused(
+    imp: ModuleType, tmp_path: Path
+) -> None:
+    """A row with data but no name must not be skipped and then clear the catalog."""
+    header = '"Symbol","Synonym Symbol","Scientific Name","Family"\n'
+    row = '"OLEU","","","Oleaceae"\n'
+    with pytest.raises(ValueError, match="Scientific Name"):
+        imp.parse_plants(header + row)
+
+    species = _species_file(imp, tmp_path, [
+        {"scientific_name": "Olea europaea", "common_name": "Olive",
+         "usda_symbol": "OLEU", "usda_duration": "Perennial"},
+    ])
+    bad = tmp_path / "no-name.csv"
+    bad.write_text(header + row, encoding="utf-8")
+    base = ["--plants-csv", str(bad), "--species-json", str(species)]
+    before = species.read_bytes()
+    for flag in ("--check", "--write"):
+        assert imp.main([*base, flag]) == 2
+        assert species.read_bytes() == before

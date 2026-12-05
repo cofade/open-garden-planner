@@ -533,6 +533,22 @@ def test_a_first_trusted_save_does_not_keep_another_species_symbol(
     assert libs.plants.get_plant(made["plant_id"]).usda_symbol == ""
 
 
+@pytest.mark.parametrize("symbol", [123, ["SOLY2"], "   "])
+def test_an_invalid_usda_symbol_value_is_dropped(
+    ctx: OpContext, libs: Libraries, symbol: object
+) -> None:
+    made = ops.save_custom_plant(
+        ctx,
+        fields={
+            "common_name": "Lettuce copy",
+            "scientific_name": "Lactuca sativa",
+            "usda_symbol": symbol,
+        },
+        trusted=True,
+    )
+    assert libs.plants.get_plant(made["plant_id"]).usda_symbol == ""
+
+
 def test_a_custom_plant_joins_the_catalogue_the_tools_use(ctx: OpContext, libs: Libraries) -> None:
     plant_id = ops.save_custom_plant(ctx, fields={"common_name": "Moonflower X"})["plant_id"]
     a = ops.create_plant_list(ctx, name="Mine")["list_id"]

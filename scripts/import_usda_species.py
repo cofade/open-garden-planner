@@ -244,7 +244,9 @@ def parse_plants(
         raw = cell(row, "name")
         name = normalize_name(raw)
         if not name:
-            continue
+            raise ValueError(
+                f"PLANTS row {row!r} has no Scientific Name; a populated row must name a taxon"
+            )
         if not symbol:
             raise ValueError(f"PLANTS row {raw!r} has a name but no accepted Symbol")
         all_symbols.add(symbol)
@@ -297,7 +299,12 @@ def parse_plants(
         )
     catalogue = PlantsCatalog(accepted)
     catalogue.symbols = frozenset(all_symbols)
-    catalogue.ambiguous = frozenset(homonyms)
+    # A name no single taxon can claim is ambiguous: an accepted-name collision, or a
+    # synonym name that resolved to more than one accepted symbol. The latter never entered
+    # ``homonyms`` because it was not an accepted row.
+    catalogue.ambiguous = frozenset(
+        homonyms | {name for name, symbols in synonyms.items() if len(symbols) > 1}
+    )
     return catalogue
 
 

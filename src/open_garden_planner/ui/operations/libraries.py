@@ -1036,7 +1036,7 @@ def _symbol_backs_name(symbol: Any, scientific_name: Any) -> bool:
     editing the name before the first GUI save) drops the old symbol.
     """
     if not isinstance(symbol, str) or not symbol.strip():
-        return True
+        return False
     if not isinstance(scientific_name, str) or not scientific_name.strip():
         return False
     from open_garden_planner.services.bundled_species_db import get_species_entry
