@@ -256,6 +256,25 @@ def test_the_reference_point_tool_has_a_text_for_every_code(qtbot: Any) -> None:
     assert texts["outside_plan"] != texts["invalid_value"]
 
 
+def test_the_lab_soil_save_has_a_text_for_every_code(qtbot: Any) -> None:
+    """#1169: the Soil Test dialog's laboratory Save runs record_lab_soil_test; every
+    code its body (and the builder behind it) can raise is declared and has a text."""
+    from open_garden_planner.app.application import GardenPlannerApp
+    from open_garden_planner.services.agent import domain
+    from open_garden_planner.ui.operations import garden, records
+
+    raised = literal_codes(
+        garden.record_lab_soil_test,
+        garden.edit_lab_soil_test,
+        garden.resolve_soil_bed,
+        records.no_soil_record,
+    ) | set(domain.LAB_SOIL_READING_CODES)
+    assert raised - garden.LAB_SOIL_CODES == set(), "a lab-soil operation raises an undeclared code"
+    messages = GardenPlannerApp.lab_soil_refusal_messages()
+    assert garden.LAB_SOIL_CODES - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())
+
+
 def test_the_plant_grid_tool_has_a_text_for_every_code(qtbot: Any) -> None:
     """#826: the Plant Grid tool commits through ``create_plant_grid`` (its checks run in
     ``prepare_plant_grid`` before the group question); every code has a text."""

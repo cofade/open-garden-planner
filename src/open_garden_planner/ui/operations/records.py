@@ -504,9 +504,13 @@ def add_soil_record(ctx: OpContext, target_id: str, record: Any) -> Any:
     return command
 
 
-def edit_soil_record(ctx: OpContext, target_id: str, record: Any) -> dict[str, Any]:
+def edit_soil_record(
+    ctx: OpContext, target_id: str, record: Any, *, action: str = "edit_soil_test"
+) -> dict[str, Any]:
     """Execute one ``EditSoilTestCommand`` and refresh. The dialog's edit lands here with
-    the whole record (a lab test included); ``edit_soil_test`` refuses a lab test first."""
+    the whole record (a lab test included); ``edit_soil_test`` refuses a lab test first,
+    ``edit_lab_soil_test`` refuses a kit test first (#1169). ``action`` is the name of
+    the operation whose result this is."""
     from open_garden_planner.core.commands import EditSoilTestCommand
 
     if find_record(ctx.soil_service.get_history(target_id).records, record.id) is None:
@@ -514,7 +518,7 @@ def edit_soil_record(ctx: OpContext, target_id: str, record: Any) -> dict[str, A
     command = EditSoilTestCommand(ctx.project_manager, target_id, record)
     ctx.command_manager.execute(command)
     refresh_after_soil_write(ctx)
-    return write_result("edit_soil_test", command, record.id, target_id)
+    return write_result(action, command, record.id, target_id)
 
 
 def delete_soil_record(ctx: OpContext, target_id: str, record_id: str) -> dict[str, Any]:

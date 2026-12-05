@@ -1868,3 +1868,23 @@ autonomous #826 run; the owner may overrule each.
   one-pass `item_id -> object` index per call.
 
 **Status:** shipped in v1.50.3 (PR #1185).
+
+## ADR-084 addendum: laboratory soil tests (#1169)
+
+- **A laboratory (ppm) soil test is a user action with its own tools.** The Soil Test
+  dialog's Lab (ppm) page saves a `SoilTestRecord(mode="lab")` with `n_ppm` to `s_ppm`;
+  `record_soil_test` accepts only the Rapitest kit scale and `edit_soil_test` refuses a lab
+  record. `record_lab_soil_test` and `edit_lab_soil_test` (FR-AGENT-103/104) close the gap:
+  both build the record through `services/agent/domain.build_lab_soil_record_for_agent`, run
+  the same `AddSoilTestCommand` / `EditSoilTestCommand` the dialog runs (one undo step) and
+  refresh the soil surfaces through `records.refresh_after_soil_write`.
+- **One key table.** `models/soil_test.LAB_PPM_FIELDS` is the laboratory nutrient list the
+  dialog's spin boxes and both tools read (keys, ppm range); a drift test pins it against the
+  record's own `*_ppm` fields and the dialog's panel. The dialog's date field is bounded by
+  `core.sim_clock.MIN_PLAN_DATE`/`MAX_PLAN_DATE`, the range the operation validates.
+- **The dialog's lab-mode Save runs the operation.** `GardenPlannerApp._open_soil_test_dialog`
+  writes a lab-mode answer through `record_lab_soil_test` (the Save is declared `op=` in
+  `ui/operations/binding.py`); kit mode keeps the shared record helper. The operation's
+  refusals are mapped to translated status texts (`GardenPlannerApp.lab_soil_refusal_messages`,
+  `garden.LAB_SOIL_CODES`). `edit_soil_test`'s parameters and description are unchanged; only
+  its `lab_record` refusal message names `edit_lab_soil_test`.
