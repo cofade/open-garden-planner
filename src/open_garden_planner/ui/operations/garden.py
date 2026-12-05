@@ -41,6 +41,7 @@ LAB_SOIL_CODES: frozenset[str] = LAB_SOIL_READING_CODES | frozenset({
     "not_a_bed",
     "record_not_found",
     "unchanged",
+    "unknown_level_key",
     "empty_date",
 })
 
@@ -1932,6 +1933,7 @@ def edit_lab_soil_test(
     soil_texture: str | None,
     date: str | None,
     notes: str | None,
+    kit_levels: dict[str, int | None] | None = None,
 ) -> dict[str, Any]:
     """Main-thread body of the token-gated ``edit_lab_soil_test`` tool (#1169).
 
@@ -1943,9 +1945,11 @@ def edit_lab_soil_test(
     (the dialog's mode switch does this through the same body); with no reading the
     conversion is refused (``empty_ppm``).
 
-    The kit levels the record already carries are kept, as ``edit_soil_test`` keeps
-    a record's ppm values, so editing a laboratory reading cannot silently change
-    the Rapitest rating the engine reads.
+    ``kit_levels`` is GUI-only (:data:`core.operations.GUI_ONLY_KWARGS`): the Soil
+    Test dialog's History editor passes the kit levels its form carries, so a level
+    changed in the same edit survives a kit-to-lab conversion. Left out, the
+    record's stored kit levels are kept, as ``edit_soil_test`` keeps a record's ppm
+    values.
 
     A request that changes nothing is refused (``unchanged``) and no undo step is
     pushed. ONE call is ONE undo step (``EditSoilTestCommand``) plus the same
@@ -1960,10 +1964,24 @@ def edit_lab_soil_test(
     )
     from open_garden_planner.ui.operations import records
 
+    level_fields = ("n_level", "p_level", "k_level", "ca_level", "mg_level", "s_level")
     target_id = _record_soil_target(ctx, bed_id)
     existing = records.find_record(ctx.soil_service.get_history(target_id).records, record_id)
     if existing is None:
         raise records.no_soil_record(target_id, record_id)
+    if kit_levels is None:
+        chosen_levels: dict[str, int | None] = {
+            name: getattr(existing, name) for name in level_fields
+        }
+    else:
+        unknown = sorted(set(kit_levels) - set(level_fields))
+        if unknown:
+            raise OperationRefused(
+                "unknown_level_key",
+                f"kit_levels has the unknown key {unknown[0]!r}. Use only "
+                f"{', '.join(level_fields)}.",
+            )
+        chosen_levels = {name: kit_levels.get(name) for name in level_fields}
     if date is not None and (not isinstance(date, str) or not date.strip()):
         raise OperationRefused(
             "empty_date",
@@ -1975,6 +1993,12 @@ def edit_lab_soil_test(
             ppm=ppm,
             date=date,
             ph=ph,
+            n_level=chosen_levels["n_level"],
+            p_level=chosen_levels["p_level"],
+            k_level=chosen_levels["k_level"],
+            ca_level=chosen_levels["ca_level"],
+            mg_level=chosen_levels["mg_level"],
+            s_level=chosen_levels["s_level"],
             soil_texture=soil_texture,
             notes=notes,
         )
@@ -1984,12 +2008,6 @@ def edit_lab_soil_test(
         built,
         id=existing.id,
         date=built.date if date else existing.date,
-        n_level=existing.n_level,
-        p_level=existing.p_level,
-        k_level=existing.k_level,
-        ca_level=existing.ca_level,
-        mg_level=existing.mg_level,
-        s_level=existing.s_level,
     )
     if replacement.to_dict() == existing.to_dict():
         raise OperationRefused(

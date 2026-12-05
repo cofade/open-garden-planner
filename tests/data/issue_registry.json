@@ -189,6 +189,11 @@
     "state": "MERGED",
     "title": "refactor: agent parity burn-down group C — GUI wiring declared (part of 826)"
   },
+  "1169": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent parity: record and edit a laboratory (ppm) soil test (Fable P0-2; epic #810)"
+  },
   "1178": {
     "is_pr": true,
     "state": "MERGED",

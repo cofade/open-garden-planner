@@ -76,6 +76,7 @@ GUI_ONLY_KWARGS: dict[str, str] = {
     "plan": "set_succession_plan: the dialog's plan, names outside the roster included",
     "allow_untitled": "add_manual_task, edit_manual_task: the Tasks dialog saves no title",
     "any_suffix": "open_plan: File > Open offers All Files",
+    "kit_levels": "edit_lab_soil_test: the Soil Test dialog's Kit page levels, changed in the same History edit",
     "previous_opacity": "set_layer_property: a live slider's start value, for its undo",
     "while_busy": "save_3d_photo: the photo dialog's own save while it renders",
     "prompts": "CanvasView.set_active_tool: arming a tool from the GUI may open its prompt",

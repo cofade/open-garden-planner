@@ -495,6 +495,12 @@ class SoilTestDialog(QDialog):
                 for key in LAB_PPM_KEYS
                 if getattr(new_record, key) is not None
             }
+            level_fields = (
+                "n_level", "p_level", "k_level", "ca_level", "mg_level", "s_level",
+            )
+            kit_levels: dict[str, int | None] = {
+                name: getattr(new_record, name) for name in level_fields
+            }
             edit_lab_soil_test(
                 operation_context,
                 record_id=rec.id,
@@ -504,6 +510,7 @@ class SoilTestDialog(QDialog):
                 soil_texture=new_record.soil_texture,
                 date=new_record.date if new_record.date != rec.date else None,
                 notes=new_record.notes,
+                kit_levels=kit_levels,
             )
         else:
             edit_soil_record(operation_context, self._target_id, new_record)

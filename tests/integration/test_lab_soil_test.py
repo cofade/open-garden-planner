@@ -346,7 +346,7 @@ def test_a_kit_history_edit_switched_to_lab_validates_and_converts(
     qtbot.addWidget(dialog)
 
     def accept(sub: SoilTestDialog) -> QDialog.DialogCode:
-        sub.set_values(mode="lab", ppm={"n_ppm": 40.0})
+        sub.set_values(mode="lab", n_level=4, ppm={"n_ppm": 40.0})
         sub._on_save()
         return sub.result()
 
@@ -354,8 +354,12 @@ def test_a_kit_history_edit_switched_to_lab_validates_and_converts(
     dialog._on_edit_record(kit)
     record = window._soil_service.get_history(bed).records[0]
     assert (record.id, record.mode, record.n_ppm, record.n_level, record.k_level) == (
-        kit.id, "lab", 40.0, 2, 3)
+        kit.id, "lab", 40.0, 4, 3)
     assert _depth(window) == depth + 1
+    window.canvas_view.command_manager.undo()
+    restored = window._soil_service.get_history(bed).records[0]
+    assert restored.to_dict() == kit.to_dict()
+    assert _depth(window) == depth
 
 
 def test_a_kit_history_edit_switched_to_lab_empty_is_refused(
