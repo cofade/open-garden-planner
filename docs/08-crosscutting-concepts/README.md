@@ -4805,7 +4805,7 @@ the `garden://plant-lists` resource reads the library store itself) and `plan_da
 `plan-my-week` prompt's default date; else today). The app has both capabilities; a stub has
 one only when it answers that operation.
 
-The registered surface with editing on is **223 tools, 7 resources and 6 prompts** (65 tools
+The registered surface with editing on is **222 tools, 7 resources and 6 prompts** (65 tools
 with the write gate off, all of them `open`; `tests/data/agent_api_surface.json` is the exact
 record):
 

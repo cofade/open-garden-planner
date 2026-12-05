@@ -9717,7 +9717,6 @@
         "set_object_properties",
         "change_object_type",
         "set_plant_details",
-        "set_plant_species_fields",
         "set_object_height",
         "list_layers",
         "set_object_layer",
@@ -11288,14 +11287,9 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Give an existing plant a custom-plant library species (one undoable step).\n\n            This is what the app's \"Load Custom Plant\" does: the record of `plant_id` (from\n            list_custom_plants) is merged with the planting calendar and assigned as one\n            undo step. The plant KEEPS its id, its own records and its links (notes, dates,\n            seed packet, tasks); only its species data, its species name and picture and\n            its footprint change, the footprint adopting the record's mature spread. To\n            apply bundled species use set_species; to create the record use\n            save_custom_plant first.\n\n            apply_database_size decides a conflict with a manual spacing override, exactly\n            as set_species does: true applies the record's size (clearing the override),\n            false keeps the user's. Without a conflicting override the footprint always\n            adopts the record's size.\n\n            Fails, and nothing changes, if plant_id is not a custom plant; the object is\n            not a plant (TREE, SHRUB or PERENNIAL); it is on a locked layer, is a group\n            member, has a geometric constraint (the footprint resize), or already has\n            exactly this record and footprint (unchanged). A refused call changes nothing.\n\n            One Ctrl+Z (or the undo tool) restores the plant's previous species data and\n            footprint. The plant is not created or deleted: its id does not change.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects/get_object).\n                plant_id: The custom-plant id from list_custom_plants.\n                apply_database_size: How to settle a conflicting manual spacing override:\n                    true applies the record's size, false keeps the user's.\n            ",
+          "description": "Give an existing plant a custom-plant library species (one undoable step).\n\n            This is the second half of the app's species-field edit (the first half is\n            save_custom_plant, whose library write is not undoable): the record of\n            `plant_id` (from list_custom_plants) is merged with the planting calendar and\n            assigned here as one undo step. The plant KEEPS its id, its own records and\n            its links (notes, dates, seed packet, tasks); only its species data, its\n            species name and picture and, when the footprint followed the old species\n            size, its radius change. A manual spacing override or a measured current\n            spread keeps the footprint; otherwise the footprint adopts the record's\n            mature spread. The result reports the changed_fields, the new radius_cm and\n            the custom-library record (plant_id).\n\n            To give a plant a bundled species use set_species; an online record is\n            applied with apply_online_species. To edit a plant's species fields, edit the\n            custom record with save_custom_plant and then call this tool with its\n            plant_id.\n\n            Fails, and nothing changes, if plant_id is not a custom plant; the object is\n            not a plant (TREE, SHRUB or PERENNIAL); it is on a locked layer, is a group\n            member, has a geometric constraint, or already has exactly this record\n            (unchanged). A refused call changes nothing.\n\n            One Ctrl+Z (or the undo tool) restores the plant's previous species data and\n            footprint. The plant is not created or deleted: its id does not change.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects/get_object).\n                plant_id: The custom-plant id from list_custom_plants.\n            ",
           "inputSchema": {
             "properties": {
-              "apply_database_size": {
-                "default": true,
-                "title": "Apply Database Size",
-                "type": "boolean"
-              },
               "item_id": {
                 "title": "Item Id",
                 "type": "string"
@@ -11322,6 +11316,14 @@
                 "title": "Action",
                 "type": "string"
               },
+              "changed_fields": {
+                "description": "The editable species fields whose value really changed.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Changed Fields",
+                "type": "array"
+              },
               "common_name": {
                 "description": "Its common name, from the custom plant.",
                 "title": "Common Name",
@@ -11332,10 +11334,34 @@
                 "title": "Item Id",
                 "type": "string"
               },
+              "max_spread_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The species' maximum spread now recorded, in cm (null when unset).",
+                "title": "Max Spread Cm"
+              },
               "plant_id": {
                 "description": "The custom-plant library record that was applied.",
                 "title": "Plant Id",
                 "type": "string"
+              },
+              "radius_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The plant's footprint radius after the change, in cm.",
+                "title": "Radius Cm"
               },
               "scientific_name": {
                 "description": "The species now assigned.",
@@ -11368,6 +11394,9 @@
               "item_id",
               "plant_id",
               "undo_description",
+              "changed_fields",
+              "radius_cm",
+              "max_spread_cm",
               "scientific_name",
               "common_name",
               "source",
@@ -41950,7 +41979,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Set one plant's own details, dates and traits (one undoable step).\n\n            Allowed keys: variety_cultivar, notes and seed_packet_id (text);\n            current_height_cm and current_spread_cm (measured size, 0 to 10000\n            cm); custom_fields (an object of text to text, which replaces the\n            plant's custom fields; {} removes them); planting_date and removal_date (ISO\n            'YYYY-MM-DD'; the removal must follow the planting and both must\n            lie in the plan's date range); permaculture_layer (one of canopy,\n            sub_canopy, shrub, herbaceous, ground_cover, root, vine, unknown) and\n            functions (a list, possibly empty, of nitrogen_fixer,\n            dynamic_accumulator, pollinator_attractor, pest_deterrent,\n            ground_cover, mulch_maker, windbreak, hedgerow, animal_feed,\n            medicinal, dye, fiber). For the fields and dates, null, an empty text\n            or 0 for a size removes the value. Species fields are set with\n            set_plant_species_fields; choose a different species with set_species\n            or apply_custom_species.\n\n            The whole call is refused, and nothing changes, if a key is unknown, a\n            value is invalid, nothing would change, or the object is not a plant\n            (TREE, SHRUB or PERENNIAL) or is on a locked layer. One Ctrl+Z (or the\n            undo tool) undoes the whole call.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects/get_object).\n                details: Detail keys (listed above) to new values.\n            ",
+          "description": "Set one plant's own details, dates and traits (one undoable step).\n\n            Allowed keys: variety_cultivar, notes and seed_packet_id (text);\n            current_height_cm and current_spread_cm (measured size, 0 to 10000\n            cm); custom_fields (an object of text to text, which replaces the\n            plant's custom fields; {} removes them); planting_date and removal_date (ISO\n            'YYYY-MM-DD'; the removal must follow the planting and both must\n            lie in the plan's date range); permaculture_layer (one of canopy,\n            sub_canopy, shrub, herbaceous, ground_cover, root, vine, unknown) and\n            functions (a list, possibly empty, of nitrogen_fixer,\n            dynamic_accumulator, pollinator_attractor, pest_deterrent,\n            ground_cover, mulch_maker, windbreak, hedgerow, animal_feed,\n            medicinal, dye, fiber). For the fields and dates, null, an empty text\n            or 0 for a size removes the value. Species fields are not set here:\n            save the edited record with save_custom_plant and apply it with\n            apply_custom_species, or choose a bundled species with set_species.\n\n            The whole call is refused, and nothing changes, if a key is unknown, a\n            value is invalid, nothing would change, or the object is not a plant\n            (TREE, SHRUB or PERENNIAL) or is on a locked layer. One Ctrl+Z (or the\n            undo tool) undoes the whole call.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects/get_object).\n                details: Detail keys (listed above) to new values.\n            ",
           "inputSchema": {
             "properties": {
               "details": {
@@ -42013,128 +42042,6 @@
               "changed_item_ids"
             ],
             "title": "PropertyWriteResult",
-            "type": "object"
-          }
-        },
-        {
-          "annotations": {
-            "destructiveHint": true,
-            "idempotentHint": false,
-            "openWorldHint": false,
-            "readOnlyHint": false
-          },
-          "description": "Change one placed plant's own species fields (one undoable step).\n\n            These are the fields the app's Plant Details panel edits on the plant's own\n            copy of its species record (not the app-wide library): common_name,\n            scientific_name and family (text); cycle, flower_type, pollination_type,\n            sun_requirement and water_needs (choices); max_height_cm and max_spread_cm\n            (mature size in cm, 0 or null clears); hardiness_zone_min and\n            hardiness_zone_max (whole zones, 0 or null clears); edible (true/false);\n            edible_parts (a list of text, for example [\"fruit\", \"leaves\"]); ph_min and\n            ph_max (0 to 14, 0 or null clears); n_demand, p_demand and k_demand\n            (high, medium, low, fixer, or null); nutrient_demand (heavy, medium,\n            light, fixer, or null).\n\n            Values are English keys, never translated. cycle: annual, biennial,\n            perennial, unknown. flower_type: hermaphrodite, monoecious, dioecious_male,\n            dioecious_female, unknown. pollination_type: self_fertile,\n            partially_self_fertile, self_sterile, triploid, unknown. sun_requirement:\n            full_sun, partial_sun, partial_shade, full_shade, unknown. water_needs: low,\n            medium, high, unknown.\n\n            The edit is saved to the custom-plant library too, exactly as the panel does\n            (an API-sourced record becomes a custom plant). That library write is NOT an\n            undo step: it is app-wide and shared by every plan. When max_spread_cm\n            changes and the drawn footprint follows the species size, the footprint is\n            resized about its centre in the same step; a manual spacing override or a\n            measured current spread keeps the footprint. The result names the changed\n            fields, the new radius and the custom-library record (custom_plant_id).\n\n            Fails, and nothing changes in the plan, if a field is unknown, a value is\n            invalid or out of range, the object is not a plant (TREE, SHRUB or\n            PERENNIAL), it is on a locked layer, it has no species data yet (give it one\n            with set_species or apply_custom_species), or the fields already have these\n            values (unchanged).\n\n            One Ctrl+Z (or the undo tool) restores the plant's species data and\n            footprint; it does not undo the library record. To give the plant a\n            different species record, use set_species or apply_custom_species.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects/get_object).\n                fields: Species fields (listed above) to new values; a field left out\n                    keeps its value.\n            ",
-          "inputSchema": {
-            "properties": {
-              "fields": {
-                "additionalProperties": true,
-                "title": "Fields",
-                "type": "object"
-              },
-              "item_id": {
-                "title": "Item Id",
-                "type": "string"
-              }
-            },
-            "required": [
-              "item_id",
-              "fields"
-            ],
-            "title": "set_plant_species_fieldsArguments",
-            "type": "object"
-          },
-          "name": "set_plant_species_fields",
-          "outputSchema": {
-            "description": "Result of set_plant_species_fields (#1168).\n\nIts own model rather than a ``WriteResult`` action, so the shared write result's\nschema (and every other write tool's published output schema) stays unchanged.",
-            "properties": {
-              "action": {
-                "const": "set_plant_species_fields",
-                "description": "The mutation performed.",
-                "title": "Action",
-                "type": "string"
-              },
-              "changed_fields": {
-                "description": "The species fields whose value really changed, in the Plant Details panel's order.",
-                "items": {
-                  "type": "string"
-                },
-                "title": "Changed Fields",
-                "type": "array"
-              },
-              "custom_plant_detail": {
-                "anyOf": [
-                  {
-                    "enum": [
-                      "created",
-                      "updated"
-                    ],
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "Whether the edit created a new custom-plant record or updated one.",
-                "title": "Custom Plant Detail"
-              },
-              "custom_plant_id": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "The custom-plant library record this edit was saved to: an existing one (one of list_custom_plants) or the new one the edit created.",
-                "title": "Custom Plant Id"
-              },
-              "item_id": {
-                "description": "The plant whose species fields were changed.",
-                "title": "Item Id",
-                "type": "string"
-              },
-              "max_spread_cm": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "The species' maximum spread now recorded, in cm (null when unset).",
-                "title": "Max Spread Cm"
-              },
-              "radius_cm": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "The plant's footprint radius after the edit, in cm.",
-                "title": "Radius Cm"
-              },
-              "undo_description": {
-                "description": "Stable English label of this undo step. One undo (Ctrl+Z, or the undo tool) restores the plant's species data and its footprint; the custom-plant library record is not undone.",
-                "title": "Undo Description",
-                "type": "string"
-              }
-            },
-            "required": [
-              "action",
-              "item_id",
-              "undo_description",
-              "changed_fields",
-              "radius_cm",
-              "max_spread_cm",
-              "custom_plant_id",
-              "custom_plant_detail"
-            ],
-            "title": "PlantSpeciesWriteResult",
             "type": "object"
           }
         },

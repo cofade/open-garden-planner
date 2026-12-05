@@ -6,7 +6,7 @@ from typing import Any
 
 from tests.parity.harness import Harness, Result
 from tests.parity.scenario import Bag, Refusal, Scenario, Variant
-from tests.parity.scenarios._common import bed, grouped_pair, make, plant, rectangle
+from tests.parity.scenarios._common import bed, grouped_pair, make, rectangle
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
 NO_OBJECT = f"No object with id {UNKNOWN}"
@@ -149,56 +149,6 @@ def _callout(h: Harness, bag: Bag) -> None:
     make(h, bag, "callout", object_type="GENERIC_CALLOUT", x=200.0, y=200.0, text="Look")
 
 
-def _tree_with_spread(h: Harness, bag: Bag) -> None:
-    """A tree with its species' current max spread in ``bag["spread"]`` (a no-op request)."""
-    _tree(h, bag)
-    bag["spread"] = h.setup("get_plant_details", {"item_id": bag["tree"]})["species"][
-        "max_spread_cm"
-    ]
-
-
-def _bare_tree(h: Harness, bag: Bag) -> None:
-    make(h, bag, "tree", object_type="TREE", x=800.0, y=600.0, radius=80.0)
-
-
-def _locked_tree(h: Harness, bag: Bag) -> None:
-    layer = h.setup("create_layer", {"name": "Locked"})["layer_id"]
-    _tree(h, bag)
-    h.setup("set_layer_property", {"layer_id": layer, "locked": True})
-
-
-def _custom_tree(h: Harness, bag: Bag) -> None:
-    """A plant carrying a custom-library species (``bag["custom"]``), ready to update."""
-    plant(h, bag)
-    bag["custom"] = h.setup(
-        "save_custom_plant",
-        {"common_name": "Scenario apple", "scientific_name": "Malus scenario",
-         "max_spread_cm": 100},
-    )["plant_id"]
-    h.setup("apply_custom_species", {"item_id": bag["plant"], "plant_id": bag["custom"]})
-
-
-def _check_species_fields(h: Harness, bag: Bag, result: Result) -> None:
-    value = result.value()
-    assert value["changed_fields"] == ["max_spread_cm"], value
-    assert value["radius_cm"] == 61.5, value  # 123 cm / 2: the footprint followed
-    assert value["custom_plant_id"] and value["custom_plant_detail"] == "created", value
-    species = h.setup("get_plant_details", {"item_id": bag["tree"]})["species"]
-    assert species["max_spread_cm"] == 123.0 and species["data_source"] == "custom", species
-
-
-def _check_custom_species_update(h: Harness, bag: Bag, result: Result) -> None:
-    value = result.value()
-    assert value["changed_fields"] == ["family"], value
-    assert (value["custom_plant_id"], value["custom_plant_detail"]) == (
-        bag["custom"], "updated")
-    species = h.setup("get_plant_details", {"item_id": bag["plant"]})["species"]
-    assert species["family"] == "Scenarioaceae", species
-    # the app-wide library record was updated too (NOT an undo step)
-    stored = {p["plant_id"]: p["species"] for p in h.setup("list_custom_plants")["plants"]}
-    assert stored[bag["custom"]]["family"] == "Scenarioaceae", stored[bag["custom"]]
-
-
 def _check_height_set(h: Harness, bag: Bag, result: Result) -> None:
     value = result.value()
     assert value["changed"] is True and value["explicit_height_cm"] == 520.0, value
@@ -291,38 +241,6 @@ SCENARIOS: dict[str, Scenario] = {
             Refusal(lambda bag: {"item_id": bag["tree"],
                                  "details": {"planting_date": "first of May"}},
                     "is no date; use YYYY-MM-DD, or null to remove it"),
-        ),
-    ),
-    "set_plant_species_fields": Scenario(
-        setup=_tree,
-        call=lambda bag: {"item_id": bag["tree"], "fields": {"max_spread_cm": 123.0}},
-        check=_check_species_fields,
-        variants=(
-            # #1168: an existing custom record is updated, not created again
-            Variant(lambda bag: {"item_id": bag["plant"],
-                                 "fields": {"family": "Scenarioaceae"}},
-                    setup=_custom_tree, check=_check_custom_species_update),
-        ),
-        refusals=(
-            Refusal(lambda bag: {"item_id": bag["tree"],
-                                 "fields": {"moon_phase": 3}},
-                    "is not an editable species field"),
-            Refusal(lambda bag: {"item_id": bag["tree"],
-                                 "fields": {"max_spread_cm": "wide"}},
-                    "max_spread_cm must be a number"),
-            Refusal(lambda bag: {"item_id": bag["tree"],
-                                 "fields": {"max_spread_cm": 20000}},
-                    "max_spread_cm must be from 0 to 10000"),
-            Refusal(lambda bag: {"item_id": bag["bed"], "fields": {"max_spread_cm": 45.0}},
-                    "not a plant, so set_plant_species_fields does not apply",
-                    setup=_one_bed),
-            Refusal(lambda bag: {"item_id": bag["tree"], "fields": {"family": "Locked"}},
-                    "is on a locked layer", setup=_locked_tree),
-            Refusal(lambda bag: {"item_id": bag["tree"], "fields": {"max_spread_cm": 45.0}},
-                    "has no species data yet", setup=_bare_tree),
-            Refusal(lambda bag: {"item_id": bag["tree"],
-                                 "fields": {"max_spread_cm": bag["spread"]}},
-                    "already has these species fields", setup=_tree_with_spread, redo=True),
         ),
     ),
     "set_object_height": Scenario(

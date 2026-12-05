@@ -61,6 +61,7 @@ from open_garden_planner.models.plant_data import (
     WaterNeeds,
 )
 from open_garden_planner.services import get_plant_library
+from open_garden_planner.services.bundled_species_db import merge_calendar_data
 from open_garden_planner.ui.canvas.items.garden_item import note_plan_changed
 from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.edible_parts import display_edible_parts, parse_edible_parts
@@ -886,11 +887,11 @@ class PlantDatabasePanel(QWidget):
     def _on_field_changed(self) -> None:
         """Handle field value changes - one committed edit, one undo step (#559, #1168).
 
-        The write is the agent's ``set_plant_species_fields``: the panel and the tool run
-        one operation. It saves the custom-plant library record first (not undoable,
-        #559), then the plant's species data and footprint are ONE undo step. The ticks
-        of one spin drag still merge into ONE step: the operation folds each tick into
-        the gesture's first command (``merge_into_last``).
+        The edited record is saved to the custom-plant library first (an app-wide store,
+        not undoable), then applied to the plant through the agent's
+        ``apply_custom_species``, which builds the panel's ``PlantSpeciesEditCommand``:
+        the species dict and the footprint undo together. A spin drag's ticks still merge
+        into ONE step (``merge_into_last``).
         """
         if not self._current_plant_item or not self._current_plant_data:
             return
@@ -900,10 +901,113 @@ class PlantDatabasePanel(QWidget):
         if signature == getattr(self, "_committed_species_form", None):
             return
 
+        # Update the PlantSpeciesData object
+        self._current_plant_data.common_name = self.common_edit.text().strip() or ""
+        self._current_plant_data.scientific_name = (
+            self.scientific_edit.text().strip() or "Unknown"
+        )
+        self._current_plant_data.family = self.family_edit.text().strip() or ""
+
+        # Enums from combo boxes
+        cycle_val = self.cycle_combo.currentData()
+        if cycle_val:
+            self._current_plant_data.cycle = PlantCycle(cycle_val)
+
+        flower_type_val = self.flower_type_combo.currentData()
+        if flower_type_val:
+            self._current_plant_data.flower_type = FlowerType(flower_type_val)
+
+        pollination_val = self.pollination_combo.currentData()
+        if pollination_val:
+            self._current_plant_data.pollination_type = PollinationType(pollination_val)
+
+        sun_val = self.sun_combo.currentData()
+        if sun_val:
+            self._current_plant_data.sun_requirement = SunRequirement(sun_val)
+
+        water_val = self.water_combo.currentData()
+        if water_val:
+            self._current_plant_data.water_needs = WaterNeeds(water_val)
+
+        # Numbers from spinboxes
+        max_height = self.max_height_spin.value()
+        self._current_plant_data.max_height_cm = max_height if max_height > 0 else None
+
+        max_spread = self.max_spread_spin.value()
+        self._current_plant_data.max_spread_cm = max_spread if max_spread > 0 else None
+
+        hardiness_min = self.hardiness_min_spin.value()
+        self._current_plant_data.hardiness_zone_min = (
+            int(hardiness_min) if hardiness_min > 0 else None
+        )
+
+        hardiness_max = self.hardiness_max_spin.value()
+        self._current_plant_data.hardiness_zone_max = (
+            int(hardiness_max) if hardiness_max > 0 else None
+        )
+
+        # Boolean from checkbox
+        self._current_plant_data.edible = self.edible_checkbox.isChecked()
+
+        # Edible parts (comma-separated list)
+        self._current_plant_data.edible_parts = parse_edible_parts(
+            self.edible_parts_edit.text(), self._current_plant_data.edible_parts
+        )
+
+        # Soil requirements (US-12.10d)
+        ph_min_val = self.ph_min_spin.value()
+        self._current_plant_data.ph_min = ph_min_val if ph_min_val > 0.0 else None
+        ph_max_val = self.ph_max_spin.value()
+        self._current_plant_data.ph_max = ph_max_val if ph_max_val > 0.0 else None
+        self._current_plant_data.n_demand = self.n_demand_combo.currentData()
+        self._current_plant_data.p_demand = self.p_demand_combo.currentData()
+        self._current_plant_data.k_demand = self.k_demand_combo.currentData()
+        self._current_plant_data.nutrient_demand = (
+            self.nutrient_demand_combo.currentData()
+        )
+
+        # Save the edited record to the custom-plant library first (an app-wide store,
+        # not undoable, #559), then give the plant that record through the agent's
+        # apply_custom_species, which builds the panel's PlantSpeciesEditCommand (#1168).
+        if not hasattr(self._current_plant_item, "metadata"):
+            return
+        custom_context = library_context(self)
+        plant_id = ""
+        try:
+            if self._current_plant_data.data_source == "custom":
+                # Already a custom plant - update it in the library (a record with no id,
+                # or one the library no longer holds, becomes a new record below)
+                plant_id = self._current_plant_data.source_id
+                if plant_id and custom_context.plant_library.get_plant(plant_id) is not None:
+                    save_custom_plant(
+                        custom_context, plant_id=plant_id,
+                        fields=self._current_plant_data.to_dict(), trusted=True,
+                    )
+                else:
+                    plant_id = ""
+            if not plant_id:
+                # A bundled/API record, or a custom one with no library id: create it
+                self._current_plant_data.data_source = "custom"
+                plant_id = save_custom_plant(
+                    custom_context, fields=self._current_plant_data.to_dict(),
+                    trusted=True,
+                )["plant_id"]
+                self._current_plant_data.source_id = plant_id
+        except OperationRefused as refused:
+            logger.warning("Custom plant not saved: %s", refused)
+            return
+        if not plant_id:
+            return
+
         from PyQt6.QtWidgets import QAbstractSpinBox
 
         from open_garden_planner.core.commands import PlantSpeciesEditCommand
-        from open_garden_planner.ui.operations.properties import edit_plant_species_fields
+        from open_garden_planner.ui.operations.context import in_plan_scene, item_context
+        from open_garden_planner.ui.operations.libraries import (
+            apply_custom_species,
+            custom_species_edit_command,
+            species_edit_values,
+        )
 
         item = self._current_plant_item
         sender = self.sender()
@@ -912,67 +1016,73 @@ class PlantDatabasePanel(QWidget):
         pending = self._last_spin_cmd
         merge_into_last = bool(
             spin is not None
-            and pending is not None
-            and getattr(pending, "_cmd_kind", None) == "species"
+            and isinstance(pending, PlantSpeciesEditCommand)
             and manager is not None
             and manager.peek_undo() is pending
             and getattr(pending, "_item", None) is item
             and self._last_spin_widget is spin
         )
-        if not edit_plant_species_fields(
-            self,
-            item,
-            self._species_form_values(),
-            manager,
-            merge_into_last=merge_into_last,
-        ):
-            return
-
-        # Keep the panel's model in step with the committed record (the library write
-        # above may have stamped a new custom id) without touching the widgets.
-        data = item.metadata.get("plant_species")
-        if isinstance(data, dict):
-            with contextlib.suppress(KeyError, ValueError):
-                self._current_plant_data = PlantSpeciesData.from_dict(data)
-        top = manager.peek_undo() if manager is not None else None
-        if isinstance(top, PlantSpeciesEditCommand):
-            top._cmd_kind = "species"  # type: ignore[attr-defined]
-            self._last_spin_cmd = top if spin is not None else None
-            self._last_spin_widget = spin
+        applied = False
+        if not in_plan_scene(item):
+            # A plant in no plan (a loose item a test builds): no plan to write, so the
+            # same builder is applied to it directly, as the panel always did.
+            old, new = species_edit_values(item, self._current_plant_data.to_dict())
+            if old is None or old != new:
+                custom_species_edit_command(item, old, new).execute()
+            applied = True
         else:
-            self._last_spin_cmd = None
-            self._last_spin_widget = None
-        self._committed_species_form = signature
+            context = item_context(self, item, manager)
+            if context is None:
+                return
+            try:
+                apply_custom_species(
+                    context, item_id=str(item.item_id), plant_id=plant_id,
+                    merge_into_last=merge_into_last, allow_constrained=True,
+                    allow_group_member=True,
+                )
+            except OperationRefused as refused:
+                if refused.code != "unchanged":
+                    logger.warning("Plant species not applied: %s", refused)
+                return
+            top = manager.peek_undo() if manager is not None else None
+            if isinstance(top, PlantSpeciesEditCommand):
+                self._last_spin_cmd = top if spin is not None else None
+                self._last_spin_widget = spin
+            else:
+                self._last_spin_cmd = None
+                self._last_spin_widget = None
+            applied = True
+        if applied:
+            # Keep the panel's model in step with the committed record (the library write
+            # may have stamped a new custom id) without touching the widgets.
+            data = item.metadata.get("plant_species")
+            if isinstance(data, dict):
+                with contextlib.suppress(KeyError, ValueError):
+                    self._current_plant_data = PlantSpeciesData.from_dict(data)
+            self._committed_species_form = signature
 
     def _species_form_signature(self) -> tuple:
         """Read only editable values, before library identity conversion."""
-        return tuple(self._species_form_values().values())
-
-    def _species_form_values(self) -> dict[str, Any]:
-        """The species fields as the panel's widgets hold them, keyed by the table (#1168).
-
-        Every field the panel edits comes from
-        ``core/plant_species_fields.SPECIES_FIELDS``, so the widgets and the operation's
-        allowed keys cannot drift apart. Edible parts are the panel's localized text;
-        they are parsed here, where the translation lives.
-        """
-        from open_garden_planner.core.plant_species_fields import SPECIES_FIELDS
-
-        previous = self._current_plant_data.edible_parts if self._current_plant_data else []
-        values: dict[str, Any] = {}
-        for field in SPECIES_FIELDS:
-            widget = getattr(self, field.widget)
-            if field.kind == "parts":
-                values[field.key] = parse_edible_parts(widget.text(), previous)
-            elif isinstance(widget, QComboBox):
-                values[field.key] = widget.currentData()
+        widgets = (
+            self.common_edit, self.scientific_edit, self.family_edit,
+            self.cycle_combo, self.flower_type_combo, self.pollination_combo,
+            self.sun_combo, self.water_combo, self.max_height_spin, self.max_spread_spin,
+            self.hardiness_min_spin, self.hardiness_max_spin, self.edible_checkbox,
+            self.edible_parts_edit, self.ph_min_spin, self.ph_max_spin,
+            self.n_demand_combo, self.p_demand_combo, self.k_demand_combo,
+            self.nutrient_demand_combo,
+        )
+        values: list[Any] = []
+        for widget in widgets:
+            if isinstance(widget, QComboBox):
+                values.append(widget.currentData())
             elif isinstance(widget, QDoubleSpinBox):
-                values[field.key] = widget.value()
+                values.append(widget.value())
             elif isinstance(widget, QCheckBox):
-                values[field.key] = widget.isChecked()
+                values.append(widget.isChecked())
             else:
-                values[field.key] = widget.text()
-        return values
+                values.append(widget.text())
+        return tuple(values)
 
     def _on_instance_field_changed(self) -> None:
         """Handle variety field change."""
@@ -2117,21 +2227,22 @@ class PlantDatabasePanel(QWidget):
             self.tr("Remove from Favorites") if is_fav else self.tr("Add to Favorites")
         )
 
-    def _apply_species_to_item(self, plant_item: QGraphicsItem, plant_id: str) -> bool:
+    def _apply_species_to_item(
+        self, plant_item: QGraphicsItem, plant_id: str
+    ) -> bool:
         """Give a plant a custom-library species: one undo step (#213, #826, #1168).
 
-        The agent's ``apply_custom_species`` (the operation Load Custom Plant, Create
-        Custom and the Ctrl+K search's custom results run): the library record merged
+        The agent's ``apply_custom_species`` (the operation Load Custom Plant and Create
+        Custom run, and the Ctrl+K search for a custom result): the library record merged
         with the bundled calendar, the plant's species name and its footprint. The
         question about a conflicting manual spacing override is asked here, before the
-        operation, and its answer is the operation's ``apply_database_size``; a plant the
+        operation, and its answer is the operation's ``database_size_answer``; a plant the
         operation refuses (a locked or grouped one) is refused BEFORE the question. A
         constrained plant takes the record as it always did here (``allow_constrained``,
         the panel's alone). Returns ``False`` when it was refused, with the reason in the
         canvas status bar.
         """
         from open_garden_planner.core.tools.refusal_messages import message_for
-        from open_garden_planner.services.bundled_species_db import merge_calendar_data
         from open_garden_planner.ui.operations.context import item_context
         from open_garden_planner.ui.operations.libraries import apply_custom_species
         from open_garden_planner.ui.operations.network import require_species_target
@@ -2155,7 +2266,7 @@ class PlantDatabasePanel(QWidget):
                 apply_database_size = self._confirm_apply_database_values()
             apply_custom_species(
                 context, item_id=item_id, plant_id=plant_id,
-                apply_database_size=apply_database_size, allow_constrained=True,
+                database_size_answer=apply_database_size, allow_constrained=True,
                 allow_group_member=True,
             )
         except OperationRefused as refused:
