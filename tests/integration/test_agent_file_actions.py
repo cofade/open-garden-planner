@@ -72,6 +72,13 @@ def _site_dxf(path: Path) -> Path:
 REMOTE_PLAN = Path(r"\\10.0.0.1\share\garden.ogp")
 
 
+def _local_unc(path: Path) -> str:
+    """The same path as a UNC path to this computer (``//localhost/<drive>$/...``)."""
+    drive = path.drive.rstrip(":")
+    rest = str(path)[len(path.drive) + 1:].replace("\\", "/")
+    return f"//localhost/{drive}$/{rest}"
+
+
 # ------------------------------------------------------------- PNG and SVG
 
 
@@ -170,14 +177,36 @@ def test_export_csv_over_mcp_replaces_an_existing_file(h: Harness, tmp_path: Pat
     ).is_error
 
 
-def test_export_csv_over_mcp_accepts_a_local_unc_and_reaches_the_writer(
-    h: Harness, monkeypatch: pytest.MonkeyPatch
+def test_export_csv_over_mcp_writes_a_local_unc_or_reaches_the_writer(
+    h: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The local host is accepted; the writer receives the UNC destination.
+    """The local host is accepted: a real write when the share is writable, else the writer.
 
-    The filesystem is mocked for the acceptance only (no admin share is assumed), so
-    this runs on every platform; the policy and the operation are the real ones.
+    On this Windows machine ``//localhost/<drive>$/...`` (the admin share) is writable,
+    so the real CSV writer writes the file. On a runner without that share (or on
+    POSIX) the filesystem is mocked for the local-host acceptance only and the writer
+    is stubbed; the policy and the operation are real either way. No skip.
     """
+    real_target: Path | None = None
+    if tmp_path.drive:
+        candidate = Path(_local_unc(tmp_path / "unc.csv"))
+        try:
+            candidate.parent.mkdir(parents=True, exist_ok=True)
+            candidate.write_text("probe", encoding="utf-8")
+            candidate.unlink()
+        except OSError:
+            real_target = None
+        else:
+            real_target = candidate
+    if real_target is not None:
+        result = h.call(
+            "export_csv", {"kind": "shopping_list", "file_path": str(real_target)}
+        )
+        assert not result.is_error, result.text
+        assert result.value()["file_path"] == str(real_target)
+        assert "category" in real_target.read_text(encoding="utf-8-sig")
+        return
+
     target = Path("//localhost/C$/ogp-test/unc.csv")
     written: list[Path] = []
 
@@ -209,6 +238,52 @@ def test_export_csv_over_mcp_refuses_other_computers_paths(
 def test_export_csv_over_mcp_refuses_a_drive_relative_path(h: Harness) -> None:
     result = h.call("export_csv", {"kind": "shopping_list", "file_path": "C:foo.csv"})
     assert result.is_error and "drive-relative" in result.text
+
+
+def test_open_plan_over_mcp_reads_a_relative_path_from_the_plan_folder(
+    h: Harness, tmp_path: Path
+) -> None:
+    plans = tmp_path / "plans"
+    plans.mkdir()
+    plan = plans / "garden.ogp"
+    h.project.save(h.scene, plan)
+    h.project._current_file = plan
+    result = h.call("open_plan", {"file_path": "garden.ogp", "force": True})
+    assert not result.is_error, result.text
+    assert result.value()["file_path"] == str(plan)
+    assert h.project.current_file == plan
+
+
+def test_export_csv_over_mcp_uses_a_relative_path_from_the_plan_folder(
+    h: Harness, tmp_path: Path
+) -> None:
+    original = h.project.current_file
+    plans = tmp_path / "plans"
+    plans.mkdir()
+    h.project._current_file = plans / "garden.ogp"
+    try:
+        result = h.call(
+            "export_csv", {"kind": "shopping_list", "file_path": "../relative.csv"}
+        )
+    finally:
+        h.project._current_file = original
+    target = tmp_path / "relative.csv"
+    assert not result.is_error, result.text
+    assert Path(result.value()["file_path"]).resolve() == target.resolve()
+    assert "category" in target.read_text(encoding="utf-8-sig")
+
+
+def test_export_csv_over_mcp_strips_trailing_dots_before_its_suffix(
+    h: Harness, tmp_path: Path
+) -> None:
+    result = h.call(
+        "export_csv",
+        {"kind": "shopping_list", "file_path": str(tmp_path / "dots.csv...")},
+    )
+    assert not result.is_error, result.text
+    assert (tmp_path / "dots.csv").exists()
+    assert not (tmp_path / "dots.csv....csv").exists()
+    assert result.value()["file_path"] == str(tmp_path / "dots.csv")
 
 
 def test_an_agents_relative_export_from_a_remote_plan_refuses_before_probing_it(
@@ -255,6 +330,53 @@ def test_an_agents_save_without_a_path_refuses_a_remote_plan(
         with monkeypatch.context() as patch:
             patch.setattr(Path, "exists", fail)
             result = h.call("save_plan", {})
+    finally:
+        h.project._current_file = original
+    assert result.is_error and "Network paths to other computers" in result.text
+
+
+def test_an_agents_photo_with_a_remote_plan_refuses_before_resolving_it(
+    h: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = h.project.current_file
+    h.project._current_file = REMOTE_PLAN
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the remote plan path was resolved")
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "resolve", fail)
+            result = h.call(
+                "add_journal_note",
+                {
+                    "x": 10.0,
+                    "y": 10.0,
+                    "text": "leaf",
+                    "photo_file": str(tmp_path / "leaf.png"),
+                },
+            )
+    finally:
+        h.project._current_file = original
+    assert result.is_error and "Network paths to other computers" in result.text
+
+
+def test_create_season_over_mcp_refuses_a_remote_source_for_an_agent(
+    h: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = h.project.current_file
+    h.project._current_file = REMOTE_PLAN
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the remote source plan was probed")
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "exists", fail)
+            result = h.call(
+                "create_season",
+                {"year": 2026, "file_path": str(tmp_path / "next.ogp")},
+            )
     finally:
         h.project._current_file = original
     assert result.is_error and "Network paths to other computers" in result.text

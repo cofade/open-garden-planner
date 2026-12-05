@@ -5145,6 +5145,8 @@ file is replaced. In an Agent API call (`AGENT_CALL`, set by `AgentHost.dispatch
 the operation body) a resolver re-checks the EFFECTIVE path after joining a relative or
 default name to the plan's folder, before the folder is probed; a plan on another
 computer is refused, and `save_plan` with no path refuses the current remote plan. The
+photo destination (next to the plan), the season destination, every linked season file
+and the season's source plan are checked too, before they are probed or written. The
 GUI's own dialogs do not run those refusals: a user who picks a network share there
 meant it. Each path-taking description states the rule from `PATH_READ_RULE` /
 `write_path_rule` (one constant per variant), and

@@ -430,6 +430,30 @@ def remove_background_image(ctx: OpContext, *, image_id: str) -> dict[str, Any]:
 # --------------------------------------------------------------------------- seasons
 
 
+def _check_agent_linked_seasons(pm: Any, current: Path | None) -> None:
+    """Refuse an agent's season read/write when a linked season file is on another computer.
+
+    ``season_entries`` checks ``exists()`` on every linked file, which would probe a
+    remote share. The GUI may do that for a share its owner picked; an agent call may
+    not (#1175 review). Text only: the paths are computed, never probed.
+    """
+    if not AGENT_CALL.get():
+        return
+    from open_garden_planner.services.agent.paths import PathRefused, check_agent_path
+
+    for entry in pm.linked_seasons:
+        text = entry.get("file") or ""
+        if not text:
+            continue
+        path = Path(text)
+        if current is not None and not path.is_absolute():
+            path = current.parent / path
+        try:
+            check_agent_path(str(path))
+        except PathRefused as refused:
+            raise OperationRefused(refused.code, str(refused)) from None
+
+
 def _same_path(a: Path, b: Path) -> bool:
     """Whether two paths name the same file (case and ``..`` as the system resolves them)."""
     if a.exists() and b.exists():
@@ -450,6 +474,8 @@ def _season_overview(ctx: OpContext) -> dict[str, Any]:
 @operation(domain="plan_setup", effect="read", gate="write_token")
 def list_seasons(ctx: OpContext) -> dict[str, Any]:
     """This plan's season year and its linked seasons with their file paths."""
+    pm = ctx.project_manager
+    _check_agent_linked_seasons(pm, pm.current_file)
     return _season_overview(ctx)
 
 
@@ -487,6 +513,15 @@ def create_season(
             "The plan has not been saved yet, and a season is linked to the saved plan file. "
             "Save it first with save_plan(file_path), then create the season.",
         )
+    if AGENT_CALL.get():
+        from open_garden_planner.services.agent.paths import PathRefused, check_agent_path
+
+        # The source plan is rewritten with the new season link; an agent must not touch
+        # it when the owner opened it on another computer (#1175 review).
+        try:
+            check_agent_path(str(current))
+        except PathRefused as refused:
+            raise OperationRefused(refused.code, str(refused)) from None
     if year == pm.season_year:
         raise OperationRefused(
             "year_exists",
@@ -513,6 +548,7 @@ def create_season(
             target = resolve_plan_relative(file_path.strip(), project_manager=pm)
         except PathRefused as refused:
             raise OperationRefused(refused.code, str(refused)) from None
+    _check_agent_linked_seasons(pm, current)
     if target.suffix.lower() != ".ogp":
         raise OperationRefused(
             "not_ogp", f"A season file must end in .ogp, got {target.name!r}."
