@@ -1028,6 +1028,23 @@ def _check_pairs(merged: dict[str, Any]) -> None:
             )
 
 
+def _symbol_backs_name(symbol: Any, scientific_name: Any) -> bool:
+    """Whether the bundled species under this name is the taxon the symbol belongs to.
+
+    ``usda_symbol`` is import-owned data for a bundled taxon. A custom copy keeps it only
+    while its scientific name is that taxon; renaming the copy to another species (or
+    editing the name before the first GUI save) drops the old symbol.
+    """
+    if not isinstance(symbol, str) or not symbol.strip():
+        return True
+    if not isinstance(scientific_name, str) or not scientific_name.strip():
+        return False
+    from open_garden_planner.services.bundled_species_db import get_species_entry
+
+    record = get_species_entry(scientific_name)
+    return bool(record) and str(record.get("usda_symbol", "")).strip() == symbol.strip()
+
+
 @operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",
            reason=APP_DATA_REASON)
 def save_custom_plant(
@@ -1063,6 +1080,9 @@ def save_custom_plant(
         scientific_name="", common_name=""
     ).to_dict()
     merged = {**base, **values, **dict.fromkeys(nulled)}
+    symbol = merged.get("usda_symbol")
+    if symbol and not _symbol_backs_name(symbol, merged.get("scientific_name", "")):
+        merged.pop("usda_symbol", None)
     if not trusted:
         if not (merged["scientific_name"] or merged["common_name"]):
             raise OperationRefused(

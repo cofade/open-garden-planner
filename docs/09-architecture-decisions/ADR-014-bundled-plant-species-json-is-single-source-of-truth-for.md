@@ -40,5 +40,7 @@ from a matching checklist row, removes it from a record that matches nothing, an
 cannot back. The one hand-set symbol is the importer's named `OVERRIDES` table (the
 cultivated apple), verified against the checklist on every run. Because a plan stores the
 species snapshot, the symbol also travels into every `.ogp` that places the plant; a
-wrong symbol that ships is therefore copied into users' files (§8.39). The credit is given
+wrong symbol that ships is therefore copied into users' files (§8.39). A custom-plant
+copy keeps the symbol only while its `scientific_name` is the bundled taxon the symbol
+belongs to; renaming the copy to another species clears it. The credit is given
 in the Data Sources dialog; terms and provenance: `resources/data/PROVENANCE.md`.

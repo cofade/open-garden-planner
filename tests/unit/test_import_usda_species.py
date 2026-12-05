@@ -908,3 +908,82 @@ def test_conflicting_grin_accepted_names_are_refused(imp: ModuleType) -> None:
         with pytest.raises(ValueError, match="conflict"):
             imp.parse_grin(header + rows)
     assert imp.parse_grin(header + first + first)["tipuana tipu"]["family"] == "Fabaceae"
+
+
+def test_the_apple_override_refuses_a_competing_valid_synonym(imp: ModuleType) -> None:
+    """A valid synonym of another accepted taxon is a contradiction, not a gap."""
+    competing = MALUS_CSV + (
+        '"MATO","","Malus tomata L.","","Rosaceae"\n'
+        '"MATO","MADOM","Malus domestica Borkh.","",""\n'
+    )
+    with pytest.raises(imp.OverrideError, match="contradict"):
+        imp.parse_plants(competing, overrides=imp.OVERRIDES)
+
+
+def test_a_row_cut_before_the_name_is_refused(imp: ModuleType, tmp_path: Path) -> None:
+    """A one-cell row must not be skipped as nameless and then clear the catalog."""
+    truncated = PLANTS_CSV.replace(
+        '"OLEU","","Olea europaea L.","common olive","Oleaceae",'
+        '"Perennial","Tree","L48 (I)"\n',
+        '"OLEU",\n',
+    )
+    with pytest.raises(ValueError, match="truncated"):
+        imp.parse_plants(truncated)
+
+    species = _species_file(imp, tmp_path, [
+        {"scientific_name": "Olea europaea", "common_name": "Olive",
+         "usda_symbol": "OLEU", "usda_duration": "Perennial"},
+    ])
+    bad = tmp_path / "cut-before-name.csv"
+    bad.write_text(truncated, encoding="utf-8")
+    base = ["--plants-csv", str(bad), "--species-json", str(species)]
+    before = species.read_bytes()
+    for flag in ("--check", "--write"):
+        assert imp.main([*base, flag]) == 2
+        assert species.read_bytes() == before
+
+
+def test_unclosed_csv_quoting_is_refused(imp: ModuleType, tmp_path: Path) -> None:
+    malformed = PLANTS_CSV + '"BROKEN","","Unclosed quote\n'
+    with pytest.raises(ValueError, match="malformed CSV"):
+        imp.parse_plants(malformed)
+
+    species = _species_file(imp, tmp_path, [
+        {"scientific_name": "Olea europaea", "common_name": "Olive", "usda_symbol": "OLEU"},
+    ])
+    bad = tmp_path / "malformed.csv"
+    bad.write_text(malformed, encoding="utf-8")
+    base = ["--plants-csv", str(bad), "--species-json", str(species)]
+    before = species.read_bytes()
+    for flag in ("--check", "--write"):
+        assert imp.main([*base, flag]) == 2
+        assert species.read_bytes() == before
+
+
+def test_a_nationally_ambiguous_name_is_not_matched_by_state_name(
+    imp: ModuleType, tmp_path: Path
+) -> None:
+    """The national checklist's Crocus collision must not be disambiguated by a state name."""
+    species = _species_file(imp, tmp_path, [
+        {"scientific_name": "Crocus vernus", "common_name": "Crocus"},
+    ])
+    national = tmp_path / "plants.csv"
+    national.write_text(
+        PLANTS_CSV
+        + '"CRVE4","","Crocus vernus (L.) Hill","dutch crocus","Iridaceae","","",""\n'
+        + '"CRAN5","CRVE9","Crocus vernus Mill.","","","","",""\n',
+        encoding="utf-8",
+    )
+    state = tmp_path / "state.csv"
+    state.write_text(
+        STATE_CSV.split("\n", 1)[0]
+        + '\n"CRVE4","","Crocus vernus (L.) Hill","dutch crocus","Iridaceae"\n',
+        encoding="utf-8",
+    )
+    base = ["--plants-csv", str(national), "--state-csv", str(state),
+            "--species-json", str(species)]
+    assert imp.main([*base, "--state", "AZ", "--write"]) == 0
+    record = json.loads(species.read_text(encoding="utf-8"))["plants"][0]
+    assert "usda_state_presence" not in record
+    assert "usda_symbol" not in record
+    assert imp.main([*base, "--state", "AZ", "--check"]) == 0

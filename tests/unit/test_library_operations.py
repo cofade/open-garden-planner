@@ -482,11 +482,55 @@ def test_a_trusted_save_keeps_the_import_owned_usda_symbol(
     refusal list above).
     """
     made = ops.save_custom_plant(
-        ctx, fields={"common_name": "Tomato copy", "usda_symbol": "SOLY2"}, trusted=True
+        ctx,
+        fields={
+            "common_name": "Tomato copy",
+            "scientific_name": "Solanum lycopersicum",
+            "usda_symbol": "SOLY2",
+        },
+        trusted=True,
     )
     plant = libs.plants.get_plant(made["plant_id"])
     assert plant is not None and plant.usda_symbol == "SOLY2"
     assert libs.plants.stored_record(made["plant_id"])["usda_symbol"] == "SOLY2"
+
+
+@pytest.mark.parametrize("trusted", [False, True])
+def test_a_renamed_custom_plant_drops_the_previous_usda_symbol(
+    ctx: OpContext, libs: Libraries, trusted: bool
+) -> None:
+    """The symbol belongs to the taxon; renaming the copy to another species clears it."""
+    made = ops.save_custom_plant(
+        ctx,
+        fields={
+            "common_name": "Tomato copy",
+            "scientific_name": "Solanum lycopersicum",
+            "usda_symbol": "SOLY2",
+        },
+        trusted=True,
+    )
+    plant_id = made["plant_id"]
+    ops.save_custom_plant(
+        ctx, plant_id=plant_id, fields={"scientific_name": "Lactuca sativa"}, trusted=trusted
+    )
+    assert libs.plants.get_plant(plant_id).usda_symbol == ""
+    assert "usda_symbol" not in libs.plants.stored_record(plant_id)
+
+
+def test_a_first_trusted_save_does_not_keep_another_species_symbol(
+    ctx: OpContext, libs: Libraries
+) -> None:
+    """A new custom copy whose name was edited before its first save has no old symbol."""
+    made = ops.save_custom_plant(
+        ctx,
+        fields={
+            "common_name": "Lettuce copy",
+            "scientific_name": "Lactuca sativa",
+            "usda_symbol": "SOLY2",
+        },
+        trusted=True,
+    )
+    assert libs.plants.get_plant(made["plant_id"]).usda_symbol == ""
 
 
 def test_a_custom_plant_joins_the_catalogue_the_tools_use(ctx: OpContext, libs: Libraries) -> None:

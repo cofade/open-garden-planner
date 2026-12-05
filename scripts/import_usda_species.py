@@ -42,7 +42,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from open_garden_planner.models.atomic_io import atomic_write_bytes
+# A source checkout's ``scripts/import_usda_species.py`` must run under the bare dev
+# interpreter as well as under an installed package: the atomic writer lives in ``src``.
+_SRC_DIR = Path(__file__).resolve().parents[1] / "src"
+if _SRC_DIR.is_dir() and str(_SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(_SRC_DIR))
 
 SPECIES_JSON = (
     Path(__file__).resolve().parents[1]
@@ -165,7 +169,10 @@ def _rows(text: str, delimiter: str | None) -> tuple[list[str], list[list[str]]]
     text = text.lstrip("﻿")
     if delimiter is None:
         delimiter = "\t" if text.split("\n", 1)[0].count("\t") > text.split("\n", 1)[0].count(",") else ","
-    rows = list(csv.reader(io.StringIO(text), delimiter=delimiter))
+    try:
+        rows = list(csv.reader(io.StringIO(text), delimiter=delimiter, strict=True))
+    except csv.Error as error:
+        raise ValueError(f"malformed CSV: {error}") from error
     if not rows:
         raise ValueError("empty input")
     return rows[0], rows[1:]
@@ -176,9 +183,12 @@ class PlantsCatalog(dict[str, dict[str, Any]]):
 
     ``symbols`` is collected before ambiguous names are removed, so a state checklist can
     still match a taxon by its accepted symbol when its unqualified name is a homonym.
+    ``ambiguous`` names the normalised names the parser removed because two taxa shared
+    them; a state list must not disambiguate one of those by name.
     """
 
     symbols: frozenset[str] = frozenset()
+    ambiguous: frozenset[str] = frozenset()
 
 
 def parse_plants(
@@ -223,18 +233,18 @@ def parse_plants(
     synonyms: dict[str, set[str]] = {}
     synonym_rows: set[tuple[str, str, str]] = set()
     for row in rows:
-        if not row:
+        if not row or not any(cell.strip() for cell in row):
             continue
+        missing = sorted(key for key, index in cols.items() if index >= len(row))
+        if missing:
+            raise ValueError(
+                f"PLANTS row {row!r} is truncated; missing column(s): {', '.join(missing)}"
+            )
         symbol, synonym_symbol = cell(row, "symbol"), cell(row, "synonym_symbol")
         raw = cell(row, "name")
         name = normalize_name(raw)
         if not name:
             continue
-        missing = sorted(key for key, index in cols.items() if index >= len(row))
-        if missing:
-            raise ValueError(
-                f"PLANTS row {raw!r} is truncated; missing column(s): {', '.join(missing)}"
-            )
         if not symbol:
             raise ValueError(f"PLANTS row {raw!r} has a name but no accepted Symbol")
         all_symbols.add(symbol)
@@ -283,10 +293,11 @@ def parse_plants(
             accepted[name] = by_symbol[symbol]
     for name, (symbol, _reason) in (overrides or {}).items():
         accepted[name] = _verified_override(
-            name, symbol, by_symbol, synonym_rows, accepted_symbols
+            name, symbol, by_symbol, synonym_rows, accepted_symbols, synonyms
         )
     catalogue = PlantsCatalog(accepted)
     catalogue.symbols = frozenset(all_symbols)
+    catalogue.ambiguous = frozenset(homonyms)
     return catalogue
 
 
@@ -294,6 +305,7 @@ def _verified_override(
     name: str, symbol: str, by_symbol: dict[str, dict[str, Any]],
     synonym_rows: set[tuple[str, str, str]],
     accepted_symbols: dict[str, set[str]],
+    synonyms: dict[str, set[str]],
 ) -> dict[str, Any]:
     evidence = OVERRIDE_EVIDENCE.get(name)
     if evidence is None or evidence[0] != symbol:
@@ -304,11 +316,13 @@ def _verified_override(
         raise OverrideError(
             f"override {name!r}: synonym row {evidence[0]}/{evidence[1]} "
             f"{evidence[2]!r} is not in the checklist")
-    wrong = sorted(accepted_symbols.get(name, set()) - {symbol})
-    if wrong:
+    competing = sorted(
+        (accepted_symbols.get(name, set()) | synonyms.get(name, set())) - {symbol}
+    )
+    if competing:
         raise OverrideError(
-            f"override {name!r} -> {symbol} contradicts the checklist's own accepted "
-            f"symbol(s) {', '.join(wrong)}; remove the override")
+            f"override {name!r} -> {symbol} contradicts the checklist's own accepted or "
+            f"valid-synonym symbol(s) {', '.join(competing)}; remove the override")
     return by_symbol[symbol]
 
 
@@ -457,6 +471,7 @@ def merge_all(
     """
     changes: dict[str, list[str]] = {}
     unmatched: list[str] = []
+    ambiguous = getattr(plants, "ambiguous", frozenset()) if plants is not None else frozenset()
     for record in data["plants"]:
         key = normalize_name(record["scientific_name"])
         p = plants.get(key) if plants is not None else None
@@ -469,8 +484,11 @@ def merge_all(
         for k in stale:
             del record[k]
         changed = list(stale)
-        if p or g or state_names is not None:
-            changed += merge_record(record, p, g, state_names, state)
+        # A name the national parser found ambiguous must not be resolved by a state list's
+        # name; the state may still match a taxon absent from the national input.
+        state_for_record = None if key in ambiguous and plants is not None else state_names
+        if p or g or state_for_record is not None:
+            changed += merge_record(record, p, g, state_for_record, state)
         if changed:
             changes[record["scientific_name"]] = list(dict.fromkeys(changed))
     return changes, unmatched
@@ -578,6 +596,8 @@ def main(argv: Iterable[str] | None = None) -> int:
     for name, keys in changes.items():
         print(f"  {name}: {', '.join(keys)}")
     if args.write and not args.check:
+        from open_garden_planner.models.atomic_io import atomic_write_bytes
+
         atomic_write_bytes(path, dumps(data).encode("utf-8"), preserve_mode=True)
         print(f"wrote {path}")
     if args.check and changes:

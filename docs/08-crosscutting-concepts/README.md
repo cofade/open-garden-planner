@@ -12079,4 +12079,6 @@ loosen.
   checklist it reads and refuses to run without.
 - **Saved plans keep what they were given.** A plan stores the species snapshot with its
   symbol, so a wrong symbol that ships is copied into users' files: verify with `--check`
-  against a fresh checklist before a release.
+  against a fresh checklist before a release. A custom-plant copy keeps the symbol only
+  while its scientific name is the bundled taxon the symbol belongs to; renaming the copy
+  to another species clears it.
