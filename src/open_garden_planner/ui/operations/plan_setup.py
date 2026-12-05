@@ -589,11 +589,17 @@ def create_season(
             target = resolve_plan_relative(file_path.strip(), project_manager=pm)
         except PathRefused as refused:
             raise OperationRefused(refused.code, str(refused)) from None
+    from open_garden_planner.services.agent.paths import PathRefused, with_forced_suffix
+
+    # The writer forces .ogp; normalize the FINAL destination first, so the exists,
+    # alias, current-plan and linked-file checks see the path that will be written.
+    # bed.OGP must not pass the checks and then overwrite bed.ogp on a case-sensitive
+    # filesystem (#1175 review).
+    try:
+        target = with_forced_suffix(target, ".ogp")
+    except PathRefused as refused:
+        raise OperationRefused(refused.code, str(refused)) from None
     _check_agent_linked_seasons(pm, current)
-    if target.suffix.lower() != ".ogp":
-        raise OperationRefused(
-            "not_ogp", f"A season file must end in .ogp, got {target.name!r}."
-        )
     if not target.parent.is_dir():
         raise OperationRefused("no_folder", f"The folder does not exist: {target.parent}")
     linked = [

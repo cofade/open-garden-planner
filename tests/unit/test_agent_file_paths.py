@@ -37,6 +37,7 @@ from mcp.server.fastmcp.exceptions import ToolError
 from open_garden_planner.agent_api.providers import OperationDispatcher
 from open_garden_planner.agent_api.registry import Registrar
 from open_garden_planner.agent_api.tools import files, garden, plan_setup, view3d
+from open_garden_planner.config import paths as paths_module
 from open_garden_planner.core.operations import AGENT_CALL, OperationRefused
 from open_garden_planner.core.project import ProjectManager
 from open_garden_planner.services.agent import paths as path_policy
@@ -363,6 +364,58 @@ def test_a_gui_call_may_resolve_against_a_remote_plan(
     monkeypatch.setattr(Path, "is_dir", lambda _self: True)
     resolved = path_policy.resolve_plan_relative("out.csv", project_manager=manager)
     assert resolved == Path(r"\\10.0.0.1\share\out.csv")
+
+
+def test_an_agent_default_path_with_remote_documents_refuses_before_creating(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An unsaved plan's Documents default is checked before get_projects_dir mkdir."""
+    manager = ProjectManager()
+    monkeypatch.setattr(
+        paths_module, "get_documents_dir",
+        lambda: Path(r"\\10.0.0.1\share\Documents"),
+    )
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the Documents folder was created or probed")
+
+    token = AGENT_CALL.set(True)
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "mkdir", fail)
+            patch.setattr(Path, "is_dir", fail)
+            with pytest.raises(path_policy.PathRefused) as refused:
+                path_policy.resolve_plan_relative("x.csv", project_manager=manager)
+    finally:
+        AGENT_CALL.reset(token)
+    assert refused.value.code == "network_path"
+
+
+def test_an_agent_default_export_with_remote_documents_refuses_before_creating(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = ProjectManager()
+    monkeypatch.setattr(
+        paths_module, "get_documents_dir",
+        lambda: Path(r"\\10.0.0.1\share\Documents"),
+    )
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the Documents folder was created or probed")
+
+    token = AGENT_CALL.set(True)
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "mkdir", fail)
+            patch.setattr(Path, "is_dir", fail)
+            with pytest.raises(path_policy.PathRefused) as refused:
+                path_policy.resolve_export_path(
+                    None, default_filename="x.csv", suffix=".csv",
+                    project_manager=manager,
+                )
+    finally:
+        AGENT_CALL.reset(token)
+    assert refused.value.code == "network_path"
 
 
 # -- the allowed paths, over every tool ----------------------------------------------

@@ -410,14 +410,14 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
             Fails if the plan has never been saved (save_plan first), if year is not a whole
             number from 2000 to 2100, if the plan is that year's season or already links
-            that year in another file, if file_path does not end in .ogp, its folder does not
-            exist, it is the plan's own file, or it already exists.
+            that year in another file, if the folder of file_path does not exist, if it is
+            the plan's own file, or if it already exists.
 
             Args:
                 year: The new season's year.
-                file_path: Where to write it; leave it out for the default name. A
-                    different suffix is refused (it must end in .ogp), and an existing
-                    season file is refused, never overwritten. {path_rule}
+                file_path: Where to write it; leave it out for the default name. The
+                    file gets the .ogp suffix (a different suffix is replaced), and an
+                    existing season file is refused, never overwritten. {path_rule}
                 keep_plants: True to carry annual plants over as well.
             """
             result = await anyio.to_thread.run_sync(
