@@ -69,7 +69,7 @@ def _site_dxf(path: Path) -> Path:
 
 
 #: A plan on another computer, as the owner may have opened it before asking an agent.
-REMOTE_PLAN = Path(r"\\10.0.0.1\share\garden.ogp")
+REMOTE_PLAN = Path("//10.0.0.1/share/garden.ogp")
 
 
 def _local_unc(path: Path) -> str:

@@ -639,7 +639,7 @@ def test_create_season_refuses_a_remote_plan_for_an_agent_before_probing_it(
     ctx: OpContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _saved(ctx, tmp_path)
-    ctx.project_manager._current_file = Path(r"\\10.0.0.1\share\garden.ogp")
+    ctx.project_manager._current_file = Path("//10.0.0.1/share/garden.ogp")
 
     def fail(*_args: Any, **_kwargs: Any) -> Any:
         raise AssertionError("the remote plan folder was probed")
@@ -657,7 +657,7 @@ def test_create_season_refuses_a_remote_source_plan_for_an_agent_before_probing(
     ctx: OpContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _saved(ctx, tmp_path)
-    ctx.project_manager._current_file = Path(r"\\10.0.0.1\share\garden.ogp")
+    ctx.project_manager._current_file = Path("//10.0.0.1/share/garden.ogp")
 
     def fail(*_args: Any, **_kwargs: Any) -> Any:
         raise AssertionError("the remote source plan was probed")
@@ -679,7 +679,7 @@ def test_create_season_refuses_a_remote_linked_season_for_an_agent_before_probin
 ) -> None:
     _saved(ctx, tmp_path)
     ctx.project_manager._linked_seasons = [
-        {"year": 2024, "file": r"\\10.0.0.1\share\2024.ogp"}
+        {"year": 2024, "file": "//10.0.0.1/share/2024.ogp"}
     ]
 
     def fail(*_args: Any, **_kwargs: Any) -> Any:
@@ -702,7 +702,7 @@ def test_list_seasons_refuses_a_remote_linked_season_for_an_agent_before_probing
 ) -> None:
     _saved(ctx, tmp_path)
     ctx.project_manager._linked_seasons = [
-        {"year": 2024, "file": r"\\10.0.0.1\share\2024.ogp"}
+        {"year": 2024, "file": "//10.0.0.1/share/2024.ogp"}
     ]
 
     def fail(*_args: Any, **_kwargs: Any) -> Any:

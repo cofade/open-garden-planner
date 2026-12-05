@@ -367,7 +367,7 @@ def test_the_literal_paths_of_the_finding_are_refused() -> None:
 
 def _remote_manager() -> ProjectManager:
     manager = ProjectManager()
-    manager._current_file = Path(r"\\10.0.0.1\share\garden.ogp")
+    manager._current_file = Path("//10.0.0.1/share/garden.ogp")
     return manager
 
 
@@ -388,7 +388,7 @@ def test_a_gui_call_may_resolve_against_a_remote_plan(
     manager = _remote_manager()
     monkeypatch.setattr(Path, "is_dir", lambda _self: True)
     resolved = path_policy.resolve_plan_relative("out.csv", project_manager=manager)
-    assert resolved == Path(r"\\10.0.0.1\share\out.csv")
+    assert resolved == Path("//10.0.0.1/share/out.csv")
 
 
 def test_an_agent_default_path_with_remote_documents_refuses_before_creating(
@@ -398,7 +398,7 @@ def test_an_agent_default_path_with_remote_documents_refuses_before_creating(
     manager = ProjectManager()
     monkeypatch.setattr(
         paths_module, "get_documents_dir",
-        lambda: Path(r"\\10.0.0.1\share\Documents"),
+        lambda: Path("//10.0.0.1/share/Documents"),
     )
 
     def fail(*_args: Any, **_kwargs: Any) -> Any:
@@ -422,7 +422,7 @@ def test_an_agent_default_export_with_remote_documents_refuses_before_creating(
     manager = ProjectManager()
     monkeypatch.setattr(
         paths_module, "get_documents_dir",
-        lambda: Path(r"\\10.0.0.1\share\Documents"),
+        lambda: Path("//10.0.0.1/share/Documents"),
     )
 
     def fail(*_args: Any, **_kwargs: Any) -> Any:
@@ -546,7 +546,7 @@ def test_an_agent_photo_with_a_remote_plan_refuses_before_probing_it(
 ) -> None:
     """The photo destination is the remote plan's folder: check it before project_directory."""
     manager = ProjectManager()
-    manager._current_file = Path(r"\\10.0.0.1\share\garden.ogp")
+    manager._current_file = Path("//10.0.0.1/share/garden.ogp")
 
     def fail(*_args: Any, **_kwargs: Any) -> Any:
         raise AssertionError("the remote plan path was resolved")
