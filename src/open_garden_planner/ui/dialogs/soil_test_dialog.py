@@ -44,7 +44,6 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.i18n import LocalizedNumber, format_decimal
 from open_garden_planner.core.operations import OperationRefused
-from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE
 from open_garden_planner.models.amendment import AmendmentRecommendation
 from open_garden_planner.models.soil_test import (
     LAB_PPM_KEYS,
@@ -176,12 +175,6 @@ class SoilTestDialog(QDialog):
         # Date row
         meta_form = QFormLayout()
         self._date_edit = as_date_field(QDateEdit())
-        # The plan's supported date range (the same bounds the write operations
-        # check), so the dialog cannot produce a date its operation refuses (#1169).
-        self._date_edit.setDateRange(
-            QDate(MIN_PLAN_DATE.year, MIN_PLAN_DATE.month, MIN_PLAN_DATE.day),
-            QDate(MAX_PLAN_DATE.year, MAX_PLAN_DATE.month, MAX_PLAN_DATE.day),
-        )
         today = _date.today()
         self._date_edit.setDate(QDate(today.year, today.month, today.day))
         meta_form.addRow(self.tr("Date"), self._date_edit)
@@ -395,7 +388,15 @@ class SoilTestDialog(QDialog):
         return row
 
     def _on_edit_record(self, rec: SoilTestRecord) -> None:
-        """Open a sub-dialog in edit mode for ``rec`` (issue #171)."""
+        """Open a sub-dialog in edit mode for ``rec`` (issue #171).
+
+        A laboratory record staying in Lab mode is saved through
+        ``edit_lab_soil_test``, the body the agent's tool runs (#1169), so the dialog
+        and the Agent API cannot validate or write it differently. The date is passed
+        only when the user changed it: an older stored date outside the plan's
+        supported range therefore survives an unrelated edit (it is shown, not
+        clamped, and the operation would refuse it if it were sent).
+        """
         sub = SoilTestDialog(
             parent=self,
             target_id=self._target_id,
@@ -407,12 +408,37 @@ class SoilTestDialog(QDialog):
         )
         if sub.exec() != QDialog.DialogCode.Accepted:
             return
+        from open_garden_planner.ui.operations.garden import edit_lab_soil_test
         from open_garden_planner.ui.operations.records import edit_soil_record
 
         new_record = sub.result_record()
+        was_lab = rec.mode == "lab" or any(
+            getattr(rec, key) is not None for key in LAB_PPM_KEYS
+        )
+        operation_context = self._operation_context
+        if operation_context is None:  # the History buttons are only built with it
+            return
+        bed_id = None if self._target_id == "global" else self._target_id
         # A record deleted elsewhere is refused; the reload below shows the truth.
         with contextlib.suppress(OperationRefused):
-            edit_soil_record(self._operation_context, self._target_id, new_record)
+            if was_lab and new_record.mode == "lab":
+                ppm: dict[str, float] = {
+                    key: getattr(new_record, key)
+                    for key in LAB_PPM_KEYS
+                    if getattr(new_record, key) is not None
+                }
+                edit_lab_soil_test(
+                    operation_context,
+                    record_id=rec.id,
+                    bed_id=bed_id,
+                    ppm=ppm,
+                    ph=new_record.ph,
+                    soil_texture=new_record.soil_texture,
+                    date=new_record.date if new_record.date != rec.date else None,
+                    notes=new_record.notes,
+                )
+            else:
+                edit_soil_record(operation_context, self._target_id, new_record)
         self._reload_history_after_change()
 
     def _on_delete_record(self, rec: SoilTestRecord) -> None:

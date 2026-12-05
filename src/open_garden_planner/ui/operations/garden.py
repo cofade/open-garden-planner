@@ -1193,7 +1193,7 @@ def record_lab_soil_test(
     )
     from open_garden_planner.ui.operations import records
 
-    target_id, _name, _is_global = soil_target(ctx, bed_id)
+    target_id = _record_soil_target(ctx, bed_id)
     if not isinstance(date, str) or not date.strip():
         raise OperationRefused(
             "invalid_date", "date is required: pass the sample date as YYYY-MM-DD."

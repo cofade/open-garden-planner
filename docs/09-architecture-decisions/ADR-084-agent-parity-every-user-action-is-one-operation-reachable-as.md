@@ -1883,15 +1883,18 @@ autonomous #826 run; the owner may overrule each.
   refresh the soil surfaces through `records.refresh_after_soil_write`.
 - **One key table.** `models/soil_test.LAB_PPM_FIELDS` is the laboratory nutrient list the
   dialog's spin boxes and both tools read (keys, ppm range); a drift test pins it against the
-  record's own `*_ppm` fields and the dialog's panel. The dialog's date field is bounded by
-  `core.sim_clock.MIN_PLAN_DATE`/`MAX_PLAN_DATE`, the range the operation validates.
-- **The dialog's lab-mode Save runs the operation.** `GardenPlannerApp._open_soil_test_dialog`
-  writes a lab-mode answer through `record_lab_soil_test` (the Save is declared with
-  `bind_signal(..., op="record_lab_soil_test")`, the binding module's GUI declaration); kit
-  mode keeps the shared record helper. The operation's
-  refusals are mapped to translated status texts (`GardenPlannerApp.lab_soil_refusal_messages`,
-  `garden.LAB_SOIL_CODES`). `edit_soil_test`'s parameters and description are unchanged; only
-  its `lab_record` refusal message names `edit_lab_soil_test`.
+  record's own `*_ppm` fields and the dialog's panel. The operations enforce the
+  `core.sim_clock.MIN_PLAN_DATE`/`MAX_PLAN_DATE` plan date range; the dialog shows a stored
+  date unchanged (an older out-of-range date survives an unrelated History edit, which sends
+  the date only when the user changed it).
+- **The dialog's lab-mode writes run the operations.** `GardenPlannerApp._open_soil_test_dialog`
+  writes every Lab-mode answer through `record_lab_soil_test` - an empty ppm is refused, not
+  stored - and the History tab's edit of a lab record staying in Lab mode runs
+  `edit_lab_soil_test` (the Save is declared `op=` in `ui/operations/binding.py`); kit mode
+  keeps the shared record helper. The operations' refusals are mapped to translated status
+  texts (`GardenPlannerApp.lab_soil_refusal_messages`, `garden.LAB_SOIL_CODES`).
+  `edit_soil_test`'s parameters and description are unchanged; only its `lab_record` refusal
+  message names `edit_lab_soil_test`.
 
 ## ADR-084 addendum: the agent file path policy (#1175)
 

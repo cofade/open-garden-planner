@@ -24,6 +24,7 @@ from open_garden_planner.ui.dialogs import SoilTestDialog
 from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.operations.garden import (
     edit_lab_soil_test,
+    list_soil_tests,
     record_lab_soil_test,
     record_soil_test,
 )
@@ -74,6 +75,13 @@ def _state(ctx: OpContext) -> tuple[Any, int]:
     return ctx.project_manager.soil_tests, ctx.command_manager.undo_depth
 
 
+def _refresh_counts(ctx: OpContext) -> tuple[int, int]:
+    """The stand-in calendar/Tasks refresh counters (``tests.records_helpers``)."""
+    refreshes = cast(Any, ctx).refreshes
+    return int(refreshes.calendar), int(refreshes.tasks)
+
+
+
 def _first_id(ctx: OpContext, target: str) -> str:
     return str(ctx.soil_service.get_history(target).records[0].id)
 
@@ -111,7 +119,7 @@ def test_the_dialog_stores_every_ppm_field(qtbot: Any) -> None:
 def test_record_writes_the_lab_record_in_one_undo_step_and_refreshes(ctx: OpContext) -> None:
     bed = add_bed(ctx)
     before = _state(ctx)
-    calendar, tasks = ctx.refreshes.calendar, ctx.refreshes.tasks  # type: ignore[attr-defined]
+    calendar, tasks = _refresh_counts(ctx)
     result = _record(ctx, bed)
     assert (result["action"], result["undo_description"]) == (
         "record_lab_soil_test", "Add soil test")
@@ -123,7 +131,7 @@ def test_record_writes_the_lab_record_in_one_undo_step_and_refreshes(ctx: OpCont
         "2026-04-01", 6.4, 40.0, 12.5)
     assert (record.n_level, record.p_level, record.soil_texture, record.notes) == (
         None, None, "loamy", "lab report")
-    assert (ctx.refreshes.calendar, ctx.refreshes.tasks) == (calendar + 1, tasks + 1)  # type: ignore[attr-defined]
+    assert _refresh_counts(ctx) == (calendar + 1, tasks + 1)
     ctx.command_manager.undo()
     assert _state(ctx) == before
     ctx.command_manager.redo()
@@ -229,6 +237,17 @@ def test_record_on_the_plan_default(ctx: OpContext) -> None:
     result = _record(ctx, None)
     assert result["target_id"] == "global"
     assert ctx.soil_service.get_history("global").records[0].mode == "lab"
+
+
+def test_a_non_canonical_uuid_spelling_reaches_the_same_record(ctx: OpContext) -> None:
+    """Record, list and edit resolve the target the same way (#1169 review)."""
+    bed = add_bed(ctx)
+    result = _record(ctx, bed.upper())
+    assert result["target_id"] == bed  # stored under the canonical spelling
+    listed = list_soil_tests(ctx, bed_id=bed.upper())
+    assert [r["record_id"] for r in listed["records"]] == [result["record_id"]]
+    _edit(ctx, result["record_id"], bed.upper(), ppm={"n_ppm": 55.0})
+    assert ctx.soil_service.get_history(bed).records[0].n_ppm == 55.0
 
 
 def test_edit_changes_one_ppm_value_and_undo_restores_it(ctx: OpContext) -> None:
