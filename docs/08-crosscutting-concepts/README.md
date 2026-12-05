@@ -5011,7 +5011,8 @@ x east, y north, z up, cm. **While only the plan is shown (#736, ADR-034 addendu
 starts the workspace's engine UNSEEN (`Workspace.serve_agent`, `Quick3DHost.show_unseen`); the
 provider asks again on its worker thread every 0.25 s for up to 20 s (`AGENT_BUILD_WAIT_S`), one
 short main-thread hop each, then answers "warming up"; the engine goes `AGENT_WARM_MS` (120 s)
-after the last request, and the owner opening 3D replaces it with the owner's own. The picture's
+after the last request, and the owner opening 3D replaces it with the owner's own. This costs
+graphics memory, not data (#1181). The picture's
 camera gets its own plant detail, upgrade only (`ForgeWorker.agent_eyes`). While the unseen engine
 starts and builds, the window's status bar says "An AI assistant is preparing a 3D picture…"
 (`Workspace.agent_notice`, painted with `repaint()` before the work, cleared when the engine is

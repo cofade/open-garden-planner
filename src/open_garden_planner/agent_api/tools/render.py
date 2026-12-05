@@ -119,6 +119,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         Nothing has changed then. It also says so at once while the user records a camera
         tour, or when 3D is not available on this computer.
 
+        The first call starts the 3D engine in the background and keeps it ready for
+        about two minutes; this costs graphics memory, not data.
+
         Args:
             eye_x: Camera position east, scene cm. Give all six of eye_* and target_*, or
                 none of them for the owner's current view.

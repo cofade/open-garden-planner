@@ -177,6 +177,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             document or is useless. The canvas keeps the current size unless
             you give one.
 
+            The plan date follows the app's sun clock; a date set with set_sun_clock
+            stays in effect for the new plan.
+
             This DISCARDS the open document, so it is refused when the plan
             has unsaved changes unless force=true. The GUI asks the user at
             that point; an agent cannot raise a prompt, so it must be told

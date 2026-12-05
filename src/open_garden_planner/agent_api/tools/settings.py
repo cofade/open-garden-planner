@@ -34,7 +34,10 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         whether a change shows only after the app is restarted (the language). These are
         the user's own choices: the theme, the language, auto-save, the View-menu
         overlays and snapping aids, touch gestures, the frost-warning limits, the startup
-        flags and the 3D look. Settings of the Agent API itself, its token and stored API
+        flags and the 3D look. The measurement units are listed too: unit_preset, the six
+        per-quantity choices unit_length, unit_area, unit_volume, unit_temperature,
+        unit_precipitation and unit_mass, and skipped_version (the release tag the update
+        bar was told to skip). Settings of the Agent API itself, its token and stored API
         keys are never listed and cannot be read or changed.
         """
         result = await anyio.to_thread.run_sync(lambda: providers.call("get_app_settings"))

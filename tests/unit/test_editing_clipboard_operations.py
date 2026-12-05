@@ -351,6 +351,19 @@ def test_a_lone_roof_ridge_cannot_be_pasted(ctx: OpContext) -> None:
     assert (_depth(ctx), _count(ctx)) == (depth, count)
 
 
+def test_a_clipboard_the_serializer_cannot_rebuild_refuses_nothing_created(
+    ctx: OpContext,
+) -> None:
+    """#1181: the second refusal the paste description now lists."""
+    ctx.view._clipboard = [{"object_type": "GENERIC_RECTANGLE"}]
+    ctx.view._clipboard_guild_members = {}
+    depth, count = _depth(ctx), _count(ctx)
+    with pytest.raises(OperationRefused) as refused:
+        paste_objects(ctx)
+    assert refused.value.code == "nothing_created"
+    assert (_depth(ctx), _count(ctx)) == (depth, count)
+
+
 def test_a_pasted_house_gets_its_own_ridge_in_the_same_step(ctx: OpContext) -> None:
     from open_garden_planner.ui.canvas.roof_ridge_link import linked_ridge
 

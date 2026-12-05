@@ -283,7 +283,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
             Fails with the blocker's sentence (not_open, warming_up, recording,
             unavailable, memory, device_lost) when no picture can be taken, if size is
-            unknown, or if the folder of file_path does not exist.
+            unknown, if the folder of file_path does not exist, or if the picture is
+            rendered but the file cannot be written (write_failed).
 
             Args:
                 file_path: Optional destination; .png, .jpg or .jpeg (any other suffix

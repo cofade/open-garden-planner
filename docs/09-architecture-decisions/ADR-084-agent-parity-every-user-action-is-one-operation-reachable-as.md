@@ -1883,3 +1883,14 @@ autonomous #826 run; the owner may overrule each.
   replaced. Every path-taking description states the rule from one constant per variant
   (`PATH_READ_RULE`, `write_path_rule`), and the drift test derives its tool list from
   `tests/data/agent_api_surface.json`.
+
+## ADR-084 addendum: six corrected tool descriptions (#1181)
+
+- **Descriptions corrected.** `get_app_settings` now names the unit settings and
+  `skipped_version`; `set_view_state` reports an unchanged fullscreen preview only when it
+  actually changed (a result-content fix; the return type is unchanged); `paste_objects`
+  lists `ridge_only` and `nothing_created`; `save_3d_photo` lists `write_failed`;
+  `render_3d_view` says the first call starts the 3D engine and keeps it ready for about
+  two minutes at a cost of graphics memory, not data (also in section 8.19); and
+  `new_plan` says the plan date follows the app's sun clock. No name, parameter or return
+  type changed.

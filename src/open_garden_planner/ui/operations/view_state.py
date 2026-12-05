@@ -261,7 +261,7 @@ def _apply_view(
 
     view = ctx.view
     changed: list[str] = []
-    if preview is False:
+    if preview is False and controls.preview_active:
         controls.set_preview(False)
         changed.append("fullscreen_preview")
     if rect is not None or zoom is not None or cx is not None or cy is not None:
@@ -292,7 +292,7 @@ def _apply_view(
     if soil_parameter is not None:
         controls.set_soil_parameter(soil_parameter.strip().lower())
         changed.append("soil_parameter")
-    if preview is True:
+    if preview is True and not controls.preview_active:
         controls.set_preview(True)
         changed.append("fullscreen_preview")
     return changed
