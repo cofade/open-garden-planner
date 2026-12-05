@@ -282,6 +282,10 @@ powershell -File smoke.ps1
   "Current work" section, then `git status` and `git log --oneline -20`.
 - Current release: **v1.50.3** (2026-12-04). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
+- The Fable-review follow-up package (#1168, #1169, #1170, #1174, #1175, #1181)
+  is in draft PR #1189. The full suite, the frozen exe smoke/selftest and the live
+  dogfood pass; it waits for the owner's manual test before it may be marked ready.
+  The mixed-selection background-image drag is deferred to #1188.
 - Open follow-ups: #1061 (3D backlog smells, `priority: high`), #804 (a year lapse;
   a recorded tour costs ~11-17 MB a date), #855 (open-frame path cost at a grazing
   sun), #1029 (remaining SVG polish: oblique/curved clipped strokes, halo metrics,
