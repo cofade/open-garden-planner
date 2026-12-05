@@ -239,6 +239,16 @@
     "state": "OPEN",
     "title": "feat: Fable-review P0/P1 follow-ups (#1168, #1169, #1170, #1174, #1175, #1181)"
   },
+  "1190": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Soil Test: kit record is saved as Laboratory with prefilled ppm (hidden lab values leak into kit mode)"
+  },
+  "1191": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Soil test kit levels: inconsistent categories across nutrients and no numeric scale"
+  },
   "12": {
     "is_pr": true,
     "state": "MERGED",
