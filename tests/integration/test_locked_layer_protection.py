@@ -100,7 +100,7 @@ def test_the_delete_key_refuses_a_locked_plant_and_keeps_everything(
     said = _status(canvas)
     monkeypatch.setattr(canvas, "_ask_delete_contained_plants", lambda _selected: True)
 
-    canvas._delete_selected_items()
+    QTest.keyClick(canvas, Qt.Key.Key_Delete)
 
     assert said == [canvas.delete_refusal_messages()["contains_locked"]]
     assert bed.scene() is canvas.scene() and plant.scene() is canvas.scene()
