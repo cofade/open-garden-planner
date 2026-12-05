@@ -5729,8 +5729,8 @@ class GardenPlannerApp(QMainWindow):
         or ``apply_species_record`` for a bundled/online record: one undo step that sets
         the species data (merged with the bundled calendar), the plant's species name and
         its footprint. The question about a conflicting manual spacing override is asked
-        here, before the operation, and its answer is the operation's
-        ``apply_database_size``.
+        here for a bundled/online record only, and its answer is that operation's
+        ``apply_database_size``; a custom record uses the panel's field-edit rule.
         """
         from open_garden_planner.core.tools.refusal_messages import message_for
         from open_garden_planner.services.bundled_species_db import merge_calendar_data
@@ -5756,17 +5756,20 @@ class GardenPlannerApp(QMainWindow):
             # A locked, grouped or constrained plant is refused BEFORE the question
             # below: asking first and refusing after would waste the user's answer.
             require_species_target(context, item_id)
-            apply_database_size = True
-            if species_override_conflicts(plant_item, merge_calendar_data(dict(record))):
-                apply_database_size = confirm_apply_database_values(self)
             if custom_plant_id:
+                # A custom record uses the panel's field-edit rule; it has no
+                # "apply the database values?" question (#1168).
                 apply_custom_species(
                     context,
                     item_id=item_id,
                     plant_id=custom_plant_id,
-                    database_size_answer=apply_database_size,
                 )
             else:
+                apply_database_size = True
+                if species_override_conflicts(
+                    plant_item, merge_calendar_data(dict(record))
+                ):
+                    apply_database_size = confirm_apply_database_values(self)
                 apply_species_record(
                     context,
                     item_id=item_id,
