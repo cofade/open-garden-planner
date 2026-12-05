@@ -1560,6 +1560,12 @@ the operation it triggers, or why it changes no data. Build it through
 - **Translate at the call site.** The helpers never call `tr`; keep `self.tr(...)` or
   `QCoreApplication.translate(...)` where it was, so the catalog key and its context do not
   change.
+- **One gesture can share two paths, and a limitation is recorded.** A lone background
+  image's mouse drag commits through `move_background_image`; a mixed selection that also
+  contains objects keeps the generic `MoveItemsCommand` path, so the image tool is not
+  called (it addresses one image; an agent moves images one at a time). This is a
+  documented limitation, not a second implementation: both paths push the same command
+  class, and `test_a_mixed_selection_drag_keeps_the_generic_command` pins it.
 - **Old sites are counted, not migrated.** The `g7` section of
   `quality/agent-parity-baseline.json` (shared with gates G1-G3) holds the undeclared sites per
   name (`qaction`, `qshortcut`, `add_action_text`, `connect:<signal>`,
@@ -5497,11 +5503,12 @@ protection — while a layer is locked, agents may not delete it, move objects
 onto it, or edit objects on it — and every one of those guards tests the
 layer's **current** lock state rather than a permission bit. Since #1174 the
 protection also covers a carried child: a move whose bed, container or trellis
-holds a plant on a locked layer refuses (`carries_locked`), a delete with
-`contained_plants="delete"` refuses (`contains_locked`), and a paste whose
-copied object's EFFECTIVE destination layer (the copied layer, else the active
-layer when the copied one is gone) is locked refuses (`layer_locked`); the GUI's
-mouse drag, nudge, Delete key and Ctrl+V follow the same rules. So "unlock, then
+holds a plant on a locked layer refuses (`carries_locked`), a delete or Cut with
+`contained_plants="delete"` refuses (`contains_locked`; Cut leaves the clipboard
+unchanged), and a paste whose copied object's EFFECTIVE destination layer (the
+copied layer, else the active layer when the copied one is gone) is locked
+refuses (`layer_locked`); the GUI's mouse drag, nudge, Delete key, Ctrl+X and
+Ctrl+V follow the same rules. So "unlock, then
 edit" is simply two ordinary undoable calls the user can see and reverse; no
 guard had to become conditional, and the tests that pin them are unchanged.
 Every refusal now names `set_layer_property(layer_id, locked=False)` as the

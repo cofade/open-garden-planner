@@ -4224,6 +4224,8 @@ class CanvasView(QGraphicsView):
             return
 
         reason = self.drill_down_movement_reason()
+        if reason is None:
+            reason = self._drill_down_carried_locked_reason(self._drill_down_item)
         if reason is not None:
             self.set_status_message(reason)
             return
@@ -5735,11 +5737,36 @@ class CanvasView(QGraphicsView):
             )
         return None
 
+    def _drill_down_carried_locked_reason(self, item: QGraphicsItem | None) -> str | None:
+        """The translated ``carries_locked`` text for a drilled member, or None (#1174).
+
+        The drill-down's body drag and nudge build a ``MoveItemsCommand`` themselves;
+        its child expansion would carry a bed's linked external plants. Run the ONE
+        shared carrier preflight before the move commits.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.objects import (
+            require_carried_children_unlocked,
+        )
+
+        if item is None:
+            return None
+        try:
+            require_carried_children_unlocked(
+                self.operation_context, [item], moved={item}
+            )
+        except OperationRefused as refused:
+            return message_for(self.nudge_refusal_messages(), refused)
+        return None
+
     def begin_drill_down_drag(
         self, item: QGraphicsItem, scene_pos: QPointF
     ) -> bool:
         """Start a body drag of the drilled member (#771). False when refused."""
-        reason = self.drill_down_movement_reason(item)
+        reason = self.drill_down_movement_reason(item) or (
+            self._drill_down_carried_locked_reason(item)
+        )
         if reason is not None:
             self.set_status_message(reason)
             return False
@@ -5904,6 +5931,12 @@ class CanvasView(QGraphicsView):
         delta = item.pos() - start_pos
         item.setPos(start_pos)
         if delta.x() == 0 and delta.y() == 0:
+            return
+        # The layer may have been locked while the drag was in flight; the release
+        # is the commit point, so re-run the carrier preflight here (#1174).
+        reason = self._drill_down_carried_locked_reason(item)
+        if reason is not None:
+            self.set_status_message(reason)
             return
         from open_garden_planner.core.commands import MoveItemsCommand
 

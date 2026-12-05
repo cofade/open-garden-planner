@@ -1948,6 +1948,10 @@ autonomous #826 run; the owner may overrule each.
   live preview, resets to the gesture's start and commits through the same operation.
   `binding.py` has no declaration form for a mouse gesture, so G7 does not count it; the
   drag is not a menu entry, a signal connection or a key test.
+- **A mixed selection is not this operation.** A lone image's drag commits through
+  `move_background_image`; a drag that also carries objects keeps the generic
+  `MoveItemsCommand` path, because the operation addresses one image. Section 8.9.23
+  records the limitation, pinned by `test_a_mixed_selection_drag_keeps_the_generic_command`.
 - **Delivered in the canvas follow-up package (#1170, #1174).**
 
 ## ADR-084 addendum: a locked layer protects what a bed carries and a paste restores (#1174)
@@ -1962,8 +1966,9 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
   pushed. The arrow-key nudge already runs `move_objects`, so its map gained the same
   text (there is no separate Move dialog in this app).
 - **A delete with `contained_plants="delete"` may not remove a plant on a locked layer.**
-  `delete_objects` and the Delete key refuse with `contains_locked`; `"keep"` stays allowed
-  and detaches the plants, leaving them in the plan.
+  `delete_objects`, the Delete key and Cut (whose shared delete body takes the same answer)
+  refuse with `contains_locked`; Cut leaves the clipboard as it was and pushes no undo
+  step. `"keep"` stays allowed and detaches the plants, leaving them in the plan.
 - **A paste may not restore a locked layer.** `paste_objects` and Ctrl+V refuse with
   `layer_locked` (the owner's decision of 2026-12-02; `create_object` keeps its own
   `locked_layer`). The check is the EFFECTIVE destination: the copied record's saved layer

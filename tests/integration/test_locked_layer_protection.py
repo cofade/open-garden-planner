@@ -218,6 +218,56 @@ def test_a_mouse_drag_refuses_a_bed_that_carries_a_locked_plant(
     assert _plan(canvas) == before_plan
 
 
+def test_a_drilled_bed_drag_refuses_a_carried_locked_plant(
+    canvas: CanvasView,
+) -> None:
+    """The drilled member's own MoveItemsCommand must run the carrier preflight (#1174)."""
+    from open_garden_planner.core.commands import GroupCommand
+
+    active = canvas.scene().active_layer
+    assert active is not None
+    bed, plant, layer = _bed_with_locked_plant(canvas)
+    other = RectangleItem(
+        x=1200.0,
+        y=500.0,
+        width=100.0,
+        height=100.0,
+        object_type=ObjectType.GENERIC_RECTANGLE,
+        layer_id=active.id,
+    )
+    canvas.scene().addItem(other)
+    canvas.command_manager.execute(GroupCommand(canvas.scene(), [bed, other]))
+    canvas.begin_group_drill_down(bed)
+    start = bed.mapToScene(bed.rect().center())
+    before = (QPointF(bed.pos()), QPointF(plant.pos()))
+    depth = canvas.command_manager.undo_depth
+    canvas.scene().update_layer_lock(layer.id, True)
+    before_locked = _plan(canvas)
+    said = _status(canvas)
+
+    assert canvas.begin_drill_down_drag(bed, start) is False
+
+    assert said == [canvas.nudge_refusal_messages()["carries_locked"]]
+    assert (QPointF(bed.pos()), QPointF(plant.pos())) == before
+    assert canvas.command_manager.undo_depth == depth
+    assert _plan(canvas) == before_locked
+
+    # Unlock, start the gesture, then lock it before the release: the release
+    # re-checks and reverts, so no undo step can be pushed (#1174).
+    canvas.scene().update_layer_lock(layer.id, False)
+    assert canvas.begin_drill_down_drag(bed, start) is True
+    canvas._move_drill_down_item(start + QPointF(80.0, 0.0))
+    canvas.scene().update_layer_lock(layer.id, True)
+    said.clear()
+
+    canvas._finish_drill_down_drag()
+
+    assert said == [canvas.nudge_refusal_messages()["carries_locked"]]
+    assert (QPointF(bed.pos()), QPointF(plant.pos())) == before
+    assert canvas.command_manager.undo_depth == depth
+    assert _plan(canvas) == before_locked
+
+
 def test_the_nudge_refuses_a_solver_following_bed_with_a_locked_plant(
     canvas: CanvasView,
 ) -> None:

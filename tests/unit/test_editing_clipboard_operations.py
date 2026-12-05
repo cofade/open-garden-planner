@@ -309,6 +309,28 @@ def test_a_locked_layer_is_refused(ctx: OpContext) -> None:
     assert _depth(ctx) == depth
 
 
+def test_cut_with_the_plants_refuses_a_locked_plant_and_keeps_the_clipboard(
+    ctx: OpContext,
+) -> None:
+    """Cut's shared delete body has the same protection; the clipboard is untouched."""
+    from open_garden_planner.models.layer import Layer
+
+    bed, plant = _bed_with_plant(ctx)
+    locked = Layer(name="Locked")
+    ctx.scene.add_layer(locked)
+    plant.layer_id = locked.id
+    ctx.scene.update_layer_lock(locked.id, True)
+    ctx.view._clipboard = []
+    depth, before = _depth(ctx), _plan(ctx)
+
+    with pytest.raises(OperationRefused) as refused:
+        cut_objects(ctx, item_ids=[_ids(bed)], contained_plants="delete")
+
+    assert refused.value.code == "contains_locked"
+    assert ctx.view._clipboard == [], "a refused Cut stores nothing"
+    assert _depth(ctx) == depth and _plan(ctx) == before
+
+
 def test_an_uncopyable_kind_is_named(ctx: OpContext, monkeypatch: pytest.MonkeyPatch) -> None:
     from open_garden_planner.core.project import ProjectManager
 
