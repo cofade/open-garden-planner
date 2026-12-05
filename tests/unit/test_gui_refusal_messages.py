@@ -904,10 +904,12 @@ def test_the_locked_carrier_delete_and_paste_handlers_have_texts(qtbot: Any) -> 
 
     carried = literal_codes(objects.require_carried_children_unlocked)
     deleted = literal_codes(objects.require_deleted_children_unlocked)
-    pasted = literal_codes(editing._require_records_unlocked)
+    pasted = literal_codes(
+        editing._require_recorded_layers_unlocked, editing.restore_layer_id
+    )
     assert carried == {"carries_locked"}
     assert deleted == {"contains_locked"}
-    assert pasted == {"locked_layer"}
+    assert pasted == {"layer_locked"}
     assert carried <= set(CanvasView.nudge_refusal_messages())
     assert deleted <= set(CanvasView.delete_refusal_messages())
     assert pasted <= set(CanvasView.paste_refusal_messages())

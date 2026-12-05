@@ -454,8 +454,10 @@ def move_item_deltas(ctx: OpContext, item: Any, delta: Any) -> list[tuple[Any, A
     from open_garden_planner.ui.canvas.items import GardenItemMixin
 
     item_deltas: list[tuple[Any, Any]] = [(item, delta)]
+    # A group can HOLD the bed: MoveItemsCommand's expand_with_bed_children walks
+    # into groups, so the preflight must too (#1174 review P0).
+    require_carried_children_unlocked(ctx, [item], moved={item})
     if isinstance(item, GardenItemMixin) and is_plant_parent_type(item.object_type):
-        require_carried_children_unlocked(ctx, [item], moved={item})
         for child in contained_plants(ctx.scene, item, moved={item}, skip_constrained=True):
             item_deltas.append((child, delta))
     return item_deltas

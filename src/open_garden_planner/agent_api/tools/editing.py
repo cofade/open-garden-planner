@@ -184,9 +184,10 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             Fails (nothing changes) if the clipboard is empty, if none of the copied
             objects can be rebuilt (nothing_created), if the clipboard holds only a
             roof ridge (ridge_only: a ridge belongs to its house, so copy the house and
-            the ridge is rebuilt with it), or if a copied object's original layer is
-            locked (locked_layer; unlock that layer first, it never silently pastes to
-            another layer). One undo removes every pasted object.
+            the ridge is rebuilt with it), or if a copied object's destination layer (the
+            copied layer, or the active layer when that layer is gone) is locked
+            (layer_locked; unlock that layer first, it never silently pastes to another
+            layer). One undo removes every pasted object.
 
             Args:
                 dx: Eastward offset of the pasted objects in cm (negative = west).

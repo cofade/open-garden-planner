@@ -5488,7 +5488,8 @@ layer's **current** lock state rather than a permission bit. Since #1174 the
 protection also covers a carried child: a move whose bed, container or trellis
 holds a plant on a locked layer refuses (`carries_locked`), a delete with
 `contained_plants="delete"` refuses (`contains_locked`), and a paste whose
-copied object's original layer is locked refuses (`locked_layer`); the GUI's
+copied object's EFFECTIVE destination layer (the copied layer, else the active
+layer when the copied one is gone) is locked refuses (`layer_locked`); the GUI's
 mouse drag, nudge, Delete key and Ctrl+V follow the same rules. So "unlock, then
 edit" is simply two ordinary undoable calls the user can see and reverse; no
 guard had to become conditional, and the tests that pin them are unchanged.

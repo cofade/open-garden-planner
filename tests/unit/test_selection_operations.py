@@ -532,6 +532,41 @@ def test_move_object_refuses_a_bed_carrying_a_locked_plant(ctx: OpContext) -> No
     assert plant.pos() == plant_before
 
 
+def test_moving_a_group_that_holds_a_bed_refuses_a_locked_external_plant(
+    ctx: OpContext,
+) -> None:
+    """The command walks into groups, so the preflight must too (#1174 review P0)."""
+    from open_garden_planner.core.commands import GroupCommand
+    from open_garden_planner.ui.canvas.items.group_item import GroupItem
+
+    locked = Layer(name="Locked")
+    ctx.scene.add_layer(locked)
+    bed = rect(ctx, 100, 100, 400, 300, object_type=ObjectType.GARDEN_BED)
+    other = rect(ctx, 1000, 1000)
+    plant = CircleItem(
+        200, 200, 20, object_type=ObjectType.PERENNIAL, name="Tomato", layer_id=locked.id
+    )
+    ctx.scene.addItem(plant)
+    bed.add_child_id(plant.item_id)
+    plant.parent_bed_id = bed.item_id
+    ctx.command_manager.execute(GroupCommand(ctx.scene, [bed, other]))
+    group = next(i for i in ctx.scene.items() if isinstance(i, GroupItem))
+    ctx.scene.update_layer_lock(locked.id, True)
+    plant_before = QPointF(plant.pos())
+
+    refuses(
+        ctx,
+        "carries_locked",
+        lambda: move_object(ctx, item_id=sid(group), dx=50.0, dy=0.0),
+    )
+    refuses(
+        ctx,
+        "carries_locked",
+        lambda: move_objects(ctx, item_ids=[sid(group)], dx=50.0, dy=0.0),
+    )
+    assert plant.pos() == plant_before
+
+
 def test_move_offsets_are_in_the_north_up_frame(ctx: OpContext) -> None:
     a, b = rect(ctx, 0, 100), rect(ctx, 300, 100)
     move_objects(ctx, item_ids=[sid(a), sid(b)], dx=0, dy=40)  # NORTH is +y

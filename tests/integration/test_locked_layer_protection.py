@@ -119,17 +119,28 @@ def test_ctrl_v_refuses_a_copied_objects_locked_layer(canvas: CanvasView) -> Non
         layer_id=layer.id,
     )
     canvas.scene().addItem(source)
+    kept = RectangleItem(
+        x=1600.0,
+        y=1200.0,
+        width=100.0,
+        height=80.0,
+        object_type=ObjectType.GENERIC_RECTANGLE,
+        layer_id=canvas.scene().active_layer.id,
+    )
+    canvas.scene().addItem(kept)
     copy_objects(canvas.operation_context, item_ids=[str(source.item_id)])
     canvas.scene().update_layer_lock(layer.id, True)
+    _select(canvas, kept)
     depth = canvas.command_manager.undo_depth
     count = len(canvas.scene().items())
     said = _status(canvas)
 
     QTest.keyClick(canvas, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
 
-    assert said == [canvas.paste_refusal_messages()["locked_layer"]]
+    assert said == [canvas.paste_refusal_messages()["layer_locked"]]
     assert len(canvas.scene().items()) == count
     assert canvas.command_manager.undo_depth == depth
+    assert kept.isSelected(), "a refused paste leaves the selection as it was"
 
 
 def test_a_mouse_drag_refuses_a_bed_that_carries_a_locked_plant(

@@ -1952,8 +1952,10 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
   `delete_objects` and the Delete key refuse with `contains_locked`; `"keep"` stays allowed
   and detaches the plants, leaving them in the plan.
 - **A paste may not restore a locked layer.** `paste_objects` and Ctrl+V refuse with
-  `locked_layer`, the code `create_object` uses (the issue named it `layer_locked`; the
-  code's code is `locked_layer`). It never reroutes a copy to another layer.
+  `layer_locked` (the owner's decision of 2026-12-02; `create_object` keeps its own
+  `locked_layer`). The check is the EFFECTIVE destination: the copied record's saved layer
+  when it still resolves, else the active layer, so a stale id cannot slip a copy onto a
+  locked active layer. It never reroutes a copy to another layer.
 - **Descriptions.** The four tools named above and `delete_layer` gained one sentence each;
   `set_layer_property` and `delete_layer` needed no behaviour change because their promise
   is now true. The GUI change (a locked carried plant now stops a drag, a Delete and a Cut)
