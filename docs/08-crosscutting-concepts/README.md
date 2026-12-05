@@ -4901,8 +4901,9 @@ record and call the same helper. The dialogs call the helper with the record the
 History tabs' Edit and Delete run through the `OpContext` the main window hands them
 (`operation_context=`, which replaced `command_manager=`). A laboratory record is built by
 `services/agent/domain.build_lab_soil_record_for_agent` over the one table
-`models/soil_test.LAB_PPM_FIELDS`, which the dialog's Lab (ppm) page reads too; the dialog's
-lab-mode Save runs `record_lab_soil_test`. Rules a new record tool follows: an
+`models/soil_test.LAB_PPM_FIELDS`, which the dialog's Lab (ppm) page reads too; every Lab-mode
+save runs `record_lab_soil_test`, and a History edit of a lab record staying in Lab mode runs
+`edit_lab_soil_test`. Rules a new record tool follows: an
 edit changes only the fields given, except `edit_soil_test`, which REPLACES the kit readings,
 and `edit_lab_soil_test`, which REPLACES the laboratory ones; a
 call that changes nothing is refused (`unchanged`); the target of a pest or harvest entry is a bed

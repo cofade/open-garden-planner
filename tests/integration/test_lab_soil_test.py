@@ -124,6 +124,62 @@ def test_a_lab_refusal_changes_nothing(window: GardenPlannerApp, qtbot: Any) -> 
     assert _depth(window) == depth and _snapshot(window) == start
 
 
+@pytest.mark.parametrize("bad", [True, "15.5", "high"], ids=["bool", "numeric-text", "text"])
+def test_the_schema_refuses_coerced_ppm_values(
+    window: GardenPlannerApp, qtbot: Any, bad: Any
+) -> None:
+    """StrictFloat: Pydantic must not turn True/"15.5" into a number before the check."""
+    bed = _add_bed(window)
+    start, depth = _snapshot(window), _depth(window)
+    refused, listed = _calls(window, qtbot, [
+        ("record_lab_soil_test", {"bed_id": bed, "date": "2026-04-01",
+                                  "ppm": {"n_ppm": bad}}),
+        ("list_soil_tests", {"bed_id": bed}),
+    ])
+    assert refused.isError, _text(refused)
+    assert listed.structuredContent["records"] == []
+    assert _depth(window) == depth and _snapshot(window) == start
+
+
+def test_the_edit_schema_refuses_a_coerced_ppm_value(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    bed = _add_bed(window)
+    [await_record] = _calls(window, qtbot, [
+        ("record_lab_soil_test", {"bed_id": bed, "date": "2026-04-01", "ppm": LAB}),
+    ])
+    assert not await_record.isError, _text(await_record)
+    record_id = await_record.structuredContent["record_id"]
+    start, depth = _snapshot(window), _depth(window)
+    refused = _calls(window, qtbot, [
+        ("edit_lab_soil_test", {"bed_id": bed, "record_id": record_id,
+                                "ppm": {"n_ppm": True}}),
+    ])[0]
+    assert refused.isError, _text(refused)
+    assert _depth(window) == depth and _snapshot(window) == start
+
+
+def test_a_non_canonical_bed_id_reaches_the_same_lab_record(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    bed = _add_bed(window)
+    recorded, listed, edited = _calls(window, qtbot, [
+        ("record_lab_soil_test", {"bed_id": bed.upper(), "date": "2026-04-01",
+                                  "ppm": LAB}),
+        ("list_soil_tests", {"bed_id": bed.upper()}),
+        lambda r: ("edit_lab_soil_test", {
+            "bed_id": bed.upper(), "record_id": r[0].structuredContent["record_id"],
+            "ppm": {"n_ppm": 55.0}}),
+    ])
+    assert not any(r.isError for r in (recorded, listed, edited)), [
+        _text(r) for r in (recorded, listed, edited)]
+    assert recorded.structuredContent["target_id"] == bed
+    assert [r["record_id"] for r in listed.structuredContent["records"]] == [
+        recorded.structuredContent["record_id"]]
+    assert edited.structuredContent["record_id"] == recorded.structuredContent["record_id"]
+    assert window._soil_service.get_history(bed).records[0].n_ppm == 55.0
+
+
 def test_a_lab_refusal_is_a_translated_status_text_not_the_agent_sentence(
     window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -135,8 +191,8 @@ def test_a_lab_refusal_is_a_translated_status_text_not_the_agent_sentence(
         window, "_show_status_message", lambda text, _timeout=0: messages.append(text)
     )
 
-    # 2999-12-31 is the top of the plan range, so the dialog's own field cannot
-    # produce an out-of-range date; delete the bed while the dialog is open instead.
+    # Delete the bed while the dialog is open: the operation's target resolution
+    # then refuses the save (the dialog's own fields cannot produce a bad value).
     def accept(self: SoilTestDialog) -> QDialog.DialogCode:
         window.canvas_scene.removeItem(
             next(i for i in window.canvas_scene.items() if str(getattr(i, "item_id", "")) == bed)
@@ -149,3 +205,98 @@ def test_a_lab_refusal_is_a_translated_status_text_not_the_agent_sentence(
     assert _depth(window) == depth
     assert messages and messages[0] and "No object with id" not in messages[0]
     assert _snapshot(window) != start  # the removed bed is the only change
+
+
+def test_a_lab_save_without_any_ppm_is_refused_and_writes_nothing(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every Lab-mode save runs the operation, so an empty ppm is refused, not stored."""
+    bed = _add_bed(window)
+    start, depth = _snapshot(window), _depth(window)
+    messages: list[str] = []
+    monkeypatch.setattr(
+        window, "_show_status_message", lambda text, _timeout=0: messages.append(text)
+    )
+
+    def accept(self: SoilTestDialog) -> QDialog.DialogCode:
+        self.set_values(mode="lab", date="2026-04-01", ph=6.4)
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(SoilTestDialog, "exec", accept)
+    window._open_soil_test_dialog(bed, "South bed")
+    assert window._soil_service.get_history(bed).records == []
+    assert _depth(window) == depth and _snapshot(window) == start
+    assert messages == ["Enter at least one laboratory reading in ppm"]
+
+
+def _lab_history_dialog(
+    window: GardenPlannerApp, bed: str, record: Any
+) -> SoilTestDialog:
+    history = window._soil_service.get_history(bed)
+    return SoilTestDialog(
+        parent=window,
+        target_id=bed,
+        existing_latest=record,
+        existing_history=history,
+        project_manager=window._project_manager,
+        operation_context=window._agent_host.op_context,
+    )
+
+
+def test_a_stored_date_outside_the_plan_range_survives_a_history_edit(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The old date is shown unclamped and kept when the edit does not change it."""
+    from open_garden_planner.models.soil_test import SoilTestRecord
+    from open_garden_planner.ui.operations.records import add_soil_record
+
+    bed = _add_bed(window)
+    old = SoilTestRecord(
+        date="1960-06-01", ph=6.0, n_ppm=40.0, mode="lab", notes="old")
+    add_soil_record(window._agent_host.op_context, bed, old)
+    window.canvas_view.command_manager.clear()
+    depth = _depth(window)
+    dialog = _lab_history_dialog(window, bed, old)
+    qtbot.addWidget(dialog)
+
+    def accept(sub: SoilTestDialog) -> QDialog.DialogCode:
+        assert sub._edit_mode is True
+        assert sub._date_edit.date().year() == 1960  # not clamped on load
+        sub.set_values(notes="revised")
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(SoilTestDialog, "exec", accept)
+    dialog._on_edit_record(old)
+    record = window._soil_service.get_history(bed).records[0]
+    assert (record.date, record.notes) == ("1960-06-01", "revised")
+    assert _depth(window) == depth + 1
+    window.canvas_view.command_manager.undo()
+    assert window._soil_service.get_history(bed).records[0].notes == "old"
+
+
+def test_a_lab_history_edit_clearing_every_ppm_is_refused(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A lab record's History edit runs edit_lab_soil_test; the empty ppm is refused."""
+    from open_garden_planner.models.soil_test import SoilTestRecord
+    from open_garden_planner.ui.operations.records import add_soil_record
+
+    bed = _add_bed(window)
+    old = SoilTestRecord(date="2026-04-01", ph=6.0, n_ppm=40.0, mode="lab", notes="old")
+    add_soil_record(window._agent_host.op_context, bed, old)
+    window.canvas_view.command_manager.clear()
+    depth = _depth(window)
+    dialog = _lab_history_dialog(window, bed, old)
+    qtbot.addWidget(dialog)
+
+    def accept(sub: SoilTestDialog) -> QDialog.DialogCode:
+        for spin in sub._ppm_spins.values():
+            spin.setValue(0.0)
+        sub.set_values(notes="revised")
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(SoilTestDialog, "exec", accept)
+    dialog._on_edit_record(old)
+    record = window._soil_service.get_history(bed).records[0]
+    assert (record.n_ppm, record.notes) == (40.0, "old")
+    assert _depth(window) == depth

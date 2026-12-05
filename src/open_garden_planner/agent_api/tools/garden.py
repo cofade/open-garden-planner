@@ -895,7 +895,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 additive=True, idempotent=False)
         async def record_lab_soil_test(
             date: str,
-            ppm: dict[str, float],
+            ppm: dict[str, StrictFloat],
             bed_id: str | None = None,
             ph: StrictFloat | None = None,
             n_level: StrictInt | None = None,
@@ -1470,7 +1470,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 additive=False, idempotent=True)
         async def edit_lab_soil_test(
             record_id: str,
-            ppm: dict[str, float],
+            ppm: dict[str, StrictFloat],
             bed_id: str | None = None,
             ph: StrictFloat | None = None,
             soil_texture: str | None = None,

@@ -6343,10 +6343,12 @@ class GardenPlannerApp(QMainWindow):
             if getattr(record, key) is not None
         }
         try:
-            if record.mode == "lab" and ppm:
-                # The dialog's lab-mode Save, through the one operation the agent's
-                # record_lab_soil_test tool calls (#1169). The kit levels ride along
-                # because the dialog's hidden Kit page can carry them into the record.
+            if record.mode == "lab":
+                # Every laboratory save goes through the one operation the agent's
+                # record_lab_soil_test tool calls (#1169), an empty ppm included: it
+                # refuses that rather than storing an unvalidated lab record. The kit
+                # levels ride along because the dialog's hidden Kit page can carry
+                # them into the record.
                 record_lab_soil_test(
                     self._agent_host.op_context,
                     bed_id=None if target_id == "global" else target_id,
