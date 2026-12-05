@@ -27,5 +27,6 @@ Add a case study in both libraries; preserve the historical lessons.
 | Template — async/deferred callback | [Read](references/028-template-async-deferred-callback.md) |
 | How this skill grows | [Read](references/034-how-this-skill-grows.md) |
 | Notes from the same sweep (no separate case study warranted) | [Read](references/048-notes-from-the-same-sweep-no-separate-case-study-warranted.md) |
+| Case study: a solver follower carried a plant on a locked layer (#1174) | [Read](references/308-case-study-solver-carrier-lock-1174.md) |
 
 [Search historical cases](references/case-index.md).
