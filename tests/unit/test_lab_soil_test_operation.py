@@ -312,6 +312,28 @@ def test_edit_keeps_the_kit_levels_and_the_id(ctx: OpContext) -> None:
     assert (record.id, record.n_level, record.k_level) == (record_id, 2, 3)
 
 
+def test_a_lab_edit_can_carry_changed_kit_levels(ctx: OpContext) -> None:
+    """The History dialog's kit page changes ride the same validation and undo step."""
+    bed = add_bed(ctx)
+    _record(ctx, bed, n_level=2, k_level=3)
+    record_id = _first_id(ctx, bed)
+    before = _state(ctx)
+    _edit(
+        ctx, record_id, bed,
+        kit_levels={
+            "n_level": 4, "p_level": None, "k_level": 3,
+            "ca_level": None, "mg_level": None, "s_level": None,
+        },
+    )
+    record = ctx.soil_service.get_history(bed).records[0]
+    assert (record.mode, record.n_ppm, record.n_level, record.k_level) == (
+        "lab", 40.0, 4, 3)
+    assert ctx.command_manager.undo_depth == before[1] + 1
+    ctx.command_manager.undo()
+    assert _state(ctx) == before
+    assert ctx.soil_service.get_history(bed).records[0].n_level == 2
+
+
 def test_edit_of_the_plan_default_lab_test(ctx: OpContext) -> None:
     _record(ctx, None)
     result = _edit(ctx, _first_id(ctx, "global"), None, ppm={"n_ppm": 50.0})

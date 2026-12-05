@@ -6403,6 +6403,8 @@ class GardenPlannerApp(QMainWindow):
                 "GardenPlannerApp", "The pH must be between 0 and 14"),
             "invalid_level": translate(
                 "GardenPlannerApp", "A kit level is outside its scale"),
+            "unknown_level_key": translate(
+                "GardenPlannerApp", "A kit level is outside its scale"),
             "unknown_soil_texture": translate(
                 "GardenPlannerApp", "The soil texture is not one the dialog offers"),
             "invalid_date": translate(
