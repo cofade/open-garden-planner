@@ -1901,12 +1901,15 @@ autonomous #826 run; the owner may overrule each.
 - **One path policy.** A tool declares its path parameters on its registration
   (`@r.tool(paths=(...))`); the registrar runs
   `services/agent/paths.check_agent_path` before the tool body and before any filesystem
-  call. A colon after the drive specifier (an NTFS alternate data stream) is refused with
-  `invalid_path`; a UNC or `\\?\` path with `network_path`, so an agent's path never opens
-  an SMB connection to another host. The GUI's own dialogs do not run those two refusals:
-  a user who picks a network share there meant it. `~` is expanded; a relative path joins
-  the plan's folder (or Documents for an unsaved plan), also for `open_plan`; a written
-  file's suffix is forced after trailing dots and spaces are stripped; an existing file is
+  call. A colon after the drive specifier (an NTFS alternate data stream) and a
+  drive-relative name (`C:foo`) are refused with `invalid_path`; a UNC path is accepted
+  only when its host is this computer (`localhost`, `127.0.0.1`, `::1` or
+  `socket.gethostname()`), and every other host and every `\\?\` / `\\.\` device path is
+  refused with `network_path`, so an agent's path never opens an SMB connection to another
+  host. The GUI's own dialogs do not run those refusals: a user who picks a network share
+  there meant it. `~` is expanded; a relative path joins the plan's folder (or Documents
+  for an unsaved plan), also for `open_plan`; a written file's suffix is forced after
+  trailing dots and spaces are stripped (a photo's format too), and an existing file is
   replaced. Every path-taking description states the rule from one constant per variant
   (`PATH_READ_RULE`, `write_path_rule`), and the drift test derives its tool list from
   `tests/data/agent_api_surface.json`.

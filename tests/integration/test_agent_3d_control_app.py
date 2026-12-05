@@ -48,6 +48,24 @@ def test_over_real_mcp_every_engine_tool_refuses_at_once_while_3d_was_never_open
     assert workspace.mode is WorkspaceMode.PLAN
 
 
+def test_a_photo_over_real_mcp_keeps_the_jpeg_after_trailing_dots_and_replaces_a_file(
+    h: Harness,
+) -> None:
+    """The format is chosen from the name Windows creates, and an existing file is replaced."""
+    _quiet(h)
+    h.setup("set_workspace_mode", {"mode": "3d"})
+    _ready(h)
+    first = h.setup(
+        "save_3d_photo", {"file_path": str(h.files / "photo.jpg..."), "size": "1080p"}
+    )
+    target = Path(first["file_path"])
+    assert target.name == "photo.jpg" and target.exists()
+    target.write_bytes(b"old")
+    second = h.setup("save_3d_photo", {"file_path": str(target), "size": "1080p"})
+    assert second["file_path"] == str(target)
+    assert target.read_bytes() != b"old"
+
+
 def test_the_tool_brings_the_garden_plan_tab_back_and_the_menu_does_the_same(h: Harness) -> None:
     from open_garden_planner.ui.operations.binding import OP_PROPERTY
 

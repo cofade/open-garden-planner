@@ -2,11 +2,16 @@
 
 The tool list is read from ``tests/data/agent_api_surface.json``, so a new tool with a
 ``file_path`` or ``photo_file`` parameter joins these tests without being added by
-hand. The six paths are the ones the Fable review found live:
+hand. The paths are the ones the Fable review found live, with the owner's #1175
+decision on UNC hosts:
 
 * ``host.txt:hidden.csv`` — an NTFS alternate data stream, refused with ``invalid_path``;
-* ``//localhost/C$/x.csv`` and ``//10.0.0.1/s/x.csv`` — network paths, refused with
-  ``network_path`` before any filesystem call;
+* ``C:foo`` — a drive-relative path, refused with ``invalid_path``;
+* ``//10.0.0.1/s/x.csv``, ``//10.0.0.1\\s\\x.csv``, ``\\\\?\\C:\\x.csv`` and
+  ``\\\\.\\C:\\x.csv`` — another computer or a device path, refused with ``network_path``
+  before any filesystem call;
+* ``//localhost/C$/x.csv``, ``\\\\localhost\\share``, ``//127.0.0.1/...`` and
+  ``\\\\<this computer's name>\\...`` — this computer, accepted;
 * ``~/x.csv`` — the home folder;
 * ``../x.csv`` — the open plan's folder's parent;
 * ``dots.csv...`` — trailing dots and spaces stripped before the suffix is forced;
@@ -208,11 +213,11 @@ def test_every_path_tool_states_the_shared_rule() -> None:
 def test_the_two_variants_differ_only_in_the_suffix_and_overwrite_clauses() -> None:
     read = path_policy.read_path_rule()
     write = path_policy.write_path_rule(".csv")
-    start = read.split(" Network paths")[0]
+    start = read.split(" Paths on other computers")[0]
     assert start in write
     assert "The file gets the .csv suffix" in write
     assert "An existing file is overwritten." in write
-    assert "Network paths and names containing ':' are refused." in write
+    assert "Paths on other computers and names containing ':' are refused." in write
     assert "suffix" not in read and "overwritten" not in read
 
 
@@ -236,8 +241,16 @@ def test_every_path_tool_refuses_an_ntfs_stream(
         assert not (tmp_path / "host.txt").exists(), tool["name"]
 
 
-@pytest.mark.parametrize("network_path", ["//localhost/C$/x.csv", "//10.0.0.1/s/x.csv"])
-def test_every_path_tool_refuses_a_network_path_before_any_filesystem_call(
+@pytest.mark.parametrize(
+    "network_path",
+    [
+        "//10.0.0.1/s/x.csv",
+        "//10.0.0.1\\s\\x.csv",
+        "\\\\?\\C:\\x.csv",
+        "\\\\.\\C:\\x.csv",
+    ],
+)
+def test_every_path_tool_refuses_another_computers_path_before_any_filesystem_call(
     server: tuple[FastMCP, Registrar, _Recorder],
     monkeypatch: pytest.MonkeyPatch,
     network_path: str,
@@ -268,17 +281,54 @@ def test_every_path_tool_refuses_a_network_path_before_any_filesystem_call(
     assert calls == [], "the policy touched the filesystem before refusing"
 
 
+@pytest.mark.parametrize(
+    "local_path",
+    [
+        "//localhost/C$/x/unc.csv",
+        "\\\\localhost\\share\\x.csv",
+        "//127.0.0.1/s/x.csv",
+        "\\\\[::1]\\s\\x.csv",
+        "\\\\::1\\s\\x.csv",
+    ],
+)
+def test_a_unc_path_to_this_computer_is_accepted(local_path: str) -> None:
+    path_policy.check_agent_path(local_path)
+
+
+def test_this_computers_own_name_is_a_local_unc_host(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(path_policy.socket, "gethostname", lambda: "Garden-PC")
+    path_policy.check_agent_path("\\\\garden-pc\\share\\x.csv")
+    path_policy.check_agent_path("//GARDEN-PC/C$/x.csv")
+
+
+@pytest.mark.parametrize("text", ["C:foo", "C:", "c:foo.csv", "C::foo"])
+def test_a_drive_relative_path_is_refused(text: str) -> None:
+    with pytest.raises(path_policy.PathRefused) as refused:
+        path_policy.check_agent_path(text)
+    assert refused.value.code == "invalid_path"
+    assert str(refused.value) == path_policy.DRIVE_RELATIVE_MESSAGE
+
+
 def test_the_literal_paths_of_the_finding_are_refused() -> None:
     with pytest.raises(path_policy.PathRefused) as colon:
         path_policy.check_agent_path("C:/x/host.txt:hidden.csv")
     assert colon.value.code == "invalid_path"
     assert str(colon.value) == path_policy.COLON_MESSAGE
-    for network in ("//localhost/C$/x.csv", "//10.0.0.1/s/x.csv", "\\\\?\\C:\\x.csv"):
+    for network in (
+        "//10.0.0.1/s/x.csv",
+        "//10.0.0.1\\s\\x.csv",
+        "\\\\?\\C:\\x.csv",
+        "\\\\.\\C:\\x.csv",
+        "\\\\other-computer\\share\\x.csv",
+    ):
         with pytest.raises(path_policy.PathRefused) as refused:
             path_policy.check_agent_path(network)
         assert refused.value.code == "network_path"
         assert str(refused.value) == path_policy.NETWORK_MESSAGE
-    # The drive's own colon is not a stream, and a plain local path passes.
+    # The owner's accepted local UNC path, the drive's own colon and a plain path pass.
+    path_policy.check_agent_path("//localhost/C$/x/unc.csv")
     path_policy.check_agent_path("C:/x/out.csv")
     path_policy.check_agent_path("plain.csv")
 
@@ -377,7 +427,7 @@ def test_a_photo_may_be_named_relative_to_the_plan(
 def test_the_description_sentence_comes_from_the_constant() -> None:
     read = path_policy.read_path_rule()
     write = path_policy.write_path_rule(".csv")
-    assert read.split(" Network paths")[0] in write
+    assert read.split(" Paths on other computers")[0] in write
     assert path_policy.read_path_rule() == path_policy.PATH_READ_RULE
     assert write == path_policy.PATH_WRITE_RULE.format(suffix=".csv")
     assert re.search(r"\.csv suffix", write)

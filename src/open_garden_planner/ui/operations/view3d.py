@@ -600,6 +600,7 @@ def _file_path(ctx: OpContext, requested: str | None, *, default_name: str, suff
         resolve_export_path,
         resolve_plan_relative,
     )
+    from open_garden_planner.services.agent.paths import normalized_name
 
     if requested is not None and not isinstance(requested, str):
         raise OperationRefused("bad_path", "file_path must be text. Nothing was changed.")
@@ -619,7 +620,10 @@ def _file_path(ctx: OpContext, requested: str | None, *, default_name: str, suff
             if not path.parent.is_dir():
                 raise ExportRefused("bad_path", f"Parent directory does not exist: {path.parent}")
             return path
-        suffix = Path(requested).suffix.lower() if requested else ""
+        # The format is chosen from the name Windows would create: trailing dots and
+        # spaces are dropped first, so photo.jpg... is a JPEG, not the PNG fallback
+        # (#1175 review).
+        suffix = normalized_name(Path(requested)).suffix.lower() if requested else ""
         return resolve_export_path(
             requested, default_filename=default_name,
             suffix=suffix if suffix in suffixes else suffixes[0], project_manager=manager)
