@@ -31,8 +31,16 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable, Iterator, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Literal, TypeVar
+
+#: True while an Agent API call runs its operation body (set by
+#: ``AgentHost.dispatch``). The path policy reads it after resolving a relative or
+#: default path, so an agent cannot make the app probe a plan folder on another
+#: computer before the refusal (#1175 review). The GUI's own calls leave it False:
+#: a share the owner picked is allowed.
+AGENT_CALL: ContextVar[bool] = ContextVar("ogp_agent_call", default=False)
 
 #: What a call changes. The same words as ``agent_api.registry.EFFECTS``.
 Effect = Literal["read", "plan_write", "app_data", "view", "file", "network"]

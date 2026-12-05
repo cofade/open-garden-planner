@@ -1914,9 +1914,12 @@ autonomous #826 run; the owner may overrule each.
   there meant it. `~` is expanded; a relative path joins the plan's folder (or Documents
   for an unsaved plan), also for `open_plan`; a written file's suffix is forced after
   trailing dots and spaces are stripped (a photo's format too), and an existing file is
-  replaced. Every path-taking description states the rule from one constant per variant
-  (`PATH_READ_RULE`, `write_path_rule`), and the drift test derives its tool list from
-  `tests/data/agent_api_surface.json`.
+  replaced. In an Agent API call (`AGENT_CALL`, set by `AgentHost.dispatch`) a resolver
+  re-checks the EFFECTIVE path after joining a relative or default name to the plan's
+  folder, before probing it; a plan on another computer is refused, and `save_plan` with
+  no path refuses the current remote plan. Every path-taking description states the rule
+  from one constant per variant (`PATH_READ_RULE`, `write_path_rule`), and the drift test
+  derives its tool list from `tests/data/agent_api_surface.json`.
 
 ## ADR-084 addendum: six corrected tool descriptions (#1181)
 

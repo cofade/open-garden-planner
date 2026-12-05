@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from PyQt6.QtGui import QColor, QImage
 
-from open_garden_planner.core.operations import OPERATIONS, OperationRefused
+from open_garden_planner.core.operations import AGENT_CALL, OPERATIONS, OperationRefused
 from open_garden_planner.core.project import ProjectManager
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
@@ -633,6 +633,24 @@ def test_create_season_writes_and_links_the_files_and_pushes_no_step(
     listed = ops.list_seasons(ctx)
     assert listed["season_year"] == 2025
     assert [(s["year"], s["exists"]) for s in listed["seasons"]] == [(2026, True)]
+
+
+def test_create_season_refuses_a_remote_plan_for_an_agent_before_probing_it(
+    ctx: OpContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _saved(ctx, tmp_path)
+    ctx.project_manager._current_file = Path(r"\\10.0.0.1\share\garden.ogp")
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the remote plan folder was probed")
+
+    token = AGENT_CALL.set(True)
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "is_dir", fail)
+            _refuses(ctx, "network_path", ops.create_season, year=2026)
+    finally:
+        AGENT_CALL.reset(token)
 
 
 def test_create_season_opens_nothing_and_keeps_the_plan_clean(ctx: OpContext, tmp_path: Path) -> None:

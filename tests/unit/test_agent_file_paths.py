@@ -37,9 +37,9 @@ from mcp.server.fastmcp.exceptions import ToolError
 from open_garden_planner.agent_api.providers import OperationDispatcher
 from open_garden_planner.agent_api.registry import Registrar
 from open_garden_planner.agent_api.tools import files, garden, plan_setup, view3d
+from open_garden_planner.core.operations import AGENT_CALL
 from open_garden_planner.core.project import ProjectManager
 from open_garden_planner.services.agent import paths as path_policy
-from open_garden_planner.services.export_service import ExportService
 from open_garden_planner.ui.operations.records import check_photo_source
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -161,13 +161,19 @@ def _call(mcp: FastMCP, tool: dict[str, Any], parameter: str, value: str) -> str
     return str(caught.value)
 
 
-def _resolved(tool_name: str, parameter: str, requested: str, manager: ProjectManager,
-              suffix: str | None) -> Path:
-    """The path the tool's own rule resolves ``requested`` to."""
+def _resolved(requested: str, manager: ProjectManager, suffix: str | None) -> Path:
+    """The shared resolver's path for a tool with ``suffix`` (``None``: a reader).
+
+    These are the resolver's own rules, one per declared suffix; the named writers'
+    REAL entry points (the tool handler, operation and writer) are exercised in
+    ``tests/integration/test_agent_file_actions.py`` and
+    ``tests/integration/test_agent_3d_control_app.py``.
+    """
     if suffix is not None:
+        chosen = suffix.split(",")[0].strip()
         return path_policy.resolve_export_path(
-            requested, default_filename="default" + suffix.split(",")[0].strip(),
-            suffix=suffix.split(",")[0].strip(), project_manager=manager,
+            requested, default_filename="default" + chosen,
+            suffix=chosen, project_manager=manager,
         )
     return path_policy.resolve_plan_relative(requested, project_manager=manager)
 
@@ -333,6 +339,32 @@ def test_the_literal_paths_of_the_finding_are_refused() -> None:
     path_policy.check_agent_path("plain.csv")
 
 
+def _remote_manager() -> ProjectManager:
+    manager = ProjectManager()
+    manager._current_file = Path(r"\\10.0.0.1\share\garden.ogp")
+    return manager
+
+
+def test_an_agent_call_refuses_the_effective_path_of_a_remote_plan() -> None:
+    manager = _remote_manager()
+    token = AGENT_CALL.set(True)
+    try:
+        with pytest.raises(path_policy.PathRefused) as refused:
+            path_policy.resolve_plan_relative("out.csv", project_manager=manager)
+    finally:
+        AGENT_CALL.reset(token)
+    assert refused.value.code == "network_path"
+
+
+def test_a_gui_call_may_resolve_against_a_remote_plan(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = _remote_manager()
+    monkeypatch.setattr(Path, "is_dir", lambda _self: True)
+    resolved = path_policy.resolve_plan_relative("out.csv", project_manager=manager)
+    assert resolved == Path(r"\\10.0.0.1\share\out.csv")
+
+
 # -- the allowed paths, over every tool ----------------------------------------------
 
 
@@ -347,49 +379,51 @@ def manager(tmp_path: Path) -> ProjectManager:
     return manager
 
 
-def test_every_path_tool_expands_home(
+def test_every_declared_suffix_resolves_home(
     manager: ProjectManager, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    for name, parameters in PATH_TOOLS:
-        resolved = _resolved(name, parameters[0], "~/x.csv", manager, _suffix(name))
+    for name, _parameters in PATH_TOOLS:
+        suffix = _suffix(name)
+        resolved = _resolved("~/x.csv", manager, suffix)
         assert resolved.parent == tmp_path, name
-        assert resolved.name == ("x" + _suffix(name) if _suffix(name) else "x.csv"), name
+        assert resolved.name == ("x" + suffix if suffix else "x.csv"), name
 
 
-def test_every_path_tool_takes_a_relative_path_from_the_plans_folder(
+def test_every_declared_suffix_takes_a_relative_path_from_the_plans_folder(
     manager: ProjectManager, tmp_path: Path
 ) -> None:
-    for name, parameters in PATH_TOOLS:
-        resolved = _resolved(name, parameters[0], "../x.csv", manager, _suffix(name))
+    for name, _parameters in PATH_TOOLS:
+        suffix = _suffix(name)
+        resolved = _resolved("../x.csv", manager, suffix)
         assert resolved.resolve().parent == tmp_path, name
-        assert resolved.name == ("x" + _suffix(name) if _suffix(name) else "x.csv"), name
+        assert resolved.name == ("x" + suffix if suffix else "x.csv"), name
 
 
-def test_every_writing_tool_strips_trailing_dots_before_forcing_its_suffix(
+def test_every_writing_suffix_strips_trailing_dots_before_forcing_its_suffix(
     manager: ProjectManager, tmp_path: Path
 ) -> None:
     for name, _parameters in PATH_TOOLS:
         suffix = _suffix(name)
         if suffix is None:
             continue
-        resolved = _resolved(name, "file_path", str(tmp_path / "dots.csv..."), manager, suffix)
+        resolved = _resolved(str(tmp_path / "dots.csv..."), manager, suffix)
         assert resolved.name == "dots" + suffix, name
         assert "dots.csv....csv" not in resolved.name, name
 
 
-def test_every_reading_tool_keeps_the_name_it_was_given(
+def test_every_reading_suffix_keeps_the_name_it_was_given(
     manager: ProjectManager, tmp_path: Path
 ) -> None:
     for name, _parameters in PATH_TOOLS:
         if _suffix(name) is not None:
             continue
-        resolved = _resolved(name, "file_path", str(tmp_path / "dots.csv..."), manager, None)
+        resolved = _resolved(str(tmp_path / "dots.csv..."), manager, None)
         assert resolved.name == "dots.csv...", name
 
 
-def test_every_writing_tool_resolves_an_existing_file_to_itself(
+def test_every_writing_suffix_maps_an_existing_file_to_itself(
     manager: ProjectManager, tmp_path: Path
 ) -> None:
     for name, _parameters in PATH_TOOLS:
@@ -398,18 +432,8 @@ def test_every_writing_tool_resolves_an_existing_file_to_itself(
             continue
         existing = tmp_path / ("keep" + suffix)
         existing.write_text("old", encoding="utf-8")
-        resolved = _resolved(name, "file_path", str(existing), manager, suffix)
+        resolved = _resolved(str(existing), manager, suffix)
         assert resolved == existing, name
-
-
-def test_an_existing_file_is_replaced_not_refused(tmp_path: Path) -> None:
-    """One real writer, twice, as the write sentence promises."""
-    target = tmp_path / "keep.csv"
-    target.write_text("old", encoding="utf-8")
-    ExportService.export_shopping_list_to_csv([], target)
-    assert "category" in target.read_text(encoding="utf-8-sig")
-    ExportService.export_shopping_list_to_csv([], target)
-    assert "category" in target.read_text(encoding="utf-8-sig")
 
 
 def test_a_photo_may_be_named_relative_to_the_plan(

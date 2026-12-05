@@ -28,9 +28,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from open_garden_planner.core.operations import AGENT_CALL
 from open_garden_planner.core.plan_io import validate_canvas_size
 from open_garden_planner.services.agent.paths import (
     ExportRefused,
+    check_agent_path,
     resolve_export_path,
     resolve_input_path,
     resolve_plan_relative,
@@ -275,6 +277,10 @@ def save_plan_file(
                 "No file is currently open — pass file_path to save as a new file."
             )
         resolved = previous_file_path
+        if AGENT_CALL.get():
+            # A no-arg save reuses the open plan's file: an agent must not write it
+            # when the owner opened it on another computer (#1175 review).
+            check_agent_path(str(resolved))
     else:
         resolved = resolve_export_path(file_path, suffix=".ogp", project_manager=project_manager)
     ShoppingListService(scene, soil_service, project_manager).prune_stale_prices()

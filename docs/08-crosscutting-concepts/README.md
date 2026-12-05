@@ -5150,9 +5150,13 @@ host. `~` is expanded; a relative path joins the plan's folder (or Documents for
 unsaved plan), also for `open_plan` since #1175; a written file gets its suffix after
 trailing dots and spaces are stripped (`dots.csv...` becomes `dots.csv`, never
 `dots.csv....csv`), and a photo's format is chosen from that stripped name; an existing
-file is replaced. The GUI's own dialogs do not run those refusals: a user who picks a
-network share there meant it. Each path-taking description states the rule from
-`PATH_READ_RULE` / `write_path_rule` (one constant per variant), and
+file is replaced. In an Agent API call (`AGENT_CALL`, set by `AgentHost.dispatch` around
+the operation body) a resolver re-checks the EFFECTIVE path after joining a relative or
+default name to the plan's folder, before the folder is probed; a plan on another
+computer is refused, and `save_plan` with no path refuses the current remote plan. The
+GUI's own dialogs do not run those refusals: a user who picks a network share there
+meant it. Each path-taking description states the rule from `PATH_READ_RULE` /
+`write_path_rule` (one constant per variant), and
 `tests/unit/test_agent_file_paths.py` derives the tool list from the surface snapshot so a
 new path tool is covered automatically.
 

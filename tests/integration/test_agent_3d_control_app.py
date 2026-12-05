@@ -49,14 +49,16 @@ def test_over_real_mcp_every_engine_tool_refuses_at_once_while_3d_was_never_open
 
 
 def test_a_photo_over_real_mcp_keeps_the_jpeg_after_trailing_dots_and_replaces_a_file(
-    h: Harness,
+    h: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The format is chosen from the name Windows creates, and an existing file is replaced."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     _quiet(h)
     h.setup("set_workspace_mode", {"mode": "3d"})
     _ready(h)
     first = h.setup(
-        "save_3d_photo", {"file_path": str(h.files / "photo.jpg..."), "size": "1080p"}
+        "save_3d_photo", {"file_path": "~/photo.jpg...", "size": "1080p"}
     )
     target = Path(first["file_path"])
     assert target.name == "photo.jpg" and target.exists()
