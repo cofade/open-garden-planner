@@ -2661,12 +2661,19 @@ class PlantSpeciesEditCommand(Command):
         )
 
     def merge_from(self, edit: "PlantSpeciesEditCommand") -> None:
-        """Apply the next tick while preserving this gesture's original snapshot."""
+        """Apply the next tick while preserving this gesture's original snapshot.
+
+        A tick that leaves geometry alone (``new_radius`` is ``None``: a cleared
+        max_spread, an override, a measured spread) must not erase the radius the
+        gesture last applied, or a redo would restore the cleared record with a stale
+        footprint (#1168).
+        """
         if edit._item is not self._item:
             raise ValueError("Cannot merge edits to different plants")
         edit.execute()
         self._new_species = deepcopy(edit._new_species)
-        self._new_radius = edit._new_radius
+        if edit._new_radius is not None:
+            self._new_radius = edit._new_radius
         self._new_spacing_override = edit._new_spacing_override
         self._new_name = edit._new_name
 

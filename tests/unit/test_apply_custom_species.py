@@ -91,7 +91,7 @@ def _bed(ctx: OpContext) -> RectangleItem:
 
 
 def _record(
-    library: PlantLibrary, *, spread: float = 45.0, family: str = "Solanaceae",
+    library: PlantLibrary, *, spread: float | None = 45.0, family: str = "Solanaceae",
     nutrient_demand: str = "heavy", scientific_name: str = "Solanum lycopersicum",
     common_name: str = "Tomato",
 ) -> str:
@@ -261,6 +261,42 @@ def test_a_keystroke_merges_into_the_gesture(ctx: OpContext, library: PlantLibra
     manager.undo()
     assert item.metadata["plant_species"]["max_spread_cm"] == 60.0
     assert item.radius == pytest.approx(30.0)
+
+
+def test_a_merge_gesture_that_clears_max_spread_redoes_the_committed_footprint(
+    ctx: OpContext, library: PlantLibrary
+) -> None:
+    """A merged tick that leaves geometry alone must keep the gesture's last radius.
+
+    Shrinking 60 -> 45 applies 22.5; clearing Max Spread in the same gesture keeps the
+    footprint. Redo must restore the COMMITTED 22.5, not the undone 30 (#1168).
+    """
+    shrink = _record(library, spread=45.0)
+    cleared = _record(library, spread=None)
+    item = _plant(ctx, spread=60.0)
+    manager = ctx.command_manager
+    depth = manager.undo_depth
+
+    ops.apply_custom_species(
+        ctx, item_id=str(item.item_id), plant_id=shrink, merge_into_last=True
+    )
+    ops.apply_custom_species(
+        ctx, item_id=str(item.item_id), plant_id=cleared, merge_into_last=True
+    )
+
+    assert manager.undo_depth == depth + 1
+    committed_species = copy.deepcopy(item.metadata["plant_species"])
+    committed_radius = item.radius
+    assert committed_species["max_spread_cm"] is None
+    assert committed_radius == pytest.approx(22.5)
+
+    manager.undo()
+    assert item.metadata["plant_species"]["max_spread_cm"] == 60.0
+    assert item.radius == pytest.approx(30.0)
+
+    manager.redo()
+    assert item.metadata["plant_species"] == committed_species
+    assert item.radius == pytest.approx(committed_radius)
 
 
 # -- a genuine species change ------------------------------------------------------------
