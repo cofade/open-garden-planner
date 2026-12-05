@@ -2013,4 +2013,4 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
   tool's published surface changed. The result of the apply lists the changed fields, the
   new radius and the custom-library record.
 
-**Status:** part of the Fable-review follow-ups (#1168).
+**Status:** shipped in v1.51.0 (PR #1189).
