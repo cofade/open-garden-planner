@@ -141,6 +141,34 @@ def test_duplicating_a_bed_copies_its_plants_and_relinks_them(ctx: OpContext) ->
     assert plant.parent_bed_id == bed.item_id
 
 
+def test_duplicate_keeps_its_old_behaviour_while_paste_refuses(ctx: OpContext) -> None:
+    """The owner's locked-destination guard covers Paste, not Duplicate (#1174 round 2)."""
+    from open_garden_planner.models.layer import Layer
+
+    bed, plant = _bed_with_plant(ctx)
+    locked = Layer(name="Locked")
+    ctx.scene.add_layer(locked)
+    plant.layer_id = locked.id
+    ctx.scene.update_layer_lock(locked.id, True)
+    depth = _depth(ctx)
+
+    duplicated = duplicate_objects(ctx, item_ids=[_ids(bed)], dx=1000.0, dy=0.0)
+
+    assert duplicated["count"] == 2, "the bed and its external plant"
+    assert _depth(ctx) == depth + 1, "duplicate is still one undo step"
+    assert _count(ctx) == 4
+
+    copy_objects(ctx, item_ids=[_ids(bed)])
+    before, paste_depth = _plan(ctx), _depth(ctx)
+    with pytest.raises(OperationRefused) as refused:
+        paste_objects(ctx)
+
+    assert refused.value.code == "layer_locked"
+    assert _plan(ctx) == before and _depth(ctx) == paste_depth
+    ctx.command_manager.undo()
+    assert _count(ctx) == 2
+
+
 #: (width, height, rotation): a fresh copy's ``boundingRect`` is about 1 cm larger per
 #: side than its original's, which an area comparison read as "larger" for a bed under
 #: about 100 cm a side (round-2 review P1-a); the link must not depend on the size.
