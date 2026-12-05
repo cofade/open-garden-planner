@@ -112,6 +112,58 @@ def test_the_dialogs_lab_save_is_the_agents_lab_record(
     assert gui_dict == agent_dict
 
 
+def test_a_lab_to_kit_page_switch_with_ppm_saves_a_lab_record(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The final record carries ppm, so the hidden Kit page cannot make it kit data."""
+    bed = _add_bed(window)
+    depth = _depth(window)
+
+    def exec_dialog(self: SoilTestDialog) -> QDialog.DialogCode:
+        self.set_values(mode="lab", date="2026-04-01", ph=6.4, ppm=LAB)
+        self.set_values(mode="kit")  # the visible page, with the readings retained
+        assert self.result_record().mode == "kit"
+        self._on_save()
+        return self.result()
+
+    monkeypatch.setattr(SoilTestDialog, "exec", exec_dialog)
+    window._open_soil_test_dialog(bed, "South bed")
+    records = window._soil_service.get_history(bed).records
+    assert [(r.mode, r.n_ppm, r.p_ppm) for r in records] == [("lab", 40.0, 12.5)]
+    assert _depth(window) == depth + 1
+    window.canvas_view.command_manager.undo()
+    assert window._soil_service.get_history(bed).records == []
+
+
+def test_a_lab_to_kit_switch_with_ppm_still_validates_the_lab_record(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Routing by the readings, not the page, means the lab checks still apply."""
+    bed = _add_bed(window)
+    depth = _depth(window)
+    warnings: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        QMessageBox, "warning",
+        lambda _parent, title, text, *_a, **_k: warnings.append((title, text)),
+    )
+    seen: dict[str, Any] = {}
+
+    def exec_dialog(self: SoilTestDialog) -> QDialog.DialogCode:
+        self.set_values(mode="lab", date="1960-06-01", ppm=LAB)
+        self.set_values(mode="kit")
+        self._on_save()
+        seen["result"] = self.result()
+        return self.result()
+
+    monkeypatch.setattr(SoilTestDialog, "exec", exec_dialog)
+    window._open_soil_test_dialog(bed, "South bed")
+    assert seen["result"] != QDialog.DialogCode.Accepted
+    assert window._soil_service.get_history(bed).records == []
+    assert _depth(window) == depth
+    assert warnings == [
+        ("Soil test not saved", "The date is outside the plan's supported range")]
+
+
 def test_a_lab_refusal_changes_nothing(window: GardenPlannerApp, qtbot: Any) -> None:
     bed = _add_bed(window)
     start, depth = _snapshot(window), _depth(window)
@@ -290,6 +342,37 @@ def test_a_stored_date_outside_the_plan_range_survives_a_history_edit(
     assert _depth(window) == depth + 1
     window.canvas_view.command_manager.undo()
     assert window._soil_service.get_history(bed).records[0].notes == "old"
+
+
+def test_a_lab_to_kit_history_switch_with_ppm_saves_a_lab_record(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The History editor's visible page cannot turn retained readings into kit data."""
+    from open_garden_planner.models.soil_test import SoilTestRecord
+    from open_garden_planner.ui.operations.records import add_soil_record
+
+    bed = _add_bed(window)
+    old = SoilTestRecord(date="2026-04-01", ph=6.0, n_ppm=40.0, mode="lab", notes="old")
+    add_soil_record(window._agent_host.op_context, bed, old)
+    window.canvas_view.command_manager.clear()
+    depth = _depth(window)
+    dialog = _lab_history_dialog(window, bed, old)
+    qtbot.addWidget(dialog)
+
+    def accept(sub: SoilTestDialog) -> QDialog.DialogCode:
+        sub.set_values(mode="kit", notes="revised")  # the readings are still in the spins
+        assert sub.result_record().mode == "kit"
+        sub._on_save()
+        return sub.result()
+
+    monkeypatch.setattr(SoilTestDialog, "exec", accept)
+    dialog._on_edit_record(old)
+    record = window._soil_service.get_history(bed).records[0]
+    assert (record.mode, record.n_ppm, record.notes) == ("lab", 40.0, "revised")
+    assert _depth(window) == depth + 1
+    window.canvas_view.command_manager.undo()
+    restored = window._soil_service.get_history(bed).records[0]
+    assert restored.to_dict() == old.to_dict()
 
 
 def test_a_lab_history_edit_clearing_every_ppm_is_refused(
