@@ -1241,9 +1241,10 @@ def custom_species_edit_command(
 
     old_radius, new_radius = _species_resize_radii(item, old_species, new_species)
     old_spacing = getattr(item, "spacing_radius_cm", None)
+    # The item's ACTUAL string, verbatim, including "": a loaded legacy plant may carry
+    # species metadata and no sprite name, and an undo must restore that exact state
+    # (serialization emits no ``plant_species`` field then) — never a derived name.
     old_name = str(getattr(item, "plant_species", "") or "")
-    if not old_name and old_species is not None:
-        old_name = species_display_name(item, old_species)
     return PlantSpeciesEditCommand(
         item,
         old_species,
