@@ -194,37 +194,60 @@ class TestValidateNewPlan:
 
 
 class TestValidateOpenPlan:
-    def test_accepts_an_existing_ogp(self, tmp_path: Path) -> None:
+    def test_accepts_an_existing_ogp(self, project_manager: ProjectManager, tmp_path: Path) -> None:
         plan = tmp_path / "my-garden.ogp"
         plan.write_text("{}", encoding="utf-8")
-        assert validate_open_plan(str(plan)) == plan
+        assert validate_open_plan(str(plan), project_manager=project_manager) == plan
 
-    def test_relative_path_is_expanded(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_relative_path_joins_the_plans_folder(
+        self, project_manager: ProjectManager, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         plan = tmp_path / "x.ogp"
         plan.write_text("{}", encoding="utf-8")
-        monkeypatch.chdir(tmp_path)
-        assert validate_open_plan("x.ogp") == plan
+        project_manager._current_file = plan
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        monkeypatch.chdir(elsewhere)
+        assert validate_open_plan("x.ogp", project_manager=project_manager) == plan
 
-    def test_empty_path_refuses(self) -> None:
+    def test_a_relative_path_without_a_plan_uses_documents(
+        self,
+        project_manager: ProjectManager,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(paths_module, "get_documents_dir", lambda: tmp_path)
+        plan = tmp_path / "Open Garden Planner" / "x.ogp"
+        plan.parent.mkdir()
+        plan.write_text("{}", encoding="utf-8")
+        assert validate_open_plan("x.ogp", project_manager=project_manager) == plan
+
+    def test_empty_path_refuses(self, project_manager: ProjectManager) -> None:
         with pytest.raises(ValueError, match="required"):
-            validate_open_plan("   ")
+            validate_open_plan("   ", project_manager=project_manager)
 
-    def test_non_ogp_suffix_refuses(self, tmp_path: Path) -> None:
+    def test_non_ogp_suffix_refuses(
+        self, project_manager: ProjectManager, tmp_path: Path
+    ) -> None:
         other = tmp_path / "plan.txt"
         other.write_text("{}", encoding="utf-8")
         with pytest.raises(ValueError, match=r"\.ogp"):
-            validate_open_plan(str(other))
+            validate_open_plan(str(other), project_manager=project_manager)
 
-    def test_missing_file_refuses(self, tmp_path: Path) -> None:
+    def test_missing_file_refuses(
+        self, project_manager: ProjectManager, tmp_path: Path
+    ) -> None:
         with pytest.raises(ValueError, match="No such plan file"):
-            validate_open_plan(str(tmp_path / "nope.ogp"))
+            validate_open_plan(str(tmp_path / "nope.ogp"), project_manager=project_manager)
 
-    def test_a_directory_refuses(self, tmp_path: Path) -> None:
+    def test_a_directory_refuses(
+        self, project_manager: ProjectManager, tmp_path: Path
+    ) -> None:
         # A directory named `x.ogp` passes exists() and is_file() is the
         # only thing that catches it.
         (tmp_path / "weird.ogp").mkdir()
         with pytest.raises(ValueError, match="Not a file"):
-            validate_open_plan(str(tmp_path / "weird.ogp"))
+            validate_open_plan(str(tmp_path / "weird.ogp"), project_manager=project_manager)
 
 
 if __name__ == "__main__":

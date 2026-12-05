@@ -169,8 +169,9 @@ def open_plan(
     has the same filesystem access as the OS user account. Inventing a
     stricter rule here than the export tools enforce would be a policy the
     rest of the surface does not hold. What IS enforced is the part that
-    prevents a silent surprise: the file must exist, and the extension
-    must be ``.ogp``.
+    prevents a silent surprise: a relative path is taken from the open plan's
+    folder (never the process's working folder, #1175), and the file must
+    exist and carry the ``.ogp`` suffix.
 
     ``any_suffix`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4 fails
     a tool that passes one.
@@ -187,7 +188,9 @@ def open_plan(
         )
 
     try:
-        resolved = validate_open_plan(file_path, any_suffix=any_suffix)
+        resolved = validate_open_plan(
+            file_path, project_manager=ctx.project_manager, any_suffix=any_suffix
+        )
     except ValueError as error:
         raise OperationRefused("bad_plan_path", str(error)) from None
     # Read before the load, which resets the flag.
@@ -675,14 +678,12 @@ def new_plan_from_template(ctx: OpContext, *, file_path: str, force: bool = Fals
     """
     ctx.flush_pending_panel_edits()
     try:
-        # The input resolver's base folder (the plan's, never the working folder), then
-        # the plan checks (exists, .ogp, a file) and their text that open_plan has too.
-        located = (
-            resolve_plan_relative(file_path.strip(), project_manager=ctx.project_manager)
-            if isinstance(file_path, str) and file_path.strip()
-            else file_path
+        # The one input rule (#1175): a relative path joins the plan's folder, then
+        # the plan checks (exists, .ogp, a file) with the text open_plan has too.
+        resolved = validate_open_plan(
+            file_path if isinstance(file_path, str) else "",
+            project_manager=ctx.project_manager,
         )
-        resolved = validate_open_plan(str(located) if located else "")
     except ValueError as error:
         raise OperationRefused("bad_template_path", str(error)) from None
     if ctx.project_manager.is_dirty and not force:

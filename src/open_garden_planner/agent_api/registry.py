@@ -130,6 +130,8 @@ class Registration:
             a resource or a prompt.
         idempotent: Whether a repeat of the same call changes nothing more;
             ``True`` for a read tool, ``None`` for a resource or prompt.
+        paths: The parameters holding a filesystem path, checked by
+            ``check_agent_path`` before the body runs (#1175).
     """
 
     kind: Kind
@@ -141,6 +143,7 @@ class Registration:
     toolset: Toolset | None = None
     additive: bool | None = None
     idempotent: bool | None = None
+    paths: tuple[str, ...] = ()
 
     @property
     def destructive(self) -> bool:
@@ -230,6 +233,7 @@ class Registrar:
         additive: bool | None = None,
         idempotent: bool | None = None,
         structured_output: bool | None = None,
+        paths: tuple[str, ...] = (),
     ) -> Callable[[Handler], Handler]:
         """Register the decorated ``async def`` as an MCP tool named after it.
 
@@ -245,6 +249,10 @@ class Registrar:
                 module docstring).
             structured_output: Passed to ``FastMCP.add_tool`` unchanged. ``False``
                 for a tool that returns an ``Image``, which has no output schema.
+            paths: The parameter names that hold a filesystem path. Each value is
+                checked by ``services/agent/paths.check_agent_path`` before the tool
+                body and before any filesystem call (#1175): a colon after the drive
+                specifier (an NTFS stream) or a UNC / ``\\\\?\\`` path is refused.
         """
         if effect not in EFFECTS:
             raise RegistrationError(f"Unknown effect {effect!r}; expected one of {sorted(EFFECTS)}.")
@@ -268,11 +276,22 @@ class Registrar:
 
         def decorator(fn: Handler) -> Handler:
             self._require_async(fn)
+            signature = inspect.signature(fn)
+            missing = [name for name in paths if name not in signature.parameters]
+            if missing:
+                raise RegistrationError(
+                    f"{fn.__name__} declares no parameter named {missing[0]!r} to check as "
+                    "a path."
+                )
             name = fn.__name__
             self._claim("tool", name)
             registered = gate == "open" or self._writes_active
             if registered:
-                handler = fn if gate == "open" else self._token_checked(fn)
+                handler: Callable[..., Awaitable[Any]] = (
+                    self._paths_checked(fn, paths) if paths else fn
+                )
+                if gate != "open":
+                    handler = self._token_checked(handler)
                 self._mcp.add_tool(
                     handler,
                     annotations=tool_annotations(
@@ -284,7 +303,8 @@ class Registrar:
                 Registration(kind="tool", name=name, gate=gate, registered=registered,
                              module=fn.__module__, effect=effect, toolset=toolset,
                              additive=additive,
-                             idempotent=True if effect == "read" else idempotent)
+                             idempotent=True if effect == "read" else idempotent,
+                             paths=paths)
             )
             return fn
 
@@ -321,6 +341,30 @@ class Registrar:
             return fn
 
         return decorator
+
+    def _paths_checked(
+        self, fn: Callable[..., Awaitable[Any]], paths: tuple[str, ...]
+    ) -> Callable[..., Awaitable[Any]]:
+        """``fn`` behind the agent path policy, with ``fn``'s signature and docstring.
+
+        The check runs inside the tool call and before the body, so the app never
+        touches a filesystem for a path the policy refuses (#1175). The import is
+        local: this module stays importable without Qt.
+        """
+        from open_garden_planner.services.agent.paths import check_agent_path
+
+        signature = inspect.signature(fn)
+
+        @functools.wraps(fn)
+        async def paths_checked(*args: Any, **kwargs: Any) -> Any:
+            bound = signature.bind_partial(*args, **kwargs)
+            for name in paths:
+                value = bound.arguments.get(name)
+                if isinstance(value, str):
+                    check_agent_path(value)
+            return await fn(*args, **kwargs)
+
+        return paths_checked
 
     def _token_checked(self, fn: Handler) -> Callable[..., Awaitable[Any]]:
         """``fn`` behind the write-token check, with ``fn``'s signature and docstring."""

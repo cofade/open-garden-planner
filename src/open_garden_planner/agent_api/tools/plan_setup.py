@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 import anyio
 
+from open_garden_planner.agent_api.registry import doc_values
 from open_garden_planner.core.agent.setup_schema import (
     BackgroundImageList,
     GardenLocationResult,
@@ -25,6 +26,7 @@ from open_garden_planner.core.agent.setup_schema import (
     SeasonList,
     SetupWriteResult,
 )
+from open_garden_planner.services.agent.paths import read_path_rule
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import OperationDispatcher
@@ -254,7 +256,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             return SetupWriteResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="core",
-                additive=True, idempotent=False)
+                additive=True, idempotent=False, paths=("file_path",))
+        @doc_values(path_rule=read_path_rule())
         async def import_background_image(file_path: str) -> SetupWriteResult:
             """Add an image file as a background under the drawing (one undoable step).
 
@@ -268,8 +271,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             image, or if it cannot be decoded (too large or damaged).
 
             Args:
-                file_path: Path of the image file on this computer; a relative path is
-                    taken from the plan's folder.
+                file_path: Path of the image file on this computer. {path_rule}
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call("import_background_image", file_path=file_path)
@@ -358,7 +360,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             return SetupWriteResult(**result)
 
         @r.tool(effect="file", gate="write_token", toolset="garden",
-                additive=False, idempotent=True)
+                additive=False, idempotent=True, paths=("file_path",))
+        @doc_values(path_rule=read_path_rule())
         async def create_season(
             year: int, file_path: str | None = None, keep_plants: bool = False
         ) -> SetupWriteResult:
@@ -375,13 +378,14 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
             Fails if the plan has never been saved (save_plan first), if year is not a whole
             number from 2000 to 2100, if the plan is that year's season or already links
-            that year in another file, if file_path does not end in .ogp, its folder does not exist, it is
-            the plan's own file, or it already exists.
+            that year in another file, if file_path does not end in .ogp, its folder does not
+            exist, it is the plan's own file, or it already exists.
 
             Args:
                 year: The new season's year.
-                file_path: Where to write it; leave out for the default name. A relative
-                    path is taken from the saved plan's folder.
+                file_path: Where to write it; leave it out for the default name. A
+                    different suffix is refused (it must end in .ogp), and an existing
+                    season file is refused, never overwritten. {path_rule}
                 keep_plants: True to carry annual plants over as well.
             """
             result = await anyio.to_thread.run_sync(

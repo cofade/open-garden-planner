@@ -1888,3 +1888,29 @@ autonomous #826 run; the owner may overrule each.
   refusals are mapped to translated status texts (`GardenPlannerApp.lab_soil_refusal_messages`,
   `garden.LAB_SOIL_CODES`). `edit_soil_test`'s parameters and description are unchanged; only
   its `lab_record` refusal message names `edit_lab_soil_test`.
+
+## ADR-084 addendum: the agent file path policy (#1175)
+
+- **One path policy.** A tool declares its path parameters on its registration
+  (`@r.tool(paths=(...))`); the registrar runs
+  `services/agent/paths.check_agent_path` before the tool body and before any filesystem
+  call. A colon after the drive specifier (an NTFS alternate data stream) is refused with
+  `invalid_path`; a UNC or `\\?\` path with `network_path`, so an agent's path never opens
+  an SMB connection to another host. The GUI's own dialogs do not run those two refusals:
+  a user who picks a network share there meant it. `~` is expanded; a relative path joins
+  the plan's folder (or Documents for an unsaved plan), also for `open_plan`; a written
+  file's suffix is forced after trailing dots and spaces are stripped; an existing file is
+  replaced. Every path-taking description states the rule from one constant per variant
+  (`PATH_READ_RULE`, `write_path_rule`), and the drift test derives its tool list from
+  `tests/data/agent_api_surface.json`.
+
+## ADR-084 addendum: six corrected tool descriptions (#1181)
+
+- **Descriptions corrected.** `get_app_settings` now names the unit settings and
+  `skipped_version`; `set_view_state` reports an unchanged fullscreen preview only when it
+  actually changed (a result-content fix; the return type is unchanged); `paste_objects`
+  lists `ridge_only` and `nothing_created`; `save_3d_photo` lists `write_failed`;
+  `render_3d_view` says the first call starts the 3D engine and keeps it ready for about
+  two minutes at a cost of graphics memory, not data (also in section 8.19); and
+  `new_plan` says the plan date follows the app's sun clock. No name, parameter or return
+  type changed.

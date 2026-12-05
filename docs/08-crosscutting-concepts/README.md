@@ -5016,7 +5016,8 @@ x east, y north, z up, cm. **While only the plan is shown (#736, ADR-034 addendu
 starts the workspace's engine UNSEEN (`Workspace.serve_agent`, `Quick3DHost.show_unseen`); the
 provider asks again on its worker thread every 0.25 s for up to 20 s (`AGENT_BUILD_WAIT_S`), one
 short main-thread hop each, then answers "warming up"; the engine goes `AGENT_WARM_MS` (120 s)
-after the last request, and the owner opening 3D replaces it with the owner's own. The picture's
+after the last request, and the owner opening 3D replaces it with the owner's own. This costs
+graphics memory, not data (#1181). The picture's
 camera gets its own plant detail, upgrade only (`ForgeWorker.agent_eyes`). While the unseen engine
 starts and builds, the window's status bar says "An AI assistant is preparing a 3D picture…"
 (`Workspace.agent_notice`, painted with `repaint()` before the work, cleared when the engine is
@@ -5132,6 +5133,20 @@ import reads through `resolve_input_path`; a template to open, a background imag
 `create_season`'s target (an output that keeps its own `.ogp` check) join the same base folder
 through `resolve_plan_relative` / `check_image_path(base_dir=...)` and keep their own checks,
 codes and agent text (`validate_open_plan`, `check_image_path`).
+
+**One agent path policy (#1175).** Every path parameter is declared on its registration
+(`@r.tool(paths=("file_path",))`) and checked by
+`services/agent/paths.check_agent_path` before the tool body and before any filesystem
+call: a colon after the drive specifier (an NTFS alternate data stream) is refused with
+`invalid_path`, and a UNC or `\\?\` path with `network_path`, so an agent's path never
+opens an SMB connection to another host. `~` is expanded; a relative path joins the plan's
+folder (or Documents for an unsaved plan), also for `open_plan` since #1175; a written
+file gets its suffix after trailing dots and spaces are stripped (`dots.csv...` becomes
+`dots.csv`, never `dots.csv....csv`); an existing file is replaced. The GUI's own dialogs
+do not run the two refusals: a user who picks a network share there meant it. Each
+path-taking description states the rule from `PATH_READ_RULE` / `write_path_rule` (one
+constant per variant), and `tests/unit/test_agent_file_paths.py` derives the tool list
+from the surface snapshot so a new path tool is covered automatically.
 
 **A refusal in the GUI.** A GUI handler never shows a refusal's `str()`: that is the agent's
 English sentence and names tools. It maps `refused.code` with
