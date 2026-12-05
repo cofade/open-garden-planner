@@ -70,6 +70,10 @@ READ_TOOLS: frozenset[str] = frozenset({
     "add_harvest_record", "edit_harvest_record", "add_journal_note", "edit_journal_note",
 })
 
+#: The suffix the OPERATION resolves for a writing tool. ``create_season`` carries the
+#: read path sentence in its description but forces ``.ogp`` when it writes.
+RESOLVE_SUFFIXES: dict[str, str] = {**WRITE_SUFFIXES, "create_season": ".ogp"}
+
 
 def _surface_tools() -> list[dict[str, Any]]:
     data = json.loads(SURFACE.read_text(encoding="utf-8"))
@@ -87,6 +91,10 @@ PATH_TOOLS: list[tuple[str, tuple[str, ...]]] = [
     for tool in _surface_tools()
     if (params := _path_parameters(tool))
 ]
+#: The tool entries by name, for the input schemas of the accepted-path test.
+TOOLS_BY_NAME: dict[str, dict[str, Any]] = {
+    tool["name"]: tool for tool in _surface_tools()
+}
 
 
 class _Recorder:
@@ -98,6 +106,34 @@ class _Recorder:
         def run(operation: str, /, **params: Any) -> Any:
             self.calls.append((operation, params))
             raise AssertionError(f"the operation {operation!r} ran for a refused path")
+
+        self.dispatcher = OperationDispatcher(run=run)
+
+
+class _Recorded(Exception):
+    """The recording dispatcher stopped a handler after recording its effective path."""
+
+
+class _ResolvingRecorder:
+    """A dispatcher that records the operation and the EFFECTIVE path it receives.
+
+    The stand-in for the operation resolves the path with the same rule the operation
+    uses, so a handler that passes a relative, ``~``, dots or existing path is checked
+    through its registered handler rather than through a test helper alone.
+    """
+
+    def __init__(self, manager: ProjectManager) -> None:
+        self.manager = manager
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.paths: list[Path] = []
+
+        def run(operation: str, /, **params: Any) -> Any:
+            self.calls.append((operation, params))
+            requested = params.get("file_path") or params.get("photo_file")
+            self.paths.append(
+                _resolved(requested, self.manager, RESOLVE_SUFFIXES.get(operation))
+            )
+            raise _Recorded
 
         self.dispatcher = OperationDispatcher(run=run)
 
@@ -163,13 +199,7 @@ def _call(mcp: FastMCP, tool: dict[str, Any], parameter: str, value: str) -> str
 
 
 def _resolved(requested: str, manager: ProjectManager, suffix: str | None) -> Path:
-    """The shared resolver's path for a tool with ``suffix`` (``None``: a reader).
-
-    These are the resolver's own rules, one per declared suffix; the named writers'
-    REAL entry points (the tool handler, operation and writer) are exercised in
-    ``tests/integration/test_agent_file_actions.py`` and
-    ``tests/integration/test_agent_3d_control_app.py``.
-    """
+    """The shared resolver's path for an operation with ``suffix`` (``None``: a reader)."""
     if suffix is not None:
         chosen = suffix.split(",")[0].strip()
         return path_policy.resolve_export_path(
@@ -177,11 +207,6 @@ def _resolved(requested: str, manager: ProjectManager, suffix: str | None) -> Pa
             suffix=chosen, project_manager=manager,
         )
     return path_policy.resolve_plan_relative(requested, project_manager=manager)
-
-
-def _suffix(tool_name: str) -> str | None:
-    rule = WRITE_SUFFIXES.get(tool_name)
-    return None if rule is None else rule.split(",")[0].strip()
 
 
 # -- the list, the declarations and the descriptions ---------------------------------
@@ -432,61 +457,72 @@ def manager(tmp_path: Path) -> ProjectManager:
     return manager
 
 
-def test_every_declared_suffix_resolves_home(
-    manager: ProjectManager, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.fixture
+def handler_server(manager: ProjectManager) -> tuple[FastMCP, _ResolvingRecorder]:
+    """Every path-taking handler, with a dispatcher that records the effective path."""
+    mcp = FastMCP("handlers-test")
+    registrar = Registrar(mcp, writes_active=True, check_write_auth=lambda: None)
+    recorder = _ResolvingRecorder(manager)
+    for module in (files, plan_setup, view3d, garden):
+        module.register(registrar, recorder.dispatcher)
+    return mcp, recorder
+
+
+@pytest.mark.parametrize("rule", ["home", "relative", "dots", "existing"])
+def test_every_path_tool_handler_passes_each_accepted_rule(
+    rule: str,
+    handler_server: tuple[FastMCP, _ResolvingRecorder],
+    manager: ProjectManager,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    for name, _parameters in PATH_TOOLS:
-        suffix = _suffix(name)
-        resolved = _resolved("~/x.csv", manager, suffix)
-        assert resolved.parent == tmp_path, name
-        assert resolved.name == ("x" + suffix if suffix else "x.csv"), name
+    """The registered handler, not ``_resolved`` directly: it calls its operation.
 
-
-def test_every_declared_suffix_takes_a_relative_path_from_the_plans_folder(
-    manager: ProjectManager, tmp_path: Path
-) -> None:
-    for name, _parameters in PATH_TOOLS:
-        suffix = _suffix(name)
-        resolved = _resolved("../x.csv", manager, suffix)
-        assert resolved.resolve().parent == tmp_path, name
-        assert resolved.name == ("x" + suffix if suffix else "x.csv"), name
-
-
-def test_every_writing_suffix_strips_trailing_dots_before_forcing_its_suffix(
-    manager: ProjectManager, tmp_path: Path
-) -> None:
-    for name, _parameters in PATH_TOOLS:
-        suffix = _suffix(name)
-        if suffix is None:
-            continue
-        resolved = _resolved(str(tmp_path / "dots.csv..."), manager, suffix)
-        assert resolved.name == "dots" + suffix, name
-        assert "dots.csv....csv" not in resolved.name, name
-
-
-def test_every_reading_suffix_keeps_the_name_it_was_given(
-    manager: ProjectManager, tmp_path: Path
-) -> None:
-    for name, _parameters in PATH_TOOLS:
-        if _suffix(name) is not None:
-            continue
-        resolved = _resolved(str(tmp_path / "dots.csv..."), manager, None)
-        assert resolved.name == "dots.csv...", name
-
-
-def test_every_writing_suffix_maps_an_existing_file_to_itself(
-    manager: ProjectManager, tmp_path: Path
-) -> None:
-    for name, _parameters in PATH_TOOLS:
-        suffix = _suffix(name)
-        if suffix is None:
-            continue
-        existing = tmp_path / ("keep" + suffix)
-        existing.write_text("old", encoding="utf-8")
-        resolved = _resolved(str(existing), manager, suffix)
-        assert resolved == existing, name
+    The recording dispatcher is the operation's stand-in; it resolves the path with the
+    operation's own rule and records it, so a handler that fails to pass the path, or a
+    tool the registry misses, fails here. The real writers' files/read-backs are in
+    ``tests/integration/test_agent_file_actions.py`` and
+    ``tests/integration/test_agent_3d_control_app.py``.
+    """
+    mcp, recorder = handler_server
+    if rule == "home":
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    for name, parameters in PATH_TOOLS:
+        tool = _tool(mcp, name)
+        suffix = RESOLVE_SUFFIXES.get(name)
+        chosen = suffix.split(",")[0].strip() if suffix else None
+        if rule == "home":
+            value = "~/x.csv"
+        elif rule == "relative":
+            value = "../x.csv"
+        elif rule == "dots":
+            value = str(tmp_path / "dots.csv...")
+        else:
+            target = tmp_path / (("keep" + chosen) if chosen else "keep.csv")
+            target.write_text("old", encoding="utf-8")
+            value = str(target)
+        recorder.calls.clear()
+        recorder.paths.clear()
+        arguments = _arguments(TOOLS_BY_NAME[name], parameters[0], value)
+        with pytest.raises(_Recorded):
+            asyncio.run(tool.fn(**arguments))
+        assert recorder.calls[-1][0] == name, name
+        resolved = recorder.paths[-1]
+        expected_name = ("x" + chosen) if chosen else "x.csv"
+        if rule == "home":
+            assert resolved.parent == tmp_path, name
+            assert resolved.name == expected_name, name
+        elif rule == "relative":
+            assert resolved.resolve().parent == tmp_path, name
+            assert resolved.name == expected_name, name
+        elif rule == "dots":
+            if chosen:
+                assert resolved.name == "dots" + chosen, name
+            else:
+                assert resolved.name == "dots.csv...", name
+        else:
+            assert resolved == Path(value), name
 
 
 def test_a_photo_may_be_named_relative_to_the_plan(
