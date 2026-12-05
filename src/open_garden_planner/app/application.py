@@ -1328,7 +1328,7 @@ class GardenPlannerApp(QMainWindow):
         # Search Plant Database
         search_action = bind_action(
             self.tr("&Search Plant Database"),
-            op="apply_species_record",
+            op="apply_custom_species",
             shortcut=QKeySequence("Ctrl+K"),
             parent=self,
             triggered=self._on_search_plant_database,
@@ -5703,7 +5703,7 @@ class GardenPlannerApp(QMainWindow):
     @staticmethod
     def species_refusal_messages() -> dict[str, str]:
         """The status text Search Plant Database shows for each refusal of its apply
-        (``network.APPLY_SPECIES_CODES``)."""
+        (``network.APPLY_SPECIES_CODES`` and ``libraries.APPLY_CUSTOM_SPECIES_CODES``)."""
         from PyQt6.QtCore import QCoreApplication
 
         from open_garden_planner.core.tools.refusal_messages import common_messages
@@ -5717,19 +5717,24 @@ class GardenPlannerApp(QMainWindow):
             "unchanged": QCoreApplication.translate("GardenPlannerApp", "The plant already has this species data"),
             "invalid_species": QCoreApplication.translate("GardenPlannerApp", "The species record is incomplete"),
             "not_a_bool": QCoreApplication.translate("GardenPlannerApp", "The species record is incomplete"),
+            "unknown_plant": QCoreApplication.translate(
+                "GardenPlannerApp", "The custom plant no longer exists"
+            ),
         }
 
     def _apply_searched_species(self, plant_item: Any, plant_data: Any) -> None:
         """Give the selected plant the species the search dialog returned (#834).
 
-        Through ``apply_species_record``, the operation the agent's
-        ``apply_online_species`` applies with: one undo step that sets the species data
-        (merged with the bundled calendar), the plant's species name and its footprint.
-        The question about a conflicting manual spacing override is asked here, before
-        the operation, and its answer is the operation's ``apply_database_size``.
+        Through ``apply_custom_species`` when the chosen result is a custom-library plant,
+        or ``apply_species_record`` for a bundled/online record: one undo step that sets
+        the species data (merged with the bundled calendar), the plant's species name and
+        its footprint. The question about a conflicting manual spacing override is asked
+        here for a bundled/online record only, and its answer is that operation's
+        ``apply_database_size``; a custom record uses the panel's field-edit rule.
         """
         from open_garden_planner.core.tools.refusal_messages import message_for
         from open_garden_planner.services.bundled_species_db import merge_calendar_data
+        from open_garden_planner.ui.operations.libraries import apply_custom_species
         from open_garden_planner.ui.operations.network import (
             apply_species_record,
             require_species_target,
@@ -5742,19 +5747,35 @@ class GardenPlannerApp(QMainWindow):
         context = self._agent_host.op_context
         item_id = str(plant_item.item_id)
         record = plant_data.to_dict()
+        custom_plant_id = (
+            str(record.get("source_id") or "")
+            if record.get("data_source") == "custom"
+            else ""
+        )
         try:
             # A locked, grouped or constrained plant is refused BEFORE the question
             # below: asking first and refusing after would waste the user's answer.
             require_species_target(context, item_id)
-            apply_database_size = True
-            if species_override_conflicts(plant_item, merge_calendar_data(dict(record))):
-                apply_database_size = confirm_apply_database_values(self)
-            apply_species_record(
-                context,
-                item_id=item_id,
-                species=record,
-                apply_database_size=apply_database_size,
-            )
+            if custom_plant_id:
+                # A custom record uses the panel's field-edit rule; it has no
+                # "apply the database values?" question (#1168).
+                apply_custom_species(
+                    context,
+                    item_id=item_id,
+                    plant_id=custom_plant_id,
+                )
+            else:
+                apply_database_size = True
+                if species_override_conflicts(
+                    plant_item, merge_calendar_data(dict(record))
+                ):
+                    apply_database_size = confirm_apply_database_values(self)
+                apply_species_record(
+                    context,
+                    item_id=item_id,
+                    species=record,
+                    apply_database_size=apply_database_size,
+                )
         except OperationRefused as refused:
             status = self.statusBar()
             if status is not None:
@@ -6289,10 +6310,19 @@ class GardenPlannerApp(QMainWindow):
         return ""
 
     def _open_soil_test_dialog(self, target_id: str, display_name: str) -> None:
-        """Open the soil test dialog and execute AddSoilTestCommand on accept."""
+        """Open the soil test dialog and write its accepted record (one undo step).
+
+        The dialog's Save runs the writer BEFORE accepting, so a refused laboratory
+        record (an out-of-range date, an empty ppm, a deleted bed) shows its translated
+        text and keeps the dialog open with the entered values (#1169). A laboratory
+        record runs ``record_lab_soil_test``, the body the agent's tool runs; a kit
+        record keeps the shared record helper behind ``record_soil_test``.
+        """
         from PyQt6.QtWidgets import QDialog
 
+        from open_garden_planner.models.soil_test import LAB_PPM_KEYS, SoilTestRecord
         from open_garden_planner.ui.dialogs import SoilTestDialog
+        from open_garden_planner.ui.operations.garden import record_lab_soil_test
         from open_garden_planner.ui.operations.records import add_soil_record
 
         history = self._soil_service.get_history(target_id)
@@ -6309,6 +6339,45 @@ class GardenPlannerApp(QMainWindow):
             else self._soil_service.get_history("global")
         )
 
+        def save_record(record: SoilTestRecord) -> bool:
+            """Write one new record; ``False`` when nothing changed. A refusal raises."""
+            latest_after = self._soil_service.get_history(target_id).latest
+            if _should_skip_add_after_dialog(record, existing, latest_after):
+                return False
+            if record.mode == "lab" or any(
+                getattr(record, key) is not None for key in LAB_PPM_KEYS
+            ):
+                # A record that carries any ppm is laboratory data, whatever page the
+                # dialog was showing when Save was pressed (a Lab -> Kit switch keeps
+                # the hidden readings): route it through the one lab operation, which
+                # validates and writes mode="lab". A lab-mode record with no readings
+                # is refused there rather than stored unchecked. The kit levels ride
+                # along because the dialog's hidden Kit page can carry them.
+                record_lab_soil_test(
+                    self._agent_host.op_context,
+                    bed_id=None if target_id == "global" else target_id,
+                    date=record.date,
+                    ppm={
+                        key: getattr(record, key)
+                        for key in LAB_PPM_KEYS
+                        if getattr(record, key) is not None
+                    },
+                    ph=record.ph,
+                    n_level=record.n_level,
+                    p_level=record.p_level,
+                    k_level=record.k_level,
+                    ca_level=record.ca_level,
+                    mg_level=record.mg_level,
+                    s_level=record.s_level,
+                    soil_texture=record.soil_texture,
+                    notes=record.notes,
+                )
+            else:
+                # One undo step; the helper also repaints the soil overlay and refreshes
+                # the mismatch borders, the reminder badges, the calendar and the Tasks tab.
+                add_soil_record(self._agent_host.op_context, target_id, record)
+            return True
+
         dialog = SoilTestDialog(
             parent=self,
             target_id=target_id,
@@ -6319,19 +6388,62 @@ class GardenPlannerApp(QMainWindow):
             bed_area_m2=bed_area_m2,
             project_manager=self._project_manager,
             operation_context=self._agent_host.op_context,
+            save_handler=save_record,
+            refusal_messages=self.lab_soil_refusal_messages(),
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
+        self.statusBar().showMessage(
+            self.tr("Soil test recorded") if dialog.last_save_result
+            else self.tr("No changes"),
+            3000,
+        )
 
-        record = dialog.result_record()
-        latest_after = self._soil_service.get_history(target_id).latest
-        if _should_skip_add_after_dialog(record, existing, latest_after):
-            self.statusBar().showMessage(self.tr("No changes"), 3000)
-            return
-        # One undo step; the helper also repaints the soil overlay and refreshes the
-        # mismatch borders, the reminder badges, the calendar and the Tasks tab.
-        add_soil_record(self._agent_host.op_context, target_id, record)
-        self.statusBar().showMessage(self.tr("Soil test recorded"), 3000)
+    @staticmethod
+    def lab_soil_refusal_messages() -> dict[str, str]:
+        """The status texts the Soil Test dialog's laboratory save shows by refusal
+        code (``garden.LAB_SOIL_CODES``; #1169)."""
+        from PyQt6.QtCore import QCoreApplication
+
+        translate = QCoreApplication.translate
+        return {
+            "invalid_bed_id": translate(
+                "GardenPlannerApp", "That bed is no longer in the plan"),
+            "unknown_bed": translate(
+                "GardenPlannerApp", "That bed is no longer in the plan"),
+            "not_a_bed": translate(
+                "GardenPlannerApp", "The object no longer holds soil"),
+            "empty_ppm": translate(
+                "GardenPlannerApp", "Enter at least one laboratory reading in ppm"),
+            "unknown_ppm_key": translate(
+                "GardenPlannerApp", "A laboratory reading is not one the dialog stores"),
+            "invalid_ppm_value": translate(
+                "GardenPlannerApp",
+                "A laboratory reading must be a number from 0 to 100000 ppm"),
+            "ppm_not_a_mapping": translate(
+                "GardenPlannerApp",
+                "A laboratory reading must be a number from 0 to 100000 ppm"),
+            "invalid_ph": translate(
+                "GardenPlannerApp", "The pH must be between 0 and 14"),
+            "invalid_level": translate(
+                "GardenPlannerApp", "A kit level is outside its scale"),
+            "unknown_level_key": translate(
+                "GardenPlannerApp", "A kit level is outside its scale"),
+            "unknown_soil_texture": translate(
+                "GardenPlannerApp", "The soil texture is not one the dialog offers"),
+            "invalid_date": translate(
+                "GardenPlannerApp", "The date is not a valid date"),
+            "date_out_of_range": translate(
+                "GardenPlannerApp", "The date is outside the plan's supported range"),
+            "not_text": translate(
+                "GardenPlannerApp", "The notes must be text"),
+            "record_not_found": translate(
+                "GardenPlannerApp", "That soil test is no longer in the plan"),
+            "unchanged": translate(
+                "GardenPlannerApp", "The soil test already has those values"),
+            "empty_date": translate(
+                "GardenPlannerApp", "The date is empty"),
+        }
 
     def _on_pest_log_requested(self, target_id: str, display_name: str) -> None:
         """Open PestLogDialog for a bed/plant (US-12.7)."""

@@ -26,6 +26,9 @@
   "align_objects": [
     "AlignItemsCommand"
   ],
+  "apply_custom_species": [
+    "PlantSpeciesEditCommand"
+  ],
   "apply_online_species": [
     "ApplySpeciesCommand"
   ],
@@ -160,6 +163,9 @@
   "edit_journal_note": [
     "EditJournalNoteCommand"
   ],
+  "edit_lab_soil_test": [
+    "EditSoilTestCommand"
+  ],
   "edit_manual_task": [
     "EditManualTaskCommand"
   ],
@@ -273,6 +279,9 @@
   "mirror_objects": [
     "MirrorItemsCommand"
   ],
+  "move_background_image": [
+    "MoveItemsCommand"
+  ],
   "move_object": [
     "AlignItemsCommand",
     "CompoundCommand",
@@ -301,6 +310,9 @@
   "print_plan": [],
   "recommend_amendments": [],
   "record_3d_tour": [],
+  "record_lab_soil_test": [
+    "AddSoilTestCommand"
+  ],
   "record_soil_test": [
     "AddSoilTestCommand"
   ],

@@ -49,6 +49,7 @@ from open_garden_planner.ui.operations.resolve import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from uuid import UUID
 
     from open_garden_planner.core.commands import Command
     from open_garden_planner.ui.operations.context import OpContext
@@ -114,32 +115,89 @@ def _require_copyable(items: list[Any], tool: str) -> None:
         )
 
 
-def restore_layer_id(scene: Any, item: Any, record: dict[str, Any]) -> None:
-    """Apply a copied record's ``layer_id`` (if any) onto ``item``.
+def effective_layer_id(scene: Any, record: dict[str, Any]) -> UUID | None:
+    """The layer a copied record's item will land on.
+
+    The SAVED layer when it still resolves; the active layer when the id is missing,
+    stale or from another plan (the one rule ``restore_layer_id`` applies and the paste
+    preflight checks, #1174 review P0).
+    """
+    import contextlib
+    from uuid import UUID
+
+    layer_id_str = record.get("layer_id")
+    resolved: UUID | None = None
+    if layer_id_str:
+        with contextlib.suppress(ValueError, TypeError):
+            candidate = UUID(str(layer_id_str))
+            if scene is not None and scene.get_layer_by_id(candidate) is not None:
+                resolved = candidate
+    if resolved is None and scene is not None and scene.active_layer is not None:
+        resolved = scene.active_layer.id
+    return resolved
+
+
+def restore_layer_id(
+    scene: Any, item: Any, record: dict[str, Any], *, check_locked: bool = True
+) -> None:
+    """Apply a copied record's EFFECTIVE layer onto ``item``, or refuse a locked one.
 
     The id can outlive its source: pasting after File > New (fresh layer ids), or into
     another plan, leaves an id that no longer resolves. Applying it blindly would give
     the copy a dangling ``layer_id`` (invisible to the layer's visibility and lock, and
     written to disk as an orphan). It is applied only when it still resolves in
     ``scene``; otherwise the active layer, else none.
-    """
-    import contextlib
-    from uuid import UUID
 
+    ``check_locked`` is Paste's guard (the owner's decision of 2026-12-02): Duplicate
+    keeps its old behaviour, so its copy builder passes ``check_locked=False``. When it
+    is on, ``layer_locked`` refuses an EFFECTIVE destination layer that is locked:
+    checking only the recorded id let a stale id fall back onto a locked active layer
+    (#1174 review P0).
+    """
     from open_garden_planner.ui.canvas.items import GardenItemMixin
 
     if not isinstance(item, GardenItemMixin):
         return
-    layer_id_str = record.get("layer_id")
-    resolved: UUID | None = None
-    if layer_id_str:
-        with contextlib.suppress(ValueError, TypeError):
-            candidate = UUID(layer_id_str)
-            if scene is not None and scene.get_layer_by_id(candidate) is not None:
-                resolved = candidate
-    if resolved is None and scene is not None and scene.active_layer is not None:
-        resolved = scene.active_layer.id
+    resolved = effective_layer_id(scene, record)
+    if check_locked and resolved is not None:
+        layer = scene.get_layer_by_id(resolved)
+        if layer is not None and layer.locked:
+            raise OperationRefused(
+                "layer_locked",
+                f"The layer {layer.name!r} is locked; unlock it with "
+                "set_layer_property(layer_id, locked=False) before pasting objects.",
+            )
     item.layer_id = resolved
+
+
+def _require_recorded_layers_unlocked(
+    scene: Any, records: list[dict[str, Any]]
+) -> None:
+    """Refuse a copied record whose SAVED layer still resolves to a locked layer (#1174).
+
+    The first half of the paste check, run before anything is deserialized: a copy of
+    an arc, a bezier or a shape from a locked layer keeps that layer, so it must not be
+    pasted. The other half is :func:`restore_layer_id`: a missing or stale id falls back
+    to the active layer, which can be locked too, and only the deserialized item knows
+    whether it takes a layer. Both refuse with ``layer_locked`` (the owner's decision of
+    2026-12-02) and never reroute a copy to another layer.
+    """
+    import contextlib
+    from uuid import UUID
+
+    for record in records:
+        layer = None
+        layer_id = record.get("layer_id")
+        if layer_id:
+            with contextlib.suppress(ValueError, TypeError):
+                layer = scene.get_layer_by_id(UUID(str(layer_id)))
+        if layer is not None and layer.locked:
+            raise OperationRefused(
+                "layer_locked",
+                f"The layer {layer.name!r} is locked; unlock it with "
+                "set_layer_property(layer_id, locked=False) before pasting objects.",
+            )
+        _require_recorded_layers_unlocked(scene, record.get("children") or [])
 
 
 def with_plant_children(scene: Any, items: list[Any]) -> list[Any]:
@@ -202,16 +260,23 @@ def _create_copies(
     dx: float,
     dy: float,
     label: str,
+    *,
+    check_locked: bool,
 ) -> CopiesOutcome:
     """Build the objects of ``records`` offset by ``(dx, dy)`` and add them as ONE step.
 
     New ids everywhere (links among the copied objects are remapped through the whole
     tree, links to objects that were not copied are dropped), each copy's layer restored,
     a fresh roof ridge built for every copied house, then one ``CreateItemsCommand``.
+
+    ``check_locked`` is Paste's locked-destination guard; Duplicate passes False so the
+    owner's Paste-only decision does not change its behaviour (#1174 round-2 review).
     """
     from open_garden_planner.core.commands import CreateItemsCommand
 
     scene = ctx.scene
+    if check_locked:
+        _require_recorded_layers_unlocked(scene, records)
     new_ids = _new_item_ids(records)
     created_items: list[Any] = []
     for record in records:
@@ -219,7 +284,7 @@ def _create_copies(
         copy = _strip_item_ids(_offset_item_dict(record, dx, dy), new_ids)
         item = _deserialize(copy)
         if item:
-            restore_layer_id(scene, item, copy)
+            restore_layer_id(scene, item, copy, check_locked=check_locked)
             created_items.append(item)
     if not created_items:
         raise OperationRefused(
@@ -264,7 +329,7 @@ def duplicate_items(ctx: OpContext, items: list[Any], dx: float, dy: float) -> C
     if not records:
         raise OperationRefused("nothing_copyable", "Nothing to duplicate: none of the objects is copyable.")
     records = _normalized_copy_forest(copy_guild_records(ctx.scene, records))
-    return _create_copies(ctx, records, dx, dy, "duplicated objects")
+    return _create_copies(ctx, records, dx, dy, "duplicated objects", check_locked=False)
 
 
 @operation(domain="editing", effect="plan_write", gate="write_token")
@@ -433,7 +498,7 @@ def paste_clipboard(ctx: OpContext, dx: float, dy: float) -> CopiesOutcome:
             ctx.scene, clipboard, getattr(view, "_clipboard_guild_members", None)
         )
     )
-    return _create_copies(ctx, records, dx, dy, "pasted objects")
+    return _create_copies(ctx, records, dx, dy, "pasted objects", check_locked=True)
 
 
 @operation(domain="editing", effect="plan_write", gate="write_token")

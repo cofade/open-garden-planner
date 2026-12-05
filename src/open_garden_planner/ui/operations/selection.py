@@ -33,6 +33,7 @@ from open_garden_planner.ui.operations.objects import (
     delete_contained_plants_answer,
     delete_items,
     move_command,
+    require_carried_children_unlocked,
 )
 from open_garden_planner.ui.operations.resolve import (
     document_items,
@@ -545,7 +546,7 @@ MOVE_OBJECTS_CODES = frozenset({
     "not_a_list", "empty_list", "invalid_id", "repeated_id", "unknown_object", "group_member",
     "journal_pin", "locked_layer", "duplicate_uuid", "bad_offset", "no_offset", "at_edge",
     "fixed", "constrained_group_member", "constraint_unverifiable",
-    "constraints_unsatisfiable", "constraint_broken",
+    "constraints_unsatisfiable", "constraint_broken", "carries_locked",
 })
 
 
@@ -617,6 +618,7 @@ def move_objects(
     # Who moves: the objects asked for, plus the plants their beds hold (a plant with
     # its own constraints stays where the solver puts it, as the nudge leaves it).
     extra = carried_plants(ctx, items, skip_constrained=True)
+    require_carried_children_unlocked(ctx, items, moved=set(items))
     moved = [*items, *extra]
     require_not_fixed(ctx, moved, "move_objects")
     scope = component_ids(ctx, moved)

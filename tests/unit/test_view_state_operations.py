@@ -300,6 +300,20 @@ def test_the_preview_holds_the_toggles_it_forces_off(window: GardenPlannerApp, c
     assert window.canvas_view.grid_visible and window.grid_action.isChecked()
 
 
+def test_an_unchanged_preview_is_not_reported_as_changed(
+    window: GardenPlannerApp, ctx: OpContext
+) -> None:
+    """#1181: ``fullscreen_preview=false`` while it is already false changed nothing."""
+    already_off = set_view_state(ctx, fullscreen_preview=False)
+    assert "fullscreen_preview" not in already_off["changed"]
+    entered = set_view_state(ctx, fullscreen_preview=True)
+    assert "fullscreen_preview" in entered["changed"]
+    entered_again = set_view_state(ctx, fullscreen_preview=True)
+    assert "fullscreen_preview" not in entered_again["changed"]
+    left = set_view_state(ctx, fullscreen_preview=False)
+    assert "fullscreen_preview" in left["changed"]
+
+
 @pytest.mark.parametrize("move", [{"zoom": 2.0}, {"zoom": 1.0, "center_x": 1000.0, "center_y": 1000.0},
                                   {"fit": {"x": 0.0, "y": 0.0, "width": 200.0, "height": 100.0}}])
 def test_a_view_set_right_after_entering_the_preview_wins_over_its_fit(

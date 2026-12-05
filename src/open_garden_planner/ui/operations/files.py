@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from PyQt6.QtPrintSupport import QPrinter, QPrinterInfo
 
-from open_garden_planner.core.operations import OperationRefused, operation
+from open_garden_planner.core.operations import AGENT_CALL, OperationRefused, operation
 from open_garden_planner.services.agent.exports import (
     ExportRefused,
     export_csv_file,
@@ -169,8 +169,9 @@ def open_plan(
     has the same filesystem access as the OS user account. Inventing a
     stricter rule here than the export tools enforce would be a policy the
     rest of the surface does not hold. What IS enforced is the part that
-    prevents a silent surprise: the file must exist, and the extension
-    must be ``.ogp``.
+    prevents a silent surprise: a relative path is taken from the open plan's
+    folder (never the process's working folder, #1175), and the file must
+    exist and carry the ``.ogp`` suffix.
 
     ``any_suffix`` is GUI-only: ``core.operations.GUI_ONLY_KWARGS`` lists it and gate G4 fails
     a tool that passes one.
@@ -187,9 +188,13 @@ def open_plan(
         )
 
     try:
-        resolved = validate_open_plan(file_path, any_suffix=any_suffix)
+        resolved = validate_open_plan(
+            file_path, project_manager=ctx.project_manager, any_suffix=any_suffix
+        )
     except ValueError as error:
-        raise OperationRefused("bad_plan_path", str(error)) from None
+        raise OperationRefused(
+            getattr(error, "code", "bad_plan_path"), str(error)
+        ) from None
     # Read before the load, which resets the flag.
     was_dirty = bool(ctx.project_manager.is_dirty)
     # _load_project_file RAISES on a parse failure, which is what an agent
@@ -315,6 +320,8 @@ def _dxf_input(ctx: OpContext, file_path: Any) -> Path:
     try:
         return resolve_input_path(file_path, project_manager=ctx.project_manager)
     except ExportRefused as error:
+        if error.code == "network_path":
+            raise OperationRefused(error.code, str(error)) from None
         path = resolve_plan_relative(file_path.strip(), project_manager=ctx.project_manager)
         if error.code == "not_a_file":
             raise OperationRefused(
@@ -641,6 +648,18 @@ def save_plan_as_template(
     state, nor the recent list.
     """
     target = _template_target(ctx, name, file_path)
+    if AGENT_CALL.get():
+        current = ctx.project_manager.current_file
+        if current is not None:
+            from open_garden_planner.services.agent.paths import PathRefused, check_agent_path
+
+            # is_forbidden_template_target resolves the current plan for a same-file
+            # comparison; an agent must not make that probe when the plan is on another
+            # computer (#1175 review).
+            try:
+                check_agent_path(str(current))
+            except PathRefused as refused:
+                raise OperationRefused(refused.code, str(refused)) from None
     # The target rule is asked first, by itself: every other failure of the write (a
     # plan that does not validate, a value JSON cannot hold, a disk error) is its own
     # refusal, never "choose another file".
@@ -675,16 +694,16 @@ def new_plan_from_template(ctx: OpContext, *, file_path: str, force: bool = Fals
     """
     ctx.flush_pending_panel_edits()
     try:
-        # The input resolver's base folder (the plan's, never the working folder), then
-        # the plan checks (exists, .ogp, a file) and their text that open_plan has too.
-        located = (
-            resolve_plan_relative(file_path.strip(), project_manager=ctx.project_manager)
-            if isinstance(file_path, str) and file_path.strip()
-            else file_path
+        # The one input rule (#1175): a relative path joins the plan's folder, then
+        # the plan checks (exists, .ogp, a file) with the text open_plan has too.
+        resolved = validate_open_plan(
+            file_path if isinstance(file_path, str) else "",
+            project_manager=ctx.project_manager,
         )
-        resolved = validate_open_plan(str(located) if located else "")
     except ValueError as error:
-        raise OperationRefused("bad_template_path", str(error)) from None
+        raise OperationRefused(
+            getattr(error, "code", "bad_template_path"), str(error)
+        ) from None
     if ctx.project_manager.is_dirty and not force:
         raise OperationRefused(
             "unsaved_changes",

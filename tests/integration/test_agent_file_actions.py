@@ -68,6 +68,17 @@ def _site_dxf(path: Path) -> Path:
     return path
 
 
+#: A plan on another computer, as the owner may have opened it before asking an agent.
+REMOTE_PLAN = Path("//10.0.0.1/share/garden.ogp")
+
+
+def _local_unc(path: Path) -> str:
+    """The same path as a UNC path to this computer (``//localhost/<drive>$/...``)."""
+    drive = path.drive.rstrip(":")
+    rest = str(path)[len(path.drive) + 1:].replace("\\", "/")
+    return f"//localhost/{drive}$/{rest}"
+
+
 # ------------------------------------------------------------- PNG and SVG
 
 
@@ -150,6 +161,341 @@ def test_export_csv_plant_list_over_mcp_and_the_gui_write_the_same_rows(
     _answer_save_dialog(monkeypatch, gui_file)
     h.app._on_export_plant_csv()
     assert gui_file.read_bytes() == tool_file.read_bytes()
+
+
+def test_export_csv_over_mcp_replaces_an_existing_file(h: Harness, tmp_path: Path) -> None:
+    target = tmp_path / "keep.csv"
+    target.write_text("old", encoding="utf-8")
+    result = h.call("export_csv", {"kind": "shopping_list", "file_path": str(target)})
+    assert not result.is_error, result.text
+    assert result.value()["file_path"] == str(target)
+    assert "category" in target.read_text(encoding="utf-8-sig")
+    assert "old" not in target.read_text(encoding="utf-8-sig")
+    # a second call replaces it again, as the description says
+    assert not h.call(
+        "export_csv", {"kind": "shopping_list", "file_path": str(target)}
+    ).is_error
+
+
+def test_export_csv_over_mcp_writes_a_local_unc_or_reaches_the_writer(
+    h: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The local host is accepted: a real write when the share is writable, else the writer.
+
+    On this Windows machine ``//localhost/<drive>$/...`` (the admin share) is writable,
+    so the real CSV writer writes the file. On a runner without that share (or on
+    POSIX) the filesystem is mocked for the local-host acceptance only and the writer
+    is stubbed; the policy and the operation are real either way. No skip.
+    """
+    real_target: Path | None = None
+    if tmp_path.drive:
+        candidate = Path(_local_unc(tmp_path / "unc.csv"))
+        try:
+            candidate.parent.mkdir(parents=True, exist_ok=True)
+            candidate.write_text("probe", encoding="utf-8")
+            candidate.unlink()
+        except OSError:
+            real_target = None
+        else:
+            real_target = candidate
+    if real_target is not None:
+        result = h.call(
+            "export_csv", {"kind": "shopping_list", "file_path": str(real_target)}
+        )
+        assert not result.is_error, result.text
+        assert result.value()["file_path"] == str(real_target)
+        assert "category" in real_target.read_text(encoding="utf-8-sig")
+        return
+
+    target = Path("//localhost/C$/ogp-test/unc.csv")
+    written: list[Path] = []
+
+    def fake_export(_items: Any, path: Path) -> int:
+        written.append(Path(path))
+        return 0
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "is_dir", lambda _self: True)
+        patch.setattr(ExportService, "export_shopping_list_to_csv", fake_export)
+        result = h.call("export_csv", {"kind": "shopping_list", "file_path": str(target)})
+    assert not result.is_error, result.text
+    assert result.value()["file_path"] == str(target)
+    assert written == [target]
+
+
+@pytest.mark.parametrize(
+    "refused", ["//10.0.0.1/s/x.csv", "//10.0.0.1\\s\\x.csv", "\\\\?\\C:\\x.csv"]
+)
+def test_export_csv_over_mcp_refuses_other_computers_paths(
+    h: Harness, refused: str
+) -> None:
+    before = h.plan()
+    result = h.call("export_csv", {"kind": "shopping_list", "file_path": refused})
+    assert result.is_error and "Network paths to other computers" in result.text
+    assert result.pushes == 0 and h.plan() == before
+
+
+def test_export_csv_over_mcp_refuses_a_drive_relative_path(h: Harness) -> None:
+    result = h.call("export_csv", {"kind": "shopping_list", "file_path": "C:foo.csv"})
+    assert result.is_error and "drive-relative" in result.text
+
+
+def test_open_plan_over_mcp_reads_a_relative_path_from_the_plan_folder(
+    h: Harness, tmp_path: Path
+) -> None:
+    plans = tmp_path / "plans"
+    plans.mkdir()
+    plan = plans / "garden.ogp"
+    h.project.save(h.scene, plan)
+    h.project._current_file = plan
+    result = h.call("open_plan", {"file_path": "garden.ogp", "force": True})
+    assert not result.is_error, result.text
+    assert result.value()["file_path"] == str(plan)
+    assert h.project.current_file == plan
+
+
+def test_export_csv_over_mcp_uses_a_relative_path_from_the_plan_folder(
+    h: Harness, tmp_path: Path
+) -> None:
+    original = h.project.current_file
+    plans = tmp_path / "plans"
+    plans.mkdir()
+    h.project._current_file = plans / "garden.ogp"
+    try:
+        result = h.call(
+            "export_csv", {"kind": "shopping_list", "file_path": "../relative.csv"}
+        )
+    finally:
+        h.project._current_file = original
+    target = tmp_path / "relative.csv"
+    assert not result.is_error, result.text
+    assert Path(result.value()["file_path"]).resolve() == target.resolve()
+    assert "category" in target.read_text(encoding="utf-8-sig")
+
+
+def test_export_csv_over_mcp_strips_trailing_dots_before_its_suffix(
+    h: Harness, tmp_path: Path
+) -> None:
+    result = h.call(
+        "export_csv",
+        {"kind": "shopping_list", "file_path": str(tmp_path / "dots.csv...")},
+    )
+    assert not result.is_error, result.text
+    assert (tmp_path / "dots.csv").exists()
+    assert not (tmp_path / "dots.csv....csv").exists()
+    assert result.value()["file_path"] == str(tmp_path / "dots.csv")
+
+
+def test_an_agents_relative_export_from_a_remote_plan_refuses_before_probing_it(
+    h: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The guard sees the EFFECTIVE path: the remote plan's folder is never probed."""
+    original = h.project.current_file
+    h.project._current_file = REMOTE_PLAN
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the remote plan folder was probed")
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "is_dir", fail)
+            result = h.call(
+                "export_csv", {"kind": "shopping_list", "file_path": "out.csv"}
+            )
+    finally:
+        h.project._current_file = original
+    assert result.is_error and "Network paths to other computers" in result.text
+
+
+def test_an_agents_default_export_from_a_remote_plan_refuses(h: Harness) -> None:
+    original = h.project.current_file
+    h.project._current_file = REMOTE_PLAN
+    try:
+        result = h.call("export_csv", {"kind": "shopping_list"})
+    finally:
+        h.project._current_file = original
+    assert result.is_error and "Network paths to other computers" in result.text
+
+
+def test_an_agents_save_without_a_path_refuses_a_remote_plan(
+    h: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = h.project.current_file
+    h.project._current_file = REMOTE_PLAN
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the remote plan file was probed")
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "exists", fail)
+            result = h.call("save_plan", {})
+    finally:
+        h.project._current_file = original
+    assert result.is_error and "Network paths to other computers" in result.text
+
+
+def test_an_agents_photo_with_a_remote_plan_refuses_before_resolving_it(
+    h: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = h.project.current_file
+    h.project._current_file = REMOTE_PLAN
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the remote plan path was resolved")
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "resolve", fail)
+            result = h.call(
+                "add_journal_note",
+                {
+                    "x": 10.0,
+                    "y": 10.0,
+                    "text": "leaf",
+                    "photo_file": str(tmp_path / "leaf.png"),
+                },
+            )
+    finally:
+        h.project._current_file = original
+    assert result.is_error and "Network paths to other computers" in result.text
+
+
+def test_create_season_over_mcp_refuses_a_remote_source_for_an_agent(
+    h: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = h.project.current_file
+    h.project._current_file = REMOTE_PLAN
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the remote source plan was probed")
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "exists", fail)
+            result = h.call(
+                "create_season",
+                {"year": 2026, "file_path": str(tmp_path / "next.ogp")},
+            )
+    finally:
+        h.project._current_file = original
+    assert result.is_error and "Network paths to other computers" in result.text
+
+
+def test_the_gui_relative_export_from_a_remote_plan_still_reaches_the_writer(
+    h: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The owner picked the share: the GUI path is not refused by the agent policy."""
+    original = h.project.current_file
+    h.project._current_file = REMOTE_PLAN
+    written: list[Path] = []
+
+    def fake_export(_items: Any, path: Path) -> int:
+        written.append(Path(path))
+        return 0
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "is_dir", lambda _self: True)
+            patch.setattr(ExportService, "export_shopping_list_to_csv", fake_export)
+            file_operations.export_csv(
+                h.app._agent_host.op_context, kind="shopping_list", file_path="out.csv"
+            )
+    finally:
+        h.project._current_file = original
+    assert written == [REMOTE_PLAN.parent / "out.csv"]
+
+
+def test_the_real_file_tools_write_and_replace_files_under_home(
+    h: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The named writers, through the real tool handlers, with ``~`` and overwrite."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    targets = {
+        "export_csv": tmp_path / "out.csv",
+        "export_png": tmp_path / "out.png",
+        "export_svg": tmp_path / "out.svg",
+        "export_dxf": tmp_path / "out.dxf",
+        "export_pdf": tmp_path / "out.pdf",
+        "save_plan": tmp_path / "out.ogp",
+        "save_plan_as_template": tmp_path / "template.ogp",
+    }
+    for target in targets.values():
+        target.write_text("old", encoding="utf-8")
+
+    calls = [
+        ("export_csv", {"kind": "shopping_list", "file_path": "~/out.csv"}),
+        ("export_png", {"file_path": "~/out.png"}),
+        ("export_svg", {"file_path": "~/out.svg"}),
+        ("export_dxf", {"file_path": "~/out.dxf"}),
+        ("export_pdf", {"file_path": "~/out.pdf"}),
+        ("save_plan", {"file_path": "~/out.ogp"}),
+        ("save_plan_as_template", {"file_path": "~/template.ogp"}),
+    ]
+    for tool, arguments in calls:
+        result = h.call(tool, arguments)
+        assert not result.is_error, f"{tool}: {result.text}"
+        assert result.value()["file_path"] == str(targets[tool]), tool
+
+    assert "category" in targets["export_csv"].read_text(encoding="utf-8-sig")
+    assert QImage(str(targets["export_png"])).width() > 0
+    assert ET.parse(targets["export_svg"]).getroot().tag.endswith("svg")
+    assert targets["export_dxf"].stat().st_size > 0
+    assert targets["export_dxf"].read_text(encoding="utf-8") != "old"
+    assert _pages(targets["export_pdf"]) > 0
+    for name in ("save_plan", "save_plan_as_template"):
+        text = targets[name].read_text(encoding="utf-8")
+        assert text.lstrip().startswith("{") and text != "old", name
+
+    # The same tools through a RELATIVE path whose name ends in dots: the plan's
+    # folder is the base and the suffix is forced after the dots are stripped.
+    plans = tmp_path / "plans"
+    plans.mkdir()
+    relative_targets = {
+        "export_csv": tmp_path / "rel.csv",
+        "export_png": tmp_path / "rel.png",
+        "export_svg": tmp_path / "rel.svg",
+        "export_dxf": tmp_path / "rel.dxf",
+        "export_pdf": tmp_path / "rel.pdf",
+        "save_plan": tmp_path / "rel.ogp",
+        "save_plan_as_template": tmp_path / "rel-template.ogp",
+    }
+    for target in relative_targets.values():
+        target.write_text("old", encoding="utf-8")
+    relative_calls = [
+        ("export_csv", "../rel.csv..."),
+        ("export_png", "../rel.png..."),
+        ("export_svg", "../rel.svg..."),
+        ("export_dxf", "../rel.dxf..."),
+        ("export_pdf", "../rel.pdf..."),
+        ("save_plan", "../rel.ogp..."),
+        ("save_plan_as_template", "../rel-template.ogp..."),
+    ]
+    original = h.project.current_file
+    try:
+        for tool, relative in relative_calls:
+            h.project._current_file = plans / "garden.ogp"
+            arguments = {"file_path": relative}
+            if tool == "export_csv":
+                arguments["kind"] = "shopping_list"
+            result = h.call(tool, arguments)
+            assert not result.is_error, f"{tool}: {result.text}"
+            assert (
+                Path(result.value()["file_path"]).resolve()
+                == relative_targets[tool].resolve()
+            ), tool
+    finally:
+        h.project._current_file = original
+    assert "category" in relative_targets["export_csv"].read_text(encoding="utf-8-sig")
+    assert QImage(str(relative_targets["export_png"])).width() > 0
+    assert ET.parse(relative_targets["export_svg"]).getroot().tag.endswith("svg")
+    assert relative_targets["export_dxf"].stat().st_size > 0
+    assert relative_targets["export_dxf"].read_text(encoding="utf-8") != "old"
+    assert _pages(relative_targets["export_pdf"]) > 0
+    for name in ("save_plan", "save_plan_as_template"):
+        text = relative_targets[name].read_text(encoding="utf-8")
+        assert text.lstrip().startswith("{") and text != "old", name
 
 
 def test_export_pdf_over_mcp_page_count_follows_the_options(h: Harness, tmp_path: Path) -> None:
@@ -359,6 +705,28 @@ def test_save_plan_as_template_leaves_the_open_plan_exactly_as_it_was(
     assert onto_bundled.is_error and "outside the open plan's own file" in onto_bundled.text
     assert not (BUNDLED_EXAMPLES / "mine.ogp").exists()
     assert h.call("save_plan_as_template", {"name": "a/b"}).is_error
+
+
+def test_save_plan_as_template_with_a_remote_current_plan_refuses_before_resolving_it(
+    h: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """is_forbidden_template_target resolves the current plan; an agent must not touch it."""
+    original = h.project.current_file
+    h.project._current_file = REMOTE_PLAN
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the remote current plan was resolved or probed")
+
+    target = tmp_path / "template.ogp"
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "resolve", fail)
+            patch.setattr(Path, "exists", fail)
+            result = h.call("save_plan_as_template", {"file_path": str(target)})
+    finally:
+        h.project._current_file = original
+    assert result.is_error and "Network paths to other computers" in result.text
+    assert not target.exists()
 
 
 def test_the_template_menu_entries_run_the_same_operations(

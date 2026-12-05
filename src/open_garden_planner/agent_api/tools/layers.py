@@ -156,7 +156,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             set_layer_property(layer_id, locked=False) — a locked layer's
             objects are protected, but the lock itself is agent-writable since
             issue #365), if it is the plan's only layer, or if the id is
-            unknown.
+            unknown. It also fails if the replacement layer is locked: unlock
+            the replacement layer first.
 
             Args:
                 layer_id: The layer's stable UUID (from list_layers).

@@ -31,8 +31,16 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable, Iterator, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Literal, TypeVar
+
+#: True while an Agent API call runs its operation body (set by
+#: ``AgentHost.dispatch``). The path policy reads it after resolving a relative or
+#: default path, so an agent cannot make the app probe a plan folder on another
+#: computer before the refusal (#1175 review). The GUI's own calls leave it False:
+#: a share the owner picked is allowed.
+AGENT_CALL: ContextVar[bool] = ContextVar("ogp_agent_call", default=False)
 
 #: What a call changes. The same words as ``agent_api.registry.EFFECTS``.
 Effect = Literal["read", "plan_write", "app_data", "view", "file", "network"]
@@ -60,19 +68,21 @@ READ_REASON = "A read changes nothing."
 #: docstring that says "GUI-only" points here. Name -> what the GUI keeps with it.
 GUI_ONLY_KWARGS: dict[str, str] = {
     "onto_locked": "set_objects_layer: the layer menus list a locked target layer too",
-    "allow_constrained": "apply_species_record: Load/Create Custom Plant reach a constrained plant",
-    "allow_group_member": "set_parent_bed, apply_species_record: a drilled-down member",
+    "allow_constrained": "apply_species_record, apply_custom_species: Load/Create Custom Plant reach a constrained plant",
+    "allow_group_member": "set_parent_bed, apply_species_record, apply_custom_species: a drilled-down member",
     "allow_journal_pin": "set_objects_layer: a selected journal pin moves with the selection",
     "allow_journal_pins": "move_objects: the arrow-key nudge moves a selected journal pin",
     "riders": "move_objects: the nudge moves an id-less item (a background image) along",
     "plan": "set_succession_plan: the dialog's plan, names outside the roster included",
     "allow_untitled": "add_manual_task, edit_manual_task: the Tasks dialog saves no title",
     "any_suffix": "open_plan: File > Open offers All Files",
+    "kit_levels": "edit_lab_soil_test: the Soil Test dialog's Kit page levels, changed in the same History edit",
     "previous_opacity": "set_layer_property: a live slider's start value, for its undo",
     "while_busy": "save_3d_photo: the photo dialog's own save while it renders",
     "prompts": "CanvasView.set_active_tool: arming a tool from the GUI may open its prompt",
     "hide_recording": "set_view_state: the owner's own shortcuts during a recording",
     "zoom_at_cursor": "set_view_state: the View menu's zoom keeps the view's anchor",
+    "merge_into_last": "apply_custom_species: a panel spin drag's ticks fold into one undo step",
     # Older ones, found when the table was made (#826 group B review):
     "trusted": "save_custom_plant: Plant Details saves the provider fields only the app sets",
     "overwrite": "create_season: its save dialog has already asked about the file",

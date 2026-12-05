@@ -497,7 +497,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
             A member of a group (the app's drill-down) can be moved on its
             own; it stays in its group. It fails if the member, or a group
-            around it, takes part in a constraint.
+            around it, takes part in a constraint. It also fails, changing
+            nothing, if a bed, container or trellis it moves holds a plant on a
+            locked layer: unlock that layer first.
 
             A garden journal pin (its id is the pin_id of list_journal_notes) moves like
             any object: its position is the pin's tip, one undo step, clamped to the

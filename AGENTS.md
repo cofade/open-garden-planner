@@ -282,6 +282,22 @@ powershell -File smoke.ps1
   "Current work" section, then `git status` and `git log --oneline -20`.
 - Current release: **v1.50.3** (2026-12-04). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
+- The Fable-review follow-up package (#1168, #1169, #1170, #1174, #1175, #1181)
+  is in draft PR #1189. The full suite, the frozen exe smoke/selftest and the live
+  dogfood pass; the MCP surface was re-checked live against the running
+  "Schrebergarten" plan. The owner's GUI-only manual test passed on 2026-12-05
+  (tomato #1168 case, #1169 A/C, #1170, #1174); the package is being finalized
+  with the follow-ups below:
+  - #1168: Plant Details max-spread edit on a plant **without** a manual
+    spacing-radius override; the example potato carries 29 cm, which deliberately
+    wins (FR-PLANT-23), so use a tomato (90 -> 45 cm) or clear the override. Then
+    Load Custom.
+  - #1169: the soil dialog's kit-to-lab and out-of-range-date refusals.
+  - #1170: background-image drag/lock with the "Parzelle" layer hidden.
+  - #1174: locked-layer drag, nudge, X/Y, Delete/Cut and Ctrl+V refusals.
+  - MCP follow-ups from the owner's test (not this PR): #1190 (kit/lab ppm
+    leak), #1191 (kit-level scale).
+  The mixed-selection background-image drag is deferred to #1188.
 - Open follow-ups: #1061 (3D backlog smells, `priority: high`), #804 (a year lapse;
   a recorded tour costs ~11-17 MB a date), #855 (open-frame path cost at a grazing
   sun), #1029 (remaining SVG polish: oblique/curved clipped strokes, halo metrics,

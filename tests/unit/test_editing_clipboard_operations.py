@@ -6,6 +6,7 @@ each refusal leaves the plan, the undo stack and the clipboard as they were.
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
@@ -14,6 +15,7 @@ import pytest
 
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.core.operations import OPERATIONS, OperationRefused
+from open_garden_planner.core.project import ProjectManager
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.canvas.items import CircleItem, RectangleItem
@@ -33,7 +35,19 @@ def ctx(qtbot: Any) -> OpContext:
     scene = CanvasScene(width_cm=3000, height_cm=3000)
     view = CanvasView(scene=scene)
     qtbot.addWidget(view)
-    return OpContext(SimpleNamespace(canvas_scene=scene, canvas_view=view))
+    return OpContext(
+        SimpleNamespace(
+            canvas_scene=scene, canvas_view=view, _project_manager=ProjectManager()
+        )
+    )
+
+
+def _plan(ctx: OpContext) -> str:
+    """The plan as saved, without the volatile runtime keys the snapshot also carries."""
+    data = ctx.project_manager.snapshot_dict(ctx.scene)
+    data.pop("agent_meta", None)
+    data.get("metadata", {}).pop("modified", None)
+    return json.dumps(data, default=str, sort_keys=True)
 
 
 def _rect(ctx: OpContext, x: float = 100.0, y: float = 100.0, name: str = "Box") -> RectangleItem:
@@ -125,6 +139,34 @@ def test_duplicating_a_bed_copies_its_plants_and_relinks_them(ctx: OpContext) ->
     ctx.command_manager.undo()
     assert _count(ctx) == 2
     assert plant.parent_bed_id == bed.item_id
+
+
+def test_duplicate_keeps_its_old_behaviour_while_paste_refuses(ctx: OpContext) -> None:
+    """The owner's locked-destination guard covers Paste, not Duplicate (#1174 round 2)."""
+    from open_garden_planner.models.layer import Layer
+
+    bed, plant = _bed_with_plant(ctx)
+    locked = Layer(name="Locked")
+    ctx.scene.add_layer(locked)
+    plant.layer_id = locked.id
+    ctx.scene.update_layer_lock(locked.id, True)
+    depth = _depth(ctx)
+
+    duplicated = duplicate_objects(ctx, item_ids=[_ids(bed)], dx=1000.0, dy=0.0)
+
+    assert duplicated["count"] == 2, "the bed and its external plant"
+    assert _depth(ctx) == depth + 1, "duplicate is still one undo step"
+    assert _count(ctx) == 4
+
+    copy_objects(ctx, item_ids=[_ids(bed)])
+    before, paste_depth = _plan(ctx), _depth(ctx)
+    with pytest.raises(OperationRefused) as refused:
+        paste_objects(ctx)
+
+    assert refused.value.code == "layer_locked"
+    assert _plan(ctx) == before and _depth(ctx) == paste_depth
+    ctx.command_manager.undo()
+    assert _count(ctx) == 2
 
 
 #: (width, height, rotation): a fresh copy's ``boundingRect`` is about 1 cm larger per
@@ -267,6 +309,28 @@ def test_a_locked_layer_is_refused(ctx: OpContext) -> None:
     assert _depth(ctx) == depth
 
 
+def test_cut_with_the_plants_refuses_a_locked_plant_and_keeps_the_clipboard(
+    ctx: OpContext,
+) -> None:
+    """Cut's shared delete body has the same protection; the clipboard is untouched."""
+    from open_garden_planner.models.layer import Layer
+
+    bed, plant = _bed_with_plant(ctx)
+    locked = Layer(name="Locked")
+    ctx.scene.add_layer(locked)
+    plant.layer_id = locked.id
+    ctx.scene.update_layer_lock(locked.id, True)
+    ctx.view._clipboard = []
+    depth, before = _depth(ctx), _plan(ctx)
+
+    with pytest.raises(OperationRefused) as refused:
+        cut_objects(ctx, item_ids=[_ids(bed)], contained_plants="delete")
+
+    assert refused.value.code == "contains_locked"
+    assert ctx.view._clipboard == [], "a refused Cut stores nothing"
+    assert _depth(ctx) == depth and _plan(ctx) == before
+
+
 def test_an_uncopyable_kind_is_named(ctx: OpContext, monkeypatch: pytest.MonkeyPatch) -> None:
     from open_garden_planner.core.project import ProjectManager
 
@@ -329,6 +393,52 @@ def test_paste_restores_the_layer_or_falls_back_to_the_active_one(ctx: OpContext
     assert fallback.layer_id == (ctx.scene.active_layer.id if ctx.scene.active_layer else None)
 
 
+def test_paste_refuses_a_copied_objects_locked_layer(ctx: OpContext) -> None:
+    """Fable's third live case (#1174): the copy's original layer is locked."""
+    from open_garden_planner.models.layer import Layer
+
+    layer = Layer(name="Locked")
+    ctx.scene.add_layer(layer)
+    source = _rect(ctx)
+    source.layer_id = layer.id
+    copy_objects(ctx, item_ids=[_ids(source)])
+    clipboard = list(ctx.view._clipboard)
+    count, depth = _count(ctx), _depth(ctx)
+    layer.locked = True
+    before = _plan(ctx)
+
+    with pytest.raises(OperationRefused) as refused:
+        paste_objects(ctx)
+
+    assert refused.value.code == "layer_locked"
+    assert "Locked" in str(refused.value)
+    assert (_count(ctx), _depth(ctx)) == (count, depth), "nothing was pasted"
+    assert _plan(ctx) == before, "a refusal changes nothing"
+    assert ctx.view._clipboard == clipboard
+
+
+def test_paste_refuses_a_stale_layer_that_falls_back_to_a_locked_active_one(
+    ctx: OpContext,
+) -> None:
+    """The effective destination is checked, not only the recorded id (#1174 P0)."""
+    source = _rect(ctx)
+    copy_objects(ctx, item_ids=[_ids(source)])
+    ctx.view._clipboard[0]["layer_id"] = UNKNOWN
+    active = ctx.scene.active_layer
+    assert active is not None
+    active.locked = True
+    ctx.scene.update_layer_lock(active.id, True)
+    count, depth, before = _count(ctx), _depth(ctx), _plan(ctx)
+
+    with pytest.raises(OperationRefused) as refused:
+        paste_objects(ctx)
+
+    assert refused.value.code == "layer_locked"
+    assert active.name in str(refused.value), "the effective (active) layer is named"
+    assert (_count(ctx), _depth(ctx)) == (count, depth)
+    assert _plan(ctx) == before
+
+
 def _house_with_ridge(ctx: OpContext) -> tuple[RectangleItem, Any]:
     from open_garden_planner.ui.canvas.roof_ridge_link import build_linked_ridge
 
@@ -348,6 +458,19 @@ def test_a_lone_roof_ridge_cannot_be_pasted(ctx: OpContext) -> None:
     with pytest.raises(OperationRefused) as refused:
         paste_objects(ctx)
     assert refused.value.code == "ridge_only"
+    assert (_depth(ctx), _count(ctx)) == (depth, count)
+
+
+def test_a_clipboard_the_serializer_cannot_rebuild_refuses_nothing_created(
+    ctx: OpContext,
+) -> None:
+    """#1181: the second refusal the paste description now lists."""
+    ctx.view._clipboard = [{"object_type": "GENERIC_RECTANGLE"}]
+    ctx.view._clipboard_guild_members = {}
+    depth, count = _depth(ctx), _count(ctx)
+    with pytest.raises(OperationRefused) as refused:
+        paste_objects(ctx)
+    assert refused.value.code == "nothing_created"
     assert (_depth(ctx), _count(ctx)) == (depth, count)
 
 

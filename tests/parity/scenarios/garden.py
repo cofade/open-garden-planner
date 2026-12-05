@@ -93,6 +93,16 @@ def _bed_with_soil_test(h: Harness, bag: Bag) -> None:
     bag["soil"] = h.setup("list_soil_tests", {"bed_id": bag["bed"]})["records"][0]["record_id"]
 
 
+def _bed_with_lab_soil_test(h: Harness, bag: Bag) -> None:
+    bed(h, bag)
+    h.setup("record_lab_soil_test",
+            {"bed_id": bag["bed"], "date": "2026-04-01",
+             "ppm": {"n_ppm": 40.0, "p_ppm": 12.5}, "ph": 6.5})
+    bag["lab_soil"] = h.setup("list_soil_tests", {"bed_id": bag["bed"]})["records"][0][
+        "record_id"
+    ]
+
+
 def _check_soil_listed(h: Harness, bag: Bag, result: Result) -> None:
     value = result.value()
     assert [r["ph"] for r in value["records"]] == [6.5]
@@ -390,6 +400,51 @@ SCENARIOS: dict[str, Scenario] = {
                     "is outside the Rapitest kit scale (0-4)"),
             Refusal(lambda bag: {"bed_id": bag["bed"], "record_id": bag["soil"], "ph": 6.5,
                                  "n_level": 2},
+                    "already has those values"),
+        ),
+    ),
+    "record_lab_soil_test": Scenario(
+        setup=_bed,
+        call=lambda bag: {"bed_id": bag["bed"], "date": "2026-04-01",
+                          "ppm": {"n_ppm": 40.0, "p_ppm": 12.5}, "ph": 6.5},
+        check=_check_record_result,
+        variants=(
+            Variant({"date": "2026-05-01", "ppm": {"k_ppm": 180.0},
+                     "soil_texture": "loamy"}, setup=_bed),
+        ),
+        refusals=(
+            Refusal({"bed_id": None, "date": "2026-04-01", "ppm": {}},
+                    "ppm is empty", redo=True),
+            Refusal(lambda bag: {"bed_id": bag["bed"], "date": "2026-04-01",
+                                 "ppm": {"n_ppm": -1.0}},
+                    "outside the supported range 0 to 100000 ppm"),
+            Refusal(lambda bag: {"bed_id": bag["bed"], "date": "2026-04-01",
+                                 "ppm": {"nitrogen": 40.0}},
+                    "unknown key 'nitrogen'"),
+        ),
+    ),
+    "edit_lab_soil_test": Scenario(
+        setup=_bed_with_lab_soil_test,
+        call=lambda bag: {"bed_id": bag["bed"], "record_id": bag["lab_soil"],
+                          "ppm": {"n_ppm": 55.0, "p_ppm": 12.5}, "ph": 6.5},
+        check=_check_record_result,
+        variants=(
+            Variant(lambda bag: {"bed_id": bag["bed"], "record_id": bag["lab_soil"],
+                                 "ppm": {"k_ppm": 180.0}, "date": "2026-04-20"}),
+            # #1169 review: a kit record converts when an explicit ppm is given.
+            Variant(lambda bag: {"bed_id": bag["bed"], "record_id": bag["soil"],
+                                 "ppm": {"n_ppm": 40.0}},
+                    setup=_bed_with_soil_test),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"bed_id": bag["bed"], "record_id": UNKNOWN,
+                                 "ppm": {"n_ppm": 50.0}},
+                    NO_SOIL, setup=_bed_with_lab_soil_test, redo=True),
+            Refusal(lambda bag: {"bed_id": bag["bed"], "record_id": bag["lab_soil"],
+                                 "ppm": {}},
+                    "ppm is empty"),
+            Refusal(lambda bag: {"bed_id": bag["bed"], "record_id": bag["lab_soil"],
+                                 "ppm": {"n_ppm": 40.0, "p_ppm": 12.5}, "ph": 6.5},
                     "already has those values"),
         ),
     ),

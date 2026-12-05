@@ -300,9 +300,10 @@ def get_plant_details(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
 def set_plant_details(ctx: OpContext, *, item_id: str, details: dict[str, Any]) -> dict[str, Any]:
     """Set a plant's instance fields, dates and traits as ONE undo step (#816).
 
-    Species fields are not accepted: the GUI writes the app-wide plant library
-    first, which no undo reverses; that decision belongs to #822 (owner decision,
-    option (c), 2026-11-29).
+    Species fields are not accepted here: save the edited record with
+    ``save_custom_plant`` and apply it with ``apply_custom_species`` (#1168), or choose a
+    bundled species with ``set_species``. A plant's species changes only by applying a
+    library record.
     """
     item = resolve_plant(ctx, item_id, "set_plant_details", allow_group_member=True)
     if not isinstance(details, Mapping) or not all(isinstance(k, str) for k in details):

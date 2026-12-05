@@ -290,7 +290,7 @@ def test_registrations_are_recorded_in_order() -> None:
 #: re-decides which plants the reshaped bed holds, so it can unlink one),
 #: ``create_layer`` (it also switches the active layer) and ``undo``/``redo``.
 ADDITIVE = frozenset({
-    "create_object", "add_manual_task", "record_soil_test",
+    "create_object", "add_manual_task", "record_soil_test", "record_lab_soil_test",
     # #832: duplicate and paste only add copies; the originals and the clipboard stay
     "duplicate_objects", "paste_objects",
     "create_linear_array", "create_grid_array", "create_circular_array",
@@ -378,6 +378,7 @@ IDEMPOTENT_WRITES = frozenset(
         "delete_pest_log",
         "delete_harvest_record",
         "edit_soil_test",
+        "edit_lab_soil_test",  # #1169: a repeat is refused ("already has those values")
         "delete_soil_test",
         "delete_journal_note",
         # #821: a repeat is refused ("already has", "unchanged", "no stored dates"),
@@ -455,7 +456,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 221  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools, two #826 north tools, four #826 camera-tour tools, two #826 reference-point tools, one #826 plant-grid tool, one #826 group-B set_objects_layer tool, two #1141 read tools
+    assert len(tools) == 225  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, two #1169 lab-soil tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools, two #826 north tools, four #826 camera-tour tools, two #826 reference-point tools, one #826 plant-grid tool, one #826 group-B set_objects_layer tool, two #1141 read tools, move_background_image (#1170), one #1168 custom-species tool
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

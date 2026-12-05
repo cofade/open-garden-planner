@@ -9,6 +9,8 @@ Every write is declared ``effect="app_data"`` and ``undo="not_undoable"``: it pu
 command, and a refusal leaves the store (and the file behind it) as it was. The stores
 come from the context (``ctx.plant_list_store``, ``ctx.seed_inventory``,
 ``ctx.plant_library``), never from a ``get_...()`` accessor, so a test injects one.
+The one plan write here is :func:`apply_custom_species` (#1168): it assigns a library
+record to a placed plant, which IS one undo step (``effect="plan_write"``).
 
 The helpers that a GUI handler needs to build an operation's argument
 (:func:`plant_species_of_item`, :func:`species_record`) are public, so the panel and the
@@ -44,6 +46,7 @@ from open_garden_planner.models.seed_inventory import SeedPacket, get_viability_
 from open_garden_planner.ui.operations.resolve import resolve_read_item
 
 if TYPE_CHECKING:
+    from open_garden_planner.core.commands import PlantSpeciesEditCommand
     from open_garden_planner.models.plant_lists import PlantList, PlantListEntry
     from open_garden_planner.ui.operations.context import OpContext
 
@@ -63,6 +66,10 @@ MAX_TEXT = 100_000
 #: bound (the MCP tool, whose transport answers HTTP 413 over a 4 MiB body) passes
 #: ``max_chars``; that bound is the tool layer's, not this operation's.
 MAX_IMPORT_CHARS = 5_000_000
+
+#: The refusal codes ``apply_custom_species`` adds to the species-apply ones, for the GUI's
+#: status text.
+APPLY_CUSTOM_SPECIES_CODES = frozenset({"unknown_plant", "unchanged"})
 
 # -- shared pieces --------------------------------------------------------------------
 
@@ -1103,6 +1110,250 @@ def save_custom_plant(
     ctx.refresh_custom_plants()
     return {"action": "save_custom_plant", "plant_id": new_id,
             "detail": "added" if existing is None else "changed"}
+
+
+def _item_radius(item: Any) -> float | None:
+    """The plant's drawn footprint radius in cm."""
+    value = getattr(item, "radius", None)
+    try:
+        if callable(value):
+            return float(value())
+        if isinstance(value, (int, float)):
+            return float(value)
+    except Exception:
+        pass
+    fallback = getattr(item, "_radius", None)
+    return float(fallback) if isinstance(fallback, (int, float)) else None
+
+
+def species_edit_values(
+    item: Any, record: dict[str, Any]
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    """The plant's species record before and after one library record (field-edit rule).
+
+    The new record is ``merge_calendar_data``'s, with the library record's ``family`` and
+    ``nutrient_demand`` kept: the bundled calendar overlay must not silently discard what
+    was just edited (#559). This is the Plant Details panel's own rule, now shared with
+    ``apply_custom_species``.
+    """
+    from open_garden_planner.services.bundled_species_db import merge_calendar_data
+
+    old_raw = getattr(item, "metadata", {}).get("plant_species")
+    old = dict(old_raw) if isinstance(old_raw, dict) else None
+    new = merge_calendar_data(dict(record))
+    for key in ("family", "nutrient_demand"):
+        new[key] = record.get(key)
+    return old, new
+
+
+def _changed_species_fields(
+    old: dict[str, Any] | None, new: dict[str, Any]
+) -> list[str]:
+    """The editable species fields whose value really changes (the result's list)."""
+    return [key for key in PLANT_FIELDS if (old or {}).get(key) != new.get(key)]
+
+
+def _species_resize_radii(
+    item: Any,
+    old_species: dict[str, Any] | None,
+    new_species: dict[str, Any],
+) -> tuple[float | None, float | None]:
+    """Compute (old_radius, new_radius) for a species-dict edit (#558, #1168).
+
+    Precedence: an explicit spacing override, an explicit current/measured
+    spread, or a custom footprint (drawn radius != old species size) wins
+    and the edit resizes nothing. A cleared max_spread preserves geometry
+    rather than collapsing it. Otherwise the footprint diameter follows
+    max_spread_cm, preserving center + rotation pivot via
+    set_radius_centered.
+
+    When the old species has no max_spread there is no species size to
+    conflict with, so the edit adopts the new size even if the drawn
+    radius was hand-placed (undoable, and documented here rather than
+    silently kept).
+    """
+    try:
+        old_max = (old_species or {}).get("max_spread_cm")
+        new_max = new_species.get("max_spread_cm")
+    except Exception:
+        return None, None
+    if new_max == old_max:
+        return None, None
+    if new_max is None:
+        return None, None
+    try:
+        new_max_f = float(new_max)
+    except Exception:
+        return None, None
+    if not new_max_f > 0:
+        return None, None
+    try:
+        if getattr(item, "spacing_radius_cm", None) is not None:
+            return None, None
+    except Exception:
+        pass
+    try:
+        instance = getattr(item, "metadata", {}).get("plant_instance", {}) or {}
+        if instance.get("current_spread_cm") is not None or instance.get("current_diameter_cm") is not None:
+            return None, None
+    except Exception:
+        pass
+    get_radius = getattr(item, "radius", None)
+    current_r: float | None = None
+    try:
+        if callable(get_radius):
+            current_r = float(get_radius())
+        elif isinstance(get_radius, (int, float)):
+            current_r = float(get_radius)
+    except Exception:
+        current_r = None
+    if current_r is None:
+        get_r = getattr(item, "_radius", None)
+        try:
+            current_r = float(get_r) if isinstance(get_r, (int, float)) else None
+        except Exception:
+            current_r = None
+    if current_r is None or not hasattr(item, "set_radius_centered"):
+        return None, None
+    if old_max is not None:
+        try:
+            if abs(current_r - float(old_max) / 2.0) > 1.0:
+                return None, None
+        except Exception:
+            return None, None
+    new_radius = new_max_f / 2.0
+    if abs(new_radius - current_r) < 1e-6:
+        return None, None
+    return current_r, new_radius
+
+
+def custom_species_edit_command(
+    item: Any, old_species: dict[str, Any] | None, new_species: dict[str, Any]
+) -> PlantSpeciesEditCommand:
+    """ONE ``PlantSpeciesEditCommand`` for the field-edit rule (built, not run).
+
+    The panel's field edit and ``apply_custom_species`` share it, so the species dict,
+    the plant's species STRING (what the sprite resolver paints) and the footprint
+    (``_species_resize_radii``) undo together.
+    """
+    from open_garden_planner.core.commands import PlantSpeciesEditCommand
+    from open_garden_planner.ui.plant_species_assignment import species_display_name
+
+    old_radius, new_radius = _species_resize_radii(item, old_species, new_species)
+    old_spacing = getattr(item, "spacing_radius_cm", None)
+    # The item's ACTUAL string, verbatim, including "": a loaded legacy plant may carry
+    # species metadata and no sprite name, and an undo must restore that exact state
+    # (serialization emits no ``plant_species`` field then) — never a derived name.
+    old_name = str(getattr(item, "plant_species", "") or "")
+    return PlantSpeciesEditCommand(
+        item,
+        old_species,
+        new_species,
+        old_radius=old_radius,
+        new_radius=new_radius,
+        old_spacing_override=old_spacing,
+        new_spacing_override=old_spacing,
+        old_name=old_name,
+        new_name=species_display_name(item, new_species),
+    )
+
+
+@operation(domain="libraries", effect="plan_write", gate="write_token")
+def apply_custom_species(
+    ctx: OpContext,
+    *,
+    item_id: str,
+    plant_id: str,
+    merge_into_last: bool = False,
+    allow_constrained: bool = False,
+    allow_group_member: bool = False,
+) -> dict[str, Any]:
+    """Give an existing plant a custom-library species as ONE undo step (#1168).
+
+    The operation is the second half of the app's two-step species edit: the panel (or an
+    agent) saves the edited record to the custom-plant library first
+    (``save_custom_plant``, NOT undoable, #559), then applies that record here. The plant
+    keeps its id, its records and its links; its species data, its species STRING (what
+    the 2D and 3D renderers paint) and, when the footprint follows the species size, its
+    radius change in one step.
+
+    The rule is the Plant Details panel's field edit, for every caller: the library record
+    is merged with the bundled calendar (the edited ``family`` and ``nutrient_demand``
+    kept), and the footprint follows ``max_spread_cm`` only when it followed the old
+    species size (a manual spacing override or a measured current spread keeps it) — the
+    ``PlantSpeciesEditCommand`` path. Load/Create Custom Plant use the same rule, so one
+    record cannot be sized two ways.
+
+    ``merge_into_last`` folds a spin drag's tick into the gesture's first command
+    (GUI-only). ``allow_constrained`` and ``allow_group_member`` are GUI-only too: the
+    panel reached a constrained plant and a drilled-down member, an agent does not.
+
+    Refuses an unknown ``plant_id`` before touching the plan, an item that is not a plant,
+    a plant on a locked layer, a constrained plant or group member (the agent), and a
+    request that would change nothing.
+    """
+    from open_garden_planner.core.commands import PlantSpeciesEditCommand
+    from open_garden_planner.ui.operations.resolve import (
+        item_center,
+        refresh_soil_mismatches,
+        require_unconstrained,
+        resolve_plant,
+    )
+
+    plant = ctx.plant_library.get_plant(plant_id) if isinstance(plant_id, str) else None
+    if plant is None:
+        raise OperationRefused(
+            "unknown_plant",
+            f"No custom plant has the id {plant_id!r}. See list_custom_plants.",
+        )
+    item = resolve_plant(
+        ctx, item_id, "apply_custom_species", allow_group_member=allow_group_member
+    )
+    if not allow_constrained:
+        require_unconstrained(ctx, item, item_id, "apply_custom_species")
+    record = plant.to_dict()
+    record["data_source"] = "custom"
+    record["source_id"] = plant_id
+    old, new = species_edit_values(item, record)
+    if old == new:
+        raise OperationRefused(
+            "unchanged", f"{item_id} already has exactly this species record; nothing to change."
+        )
+    changed = _changed_species_fields(old, new)
+    command = custom_species_edit_command(item, old, new)
+    manager = ctx.command_manager
+    pending = manager.peek_undo() if merge_into_last else None
+    merged = False
+    if (
+        merge_into_last
+        and isinstance(pending, PlantSpeciesEditCommand)
+        and getattr(pending, "_item", None) is item
+    ):
+        pending.merge_from(command)
+        merged = True
+    else:
+        manager.execute(command)
+    if merged:
+        # A folded tick emits no stack signal; the plan's derived views still need it.
+        from open_garden_planner.ui.canvas.items.garden_item import note_plan_changed
+
+        note_plan_changed(item.scene())
+    refresh_soil_mismatches(ctx)
+    cx, cy = item_center(ctx, item)
+    return {
+        "action": "apply_custom_species",
+        "item_id": item_id,
+        "plant_id": plant_id,
+        "undo_description": command.english_description,
+        "changed_fields": changed,
+        "radius_cm": _item_radius(item),
+        "max_spread_cm": new.get("max_spread_cm"),
+        "scientific_name": str(new.get("scientific_name") or ""),
+        "common_name": str(new.get("common_name") or ""),
+        "source": "custom",
+        "x": cx,
+        "y": cy,
+    }
 
 
 @operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",

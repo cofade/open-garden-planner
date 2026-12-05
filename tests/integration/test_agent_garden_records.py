@@ -485,7 +485,8 @@ def test_soil_dialog_add_and_history_buttons_run_the_helpers(
 
     def accept(self: SoilTestDialog) -> QDialog.DialogCode:
         self.set_values(ph=7.4 if self._edit_mode else 6.8, n_level=2)
-        return QDialog.DialogCode.Accepted
+        self._on_save()
+        return self.result()
 
     monkeypatch.setattr(SoilTestDialog, "exec", accept)
     depth = _depth(window)

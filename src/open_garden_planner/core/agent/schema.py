@@ -1467,6 +1467,34 @@ class PropertyWriteResult(BaseModel):
     )
 
 
+class ApplyCustomSpeciesResult(BaseModel):
+    """Result of apply_custom_species (#1168)."""
+
+    action: Literal["apply_custom_species"] = Field(description="The mutation performed.")
+    item_id: str = Field(description="The plant that got the species.")
+    plant_id: str = Field(description="The custom-plant library record that was applied.")
+    undo_description: str = Field(
+        description="What one undo (Ctrl+Z, or the undo tool) reverses: the whole "
+        "assignment. The plant keeps its id, records and links."
+    )
+    changed_fields: list[str] = Field(
+        description="The editable species fields whose value really changed."
+    )
+    radius_cm: float | None = Field(
+        description="The plant's footprint radius after the change, in cm."
+    )
+    max_spread_cm: float | None = Field(
+        description="The species' maximum spread now recorded, in cm (null when unset)."
+    )
+    scientific_name: str = Field(description="The species now assigned.")
+    common_name: str = Field(description="Its common name, from the custom plant.")
+    source: str = Field(description="The record's source (always 'custom').")
+    x: float = Field(description="The plant's centre x after the change, scene cm.")
+    y: float = Field(
+        description="The plant's centre y after the change, scene cm (a larger y is north)."
+    )
+
+
 class PlantDetails(BaseModel):
     """One plant's details, as the Plant Details panel shows them (#816)."""
 

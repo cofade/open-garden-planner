@@ -163,9 +163,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             dynamic_accumulator, pollinator_attractor, pest_deterrent,
             ground_cover, mulch_maker, windbreak, hedgerow, animal_feed,
             medicinal, dye, fiber). For the fields and dates, null, an empty text
-            or 0 for a size removes the value. Species fields (name, spread,
-            needs, ...) cannot be set here; choose a different species with
-            set_species.
+            or 0 for a size removes the value. Species fields are not set here:
+            save the edited record with save_custom_plant and apply it with
+            apply_custom_species, or choose a bundled species with set_species.
 
             The whole call is refused, and nothing changes, if a key is unknown, a
             value is invalid, nothing would change, or the object is not a plant

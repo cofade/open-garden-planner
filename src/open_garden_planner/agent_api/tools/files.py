@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Literal
 
 import anyio
 
+from open_garden_planner.agent_api.registry import doc_values
 from open_garden_planner.core.agent.file_actions_schema import (
     DxfImportSummary,
     DxfLayerList,
@@ -39,6 +40,7 @@ from open_garden_planner.core.agent.file_actions_schema import (
     RecentPlansCleared,
 )
 from open_garden_planner.core.agent.schema import ExportResult, PlanLifecycleResult
+from open_garden_planner.services.agent.paths import read_path_rule, write_path_rule
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import OperationDispatcher
@@ -48,7 +50,9 @@ if TYPE_CHECKING:
 def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the file tools on ``r``."""
 
-    @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=False)
+    @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=False,
+            paths=("file_path",))
+    @doc_values(path_rule=write_path_rule(".ogp"))
     async def save_plan(file_path: str | None = None) -> ExportResult:
         """Save the live plan to its ``.ogp`` file (Save), or to a new path (Save As).
 
@@ -58,14 +62,16 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 otherwise an error is raised (mirrors the GUI: a brand-new
                 project always needs an explicit Save As first). Given a
                 path, this becomes the project's file going forward, same as
-                File > Save As.
+                File > Save As. {path_rule}
         """
         result = await anyio.to_thread.run_sync(
             lambda: providers.call("save_plan", file_path=file_path)
         )
         return ExportResult(**result)
 
-    @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=True)
+    @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=True,
+            paths=("file_path",))
+    @doc_values(path_rule=write_path_rule(".pdf"))
     async def export_pdf(
         file_path: str | None = None,
         paper_size: Literal["A4", "A3", "Letter", "Legal"] = "A4",
@@ -86,7 +92,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
         Args:
             file_path: Optional destination path. Omit for a default name next
-                to the open project (or the app's Documents folder).
+                to the open project (or the app's Documents folder). {path_rule}
             paper_size: 'A4', 'A3', 'Letter', or 'Legal'.
             orientation: 'landscape' or 'portrait'.
             include_cover: The cover page (plan name, author, date).
@@ -116,20 +122,24 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         )
         return ExportResult(**result)
 
-    @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=True)
+    @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=True,
+            paths=("file_path",))
+    @doc_values(path_rule=write_path_rule(".dxf"))
     async def export_dxf(file_path: str | None = None) -> ExportResult:
         """Export the plan to a DXF drawing (visible, non-construction items only).
 
         Args:
             file_path: Optional destination path. Omit for a default name next
-                to the open project (or the app's Documents folder).
+                to the open project (or the app's Documents folder). {path_rule}
         """
         result = await anyio.to_thread.run_sync(
             lambda: providers.call("export_dxf", file_path=file_path)
         )
         return ExportResult(**result)
 
-    @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=True)
+    @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=True,
+            paths=("file_path",))
+    @doc_values(path_rule=write_path_rule(".csv"))
     async def export_csv(
         kind: Literal["shopping_list", "harvest", "plant_list"] = "shopping_list",
         file_path: str | None = None,
@@ -143,7 +153,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 species data, as File > Export Plant List as CSV; row_count is the
                 number of plants).
             file_path: Optional destination path. Omit for a default name next
-                to the open project (or the app's Documents folder).
+                to the open project (or the app's Documents folder). {path_rule}
         """
         result = await anyio.to_thread.run_sync(
             lambda: providers.call("export_csv", kind=kind, file_path=file_path)
@@ -166,6 +176,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             happens to have open, so every session either inherits the user's
             document or is useless. The canvas keeps the current size unless
             you give one.
+
+            The plan date follows the app's sun clock; a date set with set_sun_clock
+            stays in effect for the new plan.
 
             This DISCARDS the open document, so it is refused when the plan
             has unsaved changes unless force=true. The GUI asks the user at
@@ -204,7 +217,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             return PlanLifecycleResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="files",
-                additive=False, idempotent=False)
+                additive=False, idempotent=False, paths=("file_path",))
+        @doc_values(path_rule=read_path_rule())
         async def open_plan(file_path: str, force: bool = False) -> PlanLifecycleResult:
             """Load an existing ``.ogp`` garden plan from disk.
 
@@ -230,7 +244,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             save must be a save-as and the installed file must never be written.
 
             Args:
-                file_path: Path to the ``.ogp`` file to load.
+                file_path: Path to the ``.ogp`` file to load. {path_rule}
                 force: Discard unsaved changes instead of refusing.
             """
             result = await anyio.to_thread.run_sync(
@@ -241,7 +255,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         # -- #823: the rest of the File menu ------------------------------------------
 
         @r.tool(effect="file", gate="write_token", toolset="files",
-                additive=False, idempotent=True)
+                additive=False, idempotent=True, paths=("file_path",))
+        @doc_values(path_rule=write_path_rule(".png"))
         async def export_png(
             file_path: str | None = None,
             dpi: int = 150,
@@ -251,18 +266,16 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
             The picture is the whole plan, drawn after the hours-of-sun map is up to
             date, so a call can take a few seconds. Its height follows the plan's
-            aspect ratio: width_px = output_width_cm / 2.54 * dpi. An existing file
-            at the path is replaced. Not an undo step: it writes a file and does not
-            change the plan.
+            aspect ratio: width_px = output_width_cm / 2.54 * dpi. Not an undo step:
+            it writes a file and does not change the plan.
 
             Fails if dpi or output_width_cm is outside its range, if the picture
             would hold more than 100 million pixels, or if the folder of file_path
             does not exist.
 
             Args:
-                file_path: Optional destination path; the extension is forced to
-                    .png and a relative path is taken next to the open plan. Omit
-                    for a default name there (or in the Documents folder).
+                file_path: Optional destination path; omit for a default name next
+                    to the open plan (or in the Documents folder). {path_rule}
                 dpi: Resolution, 72 to 600. The dialog offers 72, 150 (default) and
                     300.
                 output_width_cm: The picture's width on paper in centimetres, 1 to
@@ -279,7 +292,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             return ImageExportResult(**result)
 
         @r.tool(effect="file", gate="write_token", toolset="files",
-                additive=False, idempotent=True)
+                additive=False, idempotent=True, paths=("file_path",))
+        @doc_values(path_rule=write_path_rule(".svg"))
         async def export_svg(
             file_path: str | None = None,
             output_width_cm: float = 29.7,
@@ -288,16 +302,15 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
             The file carries the plan's name as its title and "Created with Open
             Garden Planner" as its description. It is drawn after the hours-of-sun
-            map is up to date. An existing file at the path is replaced. Not an undo
-            step: it writes a file and does not change the plan.
+            map is up to date. Not an undo step: it writes a file and does not
+            change the plan.
 
             Fails if output_width_cm is outside 1-500 or the folder of file_path does
             not exist.
 
             Args:
-                file_path: Optional destination path; the extension is forced to
-                    .svg and a relative path is taken next to the open plan. Omit
-                    for a default name there (or in the Documents folder).
+                file_path: Optional destination path; omit for a default name next
+                    to the open plan (or in the Documents folder). {path_rule}
                 output_width_cm: The drawing's width on paper in centimetres, 1 to
                     500. 29.7 is A4 landscape (default).
             """
@@ -308,7 +321,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             )
             return ImageExportResult(**result)
 
-        @r.tool(effect="read", gate="write_token", toolset="files")
+        @r.tool(effect="read", gate="write_token", toolset="files", paths=("file_path",))
+        @doc_values(path_rule=read_path_rule())
         async def list_dxf_layers(file_path: str) -> DxfLayerList:
             """List the layers of a DXF file, before import_dxf reads it.
 
@@ -319,8 +333,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
             Args:
                 file_path: Path of the DXF drawing, used as given (any extension, as
-                    the dialog's All Files filter allows). A relative path is taken
-                    from the open plan's folder.
+                    the dialog's All Files filter allows). {path_rule}
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call("list_dxf_layers", file_path=file_path)
@@ -328,7 +341,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             return DxfLayerList(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="files",
-                additive=True, idempotent=False)
+                additive=True, idempotent=False, paths=("file_path",))
+        @doc_values(path_rule=read_path_rule())
         async def import_dxf(
             file_path: str,
             scale_factor: float = 1.0,
@@ -351,8 +365,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
             Args:
                 file_path: Path of the DXF drawing, used as given (any extension, as
-                    the dialog's All Files filter allows). A relative path is taken
-                    from the open plan's folder.
+                    the dialog's All Files filter allows). {path_rule}
                 scale_factor: DXF units to centimetres: 1.0 for a drawing in
                     centimetres, 0.1 for millimetres, 100 for metres.
                 layers: Names of the DXF layers to import, from list_dxf_layers.
@@ -434,7 +447,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             return PlanTemplateList(**result)
 
         @r.tool(effect="file", gate="write_token", toolset="files",
-                additive=False, idempotent=True)
+                additive=False, idempotent=True, paths=("file_path",))
+        @doc_values(path_rule=write_path_rule(".ogp"))
         async def save_plan_as_template(
             name: str | None = None, file_path: str | None = None
         ) -> ExportResult:
@@ -458,7 +472,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                     (where File > New from template... looks) and shows in
                     list_plan_templates.
                 file_path: Instead of name, any destination path; the extension is
-                    forced to .ogp.
+                    forced to .ogp. {path_rule}
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call("save_plan_as_template", name=name, file_path=file_path)
@@ -466,7 +480,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             return ExportResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="files",
-                additive=False, idempotent=False)
+                additive=False, idempotent=False, paths=("file_path",))
+        @doc_values(path_rule=read_path_rule())
         async def new_plan_from_template(
             file_path: str, force: bool = False
         ) -> PlanLifecycleResult:
@@ -485,8 +500,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             plan, or if the plan is dirty and force is not set.
 
             Args:
-                file_path: A path from list_plan_templates (a relative path is taken
-                    from the open plan's folder).
+                file_path: A path from list_plan_templates. {path_rule}
                 force: Discard unsaved changes instead of refusing.
             """
             result = await anyio.to_thread.run_sync(

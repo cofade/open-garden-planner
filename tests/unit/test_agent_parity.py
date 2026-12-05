@@ -874,10 +874,13 @@ def test_known_hole_a_key_compared_by_its_text(copy: Path) -> None:
 def test_known_hole_a_net_zero_move_of_a_push(copy: Path) -> None:
     """Counts are keyed by method name, not by site: removing one old ``execute`` push
     and adding a new one elsewhere leaves the count, and the gate, unchanged."""
-    path = copy / PKG / "ui/panels/plant_database_panel.py"
+    path = copy / PKG / "ui/canvas/canvas_view.py"
     text = path.read_text(encoding="utf-8")
-    old = "mgr.execute(cmd)"
-    assert old in text
+    old = "self._command_manager.execute(command)"
+    if old not in text:
+        # Not an AssertionError: a stale fixture must ERROR, not silently XFAIL on the
+        # expected assertion below (#1168 review).
+        raise RuntimeError("the fixture's push site is gone; update this known-hole test")
     path.write_text(text.replace(old, "pass  # moved", 1), encoding="utf-8")
     plant(copy, "ui/planted.py", "def push(view, cmd):\n    view.command_manager.execute(cmd)\n")
     assert check(copy) != []

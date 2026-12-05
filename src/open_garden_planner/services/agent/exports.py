@@ -8,15 +8,17 @@ calls (``PdfReportService``, ``DxfExportService``, ``ExportService``,
 must run on the Qt main thread (marshaled via ``MainThreadBridge.run_on_main``,
 same as the other providers).
 
-Path handling: with no dialog available to an agent caller, ``resolve_export_path``
-picks a default location via the same ``app/paths.py`` chokepoint (the #199/#204
-data-loss fix) the GUI dialogs use — next to the currently open project, or
-``<Documents>/Open Garden Planner`` if nothing is open yet. An explicit path is
-honored as given (suffix forced, parent directory must already exist) — this
-server is loopback-only (ADR-033): a local MCP client already has the same
-filesystem access as the OS user account, so path sandboxing beyond "parent
-must exist" would not add real protection, only avoid a typo silently creating
-a surprise directory tree.
+Path handling is the one policy of ``services/agent/paths.py`` (#1175): with no
+dialog available to an agent caller, ``resolve_export_path`` picks a default location
+via the same ``app/paths.py`` chokepoint (the #199/#204 data-loss fix) the GUI dialogs
+use — next to the currently open project, or ``<Documents>/Open Garden Planner`` if
+nothing is open yet. An explicit path is honored as given (``~`` expanded, relative to
+the plan's folder, suffix forced after trailing dots and spaces, parent directory must
+already exist) — this server is loopback-only (ADR-033): a local MCP client already has
+the same filesystem access as the OS user account, so path sandboxing beyond "parent
+must exist" would not add real protection, only avoid a typo silently creating a
+surprise directory tree. The agent's refusals (an NTFS stream, a network path) run in
+the registrar before the tool body, so the GUI's own dialogs are not affected.
 """
 
 from __future__ import annotations
@@ -26,8 +28,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from open_garden_planner.config.paths import default_dialog_dir, default_save_path
+from open_garden_planner.core.operations import AGENT_CALL
 from open_garden_planner.core.plan_io import validate_canvas_size
+from open_garden_planner.services.agent.paths import (
+    ExportRefused,
+    check_agent_path,
+    resolve_export_path,
+    resolve_input_path,
+    resolve_plan_relative,
+)
 from open_garden_planner.services.dxf_service import DxfExportService
 from open_garden_planner.services.export_service import ExportService
 from open_garden_planner.services.pdf_report_service import PdfReportOptions, PdfReportService
@@ -42,85 +51,31 @@ CsvKind = Literal["shopping_list", "harvest", "plant_list"]
 PaperSize = Literal["A4", "A3", "Letter", "Legal"]
 Orientation = Literal["landscape", "portrait"]
 
-
-class ExportRefused(ValueError):
-    """A file request that cannot be honoured: a missing folder, a value out of its bound.
-
-    Carries the short ``code`` the operation turns into its ``OperationRefused``; this
-    module does not import ``core.operations``.
-    """
-
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
-
-
-def resolve_export_path(
-    requested: str | None,
-    *,
-    default_filename: str | None = None,
-    suffix: str,
-    project_manager: ProjectManager,
-) -> Path:
-    """Resolve a file-producing tool's target path — no dialog available to pick one.
-
-    ``requested is None`` -> the same default location the GUI's export dialogs
-    open in (``default_save_path``: next to the current project, or
-    ``<Documents>/Open Garden Planner``), named ``default_filename`` (required
-    in this branch). A given path is expanded and, if relative, resolved
-    against that same default directory; either way ``suffix`` is
-    force-applied (mirrors every ``_on_export_*`` handler's own
-    ``.with_suffix()`` call) and the parent directory must already exist —
-    mirrors what a save dialog would allow, and avoids silently creating an
-    arbitrary directory tree from a typo'd path.
-    """
-    if requested is None:
-        if default_filename is None:
-            raise ValueError("default_filename is required when requested is None.")
-        path = Path(default_save_path(default_filename, project_manager.current_file))
-    else:
-        path = resolve_plan_relative(requested, project_manager=project_manager)
-    path = path.with_suffix(suffix)
-    if not path.parent.is_dir():
-        raise ExportRefused("bad_path", f"Parent directory does not exist: {path.parent}")
-    return path
-
-
-def resolve_plan_relative(requested: str, *, project_manager: ProjectManager) -> Path:
-    """``requested`` expanded and, when relative, joined to the folder the GUI's file
-    dialogs open in (``default_dialog_dir``: the plan's folder, or
-    ``<Documents>/Open Garden Planner`` for an unsaved plan). Never the process's
-    working folder, which in the frozen build is the install folder (#199).
-
-    The one base folder of every path a tool takes; :func:`resolve_export_path` and
-    :func:`resolve_input_path` add their own checks on top.
-    """
-    path = Path(requested).expanduser()
-    if not path.is_absolute():
-        path = default_dialog_dir(project_manager.current_file) / path
-    return path
-
-
-def resolve_input_path(requested: str | None, *, project_manager: ProjectManager) -> Path:
-    """Resolve a file a tool READS (today the DXF drawing ``import_dxf`` opens).
-
-    The input counterpart of :func:`resolve_export_path`: the same base folder
-    (:func:`resolve_plan_relative`), but the name is never rewritten (the GUI's open
-    dialogs offer All Files, so ``site.txt`` holding a DXF drawing is the user's
-    choice), and the file must exist.
-
-    Raises:
-        ExportRefused: ``path_required`` (empty), ``no_such_file`` or ``not_a_file``.
-    """
-    raw = requested.strip() if isinstance(requested, str) else ""
-    if not raw:
-        raise ExportRefused("path_required", "A file path is required.")
-    path = resolve_plan_relative(raw, project_manager=project_manager)
-    if not path.exists():
-        raise ExportRefused("no_such_file", f"No such file: {path}")
-    if not path.is_file():
-        raise ExportRefused("not_a_file", f"Not a file: {path}")
-    return path
+#: The module's public names, including the path helpers moved to
+#: ``services/agent/paths.py`` (#1175): old imports of ``agent_api.exports`` keep working.
+__all__ = [
+    "CsvKind",
+    "DEFAULT_OUTPUT_WIDTH_CM",
+    "ExportRefused",
+    "MAX_PNG_PIXELS",
+    "OUTPUT_WIDTH_RANGE_CM",
+    "Orientation",
+    "PNG_DPI_RANGE",
+    "PaperSize",
+    "SVG_DESCRIPTION",
+    "export_csv_file",
+    "export_dxf_file",
+    "export_pdf_file",
+    "export_png_file",
+    "export_svg_file",
+    "resolve_export_path",
+    "resolve_input_path",
+    "resolve_plan_relative",
+    "save_plan_file",
+    "validate_new_plan",
+    "validate_open_plan",
+    "validate_output_width",
+]
 
 
 # ---------------------------------------------------------------------------
@@ -159,11 +114,17 @@ def validate_new_plan(
     return validate_canvas_size(resolved_width, resolved_height)
 
 
-def validate_open_plan(file_path: str, *, any_suffix: bool = False) -> Path:
+def validate_open_plan(
+    file_path: str, *, project_manager: ProjectManager, any_suffix: bool = False
+) -> Path:
     """Resolve and check ``open_plan``'s target file.
 
     ``any_suffix`` drops the ``.ogp`` check for File > Open, whose dialog offers All
     Files (the GUI's own path; the agent's tool never passes it, #826 group B).
+
+    A relative path joins the open plan's folder (or the app's Documents folder when
+    the plan is unsaved) — the same rule ``save_plan`` has used since US-D1.4, never
+    the process's working folder (#1175).
 
     Mirrors ``resolve_export_path``'s position rather than inventing a stricter
     one: this server is loopback-only (ADR-033), so a local MCP client already
@@ -174,13 +135,7 @@ def validate_open_plan(file_path: str, *, any_suffix: bool = False) -> Path:
     raw = (file_path or "").strip()
     if not raw:
         raise ValueError("A plan file path is required.")
-    path = Path(raw).expanduser()
-    if not path.is_absolute():
-        # Resolve against the process cwd so what we hand back — and what the
-        # status bar reports — is unambiguous. An agent has no way to know
-        # which directory the GUI happens to have been launched in, so
-        # returning a bare relative path would be a silent surprise.
-        path = path.resolve()
+    path = resolve_plan_relative(raw, project_manager=project_manager)
     if not any_suffix and path.suffix.lower() != ".ogp":
         raise ValueError(f"A garden plan must be a .ogp file, got {path.name!r}.")
     if not path.exists():
@@ -322,6 +277,10 @@ def save_plan_file(
                 "No file is currently open — pass file_path to save as a new file."
             )
         resolved = previous_file_path
+        if AGENT_CALL.get():
+            # A no-arg save reuses the open plan's file: an agent must not write it
+            # when the owner opened it on another computer (#1175 review).
+            check_agent_path(str(resolved))
     else:
         resolved = resolve_export_path(file_path, suffix=".ogp", project_manager=project_manager)
     ShoppingListService(scene, soil_service, project_manager).prune_stale_prices()

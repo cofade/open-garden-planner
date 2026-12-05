@@ -144,3 +144,29 @@ class SoilTestHistory:
             target_id=data.get("target_id", ""),
             records=[SoilTestRecord.from_dict(r) for r in data.get("records", [])],
         )
+
+
+#: The laboratory (ppm) readings a record stores, in the order the Soil Test
+#: dialog's lab panel shows them: ``(nutrient, SoilTestRecord field)``. The dialog
+#: and the Agent API's lab tools read this ONE table, so a seventh lab nutrient
+#: cannot reach the record through one path and not the other (drift-tested).
+LAB_PPM_FIELDS: tuple[tuple[str, str], ...] = (
+    ("n", "n_ppm"),
+    ("p", "p_ppm"),
+    ("k", "k_ppm"),
+    ("ca", "ca_ppm"),
+    ("mg", "mg_ppm"),
+    ("s", "s_ppm"),
+)
+
+#: Every laboratory reading field, in panel order.
+LAB_PPM_KEYS: tuple[str, ...] = tuple(field for _nutrient, field in LAB_PPM_FIELDS)
+
+#: The ppm range the dialog's spin boxes and the Agent API's builder accept,
+#: inclusive. The dialog's 0.0 is its "not entered" sentinel (an agent may store a
+#: measured 0).
+LAB_PPM_RANGE: tuple[float, float] = (0.0, 100000.0)
+
+#: The pH range the dialog's spin box and both soil builders accept, inclusive.
+#: The dialog's 0.0 is its "not entered" sentinel.
+SOIL_PH_RANGE: tuple[float, float] = (0.0, 14.0)

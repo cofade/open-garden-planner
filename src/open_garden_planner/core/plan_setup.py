@@ -272,20 +272,29 @@ def guide_view(is_horizontal: bool, position: float) -> dict[str, Any]:
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp")
 
 
-def check_image_path(file_path: Any, *, base_dir: Path) -> Path:
+def check_image_path(file_path: Any, *, base_dir: Path | None = None) -> Path:
     """The image file an import names, checked before any image is decoded.
 
     A relative ``file_path`` is joined to ``base_dir`` (the plan's folder, where the
-    GUI's dialogs open), never to the process's working folder (#199).
+    GUI's dialogs open), never to the process's working folder (#199). The Import
+    Background Image operation resolves the path first (so the agent path policy sees
+    the effective path); it then passes an absolute path, for which ``base_dir`` is not
+    needed.
 
     Raises:
-        OperationRefused: empty, no such file, not a file, or not one of
-            :data:`IMAGE_EXTENSIONS`.
+        OperationRefused: empty, no such file, not a file, not one of
+            :data:`IMAGE_EXTENSIONS`, or a relative path with no base folder.
     """
     if not isinstance(file_path, str) or not file_path.strip():
         raise OperationRefused("no_file", "file_path is required: the path of a png, jpg, jpeg, tif, tiff or bmp image.")
     path = Path(file_path.strip()).expanduser()
     if not path.is_absolute():
+        if base_dir is None:
+            raise OperationRefused(
+                "no_folder",
+                "A relative image path needs a base folder; the import resolves it "
+                "against the open plan's folder.",
+            )
         path = base_dir / path
     if path.suffix.lower() not in IMAGE_EXTENSIONS:
         raise OperationRefused(

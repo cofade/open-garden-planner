@@ -1750,9 +1750,12 @@ autonomous #826 run; the owner may overrule each.
 - **A locked layer is not deleted, in the GUI or by the agent.** Deleting a layer moves its
   objects, which the lock protects; `delete_layer` already refused it, and the Layers panel
   now shows "The layer is locked; unlock it before deleting it". This changes the GUI. The
-  panel's own check that the REPLACEMENT layer is locked stays in the window's handler:
-  `delete_layer` does not make it, so an agent can still move a layer's objects onto a
-  locked replacement (a gap, recorded, not changed: it would change an existing tool).
+  REPLACEMENT layer's lock is checked in `DeleteLayerCommand` itself, at construction and
+  again on every execute, so the agent is refused too ("Cannot delete layer ...: its
+  replacement layer ... is locked"). The window's handler keeps an earlier check only to
+  show its translated status message. Corrected for #1174: this addendum previously said
+  the opposite (that an agent could still move a layer's objects onto a locked
+  replacement); the code never allowed it.
 - **An unchanged request is silent in the GUI.** `rename_layer`, `set_layer_property` and
   `delete_layer` raise `OperationRefused` with the codes `unchanged`, `locked_layer` and
   `last_layer` instead of code-less `ValueError`s, and `set_object_layer` and
@@ -1868,3 +1871,146 @@ autonomous #826 run; the owner may overrule each.
   one-pass `item_id -> object` index per call.
 
 **Status:** shipped in v1.50.3 (PR #1185).
+
+## ADR-084 addendum: laboratory soil tests (#1169)
+
+- **A laboratory (ppm) soil test is a user action with its own tools.** The Soil Test
+  dialog's Lab (ppm) page saves a `SoilTestRecord(mode="lab")` with `n_ppm` to `s_ppm`;
+  `record_soil_test` accepts only the Rapitest kit scale and `edit_soil_test` refuses a lab
+  record. `record_lab_soil_test` and `edit_lab_soil_test` (FR-AGENT-102/103) close the gap:
+  both build the record through `services/agent/domain.build_lab_soil_record_for_agent`, run
+  the same `AddSoilTestCommand` / `EditSoilTestCommand` the dialog runs (one undo step) and
+  refresh the soil surfaces through `records.refresh_after_soil_write`.
+- **One key table.** `models/soil_test.LAB_PPM_FIELDS` is the laboratory nutrient list the
+  dialog's spin boxes and both tools read (keys, ppm range); a drift test pins it against the
+  record's own `*_ppm` fields and the dialog's panel. The operations enforce the
+  `core.sim_clock.MIN_PLAN_DATE`/`MAX_PLAN_DATE` plan date range; the dialog shows a stored
+  date unchanged (an older out-of-range date survives an unrelated History edit, which sends
+  the date only when the user changed it).
+- **The dialog's lab-mode writes run the operations.** `GardenPlannerApp._open_soil_test_dialog`
+  writes every answer that carries ppm - whatever page the dialog shows, so a Lab-to-Kit switch
+  cannot save hidden readings unchecked - through `record_lab_soil_test`; the Save validates
+  BEFORE the dialog accepts, so an empty ppm or an out-of-range date is refused with translated
+  feedback and the entered values stay in the open dialog. The History tab's editor does the
+  same through `edit_lab_soil_test` (a kit record switched to Lab converts when it names a
+  reading, carrying the kit levels the dialog's form holds through the GUI-only ``kit_levels``
+  keyword; a refusal is shown in the editor's own translated text and the editor stays open).
+  The Save is declared `op=` in `ui/operations/binding.py`; kit mode with no readings keeps the
+  shared record helper. Untouched stored pH/ppm readings keep their exact stored value (a
+  measured 0.0 is not the blank sentinel, and 12.345 is not rounded by a one-decimal widget),
+  so a notes-only History edit changes no reading. The operations' refusals are mapped to
+  translated status texts (`GardenPlannerApp.lab_soil_refusal_messages`,
+  `garden.LAB_SOIL_CODES`). `edit_soil_test`'s parameters and description are unchanged; only
+  its `lab_record` refusal message names `edit_lab_soil_test`.
+
+## ADR-084 addendum: the agent file path policy (#1175)
+
+- **One path policy.** A tool declares its path parameters on its registration
+  (`@r.tool(paths=(...))`); the registrar runs
+  `services/agent/paths.check_agent_path` before the tool body and before any filesystem
+  call. A colon after the drive specifier (an NTFS alternate data stream) and a
+  drive-relative name (`C:foo`) are refused with `invalid_path`; a UNC path is accepted
+  only when its host is this computer (`localhost`, `127.0.0.1`, `::1` or
+  `socket.gethostname()`), and every other host and every `\\?\` / `\\.\` device path is
+  refused with `network_path`, so an agent's path never opens an SMB connection to another
+  host. The GUI's own dialogs do not run those refusals: a user who picks a network share
+  there meant it. `~` is expanded; a relative path joins the plan's folder (or Documents
+  for an unsaved plan), also for `open_plan`; a written file's suffix is forced after
+  trailing dots and spaces are stripped (a photo's format too), and an existing file is
+  replaced. In an Agent API call (`AGENT_CALL`, set by `AgentHost.dispatch`) a resolver
+  re-checks the EFFECTIVE path after joining a relative or default name to the plan's
+  folder, before probing it; a plan on another computer is refused, and `save_plan` with
+  no path refuses the current remote plan. The photo destination (next to the plan), the
+  season destination, every linked season file and the season's source plan are checked
+  too, before they are probed or written. Every path-taking description states the rule
+  from one constant per variant (`PATH_READ_RULE`, `write_path_rule`), and the drift test
+  derives its tool list from `tests/data/agent_api_surface.json`.
+
+## ADR-084 addendum: six corrected tool descriptions (#1181)
+
+- **Descriptions corrected.** `get_app_settings` now names the unit settings and
+  `skipped_version`; `set_view_state` no longer reports `fullscreen_preview` when the
+  requested value equals the current one (a result-content fix; the return type is
+  unchanged); `paste_objects`
+  lists `ridge_only` and `nothing_created`; `save_3d_photo` lists `write_failed`;
+  `render_3d_view` says the first call starts the 3D engine and keeps it ready for about
+  two minutes at a cost of graphics memory, not data (also in section 8.19); and
+  `new_plan` says the plan date follows the app's sun clock. No name, parameter or return
+  type changed.
+
+## ADR-084 addendum: a background image moves by tool (#1170)
+
+- **`move_background_image(image_id, dx, dy)`** is the tool for the one user change that had
+  none: dragging or nudging an unlocked background image. It pushes ONE `MoveItemsCommand`
+  in the scene frame (x east, y north), returns the image view, and refuses an unknown id, a
+  locked image, a non-finite value and an offset of zero. The image is not clamped, as the
+  GUI's drag and arrow keys leave it free to overhang. A lone image's mouse drag keeps its
+  live preview, resets to the gesture's start and commits through the same operation.
+  `binding.py` has no declaration form for a mouse gesture, so G7 does not count it; the
+  drag is not a menu entry, a signal connection or a key test.
+- **A mixed selection is not this operation.** A lone image's drag commits through
+  `move_background_image`; a drag that also carries objects keeps the generic
+  `MoveItemsCommand` path, because the operation addresses one image. Section 8.9.23
+  records the limitation, pinned by `test_a_mixed_selection_drag_keeps_the_generic_command`.
+- **Delivered in the canvas follow-up package (#1170, #1174).**
+
+## ADR-084 addendum: a locked layer protects what a bed carries and a paste restores (#1174)
+
+Option A of Fable's P1-13: make the promise true instead of describing the hole.
+
+- **A move may not carry a plant on a locked layer.** `move_object`,
+  `set_object_position` and `move_objects` refuse with `carries_locked`, before any command
+  runs, naming the plant and the layer. The mouse drag applies the same shared rule at
+  mouse press (`require_carried_children_unlocked`), freezes the gesture and shows the
+  translated status text, so the live preview cannot move the child and no undo step is
+  pushed. The arrow-key nudge already runs `move_objects`, so its map gained the same
+  text (there is no separate Move dialog in this app).
+- **A delete with `contained_plants="delete"` may not remove a plant on a locked layer.**
+  `delete_objects`, the Delete key and Cut (whose shared delete body takes the same answer)
+  refuse with `contains_locked`; Cut leaves the clipboard as it was and pushes no undo
+  step. `"keep"` stays allowed and detaches the plants, leaving them in the plan.
+- **A paste may not restore a locked layer.** `paste_objects` and Ctrl+V refuse with
+  `layer_locked` (the owner's decision of 2026-12-02; `create_object` keeps its own
+  `locked_layer`). The check is the EFFECTIVE destination: the copied record's saved layer
+  when it still resolves, else the active layer, so a stale id cannot slip a copy onto a
+  locked active layer. It never reroutes a copy to another layer.
+- **Descriptions.** The four tools named above and `delete_layer` gained one sentence each;
+  `set_layer_property` and `delete_layer` needed no behaviour change because their promise
+  is now true. The GUI change (a locked carried plant now stops a drag, a Delete and a Cut)
+  is disclosed in the pull request.
+- **Delivered in the canvas follow-up package (#1170, #1174).**
+
+## ADR-084 addendum: a plant's species changes only by applying a library record (#1168)
+
+- **The #816 option (c) is refined, not reversed.** It deferred species-field writes to
+  #822 because a per-plant species write would let one plant's record drift from the
+  app-wide species. #822 shipped the libraries but no apply path. The owner's decision of
+  2026-12-02 keeps the rule and closes the gap: there is **no** dedicated per-plant
+  species-field tool. An agent edits species fields by saving the edited record with
+  `save_custom_plant` (the library write is outside undo, #559) and then applying it with
+  `apply_custom_species(item_id, plant_id)` (FR-AGENT-101), one undo step. A plant's
+  species changes only by applying a library record (`set_species`,
+  `apply_online_species`, `apply_custom_species`).
+- **`apply_custom_species` keeps the panel's footprint semantics, for every caller.**
+  Its path is the Plant Details panel's species-field edit: `merge_calendar_data` with the
+  record's edited `family`/`nutrient_demand` kept, then `_species_resize_radii` and one
+  `PlantSpeciesEditCommand`; a manual spacing override, a measured current spread or a
+  hand-placed footprint keeps the footprint. The command also sets the item's species
+  STRING (what the 2D and 3D renderers resolve), so applying a different record changes
+  the picture, not only the metadata; one undo restores the record, the name and the
+  radius. Load/Create Custom Plant use the same rule, so one library record cannot size a
+  plant two ways. `merge_into_last` folds a spin drag's ticks into one step (GUI-only,
+  listed in `core.operations.GUI_ONLY_KWARGS` with its reason).
+- **The panel runs the same two operations.** Plant Details' species edit saves the
+  edited record with `save_custom_plant` (as it already did) and calls
+  `apply_custom_species` instead of constructing `PlantSpeciesEditCommand` itself (G1 for
+  that class in the panel drops to zero; the lowered
+  `quality/agent-parity-baseline.json` records it). Load Custom Plant, Create Custom and
+  the Ctrl+K search apply a custom result through the same operation and declare
+  `op="apply_custom_species"`.
+- **Descriptions:** `set_plant_details` points at `save_custom_plant` +
+  `apply_custom_species`; `save_custom_plant` names `apply_custom_species`. No other
+  tool's published surface changed. The result of the apply lists the changed fields, the
+  new radius and the custom-library record.
+
+**Status:** part of the Fable-review follow-ups (#1168).
