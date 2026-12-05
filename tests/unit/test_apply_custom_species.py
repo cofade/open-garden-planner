@@ -306,6 +306,31 @@ def test_a_different_species_changes_the_plant_name_and_picture(
     assert item.radius == pytest.approx(40.0)
 
 
+def test_undo_of_a_legacy_empty_sprite_name_restores_the_exact_state(
+    ctx: OpContext, library: PlantLibrary
+) -> None:
+    """A loaded plant may have species data and NO sprite string; undo must keep it that
+    way, not write a metadata-derived name into the saved file (#1168 final review)."""
+    from open_garden_planner.core.project import ProjectManager
+
+    plant_id = _record(library, spread=45.0)
+    item = _plant(ctx, spread=60.0)
+    item.plant_species = ""  # valid legacy state: metadata present, no sprite name
+    before = copy.deepcopy(ProjectManager._serialize_item(item))
+    assert "plant_species" not in before
+
+    ops.apply_custom_species(ctx, item_id=str(item.item_id), plant_id=plant_id)
+    assert item.plant_species, "the applied record names the plant"
+    applied = ProjectManager._serialize_item(item)
+    assert applied["plant_species"] == item.plant_species
+
+    ctx.command_manager.undo()
+    after = copy.deepcopy(ProjectManager._serialize_item(item))
+    assert item.plant_species == ""
+    assert "plant_species" not in after, "undo wrote a name the plant never had"
+    assert after == before
+
+
 # -- refusals ---------------------------------------------------------------------------
 
 
