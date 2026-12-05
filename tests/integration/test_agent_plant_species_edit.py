@@ -186,6 +186,72 @@ def test_the_panel_and_the_agent_edit_arrive_at_the_same_species(
     assert plant_b.radius == pytest.approx(22.5)
 
 
+def test_ctrl_k_applies_a_legacy_custom_entry_like_load_custom(
+    app: GardenPlannerApp, libs: Libraries, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A legacy library record (no embedded provenance) is still a CUSTOM result.
+
+    The offline catalog stamps the library key, so Ctrl+K routes it through
+    ``apply_custom_species`` and produces exactly what Load Custom Plant does (#1168).
+    """
+    from open_garden_planner.core.object_types import ObjectType
+    from open_garden_planner.models.plant_data import PlantSpeciesData
+    from open_garden_planner.services.species_catalog import search_offline
+    from open_garden_planner.ui.canvas.items import CircleItem
+    from open_garden_planner.ui.operations import libraries as libraries_ops
+
+    legacy_id = libs.plants.add_plant(PlantSpeciesData(
+        scientific_name="Legacy mint", common_name="Legacy mint", max_spread_cm=80.0))
+    stored = libs.plants.get_plant(legacy_id)
+    assert stored is not None
+    # What a legacy file loads as: no embedded data_source/source_id.
+    stored.data_source = ""
+    stored.source_id = ""
+
+    matches = search_offline("Legacy", library=libs.plants)
+    assert len(matches) == 1, [p.common_name for p in matches]
+    result = matches[0]
+    assert (result.data_source, result.source_id) == ("custom", legacy_id), (
+        "the search result carries the library key"
+    )
+
+    def _scene_plant(x: float) -> CircleItem:
+        item = CircleItem(x, 500.0, 20.0, object_type=ObjectType.PERENNIAL)
+        item.layer_id = app.canvas_scene.active_layer.id
+        app.canvas_scene.addItem(item)
+        return item
+
+    ctrl_k = _scene_plant(500.0)
+    load = _scene_plant(900.0)
+    calls: list[dict[str, Any]] = []
+    real = libraries_ops.apply_custom_species
+
+    def spy(ctx: Any, **params: Any) -> Any:
+        calls.append(params)
+        return real(ctx, **params)
+
+    monkeypatch.setattr(libraries_ops, "apply_custom_species", spy)
+    depth = _depth(app)
+
+    app._apply_searched_species(ctrl_k, result)
+    assert calls and calls[0]["plant_id"] == legacy_id, calls
+    assert app.plant_database_panel._apply_species_to_item(load, legacy_id)
+    assert [c["plant_id"] for c in calls] == [legacy_id, legacy_id]
+
+    for item in (ctrl_k, load):
+        species = item.metadata["plant_species"]
+        assert (species["data_source"], species["source_id"]) == ("custom", legacy_id)
+        assert item.plant_species == "Legacy mint"
+        assert item.radius == pytest.approx(40.0)
+    assert ctrl_k.metadata["plant_species"] == load.metadata["plant_species"]
+    assert _depth(app) == depth + 2, "one undo step per apply"
+
+    app.canvas_view.command_manager.undo()
+    assert "plant_species" not in load.metadata
+    assert load.plant_species == ""
+    assert load.radius == pytest.approx(20.0)
+
+
 def test_apply_custom_species_refusals_leave_the_plan_untouched(
     app: GardenPlannerApp, qtbot: Any
 ) -> None:
