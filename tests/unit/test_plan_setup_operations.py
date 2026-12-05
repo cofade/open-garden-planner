@@ -653,6 +653,70 @@ def test_create_season_refuses_a_remote_plan_for_an_agent_before_probing_it(
         AGENT_CALL.reset(token)
 
 
+def test_create_season_refuses_a_remote_source_plan_for_an_agent_before_probing(
+    ctx: OpContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _saved(ctx, tmp_path)
+    ctx.project_manager._current_file = Path(r"\\10.0.0.1\share\garden.ogp")
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the remote source plan was probed")
+
+    token = AGENT_CALL.set(True)
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "exists", fail)
+            _refuses(
+                ctx, "network_path", ops.create_season, year=2026,
+                file_path=str(tmp_path / "next.ogp"),
+            )
+    finally:
+        AGENT_CALL.reset(token)
+
+
+def test_create_season_refuses_a_remote_linked_season_for_an_agent_before_probing(
+    ctx: OpContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _saved(ctx, tmp_path)
+    ctx.project_manager._linked_seasons = [
+        {"year": 2024, "file": r"\\10.0.0.1\share\2024.ogp"}
+    ]
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the remote linked season was probed")
+
+    token = AGENT_CALL.set(True)
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "exists", fail)
+            _refuses(
+                ctx, "network_path", ops.create_season, year=2026,
+                file_path=str(tmp_path / "next.ogp"),
+            )
+    finally:
+        AGENT_CALL.reset(token)
+
+
+def test_list_seasons_refuses_a_remote_linked_season_for_an_agent_before_probing(
+    ctx: OpContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _saved(ctx, tmp_path)
+    ctx.project_manager._linked_seasons = [
+        {"year": 2024, "file": r"\\10.0.0.1\share\2024.ogp"}
+    ]
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the remote linked season was probed")
+
+    token = AGENT_CALL.set(True)
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "exists", fail)
+            _refuses(ctx, "network_path", ops.list_seasons)
+    finally:
+        AGENT_CALL.reset(token)
+
+
 def test_create_season_opens_nothing_and_keeps_the_plan_clean(ctx: OpContext, tmp_path: Path) -> None:
     plan = _saved(ctx, tmp_path)
     ops.create_season(ctx, year=2027, file_path=str(tmp_path / "next.ogp"), keep_plants=True)

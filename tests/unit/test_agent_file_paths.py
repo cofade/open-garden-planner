@@ -37,7 +37,7 @@ from mcp.server.fastmcp.exceptions import ToolError
 from open_garden_planner.agent_api.providers import OperationDispatcher
 from open_garden_planner.agent_api.registry import Registrar
 from open_garden_planner.agent_api.tools import files, garden, plan_setup, view3d
-from open_garden_planner.core.operations import AGENT_CALL
+from open_garden_planner.core.operations import AGENT_CALL, OperationRefused
 from open_garden_planner.core.project import ProjectManager
 from open_garden_planner.services.agent import paths as path_policy
 from open_garden_planner.ui.operations.records import check_photo_source
@@ -443,9 +443,34 @@ def test_a_photo_may_be_named_relative_to_the_plan(
 
     image = tmp_path / "plans" / "leaf.png"
     assert QImage(1, 1, QImage.Format.Format_RGB32).save(str(image))
-    assert check_photo_source(manager, "leaf.png") == image
-    with pytest.raises(Exception, match="No file at"):
-        check_photo_source(manager, "missing.png")
+    token = AGENT_CALL.set(True)
+    try:
+        assert check_photo_source(manager, "leaf.png") == image
+        with pytest.raises(OperationRefused, match="No file at"):
+            check_photo_source(manager, "missing.png")
+    finally:
+        AGENT_CALL.reset(token)
+
+
+def test_an_agent_photo_with_a_remote_plan_refuses_before_probing_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The photo destination is the remote plan's folder: check it before project_directory."""
+    manager = ProjectManager()
+    manager._current_file = Path(r"\\10.0.0.1\share\garden.ogp")
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the remote plan path was resolved")
+
+    token = AGENT_CALL.set(True)
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "resolve", fail)
+            with pytest.raises(OperationRefused) as refused:
+                check_photo_source(manager, r"C:\photos\leaf.png")
+    finally:
+        AGENT_CALL.reset(token)
+    assert refused.value.code == "network_path"
 
 
 def test_the_description_sentence_comes_from_the_constant() -> None:

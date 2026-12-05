@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from open_garden_planner.core.operations import OperationRefused
+from open_garden_planner.core.operations import AGENT_CALL, OperationRefused
 from open_garden_planner.core.record_photos import (
     PHOTO_EXTENSIONS,
     copy_photo_into_project,
@@ -167,6 +167,28 @@ PHOTO_CODES = frozenset({
 })
 
 
+def _require_local_plan_for_an_agent(project_manager: Any) -> None:
+    """Refuse an agent's photo write when the plan (or its folder) is on another computer.
+
+    The plan's folder is the photo destination. ``project_directory`` resolves the plan
+    path, so this check must run BEFORE it: an agent call must not make the app probe a
+    remote share (#1175 review). The GUI's own Attach Photo skips it: the owner picked
+    the plan's location.
+    """
+    if not AGENT_CALL.get():
+        return
+    current = getattr(project_manager, "current_file", None)
+    if current is None:
+        return
+    from open_garden_planner.services.agent.paths import PathRefused, check_agent_path
+
+    try:
+        check_agent_path(str(current))
+        check_agent_path(str(Path(str(current)).parent))
+    except PathRefused as refused:
+        raise OperationRefused(refused.code, str(refused)) from None
+
+
 def check_photo_file(ctx: OpContext, photo_file: object) -> Path:
     """Validate a photo an agent names; nothing is copied yet (:func:`check_photo_source`)."""
     return check_photo_source(ctx.project_manager, photo_file)
@@ -190,16 +212,34 @@ def check_photo_source(project_manager: Any, photo_file: object) -> Path:
         raise OperationRefused(
             "invalid_photo", "photo_file must be the path of an image file."
         )
-    if project_directory(getattr(project_manager, "current_file", None)) is None:
+    current = getattr(project_manager, "current_file", None)
+    if current is None:
         raise OperationRefused(
             "plan_not_saved",
             "A photo is copied into a folder next to the plan, so save the plan first "
             "with save_plan, then retry.",
         )
+    # The destination is the plan's folder; check it before project_directory resolves
+    # the plan path (#1175 review).
+    _require_local_plan_for_an_agent(project_manager)
     try:
         source = resolve_plan_relative(photo_file, project_manager=project_manager)
     except PathRefused as refused:
         raise OperationRefused(refused.code, str(refused)) from None
+    folder = project_directory(current)
+    if folder is None:
+        raise OperationRefused(
+            "plan_not_saved",
+            "A photo is copied into a folder next to the plan, so save the plan first "
+            "with save_plan, then retry.",
+        )
+    if AGENT_CALL.get():
+        from open_garden_planner.services.agent.paths import check_agent_path
+
+        try:
+            check_agent_path(str(folder))
+        except PathRefused as refused:
+            raise OperationRefused(refused.code, str(refused)) from None
     if not source.is_file():
         raise OperationRefused("photo_not_found", f"No file at {photo_file!r}.")
     shown = ", ".join(PHOTO_EXTENSIONS)
@@ -255,9 +295,22 @@ def attach_photo(project_manager: Any, photo_file: str, kind: str) -> str:
 
 def store_photo_for(project_manager: Any, source: Path, kind: str) -> str:
     """:func:`store_photo`'s body, given the plan's project manager."""
-    folder = project_directory(getattr(project_manager, "current_file", None))
+    current = getattr(project_manager, "current_file", None)
+    if current is None:
+        raise OperationRefused("plan_not_saved", "Save the plan first with save_plan.")
+    # The copy destination is the plan's folder; check it before project_directory
+    # resolves the plan path (#1175 review).
+    _require_local_plan_for_an_agent(project_manager)
+    folder = project_directory(current)
     if folder is None:  # unreachable after check_photo_file; kept as a refusal, not a crash
         raise OperationRefused("plan_not_saved", "Save the plan first with save_plan.")
+    if AGENT_CALL.get():
+        from open_garden_planner.services.agent.paths import PathRefused, check_agent_path
+
+        try:
+            check_agent_path(str(folder))
+        except PathRefused as refused:
+            raise OperationRefused(refused.code, str(refused)) from None
     try:
         return copy_photo_into_project(folder, source, kind)
     except OSError as exc:

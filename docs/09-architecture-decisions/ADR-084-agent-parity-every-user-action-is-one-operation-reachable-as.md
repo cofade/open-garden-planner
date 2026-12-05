@@ -1918,7 +1918,9 @@ autonomous #826 run; the owner may overrule each.
   replaced. In an Agent API call (`AGENT_CALL`, set by `AgentHost.dispatch`) a resolver
   re-checks the EFFECTIVE path after joining a relative or default name to the plan's
   folder, before probing it; a plan on another computer is refused, and `save_plan` with
-  no path refuses the current remote plan. Every path-taking description states the rule
+  no path refuses the current remote plan. The photo destination (next to the plan), the
+  season destination, every linked season file and the season's source plan are checked
+  too, before they are probed or written. Every path-taking description states the rule
   from one constant per variant (`PATH_READ_RULE`, `write_path_rule`), and the drift test
   derives its tool list from `tests/data/agent_api_surface.json`.
 
