@@ -8,19 +8,28 @@ status text and changes nothing (positions, plan, undo depth).
 
 from __future__ import annotations
 
+import json
+import math
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from PyQt6.QtCore import QPointF, Qt
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QDoubleSpinBox
 
+from open_garden_planner.core.constraints import AnchorRef, ConstraintType
+from open_garden_planner.core.measure_snapper import AnchorType
 from open_garden_planner.core.object_types import ObjectType
+from open_garden_planner.core.project import ProjectManager
 from open_garden_planner.models.layer import Layer
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.canvas.items import CircleItem, RectangleItem
+from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.operations.editing import copy_objects
+from open_garden_planner.ui.panels.properties_panel import PropertiesPanel
 
 
 @pytest.fixture
@@ -30,7 +39,20 @@ def canvas(qtbot: Any) -> CanvasView:
     qtbot.addWidget(view)
     view.set_snap_enabled(False)
     view.set_object_snap_enabled(False)
+    view.op_context = OpContext(
+        SimpleNamespace(
+            canvas_scene=scene, canvas_view=view, _project_manager=ProjectManager()
+        )
+    )
     return view
+
+
+def _plan(canvas: CanvasView) -> str:
+    """The plan as saved, without the volatile runtime keys the snapshot also carries."""
+    data = canvas.operation_context.project_manager.snapshot_dict(canvas.scene())
+    data.pop("agent_meta", None)
+    data.get("metadata", {}).pop("modified", None)
+    return json.dumps(data, default=str, sort_keys=True)
 
 
 def _bed_with_locked_plant(
@@ -148,7 +170,7 @@ def test_a_mouse_drag_refuses_a_bed_that_carries_a_locked_plant(
 ) -> None:
     bed, plant, _layer = _bed_with_locked_plant(canvas)
     before = (QPointF(bed.pos()), QPointF(plant.pos()))
-    depth = canvas.command_manager.undo_depth
+    depth, before_plan = canvas.command_manager.undo_depth, _plan(canvas)
     _select(canvas, bed)
     canvas.set_zoom(1.0)
     canvas.resize(1200, 900)
@@ -167,3 +189,81 @@ def test_a_mouse_drag_refuses_a_bed_that_carries_a_locked_plant(
     assert said == [canvas.nudge_refusal_messages()["carries_locked"]]
     assert (QPointF(bed.pos()), QPointF(plant.pos())) == before
     assert canvas.command_manager.undo_depth == depth
+    assert _plan(canvas) == before_plan
+
+
+def test_the_properties_panel_position_refuses_a_carried_locked_plant(
+    canvas: CanvasView, qtbot: Any
+) -> None:
+    """The panel builds its own move command; it must run the same preflight (#1174)."""
+    bed, plant, _layer = _bed_with_locked_plant(canvas)
+    panel = PropertiesPanel(command_manager=canvas.command_manager)
+    qtbot.addWidget(panel)
+    panel.set_selected_items([bed])
+    x_spin = next(
+        spin
+        for spin in panel.findChildren(QDoubleSpinBox)
+        if spin.prefix() == "X: "
+    )
+    before = (QPointF(bed.pos()), QPointF(plant.pos()))
+    before_x = x_spin.value()
+    depth, before_plan = canvas.command_manager.undo_depth, _plan(canvas)
+    said = _status(canvas)
+
+    x_spin.setValue(before_x + 50.0)
+
+    assert said == [canvas.nudge_refusal_messages()["carries_locked"]]
+    assert (QPointF(bed.pos()), QPointF(plant.pos())) == before
+    assert canvas.command_manager.undo_depth == depth
+    assert _plan(canvas) == before_plan
+    assert x_spin.value() == before_x, "the refused value is put back"
+
+
+def test_a_drag_refuses_a_constraint_follower_bed_carrying_a_locked_plant(
+    canvas: CanvasView, qtbot: Any
+) -> None:
+    """The solver can move a DIFFERENT bed than the selection (#1174 review)."""
+    active = canvas.scene().active_layer
+    assert active is not None
+    anchor = RectangleItem(
+        x=200.0,
+        y=200.0,
+        width=100.0,
+        height=100.0,
+        object_type=ObjectType.GENERIC_RECTANGLE,
+        layer_id=active.id,
+    )
+    canvas.scene().addItem(anchor)
+    bed, plant, _layer = _bed_with_locked_plant(canvas)
+    anchor_centre = anchor.mapToScene(anchor.rect().center())
+    bed_centre = bed.mapToScene(bed.rect().center())
+    distance = math.hypot(
+        bed_centre.x() - anchor_centre.x(), bed_centre.y() - anchor_centre.y()
+    )
+    canvas.scene().constraint_graph.add_constraint(
+        AnchorRef(anchor.item_id, AnchorType.CENTER),
+        AnchorRef(bed.item_id, AnchorType.CENTER),
+        distance,
+        constraint_type=ConstraintType.DISTANCE,
+    )
+    _select(canvas, anchor)
+    canvas.set_zoom(1.0)
+    canvas.resize(1200, 900)
+    canvas.show()
+    qtbot.waitExposed(canvas)
+    canvas.centerOn(anchor_centre)
+    start = anchor.mapToScene(anchor.rect().center())
+    finish = start + QPointF(120.0, 0.0)
+    before = (QPointF(anchor.pos()), QPointF(bed.pos()), QPointF(plant.pos()))
+    depth, before_plan = canvas.command_manager.undo_depth, _plan(canvas)
+    said = _status(canvas)
+    viewport = canvas.viewport()
+
+    qtbot.mousePress(viewport, Qt.MouseButton.LeftButton, pos=canvas.mapFromScene(start))
+    qtbot.mouseMove(viewport, canvas.mapFromScene(finish))
+    qtbot.mouseRelease(viewport, Qt.MouseButton.LeftButton, pos=canvas.mapFromScene(finish))
+
+    assert said == [canvas.nudge_refusal_messages()["carries_locked"]]
+    assert (QPointF(anchor.pos()), QPointF(bed.pos()), QPointF(plant.pos())) == before
+    assert canvas.command_manager.undo_depth == depth
+    assert _plan(canvas) == before_plan

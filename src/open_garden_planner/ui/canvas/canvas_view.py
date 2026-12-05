@@ -435,6 +435,9 @@ class CanvasView(QGraphicsView):
 
         # Drag tracking for undo support
         self._drag_start_positions: dict[QGraphicsItem, QPointF] = {}
+        # Set when the solver moved a bed that carries a plant on a locked layer:
+        # the release reverts the gesture and pushes no step (#1174 review).
+        self._drag_locked_refusal = False
         # Undo depth when the current drag started. A resize/rotate command
         # already on the stack from an EARLIER gesture must not swallow this
         # drag's own move (see _finalize_drag_move).
@@ -3031,6 +3034,7 @@ class CanvasView(QGraphicsView):
             self._drag_start_positions = {
                 item: item.pos() for item in self.scene().selectedItems()
             }
+            self._drag_locked_refusal = False
             self._drag_start_undo_depth = self._command_manager.undo_depth
             self._freeze_fixed_drag_items()
 
@@ -4309,6 +4313,12 @@ class CanvasView(QGraphicsView):
         Captures both directly dragged items and constraint-propagated items
         in a single compound undo command with per-item deltas.
         """
+        if self._drag_locked_refusal:
+            # The solver carried a locked plant (#1174): put every tracked item back
+            # and push nothing. The status text was already shown at the refusal.
+            self._revert_drag_to_starts()
+            self._clear_drag_tracking()
+            return
         if not self._drag_start_positions:
             self._constraint_propagated_starts.clear()
             return
@@ -4466,12 +4476,22 @@ class CanvasView(QGraphicsView):
         # action the user made on purpose (ADR-037 addendum decision 5).
         self._clear_drag_tracking()
 
+    def _revert_drag_to_starts(self) -> None:
+        """Put every item a refused drag moved back where the gesture started (#1174)."""
+        starts: dict[QGraphicsItem, QPointF] = {}
+        starts.update(self._drag_start_positions)
+        starts.update(self._constraint_propagated_starts)
+        starts.update(self._child_drag_origins)
+        for item, position in starts.items():
+            self._set_position_exact(item, position)
+
     def _clear_drag_tracking(self) -> None:
         """Forget the drag's start positions after its one command (or a refusal)."""
         self._drag_start_positions.clear()
         self._constraint_propagated_starts.clear()
         self._drag_carried_points.clear()
         self._drag_carried_points_built = False
+        self._drag_locked_refusal = False
         if hasattr(self, "_child_drag_origins"):
             self._child_drag_origins.clear()
 
