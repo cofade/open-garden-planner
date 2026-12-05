@@ -315,8 +315,10 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             (x_cm + dx, y_cm + dy). width_cm/height_cm and scale_factor do not change.
 
             The image is NOT clamped to the canvas: the app's mouse drag and arrow keys
-            let a background image overhang the plan edge, and this matches them. One
-            Ctrl+Z restores the old position exactly.
+            let a background image overhang the plan edge, and this matches them. A GUI
+            drag of a LONE image commits through this operation; a mixed selection that
+            also contains objects keeps the generic drag command, so this tool still moves
+            one image per call. One Ctrl+Z restores the old position exactly.
 
             Fails, changing nothing, if image_id is unknown, if the image is locked
             (unlock it first with set_background_image(image_id, locked=false)), if a

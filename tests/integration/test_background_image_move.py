@@ -16,7 +16,8 @@ from PyQt6.QtCore import QPointF, Qt
 from PyQt6.QtGui import QColor, QImage, QKeyEvent
 
 from open_garden_planner.app.application import GardenPlannerApp
-from open_garden_planner.ui.canvas.items import BackgroundImageItem
+from open_garden_planner.core.object_types import ObjectType
+from open_garden_planner.ui.canvas.items import BackgroundImageItem, RectangleItem
 from open_garden_planner.ui.operations import plan_setup
 from tests.agent_api_helpers import start_server
 from tests.integration.test_agent_api_writes import TOKEN, _run
@@ -143,6 +144,59 @@ def test_a_mouse_drag_commits_through_the_operation(
     assert calls[0]["dx"] == pytest.approx(40.0)
     assert calls[0]["dy"] == pytest.approx(20.0)
     assert item.pos() == before, "the live preview is put back before the operation commits"
+
+
+def test_a_mixed_selection_drag_keeps_the_generic_command(
+    window: GardenPlannerApp, qtbot: Any, png: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The operation addresses ONE image; a mixed drag stays on the generic path (#1170).
+
+    This is the documented limitation: the image moves with the selection through one
+    MoveItemsCommand, and move_background_image is not called.
+    """
+    item = _import(window, png)
+    rect = RectangleItem(
+        x=item.sceneBoundingRect().center().x() + 150.0,
+        y=item.sceneBoundingRect().center().y(),
+        width=100.0,
+        height=80.0,
+        object_type=ObjectType.GENERIC_RECTANGLE,
+        layer_id=window.canvas_scene.active_layer.id,
+    )
+    window.canvas_scene.addItem(rect)
+    calls: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        plan_setup,
+        "move_background_image",
+        lambda _ctx, **params: calls.append(params) or {},
+    )
+    view = window.canvas_view
+    view.set_zoom(1.0)
+    view.resize(1200, 900)
+    view.show()
+    qtbot.waitExposed(view)
+    view.centerOn(item.sceneBoundingRect().center())
+    window.canvas_scene.clearSelection()
+    item.setSelected(True)
+    rect.setSelected(True)
+    image_start, rect_start = QPointF(item.pos()), QPointF(rect.pos())
+    depth = view.command_manager.undo_depth
+    start = item.mapToScene(item.boundingRect().center())
+    finish = start + QPointF(40.0, 20.0)
+
+    qtbot.mousePress(view.viewport(), Qt.MouseButton.LeftButton, pos=view.mapFromScene(start))
+    qtbot.mouseMove(view.viewport(), view.mapFromScene(finish))
+    qtbot.mouseRelease(
+        view.viewport(), Qt.MouseButton.LeftButton, pos=view.mapFromScene(finish)
+    )
+
+    image_delta = QPointF(item.pos()) - image_start
+    assert calls == [], "a mixed selection keeps the generic drag path"
+    assert image_delta == QPointF(rect.pos()) - rect_start, "the selection moved together"
+    assert image_delta.x() == pytest.approx(40.0) and image_delta.y() == pytest.approx(20.0)
+    assert view.command_manager.undo_depth == depth + 1
+    view.command_manager.undo()
+    assert item.pos() == image_start and rect.pos() == rect_start
 
 
 def test_a_mouse_drag_and_the_tool_save_the_same_position(
