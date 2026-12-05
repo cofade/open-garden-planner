@@ -1750,9 +1750,12 @@ autonomous #826 run; the owner may overrule each.
 - **A locked layer is not deleted, in the GUI or by the agent.** Deleting a layer moves its
   objects, which the lock protects; `delete_layer` already refused it, and the Layers panel
   now shows "The layer is locked; unlock it before deleting it". This changes the GUI. The
-  panel's own check that the REPLACEMENT layer is locked stays in the window's handler:
-  `delete_layer` does not make it, so an agent can still move a layer's objects onto a
-  locked replacement (a gap, recorded, not changed: it would change an existing tool).
+  REPLACEMENT layer's lock is checked in `DeleteLayerCommand` itself, at construction and
+  again on every execute, so the agent is refused too ("Cannot delete layer ...: its
+  replacement layer ... is locked"). The window's handler keeps an earlier check only to
+  show its translated status message. Corrected for #1174: this addendum previously said
+  the opposite (that an agent could still move a layer's objects onto a locked
+  replacement); the code never allowed it.
 - **An unchanged request is silent in the GUI.** `rename_layer`, `set_layer_property` and
   `delete_layer` raise `OperationRefused` with the codes `unchanged`, `locked_layer` and
   `last_layer` instead of code-less `ValueError`s, and `set_object_layer` and
@@ -1879,4 +1882,27 @@ autonomous #826 run; the owner may overrule each.
   live preview, resets to the gesture's start and commits through the same operation.
   `binding.py` has no declaration form for a mouse gesture, so G7 does not count it; the
   drag is not a menu entry, a signal connection or a key test.
+- **Delivered in the canvas follow-up package (#1170, #1174).**
+
+## ADR-084 addendum: a locked layer protects what a bed carries and a paste restores (#1174)
+
+Option A of Fable's P1-13: make the promise true instead of describing the hole.
+
+- **A move may not carry a plant on a locked layer.** `move_object`,
+  `set_object_position` and `move_objects` refuse with `carries_locked`, before any command
+  runs, naming the plant and the layer. The mouse drag applies the same shared rule at
+  mouse press (`require_carried_children_unlocked`), freezes the gesture and shows the
+  translated status text, so the live preview cannot move the child and no undo step is
+  pushed. The arrow-key nudge and the Move path already run `move_objects`, so their maps
+  gained the same text.
+- **A delete with `contained_plants="delete"` may not remove a plant on a locked layer.**
+  `delete_objects` and the Delete key refuse with `contains_locked`; `"keep"` stays allowed
+  and detaches the plants, leaving them in the plan.
+- **A paste may not restore a locked layer.** `paste_objects` and Ctrl+V refuse with
+  `locked_layer`, the code `create_object` uses (the issue named it `layer_locked`; the
+  code's code is `locked_layer`). It never reroutes a copy to another layer.
+- **Descriptions.** The four tools named above and `delete_layer` gained one sentence each;
+  `set_layer_property` and `delete_layer` needed no behaviour change because their promise
+  is now true. The GUI change (a locked carried plant now stops a drag, a Delete and a Cut)
+  is disclosed in the pull request.
 - **Delivered in the canvas follow-up package (#1170, #1174).**

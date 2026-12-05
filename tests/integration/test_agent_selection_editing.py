@@ -237,6 +237,41 @@ def test_a_refused_call_is_an_error_and_changes_nothing(window: GardenPlannerApp
     assert manager.undo_depth == start and centres(window) == before
 
 
+def test_a_bed_carrying_a_locked_plant_is_refused_over_mcp(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    """#1174, Fable's three live cases through the real MCP client."""
+    from open_garden_planner.models.layer import Layer
+
+    bed, plant = planted_bed(window)
+    locked = Layer(name="Locked")
+    window.canvas_scene.add_layer(locked)
+    plant.layer_id = locked.id
+    window.canvas_scene.update_layer_lock(locked.id, True)
+    manager = window.canvas_view.command_manager
+    start, before = manager.undo_depth, centres(window)
+
+    moved, moved_one, deleted, copied = call_tools(window, qtbot, [
+        ("move_objects", {"item_ids": ids(bed), "dx": 50, "dy": 0}),
+        ("move_object", {"item_id": str(bed.item_id), "dx": 50, "dy": 0}),
+        ("delete_objects", {"item_ids": ids(bed), "contained_plants": "delete"}),
+        ("copy_objects", {"item_ids": ids(bed)}),
+    ])
+    assert all(r.isError for r in (moved, moved_one, deleted)), [
+        text(r) for r in (moved, moved_one, deleted)
+    ]
+    assert all("locked" in text(r).lower() for r in (moved, moved_one, deleted))
+    assert not copied.isError, text(copied)
+
+    # The copied bed's own layer is now locked too: paste must refuse it.
+    bed.layer_id = locked.id
+    window.canvas_scene.update_layer_lock(locked.id, True)
+    (pasted,) = call_tools(window, qtbot, [("paste_objects", {"dx": 20, "dy": 20})])
+
+    assert pasted.isError and "locked" in text(pasted).lower()
+    assert manager.undo_depth == start and centres(window) == before
+
+
 # -------------------------------------------------------------- the GUI shares the bodies
 
 

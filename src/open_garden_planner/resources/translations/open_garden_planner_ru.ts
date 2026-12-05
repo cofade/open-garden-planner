@@ -585,7 +585,7 @@
     <context>
         <name>CanvasView</name>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="597" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="605" />
             <source>A 1 by 1 grid has no copies</source>
             <translation>Сетка 1 × 1 не содержит копий</translation>
         </message>
@@ -594,62 +594,62 @@
             <translation type="vanished">Здание и его конёк нельзя разделить</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5642" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5711" />
             <source>A constrained member or group cannot be moved while drilled down</source>
             <translation>Элемент или группа с ограничениями не могут перемещаться в режиме детализации</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5937" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6006" />
             <source>A constrained object cannot be grouped; remove its constraints first.</source>
             <translation>Объект с ограничениями нельзя сгруппировать; сначала удалите его ограничения.</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6032" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6101" />
             <source>A constrained shape cannot be split</source>
             <translation>Форму с ограничениями нельзя разделить</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="4229" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4298" />
             <source>A constraint holds an object that cannot follow the move; nothing was moved</source>
             <translation>Ограничение удерживает объект, который не может следовать за перемещением; ничего не перемещено</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="4225" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4294" />
             <source>A constraint reaches into a group; remove it or ungroup first. Nothing was moved</source>
             <translation>Ограничение затрагивает объект внутри группы; удалите его или сначала разгруппируйте. Ничего не перемещено</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="608" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="616" />
             <source>A copy would lie past the canvas edge, so its constraint could not hold; turn off constraints or use a smaller spacing</source>
             <translation>Копия оказалась бы за краем холста, и её ограничение не могло бы выполняться; отключите ограничения или уменьшите шаг</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6231" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6300" />
             <source>All shapes must be on the same layer</source>
             <translation>Все фигуры должны быть на одном слое</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6382" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6451" />
             <source>Already at back</source>
             <translation>Уже на заднем плане</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6381" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6450" />
             <source>Already at front</source>
             <translation>Уже на переднем плане</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="593" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="601" />
             <source>An array value is out of range</source>
             <translation>Значение массива вне допустимого диапазона</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="4224" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4289" />
             <source>An object of the selection is locked in place; nothing was moved</source>
             <translation>Один из выбранных объектов закреплён на месте; ничего не перемещено</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="4213" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4278" />
             <source>An object of the selection is no longer in the plan</source>
             <translation>Один из выбранных объектов больше не находится в плане</translation>
         </message>
@@ -659,12 +659,12 @@
             <translation>Угол</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6214" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6283" />
             <source>Applied boolean {op}</source>
             <translation>Применена булева операция {op}</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6203" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6272" />
             <source>Apply boolean {op}?</source>
             <translation>Применить булеву операцию {op}?</translation>
         </message>
@@ -684,12 +684,12 @@
             <translation>Купалка для птиц</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6226" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6295" />
             <source>Boolean operations refuse plants, linked objects, constraints, and locked layers</source>
             <translation>Булевы операции не поддерживают растения, связанные объекты, ограничения и заблокированные слои</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6238" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6307" />
             <source>Boolean operations require closed shapes (polygon, rectangle, circle, or ellipse)</source>
             <translation>Булевы операции требуют замкнутых фигур (полигон, прямоугольник, круг или эллипс)</translation>
         </message>
@@ -698,12 +698,12 @@
             <translation type="vanished">Для булевых операций требуются замкнутые фигуры (многоугольник, прямоугольник или окружность)</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6202" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6271" />
             <source>Boolean {op}</source>
             <translation>Булева операция {op}</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6257" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6326" />
             <source>Boolean {op} produced an empty result</source>
             <translation>Булева операция {op} дала пустой результат</translation>
         </message>
@@ -722,7 +722,7 @@
             <translation type="vanished">Щёлкните замкнутую форму для разделения</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6143" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6212" />
             <source>Click the first point of the cutting line. Esc cancels.</source>
             <translation>Щёлкните первую точку линии разреза. Esc отменяет.</translation>
         </message>
@@ -770,22 +770,22 @@
             <translation>Параллельная линия создана на расстоянии {dist}</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="535" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="543" />
             <source>Created array of {count} items along path</source>
             <translation>Создан массив из {count} объектов вдоль пути</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="478" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="486" />
             <source>Created circular array of {count} items</source>
             <translation>Создан круговой массив из {count} объектов</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="439" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="447" />
             <source>Created grid array of {count} items ({rows}×{cols})</source>
             <translation>Создан сетчатый массив из {count} объектов ({rows}×{cols})</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="400" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="408" />
             <source>Created linear array of {count} items</source>
             <translation>Создан линейный массив из {count} объектов</translation>
         </message>
@@ -799,17 +799,17 @@
             <translation>Создано смещение {dir} на {dist}</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="283" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="289" />
             <source>Cut {count} item(s)</source>
             <translation>Вырезано {count} объект(ов)</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="4008" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4073" />
             <source>Delete Bed</source>
             <translation>Удалить грядку</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="4015" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4080" />
             <source>Delete bed and plants</source>
             <translation>Удалить грядку и растения</translation>
         </message>
@@ -819,17 +819,17 @@
             <translation>Расстояние</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5089" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5158" />
             <source>Distance in cm</source>
             <translation>Расстояние в см</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6342" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6411" />
             <source>Distance must be positive</source>
             <translation>Расстояние должно быть положительным</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5090" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5159" />
             <source>Distance, e.g. 12' 6"</source>
             <translation>Расстояние, например 12' 6"</translation>
         </message>
@@ -839,7 +839,7 @@
             <translation>Подъездная дорога</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="339" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="347" />
             <source>Duplicated {count} item(s)</source>
             <translation>Дублировано {count} объект(ов)</translation>
         </message>
@@ -884,7 +884,7 @@
             <translation>Садовый фонарь</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="598" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="606" />
             <source>Give either a count or a spacing</source>
             <translation>Укажите либо количество, либо шаг</translation>
         </message>
@@ -894,12 +894,12 @@
             <translation>Теплица</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5942" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6011" />
             <source>Grouped {n} items</source>
             <translation>Сгруппировано {n} объектов</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5287" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5356" />
             <source>Guide position</source>
             <translation>Позиция направляющей</translation>
         </message>
@@ -948,17 +948,17 @@
             <translation>Импортировать фоновое изображение…</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6346" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6415" />
             <source>Invalid distance. Enter a length such as 12' 6" or 150 in.</source>
             <translation>Недопустимое расстояние. Введите длину, например 12' 6" или 150 in.</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6345" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6414" />
             <source>Invalid distance. Enter a number in centimeters.</source>
             <translation>Некорректное расстояние. Введите число в сантиметрах.</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="4019" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4084" />
             <source>Keep plants</source>
             <translation>Оставить растения</translation>
         </message>
@@ -973,39 +973,39 @@
             <translation>Шезлонг</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5496" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5565" />
             <source>N</source>
             <translation>С</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="595" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="603" />
             <source>No copies could be made</source>
             <translation>Не удалось создать ни одной копии</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5974" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6043" />
             <source>No group selected</source>
             <translation>Группа не выбрана</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6384" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6453" />
             <source>No overlapping object behind</source>
             <translation>Нет перекрывающегося объекта сзади</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6383" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6452" />
             <source>No overlapping object in front</source>
             <translation>Нет перекрывающегося объекта спереди</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="322" />
-            <location filename="../../ui/canvas/clipboard_operations.py" line="331" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="330" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="339" />
             <source>Nothing to duplicate</source>
             <translation>Нечего дублировать</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="296" />
-            <location filename="../../ui/canvas/clipboard_operations.py" line="303" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4049" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="302" />
             <source>Nothing to paste</source>
             <translation>Нечего вставлять</translation>
         </message>
@@ -1020,7 +1020,7 @@
             <translation>Для смещения многоугольника нужен дополнительный пакет pyclipper</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6025" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6094" />
             <source>Only closed shapes (polygon, rectangle, circle, or ellipse) can be split</source>
             <translation>Разделять можно только замкнутые формы (многоугольник, прямоугольник, круг или эллипс)</translation>
         </message>
@@ -1035,7 +1035,7 @@
             <translation>Зонт от солнца</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="308" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="316" />
             <source>Pasted {count} item(s)</source>
             <translation>Вставлено {count} объект(ов)</translation>
         </message>
@@ -1070,7 +1070,7 @@
             <translation>Кашпо/Горшок/Pot</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6033" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6102" />
             <source>Plants and linked objects cannot be split</source>
             <translation>Растения и связанные объекты нельзя разделить</translation>
         </message>
@@ -1090,8 +1090,8 @@
             <translation>Пруд/Бассейн</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="3970" />
-            <location filename="../../ui/canvas/canvas_view.py" line="5990" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4002" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6059" />
             <source>Press Esc to leave the group before cutting or deleting one of its members</source>
             <translation>Нажмите Esc, чтобы выйти из группы, прежде чем вырезать или удалять её элемент</translation>
         </message>
@@ -1120,7 +1120,7 @@
             <translation>Песочница</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5925" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5994" />
             <source>Select 2 or more items to group</source>
             <translation>Выберите 2 или более объектов для группировки</translation>
         </message>
@@ -1130,38 +1130,38 @@
             <translation>Выберите фигуру для смещения</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6380" />
-            <location filename="../../ui/canvas/canvas_view.py" line="6387" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6449" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6456" />
             <source>Select an object to arrange</source>
             <translation>Выберите объект для упорядочивания</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6357" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6426" />
             <source>Select at least 2 objects to align</source>
             <translation>Выберите не менее 2 объектов для выравнивания</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6401" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6470" />
             <source>Select at least 3 objects to distribute</source>
             <translation>Выберите не менее 3 объектов для распределения</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6178" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6247" />
             <source>Select at least two shapes (intersection and subtraction need exactly two)</source>
             <translation>Выберите как минимум две фигуры (для пересечения и вычитания требуется ровно две)</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="450" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="458" />
             <source>Select exactly one item to create a circular array</source>
             <translation>Выберите ровно один объект для создания кругового массива</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="411" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="419" />
             <source>Select exactly one item to create a grid array</source>
             <translation>Выберите ровно один объект для создания сетчатого массива</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="372" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="380" />
             <source>Select exactly one item to create a linear array</source>
             <translation>Выберите ровно один объект для создания линейного массива</translation>
         </message>
@@ -1174,8 +1174,8 @@
             <translation type="vanished">Выберите одну замкнутую форму для разделения</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="497" />
-            <location filename="../../ui/canvas/clipboard_operations.py" line="512" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="505" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="520" />
             <source>Select one item and one polyline path for array along path</source>
             <translation>Выберите один объект и одну ломаную траекторию для массива вдоль пути</translation>
         </message>
@@ -1184,12 +1184,12 @@
             <translation type="vanished">Фигуры должны пересекаться для выполнения булевых операций</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6255" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6324" />
             <source>Shapes must overlap for this operation</source>
             <translation>Для этой операции фигуры должны перекрываться</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6243" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6312" />
             <source>Shapes must touch or overlap</source>
             <translation>Фигуры должны соприкасаться или перекрываться</translation>
         </message>
@@ -1229,17 +1229,32 @@
             <translation>Терраса/Патио</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="605" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="613" />
             <source>That spacing would place more than {limit} copies; use a larger spacing</source>
             <translation>При таком шаге получится более {limit} копий; увеличьте шаг</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6250" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4036" />
+            <source>The bed or container holds a plant on a locked layer; unlock the layer first, or keep the plants. Nothing was deleted</source>
+            <translation>Грядка или контейнер содержит растение на заблокированном слое; сначала разблокируйте слой или оставьте растения. Ничего не удалено</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/canvas_view.py" line="4290" />
+            <source>The bed or container holds a plant on a locked layer; unlock the layer first. Nothing was moved</source>
+            <translation>Грядка или контейнер содержит растение на заблокированном слое; сначала разблокируйте слой. Ничего не перемещено</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/canvas_view.py" line="4050" />
+            <source>The copied objects' layer is locked; unlock it before pasting</source>
+            <translation>Слой скопированных объектов заблокирован; разблокируйте его перед вставкой</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/canvas_view.py" line="6319" />
             <source>The merged outline would contain a hole; keep the shapes separate</source>
             <translation>Объединённый контур содержал бы отверстие; оставьте фигуры раздельными</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="4214" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4279" />
             <source>The move would break a constraint that cannot be kept; nothing was moved</source>
             <translation>Перемещение нарушило бы ограничение, которое невозможно сохранить; ничего не перемещено</translation>
         </message>
@@ -1249,94 +1264,94 @@
             <translation>Расстояние смещения слишком мало</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="603" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="611" />
             <source>The path cannot be its own copy</source>
             <translation>Путь не может быть собственной копией</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="604" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="612" />
             <source>The path has no length</source>
             <translation>У пути нет длины</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="602" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="610" />
             <source>The path must be a polyline</source>
             <translation>Путь должен быть ломаной линией</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6259" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6328" />
             <source>The result would have {count} vertices; the plan supports at most {limit}. Keep the shapes separate.</source>
             <translation>Результат содержал бы {count} вершин; план поддерживает не более {limit}. Оставьте фигуры раздельными.</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6034" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6103" />
             <source>The roof ridge is on a locked layer</source>
             <translation>Конёк крыши находится на заблокированном слое</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6245" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6314" />
             <source>The second shape lies inside the first; subtracting it would leave a hole, so keep the shapes separate</source>
             <translation>Вторая фигура лежит внутри первой; её вычитание оставило бы отверстие, поэтому оставьте фигуры раздельными</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="4010" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4075" />
             <source>The selected bed(s) contain plants. What would you like to do?</source>
             <translation>Выбранные грядки содержат растения. Что хотите сделать?</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="4223" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4288" />
             <source>The selection is already at the edge of the plan</source>
             <translation>Выделение уже находится у края плана</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6035" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6104" />
             <source>The shape carries links that a split cannot preserve</source>
             <translation>Форма содержит связи, которые нельзя сохранить при разделении</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6037" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6106" />
             <source>The shape has tracking records that a split cannot preserve</source>
             <translation>У формы есть записи отслеживания, которые нельзя сохранить при разделении</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6028" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6097" />
             <source>The shape is no longer in this plan</source>
             <translation>Формы больше нет в этом плане</translation>
         </message>
         <message>
             <location filename="../../core/tools/trim_tool.py" line="454" />
             <location filename="../../core/tools/trim_tool.py" line="503" />
-            <location filename="../../ui/canvas/canvas_view.py" line="6031" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6100" />
             <source>The shape is on a locked layer</source>
             <translation>Форма находится на заблокированном слое</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6233" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6302" />
             <source>The shapes contain different data; keep them separate or make their data consistent</source>
             <translation>Фигуры содержат разные данные; оставьте их раздельными или согласуйте их данные</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="599" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="607" />
             <source>The start and end offsets together must stay below 100 %</source>
             <translation>Начальный и конечный отступы вместе должны быть меньше 100 %</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="4221" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4286" />
             <source>The step is not a number; nothing was moved</source>
             <translation>Шаг не является числом; ничего не перемещено</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="4222" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4287" />
             <source>The step is zero; nothing was moved</source>
             <translation>Шаг равен нулю; ничего не перемещено</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="3838" />
+            <location filename="../../ui/canvas/canvas_view.py" line="3870" />
             <source>This edge length belongs to a rigid shape. Remove the constraint and resize the shape instead.</source>
             <translation>Эта длина ребра принадлежит жёсткой фигуре. Удалите ограничение и измените размер фигуры.</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5969" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6038" />
             <source>This group has an unsupported transform and cannot be edited</source>
             <translation>Эта группа имеет неподдерживаемое преобразование и не может быть изменена</translation>
         </message>
@@ -1346,12 +1361,12 @@
             <translation>Этот объект нельзя сместить</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="590" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="598" />
             <source>This object cannot be repeated in an array</source>
             <translation>Этот объект нельзя повторить в массиве</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="596" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="604" />
             <source>This object cannot carry distance constraints</source>
             <translation>Этот объект не может иметь ограничений расстояния</translation>
         </message>
@@ -1361,12 +1376,12 @@
             <translation>Это направление смещения не подходит для объекта</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6030" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6099" />
             <source>This shape has no closed outline to split</source>
             <translation>У этой формы нет замкнутого контура для разделения</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6036" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6105" />
             <source>This shape type has no polygonal form to split into</source>
             <translation>У этого типа формы нет многоугольной формы для разделения</translation>
         </message>
@@ -1391,27 +1406,27 @@
             <translation>Шпалера</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="4220" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4285" />
             <source>Two objects of the plan share one id; nothing was moved</source>
             <translation>Два объекта плана имеют один и тот же идентификатор; ничего не перемещено</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6029" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6098" />
             <source>Ungroup the shape before splitting it</source>
             <translation>Разгруппируйте форму перед разделением</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="221" />
+            <location filename="../../ui/operations/selection.py" line="222" />
             <source>Ungroup {n} groups</source>
             <translation>Разгруппировать {n} групп</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5979" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6048" />
             <source>Ungrouped</source>
             <translation>Разгруппировано</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5981" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6050" />
             <source>Ungrouped {n} groups</source>
             <translation>Разгруппировано {n} групп</translation>
         </message>
@@ -1451,12 +1466,12 @@
             <translation>Тачка</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5282" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5351" />
             <source>X</source>
             <translation>X</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5282" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5351" />
             <source>Y</source>
             <translation>Y</translation>
         </message>
@@ -1471,12 +1486,12 @@
             <translation>наружу</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5283" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5352" />
             <source>{axis} position</source>
             <translation>Позиция {axis}</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="5283" />
+            <location filename="../../ui/canvas/canvas_view.py" line="5352" />
             <source>{axis} position (cm)</source>
             <translation>Позиция по оси {axis} (см)</translation>
         </message>
@@ -1801,38 +1816,38 @@
             <translation>Добавить узел</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="364" />
+            <location filename="../../ui/operations/selection.py" line="365" />
             <source>Align bottom</source>
             <translation>Выровнять по нижнему краю</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="365" />
+            <location filename="../../ui/operations/selection.py" line="366" />
             <source>Align center horizontally</source>
             <translation>Выровнять по центру горизонтально</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="366" />
+            <location filename="../../ui/operations/selection.py" line="367" />
             <source>Align center vertically</source>
             <translation>Выровнять по центру вертикально</translation>
         </message>
         <message>
             <location filename="../../core/commands.py" line="2923" />
-            <location filename="../../ui/operations/selection.py" line="368" />
+            <location filename="../../ui/operations/selection.py" line="369" />
             <source>Align items</source>
             <translation>Выровнять объекты</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="361" />
+            <location filename="../../ui/operations/selection.py" line="362" />
             <source>Align left</source>
             <translation>Выровнять по левому краю</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="362" />
+            <location filename="../../ui/operations/selection.py" line="363" />
             <source>Align right</source>
             <translation>Выровнять по правому краю</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="363" />
+            <location filename="../../ui/operations/selection.py" line="364" />
             <source>Align top</source>
             <translation>Выровнять по верхнему краю</translation>
         </message>
@@ -2023,17 +2038,17 @@
             <translation>Отклонить задачу</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="387" />
+            <location filename="../../ui/operations/selection.py" line="388" />
             <source>Distribute horizontally</source>
             <translation>Распределить по горизонтали</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="390" />
+            <location filename="../../ui/operations/selection.py" line="391" />
             <source>Distribute items</source>
             <translation>Распределить объекты</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="388" />
+            <location filename="../../ui/operations/selection.py" line="389" />
             <source>Distribute vertically</source>
             <translation>Распределить по вертикали</translation>
         </message>
@@ -2145,8 +2160,8 @@
         </message>
         <message>
             <location filename="../../core/commands.py" line="1794" />
-            <location filename="../../ui/canvas/canvas_view.py" line="4377" />
-            <location filename="../../ui/operations/objects.py" line="397" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4446" />
+            <location filename="../../ui/operations/objects.py" line="398" />
             <source>Move item</source>
             <translation>Переместить объект</translation>
         </message>
@@ -2157,7 +2172,7 @@
         </message>
         <message>
             <location filename="../../core/commands.py" line="3147" />
-            <location filename="../../ui/canvas/canvas_view.py" line="4375" />
+            <location filename="../../ui/canvas/canvas_view.py" line="4444" />
             <source>Move items (constrained)</source>
             <translation>Переместить объекты (с ограничениями)</translation>
         </message>
@@ -3255,7 +3270,7 @@
         <message>
             <location filename="../../core/tools/constraint_tool.py" line="1373" />
             <location filename="../../core/tools/constraint_tool.py" line="409" />
-            <location filename="../../ui/canvas/canvas_view.py" line="3863" />
+            <location filename="../../ui/canvas/canvas_view.py" line="3895" />
             <source>Conflicting Constraint</source>
             <translation>Конфликтующее ограничени</translation>
         </message>
@@ -3302,7 +3317,7 @@
         <message>
             <location filename="../../core/tools/constraint_tool.py" line="1374" />
             <location filename="../../core/tools/constraint_tool.py" line="410" />
-            <location filename="../../ui/canvas/canvas_view.py" line="3864" />
+            <location filename="../../ui/canvas/canvas_view.py" line="3896" />
             <source>This constraint conflicts with existing constraints and cannot be applied. The existing constraints are unchanged.</source>
             <translation>Это ограничение конфликтует с уже существующими и не может быть применено. Существующие ограничения остались без изменений.</translation>
         </message>

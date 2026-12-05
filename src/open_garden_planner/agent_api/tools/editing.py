@@ -181,7 +181,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             (up the plan); pass a NEGATIVE dy to paste south. It is not cumulative:
             pasting twice with the same offset puts both copies on the same spot.
 
-            Fails (nothing changes) if the clipboard is empty. One undo removes every
+            Fails (nothing changes) if the clipboard is empty. It also fails, changing
+            nothing, if a copied object's original layer is locked; unlock that layer
+            first (it never silently pastes to another layer). One undo removes every
             pasted object.
 
             Args:

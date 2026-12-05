@@ -142,6 +142,34 @@ def restore_layer_id(scene: Any, item: Any, record: dict[str, Any]) -> None:
     item.layer_id = resolved
 
 
+def _require_records_unlocked(scene: Any, records: list[dict[str, Any]]) -> None:
+    """Refuse a copy whose ORIGINAL layer is locked (#1174, option A).
+
+    Paste restores a copied record's own layer (``restore_layer_id``), so pasting an
+    object copied from a locked layer would put the copy back onto that layer while
+    ``create_object`` refuses to draw there. The check walks the whole forest before
+    anything is deserialized and never reroutes a copy to another layer: the message
+    names the layer and asks for its unlock. A record whose layer no longer resolves
+    keeps the fallback ``restore_layer_id`` defines (the active layer).
+    """
+    import contextlib
+    from uuid import UUID
+
+    for record in records:
+        layer = None
+        layer_id = record.get("layer_id")
+        if layer_id:
+            with contextlib.suppress(ValueError, TypeError):
+                layer = scene.get_layer_by_id(UUID(str(layer_id)))
+        if layer is not None and layer.locked:
+            raise OperationRefused(
+                "locked_layer",
+                f"The layer {layer.name!r} is locked; unlock it with "
+                "set_layer_property(layer_id, locked=False) before pasting objects.",
+            )
+        _require_records_unlocked(scene, record.get("children") or [])
+
+
 def with_plant_children(scene: Any, items: list[Any]) -> list[Any]:
     """``items`` plus the plants of any plant-parent among them, sorted bottom to top.
 
@@ -212,6 +240,7 @@ def _create_copies(
     from open_garden_planner.core.commands import CreateItemsCommand
 
     scene = ctx.scene
+    _require_records_unlocked(scene, records)
     new_ids = _new_item_ids(records)
     created_items: list[Any] = []
     for record in records:

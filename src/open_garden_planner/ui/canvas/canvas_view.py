@@ -3052,6 +3052,7 @@ class CanvasView(QGraphicsView):
         from open_garden_planner.core.constraints import ConstraintType
 
         self._thaw_fixed_drag_items()
+        self._freeze_locked_carrier_drags()
         graph = self._canvas_scene.constraint_graph
         fixed_ids = {
             c.anchor_a.item_id
@@ -3067,6 +3068,37 @@ class CanvasView(QGraphicsView):
             if item.flags() & movable:
                 self._fixed_drag_flag_restore[item] = True
                 item.setFlag(movable, False)
+
+    def _freeze_locked_carrier_drags(self) -> None:
+        """Stop a drag that would carry a plant on a locked layer (#1174, option A).
+
+        The mouse drag is a second implementation of the move, so it applies the same
+        rule as ``move_object`` / ``move_objects``: a bed, container or trellis may not
+        carry a child on a locked layer. Every selected movable item is frozen for this
+        gesture (the operation is all-or-nothing), so nothing moves and no step is pushed;
+        release thaws them. The status bar says the translated ``carries_locked`` text.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.objects import (
+            require_carried_children_unlocked,
+        )
+
+        if not self._drag_start_positions:
+            return
+        try:
+            require_carried_children_unlocked(
+                self.operation_context,
+                list(self._drag_start_positions),
+                moved=set(self._drag_start_positions),
+            )
+        except OperationRefused as refused:
+            self.set_status_message(message_for(self.nudge_refusal_messages(), refused))
+            movable = QGraphicsItem.GraphicsItemFlag.ItemIsMovable
+            for item in self._drag_start_positions:
+                if item.flags() & movable:
+                    self._fixed_drag_flag_restore[item] = True
+                    item.setFlag(movable, False)
 
     def _thaw_fixed_drag_items(self) -> None:
         """Give a drag-frozen FIXED item its ``ItemIsMovable`` flag back (#662)."""
@@ -3981,12 +4013,45 @@ class CanvasView(QGraphicsView):
         if delete_contained_plants is None:
             return
 
-        delete_items(
-            self.operation_context,
-            selected,
-            delete_contained_plants=delete_contained_plants,
-            note_commands=self._journal_note_commands,
-        )
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+
+        try:
+            delete_items(
+                self.operation_context,
+                selected,
+                delete_contained_plants=delete_contained_plants,
+                note_commands=self._journal_note_commands,
+            )
+        except OperationRefused as refused:
+            self.set_status_message(message_for(self.delete_refusal_messages(), refused))
+
+    @staticmethod
+    def delete_refusal_messages() -> dict[str, str]:
+        """The status text for each code the Delete key's shared body can raise (#1174)."""
+        from open_garden_planner.core.tools.refusal_messages import common_messages
+
+        return {
+            **common_messages(),
+            "contains_locked": QCoreApplication.translate(
+                "CanvasView",
+                "The bed or container holds a plant on a locked layer; unlock the layer first, or keep the plants. Nothing was deleted",
+            ),
+        }
+
+    @staticmethod
+    def paste_refusal_messages() -> dict[str, str]:
+        """The status text for each code a paste can raise (#1174)."""
+        from open_garden_planner.core.tools.refusal_messages import common_messages
+
+        return {
+            **common_messages(),
+            "clipboard_empty": QCoreApplication.translate("CanvasView", "Nothing to paste"),
+            "locked_layer": QCoreApplication.translate(
+                "CanvasView",
+                "The copied objects' layer is locked; unlock it before pasting",
+            ),
+        }
 
     def _ask_delete_contained_plants(self, selected: list[Any]) -> bool | None:
         """The "Delete Bed" question for a delete or a cut: ``True`` deletes the plants too.
@@ -4222,6 +4287,10 @@ class CanvasView(QGraphicsView):
             "no_offset": QCoreApplication.translate("CanvasView", "The step is zero; nothing was moved"),
             "at_edge": QCoreApplication.translate("CanvasView", "The selection is already at the edge of the plan"),
             "fixed": QCoreApplication.translate("CanvasView", "An object of the selection is locked in place; nothing was moved"),
+            "carries_locked": QCoreApplication.translate(
+                "CanvasView",
+                "The bed or container holds a plant on a locked layer; unlock the layer first. Nothing was moved",
+            ),
             "constrained_group_member": QCoreApplication.translate(
                 "CanvasView",
                 "A constraint reaches into a group; remove it or ungroup first. Nothing was moved",

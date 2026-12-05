@@ -329,6 +329,28 @@ def test_paste_restores_the_layer_or_falls_back_to_the_active_one(ctx: OpContext
     assert fallback.layer_id == (ctx.scene.active_layer.id if ctx.scene.active_layer else None)
 
 
+def test_paste_refuses_a_copied_objects_locked_layer(ctx: OpContext) -> None:
+    """Fable's third live case (#1174): the copy's original layer is locked."""
+    from open_garden_planner.models.layer import Layer
+
+    layer = Layer(name="Locked")
+    ctx.scene.add_layer(layer)
+    source = _rect(ctx)
+    source.layer_id = layer.id
+    copy_objects(ctx, item_ids=[_ids(source)])
+    clipboard = list(ctx.view._clipboard)
+    count, depth = _count(ctx), _depth(ctx)
+    layer.locked = True
+
+    with pytest.raises(OperationRefused) as refused:
+        paste_objects(ctx)
+
+    assert refused.value.code == "locked_layer"
+    assert "Locked" in str(refused.value)
+    assert (_count(ctx), _depth(ctx)) == (count, depth), "nothing was pasted"
+    assert ctx.view._clipboard == clipboard
+
+
 def _house_with_ridge(ctx: OpContext) -> tuple[RectangleItem, Any]:
     from open_garden_planner.ui.canvas.roof_ridge_link import build_linked_ridge
 
