@@ -190,6 +190,13 @@ def _check_seasons_read(h: Harness, bag: Bag, result: Result) -> None:
     assert [(s["year"], s["exists"]) for s in listed["seasons"]] == [(2026, True)]
 
 
+def _check_forced_suffix(h: Harness, bag: Bag, result: Result) -> None:
+    """#1175: a different suffix is replaced with .ogp, not appended."""
+    written = Path(result.value()["details"]["new_file_path"])
+    assert written.name == "next.ogp"
+    assert written.exists()
+
+
 def _check_season_written(h: Harness, bag: Bag, result: Result) -> None:
     new_file = Path(bag["files"]) / "Garden_2026.ogp"
     assert json.loads(new_file.read_text(encoding="utf-8"))["season_year"] == 2026
@@ -350,7 +357,8 @@ SCENARIOS: dict[str, Scenario] = {
         check=_check_season_written,
         variants=(
             Variant(lambda bag: {"year": 2027, "keep_plants": True,
-                                 "file_path": str(Path(bag["files"]) / "next.ogp")}),
+                                 "file_path": str(Path(bag["files"]) / "next.txt")},
+                    check=_check_forced_suffix),
         ),
         refusals=(
             Refusal({"year": 2026}, "The plan has not been saved yet", setup=_nothing, redo=True),
@@ -358,8 +366,6 @@ SCENARIOS: dict[str, Scenario] = {
                     setup=_saved),
             Refusal(lambda bag: {"year": 2026, "file_path": bag["plan"]},
                     "That is the plan's own file", setup=_saved),
-            Refusal(lambda bag: {"year": 2026, "file_path": str(Path(bag["files"]) / "x.txt")},
-                    "A season file must end in .ogp", setup=_saved),
         ),
     ),
     "create_food_forest_layers": Scenario(
