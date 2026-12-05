@@ -1868,3 +1868,18 @@ autonomous #826 run; the owner may overrule each.
   one-pass `item_id -> object` index per call.
 
 **Status:** shipped in v1.50.3 (PR #1185).
+
+## ADR-084 addendum: the agent file path policy (#1175)
+
+- **One path policy.** A tool declares its path parameters on its registration
+  (`@r.tool(paths=(...))`); the registrar runs
+  `services/agent/paths.check_agent_path` before the tool body and before any filesystem
+  call. A colon after the drive specifier (an NTFS alternate data stream) is refused with
+  `invalid_path`; a UNC or `\\?\` path with `network_path`, so an agent's path never opens
+  an SMB connection to another host. The GUI's own dialogs do not run those two refusals:
+  a user who picks a network share there meant it. `~` is expanded; a relative path joins
+  the plan's folder (or Documents for an unsaved plan), also for `open_plan`; a written
+  file's suffix is forced after trailing dots and spaces are stripped; an existing file is
+  replaced. Every path-taking description states the rule from one constant per variant
+  (`PATH_READ_RULE`, `write_path_rule`), and the drift test derives its tool list from
+  `tests/data/agent_api_surface.json`.

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 import anyio
 from pydantic import StrictFloat, StrictInt
 
+from open_garden_planner.agent_api.registry import doc_values
 from open_garden_planner.core.agent.records_schema import (
     HarvestListView,
     JournalNoteListView,
@@ -35,6 +36,7 @@ from open_garden_planner.core.agent.schema import (
     TaskListView,
     WriteResult,
 )
+from open_garden_planner.services.agent.paths import read_path_rule
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import OperationDispatcher
@@ -1004,7 +1006,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         # [pest] write tools
 
         @r.tool(effect="plan_write", gate="write_token", toolset="garden",
-                additive=True, idempotent=False)
+                additive=True, idempotent=False, paths=("photo_file",))
+        @doc_values(path_rule=read_path_rule())
         async def add_pest_log(
             target_id: str,
             name: str,
@@ -1027,17 +1030,16 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             'high' (English keys, never translated). `date` is ISO YYYY-MM-DD and
             defaults to today.
 
-            `photo_file` is the absolute path of an image (png, jpg, jpeg, gif, bmp or
-            webp) on this computer. The app COPIES it into a pest_photos folder next to
-            the plan, so the plan must have been saved once. Undoing the entry does not
-            delete the copy.
+            `photo_file` is the path of an image (png, jpg, jpeg, gif, bmp or webp). The
+            app COPIES it into a pest_photos folder next to the plan, so the plan must
+            have been saved once. Undoing the entry does not delete the copy.
 
             Refused, leaving the plan, the undo stack and the disk untouched, when
             target_id is not a valid id, is not in the plan, or is not a bed, container,
             trellis or plant; name is empty (the dialog lets a user confirm an empty name,
             an agent may not); entry_type or severity is not one of the values above;
-            date is not an ISO date; or photo_file is not an absolute path to a readable
-            image, or the plan has never been saved (call save_plan first).
+            date is not an ISO date; or photo_file is not a readable image, or the
+            plan has never been saved (call save_plan first).
 
             This is a write tool and requires the Agent API token.
 
@@ -1050,7 +1052,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 treatment: Treatment applied, free text.
                 notes: Free text.
                 resolved: True if the issue is already dealt with.
-                photo_file: Absolute path of an image to attach, or omit.
+                photo_file: Optional image to attach. {path_rule}
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call(
@@ -1069,7 +1071,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             return RecordWriteResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="garden",
-                additive=False, idempotent=False)
+                additive=False, idempotent=False, paths=("photo_file",))
+        @doc_values(path_rule=read_path_rule())
         async def edit_pest_log(
             target_id: str,
             record_id: str,
@@ -1112,7 +1115,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 treatment: New treatment text ('' clears it), or omit to keep.
                 notes: New notes ('' clears them), or omit to keep.
                 resolved: True or False, or omit to keep.
-                photo_file: Absolute path of an image to attach instead, or omit.
+                photo_file: Optional image to attach instead. {path_rule}
                 remove_photo: True to detach the photo.
             """
             result = await anyio.to_thread.run_sync(
@@ -1162,7 +1165,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         # [harvest] write tools
 
         @r.tool(effect="plan_write", gate="write_token", toolset="garden",
-                additive=True, idempotent=False)
+                additive=True, idempotent=False, paths=("photo_file",))
+        @doc_values(path_rule=read_path_rule())
         async def add_harvest_record(
             target_id: str,
             quantity: StrictFloat | StrictInt,
@@ -1187,15 +1191,15 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             language. Totals never add two different units, so use the same unit for
             the same crop. `date` is ISO YYYY-MM-DD and defaults to today.
 
-            `photo_file` is the absolute path of an image (png, jpg, jpeg, gif, bmp or
-            webp); the app COPIES it into a harvest_photos folder next to the plan, so the
-            plan must have been saved once. Undoing the entry does not delete the copy.
+            `photo_file` is the path of an image (png, jpg, jpeg, gif, bmp or webp); the
+            app COPIES it into a harvest_photos folder next to the plan, so the plan must
+            have been saved once. Undoing the entry does not delete the copy.
 
             Refused, leaving the plan, the undo stack and the disk untouched, when
             target_id is not a valid id, is not in the plan, or is not a bed, container,
             trellis or plant; quantity is not a finite number above 0; unit is empty;
-            date is not an ISO date; or photo_file is not an absolute path to a readable
-            image, or the plan has never been saved (call save_plan first).
+            date is not an ISO date; or photo_file is not a readable image, or the
+            plan has never been saved (call save_plan first).
 
             This is a write tool and requires the Agent API token.
 
@@ -1206,7 +1210,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 date: ISO date; defaults to today (as the dialog does).
                 quality: Free text, for example 'excellent, sweet'.
                 notes: Free text.
-                photo_file: Absolute path of an image to attach, or omit.
+                photo_file: Optional image to attach. {path_rule}
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call(
@@ -1223,7 +1227,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             return RecordWriteResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="garden",
-                additive=False, idempotent=False)
+                additive=False, idempotent=False, paths=("photo_file",))
+        @doc_values(path_rule=read_path_rule())
         async def edit_harvest_record(
             target_id: str,
             record_id: str,
@@ -1263,7 +1268,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 date: ISO date, or omit to keep (an empty text is refused).
                 quality: New text ('' clears it), or omit to keep.
                 notes: New text ('' clears it), or omit to keep.
-                photo_file: Absolute path of an image to attach instead, or omit.
+                photo_file: Optional image to attach instead. {path_rule}
                 remove_photo: True to detach the photo.
             """
             result = await anyio.to_thread.run_sync(
@@ -1421,7 +1426,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         # [journal] write tools
 
         @r.tool(effect="plan_write", gate="write_token", toolset="garden",
-                additive=True, idempotent=False)
+                additive=True, idempotent=False, paths=("photo_file",))
+        @doc_values(path_rule=read_path_rule())
         async def add_journal_note(
             x: StrictFloat | StrictInt,
             y: StrictFloat | StrictInt,
@@ -1442,16 +1448,15 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             list_objects reports. It must lie on the canvas. `date` is ISO YYYY-MM-DD and
             defaults to today.
 
-            `photo_file` is the absolute path of an image (png, jpg, jpeg, gif, bmp or
-            webp); the app COPIES it into a journal_photos folder next to the plan, so the
-            plan must have been saved once. Undoing the note does not delete the copy.
+            `photo_file` is the path of an image (png, jpg, jpeg, gif, bmp or webp); the
+            app COPIES it into a journal_photos folder next to the plan, so the plan must
+            have been saved once. Undoing the note does not delete the copy.
 
             Refused, leaving the plan, the undo stack and the disk untouched, when x or y is
             not a finite number or the point is off the canvas; text is empty; date is not
             an ISO date; the active layer is locked (unlock it with set_layer_property or
-            make another layer active with set_active_layer); or photo_file is not an
-            absolute path to a readable image, or the plan has never been saved (call
-            save_plan first).
+            make another layer active with set_active_layer); or photo_file is not a
+            readable image, or the plan has never been saved (call save_plan first).
 
             This is a write tool and requires the Agent API token.
 
@@ -1460,7 +1465,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 y: North coordinate in scene cm (larger is further north), on the canvas.
                 text: The note. Required.
                 date: ISO date; defaults to today (as the dialog does).
-                photo_file: Absolute path of an image to attach, or omit.
+                photo_file: Optional image to attach. {path_rule}
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call(
@@ -1470,7 +1475,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             return RecordWriteResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="garden",
-                additive=False, idempotent=False)
+                additive=False, idempotent=False, paths=("photo_file",))
+        @doc_values(path_rule=read_path_rule())
         async def edit_journal_note(
             note_id: str,
             text: str | None = None,
@@ -1502,7 +1508,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 note_id: The note's note_id from list_journal_notes.
                 text: New text, or omit to keep.
                 date: ISO date, or omit to keep (an empty text is refused).
-                photo_file: Absolute path of an image to attach instead, or omit.
+                photo_file: Optional image to attach instead. {path_rule}
                 remove_photo: True to detach the photo.
             """
             result = await anyio.to_thread.run_sync(

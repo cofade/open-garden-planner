@@ -5128,6 +5128,20 @@ import reads through `resolve_input_path`; a template to open, a background imag
 through `resolve_plan_relative` / `check_image_path(base_dir=...)` and keep their own checks,
 codes and agent text (`validate_open_plan`, `check_image_path`).
 
+**One agent path policy (#1175).** Every path parameter is declared on its registration
+(`@r.tool(paths=("file_path",))`) and checked by
+`services/agent/paths.check_agent_path` before the tool body and before any filesystem
+call: a colon after the drive specifier (an NTFS alternate data stream) is refused with
+`invalid_path`, and a UNC or `\\?\` path with `network_path`, so an agent's path never
+opens an SMB connection to another host. `~` is expanded; a relative path joins the plan's
+folder (or Documents for an unsaved plan), also for `open_plan` since #1175; a written
+file gets its suffix after trailing dots and spaces are stripped (`dots.csv...` becomes
+`dots.csv`, never `dots.csv....csv`); an existing file is replaced. The GUI's own dialogs
+do not run the two refusals: a user who picks a network share there meant it. Each
+path-taking description states the rule from `PATH_READ_RULE` / `write_path_rule` (one
+constant per variant), and `tests/unit/test_agent_file_paths.py` derives the tool list
+from the surface snapshot so a new path tool is covered automatically.
+
 **A refusal in the GUI.** A GUI handler never shows a refusal's `str()`: that is the agent's
 English sentence and names tools. It maps `refused.code` with
 `core/tools/refusal_messages.message_for` over an exhaustive `code -> self.tr(...)` map

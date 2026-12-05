@@ -179,13 +179,16 @@ def check_photo_source(project_manager: Any, photo_file: object) -> Path:
     Refused when the plan has never been saved (the dialog disables its button for the
     same reason: the copy goes next to the plan), when the path is not an existing file,
     or when it is not an image the pickers offer (the extension AND the image reader
-    must agree: a copy of ``id_rsa.png`` is not a photo).
+    must agree: a copy of ``id_rsa.png`` is not a photo). A relative path is taken from
+    the plan's folder, like every other path a tool takes (#1175).
     """
     from PyQt6.QtGui import QImageReader
 
+    from open_garden_planner.services.agent.paths import resolve_plan_relative
+
     if not isinstance(photo_file, str) or not photo_file.strip():
         raise OperationRefused(
-            "invalid_photo", "photo_file must be the absolute path of an image file."
+            "invalid_photo", "photo_file must be the path of an image file."
         )
     if project_directory(getattr(project_manager, "current_file", None)) is None:
         raise OperationRefused(
@@ -193,11 +196,7 @@ def check_photo_source(project_manager: Any, photo_file: object) -> Path:
             "A photo is copied into a folder next to the plan, so save the plan first "
             "with save_plan, then retry.",
         )
-    source = Path(photo_file)
-    if not source.is_absolute():
-        raise OperationRefused(
-            "invalid_photo", f"photo_file {photo_file!r} must be an absolute path."
-        )
+    source = resolve_plan_relative(photo_file, project_manager=project_manager)
     if not source.is_file():
         raise OperationRefused("photo_not_found", f"No file at {photo_file!r}.")
     shown = ", ".join(PHOTO_EXTENSIONS)
