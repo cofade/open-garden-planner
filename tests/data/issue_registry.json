@@ -189,25 +189,55 @@
     "state": "MERGED",
     "title": "refactor: agent parity burn-down group C — GUI wiring declared (part of 826)"
   },
+  "1168": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent parity: edit a placed plant's species fields; apply a custom-library species to an existing plant (Fable P0-1, P1-2; epic #810)"
+  },
   "1169": {
     "is_pr": false,
     "state": "OPEN",
     "title": "Agent parity: record and edit a laboratory (ppm) soil test (Fable P0-2; epic #810)"
+  },
+  "1170": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent parity: move a background image (Fable P0-3; epic #810)"
   },
   "1174": {
     "is_pr": false,
     "state": "OPEN",
     "title": "Locked layer does not protect its objects from move_objects, delete_objects, paste_objects (Fable P1-13; epic #810)"
   },
+  "1175": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent file tools: suffix, overwrite, ~/relative paths, NTFS streams and UNC paths not stated or refused (Fable P1-14; epic #810)"
+  },
   "1178": {
     "is_pr": true,
     "state": "MERGED",
     "title": "fix: backlog package (#1033, #1062, #1132, #1148; partial #855, #1061, #1083, #1084, #1144)"
   },
+  "1181": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent API: correct six tool descriptions found inexact by the Fable review (epic #810)"
+  },
   "1185": {
     "is_pr": true,
     "state": "MERGED",
     "title": "fix: backlog package (#1117, #1112, #1125, #1146, #1145, #1141, #1131; partial #1029, #1109)"
+  },
+  "1188": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "2D canvas: a mixed-selection drag with a background image does not commit through move_background_image (follow-up of #1170)"
+  },
+  "1189": {
+    "is_pr": true,
+    "state": "OPEN",
+    "title": "feat: Fable-review P0/P1 follow-ups (#1168, #1169, #1170, #1174, #1175, #1181)"
   },
   "12": {
     "is_pr": true,
