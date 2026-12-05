@@ -284,7 +284,16 @@ powershell -File smoke.ps1
   See the roadmap's Current work table and the open issues.
 - The Fable-review follow-up package (#1168, #1169, #1170, #1174, #1175, #1181)
   is in draft PR #1189. The full suite, the frozen exe smoke/selftest and the live
-  dogfood pass; it waits for the owner's manual test before it may be marked ready.
+  dogfood pass; the MCP surface is being re-checked live against the running
+  "Schrebergarten" plan. It waits for the owner's GUI-only manual test before it
+  may be marked ready (full checklist in the PR body):
+  - #1168: Plant Details max-spread edit on a plant **without** a manual
+    spacing-radius override; the example potato carries 29 cm, which deliberately
+    wins (FR-PLANT-23), so use a tomato (90 -> 45 cm) or clear the override. Then
+    Load Custom.
+  - #1169: the soil dialog's kit-to-lab and out-of-range-date refusals.
+  - #1170: background-image drag/lock with the "Parzelle" layer hidden.
+  - #1174: locked-layer drag, nudge, X/Y, Delete/Cut and Ctrl+V refusals.
   The mixed-selection background-image drag is deferred to #1188.
 - Open follow-ups: #1061 (3D backlog smells, `priority: high`), #804 (a year lapse;
   a recorded tour costs ~11-17 MB a date), #855 (open-frame path cost at a grazing
