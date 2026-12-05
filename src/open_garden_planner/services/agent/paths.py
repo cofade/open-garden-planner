@@ -9,9 +9,12 @@ working folder, which in the frozen build is the install folder (#199). Instead:
   plan's folder, or ``<Documents>/Open Garden Planner`` when the plan is unsaved;
 * a colon after the drive specifier is refused (``host.txt:hidden.csv`` would write
   an NTFS alternate data stream inside ``host.txt``, not a file of that name);
-* a UNC path (``\\\\host\\share``) or an extended-length path (``\\\\?\\...``) is
-  refused before any filesystem call, so checking one never opens an SMB connection
-  to that host with the user's credentials;
+* a drive-relative path (``C:foo``) is refused: Windows resolves it against the current
+  folder of that drive, which would escape the plan's folder;
+* a UNC path is accepted only when its host is THIS computer (``localhost``,
+  ``127.0.0.1``, ``::1`` or ``socket.gethostname()``, case-insensitively); any other
+  host, and every ``\\\\?\\`` or ``\\\\.\\`` device path, is refused before any filesystem
+  call, so checking one never opens an SMB connection to another host;
 * a file a tool writes gets the tool's suffix after trailing dots and spaces are
   stripped, so ``dots.csv...`` becomes ``dots.csv`` and never ``dots.csv....csv``;
 * an existing file is replaced, as every writer already did.
@@ -28,6 +31,7 @@ network share there meant it. Each tool description states the agent's rule from
 from __future__ import annotations
 
 import re
+import socket
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -41,22 +45,35 @@ if TYPE_CHECKING:
 PATH_WRITE_RULE = (
     "The path may start with ~ (your home folder); a relative path is taken from the "
     "open plan's folder. The file gets the {suffix} suffix (a different suffix is "
-    "replaced). An existing file is overwritten. Network paths and names containing ':' "
-    "are refused."
+    "replaced). An existing file is overwritten. Paths on other computers and names "
+    "containing ':' are refused."
 )
 #: The same sentence for a path a tool READS: no suffix and no overwrite clause.
 PATH_READ_RULE = (
     "The path may start with ~ (your home folder); a relative path is taken from the "
-    "open plan's folder. Network paths and names containing ':' are refused."
+    "open plan's folder. Paths on other computers and names containing ':' are refused."
 )
 
 #: The refusal text for an NTFS alternate data stream (a colon after the drive).
 COLON_MESSAGE = "File names may not contain ':' (it would write a hidden NTFS stream)."
-#: The refusal text for a UNC or extended-length path.
-NETWORK_MESSAGE = "Network paths are not accepted; save to a folder on this computer."
+#: The refusal text for another computer's UNC path, or a ``\\?\`` / ``\\.\`` device path.
+NETWORK_MESSAGE = (
+    "Network paths to other computers are not accepted; save to a folder on this computer."
+)
+#: The refusal text for a drive-relative path (``C:foo``).
+DRIVE_RELATIVE_MESSAGE = (
+    "A drive-relative path is ambiguous; write the full path, for example "
+    "C:\\folder\\name.csv."
+)
 
 #: A drive specifier at the start of a path: the ONE colon a path may hold.
 _DRIVE = re.compile(r"^[A-Za-z]:")
+#: A drive specifier NOT followed by a separator: ``C:foo``, resolved by Windows against
+#: that drive's current folder rather than the plan's.
+_DRIVE_RELATIVE = re.compile(r"^[A-Za-z]:(?![\\/])")
+
+#: The hosts that name THIS computer in a UNC path, before ``socket.gethostname()``.
+_LOCAL_UNC_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
 
 
 class PathRefused(ValueError):
@@ -86,22 +103,62 @@ def write_path_rule(suffix: str) -> str:
     return PATH_WRITE_RULE.format(suffix=suffix)
 
 
+def _unc_parts(text: str) -> tuple[str, str] | None:
+    """``(host, rest)`` for a UNC path, or ``None`` when ``text`` is not one.
+
+    Two leading separators, in either direction, start a UNC path on Windows
+    (``\\\\host\\share`` and ``//host/share`` are the same); the host runs to the next
+    separator of either kind. Text only: no name is resolved.
+    """
+    if len(text) < 2 or text[0] not in "\\/" or text[1] not in "\\/":
+        return None
+    tail = text[2:]
+    for index, char in enumerate(tail):
+        if char in "\\/":
+            return tail[:index], tail[index:]
+    return tail, ""
+
+
+def _local_unc_hosts() -> set[str]:
+    """The host names that mean this computer, casefolded (``socket.gethostname()`` too)."""
+    hosts = {name.casefold() for name in _LOCAL_UNC_HOSTS}
+    try:
+        own = socket.gethostname()
+    except OSError:   # no host name: the fixed loopback names still work
+        own = ""
+    if own:
+        hosts.add(own.casefold())
+    return hosts
+
+
 def check_agent_path(requested: str) -> None:
-    """Refuse a colon after the drive specifier, or a UNC / extended-length path.
+    """Refuse a path an agent may not use, from the text alone.
 
-    Pure text: no ``Path`` is built, no name is looked up, so a refusal never opens an
-    SMB connection to a host the caller named. An empty value is left to the caller's
-    own "a path is required" refusal.
+    No ``Path`` is built and no name is looked up, so a refusal never opens an SMB
+    connection to a host the caller named. An empty value is left to the caller's own
+    "a path is required" refusal.
 
-    Raises:
-        PathRefused: ``invalid_path`` (an NTFS stream), ``network_path`` (a network or
-            ``\\\\?\\`` path).
+    * A UNC path is accepted only when its host is this computer (``localhost``,
+      ``127.0.0.1``, ``::1``, ``socket.gethostname()``); every other host and every
+      ``\\\\?\\`` / ``\\\\.\\`` device path is refused with ``network_path``.
+    * A drive-relative path (``C:foo``) is refused with ``invalid_path``: Windows would
+      resolve it against that drive's current folder, outside the plan's.
+    * A colon after the drive specifier is refused with ``invalid_path`` (an NTFS
+      alternate data stream).
     """
     text = requested.strip()
     if not text:
         return
-    if text.startswith(("\\\\", "//")):
-        raise PathRefused("network_path", NETWORK_MESSAGE)
+    unc = _unc_parts(text)
+    if unc is not None:
+        host, rest = unc
+        if host.casefold() not in _local_unc_hosts():
+            raise PathRefused("network_path", NETWORK_MESSAGE)
+        if ":" in rest:
+            raise PathRefused("invalid_path", COLON_MESSAGE)
+        return
+    if _DRIVE_RELATIVE.match(text):
+        raise PathRefused("invalid_path", DRIVE_RELATIVE_MESSAGE)
     if ":" in _DRIVE.sub("", text, count=1):
         raise PathRefused("invalid_path", COLON_MESSAGE)
 
@@ -119,6 +176,17 @@ def resolve_plan_relative(requested: str, *, project_manager: ProjectManager) ->
     if not path.is_absolute():
         path = default_dialog_dir(project_manager.current_file) / path
     return path
+
+
+def normalized_name(path: Path) -> Path:
+    """``path`` with the file name's trailing dots and spaces removed.
+
+    Windows drops those characters when it creates a file, so the name the OS would use
+    is this one. Choosing a format (a photo's JPEG/PNG encoder) must use it: a raw
+    ``photo.jpg...`` has no suffix until the dots are gone (#1175 review).
+    """
+    name = path.name.rstrip(" .")
+    return path.with_name(name) if name else path
 
 
 def with_forced_suffix(path: Path, suffix: str) -> Path:

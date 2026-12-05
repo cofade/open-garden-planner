@@ -9,6 +9,7 @@ unchanged "changed" flag prove.
 from __future__ import annotations
 
 import csv
+import sys
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from pathlib import Path
@@ -66,6 +67,13 @@ def _site_dxf(path: Path) -> Path:
     msp.add_text("unsupported")
     document.saveas(str(path))
     return path
+
+
+def _local_unc(path: Path) -> str:
+    """The same file as a UNC path to this computer (``//localhost/C$/...``)."""
+    drive = path.drive.rstrip(":")
+    rest = str(path)[len(path.drive) + 1:].replace("\\", "/")
+    return f"//localhost/{drive}$/{rest}"
 
 
 # ------------------------------------------------------------- PNG and SVG
@@ -150,6 +158,52 @@ def test_export_csv_plant_list_over_mcp_and_the_gui_write_the_same_rows(
     _answer_save_dialog(monkeypatch, gui_file)
     h.app._on_export_plant_csv()
     assert gui_file.read_bytes() == tool_file.read_bytes()
+
+
+def test_export_csv_over_mcp_replaces_an_existing_file(h: Harness, tmp_path: Path) -> None:
+    target = tmp_path / "keep.csv"
+    target.write_text("old", encoding="utf-8")
+    result = h.call("export_csv", {"kind": "shopping_list", "file_path": str(target)})
+    assert not result.is_error, result.text
+    assert result.value()["file_path"] == str(target)
+    assert "category" in target.read_text(encoding="utf-8-sig")
+    assert "old" not in target.read_text(encoding="utf-8-sig")
+    # a second call replaces it again, as the description says
+    assert not h.call(
+        "export_csv", {"kind": "shopping_list", "file_path": str(target)}
+    ).is_error
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a local UNC path is Windows syntax")
+def test_export_csv_over_mcp_writes_a_unc_path_to_this_computer(
+    h: Harness, tmp_path: Path
+) -> None:
+    target = Path(_local_unc(tmp_path / "unc.csv"))
+    result = h.call("export_csv", {"kind": "shopping_list", "file_path": str(target)})
+    assert not result.is_error, result.text
+    assert result.value()["file_path"] == str(target)
+    assert target.exists()
+    target.write_text("old", encoding="utf-8")
+    again = h.call("export_csv", {"kind": "shopping_list", "file_path": str(target)})
+    assert not again.is_error, again.text
+    assert "category" in target.read_text(encoding="utf-8-sig")
+
+
+@pytest.mark.parametrize(
+    "refused", ["//10.0.0.1/s/x.csv", "//10.0.0.1\\s\\x.csv", "\\\\?\\C:\\x.csv"]
+)
+def test_export_csv_over_mcp_refuses_other_computers_paths(
+    h: Harness, refused: str
+) -> None:
+    before = h.plan()
+    result = h.call("export_csv", {"kind": "shopping_list", "file_path": refused})
+    assert result.is_error and "Network paths to other computers" in result.text
+    assert result.pushes == 0 and h.plan() == before
+
+
+def test_export_csv_over_mcp_refuses_a_drive_relative_path(h: Harness) -> None:
+    result = h.call("export_csv", {"kind": "shopping_list", "file_path": "C:foo.csv"})
+    assert result.is_error and "drive-relative" in result.text
 
 
 def test_export_pdf_over_mcp_page_count_follows_the_options(h: Harness, tmp_path: Path) -> None:
