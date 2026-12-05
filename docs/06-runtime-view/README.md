@@ -392,9 +392,9 @@ sequenceDiagram
     V->>O: delete_items(ctx, items, delete_contained_plants, note_commands)
     alt delete_contained_plants and a contained plant is on a locked layer
         O-->>V: OperationRefused("contains_locked", ...)
-        Note over V,O: its translated text; the plan and the undo stack are unchanged
+        Note over V,O: its translated text, the plan and the undo stack are unchanged
     else Keep plants (delete_contained_plants=False)
-        O->>O: the child is NOT added; the bed alone is deleted, the plant stays
+        O->>O: the child is NOT added, the bed alone is deleted, the plant stays
         O->>O: walk selection_tree: constraints of every member with an item_id, journal pins
         O->>C: execute(CompoundCommand[RemoveConstraintCommand..., DeleteItemsCommand, DeleteJournalNoteCommand...])
     else Delete bed and plants
