@@ -49,6 +49,7 @@ from open_garden_planner.ui.operations.resolve import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from uuid import UUID
 
     from open_garden_planner.core.commands import Command
     from open_garden_planner.ui.operations.context import OpContext
@@ -114,43 +115,68 @@ def _require_copyable(items: list[Any], tool: str) -> None:
         )
 
 
+def effective_layer_id(scene: Any, record: dict[str, Any]) -> UUID | None:
+    """The layer a copied record's item will land on.
+
+    The SAVED layer when it still resolves; the active layer when the id is missing,
+    stale or from another plan (the one rule ``restore_layer_id`` applies and the paste
+    preflight checks, #1174 review P0).
+    """
+    import contextlib
+    from uuid import UUID
+
+    layer_id_str = record.get("layer_id")
+    resolved: UUID | None = None
+    if layer_id_str:
+        with contextlib.suppress(ValueError, TypeError):
+            candidate = UUID(str(layer_id_str))
+            if scene is not None and scene.get_layer_by_id(candidate) is not None:
+                resolved = candidate
+    if resolved is None and scene is not None and scene.active_layer is not None:
+        resolved = scene.active_layer.id
+    return resolved
+
+
 def restore_layer_id(scene: Any, item: Any, record: dict[str, Any]) -> None:
-    """Apply a copied record's ``layer_id`` (if any) onto ``item``.
+    """Apply a copied record's EFFECTIVE layer onto ``item``, or refuse a locked one.
 
     The id can outlive its source: pasting after File > New (fresh layer ids), or into
     another plan, leaves an id that no longer resolves. Applying it blindly would give
     the copy a dangling ``layer_id`` (invisible to the layer's visibility and lock, and
     written to disk as an orphan). It is applied only when it still resolves in
     ``scene``; otherwise the active layer, else none.
-    """
-    import contextlib
-    from uuid import UUID
 
+    ``layer_locked`` refuses when that EFFECTIVE destination layer is locked: checking
+    only the recorded id let a stale id fall back onto a locked active layer (#1174
+    review P0).
+    """
     from open_garden_planner.ui.canvas.items import GardenItemMixin
 
     if not isinstance(item, GardenItemMixin):
         return
-    layer_id_str = record.get("layer_id")
-    resolved: UUID | None = None
-    if layer_id_str:
-        with contextlib.suppress(ValueError, TypeError):
-            candidate = UUID(layer_id_str)
-            if scene is not None and scene.get_layer_by_id(candidate) is not None:
-                resolved = candidate
-    if resolved is None and scene is not None and scene.active_layer is not None:
-        resolved = scene.active_layer.id
+    resolved = effective_layer_id(scene, record)
+    if resolved is not None:
+        layer = scene.get_layer_by_id(resolved)
+        if layer is not None and layer.locked:
+            raise OperationRefused(
+                "layer_locked",
+                f"The layer {layer.name!r} is locked; unlock it with "
+                "set_layer_property(layer_id, locked=False) before pasting objects.",
+            )
     item.layer_id = resolved
 
 
-def _require_records_unlocked(scene: Any, records: list[dict[str, Any]]) -> None:
-    """Refuse a copy whose ORIGINAL layer is locked (#1174, option A).
+def _require_recorded_layers_unlocked(
+    scene: Any, records: list[dict[str, Any]]
+) -> None:
+    """Refuse a copied record whose SAVED layer still resolves to a locked layer (#1174).
 
-    Paste restores a copied record's own layer (``restore_layer_id``), so pasting an
-    object copied from a locked layer would put the copy back onto that layer while
-    ``create_object`` refuses to draw there. The check walks the whole forest before
-    anything is deserialized and never reroutes a copy to another layer: the message
-    names the layer and asks for its unlock. A record whose layer no longer resolves
-    keeps the fallback ``restore_layer_id`` defines (the active layer).
+    The first half of the paste check, run before anything is deserialized: a copy of
+    an arc, a bezier or a shape from a locked layer keeps that layer, so it must not be
+    pasted. The other half is :func:`restore_layer_id`: a missing or stale id falls back
+    to the active layer, which can be locked too, and only the deserialized item knows
+    whether it takes a layer. Both refuse with ``layer_locked`` (the owner's decision of
+    2026-12-02) and never reroute a copy to another layer.
     """
     import contextlib
     from uuid import UUID
@@ -163,11 +189,11 @@ def _require_records_unlocked(scene: Any, records: list[dict[str, Any]]) -> None
                 layer = scene.get_layer_by_id(UUID(str(layer_id)))
         if layer is not None and layer.locked:
             raise OperationRefused(
-                "locked_layer",
+                "layer_locked",
                 f"The layer {layer.name!r} is locked; unlock it with "
                 "set_layer_property(layer_id, locked=False) before pasting objects.",
             )
-        _require_records_unlocked(scene, record.get("children") or [])
+        _require_recorded_layers_unlocked(scene, record.get("children") or [])
 
 
 def with_plant_children(scene: Any, items: list[Any]) -> list[Any]:
@@ -240,7 +266,7 @@ def _create_copies(
     from open_garden_planner.core.commands import CreateItemsCommand
 
     scene = ctx.scene
-    _require_records_unlocked(scene, records)
+    _require_recorded_layers_unlocked(scene, records)
     new_ids = _new_item_ids(records)
     created_items: list[Any] = []
     for record in records:

@@ -4047,7 +4047,7 @@ class CanvasView(QGraphicsView):
         return {
             **common_messages(),
             "clipboard_empty": QCoreApplication.translate("CanvasView", "Nothing to paste"),
-            "locked_layer": QCoreApplication.translate(
+            "layer_locked": QCoreApplication.translate(
                 "CanvasView",
                 "The copied objects' layer is locked; unlock it before pasting",
             ),

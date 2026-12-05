@@ -182,9 +182,10 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             pasting twice with the same offset puts both copies on the same spot.
 
             Fails (nothing changes) if the clipboard is empty. It also fails, changing
-            nothing, if a copied object's original layer is locked; unlock that layer
-            first (it never silently pastes to another layer). One undo removes every
-            pasted object.
+            nothing, if a copied object's destination layer (the copied layer, or the
+            active layer when that layer is gone) is locked; unlock that layer first (it
+            never silently pastes to another layer). One undo removes every pasted
+            object.
 
             Args:
                 dx: Eastward offset of the pasted objects in cm (negative = west).

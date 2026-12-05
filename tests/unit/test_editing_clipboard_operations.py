@@ -360,11 +360,33 @@ def test_paste_refuses_a_copied_objects_locked_layer(ctx: OpContext) -> None:
     with pytest.raises(OperationRefused) as refused:
         paste_objects(ctx)
 
-    assert refused.value.code == "locked_layer"
+    assert refused.value.code == "layer_locked"
     assert "Locked" in str(refused.value)
     assert (_count(ctx), _depth(ctx)) == (count, depth), "nothing was pasted"
     assert _plan(ctx) == before, "a refusal changes nothing"
     assert ctx.view._clipboard == clipboard
+
+
+def test_paste_refuses_a_stale_layer_that_falls_back_to_a_locked_active_one(
+    ctx: OpContext,
+) -> None:
+    """The effective destination is checked, not only the recorded id (#1174 P0)."""
+    source = _rect(ctx)
+    copy_objects(ctx, item_ids=[_ids(source)])
+    ctx.view._clipboard[0]["layer_id"] = UNKNOWN
+    active = ctx.scene.active_layer
+    assert active is not None
+    active.locked = True
+    ctx.scene.update_layer_lock(active.id, True)
+    count, depth, before = _count(ctx), _depth(ctx), _plan(ctx)
+
+    with pytest.raises(OperationRefused) as refused:
+        paste_objects(ctx)
+
+    assert refused.value.code == "layer_locked"
+    assert active.name in str(refused.value), "the effective (active) layer is named"
+    assert (_count(ctx), _depth(ctx)) == (count, depth)
+    assert _plan(ctx) == before
 
 
 def _house_with_ridge(ctx: OpContext) -> tuple[RectangleItem, Any]:

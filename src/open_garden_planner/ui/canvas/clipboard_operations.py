@@ -301,15 +301,16 @@ class ClipboardOperations:
         if not host._clipboard:
             host.set_status_message(QCoreApplication.translate("CanvasView", "Nothing to paste"))
             return
-        for item in scene.selectedItems():
-            item.setSelected(False)
         try:
             outcome = paste_clipboard(host.operation_context, host._paste_offset, host._paste_offset)
         except OperationRefused as refused:
             from open_garden_planner.core.tools.refusal_messages import message_for
 
+            # A refusal leaves the plan AND the selection as they were (#1174 review P1).
             host.set_status_message(message_for(host.paste_refusal_messages(), refused))
             return
+        for item in scene.selectedItems():
+            item.setSelected(False)
         for item in outcome.items:
             item.setSelected(True)
         host.set_status_message(
