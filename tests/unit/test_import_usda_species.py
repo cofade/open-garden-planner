@@ -539,7 +539,7 @@ def test_author_abbreviations_are_never_read_as_ranks(imp: ModuleType) -> None:
 
 @pytest.mark.guard
 def test_the_acleisanthes_checklist_row_parses_to_its_binomial(imp: ModuleType) -> None:
-    header = PLANTS_CSV.split("\n", 1)[0]
+    header = EXTRACT.read_text(encoding="utf-8").split("\n", 1)[0]
     plants = imp.parse_plants(header + "\n" + ACLEISANTHES + "\n")
     assert list(plants) == ["acleisanthes wrightii"]
     assert plants["acleisanthes wrightii"]["symbol"] == "ACWR3"
@@ -620,7 +620,7 @@ def test_a_state_checklist_without_a_plants_row_adds_only_its_state(
     csv_path.write_text(PLANTS_CSV, encoding="utf-8")
     state_csv = tmp_path / "state.csv"
     state_csv.write_text(
-        PLANTS_CSV.split("\n", 1)[0] + '\n"UNLI","","Unlisted plant","",""\n',
+        STATE_CSV.split("\n", 1)[0] + '\n"UNLI","","Unlisted plant","",""\n',
         encoding="utf-8",
     )
     base = ["--plants-csv", str(csv_path), "--state-csv", str(state_csv),
@@ -700,7 +700,7 @@ def test_an_accepted_name_that_is_also_a_synonym_of_another_taxon_is_ambiguous(
     pointing at another accepted symbol (CRAN5). Without an authority, the name is
     ambiguous, so the bundled record stays unmatched in either row order.
     """
-    header = PLANTS_CSV.split("\n", 1)[0] + "\n"
+    header = EXTRACT.read_text(encoding="utf-8").split("\n", 1)[0] + "\n"
     for rows in (CROCUS_ROWS, "".join(reversed(CROCUS_ROWS.splitlines(keepends=True)))):
         assert "crocus vernus" not in imp.parse_plants(header + rows)
     assert "crocus vernus" not in imp.parse_plants(EXTRACT.read_text(encoding="utf-8"))
@@ -780,3 +780,131 @@ def test_conflicting_duplicate_grin_rows_are_refused_in_any_order(imp: ModuleTyp
         with pytest.raises(ValueError, match="conflict"):
             imp.parse_grin(header + rows)
     assert imp.parse_grin(header + first + first)["tipuana tipu"]["family"] == "FabOne"
+
+
+# --- review 2026-12 round 2: symbols before names, duplicates, truncation --------------
+
+
+STATE_HOMONYM = (
+    STATE_CSV.split("\n", 1)[0] + "\n"
+    '"ZZAA","","Aaa homonym Scop.","","FamA"\n'
+    '"ZZBB","","Aaa homonym L.","","FamB"\n'
+)
+
+
+def test_state_symbols_survive_a_homonymous_name(imp: ModuleType) -> None:
+    """A state list names two accepted symbols under one unqualified binomial.
+
+    The names are ambiguous and removed, but the symbols are still present; a national
+    match resolved to ZZAA must count as present, and one resolved to CCCC must not.
+    """
+    state = imp.parse_state_checklist(STATE_HOMONYM)
+    assert state.names == frozenset()
+    assert {"ZZAA", "ZZBB"} <= state.symbols
+
+    header = PLANTS_CSV.split("\n", 1)[0] + "\n"
+    national = imp.parse_plants(
+        header
+        + '"ZZAA","","Other taxon","","","","",""\n'
+        + '"ZZAA","SYN","Aaa homonym","","","","",""\n'
+    )
+    matched = national["aaa homonym"]
+    assert matched["symbol"] == "ZZAA"
+    record = {"scientific_name": "Aaa homonym", "usda_state_presence": ["AZ", "CA"]}
+    imp.merge_record(record, matched, None, state, "AZ")
+    assert record["usda_state_presence"] == ["AZ", "CA"]
+
+    other = {"scientific_name": "Aaa homonym", "usda_state_presence": ["AZ", "CA"]}
+    other_match = dict(matched, symbol="CCCC")
+    imp.merge_record(other, other_match, None, state, "CA")
+    assert other["usda_state_presence"] == ["AZ"]
+
+
+def test_a_state_homonym_does_not_erase_confirmed_presence(
+    imp: ModuleType, tmp_path: Path
+) -> None:
+    """The CLI keeps AZ when the state file carries ZZAA, even though its name is shared."""
+    species = _species_file(imp, tmp_path, [
+        {"scientific_name": "Aaa homonym", "usda_state_presence": ["AZ", "CA"]},
+    ])
+    national = tmp_path / "plants.csv"
+    national.write_text(
+        PLANTS_CSV
+        + '"ZZAA","","Other taxon","","","","",""\n'
+        + '"ZZAA","SYN","Aaa homonym","","","","",""\n',
+        encoding="utf-8",
+    )
+    state = tmp_path / "state.csv"
+    state.write_text(STATE_HOMONYM, encoding="utf-8")
+    base = ["--plants-csv", str(national), "--state-csv", str(state),
+            "--species-json", str(species)]
+    assert imp.main([*base, "--state", "AZ", "--write"]) == 0
+    record = json.loads(species.read_text(encoding="utf-8"))["plants"][0]
+    assert record["usda_state_presence"] == ["AZ", "CA"]
+    assert imp.main([*base, "--state", "AZ", "--check"]) == 0
+
+
+def test_a_symbol_conflict_cannot_hide_behind_a_homonymous_name(imp: ModuleType) -> None:
+    """Two accepted names sharing a symbol may not disagree, wherever they stand."""
+    header = (
+        '"Symbol","Synonym Symbol","Scientific Name with Author","Common Name","Family"\n'
+    )
+    first = '"AAAA","","Aaa one L.","","FamOne"\n'
+    second = '"AAAA","","Aaa two L.","","FamTwo"\n'
+    for rows in (first + second, second + first):
+        with pytest.raises(ValueError, match="conflict"):
+            imp.parse_plants(header + rows)
+    homonym_then_duplicates = (
+        '"BBBB","","Aaa one L.","","FamB"\n'
+        '"AAAA","","Aaa one L.","","FamOne"\n'
+        '"AAAA","","Aaa two L.","","FamTwo"\n'
+    )
+    with pytest.raises(ValueError, match="conflict"):
+        imp.parse_plants(header + homonym_then_duplicates)
+
+
+@pytest.mark.parametrize("extra", [
+    '"MAD1","","Malus domestica Borkh.","","Rosaceae"\n',
+    '"MAD1","","Malus domestica Borkh.","","Rosaceae"\n'
+    '"MAD2","","Malus domestica L.","","Rosaceae"\n',
+])
+def test_the_apple_override_cannot_hide_a_contradictory_accepted_row(
+    imp: ModuleType, extra: str
+) -> None:
+    with pytest.raises(imp.OverrideError, match="contradict"):
+        imp.parse_plants(MALUS_CSV + extra, overrides=imp.OVERRIDES)
+
+
+def test_a_truncated_row_is_refused_not_read_as_blank(
+    imp: ModuleType, tmp_path: Path
+) -> None:
+    """A row that stops before a declared column must not look like an explicit blank."""
+    truncated = PLANTS_CSV.replace(
+        '"OLEU","","Olea europaea L.","common olive","Oleaceae",'
+        '"Perennial","Tree","L48 (I)"',
+        '"OLEU","","Olea europaea L.","common olive","Oleaceae"',
+    )
+    with pytest.raises(ValueError, match="truncated"):
+        imp.parse_plants(truncated)
+
+    species = _species_file(imp, tmp_path, [
+        {"scientific_name": "Olea europaea", "common_name": "Olive",
+         "usda_duration": "Stale"},
+    ])
+    bad = tmp_path / "truncated.csv"
+    bad.write_text(truncated, encoding="utf-8")
+    base = ["--plants-csv", str(bad), "--species-json", str(species)]
+    before = species.read_bytes()
+    for flag in ("--check", "--write"):
+        assert imp.main([*base, flag]) == 2
+        assert species.read_bytes() == before
+
+
+def test_conflicting_grin_accepted_names_are_refused(imp: ModuleType) -> None:
+    header = "Name\tFamily\tGenus\tAccepted Name\n"
+    first = "Tipuana tipu\tFabaceae\tTipuana\tTipuana tipu (Benth.) Kuntze\n"
+    second = "Tipuana tipu\tFabaceae\tTipuana\tTipuana tipu\n"
+    for rows in (first + second, second + first):
+        with pytest.raises(ValueError, match="conflict"):
+            imp.parse_grin(header + rows)
+    assert imp.parse_grin(header + first + first)["tipuana tipu"]["family"] == "Fabaceae"

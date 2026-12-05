@@ -32,7 +32,7 @@ Each file carries:
 | file | sources |
 | ---- | ------- |
 | `plant_species.json` | RHS, Cornell, Kew, USDA/GRIN, UMN, OSU; the five #940 records (Japanese maple, bamboo, Miscanthus, windmill palm, grape vine) from general horticultural knowledge, curated in-repo, no text copied |
-| `tests/data/usda_plantlst_extract.txt` | test fixture, not shipped: the header line and 128 rows of USDA NRCS's PLANTS Complete Checklist (`plantlst.txt`, the copy fetched on 2026-11-29): only the rows whose names (accepted or synonym) match a record of `plant_species.json`, plus the accepted rows those point to. US government data, public domain; cite USDA, NRCS. The PLANTS Database, https://plants.usda.gov |
+| `tests/data/usda_plantlst_extract.txt` | test fixture, not shipped: the header line and 128 rows of USDA NRCS's PLANTS Complete Checklist (`plantlst.txt`, the copy fetched on 2026-11-29): the rows whose names (accepted or synonym) match a record of `plant_species.json`, the accepted rows those point to, and the named resolution regression row `ACWR3` (the author-abbreviation case). US government data, public domain; cite USDA, NRCS. The PLANTS Database, https://plants.usda.gov |
 | `companion_planting.json` | RHS, Riotte, Rodale |
 | `seed_viability.json` | OSU, Johnny's Selected Seeds, Mother Earth News, RHS |
 | `amendments.json` | Rodale, RHS, USDA Extension |
@@ -83,10 +83,12 @@ committed):
   (`×` or a plain `x`) before the epithet is ignored on both sides, so `Fragaria ananassa`
   matches the checklist's `Fragaria ×ananassa ... (pro sp.)`. Names that match nothing
   (cultivar names) are counted by the importer's dry run; `--check` fails when the file is
-  not what the import produces. A record that matches nothing carries no import-owned key:
-  the importer removes it and `--check` reports it, so a symbol the checklist cannot back
+  not what the import produces. A record that matches nothing carries no PLANTS-owned key:
+  the importer removes them (it keeps `usda_state_presence` unless a supplied state
+  checklist says otherwise) and `--check` reports it, so a symbol the checklist cannot back
   never stays. A row that names a taxon but has a blank required `Symbol` is refused (exit 2,
-  nothing written), and conflicting duplicate rows are refused while identical repeats pass.
+  nothing written); a row that stops before a declared column is refused as truncated, and
+  conflicting duplicate rows are refused while identical repeats pass.
   **`[excluded]` rows are accepted.** USDA marks a taxon outside the database's geographic
   scope (not native or naturalized in the US) with `[excluded]`; it does not mean an invalid
   name. For `Capsicum chinense` (`CACH30`) and `Rubus fruticosus` (`RUFR80`) the `[excluded]`

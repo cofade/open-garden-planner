@@ -12058,8 +12058,10 @@ loosen.
   symbol stays unmatched, so a symbol is never chosen by row order. A hybrid sign (`×`/`x`)
   before the epithet is ignored on both sides; an `[excluded]` row is accepted (it marks a
   taxon outside USDA's geographic scope, not an invalid name). A row that names a taxon but
-  has a blank required `Symbol` is refused (exit 2, nothing written), and conflicting
-  duplicate rows (same name, different values) are refused while identical repeats pass.
+  has a blank required `Symbol` is refused (exit 2, nothing written); a row that stops before
+  a declared column is refused as truncated; and conflicting duplicate rows (same name, or
+  two names sharing one symbol, with different values) are refused while identical repeats
+  pass.
 - **Unmatched means no symbol.** A record that matches nothing loses every PLANTS-owned key
   and `--check` reports it; a record GRIN knows but the supplied PLANTS checklist lacks loses
   its PLANTS-owned keys too (each source is checked for the keys it owns), and an empty
@@ -12067,7 +12069,10 @@ loosen.
   column that is blank clears that import-owned key; a column absent from the file leaves it
   alone. `usda_state_presence` belongs to the state checklist alone: `--state XX` is the
   state the `--state-csv` belongs to and adds or removes only that code, and a state list
-  that carries the accepted symbol counts as carrying the taxon.
+  that carries the accepted symbol counts as carrying the taxon (its symbols are collected
+  before ambiguous names are removed, so a homonymous row still answers for its symbol).
+  `--write` goes through `models.atomic_io.atomic_write_bytes`, so an interrupted write
+  keeps the previous catalog.
   Name keys never read an author abbreviation (`Hook. f. ex Hemsl.`) as a rank. Downloads
   re-check https and the host allow-list on every redirect. The only hand-set symbol is the named `OVERRIDES` table (the
   cultivated apple, `Malus domestica` -> `MAPU`), which the importer verifies against the
