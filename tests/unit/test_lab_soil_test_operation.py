@@ -116,6 +116,21 @@ def test_the_dialog_stores_every_ppm_field(qtbot: Any) -> None:
         assert getattr(record, key) == value
 
 
+def test_the_dialog_preserves_untouched_stored_readings(qtbot: Any) -> None:
+    """A one-decimal widget cannot rewrite a measured 0.0 or a 12.345 on a notes edit."""
+    record = SoilTestRecord(
+        date="2026-04-01", ph=6.45, n_ppm=0.0, p_ppm=12.345, mode="lab", notes="old")
+    dialog = SoilTestDialog(existing_latest=record)
+    qtbot.addWidget(dialog)
+    dialog.set_values(notes="revised")
+    result = dialog.result_record()
+    assert (result.n_ppm, result.p_ppm, result.ph, result.notes) == (
+        0.0, 12.345, 6.45, "revised")
+    dialog._ppm_spins["p_ppm"].setValue(13.7)
+    changed = dialog.result_record()
+    assert (changed.n_ppm, changed.p_ppm, changed.ph) == (0.0, 13.7, 6.45)
+
+
 def test_record_writes_the_lab_record_in_one_undo_step_and_refreshes(ctx: OpContext) -> None:
     bed = add_bed(ctx)
     before = _state(ctx)
@@ -334,7 +349,7 @@ def test_edit_refusals_change_nothing(
     assert _state(ctx) == before
 
 
-def test_edit_refuses_a_missing_record_and_a_kit_record(ctx: OpContext) -> None:
+def test_edit_refuses_a_missing_record_and_converts_a_kit_record(ctx: OpContext) -> None:
     bed = add_bed(ctx)
     record_soil_test(
         ctx, bed_id=bed, ph=6.5, n_level=2, p_level=None, k_level=None,
@@ -346,10 +361,18 @@ def test_edit_refuses_a_missing_record_and_a_kit_record(ctx: OpContext) -> None:
     with pytest.raises(OperationRefused) as refused:
         _edit(ctx, "nope", bed)
     assert refused.value.code == "record_not_found"
+    # A kit record switched to Lab with no reading is refused, not stored empty.
     with pytest.raises(OperationRefused) as refused:
-        _edit(ctx, kit_id, bed)
-    assert refused.value.code == "kit_record"
+        _edit(ctx, kit_id, bed, ppm={})
+    assert refused.value.code == "empty_ppm"
     assert _state(ctx) == before
+    # With an explicit reading the same record converts to a lab record (the
+    # dialog's Lab mode switch runs this body).
+    _edit(ctx, kit_id, bed, ppm={"n_ppm": 40.0})
+    record = ctx.soil_service.get_history(bed).records[0]
+    assert (record.id, record.mode, record.n_ppm, record.n_level) == (
+        kit_id, "lab", 40.0, 2)
+    assert ctx.command_manager.undo_depth == before[1] + 1
 
 
 def test_an_old_kit_record_with_ppm_is_treated_as_lab(ctx: OpContext) -> None:

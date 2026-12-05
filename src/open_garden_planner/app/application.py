@@ -6328,6 +6328,7 @@ class GardenPlannerApp(QMainWindow):
             bed_area_m2=bed_area_m2,
             project_manager=self._project_manager,
             operation_context=self._agent_host.op_context,
+            refusal_messages=self.lab_soil_refusal_messages(),
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -6417,8 +6418,6 @@ class GardenPlannerApp(QMainWindow):
                 "GardenPlannerApp", "That soil test is no longer in the plan"),
             "unchanged": translate(
                 "GardenPlannerApp", "The soil test already has those values"),
-            "kit_record": translate(
-                "GardenPlannerApp", "That soil test is a kit test, not a laboratory report"),
             "empty_date": translate(
                 "GardenPlannerApp", "The date is empty"),
         }

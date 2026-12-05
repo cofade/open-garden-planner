@@ -431,6 +431,10 @@ SCENARIOS: dict[str, Scenario] = {
         variants=(
             Variant(lambda bag: {"bed_id": bag["bed"], "record_id": bag["lab_soil"],
                                  "ppm": {"k_ppm": 180.0}, "date": "2026-04-20"}),
+            # #1169 review: a kit record converts when an explicit ppm is given.
+            Variant(lambda bag: {"bed_id": bag["bed"], "record_id": bag["soil"],
+                                 "ppm": {"n_ppm": 40.0}},
+                    setup=_bed_with_soil_test),
         ),
         refusals=(
             Refusal(lambda bag: {"bed_id": bag["bed"], "record_id": UNKNOWN,
