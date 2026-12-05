@@ -566,14 +566,14 @@ class TestResultListSourceLabel:
         assert any("Custom" in t for t in row_texts)
         assert any("Trefle" in t for t in row_texts)
 
-    def test_missing_data_source_falls_back_to_unknown_source_label(
+    def test_a_legacy_library_entry_is_labelled_custom_and_not_fetched(
         self, qtbot, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """``PlantLibrary._load()`` does not force ``data_source = "custom"``
-        the way ``add_plant``/``update_plant``/``import_from_dict`` do, so a
-        legacy or hand-edited library file can yield an empty string here.
-        The label must degrade gracefully instead of rendering a bare,
-        untranslated ` — ` with nothing after it.
+        """``PlantLibrary._load()`` does not force ``data_source = "custom"`` the way
+        ``add_plant``/``update_plant``/``import_from_dict`` do, so a legacy or hand-edited
+        library file can hold an empty string. The offline catalog stamps the library
+        key, so the row is labelled as the custom plant it is (#1168), and the
+        online-enrichment allowlist still refuses to fetch it.
         """
         from open_garden_planner.models.plant_data import PlantSpeciesData
 
@@ -597,10 +597,10 @@ class TestResultListSourceLabel:
 
         assert dlg.results_list.count() == 1
         assert "Legacy Carrot" in dlg.results_list.item(0).text()
-        assert "Unknown source" in dlg.results_list.item(0).text()
+        assert "Custom Plant" in dlg.results_list.item(0).text()
 
         # The actual regression: confirming this row must NOT attempt an
-        # online fetch (an empty data_source matches no client in the
+        # online fetch (a custom record matches no client in the
         # _ONLINE_PROVIDERS allowlist) or show the "Limited Plant Data"
         # warning that a failed get_by_id("legacy-1", "") would otherwise
         # trigger -- reverting the `not in self._ONLINE_PROVIDERS` guard back
@@ -619,4 +619,9 @@ class TestResultListSourceLabel:
 
         mock_get.assert_not_called()
         mock_warn.assert_not_called()
-        assert dlg.selected_plant == legacy_entry
+        # The catalog handed the row the library key; the selected record is that
+        # custom result, not the bare legacy object (#1168).
+        assert dlg.selected_plant is not None
+        assert dlg.selected_plant.common_name == "Legacy Carrot"
+        assert (dlg.selected_plant.data_source, dlg.selected_plant.source_id) == (
+            "custom", "0")

@@ -11,13 +11,22 @@ from open_garden_planner.services.permaculture import matches_traits
 def offline_catalog(
     library: plant_library.PlantLibrary | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Return bundled and custom snapshots; custom keys remain provider identities.
+    """Return bundled and custom snapshots, keyed by each record's canonical identity.
 
     ``library`` is the custom plants to merge in; the app-wide library when omitted. An
-    operation passes the one its context holds, so a test can inject a temporary one."""
+    operation passes the one its context holds, so a test can inject a temporary one.
+
+    A custom-library entry ALWAYS carries its library key: ``data_source="custom"`` and
+    ``source_id=<key>`` are stamped here even when the stored record is a legacy one
+    without embedded provenance (``PlantLibrary._load`` accepts those). Without that, a
+    search result looked bundled and Ctrl+K applied it through the generic assignment
+    path instead of ``apply_custom_species`` (#1168)."""
     records = dict(get_species_db())
-    for _, species in (library or plant_library.get_plant_library()).get_all_plants():
-        records[species_key(species.to_dict())] = species.to_dict()
+    for plant_id, species in (library or plant_library.get_plant_library()).get_all_plants():
+        record = species.to_dict()
+        record["data_source"] = "custom"
+        record["source_id"] = plant_id
+        records[species_key(record)] = record
     return records
 
 
