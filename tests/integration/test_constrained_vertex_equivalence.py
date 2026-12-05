@@ -274,7 +274,9 @@ def gui_species(qtbot: Any, plant: Any, name: str) -> None:
 
     record = lookup_species(name)
     assert record is not None
-    assign_species(plant, merge_calendar_data(dict(record)))
+    assign_species(
+        plant, merge_calendar_data(dict(record)), allow_constrained=True
+    )
 
 
 def test_set_species_matches_the_plant_details_panel(ctx: OpContext, qtbot: Any) -> None:
