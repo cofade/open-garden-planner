@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from open_garden_planner.config.paths import default_save_path
-from open_garden_planner.core.operations import OperationRefused, operation
+from open_garden_planner.core.operations import AGENT_CALL, OperationRefused, operation
 from open_garden_planner.core.plain_text import log_text
 from open_garden_planner.ui.view3d.workspace_capture import (
     BLOCKERS,
@@ -600,7 +600,7 @@ def _file_path(ctx: OpContext, requested: str | None, *, default_name: str, suff
         resolve_export_path,
         resolve_plan_relative,
     )
-    from open_garden_planner.services.agent.paths import normalized_name
+    from open_garden_planner.services.agent.paths import check_agent_path, normalized_name
 
     if requested is not None and not isinstance(requested, str):
         raise OperationRefused("bad_path", "file_path must be text. Nothing was changed.")
@@ -614,6 +614,12 @@ def _file_path(ctx: OpContext, requested: str | None, *, default_name: str, suff
     manager = cast("Any", ctx.project_manager if needs_plan else None)
     try:
         if folder:
+            if requested is None and AGENT_CALL.get():
+                # The default folder is next to the plan: refuse a remote plan before
+                # default_save_path probes it (#1175 review).
+                check_agent_path(
+                    str(resolve_plan_relative(default_name, project_manager=manager))
+                )
             path = (Path(default_save_path(default_name, manager.current_file))
                     if requested is None
                     else resolve_plan_relative(requested, project_manager=manager))
@@ -628,6 +634,8 @@ def _file_path(ctx: OpContext, requested: str | None, *, default_name: str, suff
             requested, default_filename=default_name,
             suffix=suffix if suffix in suffixes else suffixes[0], project_manager=manager)
     except ExportRefused as refused:
+        if refused.code == "network_path":
+            raise OperationRefused(refused.code, str(refused)) from None
         raise OperationRefused(
             "bad_path", f"{refused} Choose a folder that exists. Nothing was changed.") from refused
 

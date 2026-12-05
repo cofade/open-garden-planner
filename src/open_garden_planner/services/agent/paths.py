@@ -22,10 +22,13 @@ working folder, which in the frozen build is the install folder (#199). Instead:
 :func:`check_agent_path` is the refusal half. The registrar runs it for the
 parameters a tool declares with ``@r.tool(paths=(...))``, before the tool body and
 therefore before any filesystem call. The resolve functions are the transformation
-half, used by the operations the GUI and the tools share. The GUI's own dialogs pick
-a path themselves and do not run :func:`check_agent_path`: a user who chooses a
-network share there meant it. Each tool description states the agent's rule from
-:data:`PATH_READ_RULE` / :func:`write_path_rule`, so the descriptions cannot drift.
+half, used by the operations the GUI and the tools share. In an Agent API call
+(``AGENT_CALL``) they run the same check on the EFFECTIVE path, after joining a
+relative or default name to the plan's folder and before probing it, so a plan on
+another computer is refused rather than contacted. The GUI's own dialogs pick a path
+themselves and skip that check: a user who chooses a network share there meant it.
+Each tool description states the agent's rule from :data:`PATH_READ_RULE` /
+:func:`write_path_rule`, so the descriptions cannot drift.
 """
 
 from __future__ import annotations
@@ -36,6 +39,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from open_garden_planner.config.paths import default_dialog_dir, default_save_path
+from open_garden_planner.core.operations import AGENT_CALL
 
 if TYPE_CHECKING:
     from open_garden_planner.core.project import ProjectManager
@@ -171,10 +175,26 @@ def resolve_plan_relative(requested: str, *, project_manager: ProjectManager) ->
     process's working folder, which in the frozen build is the install folder (#199).
     The one base of every path a tool takes; :func:`resolve_export_path` and
     :func:`resolve_input_path` add their own checks on top.
+
+    In an Agent API call (``AGENT_CALL``), the EFFECTIVE path is checked before the plan
+    folder is probed with ``is_dir``: a relative path with the plan on another computer
+    is refused as ``network_path`` rather than making the app open an SMB connection
+    (#1175 review). The GUI's own calls skip that check: the owner picked the share.
     """
     path = Path(requested).expanduser()
     if not path.is_absolute():
-        path = default_dialog_dir(project_manager.current_file) / path
+        current = project_manager.current_file
+        if current is not None:
+            base = Path(current).parent
+            if AGENT_CALL.get():
+                check_agent_path(str(base / path))
+            if not base.is_dir():
+                base = default_dialog_dir(None)
+        else:
+            base = default_dialog_dir(None)
+        path = base / path
+    if AGENT_CALL.get():
+        check_agent_path(str(path))
     return path
 
 
@@ -223,6 +243,13 @@ def resolve_export_path(
     if requested is None:
         if default_filename is None:
             raise ValueError("default_filename is required when requested is None.")
+        if AGENT_CALL.get():
+            # The default location is the plan's folder (or Documents): resolve and
+            # check it BEFORE default_save_path probes the (possibly remote) plan
+            # folder (#1175 review).
+            check_agent_path(
+                str(resolve_plan_relative(default_filename, project_manager=project_manager))
+            )
         path = Path(default_save_path(default_filename, project_manager.current_file))
     else:
         path = resolve_plan_relative(requested, project_manager=project_manager)

@@ -184,7 +184,7 @@ def check_photo_source(project_manager: Any, photo_file: object) -> Path:
     """
     from PyQt6.QtGui import QImageReader
 
-    from open_garden_planner.services.agent.paths import resolve_plan_relative
+    from open_garden_planner.services.agent.paths import PathRefused, resolve_plan_relative
 
     if not isinstance(photo_file, str) or not photo_file.strip():
         raise OperationRefused(
@@ -196,7 +196,10 @@ def check_photo_source(project_manager: Any, photo_file: object) -> Path:
             "A photo is copied into a folder next to the plan, so save the plan first "
             "with save_plan, then retry.",
         )
-    source = resolve_plan_relative(photo_file, project_manager=project_manager)
+    try:
+        source = resolve_plan_relative(photo_file, project_manager=project_manager)
+    except PathRefused as refused:
+        raise OperationRefused(refused.code, str(refused)) from None
     if not source.is_file():
         raise OperationRefused("photo_not_found", f"No file at {photo_file!r}.")
     shown = ", ".join(PHOTO_EXTENSIONS)

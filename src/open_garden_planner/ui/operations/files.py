@@ -192,7 +192,9 @@ def open_plan(
             file_path, project_manager=ctx.project_manager, any_suffix=any_suffix
         )
     except ValueError as error:
-        raise OperationRefused("bad_plan_path", str(error)) from None
+        raise OperationRefused(
+            getattr(error, "code", "bad_plan_path"), str(error)
+        ) from None
     # Read before the load, which resets the flag.
     was_dirty = bool(ctx.project_manager.is_dirty)
     # _load_project_file RAISES on a parse failure, which is what an agent
@@ -318,6 +320,8 @@ def _dxf_input(ctx: OpContext, file_path: Any) -> Path:
     try:
         return resolve_input_path(file_path, project_manager=ctx.project_manager)
     except ExportRefused as error:
+        if error.code == "network_path":
+            raise OperationRefused(error.code, str(error)) from None
         path = resolve_plan_relative(file_path.strip(), project_manager=ctx.project_manager)
         if error.code == "not_a_file":
             raise OperationRefused(
@@ -685,7 +689,9 @@ def new_plan_from_template(ctx: OpContext, *, file_path: str, force: bool = Fals
             project_manager=ctx.project_manager,
         )
     except ValueError as error:
-        raise OperationRefused("bad_template_path", str(error)) from None
+        raise OperationRefused(
+            getattr(error, "code", "bad_template_path"), str(error)
+        ) from None
     if ctx.project_manager.is_dirty and not force:
         raise OperationRefused(
             "unsaved_changes",

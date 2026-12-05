@@ -25,7 +25,7 @@ from PyQt6.QtCore import QCoreApplication, QRectF
 
 from open_garden_planner.core.commands import CreateItemCommand, DeleteItemsCommand
 from open_garden_planner.core.measurement_display import length_text
-from open_garden_planner.core.operations import OperationRefused, operation
+from open_garden_planner.core.operations import AGENT_CALL, OperationRefused, operation
 from open_garden_planner.core.plan_io import (
     MAX_CANVAS_CM,
     MIN_CANVAS_CM,
@@ -312,12 +312,21 @@ def import_background_image(ctx: OpContext, *, file_path: str) -> dict[str, Any]
 
     File > Import Background Image's body; the file dialog stays in the GUI.
     """
-    from open_garden_planner.config.paths import default_dialog_dir
+    from open_garden_planner.services.agent.paths import PathRefused, resolve_plan_relative
     from open_garden_planner.ui.canvas.items import BackgroundImageItem
 
-    path = check_image_path(
-        file_path, base_dir=default_dialog_dir(ctx.project_manager.current_file)
-    )
+    # Resolve first: for an agent, a relative path with the plan on another computer is
+    # refused before any folder is probed (#1175 review); the result is absolute.
+    if isinstance(file_path, str) and file_path.strip():
+        try:
+            resolved = str(
+                resolve_plan_relative(file_path.strip(), project_manager=ctx.project_manager)
+            )
+        except PathRefused as refused:
+            raise OperationRefused(refused.code, str(refused)) from None
+    else:
+        resolved = file_path
+    path = check_image_path(resolved, base_dir=None)
     try:
         item = BackgroundImageItem(str(path))
     except (ValueError, OSError) as error:
@@ -485,13 +494,25 @@ def create_season(
         )
     if file_path is None:
         target = suggest_season_path(current, year)
+        if AGENT_CALL.get():
+            from open_garden_planner.services.agent.paths import PathRefused, check_agent_path
+
+            # The suggested file is next to the saved plan: an agent must not write it
+            # when the owner opened the plan on another computer (#1175 review).
+            try:
+                check_agent_path(str(target))
+            except PathRefused as refused:
+                raise OperationRefused(refused.code, str(refused)) from None
     elif not isinstance(file_path, str) or not file_path.strip():
         raise OperationRefused("no_file", "file_path is empty; leave it out to use the suggested name.")
     else:
-        from open_garden_planner.services.agent.exports import resolve_plan_relative
+        from open_garden_planner.services.agent.paths import PathRefused, resolve_plan_relative
 
         # The base folder every tool path has (the plan's), never the working folder.
-        target = resolve_plan_relative(file_path.strip(), project_manager=pm)
+        try:
+            target = resolve_plan_relative(file_path.strip(), project_manager=pm)
+        except PathRefused as refused:
+            raise OperationRefused(refused.code, str(refused)) from None
     if target.suffix.lower() != ".ogp":
         raise OperationRefused(
             "not_ogp", f"A season file must end in .ogp, got {target.name!r}."
