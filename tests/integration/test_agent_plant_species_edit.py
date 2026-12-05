@@ -3,8 +3,8 @@
 The agent path is ``save_custom_plant`` (the library write, not undoable) followed by
 ``apply_custom_species`` (one undo step); the GUI path is the Plant Details panel's own
 species edit, which runs the same two operations. The equivalence assertion is the
-owner's acceptance: the same tomato edit (max spread 60 -> 45) through the panel and
-through the agent leaves the same species record, the same footprint and the same
+owner's acceptance: a genuine species change through the panel and through the agent
+leaves the same species record, the same plant picture, the same footprint and the same
 custom-library record. Every library lives under ``tmp_path``
 (``tests.library_helpers``); nothing here touches the user's data folder.
 """
@@ -101,63 +101,88 @@ def test_the_panel_and_the_agent_edit_arrive_at_the_same_species(
     plant_b = _item(app, body.b)
     assert plant_a.radius == pytest.approx(30.0)
     assert plant_b.radius == pytest.approx(30.0)
+    assert plant_a.plant_species == plant_b.plant_species == "Tomato"
 
-    # The GUI path: the same max-spread edit through the Plant Details panel.
+    # The GUI path: a genuine species change through the Plant Details panel.
     panel = app.plant_database_panel
     panel.set_selected_items([plant_a])
     depth = _depth(app)
+    panel.common_edit.setText("Panel basil")
+    panel.scientific_edit.setText("Ocimum panel")
+    panel.family_edit.setText("Lamiaceae")
     panel.max_spread_spin.setValue(45.0)
     panel._on_field_changed()
-    assert plant_a.metadata["plant_species"]["max_spread_cm"] == 45.0
+    species_a = plant_a.metadata["plant_species"]
+    assert (species_a["common_name"], species_a["scientific_name"],
+            species_a["family"]) == ("Panel basil", "Ocimum panel", "Lamiaceae")
     assert plant_a.radius == pytest.approx(22.5)
+    from open_garden_planner.ui.plant_species_assignment import species_display_name
+
+    expected_name = species_display_name(plant_a, species_a)
+    assert plant_a.plant_species == expected_name != "Tomato", (
+        "the picture follows the species"
+    )
     assert _depth(app) == depth + 1, "the panel edit is one undo step"
 
-    # The agent path: save_custom_plant (not undoable) then apply_custom_species.
+    # The agent path: save the same edited record (not undoable), then apply it.
+    edited = dict(plant_b.metadata["plant_species"])
+    edited.update({
+        "common_name": "Panel basil", "scientific_name": "Ocimum panel",
+        "family": "Lamiaceae", "max_spread_cm": 45.0,
+    })
+
     async def agent_edit(session: Any) -> None:
-        await _ok(session, "save_custom_plant",
-                  {"plant_id": body.record_b, "max_spread_cm": 45.0})
+        body.record_b_new = (await _ok(
+            session, "save_custom_plant", _save_fields(edited, 45.0)))["plant_id"]
         body.depth_before_apply = _depth(app)
-        body.applied = await _ok(session, "apply_custom_species",
-                                 {"item_id": body.b, "plant_id": body.record_b})
+        body.applied = await _ok(
+            session, "apply_custom_species",
+            {"item_id": body.b, "plant_id": body.record_b_new})
         body.depth_after_apply = _depth(app)
         body.library = await _ok(session, "list_custom_plants")
 
     _run(app, agent_edit, qtbot)
     assert body.applied["item_id"] == body.b
-    assert body.applied["plant_id"] == body.record_b
-    assert body.applied["changed_fields"] == ["max_spread_cm"]
+    assert body.applied["plant_id"] == body.record_b_new
+    assert body.applied["changed_fields"] == [
+        "scientific_name", "common_name", "family", "max_spread_cm"], body.applied
     assert body.applied["radius_cm"] == pytest.approx(22.5)
     assert body.depth_after_apply == body.depth_before_apply + 1
     assert plant_b.radius == pytest.approx(22.5)
+    assert plant_b.plant_species == expected_name
 
-    # Equivalence: the species record (apart from its library id), the radius and the
-    # library record's fields (apart from its id) agree.
+    # Equivalence: the species record (apart from its library id), the species name, the
+    # radius and the library record's fields (apart from its id) agree.
     species_a = dict(plant_a.metadata["plant_species"])
     species_b = dict(plant_b.metadata["plant_species"])
     species_a.pop("source_id")
     species_b.pop("source_id")
     assert species_a == species_b
+    assert plant_a.plant_species == plant_b.plant_species
     assert plant_a.radius == pytest.approx(plant_b.radius)
 
     records = {p["plant_id"]: dict(p["species"]) for p in body.library["plants"]}
     record_a = records[body.record_a]
-    record_b = records[body.record_b]
+    record_b = records[body.record_b_new]
     record_a.pop("source_id")
     record_b.pop("source_id")
     assert record_a == record_b
 
-    # One undo restores the agent-edited plant's species and radius; the library record
-    # is deliberately not undone (#559).
+    # One undo restores the agent-edited plant's species, NAME and radius; the library
+    # record is deliberately not undone (#559).
     manager = app.canvas_view.command_manager
     manager.undo()
+    assert plant_b.metadata["plant_species"]["scientific_name"] == "Solanum lycopersicum"
     assert plant_b.metadata["plant_species"]["max_spread_cm"] == 60.0
+    assert plant_b.plant_species == "Tomato"
     assert plant_b.radius == pytest.approx(30.0)
     from open_garden_planner.services import get_plant_library
 
     stored = {pid: p.to_dict() for pid, p in get_plant_library().get_all_plants()}
-    assert stored[body.record_b]["max_spread_cm"] == 45.0
+    assert stored[body.record_b_new]["max_spread_cm"] == 45.0
     manager.redo()
-    assert plant_b.metadata["plant_species"]["max_spread_cm"] == 45.0
+    assert plant_b.metadata["plant_species"]["scientific_name"] == "Ocimum panel"
+    assert plant_b.plant_species == expected_name
     assert plant_b.radius == pytest.approx(22.5)
 
 

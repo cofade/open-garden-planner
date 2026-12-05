@@ -61,7 +61,6 @@ from open_garden_planner.models.plant_data import (
     WaterNeeds,
 )
 from open_garden_planner.services import get_plant_library
-from open_garden_planner.services.bundled_species_db import merge_calendar_data
 from open_garden_planner.ui.canvas.items.garden_item import note_plan_changed
 from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.edible_parts import display_edible_parts, parse_edible_parts
@@ -69,10 +68,7 @@ from open_garden_planner.ui.library_actions import toggle_favorite
 from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.operations.context import library_context
 from open_garden_planner.ui.operations.libraries import save_custom_plant
-from open_garden_planner.ui.plant_species_assignment import (
-    confirm_apply_database_values,
-    plant_source_label,
-)
+from open_garden_planner.ui.plant_species_assignment import plant_source_label
 from open_garden_planner.ui.theme import set_text_role, theme_color
 from open_garden_planner.ui.units_notifier import units_notifier
 from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
@@ -2234,21 +2230,16 @@ class PlantDatabasePanel(QWidget):
 
         The agent's ``apply_custom_species`` (the operation Load Custom Plant and Create
         Custom run, and the Ctrl+K search for a custom result): the library record merged
-        with the bundled calendar, the plant's species name and its footprint. The
-        question about a conflicting manual spacing override is asked here, before the
-        operation, and its answer is the operation's ``database_size_answer``; a plant the
-        operation refuses (a locked or grouped one) is refused BEFORE the question. A
-        constrained plant takes the record as it always did here (``allow_constrained``,
-        the panel's alone). Returns ``False`` when it was refused, with the reason in the
-        canvas status bar.
+        with the bundled calendar, the plant's species name/picture and its footprint. The
+        panel-species rule applies to every caller, so a record sizes the same way here as
+        in the Plant Details fields. A constrained plant takes the record as it always did
+        here (``allow_constrained``, the panel's alone). Returns ``False`` when it was
+        refused, with the reason in the canvas status bar.
         """
         from open_garden_planner.core.tools.refusal_messages import message_for
         from open_garden_planner.ui.operations.context import item_context
         from open_garden_planner.ui.operations.libraries import apply_custom_species
         from open_garden_planner.ui.operations.network import require_species_target
-        from open_garden_planner.ui.plant_species_assignment import (
-            species_override_conflicts,
-        )
 
         context = item_context(self, plant_item, self._command_manager)
         if context is None:
@@ -2258,16 +2249,9 @@ class PlantDatabasePanel(QWidget):
             require_species_target(
                 context, item_id, allow_constrained=True, allow_group_member=True
             )
-            apply_database_size = True
-            record = context.plant_library.get_plant(plant_id)
-            if record is not None and species_override_conflicts(
-                plant_item, merge_calendar_data(record.to_dict())
-            ):
-                apply_database_size = self._confirm_apply_database_values()
             apply_custom_species(
                 context, item_id=item_id, plant_id=plant_id,
-                database_size_answer=apply_database_size, allow_constrained=True,
-                allow_group_member=True,
+                allow_constrained=True, allow_group_member=True,
             )
         except OperationRefused as refused:
             if refused.code == "unchanged":
@@ -2312,14 +2296,6 @@ class PlantDatabasePanel(QWidget):
             if callable(show):
                 show(text)
                 return
-
-    def _confirm_apply_database_values(self) -> bool:
-        """Ask whether to overwrite a differing manual override with the DB value.
-
-        Returns True to apply database values, False to keep the custom value.
-        A separate method so tests can stub the user's choice.
-        """
-        return confirm_apply_database_values(self)
 
     def _on_load_custom_plant(self) -> None:
         """Handle Load Custom Plant button click."""

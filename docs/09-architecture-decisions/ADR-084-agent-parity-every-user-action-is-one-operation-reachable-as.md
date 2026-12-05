@@ -1978,14 +1978,16 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
   `apply_custom_species(item_id, plant_id)` (FR-AGENT-101), one undo step. A plant's
   species changes only by applying a library record (`set_species`,
   `apply_online_species`, `apply_custom_species`).
-- **`apply_custom_species` keeps the panel's footprint semantics.** Its default path is
-  the Plant Details panel's species-field edit: `merge_calendar_data` with the record's
-  edited `family`/`nutrient_demand` kept, then `_species_resize_radii` and one
+- **`apply_custom_species` keeps the panel's footprint semantics, for every caller.**
+  Its path is the Plant Details panel's species-field edit: `merge_calendar_data` with the
+  record's edited `family`/`nutrient_demand` kept, then `_species_resize_radii` and one
   `PlantSpeciesEditCommand`; a manual spacing override, a measured current spread or a
-  hand-placed footprint keeps the footprint. The GUI-only `database_size_answer` selects
-  Load/Create Custom Plant's ordinary "Apply the database values?" answer, and
-  `merge_into_last` folds a spin drag's ticks into one step. Both are listed in
-  `core.operations.GUI_ONLY_KWARGS` with their reasons; no tool passes them.
+  hand-placed footprint keeps the footprint. The command also sets the item's species
+  STRING (what the 2D and 3D renderers resolve), so applying a different record changes
+  the picture, not only the metadata; one undo restores the record, the name and the
+  radius. Load/Create Custom Plant use the same rule, so one library record cannot size a
+  plant two ways. `merge_into_last` folds a spin drag's ticks into one step (GUI-only,
+  listed in `core.operations.GUI_ONLY_KWARGS` with its reason).
 - **The panel runs the same two operations.** Plant Details' species edit saves the
   edited record with `save_custom_plant` (as it already did) and calls
   `apply_custom_species` instead of constructing `PlantSpeciesEditCommand` itself (G1 for

@@ -2590,12 +2590,12 @@ class RotateItemCommand(Command):
 
 
 class PlantSpeciesEditCommand(Command):
-    """One committed Plant Details species edit as a single undo step (#559).
+    """One committed Plant Details species edit as a single undo step (#559, #1168).
 
-    Captures the ``metadata['plant_species']`` dict, the user's
-    ``spacing_radius_cm`` override, and the drawn footprint radius so a
-    species-field edit — including a Max Spread change that resizes the
-    footprint (#558) — undoes/redoes together. Library writes
+    Captures the ``metadata['plant_species']`` dict, the item's species STRING (what the
+    sprite resolver paints from), the user's ``spacing_radius_cm`` override, and the drawn
+    footprint radius so a species-field edit — including a Max Spread change that resizes
+    the footprint (#558) — undoes/redoes together. Library writes
     (``update_plant``/``add_plant``) are explicitly NOT part of undo: they
     are shared-library side effects, documented in the panel.
     """
@@ -2609,6 +2609,9 @@ class PlantSpeciesEditCommand(Command):
         new_radius: float | None = None,
         old_spacing_override: float | None = None,
         new_spacing_override: float | None = None,
+        *,
+        old_name: str | None = None,
+        new_name: str | None = None,
     ) -> None:
         self._item = item
         self._old_species = deepcopy(old_species)
@@ -2617,6 +2620,10 @@ class PlantSpeciesEditCommand(Command):
         self._new_radius = new_radius
         self._old_spacing_override = old_spacing_override
         self._new_spacing_override = new_spacing_override
+        # ``None`` keeps the item's string untouched (an old caller that edits only the
+        # record, e.g. the pre-#1168 unit test); applying a library record passes both.
+        self._old_name = old_name
+        self._new_name = new_name
 
     @property
     def description(self) -> str:
@@ -2628,6 +2635,7 @@ class PlantSpeciesEditCommand(Command):
         species: dict[str, Any] | None,
         radius: float | None,
         spacing_override: float | None,
+        name: str | None,
     ) -> None:
         if radius is not None:
             self._item.set_radius_centered(radius)  # type: ignore[attr-defined]
@@ -2636,6 +2644,9 @@ class PlantSpeciesEditCommand(Command):
             metadata.pop("plant_species", None)
         else:
             metadata["plant_species"] = deepcopy(species)
+        if name is not None and hasattr(self._item, "plant_species"):
+            # The species STRING is what the 2D and 3D renderers resolve (#445, #1168).
+            cast(Any, self._item).plant_species = name
         if hasattr(self._item, "spacing_radius_cm"):
             self._item.spacing_radius_cm = spacing_override
         with suppress(Exception):
@@ -2643,12 +2654,16 @@ class PlantSpeciesEditCommand(Command):
                 self._item.update()
 
     def execute(self) -> None:
-        """Apply the new species dict + footprint radius."""
-        self._apply(self._new_species, self._new_radius, self._new_spacing_override)
+        """Apply the new species dict, name and footprint radius."""
+        self._apply(
+            self._new_species, self._new_radius, self._new_spacing_override, self._new_name
+        )
 
     def undo(self) -> None:
-        """Restore the old species dict + footprint radius."""
-        self._apply(self._old_species, self._old_radius, self._old_spacing_override)
+        """Restore the old species dict, name and footprint radius."""
+        self._apply(
+            self._old_species, self._old_radius, self._old_spacing_override, self._old_name
+        )
 
     def merge_from(self, edit: "PlantSpeciesEditCommand") -> None:
         """Apply the next tick while preserving this gesture's original snapshot."""
@@ -2658,6 +2673,7 @@ class PlantSpeciesEditCommand(Command):
         self._new_species = deepcopy(edit._new_species)
         self._new_radius = edit._new_radius
         self._new_spacing_override = edit._new_spacing_override
+        self._new_name = edit._new_name
 
 
 class PlantInstanceEditCommand(Command):

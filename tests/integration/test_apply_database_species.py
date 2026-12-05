@@ -3,14 +3,17 @@
 When a database species is assigned to a generic plant already on the canvas, the
 plant's properties must update to match the database and the canvas must reflect
 it:
-  * ``metadata['plant_species']`` is populated, and
+  * ``metadata['plant_species']`` is populated, the plant's species name/picture
+    changes, and
   * on "apply database values" the drawn footprint is resized so its diameter
     equals the species' ``max_spread_cm`` (the visible change the issue asks for).
 
-A drawn footprint (or manual spacing override) that differs from the database
-triggers an "Apply database values / Keep custom values" prompt; "Apply" resizes
-the footprint and clears any override, "Keep" preserves the placed size. The
-whole assignment is a single undoable step.
+The Plants-menu search and online assignment (``apply_species_record``) ask
+"Apply database values / Keep custom values" when a manual spacing override
+conflicts; "Apply" resizes the footprint and clears the override, "Keep" preserves
+the placed size. The Plant Details panel's own assignment and field edit run
+``apply_custom_species`` (#1168): its field rule keeps a manual override or a
+hand-placed footprint. The whole assignment is a single undoable step either way.
 """
 
 from __future__ import annotations
@@ -114,29 +117,29 @@ def _species_dict() -> dict:
     return merge_calendar_data(dict(lookup_species(_SPECIES_NAME)))
 
 
-def _stub(panel: PlantDatabasePanel, monkeypatch, *, apply: bool) -> None:
-    monkeypatch.setattr(panel, "_confirm_apply_database_values", lambda: apply)
+def _custom_species(record: dict) -> str:
+    """Put a species record into the temporary custom library; return its plant id.
+
+    Since #1168 the panel's assignment applies a LIBRARY record through
+    ``apply_custom_species``; the tests build that record from the species dict they
+    already had. ``tests/conftest.py`` points the app data folder at a temporary root.
+    """
+    from open_garden_planner.services import get_plant_library
+
+    return get_plant_library().add_plant(PlantSpeciesData.from_dict(dict(record)))
 
 
 # ---------------------------------------------------------------------------
 # No conflicting override → footprint resizes silently (no prompt)
 
 
-def _fail_prompt(panel: PlantDatabasePanel, monkeypatch) -> None:
-    def _fail() -> bool:
-        raise AssertionError("prompt must not appear without a conflicting override")
-
-    monkeypatch.setattr(panel, "_confirm_apply_database_values", _fail)
-
-
 def test_apply_resizes_footprint_silently(
-    panel: PlantDatabasePanel, generic_plant: CircleItem, monkeypatch
+    panel: PlantDatabasePanel, generic_plant: CircleItem
 ) -> None:
     assert generic_plant.metadata.get("plant_species") is None
     assert generic_plant.radius == pytest.approx(_PLACED_RADIUS)
-    _fail_prompt(panel, monkeypatch)  # no override → must not prompt
 
-    assign_species(generic_plant, _species_dict())
+    panel._apply_species_to_item(generic_plant, _custom_species(_species_dict()))
 
     species = generic_plant.metadata.get("plant_species")
     assert species is not None
@@ -144,73 +147,46 @@ def test_apply_resizes_footprint_silently(
     # The drawn circle silently adopts the real plant size (#213's visible change).
     assert generic_plant.radius == pytest.approx(_DB_RADIUS)
     assert generic_plant.effective_spacing_radius() == pytest.approx(_DB_RADIUS)
+    assert generic_plant.plant_species == "Tomato"
 
 
 def test_apply_is_a_single_undo_step(
-    canvas: CanvasView, panel: PlantDatabasePanel, generic_plant: CircleItem, monkeypatch
+    canvas: CanvasView, panel: PlantDatabasePanel, generic_plant: CircleItem
 ) -> None:
     cmd_mgr = canvas.command_manager
-    _fail_prompt(panel, monkeypatch)
 
-    assign_species(generic_plant, _species_dict())
+    panel._apply_species_to_item(generic_plant, _custom_species(_species_dict()))
     assert generic_plant.metadata.get("plant_species") is not None
     assert generic_plant.radius == pytest.approx(_DB_RADIUS)
+    assert generic_plant.plant_species == "Tomato"
     assert cmd_mgr.can_undo
 
     cmd_mgr.undo()
-    # Both metadata and the footprint revert in one step.
+    # The metadata, the name and the footprint revert in one step.
     assert generic_plant.metadata.get("plant_species") is None
+    assert generic_plant.plant_species == ""
     assert generic_plant.radius == pytest.approx(_PLACED_RADIUS)
 
     cmd_mgr.redo()
     assert generic_plant.metadata.get("plant_species") is not None
+    assert generic_plant.plant_species == "Tomato"
     assert generic_plant.radius == pytest.approx(_DB_RADIUS)
 
 
-def test_no_prompt_when_override_matches_database(
-    panel: PlantDatabasePanel, generic_plant: CircleItem, monkeypatch
+def test_a_manual_override_keeps_the_footprint(
+    panel: PlantDatabasePanel, generic_plant: CircleItem
 ) -> None:
-    # An override equal to the DB value does not conflict → silent resize.
-    generic_plant.spacing_radius_cm = _DB_RADIUS
-    _fail_prompt(panel, monkeypatch)
-
-    assign_species(generic_plant, _species_dict())
-    assert generic_plant.radius == pytest.approx(_DB_RADIUS)
-    assert generic_plant.metadata.get("plant_species") is not None
-
-
-# ---------------------------------------------------------------------------
-# A conflicting manual spacing override is the only thing that prompts
-
-
-def test_override_apply_clears_custom_and_resizes(
-    panel: PlantDatabasePanel, generic_plant: CircleItem, monkeypatch
-) -> None:
+    """#1168: the panel's assignment now uses the field-edit rule (no prompt)."""
     generic_plant.spacing_radius_cm = 10.0  # custom override, differs from DB
-    _stub(panel, monkeypatch, apply=True)
 
-    assign_species(generic_plant, _species_dict())
+    panel._apply_species_to_item(generic_plant, _custom_species(_species_dict()))
 
-    # Override cleared + footprint resized → database value wins.
-    assert generic_plant.spacing_radius_cm is None
-    assert generic_plant.radius == pytest.approx(_DB_RADIUS)
-    assert generic_plant.effective_spacing_radius() == pytest.approx(_DB_RADIUS)
-
-
-def test_override_keep_preserves_custom_value(
-    panel: PlantDatabasePanel, generic_plant: CircleItem, monkeypatch
-) -> None:
-    generic_plant.spacing_radius_cm = 10.0
-    _stub(panel, monkeypatch, apply=False)
-
-    assign_species(generic_plant, _species_dict(), apply_database_size=False)
-
-    # Keep custom values → both the override and the placed footprint untouched;
-    # metadata still updated.
+    # The override and the placed footprint are kept; metadata and name still change.
     assert generic_plant.spacing_radius_cm == pytest.approx(10.0)
     assert generic_plant.radius == pytest.approx(_PLACED_RADIUS)
     assert generic_plant.effective_spacing_radius() == pytest.approx(10.0)
     assert generic_plant.metadata.get("plant_species") is not None
+    assert generic_plant.plant_species == "Tomato"
 
 
 # ---------------------------------------------------------------------------
@@ -262,14 +238,13 @@ def _serialized_center(item: CircleItem) -> tuple[float, float]:
 
 
 def test_apply_keeps_rotated_plant_centered(
-    canvas: CanvasView, panel: PlantDatabasePanel, generic_plant: CircleItem, monkeypatch
+    canvas: CanvasView, panel: PlantDatabasePanel, generic_plant: CircleItem
 ) -> None:
     generic_plant._apply_rotation(37.0)
     before_serialized = _serialized_center(generic_plant)
     before_visual = generic_plant.mapToScene(generic_plant.rect().center())
-    _stub(panel, monkeypatch, apply=True)
 
-    assign_species(generic_plant, _species_dict())
+    panel._apply_species_to_item(generic_plant, _custom_species(_species_dict()))
 
     assert generic_plant.radius == pytest.approx(_DB_RADIUS)
     # Both the on-screen centre and the value the .ogp file would store are
@@ -341,7 +316,7 @@ def test_rect_bearing_items_pivot_on_rect_center(canvas: CanvasView) -> None:
 
 
 def test_permapeople_species_resizes_footprint_and_enables_height(
-    canvas: CanvasView, panel: PlantDatabasePanel, monkeypatch
+    canvas: CanvasView, panel: PlantDatabasePanel
 ) -> None:
     """Regression pin for issue #296.
 
@@ -361,7 +336,6 @@ def test_permapeople_species_resizes_footprint_and_enables_height(
     tree = CircleItem(200.0, 200.0, _PLACED_RADIUS, object_type=ObjectType.TREE)
     canvas.scene().addItem(tree)
     panel._current_plant_item = tree
-    _fail_prompt(panel, monkeypatch)
 
     assert effective_height_cm(ObjectType.TREE, tree.metadata) is None
 
@@ -377,7 +351,7 @@ def test_permapeople_species_resizes_footprint_and_enables_height(
     }
     species_dict = merge_calendar_data(client._parse_species(payload).to_dict())
 
-    assign_species(tree, species_dict)
+    panel._apply_species_to_item(tree, _custom_species(species_dict))
 
     assert tree.radius == pytest.approx(450.0)  # max_spread_cm (900) / 2
     assert effective_height_cm(ObjectType.TREE, tree.metadata) == pytest.approx(1000.0)
@@ -389,15 +363,14 @@ def test_permapeople_species_resizes_footprint_and_enables_height(
 
 
 def test_editing_current_spread_shrinks_icon_without_shrinking_footprint(
-    panel: PlantDatabasePanel, generic_plant: CircleItem, monkeypatch
+    panel: PlantDatabasePanel, generic_plant: CircleItem
 ) -> None:
     """Regression pin (#299): the Plant Details panel's "Current
     Spread" field must shrink the rendered icon -- matching the shadow, which
     already did this via the growth model -- WITHOUT touching the spacing
     footprint (core/plant_sizing.py's mature-size-for-spacing invariant).
     """
-    _fail_prompt(panel, monkeypatch)
-    assign_species(generic_plant, _species_dict())
+    panel._apply_species_to_item(generic_plant, _custom_species(_species_dict()))
     footprint_before = generic_plant.rect().width()
 
     generic_plant.metadata["plant_instance"] = {
@@ -438,17 +411,16 @@ def _painted(item: CircleItem) -> bytes:
 
 
 def test_the_assigned_species_is_the_sprite_the_plant_is_drawn_with(
-    canvas: CanvasView, panel: PlantDatabasePanel, generic_plant: CircleItem, monkeypatch
+    canvas: CanvasView, panel: PlantDatabasePanel, generic_plant: CircleItem
 ) -> None:
     """The regression pin for #445: before the fix the plant kept its generic
     shrub sprite after the assignment."""
-    _fail_prompt(panel, monkeypatch)
     generic_plant.setCacheMode(QGraphicsItem.CacheMode.NoCache)
 
     assert _drawn_sprite(generic_plant) == ("categories", "spreading_shrub")
     before = _painted(generic_plant)
 
-    assign_species(generic_plant, _species_dict())
+    panel._apply_species_to_item(generic_plant, _custom_species(_species_dict()))
 
     assert generic_plant.plant_species == "Tomato"
     assert _drawn_sprite(generic_plant) == ("species", "tomato")
@@ -456,13 +428,12 @@ def test_the_assigned_species_is_the_sprite_the_plant_is_drawn_with(
 
 
 def test_undo_puts_the_old_sprite_back(
-    canvas: CanvasView, panel: PlantDatabasePanel, generic_plant: CircleItem, monkeypatch
+    canvas: CanvasView, panel: PlantDatabasePanel, generic_plant: CircleItem
 ) -> None:
     """One undo step, and it restores the name as well as the data and the
     footprint - the sprite follows the name back."""
-    _fail_prompt(panel, monkeypatch)
     assert generic_plant.plant_species == ""
-    assign_species(generic_plant, _species_dict())
+    panel._apply_species_to_item(generic_plant, _custom_species(_species_dict()))
     assert generic_plant.plant_species == "Tomato"
 
     canvas.command_manager.undo()
@@ -473,14 +444,13 @@ def test_undo_puts_the_old_sprite_back(
 
 
 def test_the_whole_assignment_is_still_one_undo_step(
-    canvas: CanvasView, panel: PlantDatabasePanel, generic_plant: CircleItem, monkeypatch
+    canvas: CanvasView, panel: PlantDatabasePanel, generic_plant: CircleItem
 ) -> None:
     """The name is part of the same step: the data, the footprint and the name
     revert together."""
-    _fail_prompt(panel, monkeypatch)
     cmd_mgr = canvas.command_manager
     steps = cmd_mgr.undo_depth
-    assign_species(generic_plant, _species_dict())
+    panel._apply_species_to_item(generic_plant, _custom_species(_species_dict()))
 
     cmd_mgr.undo()
     assert generic_plant.plant_species == ""
@@ -490,20 +460,22 @@ def test_the_whole_assignment_is_still_one_undo_step(
 
 
 def test_a_species_without_a_sprite_keeps_the_plant_s_own_name(
-    canvas: CanvasView, panel: PlantDatabasePanel, generic_plant: CircleItem, monkeypatch
+    canvas: CanvasView, panel: PlantDatabasePanel, generic_plant: CircleItem
 ) -> None:
     """A record the sprites do not know is still the plant's name: the plant
     draws its category's sprite, and the name says what it is."""
-    _fail_prompt(panel, monkeypatch)
-    assign_species(generic_plant, {"common_name": "Echinacea",
-                                                  "scientific_name": "Echinacea purpurea"})
+    panel._apply_species_to_item(
+        generic_plant,
+        _custom_species({"common_name": "Echinacea",
+                         "scientific_name": "Echinacea purpurea"}),
+    )
 
     assert generic_plant.plant_species == "Echinacea"
     assert _drawn_sprite(generic_plant) == ("categories", "spreading_shrub")
 
 
 def test_the_scientific_name_is_used_when_the_common_one_has_no_sprite(
-    canvas: CanvasView, panel: PlantDatabasePanel, generic_plant: CircleItem, monkeypatch
+    canvas: CanvasView, panel: PlantDatabasePanel, generic_plant: CircleItem
 ) -> None:
     """The fallback: a common name no sprite answers to falls back to the
     scientific name, when one does.
@@ -512,23 +484,26 @@ def test_the_scientific_name_is_used_when_the_common_one_has_no_sprite(
     whose scientific name ("Brassica oleracea var. gemmifera") does - so the
     assignment writes the scientific name and the plant is drawn with the
     broccoli's sprite."""
-    _fail_prompt(panel, monkeypatch)
-    assign_species(generic_plant, {"common_name": "Brussels Sprouts",
-                                                  "scientific_name":
-                                                      "Brassica oleracea var. gemmifera"})
+    panel._apply_species_to_item(
+        generic_plant,
+        _custom_species({"common_name": "Brussels Sprouts",
+                         "scientific_name": "Brassica oleracea var. gemmifera"}),
+    )
 
     assert generic_plant.plant_species == "Brassica oleracea var. gemmifera"
     assert _drawn_sprite(generic_plant) == ("species", "broccoli")
 
 
 def test_the_common_name_wins_when_it_names_a_sprite(
-    canvas: CanvasView, panel: PlantDatabasePanel, generic_plant: CircleItem, monkeypatch
+    canvas: CanvasView, panel: PlantDatabasePanel, generic_plant: CircleItem
 ) -> None:
     """The other branch: a common name that DOES name a sprite is used, and the
     scientific name is not ("Winter Squash" names the squash)."""
-    _fail_prompt(panel, monkeypatch)
-    assign_species(generic_plant, {"common_name": "Winter Squash",
-                                                  "scientific_name": "Cucurbita maxima"})
+    panel._apply_species_to_item(
+        generic_plant,
+        _custom_species({"common_name": "Winter Squash",
+                         "scientific_name": "Cucurbita maxima"}),
+    )
 
     assert generic_plant.plant_species == "Winter Squash"
     assert _drawn_sprite(generic_plant) == ("species", "squash")

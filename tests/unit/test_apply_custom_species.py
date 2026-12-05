@@ -1,12 +1,12 @@
 """#1168 - applying a custom-library species to a placed plant.
 
 ``apply_custom_species`` (``ui/operations/libraries.py``) is driven here without the app,
-over a scene, one undo stack and a temporary custom-plant library. Its default path is
-the Plant Details panel's field edit (``merge_calendar_data``, the edited
-``family``/``nutrient_demand`` kept, ``PlantSpeciesEditCommand`` and the panel's
-``_species_resize_radii`` rule); its GUI-only ``database_size_answer`` selects Load/Create
-Custom Plant's ordinary "apply the database values" rule. Every refusal leaves the plan,
-the undo stack and the library untouched; every write is ONE undo step.
+over a scene, one undo stack and a temporary custom-plant library. Its rule is the Plant
+Details panel's field edit (``merge_calendar_data``, the edited ``family``/
+``nutrient_demand`` kept, ``PlantSpeciesEditCommand``, the panel's
+``_species_resize_radii`` footprint rule), for every caller; the command also changes the
+plant's species STRING so the picture follows a different species. Every refusal leaves the
+plan, the undo stack and the library untouched; every write is ONE undo step.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from __future__ import annotations
 import copy
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 
 import pytest
 
@@ -70,6 +70,7 @@ def _plant(ctx: OpContext, *, radius: float | None = None, **species: Any) -> Ci
         object_type=TREE,
     )
     item.metadata["plant_species"] = data
+    item.plant_species = "Tomato"
     item.layer_id = ctx.scene.active_layer.id
     ctx.scene.addItem(item)
     return item
@@ -92,11 +93,12 @@ def _bed(ctx: OpContext) -> RectangleItem:
 def _record(
     library: PlantLibrary, *, spread: float = 45.0, family: str = "Solanaceae",
     nutrient_demand: str = "heavy", scientific_name: str = "Solanum lycopersicum",
+    common_name: str = "Tomato",
 ) -> str:
     return library.add_plant(
         PlantSpeciesData(
             scientific_name=scientific_name,
-            common_name="Tomato",
+            common_name=common_name,
             family=family,
             max_spread_cm=spread,
             max_height_cm=200.0,
@@ -137,8 +139,8 @@ def test_apply_custom_species_is_registered() -> None:
     spec = OPERATIONS["apply_custom_species"]
     assert (spec.domain, spec.effect, spec.gate, spec.undo, spec.params) == (
         "libraries", "plan_write", "write_token", "one_step",
-        ("item_id", "plant_id", "database_size_answer", "merge_into_last",
-         "allow_constrained", "allow_group_member"),
+        ("item_id", "plant_id", "merge_into_last", "allow_constrained",
+         "allow_group_member"),
     )
 
 
@@ -261,42 +263,47 @@ def test_a_keystroke_merges_into_the_gesture(ctx: OpContext, library: PlantLibra
     assert item.radius == pytest.approx(30.0)
 
 
-# -- Load/Create Custom Plant's database-size answer (GUI-only) --------------------------
+# -- a genuine species change ------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("answer", "radius", "override"),
-    [(True, 22.5, None), (False, 30.0, 20.0)],
-)
-def test_database_size_answer_settles_a_spacing_override(
-    ctx: OpContext, library: PlantLibrary, answer: bool, radius: float,
-    override: float | None,
-) -> None:
-    plant_id = _record(library, spread=45.0)
-    item = _plant(ctx, spread=60.0)
-    item.spacing_radius_cm = 20.0
-
-    ops.apply_custom_species(
-        ctx, item_id=str(item.item_id), plant_id=plant_id, database_size_answer=answer
-    )
-
-    assert item.radius == pytest.approx(radius)
-    assert item.spacing_radius_cm == override
-
-
-def test_database_size_answer_must_be_a_bool_or_none(
+def test_a_different_species_changes_the_plant_name_and_picture(
     ctx: OpContext, library: PlantLibrary
 ) -> None:
-    plant_id = _record(library)
-    item = _plant(ctx)
-    _refused(
-        "not_a_bool", ctx,
-        lambda: ops.apply_custom_species(
-            ctx, item_id=str(item.item_id), plant_id=plant_id,
-            database_size_answer=cast(Any, "yes"),
-        ),
-        item=item, library=library,
+    """#1168 P0: the plant's species STRING (what the sprite resolver paints) changes."""
+    from open_garden_planner.ui.plant_species_assignment import species_display_name
+
+    plant_id = _record(
+        library, spread=80.0, scientific_name="Mentha spicata", common_name="Mint",
+        family="Lamiaceae", nutrient_demand="light",
     )
+    item = _plant(ctx, spread=60.0)
+    assert item.plant_species == "Tomato"
+    manager = ctx.command_manager
+    depth = manager.undo_depth
+    expected_name = species_display_name(
+        item, library.get_plant(plant_id).to_dict()
+    )
+
+    result = ops.apply_custom_species(
+        ctx, item_id=str(item.item_id), plant_id=plant_id
+    )
+
+    assert {
+        "scientific_name", "common_name", "family", "nutrient_demand", "max_spread_cm",
+    } <= set(result["changed_fields"]), result["changed_fields"]
+    assert item.plant_species == expected_name != "Tomato"
+    assert item.metadata["plant_species"]["scientific_name"] == "Mentha spicata"
+    assert item.radius == pytest.approx(40.0)  # old species 60 -> new 80
+    assert manager.undo_depth == depth + 1
+
+    manager.undo()
+    assert item.plant_species == "Tomato"
+    assert item.metadata["plant_species"]["scientific_name"] == "Solanum lycopersicum"
+    assert item.radius == pytest.approx(30.0)
+    manager.redo()
+    assert item.plant_species == expected_name
+    assert item.metadata["plant_species"]["scientific_name"] == "Mentha spicata"
+    assert item.radius == pytest.approx(40.0)
 
 
 # -- refusals ---------------------------------------------------------------------------
