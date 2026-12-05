@@ -16,8 +16,8 @@ same change through the operation the agent's tool runs, and compares everything
 * ``delete_vertex``: the vertex handle's context menu runs ``_delete_vertex``. The
   menu itself (``QMenu.exec``) blocks a headless test, so the test calls the method its
   "Delete Vertex" action calls.
-* ``set_species``: the Plant Details panel's species assignment
-  (``PlantDatabasePanel._apply_species_to_item``, what Load and Create Custom Plant run).
+* ``set_species``: the shared ``apply_species_record`` operation the Search Plant
+  Database path runs.
 
 Not compared, because the GUI path does not exist: vertex editing of a group member (a
 group child's double-click and context menu go to its group, and the agent refuses it).
@@ -270,13 +270,11 @@ def gui_species(qtbot: Any, plant: Any, name: str) -> None:
         lookup_species,
         merge_calendar_data,
     )
-    from open_garden_planner.ui.panels.plant_database_panel import PlantDatabasePanel
+    from tests.species_helpers import assign_species
 
-    panel = PlantDatabasePanel()
-    qtbot.addWidget(panel)
     record = lookup_species(name)
     assert record is not None
-    panel._apply_species_to_item(plant, merge_calendar_data(dict(record)))
+    assign_species(plant, merge_calendar_data(dict(record)))
 
 
 def test_set_species_matches_the_plant_details_panel(ctx: OpContext, qtbot: Any) -> None:

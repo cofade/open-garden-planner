@@ -15,7 +15,7 @@ from typing import Any
 
 from tests.parity.harness import Harness, Result
 from tests.parity.scenario import Bag, Refusal, Scenario, Variant
-from tests.parity.scenarios._common import plant, rectangle
+from tests.parity.scenarios._common import make, plant, rectangle
 
 
 def _lists(h: Harness) -> dict[str, dict[str, Any]]:
@@ -199,12 +199,14 @@ def _check_customs_read(h: Harness, bag: Bag, result: Result) -> None:
 
 
 def _custom_and_plant(h: Harness, bag: Bag) -> None:
+    """A Tomato plant whose footprint follows the species, and a custom mint record."""
+    make(h, bag, "plant", object_type="PERENNIAL", x=500.0, y=500.0, radius=20.0)
+    h.setup("set_species", {"item_id": bag["plant"], "species": "Tomato"})
     bag["custom"] = h.setup(
         "save_custom_plant",
         {"common_name": "Scenario mint", "scientific_name": "Mentha scenario",
-         "max_spread_cm": 80},
+         "family": "Lamiaceae", "max_spread_cm": 80},
     )["plant_id"]
-    plant(h, bag)
 
 
 def _custom_and_rect(h: Harness, bag: Bag) -> None:
@@ -227,9 +229,48 @@ def _check_custom_applied(h: Harness, bag: Bag, result: Result) -> None:
     value = result.value()
     assert (value["item_id"], value["plant_id"]) == (bag["plant"], bag["custom"]), value
     assert value["scientific_name"] == "Mentha scenario", value
+    assert value["radius_cm"] == 40.0, value  # the footprint followed max_spread 80
+    assert "max_spread_cm" in value["changed_fields"], value
     species = h.setup("get_plant_details", {"item_id": bag["plant"]})["species"]
     assert species["source_id"] == bag["custom"], species
     assert species["scientific_name"] == "Mentha scenario", species
+
+
+def _edited_tomato_record(h: Harness, bag: Bag) -> None:
+    """A custom copy of Tomato whose family and demand differ from the bundled record."""
+    make(h, bag, "plant", object_type="PERENNIAL", x=500.0, y=500.0, radius=20.0)
+    h.setup("set_species", {"item_id": bag["plant"], "species": "Tomato"})
+    bag["custom"] = h.setup(
+        "save_custom_plant",
+        {"common_name": "Custom tomato", "scientific_name": "Solanum lycopersicum",
+         "family": "Customaceae", "nutrient_demand": "light", "max_spread_cm": 45},
+    )["plant_id"]
+
+
+def _hand_placed_tomato(h: Harness, bag: Bag) -> None:
+    """A Tomato whose footprint was resized by hand (not the species' own size)."""
+    make(h, bag, "plant", object_type="PERENNIAL", x=500.0, y=500.0, radius=20.0)
+    h.setup("set_species", {"item_id": bag["plant"], "species": "Tomato"})
+    h.setup("resize_object", {"item_id": bag["plant"], "radius": 60.0})
+    bag["custom"] = h.setup(
+        "save_custom_plant",
+        {"common_name": "Scenario mint", "scientific_name": "Mentha scenario",
+         "max_spread_cm": 80},
+    )["plant_id"]
+
+
+def _check_family_kept(h: Harness, bag: Bag, result: Result) -> None:
+    """The library record's edited family and demand win over the bundled overlay."""
+    species = h.setup("get_plant_details", {"item_id": bag["plant"]})["species"]
+    assert species["family"] == "Customaceae", species
+    assert species["nutrient_demand"] == "light", species
+
+
+def _check_hand_placed_kept(h: Harness, bag: Bag, result: Result) -> None:
+    """A hand-placed footprint is not shrunk by a species edit, as in the panel."""
+    value = result.value()
+    assert value["radius_cm"] == 60.0, value
+    assert value["changed_fields"], value
 
 
 SCENARIOS: dict[str, Scenario] = {
@@ -388,6 +429,14 @@ SCENARIOS: dict[str, Scenario] = {
         setup=_custom_and_plant,
         call=lambda bag: {"item_id": bag["plant"], "plant_id": bag["custom"]},
         check=_check_custom_applied,
+        variants=(
+            # #1168: the library record's edited family/demand win over the bundled overlay
+            Variant(lambda bag: {"item_id": bag["plant"], "plant_id": bag["custom"]},
+                    setup=_edited_tomato_record, check=_check_family_kept),
+            # ... and a hand-placed footprint is not shrunk by the edit
+            Variant(lambda bag: {"item_id": bag["plant"], "plant_id": bag["custom"]},
+                    setup=_hand_placed_tomato, check=_check_hand_placed_kept),
+        ),
         refusals=(
             Refusal(lambda bag: {"item_id": bag["plant"], "plant_id": "no-such-plant"},
                     "No custom plant has the id", setup=_custom_and_plant, redo=True),

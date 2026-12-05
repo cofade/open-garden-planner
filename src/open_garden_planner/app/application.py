@@ -5764,7 +5764,7 @@ class GardenPlannerApp(QMainWindow):
                     context,
                     item_id=item_id,
                     plant_id=custom_plant_id,
-                    apply_database_size=apply_database_size,
+                    database_size_answer=apply_database_size,
                 )
             else:
                 apply_species_record(

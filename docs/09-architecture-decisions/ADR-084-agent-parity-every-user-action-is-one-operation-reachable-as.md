@@ -1877,7 +1877,7 @@ autonomous #826 run; the owner may overrule each.
 - **A laboratory (ppm) soil test is a user action with its own tools.** The Soil Test
   dialog's Lab (ppm) page saves a `SoilTestRecord(mode="lab")` with `n_ppm` to `s_ppm`;
   `record_soil_test` accepts only the Rapitest kit scale and `edit_soil_test` refuses a lab
-  record. `record_lab_soil_test` and `edit_lab_soil_test` (FR-AGENT-103/104) close the gap:
+  record. `record_lab_soil_test` and `edit_lab_soil_test` (FR-AGENT-102/103) close the gap:
   both build the record through `services/agent/domain.build_lab_soil_record_for_agent`, run
   the same `AddSoilTestCommand` / `EditSoilTestCommand` the dialog runs (one undo step) and
   refresh the soil surfaces through `records.refresh_after_soil_write`.
@@ -1962,34 +1962,35 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
   is disclosed in the pull request.
 - **Delivered in the canvas follow-up package (#1170, #1174).**
 
-## ADR-084 addendum: a placed plant's species fields and a custom species (#1168)
+## ADR-084 addendum: a plant's species changes only by applying a library record (#1168)
 
-- **The #816 addendum's "species fields: defer to #822" decision is reversed.** #822
-  shipped the libraries toolset but no species-field write; a user could edit a placed
-  plant's own species record in the Plant Details panel while an agent had no call to
-  make. `set_plant_species_fields(item_id, fields)` (FR-AGENT-101) now owns that edit.
-  The panel and the tool run the same operation, and the panel no longer constructs
-  `PlantSpeciesEditCommand` itself (G1 for that class drops to zero; the lowered
-  `quality/agent-parity-baseline.json` records it).
-- **One table.** `core/plant_species_fields.py` names the species fields the panel edits,
-  each with its kind, enum or choices; the panel reads its widgets from it and the
-  operation validates against it. A drift test
-  (`tests/unit/test_plant_species_operations.py`) asserts the panel's keys equal the
-  table.
-- **The library write stays outside undo.** Exactly as the panel always did, an edit is
-  saved to the app-wide custom-plant library first through
-  `save_custom_plant(trusted=True)`; one undo restores the plant's species data and
-  footprint, never the library entry (#559). A failed library write refuses before the
-  plan changes.
-- **The keystroke merge is declared, not hidden.** The panel's spin drag passes
-  `merge_into_last=True`, listed in `core.operations.GUI_ONLY_KWARGS` with its reason;
-  gate G4 fails any tool that passes it. Each tick still writes the library, as the panel
-  always did.
-- **`apply_custom_species(item_id, plant_id)`** (FR-AGENT-102) is the custom-library
-  counterpart of `set_species`: it reuses `apply_species_record`'s body, keeps the plant's
-  id/records/links, and is the operation behind Load Custom Plant, Create Custom and the
-  Ctrl+K search's custom results (`op="apply_custom_species"`). `set_plant_details` and
-  `save_custom_plant` descriptions name the new tools; no other tool's published surface
-  changed.
+- **The #816 option (c) is refined, not reversed.** It deferred species-field writes to
+  #822 because a per-plant species write would let one plant's record drift from the
+  app-wide species. #822 shipped the libraries but no apply path. The owner's decision of
+  2026-12-02 keeps the rule and closes the gap: there is **no** dedicated per-plant
+  species-field tool. An agent edits species fields by saving the edited record with
+  `save_custom_plant` (the library write is outside undo, #559) and then applying it with
+  `apply_custom_species(item_id, plant_id)` (FR-AGENT-102), one undo step. A plant's
+  species changes only by applying a library record (`set_species`,
+  `apply_online_species`, `apply_custom_species`).
+- **`apply_custom_species` keeps the panel's footprint semantics.** Its default path is
+  the Plant Details panel's species-field edit: `merge_calendar_data` with the record's
+  edited `family`/`nutrient_demand` kept, then `_species_resize_radii` and one
+  `PlantSpeciesEditCommand`; a manual spacing override, a measured current spread or a
+  hand-placed footprint keeps the footprint. The GUI-only `database_size_answer` selects
+  Load/Create Custom Plant's ordinary "Apply the database values?" answer, and
+  `merge_into_last` folds a spin drag's ticks into one step. Both are listed in
+  `core.operations.GUI_ONLY_KWARGS` with their reasons; no tool passes them.
+- **The panel runs the same two operations.** Plant Details' species edit saves the
+  edited record with `save_custom_plant` (as it already did) and calls
+  `apply_custom_species` instead of constructing `PlantSpeciesEditCommand` itself (G1 for
+  that class in the panel drops to zero; the lowered
+  `quality/agent-parity-baseline.json` records it). Load Custom Plant, Create Custom and
+  the Ctrl+K search apply a custom result through the same operation and declare
+  `op="apply_custom_species"`.
+- **Descriptions:** `set_plant_details` points at `save_custom_plant` +
+  `apply_custom_species`; `save_custom_plant` names `apply_custom_species`. No other
+  tool's published surface changed. The result of the apply lists the changed fields, the
+  new radius and the custom-library record.
 
 **Status:** part of the Fable-review follow-ups (#1168).

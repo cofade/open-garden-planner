@@ -73,7 +73,8 @@ GUI_ONLY_KWARGS: dict[str, str] = {
     "prompts": "CanvasView.set_active_tool: arming a tool from the GUI may open its prompt",
     "hide_recording": "set_view_state: the owner's own shortcuts during a recording",
     "zoom_at_cursor": "set_view_state: the View menu's zoom keeps the view's anchor",
-    "merge_into_last": "set_plant_species_fields: a spin drag's ticks fold into one undo step",
+    "merge_into_last": "apply_custom_species: a panel spin drag's ticks fold into one undo step",
+    "database_size_answer": "apply_custom_species: Load/Create Custom Plant's answer to their 'Apply the database values?' question",
     # Older ones, found when the table was made (#826 group B review):
     "trusted": "save_custom_plant: Plant Details saves the provider fields only the app sets",
     "overwrite": "create_season: its save dialog has already asked about the file",

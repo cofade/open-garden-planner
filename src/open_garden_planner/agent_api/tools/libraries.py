@@ -639,27 +639,30 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         @r.tool(effect="plan_write", gate="write_token", toolset="garden",
                 additive=False, idempotent=False)
         async def apply_custom_species(
-            item_id: str, plant_id: str, apply_database_size: bool = True
+            item_id: str, plant_id: str
         ) -> ApplyCustomSpeciesResult:
             """Give an existing plant a custom-plant library species (one undoable step).
 
-            This is what the app's "Load Custom Plant" does: the record of `plant_id` (from
-            list_custom_plants) is merged with the planting calendar and assigned as one
-            undo step. The plant KEEPS its id, its own records and its links (notes, dates,
-            seed packet, tasks); only its species data, its species name and picture and
-            its footprint change, the footprint adopting the record's mature spread. To
-            apply bundled species use set_species; to create the record use
-            save_custom_plant first.
+            This is the second half of the app's species-field edit (the first half is
+            save_custom_plant, whose library write is not undoable): the record of
+            `plant_id` (from list_custom_plants) is merged with the planting calendar and
+            assigned here as one undo step. The plant KEEPS its id, its own records and
+            its links (notes, dates, seed packet, tasks); only its species data, its
+            species name and picture and, when the footprint followed the old species
+            size, its radius change. A manual spacing override or a measured current
+            spread keeps the footprint; otherwise the footprint adopts the record's
+            mature spread. The result reports the changed_fields, the new radius_cm and
+            the custom-library record (plant_id).
 
-            apply_database_size decides a conflict with a manual spacing override, exactly
-            as set_species does: true applies the record's size (clearing the override),
-            false keeps the user's. Without a conflicting override the footprint always
-            adopts the record's size.
+            To give a plant a bundled species use set_species; an online record is
+            applied with apply_online_species. To edit a plant's species fields, edit the
+            custom record with save_custom_plant and then call this tool with its
+            plant_id.
 
             Fails, and nothing changes, if plant_id is not a custom plant; the object is
             not a plant (TREE, SHRUB or PERENNIAL); it is on a locked layer, is a group
-            member, has a geometric constraint (the footprint resize), or already has
-            exactly this record and footprint (unchanged). A refused call changes nothing.
+            member, has a geometric constraint, or already has exactly this record
+            (unchanged). A refused call changes nothing.
 
             One Ctrl+Z (or the undo tool) restores the plant's previous species data and
             footprint. The plant is not created or deleted: its id does not change.
@@ -667,15 +670,10 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             Args:
                 item_id: The plant's stable UUID (from list_objects/get_object).
                 plant_id: The custom-plant id from list_custom_plants.
-                apply_database_size: How to settle a conflicting manual spacing override:
-                    true applies the record's size, false keeps the user's.
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call(
-                    "apply_custom_species",
-                    item_id=item_id,
-                    plant_id=plant_id,
-                    apply_database_size=apply_database_size,
+                    "apply_custom_species", item_id=item_id, plant_id=plant_id
                 )
             )
             return ApplyCustomSpeciesResult(**result)

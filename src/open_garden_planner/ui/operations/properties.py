@@ -1,24 +1,21 @@
 """Property operations (#816): the object property table, type change and plant details.
 
 The bodies behind ``list_object_properties``, ``set_object_properties``,
-``change_object_type``, ``get_plant_details``, ``set_plant_details`` and
-``set_plant_species_fields``. Each is a thin wrapper: it resolves the agent's ids with
-the shared refusal rules (``resolve.py``) and hands the items to the ONE builder the GUI
-uses too:
+``change_object_type``, ``get_plant_details`` and ``set_plant_details``. Each is a
+thin wrapper: it resolves the agent's ids with the shared refusal rules
+(``resolve.py``) and hands the items to the ONE builder the GUI uses too:
 
 - ``ui/object_property_apply.apply_object_properties`` (every Properties panel edit
   builds its command from the same table, ``core/object_properties.py``);
 - :func:`run_object_type_change` here, which the Properties panel's Type combo and
   the canvas context menu's Change Type call with the selection;
 - ``ui/plant_details_apply.plant_details_command`` (the Plant Details panel's
-  instance edit uses the same rule);
-- :func:`species_fields_command` here (the Plant Details panel's species edit, #1168).
+  instance edit uses the same rule).
 
 The GUI runs the same operations (#826): the Properties panel's fields, the canvas
-items' menu toggles, the Plant Details panel's instance fields and its species fields
-call :func:`edit_item_properties`, :func:`edit_plant_details` and
-:func:`edit_plant_species_fields`, which pass the item's id to ``set_object_properties``
-/ ``set_plant_details`` / ``set_plant_species_fields`` with the app's context. The
+items' menu toggles and the Plant Details panel's fields call
+:func:`edit_item_properties` and :func:`edit_plant_details`, which pass the item's
+id to ``set_object_properties`` / ``set_plant_details`` with the app's context. The
 Type combo and the context menu's Change Type call :func:`run_object_type_change`
 with the selection, the body ``change_object_type`` shares.
 """
@@ -41,7 +38,6 @@ from open_garden_planner.ui.object_property_apply import (
 from open_garden_planner.ui.operations.resolve import (
     item_uuid,
     object_type_name,
-    refresh_soil_mismatches,
     resolve_item,
     resolve_plant,
     resolve_read_item,
@@ -49,7 +45,7 @@ from open_garden_planner.ui.operations.resolve import (
 from open_garden_planner.ui.plant_details_apply import plant_details_command, read_plant_details
 
 if TYPE_CHECKING:
-    from open_garden_planner.core.commands import Command, CommandManager, PlantSpeciesEditCommand
+    from open_garden_planner.core.commands import Command, CommandManager
     from open_garden_planner.ui.operations.context import OpContext
 
 _logger = logging.getLogger(__name__)
@@ -304,9 +300,10 @@ def get_plant_details(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
 def set_plant_details(ctx: OpContext, *, item_id: str, details: dict[str, Any]) -> dict[str, Any]:
     """Set a plant's instance fields, dates and traits as ONE undo step (#816).
 
-    Species fields are not accepted here: they have their own operation,
-    ``set_plant_species_fields`` (#1168), which writes the app-wide plant library first
-    (no undo reverses that) and then the plant's record and footprint as one step.
+    Species fields are not accepted here: save the edited record with
+    ``save_custom_plant`` and apply it with ``apply_custom_species`` (#1168), or choose a
+    bundled species with ``set_species``. A plant's species changes only by applying a
+    library record.
     """
     item = resolve_plant(ctx, item_id, "set_plant_details", allow_group_member=True)
     if not isinstance(details, Mapping) or not all(isinstance(k, str) for k in details):
@@ -321,343 +318,6 @@ def set_plant_details(ctx: OpContext, *, item_id: str, details: dict[str, Any]) 
         "item_ids": [item_id],
         "changed_item_ids": [item_id],
     }
-
-
-def _item_radius(item: Any) -> float | None:
-    """The plant's drawn footprint radius in cm, read the panel's way."""
-    value = getattr(item, "radius", None)
-    try:
-        if callable(value):
-            return float(value())
-        if isinstance(value, (int, float)):
-            return float(value)
-    except Exception:
-        pass
-    fallback = getattr(item, "_radius", None)
-    return float(fallback) if isinstance(fallback, (int, float)) else None
-
-
-def _species_edit_fields(old_species: dict[str, Any], fields: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]]:
-    """The whole species record after ``fields``, and which of them really change.
-
-    The base is the plant's current record completed with the model's defaults, exactly as
-    the Plant Details panel holds it (``PlantSpeciesData.from_dict``); every value is
-    checked with the one table in ``core/plant_species_fields.py``.
-
-    Raises:
-        OperationRefused: ``invalid_value`` (a field of the wrong kind or out of range) or
-            ``unknown_field``.
-    """
-    from open_garden_planner.core.plant_species_fields import (
-        SPECIES_FIELD_KEYS,
-        SPECIES_FIELDS,
-        SPECIES_FIELDS_BY_KEY,
-        clean_species_value,
-    )
-    from open_garden_planner.models.plant_data import PlantSpeciesData
-
-    unknown = [key for key in fields if key not in SPECIES_FIELDS_BY_KEY]
-    if unknown:
-        raise OperationRefused(
-            "unknown_field",
-            f"{unknown[0]!r} is not an editable species field; the fields are: "
-            f"{', '.join(SPECIES_FIELD_KEYS)}.",
-        )
-    try:
-        edited = PlantSpeciesData.from_dict(old_species).to_dict()
-    except (KeyError, ValueError, TypeError):
-        raise OperationRefused(
-            "invalid_value",
-            "The plant's species data is incomplete; give it a species with set_species "
-            "first.",
-        ) from None
-    changed: list[str] = []
-    for field in SPECIES_FIELDS:
-        if field.key not in fields:
-            continue
-        try:
-            value = clean_species_value(field, fields[field.key])
-        except ValueError as exc:
-            raise OperationRefused("invalid_value", str(exc)) from None
-        if edited.get(field.key) != value:
-            changed.append(field.key)
-        edited[field.key] = value
-    return edited, changed
-
-
-def _species_resize_radii(
-    item: Any,
-    old_species: dict[str, Any] | None,
-    new_species: dict[str, Any],
-) -> tuple[float | None, float | None]:
-    """Compute (old_radius, new_radius) for a species-dict edit (#558, #1168).
-
-    Precedence: an explicit spacing override, an explicit current/measured
-    spread, or a custom footprint (drawn radius != old species size) wins
-    and the edit resizes nothing. A cleared max_spread preserves geometry
-    rather than collapsing it. Otherwise the footprint diameter follows
-    max_spread_cm, preserving center + rotation pivot via
-    set_radius_centered.
-
-    When the old species has no max_spread there is no species size to
-    conflict with, so the edit adopts the new size even if the drawn
-    radius was hand-placed (undoable, and documented here rather than
-    silently kept).
-    """
-    try:
-        old_max = (old_species or {}).get("max_spread_cm")
-        new_max = new_species.get("max_spread_cm")
-    except Exception:
-        return None, None
-    if new_max == old_max:
-        return None, None
-    if new_max is None:
-        return None, None
-    try:
-        new_max_f = float(new_max)
-    except Exception:
-        return None, None
-    if not new_max_f > 0:
-        return None, None
-    try:
-        if getattr(item, "spacing_radius_cm", None) is not None:
-            return None, None
-    except Exception:
-        pass
-    try:
-        instance = getattr(item, "metadata", {}).get("plant_instance", {}) or {}
-        if instance.get("current_spread_cm") is not None or instance.get("current_diameter_cm") is not None:
-            return None, None
-    except Exception:
-        pass
-    get_radius = getattr(item, "radius", None)
-    current_r: float | None = None
-    try:
-        if callable(get_radius):
-            current_r = float(get_radius())
-        elif isinstance(get_radius, (int, float)):
-            current_r = float(get_radius)
-    except Exception:
-        current_r = None
-    if current_r is None:
-        get_r = getattr(item, "_radius", None)
-        try:
-            current_r = float(get_r) if isinstance(get_r, (int, float)) else None
-        except Exception:
-            current_r = None
-    if current_r is None or not hasattr(item, "set_radius_centered"):
-        return None, None
-    if old_max is not None:
-        try:
-            if abs(current_r - float(old_max) / 2.0) > 1.0:
-                return None, None
-        except Exception:
-            return None, None
-    new_radius = new_max_f / 2.0
-    if abs(new_radius - current_r) < 1e-6:
-        return None, None
-    return current_r, new_radius
-
-
-def _write_species_to_library(
-    ctx: OpContext, edited: dict[str, Any]
-) -> tuple[str | None, str | None]:
-    """Save the edited record to the custom-plant library, outside undo (#559, #1168).
-
-    The Plant Details panel's own rule: a custom record is updated in place, and a record
-    from an API (or one with no library entry) becomes a new custom plant whose id is
-    stamped onto ``edited``. Returns ``(plant_id, "created" | "updated")``.
-    """
-    from open_garden_planner.ui.operations.libraries import save_custom_plant
-
-    plant_id = str(edited.get("source_id") or "")
-    if (
-        edited.get("data_source") == "custom"
-        and plant_id
-        and ctx.plant_library.get_plant(plant_id) is not None
-    ):
-        result = save_custom_plant(ctx, plant_id=plant_id, fields=edited, trusted=True)
-        return str(result["plant_id"]), "updated"
-    edited["data_source"] = "custom"
-    result = save_custom_plant(ctx, fields=edited, trusted=True)
-    new_id = str(result["plant_id"])
-    edited["source_id"] = new_id
-    return new_id, "created"
-
-
-def species_fields_command(
-    library_ctx: OpContext, item: Any, fields: Mapping[str, Any]
-) -> tuple[PlantSpeciesEditCommand, list[str], str | None, str | None]:
-    """ONE ``PlantSpeciesEditCommand`` for a species-field edit; nothing is changed here.
-
-    ``library_ctx`` supplies the custom-plant library (and its refresh hook): the app's
-    context when the operation runs, ``library_context(widget)`` for the panel's no-plan
-    fallback. The library write happens HERE, before the command is built, and is not
-    undoable (#559): a failure raises before the plan changes.
-
-    Returns:
-        The command, the fields that really change, the custom-library record's id and
-        whether it was ``"created"`` or ``"updated"``.
-
-    Raises:
-        OperationRefused: ``no_species`` (the plant carries no species record),
-            ``unchanged``, ``unknown_field``, ``invalid_value``, and whatever
-            ``save_custom_plant`` refuses (for example ``save_failed``).
-    """
-    from open_garden_planner.core.commands import PlantSpeciesEditCommand
-    from open_garden_planner.services.bundled_species_db import merge_calendar_data
-
-    old_species_raw = getattr(item, "metadata", {}).get("plant_species")
-    if not isinstance(old_species_raw, dict):
-        raise OperationRefused(
-            "no_species",
-            f"{item_uuid(item)} has no species data yet; give it a species with "
-            "set_species first.",
-        )
-    old_species = dict(old_species_raw)
-    edited, changed = _species_edit_fields(old_species, fields)
-    if not changed:
-        raise OperationRefused(
-            "unchanged", f"{item_uuid(item)} already has these species fields; nothing to change."
-        )
-    plant_id, library_detail = _write_species_to_library(library_ctx, edited)
-    new_species = merge_calendar_data(edited)
-    # The bundled overlay must not silently discard what was just edited:
-    # ``merge_calendar_data`` prioritises the bundled DB, and ``family``/
-    # ``nutrient_demand`` are both calendar fields AND form fields. On this edit
-    # path the committed values win; the overlay still fills every other calendar
-    # field (#559).
-    for key in ("family", "nutrient_demand"):
-        new_species[key] = edited.get(key)
-    old_radius, new_radius = _species_resize_radii(item, old_species, new_species)
-    old_spacing = getattr(item, "spacing_radius_cm", None)
-    command = PlantSpeciesEditCommand(
-        item,
-        old_species,
-        new_species,
-        old_radius=old_radius,
-        new_radius=new_radius,
-        old_spacing_override=old_spacing,
-        new_spacing_override=old_spacing,
-    )
-    command._cmd_kind = "species"
-    return command, changed, plant_id, library_detail
-
-
-def _finish_species_edit(item: Any) -> None:
-    """Repaint the plant and tell the plan's derived views it changed (no command)."""
-    from open_garden_planner.ui.canvas.items.garden_item import note_plan_changed
-
-    if hasattr(item, "prepareGeometryChange"):
-        item.prepareGeometryChange()
-    if hasattr(item, "update"):
-        item.update()
-    note_plan_changed(item.scene())
-
-
-@operation(domain="properties", effect="plan_write", gate="write_token")
-def set_plant_species_fields(
-    ctx: OpContext,
-    *,
-    item_id: str,
-    fields: dict[str, Any],
-    merge_into_last: bool = False,
-) -> dict[str, Any]:
-    """Change one placed plant's own species fields as ONE undo step (#1168).
-
-    The fields are the Plant Details panel's species fields (``core/plant_species_fields``):
-    common and scientific name, family, cycle, flower type, pollination, sun and water
-    needs, maximum height and spread, edibility, hardiness, pH and the nutrient demands.
-    The same order as the panel: the custom-plant library record is written first (an
-    API-sourced record becomes a custom plant; NOT an undo step, #559), then the plant's
-    merged species record and, when the footprint follows the species size, its radius are
-    one ``PlantSpeciesEditCommand``.
-
-    ``merge_into_last`` is GUI-only (``core.operations.GUI_ONLY_KWARGS``): a spin drag's
-    tick folds into the gesture's first command instead of pushing one step per tick.
-    """
-    item = resolve_plant(ctx, item_id, "set_plant_species_fields", allow_group_member=True)
-    if not isinstance(fields, Mapping):
-        raise OperationRefused(
-            "invalid_value", "fields must be an object of species field keys to values."
-        )
-    from open_garden_planner.core.commands import PlantSpeciesEditCommand
-
-    command, changed, plant_id, library_detail = species_fields_command(ctx, item, fields)
-    manager = ctx.command_manager
-    pending = manager.peek_undo() if merge_into_last else None
-    if (
-        merge_into_last
-        and isinstance(pending, PlantSpeciesEditCommand)
-        and getattr(pending, "_cmd_kind", None) == "species"
-        and getattr(pending, "_item", None) is item
-    ):
-        pending.merge_from(command)
-    else:
-        manager.execute(command)
-    _finish_species_edit(item)
-    refresh_soil_mismatches(ctx)
-    return {
-        "action": "set_plant_species_fields",
-        "item_id": item_id,
-        "undo_description": command.english_description,
-        "changed_fields": changed,
-        "radius_cm": _item_radius(item),
-        "max_spread_cm": item.metadata["plant_species"].get("max_spread_cm"),
-        "custom_plant_id": plant_id,
-        "custom_plant_detail": library_detail,
-    }
-
-
-def edit_plant_species_fields(
-    widget: Any,
-    item: Any,
-    fields: Mapping[str, Any],
-    command_manager: Any = None,
-    *,
-    merge_into_last: bool = False,
-) -> bool:
-    """A Plant Details panel species edit: ``set_plant_species_fields`` as ONE undo step.
-
-    Returns ``False`` (nothing pushed, nothing shown) when the edit changes nothing or is
-    refused: the panel's widgets offer only valid values on a plant the user could select,
-    so a refusal is logged, never raised out of a Qt slot. A plant in no plan's scene (a
-    loose item in a test) has no plan to write: its record and footprint are edited
-    directly, as the panel always did.
-    """
-    from open_garden_planner.ui.operations.context import (
-        in_plan_scene,
-        item_context,
-        library_context,
-    )
-
-    if not in_plan_scene(item):
-        try:
-            command, _changed, _plant_id, _detail = species_fields_command(
-                library_context(widget), item, fields
-            )
-        except OperationRefused as refused:
-            if refused.code != "unchanged":
-                _logger.warning("Plant species edit refused: %s", refused)
-            return False
-        command.execute()
-        _finish_species_edit(item)
-        return True
-    context = item_context(widget, item, command_manager)
-    if context is None:  # an item in a plan's scene has a context
-        return False
-    try:
-        set_plant_species_fields(
-            context,
-            item_id=str(item_uuid(item)),
-            fields=dict(fields),
-            merge_into_last=merge_into_last,
-        )
-    except OperationRefused as refused:
-        if refused.code != "unchanged":
-            _logger.warning("Plant species edit refused: %s", refused)
-        return False
-    return True
 
 
 @operation(domain="properties", effect="plan_write", gate="write_token")
