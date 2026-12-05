@@ -41,7 +41,6 @@ LAB_SOIL_CODES: frozenset[str] = LAB_SOIL_READING_CODES | frozenset({
     "not_a_bed",
     "record_not_found",
     "unchanged",
-    "kit_record",
     "empty_date",
 })
 
@@ -1939,7 +1938,10 @@ def edit_lab_soil_test(
     REPLACES the laboratory readings of one record with the ``ppm`` set given (a
     nutrient left out is cleared), and with it the pH, texture and notes; the date
     stays unless ``date`` is given. It is ``edit_soil_test``'s counterpart: that one
-    REFUSES a lab record, this one REFUSES a kit record (``kit_record``).
+    REFUSES a lab record, this one writes the laboratory fields. A Rapitest kit
+    record is converted to a laboratory record when a non-empty ``ppm`` is given
+    (the dialog's mode switch does this through the same body); with no reading the
+    conversion is refused (``empty_ppm``).
 
     The kit levels the record already carries are kept, as ``edit_soil_test`` keeps
     a record's ppm values, so editing a laboratory reading cannot silently change
@@ -1962,17 +1964,6 @@ def edit_lab_soil_test(
     existing = records.find_record(ctx.soil_service.get_history(target_id).records, record_id)
     if existing is None:
         raise records.no_soil_record(target_id, record_id)
-    has_ppm = any(
-        getattr(existing, f"{name}_ppm", None) is not None
-        for name in ("n", "p", "k", "ca", "mg", "s")
-    )
-    if existing.mode != "lab" and not has_ppm:
-        raise OperationRefused(
-            "kit_record",
-            "This soil test was recorded on the Rapitest kit scale (mode 'kit'), not from "
-            "a laboratory report. Its readings are edited with edit_soil_test; "
-            "edit_lab_soil_test only changes laboratory ppm readings.",
-        )
     if date is not None and (not isinstance(date, str) or not date.strip()):
         raise OperationRefused(
             "empty_date",

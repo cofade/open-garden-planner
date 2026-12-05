@@ -240,6 +240,7 @@ def _lab_history_dialog(
         existing_history=history,
         project_manager=window._project_manager,
         operation_context=window._agent_host.op_context,
+        refusal_messages=window.lab_soil_refusal_messages(),
     )
 
 
@@ -263,7 +264,8 @@ def test_a_stored_date_outside_the_plan_range_survives_a_history_edit(
         assert sub._edit_mode is True
         assert sub._date_edit.date().year() == 1960  # not clamped on load
         sub.set_values(notes="revised")
-        return QDialog.DialogCode.Accepted
+        sub._on_save()
+        return sub.result()
 
     monkeypatch.setattr(SoilTestDialog, "exec", accept)
     dialog._on_edit_record(old)
@@ -277,7 +279,8 @@ def test_a_stored_date_outside_the_plan_range_survives_a_history_edit(
 def test_a_lab_history_edit_clearing_every_ppm_is_refused(
     window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A lab record's History edit runs edit_lab_soil_test; the empty ppm is refused."""
+    """A lab record's History edit runs edit_lab_soil_test; the empty ppm is refused
+    with translated feedback, and the editor stays open."""
     from open_garden_planner.models.soil_test import SoilTestRecord
     from open_garden_planner.ui.operations.records import add_soil_record
 
@@ -288,15 +291,126 @@ def test_a_lab_history_edit_clearing_every_ppm_is_refused(
     depth = _depth(window)
     dialog = _lab_history_dialog(window, bed, old)
     qtbot.addWidget(dialog)
+    warnings: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        QMessageBox, "warning",
+        lambda _parent, title, text, *_a, **_k: warnings.append((title, text)),
+    )
 
     def accept(sub: SoilTestDialog) -> QDialog.DialogCode:
         for spin in sub._ppm_spins.values():
             spin.setValue(0.0)
         sub.set_values(notes="revised")
-        return QDialog.DialogCode.Accepted
+        sub._on_save()
+        return sub.result()
 
     monkeypatch.setattr(SoilTestDialog, "exec", accept)
     dialog._on_edit_record(old)
     record = window._soil_service.get_history(bed).records[0]
     assert (record.n_ppm, record.notes) == (40.0, "old")
     assert _depth(window) == depth
+    assert warnings == [
+        ("Soil test not saved", "Enter at least one laboratory reading in ppm")]
+
+
+def test_a_kit_history_edit_switched_to_lab_validates_and_converts(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The dialog's mode switch runs the same lab validation and conversion as the tool."""
+    from open_garden_planner.models.soil_test import SoilTestRecord
+    from open_garden_planner.ui.operations.records import add_soil_record
+
+    bed = _add_bed(window)
+    kit = SoilTestRecord(
+        date="2026-04-01", ph=6.0, n_level=2, k_level=3, mode="kit", notes="old")
+    add_soil_record(window._agent_host.op_context, bed, kit)
+    window.canvas_view.command_manager.clear()
+    depth = _depth(window)
+    dialog = _lab_history_dialog(window, bed, kit)
+    qtbot.addWidget(dialog)
+
+    def accept(sub: SoilTestDialog) -> QDialog.DialogCode:
+        sub.set_values(mode="lab", ppm={"n_ppm": 40.0})
+        sub._on_save()
+        return sub.result()
+
+    monkeypatch.setattr(SoilTestDialog, "exec", accept)
+    dialog._on_edit_record(kit)
+    record = window._soil_service.get_history(bed).records[0]
+    assert (record.id, record.mode, record.n_ppm, record.n_level, record.k_level) == (
+        kit.id, "lab", 40.0, 2, 3)
+    assert _depth(window) == depth + 1
+
+
+def test_a_kit_history_edit_switched_to_lab_empty_is_refused(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A kit record switched to Lab with no reading is refused, not stored empty."""
+    from open_garden_planner.models.soil_test import SoilTestRecord
+    from open_garden_planner.ui.operations.records import add_soil_record
+
+    bed = _add_bed(window)
+    kit = SoilTestRecord(date="2026-04-01", ph=6.0, n_level=2, mode="kit", notes="old")
+    add_soil_record(window._agent_host.op_context, bed, kit)
+    window.canvas_view.command_manager.clear()
+    depth = _depth(window)
+    dialog = _lab_history_dialog(window, bed, kit)
+    qtbot.addWidget(dialog)
+    warnings: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        QMessageBox, "warning",
+        lambda _parent, title, text, *_a, **_k: warnings.append((title, text)),
+    )
+
+    def accept(sub: SoilTestDialog) -> QDialog.DialogCode:
+        sub.set_values(mode="lab")
+        sub._on_save()
+        return sub.result()
+
+    monkeypatch.setattr(SoilTestDialog, "exec", accept)
+    dialog._on_edit_record(kit)
+    record = window._soil_service.get_history(bed).records[0]
+    assert (record.mode, record.n_ppm, record.notes) == ("kit", None, "old")
+    assert _depth(window) == depth
+    assert warnings == [
+        ("Soil test not saved", "Enter at least one laboratory reading in ppm")]
+
+
+def test_a_notes_only_lab_history_edit_preserves_stored_reading_precision(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A measured 0.0 and 12.345 survive a notes-only edit of one-decimal widgets."""
+    from open_garden_planner.models.soil_test import SoilTestRecord
+    from open_garden_planner.ui.operations.records import add_soil_record
+
+    bed = _add_bed(window)
+    old = SoilTestRecord(
+        date="2026-04-01", ph=6.45, n_ppm=0.0, p_ppm=12.345, mode="lab", notes="old")
+    add_soil_record(window._agent_host.op_context, bed, old)
+    window.canvas_view.command_manager.clear()
+    dialog = _lab_history_dialog(window, bed, old)
+    qtbot.addWidget(dialog)
+
+    def accept(sub: SoilTestDialog) -> QDialog.DialogCode:
+        sub.set_values(notes="revised")
+        sub._on_save()
+        return sub.result()
+
+    monkeypatch.setattr(SoilTestDialog, "exec", accept)
+    dialog._on_edit_record(old)
+    record = window._soil_service.get_history(bed).records[0]
+    assert (record.n_ppm, record.p_ppm, record.ph, record.notes) == (
+        0.0, 12.345, 6.45, "revised")
+    assert (record.date, record.mode) == ("2026-04-01", "lab")
+
+    # A genuinely changed reading still applies, and the untouched zero survives.
+    def change(sub: SoilTestDialog) -> QDialog.DialogCode:
+        sub._ppm_spins["p_ppm"].setValue(13.7)
+        sub._on_save()
+        return sub.result()
+
+    monkeypatch.setattr(SoilTestDialog, "exec", change)
+    dialog._on_edit_record(record)
+    changed = window._soil_service.get_history(bed).records[0]
+    assert (changed.n_ppm, changed.p_ppm, changed.ph) == (0.0, 13.7, 6.45)
+    assert changed.notes == "revised"

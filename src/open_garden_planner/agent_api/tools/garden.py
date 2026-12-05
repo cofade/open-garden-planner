@@ -1489,20 +1489,21 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             you leave out is CLEARED, not kept, so read the test with
             list_soil_tests and send every reading you want to keep. `ph` and
             `notes` are replaced too (null clears them); `soil_texture` is replaced
-            (null clears it); the date stays unless you pass `date`. The existing
-            Rapitest kit levels, if the record carries any, are kept. The test's id
-            stays. ONE call is ONE undo step: a single Ctrl+Z restores the test
-            exactly. The soil mismatch borders, the reminder badges, the planting
-            calendar and the Tasks tab refresh.
+            (null clears it); the date stays unless you pass `date`. A Rapitest kit
+            record is converted to a laboratory record by passing a non-empty `ppm`
+            (its kit levels are kept); the Soil Test dialog's mode switch runs the
+            same conversion. The test's id stays. ONE call is ONE undo step: a single
+            Ctrl+Z restores the test exactly. The soil mismatch borders, the reminder
+            badges, the planting calendar and the Tasks tab refresh.
 
             Refused, leaving the plan and the undo stack untouched, when the test is
-            not found (see list_soil_tests); its mode is 'kit' and it carries no ppm
-            value (use edit_soil_test); `ppm` is empty or has an unknown key; a ppm
-            value is not a finite number or is negative or above 100000; `ph` is
-            outside 0.0-14.0; `soil_texture` is not one of sandy, loamy, clayey,
-            compacted; `date` is empty, not ISO YYYY-MM-DD or outside the plan's
-            supported range; bed_id is unknown or names an object that holds no
-            soil; or the values equal the stored ones.
+            not found (see list_soil_tests); a kit record is converted without any
+            ppm reading (`ppm` is empty); `ppm` has an unknown key; a ppm value is
+            not a finite number or is negative or above 100000; `ph` is outside
+            0.0-14.0; `soil_texture` is not one of sandy, loamy, clayey, compacted;
+            `date` is empty, not ISO YYYY-MM-DD or outside the plan's supported
+            range; bed_id is unknown or names an object that holds no soil; or the
+            values equal the stored ones.
 
             Pass bed_id=None for a plan-wide default test, as in record_soil_test.
 
