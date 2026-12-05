@@ -81,7 +81,7 @@ class SoilTestDialog(QDialog):
         edit_mode: bool = False,
         project_manager: Any | None = None,
         operation_context: Any | None = None,
-        save_handler: Callable[[SoilTestRecord], None] | None = None,
+        save_handler: Callable[[SoilTestRecord], bool | None] | None = None,
         refusal_messages: Mapping[str, str] | None = None,
     ) -> None:
         """Initialise the dialog.
@@ -109,10 +109,12 @@ class SoilTestDialog(QDialog):
             operation_context: Optional ``OpContext`` the History tab's Edit and Delete
                 run through (issue #171, #820): they call the soil record helpers, so a
                 dialog edit and an agent edit are the same undo step.
-            save_handler: Edit mode only: the callable that writes the accepted record
-                (the History tab passes one that runs ``edit_lab_soil_test`` or the kit
-                helper). It may raise ``OperationRefused``; the dialog then stays open
-                and shows the translated refusal instead of accepting.
+            save_handler: The callable that writes the accepted record (the window's
+                new-record save, or the History tab's edit). It runs BEFORE the dialog
+                accepts and returns whether it wrote a record (``False``: nothing
+                changed, for the status bar). It may raise ``OperationRefused``; the
+                dialog then stays open with the entered values and shows the translated
+                refusal instead of accepting.
             refusal_messages: The ``code -> translated text`` map ``save_handler``'s
                 refusals are shown with (the window's ``lab_soil_refusal_messages``).
         """
@@ -125,6 +127,7 @@ class SoilTestDialog(QDialog):
         self._operation_context = operation_context
         self._save_handler = save_handler
         self._refusal_messages = dict(refusal_messages or {})
+        self._last_save_result: bool | None = None
         self._existing_history = existing_history
         # F6: global default records merged into the History tab list (sparklines
         # plot bed records only). None when this dialog is for the global target.
@@ -201,12 +204,17 @@ class SoilTestDialog(QDialog):
             from open_garden_planner.core.tools.refusal_messages import message_for
 
             try:
-                self._save_handler(self.result_record())
+                self._last_save_result = self._save_handler(self.result_record())
             except OperationRefused as refused:
                 text = message_for(self._refusal_messages, refused)
                 QMessageBox.warning(self, self.tr("Soil test not saved"), text)
                 return
         self.accept()
+
+    @property
+    def last_save_result(self) -> bool | None:
+        """Whether the last Save wrote a record (``False``: nothing changed)."""
+        return self._last_save_result
 
     def _remember_loaded_widgets(self) -> None:
         """Snapshot what the one-decimal pH/ppm widgets display after loading."""
