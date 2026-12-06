@@ -33,9 +33,13 @@ it casts no shadow (the plan gives a surface no height).
   untinted part under the same name, so the same presets show it.
 - **MULCH**: on its painted bark loose chips — low bevelled slabs, never
   upright — in the item's colour, and a ragged row of them along its border,
-  spilling up to 2.5 cm past it. Only while its fill is the MULCH pattern
-  (``params["surface_pattern"]``): another pattern is painted flat, as drawn. A
-  mulch bed the user gave a height is the raised solid (``raised_surface``).
+  chip centres up to ``MULCH_SPILL_CM`` (2 cm) past it, the chips themselves
+  reaching up to ``MULCH_REACH_CM``. None where an item painted above the bed covers
+  it (``params["lawn_cutouts"]``, a later lawn's, path's or bed's outline: the
+  snapshot's), nor within ``MULCH_CUTOUT_CLEARANCE_CM`` of one. Only while its fill
+  is the MULCH pattern (``params["surface_pattern"]``): another pattern is painted
+  flat, as drawn. A mulch bed the user gave a height is the raised solid
+  (``raised_surface``).
 
 Relief stays inside the footprint plus 10 cm (issue #388's truth gate) and low —
 the tallest is a deck's boards, 6 cm — except a meadow's: grass up to
@@ -181,6 +185,14 @@ EDGE_CHIP_LENGTH_CM: Final = (6.0, 11.0)
 EDGE_CHIP_WIDTH_CM: Final = (2.6, 4.4)
 MULCH_REACH_CM: Final = (math.hypot(MULCH_SPILL_CM, 0.45 * EDGE_CHIP_EVERY_CM)
                          + math.hypot(EDGE_CHIP_LENGTH_CM[1] / 2.0, EDGE_CHIP_WIDTH_CM[1] / 2.0))
+#: How far past a mulch bed's outline a lawn grows no blade (the bed's cut-out in the
+#: lawn): the spill plus a border chip's widest width, so no blade roots in a border
+#: chip (3D review of #1046: 6-14 blade roots a bed grew out of chips at 2 cm).
+MULCH_LAWN_CLEARANCE_CM: Final = MULCH_SPILL_CM + EDGE_CHIP_WIDTH_CM[1]
+#: How far from an item painted above the bed (its cut-out) a chip's centre must lie:
+#: half a border chip's widest width, so a chip does not lie across a later path's kerb
+#: or a later lawn's edge (3D review of #1046).
+MULCH_CUTOUT_CLEARANCE_CM: Final = EDGE_CHIP_WIDTH_CM[1] / 2.0
 #: The fill pattern a mulch bed's relief belongs to; any other gets none.
 MULCH_PATTERN: Final = "MULCH"
 #: Loose chips on a mulch bed, low enough that a plant or a bench in the bed still
@@ -705,6 +717,31 @@ def _on_regions(points: F64, record: Record) -> np.ndarray:
     return on
 
 
+def _near_rings(points: F64, rings: list[F64], margin: float) -> np.ndarray:
+    """Which ``points`` lie inside one of ``rings`` (even-odd) or within ``margin`` of
+    its edges — the rings grown by ``margin``. Rings only test the points in their box."""
+    hit = np.zeros(len(points), dtype=bool)
+    for ring in rings:
+        low, high = ring.min(axis=0) - margin, ring.max(axis=0) + margin
+        near = ~hit & (points[:, 0] >= low[0]) & (points[:, 0] <= high[0]) \
+            & (points[:, 1] >= low[1]) & (points[:, 1] <= high[1])
+        if not near.any():
+            continue
+        index = np.flatnonzero(near)
+        candidates = points[index]
+        inside = _inside(candidates, ring)
+        start, edge = ring, np.roll(ring, -1, axis=0) - ring
+        length2 = np.maximum((edge * edge).sum(axis=1), 1e-12)
+        close = np.zeros(len(index), dtype=bool)
+        for chunk in range(0, len(index), 256):   # bounded: 256 points x the ring's edges
+            p = candidates[chunk:chunk + 256, None, :]
+            t = np.clip(((p - start) * edge).sum(axis=2) / length2, 0.0, 1.0)
+            gap = p - (start + t[..., None] * edge)
+            close[chunk:chunk + 256] = ((gap * gap).sum(axis=2) <= margin * margin).any(axis=1)
+        hit[index[inside | close]] = True
+    return hit
+
+
 def _mulch_chips(record: Record, plan: F64) -> Mesh:
     """Loose bark chips on the painted bed: a ragged row along its border
     (``_edge_chips``) and some drawn area-weighted from its triangles (each whose corners
@@ -738,6 +775,10 @@ def _mulch_chips(record: Record, plan: F64) -> Mesh:
         centres = np.concatenate([centres, inner[keep]])
         sizes = np.concatenate([sizes, inner_sizes[keep]])
         angles = np.concatenate([angles, inner_angles[keep]])
+    rings = _cutouts(record)
+    if rings and len(centres):   # an item painted above the bed hides its bark: no chip there
+        off = ~_near_rings(centres, rings, MULCH_CUTOUT_CLEARANCE_CM)
+        centres, sizes, angles = centres[off], sizes[off], angles[off]
     n = len(centres)
     if not n:
         return Mesh.empty()

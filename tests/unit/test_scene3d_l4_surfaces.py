@@ -641,14 +641,117 @@ def test_flat_mulch_on_a_lawn_cuts_its_blades_out_with_the_spill() -> None:
                             params={"seed": "bed", "surface_pattern": "MULCH"}), 0.0, 0.0)
     whole, cut = _blade_roots_cut(bed)
     inside = lambda roots, grow: (np.abs(roots[:, 0]) < 200.0 + grow) & (np.abs(roots[:, 1]) < 200.0 + grow)  # noqa: E731
+    clear = surfaces.MULCH_LAWN_CLEARANCE_CM
+    assert clear == pytest.approx(surfaces.MULCH_SPILL_CM + surfaces.EDGE_CHIP_WIDTH_CM[1])
     assert inside(whole, 0.0).sum() > 100                  # there were blades under it …
-    assert not inside(cut, surfaces.MULCH_SPILL_CM - 0.6).any()   # … none grows through it or its spill
-    assert len(cut) > 0.9 * len(whole) - inside(whole, surfaces.MULCH_SPILL_CM + 0.6).sum()
+    assert not inside(cut, clear - 0.6).any()              # … none grows through it or its chips
+    assert len(cut) > 0.9 * len(whole) - inside(whole, clear + 0.6).sum()
     # another pattern has no spill: its cut-out is the outline
     gravel = dataclasses.replace(bed, params=Params({"seed": "bed", "surface_pattern": "GRAVEL"}))
     _whole, cut = _blade_roots_cut(gravel)
     assert not inside(cut, -0.01).any()
     assert inside(cut, surfaces.MULCH_SPILL_CM).any()
+
+
+def _under_chips(points: np.ndarray, part) -> np.ndarray:  # noqa: ANN001 - a MeshPart
+    """Which plan ``points`` lie under a chip: inside one of its triangles seen from above."""
+    tris = part.mesh.positions.astype(np.float64)[:, :2].reshape(-1, 3, 2)
+    under = np.zeros(len(points), dtype=bool)
+    for chip in tris.reshape(-1, CHIP_TRIANGLES, 3, 2):
+        low, high = chip.reshape(-1, 2).min(axis=0), chip.reshape(-1, 2).max(axis=0)
+        near = np.flatnonzero(((points >= low) & (points <= high)).all(axis=1))
+        for a, b, c in chip:
+            p = points[near]
+            d1 = (p[:, 0] - b[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (p[:, 1] - b[1])
+            d2 = (p[:, 0] - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (p[:, 1] - c[1])
+            d3 = (p[:, 0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (p[:, 1] - a[1])
+            neg, pos = (d1 < 0) | (d2 < 0) | (d3 < 0), (d1 > 0) | (d2 > 0) | (d3 > 0)
+            under[near[~(neg & pos)]] = True
+    return under
+
+
+def test_no_lawn_blade_grows_out_of_a_border_chip() -> None:
+    """3D review of #1046: the lawn's cut-out grown by the 2 cm spill alone left 6-14 blade
+    roots a bed under the border chips, which reach 6-7 cm past the outline. Grown by the
+    spill plus a chip's width, the blades stop at the chips."""
+    bed = at(polygon_record("MULCH", rectangle(400.0, 400.0), None, item_id="bed",
+                            params={"seed": "bed", "surface_pattern": "MULCH"}), 0.0, 0.0)
+    whole, cut = _blade_roots_cut(bed)
+    (chips,) = REGISTRY.build(painted(bed))
+    assert _under_chips(whole, chips).sum() > 50          # the uncut lawn grew under the chips …
+    assert _under_chips(cut, chips).sum() <= 2            # … the cut one (nearly) never does
+
+
+def _flat_mulch(item_id: str = "bed") -> object:
+    return at(painted(polygon_record("MULCH", rectangle(200.0, 200.0), None, item_id=item_id,
+                                     params={"seed": item_id, "surface_pattern": "MULCH"})), 0.0, 0.0)
+
+
+def _chip_centres(parts) -> np.ndarray:  # noqa: ANN001 - the built parts
+    if not parts:
+        return np.zeros((0, 2))
+    (part,) = parts
+    return _chips(part)[:, :, :2].mean(axis=1)
+
+
+@pytest.mark.parametrize("bed_first", [True, False], ids=["under-lawn", "over-lawn"])
+def test_a_mulch_bed_under_a_later_lawn_grows_no_chips(bed_first: bool) -> None:
+    """3D review of #1046: a bed drawn before the lawn is hidden by it in 2D, but its
+    chips lay on the grass in 3D. The later lawn is the bed's cut-out: no chip."""
+    lawn = at(painted(polygon_record("LAWN", rectangle(800.0, 800.0), None, item_id="lawn")), 0.0, 0.0)
+    bed = _flat_mulch()
+    records = {r.item_id: r for r in ((bed, lawn) if bed_first else (lawn, bed))}
+    with_context(records)
+    assert bool(records["bed"].params.get("lawn_cutouts")) is bed_first
+    chips = _chip_centres(REGISTRY.build(records["bed"]))
+    assert (len(chips) == 0) is bed_first
+
+
+def test_no_mulch_chip_lies_on_a_path_painted_over_the_bed() -> None:
+    """3D review of #1046: a gravel path painted across a bed kept the bed's chips on its
+    gravel and kerb. No chip centre lies within the path's stroke grown by
+    ``MULCH_CUTOUT_CLEARANCE_CM``; the rest of the bed keeps its chips."""
+    bed = _flat_mulch()
+    path = painted(line_record("PATH", ((-300.0, 0.0), (300.0, 0.0)), None, width=60.0,
+                               style="GRAVEL_PATH", item_id="path"))
+    records = {"bed": bed, "path": path}
+    with_context(records)
+    assert records["bed"].params.get("lawn_cutouts")
+    before = _chip_centres(REGISTRY.build(bed))
+    after = _chip_centres(REGISTRY.build(records["bed"]))
+    reach = 30.0 + surfaces.MULCH_CUTOUT_CLEARANCE_CM
+    assert (np.abs(before[:, 1]) < reach).sum() > 10      # the uncut bed had chips there …
+    assert not (np.abs(after[:, 1]) < reach - 1e-6).any()  # … the cut one has none
+    assert len(after) > 0.5 * (np.abs(before[:, 1]) >= reach).sum()
+    # a path painted UNDER the bed is hidden by it: the bed keeps every chip
+    records = {"path": path, "bed": bed}
+    with_context(records)
+    assert not records["bed"].params.get("lawn_cutouts")
+
+
+def test_the_mulch_presets_stay_dark_enough_not_to_clip_at_noon() -> None:
+    """3D review of #1046: the MULCH picture's bright chips reach several times its mean,
+    and pine (#a87d52) and cedar (#9a5a3a) clipped 19 % and 16 % of their beds' pixels
+    to white at noon on High (bark, its brightest channel 122, 3.5 %); at 138 they clip
+    7.6 % and 7.1 %. Each preset's brightest channel stays at most 138; the four stay
+    apart and recognised."""
+    from PyQt6.QtGui import QColor
+
+    from open_garden_planner.core.fill_patterns import (
+        GRAVEL_COLOR_MATCH,
+        MULCH_COLORS,
+        mulch_color_key,
+    )
+
+    colours = {key: QColor(hex_rgb) for key, _name, hex_rgb in MULCH_COLORS}
+    for key, colour in colours.items():
+        assert max(colour.red(), colour.green(), colour.blue()) <= 138, key
+        assert mulch_color_key(colour) == key
+    rgb = {key: np.array([c.red(), c.green(), c.blue()], dtype=float) for key, c in colours.items()}
+    for one in rgb:
+        for other in rgb:
+            if one < other:
+                assert np.linalg.norm(rgb[one] - rgb[other]) > 2.0 * GRAVEL_COLOR_MATCH, (one, other)
 
 
 # ── ponds ────────────────────────────────────────────────────────────────────

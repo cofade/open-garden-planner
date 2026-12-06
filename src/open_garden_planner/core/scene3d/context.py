@@ -15,13 +15,16 @@ the record's own frame, once every record exists (``with_context``):
   ``params["lawn_cutouts"]`` holds the outer outlines of every such record
   (painted on the ground, no height, not a plant, later in paint order; or
   enclosed) whose box meets the lawn's, in the lawn's frame — a pond's grown by its
-  coping (``POND_CLEARANCE_CM``), a mulch bed's by its bark's spill (``MULCH_SPILL_CM``),
+  coping (``POND_CLEARANCE_CM``), a mulch bed's by its border chips
+  (``MULCH_LAWN_CLEARANCE_CM``),
   an open gravel or dirt path's the rounded stroke the
   canvas paints (``ROUND_PATH_STYLES``), a stepping-stone path's each painted stone —
   the path itself is not a continuous surface, so grass grows and a rake runs between
   its stones (#998). At most
   ``MAX_CUTOUTS`` outlines and ``MAX_CUTOUT_VERTICES`` vertices, the largest
-  first: beyond that, the smallest items let blades through.
+  first: beyond that, the smallest items let blades through. A SAND court's rake and
+  a flat MULCH bed's chips take the same param from the same pass — for them a later
+  lawn is a cut-out too (a bed drawn under the lawn is hidden in 2D, 3D review of #1046).
 - **How many blades a lawn grows** is the PLAN's to say: ``params["lawn_blades"]``
   shares ``MAX_PLAN_BLADES`` among the plan's lawns by area (each lawn its own
   density and ``surfaces.MAX_BLADES`` at most; what a capped or small lawn cannot
@@ -51,8 +54,8 @@ from .builders.surfaces import (
     BLADES_PER_M2,
     COPING_OUT_CM,
     MOSS_BLADES_PER_M2,
+    MULCH_LAWN_CLEARANCE_CM,
     MULCH_PATTERN,
-    MULCH_SPILL_CM,
     is_moss,
     is_sand,
     pond_regions,
@@ -237,10 +240,10 @@ def _cutout_rings(record: Record) -> list[tuple[tuple[float, float], ...]]:
         return [_keyhole(grown, holes) for outer, holes in pond_regions(record)
                 for grown in grown_polygon(outer, POND_CLEARANCE_CM)]
     if record.kind == "MULCH" and record.params.get(PARAM_SURFACE_PATTERN, MULCH_PATTERN) == MULCH_PATTERN:
-        # a mulch bed's bark spills past its outline (``surfaces.MULCH_SPILL_CM``): no
-        # blade grows through the spill
+        # a mulch bed's border chips spill past its outline: no blade grows through a
+        # chip (``surfaces.MULCH_LAWN_CLEARANCE_CM``, the spill plus a chip's width)
         return [_keyhole(grown, holes) for outer, holes in record.regions
-                for grown in grown_polygon(outer, MULCH_SPILL_CM)]
+                for grown in grown_polygon(outer, MULCH_LAWN_CLEARANCE_CM)]
     width = record.path_width_cm
     style = record.params.get(PARAM_PATH_STYLE)
     if record.kind == "PATH" and style == "STEPPING_STONES" and width:
@@ -301,7 +304,13 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
     sands = [index for index, item_id in enumerate(order)
              if records[item_id].kind != "LAWN" and records[item_id].footprints
              and is_sand(records[item_id])]
-    if not lawns and not sands:
+    # 3D review of #1046: a mulch bed's chips stop where an item painted above it covers
+    # its bark — a later lawn too (a bed drawn under the lawn is hidden in 2D).
+    mulches = [index for index, item_id in enumerate(order)
+               if records[item_id].kind == "MULCH" and records[item_id].footprints
+               and records[item_id].height_cm is None
+               and records[item_id].params.get(PARAM_SURFACE_PATTERN, MULCH_PATTERN) == MULCH_PATTERN]
+    if not lawns and not sands and not mulches:
         return
     lawn_set = set(lawns)
     candidates = []  # every record that cuts a ground surface it lies on: collected once
@@ -329,7 +338,7 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
         {index: MOSS_BLADES_PER_M2 if is_moss(records[order[index]]) else BLADES_PER_M2
          for index in lawns},
     )
-    for index in [*lawns, *sands]:
+    for index in [*lawns, *sands, *mulches]:
         item_id = order[index]
         target = records[item_id]
         merged: dict[str, object] = {}

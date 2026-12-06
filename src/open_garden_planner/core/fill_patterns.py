@@ -430,11 +430,14 @@ def gravel_color_key(color: QColor) -> str | None:
 
 #: The mulch types the properties panel offers: (key, English name, fill colour). Plain
 #: fill colours like the gravel ones (a plan stores only the colour); the luminance-map
-#: tint turns the bark-chip picture into each.
+#: tint turns the bark-chip picture into each. Cedar and pine stay this dark (brightest
+#: channel 138 at most): the picture's bright chips reach several times its mean, and
+#: #9a5a3a / #a87d52 clipped 16-20 % of a bed's pixels to white in the noon 3D view on
+#: High; these clip 7.1 / 7.6 % (bark 3.6 %), hues within 2 degrees (3D review of #1046).
 MULCH_COLORS: tuple[tuple[str, str, str], ...] = (
     ("bark", "Bark", "#7a5234"),
-    ("cedar", "Cedar", "#9a5a3a"),
-    ("pine", "Pine", "#a87d52"),
+    ("cedar", "Cedar", "#84462a"),
+    ("pine", "Pine", "#8a6845"),
     ("black", "Black", "#3a3027"),
 )
 
