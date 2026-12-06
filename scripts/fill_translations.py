@@ -22,6 +22,7 @@ from scripts.translation_gate_translations import TRANSLATIONS as _GATE_TRANSLAT
 from scripts.translations_3d_backlog import DE as _BACKLOG_3D_TRANSLATIONS
 from scripts.translations_826_group_a import DE as _GROUP_A_TRANSLATIONS
 from scripts.translations_826_group_b1 import DE as _GROUP_B1_TRANSLATIONS
+from scripts.translations_arizona import DE as _ARIZONA_TRANSLATIONS
 from scripts.translations_examples import DE as _EXAMPLES_TRANSLATIONS
 from scripts.translations_exports import DE as _EXPORTS_TRANSLATIONS
 from scripts.translations_f4 import DE as _F4_TRANSLATIONS
@@ -38,7 +39,6 @@ from scripts.translations_records import DE as _RECORDS_TRANSLATIONS
 from scripts.translations_showcase import DE as _SHOWCASE_TRANSLATIONS
 from scripts.translations_sun_map import DE as _SUN_MAP_TRANSLATIONS
 from scripts.translations_units_prefs import DE as _UNITS_PREFS_TRANSLATIONS
-from scripts.translations_arizona import DE as _ARIZONA_TRANSLATIONS
 from scripts.translations_usda_symbols import DE as _USDA_SYMBOLS_TRANSLATIONS
 
 if sys.stdout is not None and hasattr(sys.stdout, "reconfigure"):

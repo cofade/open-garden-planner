@@ -20,6 +20,7 @@ from scripts.i18n_sources import inventory
 from scripts.translations_3d_backlog import FR as T_BACKLOG_3D
 from scripts.translations_826_group_a import FR as T_GROUP_A
 from scripts.translations_826_group_b1 import FR as T_GROUP_B1
+from scripts.translations_arizona import FR as T_ARIZONA
 from scripts.translations_fr.app import TRANSLATIONS as T_APP
 from scripts.translations_fr.canvas import TRANSLATIONS as T_CANVAS
 from scripts.translations_fr.reference_points import TRANSLATIONS as T_REFERENCE
@@ -31,7 +32,6 @@ from scripts.translations_plan_setup import FR as T_PLAN_SETUP
 from scripts.translations_records import FR as T_RECORDS
 from scripts.translations_showcase import FR as T_SHOWCASE
 from scripts.translations_units_prefs import FR as T_UNITS_PREFS
-from scripts.translations_arizona import FR as T_ARIZONA
 from scripts.translations_usda_symbols import FR as T_USDA_SYMBOLS
 
 if sys.stdout is not None and hasattr(sys.stdout, "reconfigure"):
