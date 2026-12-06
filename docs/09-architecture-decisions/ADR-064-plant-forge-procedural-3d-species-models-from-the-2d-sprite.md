@@ -345,3 +345,27 @@ times.
 may show the finer level when the camera came from inside, the coarser one when it came
 from outside - by design. FR-3D-FORGE-03, §8.29.11, PF-L3D-45.
 
+
+## ADR-064 addendum 5: a 3D form that is not the recipe's archetype letter (#1196)
+
+The cactus sprite is a `barrel=True` recipe whose `a` is `"rosette"` — the 2D
+generator draws a ribbed disc from that letter and the flag. The forge read only the
+letter, so the plan drew a cactus and eye level forged a mound of broad leaves (the
+owner's manual test on PR #1196). The letter describes a top-down layout; it cannot
+carry a 3D form.
+
+**Decision.** `Traits3D.archetype` is the 3D form and may name a form that is not in
+the 2D recipe tables. A barrel recipe promotes it to `"cactus"` (the recipe's `a`
+stays `"rosette"` for the sprite generator and the v0 silhouette map). The forge
+builds `core/plant_forge/cactus.py`: a ribbed lathe from the recipe's `n_out`, a
+barrel when height ≤ 2.1 × spread and a column otherwise, side arms in opposite
+pairs of equal reach (a lone arm makes the fit's bounding box lopsided and its
+`REACH_MAX` clamp shrinks the plant), pale areole discs and spines, and no seasonal
+part. The form is green from the ground up; its body is the foliage part, not wood.
+
+**Consequences.** The forge covers 14 forms (the 13 recipe archetypes plus `cactus`);
+`ARCHETYPES`/`ARCHETYPE_BUILDERS` stay 13 because they describe the 2D tables. The
+cactus recipe is no longer in the herbaceous sweep's parameter list; its gate is
+`tests/unit/test_plant_forge_cactus.py` (traits, plan, 3 sizes, LOD counts, ribs, no
+season, seed variety) plus the forged-part assertions in the two #1196 integration
+tests. The 2D sprite, its golden and the sprite generator are unchanged.

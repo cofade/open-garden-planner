@@ -31,5 +31,6 @@ Add a case study in both libraries; preserve the historical lessons.
 | Case study: a solver follower carried a plant on a locked layer (#1174) | [Read](references/308-case-study-solver-carrier-lock-1174.md) |
 
 | Case study: assigning a desert species kept the old tree's sprite (#1196) | [Read](references/309-case-study-species-assignment-kept-the-old-sprite-1196.md) |
+| Case study: a cactus sprite still forged a leaf rosette (#1196 follow-up) | [Read](references/310-case-study-a-cactus-sprite-still-forged-a-rosette-1196.md) |
 
 [Search historical cases](references/case-index.md).

@@ -40,9 +40,15 @@ from open_garden_planner.core.scene3d import (
 
 L33_ARCHETYPES = frozenset({"rosette", "grass", "feathery", "allium", "head", "ground", "flower"})
 
+#: The cactus recipe's ``a`` is still ``"rosette"`` (the 2D sprite generator draws its
+#: ribbed disc from it), but its 3D form is the forge's own cactus (#1196): a ribbed
+#: body with areoles, not this family's leaves. Its gate is
+#: ``tests/unit/test_plant_forge_cactus.py``.
 L33_SPRITES: tuple[SpriteRef, ...] = tuple(
-    [SpriteRef("species", k) for k, r in sorted(SPECIES.items()) if r["a"] in L33_ARCHETYPES]
-    + [SpriteRef("categories", k) for k, r in sorted(CATEGORIES.items()) if r["a"] in L33_ARCHETYPES]
+    [SpriteRef("species", k) for k, r in sorted(SPECIES.items())
+     if r["a"] in L33_ARCHETYPES and not r.get("barrel")]
+    + [SpriteRef("categories", k) for k, r in sorted(CATEGORIES.items())
+       if r["a"] in L33_ARCHETYPES and not r.get("barrel")]
 )
 
 
@@ -85,7 +91,7 @@ class TestL33HerbaceousArchetypes:
     def test_l33_recipe_coverage(self) -> None:
         archetypes_seen = {recipe_for(s)["a"] for s in L33_SPRITES}
         assert archetypes_seen == L33_ARCHETYPES
-        assert len(L33_SPRITES) == 42
+        assert len(L33_SPRITES) == 41   # 42 less the cactus (its own 3D form, #1196)
 
     @pytest.mark.parametrize("sprite", L33_SPRITES, ids=lambda s: f"{s.group}/{s.name}")
     def test_dimensional_truth_and_verify_builder(self, sprite: SpriteRef) -> None:

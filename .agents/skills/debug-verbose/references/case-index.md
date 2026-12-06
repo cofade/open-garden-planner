@@ -307,3 +307,4 @@
 | Case study: a History edit rewrote untouched soil readings and a mode switch bypassed lab validation (#1169) | [Read](308-case-study-history-edit-rewrote-untouched-readings-1169.md) |
 | Case study: a solver follower carried a plant on a locked layer (#1174) | [Read](308-case-study-solver-carrier-lock-1174.md) |
 | Case study: assigning a desert species kept the old tree's sprite (#1196) | [Read](309-case-study-species-assignment-kept-the-old-sprite-1196.md) |
+| Case study: a cactus sprite still forged a leaf rosette (#1196 follow-up) | [Read](310-case-study-a-cactus-sprite-still-forged-a-rosette-1196.md) |

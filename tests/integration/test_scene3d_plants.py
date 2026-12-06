@@ -39,7 +39,9 @@ from open_garden_planner.core.plant_art import (
     EXACT_SPECIES_ALIASES,
     SPECIES_SPRITES,
     SpriteRef,
+    traits_for,
 )
+from open_garden_planner.core.plant_forge import forge_record
 from open_garden_planner.core.plant_height_estimate import ESTIMATED_HEIGHT_PARAM
 from open_garden_planner.core.scene3d import (
     MAX_LENGTH_CM,
@@ -396,6 +398,11 @@ def test_a_desert_species_assigned_to_a_tree_draws_its_own_sprite(garden: Garden
     _changes, _calls, records = garden.tick(JUNE_2026)
     sprite = plant_sprite(records[item_id])
     assert sprite is not None and (sprite.group, sprite.name) == ("species", "cactus")
+    # #1196 manual-test follow-up: the 2D sprite was a cactus and 3D still forged a
+    # leaf rosette. The forge now has a form of its own for the barrel recipe.
+    assert traits_for(sprite).archetype == "cactus"
+    parts = forge_record(records[item_id])
+    assert {part.name for part in parts} == {PART_FOLIAGE}
 
     sage = lookup_species("texas sage")
     assert sage is not None

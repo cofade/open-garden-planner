@@ -23,11 +23,14 @@ from PyQt6.QtGui import QDropEvent
 from PyQt6.QtWidgets import QApplication
 
 from open_garden_planner.core import i18n
+from open_garden_planner.core.plant_art import traits_for
 from open_garden_planner.core.plant_art.resolve import (
     GROUP_SPECIES,
     resolve_sprite,
 )
+from open_garden_planner.core.plant_forge import PART_FOLIAGE, forge_record
 from open_garden_planner.core.project import ProjectManager
+from open_garden_planner.core.scene3d.builders.plants import plant_sprite
 from open_garden_planner.services.bundled_species_db import get_species_entry
 from open_garden_planner.services.plant_api import PlantAPIManager
 from open_garden_planner.services.task_generator import (
@@ -40,6 +43,7 @@ from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.canvas.items.circle_item import CircleItem
 from open_garden_planner.ui.dialogs.plant_search_dialog import PlantSearchDialog
 from open_garden_planner.ui.plant_traits import species_display_name
+from open_garden_planner.ui.view3d.snapshot import snapshot_records
 
 LAST_FROST = "04-25"
 TODAY = datetime.date(2026, 4, 25)
@@ -145,6 +149,13 @@ def test_prickly_pear_from_search_to_canvas_under_german_ui(qtbot, canvas, germa
     assert sprite is not None
     assert sprite.group == GROUP_SPECIES
     assert sprite.name == "cactus"
+
+    # (c2) 3D: the same record forges the cactus form, not a leaf rosette (#1196).
+    snapshot = snapshot_records(canvas.scene(), TODAY)[str(item.item_id)]
+    built_from = plant_sprite(snapshot)
+    assert built_from == sprite
+    assert traits_for(built_from).archetype == "cactus"
+    assert {part.name for part in forge_record(snapshot)} == {PART_FOLIAGE}
 
     # (d) no sow, transplant or harvest task from a calendar the species does not carry.
     assert _sow_or_harvest(_tasks(canvas)) == []

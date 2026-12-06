@@ -25,8 +25,8 @@ like a cactus.
 - **Fix.** Two generated species sprites, `cactus` (a ribbed barrel seen from
   above) and `succulent` (a rosette), with shared palettes and a 2D-only `barrel`
   recipe key; `SPECIES_SPRITES` maps the cactus and agave/aloe/yucca names, and
-  Texas Sage maps to the `compact_shrub` category. The 3D builder keeps the shared
-  rosette form until a cactus builder exists. A regression test assigns Prickly
+  Texas Sage maps to the `compact_shrub` category. The 3D builder kept the shared
+  rosette form until the cactus form in case 310. A regression test assigns Prickly
   Pear to a tree and asserts `species/cactus` in 2D and 3D, then Texas Sage and
   `categories/compact_shrub`.
 - **Review round.** The first senior review found two holes in that fix. An

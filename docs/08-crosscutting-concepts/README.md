@@ -9909,10 +9909,25 @@ the drapes, the sun path and Cutaway (`scripts/render_beauty_board.py --analysis
 ### 8.29.11 Plant Forge — procedural 3D species models, LODs and phenology (L3, #387, ADR-064)
 
 All 128 sprite recipes (113 species, 15 categories) feed the same resolver and
-`Traits3D` table in 2D and 3D. The forge covers 13 archetypes: canopy, conifer,
-palm, mound, hedge, rosette, grass, feathery, allium, head, ground, flower and
-climber. It uses no external model assets. Object sprite colours likewise live
-in one stdlib-only material table; the SVG byte-conformance gate preserves them.
+`Traits3D` table in 2D and 3D. The forge covers 14 forms: the 13 recipe archetypes
+(canopy, conifer, palm, mound, hedge, rosette, grass, feathery, allium, head, ground,
+flower, climber) plus `cactus`, which a `barrel=True` recipe selects (#1196). It uses
+no external model assets. Object sprite colours likewise live in one stdlib-only
+material table; the SVG byte-conformance gate preserves them.
+
+**The cactus form (#1196).** The cactus sprite's recipe says `a="rosette"` because
+that is how the 2D generator draws its top-down disc; a flag, `barrel=True`, is the
+only statement that the plant is a cactus. `traits3d` promotes a barrel recipe to
+`Traits3D.archetype = "cactus"`, and `core/plant_forge/cactus.py` builds it: a ribbed
+lathe whose 11 ridges come from the recipe's `n_out`, a barrel when the height is at
+most 2.1 × the spread (Golden Barrel) and a column otherwise (Prickly Pear, Saguaro);
+side arms are opposite pairs of equal reach, because a lone arm makes the fit's
+bounding box lopsided and the fit's `REACH_MAX` clamp then shrinks the whole plant.
+Pale areole discs and spines sit on every crest; the body is green from the ground up
+and carries no seasonal part. The 2D sprite and its archetype letter do not change.
+Measured at LOD0/1/2: Prickly Pear (500 × 200 cm) 2552/1386/396 triangles, Golden
+Barrel (100 × 50 cm) 1320/594/220, Saguaro (1500 × 75 cm) 3784/2178/572; the form is
+in `tests/unit/test_plant_forge_cactus.py`.
 
 `lod.py` caps total triangles at 25,000 / 6,000 / 800. Camera distances up to
 18 m use LOD0, up to 45 m use LOD1, beyond that LOD2. The view's own camera holds
