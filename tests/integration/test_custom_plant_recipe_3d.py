@@ -510,7 +510,7 @@ def test_set_plant_recipe_schema_offers_every_target_the_host_accepts(
 ) -> None:
     """The MCP input schema is derived from RECIPE_TARGETS, so plan_species is reachable
     through the registered tool (review P0) - not just through the host method."""
-    from open_garden_planner.agent_api.recipes import RECIPE_TARGETS
+    from open_garden_planner.core.plant_art.recipe_catalogue import RECIPE_TARGETS
 
     a, b = _tree(app), _tree(app)
     server, _ = start_server(app._agent_host.build_dispatcher(), write_token=TOKEN, writes_enabled=True)

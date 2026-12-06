@@ -385,7 +385,7 @@ def test_unhashable_values_are_a_value_error_never_a_type_error(bad: Any) -> Non
 
 
 def test_the_bundled_catalogue_names_every_valid_key() -> None:
-    from open_garden_planner.agent_api.recipes import plant_archetype_catalogue
+    from open_garden_planner.core.plant_art.recipe_catalogue import plant_archetype_catalogue
 
     cat = plant_archetype_catalogue()
     assert cat["archetypes"] == sorted(ARCHETYPES) and len(cat["archetypes"]) == 13

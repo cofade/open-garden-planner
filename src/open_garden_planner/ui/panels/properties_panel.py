@@ -2126,11 +2126,9 @@ class PropertiesPanel(QWidget):
             archetype.addItem(key, key)
         archetype.setToolTip(self.tr("Overall growth form of the plant in the 3D view"))
         archetype.setCurrentIndex(max(0, archetype.findData(initial.archetype)))
-        archetype.currentIndexChanged.connect(
-            lambda _i, it=item, c=archetype: self._on_recipe_field_changed(
+        bind_signal(archetype.currentIndexChanged, lambda _i, it=item, c=archetype: self._on_recipe_field_changed(
                 it, re_.FIELD_ARCHETYPE, c.currentData()
-            )
-        )
+            ), op="set_plant_recipe")
         self._form_layout.addRow(self.tr("Growth form:"), archetype)
 
         stems = QSpinBox()
@@ -2140,9 +2138,7 @@ class PropertiesPanel(QWidget):
         stems.setKeyboardTracking(False)
         stems.setToolTip(self.tr("Number of main stems from the base (1 = single trunk)"))
         _style_numeric_field(stems)
-        stems.valueChanged.connect(
-            lambda val, it=item: self._on_recipe_field_changed(it, re_.FIELD_BASAL_STEMS, int(val))
-        )
+        bind_signal(stems.valueChanged, lambda val, it=item: self._on_recipe_field_changed(it, re_.FIELD_BASAL_STEMS, int(val)), op="set_plant_recipe")
         self._form_layout.addRow(self.tr("Basal stems:"), stems)
 
         def percent_spin(field: tuple[str | None, str], value: float, tip: str) -> QDoubleSpinBox:
@@ -2155,9 +2151,7 @@ class PropertiesPanel(QWidget):
             spin.setKeyboardTracking(False)
             spin.setToolTip(tip)
             _style_numeric_field(spin)
-            spin.valueChanged.connect(
-                lambda val, it=item, f=field: self._on_recipe_field_changed(it, f, val / 100.0)
-            )
+            bind_signal(spin.valueChanged, lambda val, it=item, f=field: self._on_recipe_field_changed(it, f, val / 100.0), op="set_plant_recipe")
             return spin
 
         fork = percent_spin(
@@ -2177,9 +2171,7 @@ class PropertiesPanel(QWidget):
             self.tr("Direction the canopy leans towards (0° = plan up, clockwise)")
         )
         _style_numeric_field(lean_az)
-        lean_az.valueChanged.connect(
-            lambda val, it=item: self._on_recipe_field_changed(it, re_.FIELD_LEAN_AZIMUTH, float(val))
-        )
+        bind_signal(lean_az.valueChanged, lambda val, it=item: self._on_recipe_field_changed(it, re_.FIELD_LEAN_AZIMUTH, float(val)), op="set_plant_recipe")
         self._form_layout.addRow(self.tr("Canopy lean direction:"), lean_az)
 
         lean_strength = percent_spin(
@@ -2191,7 +2183,7 @@ class PropertiesPanel(QWidget):
         reset = QPushButton(self.tr("Reset to species default"))
         reset.setEnabled(initial.specimen_overridden)
         reset.setToolTip(self.tr("Remove this plant's own recipe and use the species recipe"))
-        reset.clicked.connect(lambda _checked=False, it=item: self._on_recipe_reset(it))
+        bind_signal(reset.clicked, lambda _checked=False, it=item: self._on_recipe_reset(it), op="set_plant_recipe")
         self._form_layout.addRow(reset)
 
         def refresh_all() -> None:
@@ -2210,31 +2202,33 @@ class PropertiesPanel(QWidget):
         )
         self._register_refresh(status, refresh_all)
 
-    @staticmethod
-    def _recipe_item_editable(item: QGraphicsItem) -> bool:
-        """The agent path's ``_agent_resolve_plant`` refusals, for the panel: an item on a
-        locked layer or inside a group takes no recipe edit (the GUI normally keeps such an
-        item out of the selection; this is the backstop for a stale or programmatic call)."""
-        from open_garden_planner.ui.canvas.items.group_item import GroupItem
+    def _write_recipe(self, item: QGraphicsItem, override: dict[str, Any] | None) -> None:
+        """Set the specimen's recipe through the agent's ``set_plant_recipe`` operation.
 
-        if isinstance(item.parentItem(), GroupItem):
-            return False
-        layer_id = getattr(item, "layer_id", None)
-        scene = item.scene()
-        lookup = getattr(scene, "get_layer_by_id", None)
-        if layer_id is not None and callable(lookup):
-            layer = lookup(layer_id)
-            if layer is not None and layer.locked:
-                return False
-        return True
+        One body for the panel and the tool (ADR-084): it validates, refuses a group
+        member, a locked layer and a no-op, and pushes ONE undo step.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.context import item_context
+        from open_garden_planner.ui.operations.recipes import set_plant_recipe
+
+        context = item_context(self, item, self._command_manager)
+        if context is None:
+            return
+        try:
+            set_plant_recipe(
+                context, item_id=str(item.item_id), recipe=override, target="instance"
+            )
+        except OperationRefused as refused:
+            _logger.info("Recipe edit refused: %s", refused)  # nothing changed
+        self._refresh_field_values()
 
     def _on_recipe_field_changed(
         self, item: QGraphicsItem, field: tuple[str | None, str], value: Any
     ) -> None:
-        """One panel edit -> the specimen's new override -> one undoable command."""
-        if self._updating or not self._recipe_item_editable(item):
+        """One panel edit -> the specimen's new override -> the operation."""
+        if self._updating:
             return
-        from open_garden_planner.core.commands import SetPlantRecipeCommand
         from open_garden_planner.core.plant_art import recipe_edit as re_
 
         inputs = self._recipe_inputs(item)
@@ -2247,25 +2241,16 @@ class PropertiesPanel(QWidget):
             return  # out of bounds: leave the stored recipe alone
         if re_.same_recipe(new, current if isinstance(current, dict) else None):
             return
-        self._run_recipe_command(SetPlantRecipeCommand(item, new, target="instance"))
+        self._write_recipe(item, new)
 
     def _on_recipe_reset(self, item: QGraphicsItem) -> None:
         """Clear the specimen override (back to the species recipe) as one undo step."""
-        if self._updating or not self._recipe_item_editable(item):
+        if self._updating:
             return
-        from open_garden_planner.core.commands import SetPlantRecipeCommand
-
         inputs = self._recipe_inputs(item)
         if inputs is None or not inputs[4]:
             return
-        self._run_recipe_command(SetPlantRecipeCommand(item, None, target="instance"))
-
-    def _run_recipe_command(self, cmd: Any) -> None:
-        if self._command_manager is not None:
-            self._command_manager.execute(cmd)
-        else:
-            cmd.execute()  # the command itself updates the item and moves the plan revision
-        self._refresh_field_values()
+        self._write_recipe(item, None)
 
     def _on_frost_protection_changed(self, item: QGraphicsItem, state: Qt.CheckState) -> None:
         """Handle frost protection tristate change with undo support."""

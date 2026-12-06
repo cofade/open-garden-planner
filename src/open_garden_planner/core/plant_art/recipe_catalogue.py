@@ -1,8 +1,7 @@
-"""Qt-free catalogue behind the plant-recipe agent tools (#1040, ADR-079).
+"""Qt-free catalogue of what a custom 3D plant recipe may contain (#1040, ADR-087).
 
-The operation body (``ui/operations/recipes``) runs on the Qt main thread and applies ONE
-undoable command; what can be decided without Qt - the recipe catalogue an agent reads
-before it writes a recipe - lives here so it is unit-testable.
+The operations ``list_plant_archetypes`` and ``set_plant_recipe`` (``ui/operations/recipes``)
+serve it to agents; it lives in ``core`` so the operation body and the unit tests share it.
 """
 
 from __future__ import annotations

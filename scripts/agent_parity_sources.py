@@ -152,7 +152,10 @@ SURFACES: tuple[Surface, ...] = (
         cls="PlantLibrary",
         accessors=("get_plant_library",),
         receivers=(),
-        mutators=("add_plant", "update_plant", "remove_plant", "import_from_dict"),
+        mutators=(
+            "add_plant", "update_plant", "remove_plant", "import_from_dict",
+            "save_checked", "update_plant_checked",
+        ),
         readers=("get_plant", "get_all_plants", "search_plants", "to_dict", "stored_record"),
     ),
     Surface(

@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING, Any, Literal
 import anyio
 from pydantic import StrictFloat, StrictInt
 
-from open_garden_planner.agent_api import recipes as agent_recipes
 from open_garden_planner.agent_api.registry import doc_values
 from open_garden_planner.core.agent.records_schema import (
     HarvestListView,
@@ -58,7 +57,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         examples (a V-forked leaning tree; a bush-form citrus). Use it to write a valid
         ``recipe`` for set_plant_recipe after studying a photo or botanical description.
         """
-        return agent_recipes.plant_archetype_catalogue()
+        return await anyio.to_thread.run_sync(lambda: providers.call("list_plant_archetypes"))
 
     @r.tool(effect="read", gate="open", toolset="garden")
     async def suggest_companions(

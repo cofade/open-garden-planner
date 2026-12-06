@@ -8,14 +8,15 @@ from typing import TYPE_CHECKING, Any
 from PyQt6.QtCore import QCoreApplication
 
 from open_garden_planner.core.operations import OperationRefused, operation
+from open_garden_planner.core.plant_art.recipe_catalogue import (
+    RECIPE_TARGETS,
+    plant_archetype_catalogue,
+)
 from open_garden_planner.ui.operations.resolve import item_center, resolve_plant
 
 if TYPE_CHECKING:
     from open_garden_planner.ui.operations.context import OpContext
 
-#: Where a recipe may be stored. The same words as ``agent_api.recipes.RECIPE_TARGETS``
-#: (``ui`` may not import ``agent_api``; a unit test pins the two equal).
-RECIPE_TARGETS = ("instance", "species", "plan_species", "library")
 
 
 def _species_names(data: Any) -> tuple[str, str]:
@@ -139,6 +140,12 @@ def _plan_species_command(
         )
     description = QCoreApplication.translate("Commands", "Set plant 3D recipe")
     return CompoundCommand(commands, description), "Set plant 3D recipe"
+
+
+@operation(domain="recipes", effect="read", gate="open")
+def list_plant_archetypes(ctx: OpContext) -> dict[str, Any]:  # noqa: ARG001
+    """What a custom 3D plant recipe may contain: archetypes, valid keys, bounds, examples."""
+    return plant_archetype_catalogue()
 
 
 @operation(domain="recipes", effect="plan_write", gate="write_token")
