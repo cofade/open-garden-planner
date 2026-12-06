@@ -4377,8 +4377,8 @@ class CanvasView(QGraphicsView):
         # A lone background image drag commits through the agent's own operation
         # (#1170): the live preview stays, the image goes back to where the gesture
         # started, and the operation makes the one MoveItemsCommand. A drag that
-        # carries other items keeps the shared builder below (only the image is not
-        # addressable as an object, so no tool can move more than one at a time).
+        # carries other items builds the image's command with the operation's helper
+        # and rides it in the selection's one step (#1188, split below).
         if len(item_deltas) == 1 and not self._constraint_propagated_starts:
             from open_garden_planner.ui.canvas.items import BackgroundImageItem
 
@@ -4487,7 +4487,7 @@ class CanvasView(QGraphicsView):
 
     def _split_background_image_moves(
         self, item_deltas: list[tuple[QGraphicsItem, QPointF]]
-    ) -> tuple[list[Any], list[tuple[QGraphicsItem, QPointF]]]:
+    ) -> tuple[list[Command], list[tuple[QGraphicsItem, QPointF]]]:
         """Take a mixed drag's background images out of its deltas (#1188).
 
         Returns the images' ``MoveItemsCommand``s (built by ``move_background_image``'s own
@@ -4508,7 +4508,7 @@ class CanvasView(QGraphicsView):
         rest = [(i, d) for i, d in item_deltas if not isinstance(i, BackgroundImageItem)]
         if not images or not rest:
             return [], item_deltas
-        commands: list[Any] = []
+        commands: list[Command] = []
         for image, delta in images:
             self._set_position_exact(image, self._drag_start_positions[image])
             try:

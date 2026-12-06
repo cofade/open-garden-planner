@@ -27,5 +27,3 @@ The canvas clamp (`CanvasView._clamp_items_to_canvas`, the delta clamps and the 
 - **Source:** #1188 (follow-up of #1170)
 - **Status:** standing
 - **Legacy:** none (new entry)
-
-A lone image's drag already committed through `move_background_image`; a mixed selection went through `AlignItemsCommand`, a second path for the same position. `_split_background_image_moves` takes the images out of the deltas and `move_command` wraps their commands with the objects' in one undo step.

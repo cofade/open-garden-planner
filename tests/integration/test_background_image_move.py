@@ -244,6 +244,25 @@ def test_an_image_locked_mid_drag_stays_put_while_the_objects_move(
     assert rect.pos() == rect_start and item.pos() == image_start
 
 
+def test_two_images_and_a_shape_move_in_one_undo_step(
+    window: GardenPlannerApp, qtbot: Any, png: Path
+) -> None:
+    item, rect, view, start = _mixed_setup(window, qtbot, png)
+    second = _import(window, png)
+    second.setSelected(True)
+    starts = [QPointF(i.pos()) for i in (item, second, rect)]
+    depth = view.command_manager.undo_depth
+
+    _drag(qtbot, view, start, start + QPointF(40.0, 20.0))
+
+    for moved, origin in zip((item, second, rect), starts, strict=True):
+        assert QPointF(moved.pos()) - origin == QPointF(40.0, 20.0)
+    assert view.command_manager.undo_depth == depth + 1
+    view.command_manager.undo()
+    for restored, origin in zip((item, second, rect), starts, strict=True):
+        assert restored.pos() == origin
+
+
 def test_a_mouse_drag_and_the_tool_save_the_same_position(
     window: GardenPlannerApp, qtbot: Any, png: Path
 ) -> None:
