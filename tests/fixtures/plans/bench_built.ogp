@@ -1,7 +1,7 @@
 {
   "version": "1.4",
   "metadata": {
-    "modified": "2026-11-20T20:44:54.322440+00:00"
+    "modified": "2026-10-26T00:00:00+00:00"
   },
   "canvas": {
     "width": 2600.0,
@@ -288,7 +288,7 @@
     },
     {
       "type": "polygon",
-      "item_id": "0fd1e71e-32c3-4742-8cde-89907d4805a1",
+      "item_id": "f52d9323-f35f-4566-85bc-620cb25df65a",
       "points": [
         {
           "x": 870.0,
@@ -322,7 +322,7 @@
       "stroke_width": 2.0,
       "fill_pattern": "MULCH",
       "stroke_style": "SOLID",
-      "stack_order": 65536
+      "stack_order": 66560
     },
     {
       "type": "polygon",
