@@ -37,6 +37,7 @@ from scripts.translations_l7 import DE as _L7_TRANSLATIONS
 from scripts.translations_network import DE as _NETWORK_TRANSLATIONS
 from scripts.translations_p3_review import DE as _P3_REVIEW_TRANSLATIONS
 from scripts.translations_plan_setup import DE as _PLAN_SETUP_TRANSLATIONS
+from scripts.translations_recipes import DE as _RECIPES_TRANSLATIONS
 from scripts.translations_records import DE as _RECORDS_TRANSLATIONS
 from scripts.translations_showcase import DE as _SHOWCASE_TRANSLATIONS
 from scripts.translations_sun_map import DE as _SUN_MAP_TRANSLATIONS
@@ -3686,6 +3687,10 @@ for _ctx, _strings in _GROUP_B1_TRANSLATIONS.items():
 
 # ── The GUI's refusal texts of the agent-parity operations (#821-#834) ──
 for _ctx, _strings in _P3_REVIEW_TRANSLATIONS.items():
+    TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
+
+# ── Custom plant recipes (#1040) ──
+for _ctx, _strings in _RECIPES_TRANSLATIONS.items():
     TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
 
 # ── The plan georeference (#1041) ──

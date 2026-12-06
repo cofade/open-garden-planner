@@ -38,6 +38,7 @@ from scripts.translations_exports import ES as T_EXPORTS
 from scripts.translations_f4 import ES as T_F4
 from scripts.translations_georeference import ES as T_GEOREFERENCE
 from scripts.translations_georeference_dialog import ES as T_GEOREFERENCE_DIALOG
+from scripts.translations_recipes import ES as T_RECIPES
 from scripts.translations_gravel import ES as T_GRAVEL
 from scripts.translations_l2 import ES as T_L2
 from scripts.translations_l4 import ES as T_L4
@@ -71,7 +72,7 @@ def get_spanish_translations() -> dict[str, dict[str, str]]:
     assembled: dict[str, dict[str, str]] = {}
     for module_trans in (T_CS, T_OG, T_CT, T_PANELS, T_DIALOGS, T_APP, T_VIEW3D, T_REFERENCE,
                          T_F4, T_L2, T_L4, T_L5, T_L6, T_L7, T_EXPORTS, T_EXAMPLES,
-                         T_SUN_MAP, T_UNITS_PREFS, T_SHOWCASE, T_BACKLOG_3D, T_GRAVEL, T_USDA_SYMBOLS, T_ARIZONA, T_RECORDS, T_PLAN_SETUP, T_NETWORK, T_P3_REVIEW, T_GROUP_A, T_GROUP_B1, T_GEOREFERENCE, T_GEOREFERENCE_DIALOG):
+                         T_SUN_MAP, T_UNITS_PREFS, T_SHOWCASE, T_BACKLOG_3D, T_GRAVEL, T_USDA_SYMBOLS, T_ARIZONA, T_RECORDS, T_PLAN_SETUP, T_NETWORK, T_P3_REVIEW, T_GROUP_A, T_GROUP_B1, T_GEOREFERENCE, T_GEOREFERENCE_DIALOG, T_RECIPES):
         for ctx, mapping in module_trans.items():
             assembled.setdefault(ctx, {}).update(mapping)
     return assembled
