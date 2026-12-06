@@ -900,10 +900,11 @@ _PLANT_CHOICES: dict[str, tuple[str, ...]] = {
 #: provider payload): an agent cannot, and a GUI save that carries them passes
 #: ``trusted=True``.
 #: Species fields only the app sets: provider identity and the USDA symbol the importer
-#: owns. A ``trusted=True`` GUI save preserves them; an agent save refuses them.
+#: owns, plus the 3D recipe (an agent sets it through ``set_plant_recipe``, which validates
+#: it). A ``trusted=True`` GUI save preserves them; an agent save refuses them.
 _PLANT_MANAGED = (
     "data_source", "source_id", "slug", "image_url", "thumbnail_url", "raw_data",
-    "usda_symbol",
+    "usda_symbol", "traits3d_override",
 )
 #: Every editable species field (what ``save_custom_plant`` takes).
 PLANT_FIELDS = (

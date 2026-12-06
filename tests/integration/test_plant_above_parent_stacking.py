@@ -212,6 +212,8 @@ def test_only_add_and_delete_commands_are_containment_neutral() -> None:
         commands_module.SetPlanNorthCommand,
         # The georeference touches no scene item's containment.
         commands_module.SetGeoreferenceCommand,
+        # A 3D recipe is look-only data (#1040); it moves nothing.
+        commands_module.SetPlantRecipeCommand,
         # Camera tours (#737) live in the plan's own list, not in the scene.
         commands_module._CameraToursCommand,
         commands_module.SaveCameraTourCommand,

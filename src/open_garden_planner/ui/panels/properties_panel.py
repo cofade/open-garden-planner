@@ -2180,6 +2180,7 @@ class PropertiesPanel(QWidget):
         lean_az.setRange(azlo, azhi)
         lean_az.setDecimals(0)
         lean_az.setSuffix("°")
+        lean_az.setObjectName("recipe_lean_azimuth")
         lean_az.setValue(round(initial.lean_azimuth_deg))
         lean_az.setKeyboardTracking(False)
         lean_az.setToolTip(

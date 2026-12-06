@@ -263,6 +263,7 @@
   "list_objects": [],
   "list_pest_logs": [],
   "list_plan_templates": [],
+  "list_plant_archetypes": [],
   "list_plant_lists": [],
   "list_planting_records": [],
   "list_printers": [],
@@ -443,6 +444,9 @@
     "ChangePropertyCommand",
     "CompoundCommand",
     "PlantInstanceEditCommand"
+  ],
+  "set_plant_recipe": [
+    "SetPlantRecipeCommand"
   ],
   "set_planting_records": [
     "SetCropRotationCommand"

@@ -8,6 +8,7 @@ from tests.parity.scenarios._common import (
     bed,
     grouped_pair,
     hold_distance,
+    make,
     plant,
     rectangle,
 )
@@ -177,8 +178,28 @@ def _check_grid(bed_key: str | None, *, grouped: bool):  # type: ignore[no-untyp
     return check
 
 
+def _recipe_tree(h: Harness, bag: Bag) -> None:
+    tree = make(h, bag, "tree", object_type="TREE", x=800.0, y=600.0, radius=80.0)
+    h.setup("set_species", {"item_id": tree, "species": "Apple Tree"})
+
+
 SCENARIOS: dict[str, Scenario] = {
     # -- reads -----------------------------------------------------------------
+    # -- the custom 3D recipe (#1040) --------------------------------------------
+    "list_plant_archetypes": Scenario(call={}, check=_check_value),
+    "set_plant_recipe": Scenario(
+        setup=_recipe_tree,
+        call=lambda bag: {
+            "item_id": bag["tree"], "target": "instance",
+            "recipe": {"crown": {"shape": "vase", "lobe_bias_strength": 0.25}},
+        },
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["bed"], "recipe": {"archetype": "mound"}},
+                    "so set_plant_recipe does not apply to it", setup=_bed),
+            Refusal(lambda bag: {"item_id": bag["tree"], "recipe": {"crown": {"shape": "nope"}}},
+                    "crown.shape must be one of", setup=_recipe_tree, redo=True),
+        ),
+    ),
     "suggest_companions": Scenario(call={"species_key": "Tomato"}, check=_check_value),
     "find_compatible_sets": Scenario(
         call={"candidates": ["Tomato", "Basil", "Carrot", "Lettuce"], "size": 2},
