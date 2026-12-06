@@ -338,7 +338,7 @@ When the Static worker fails with a classifiable EEA 403 (issue #346), the dialo
 
 **Import, georeference binding and undo (#1041, ADR-086).** The menu and the agent's `load_satellite_background` apply the fetched picture through ONE operation, `ui/operations/network.apply_satellite_background`. It builds a single `CompoundCommand`: delete the old background images, resize the canvas to the picture, add the new picture centred, and, when the import binds, add the georeference (picture centre lat/lon at the canvas centre, the picture's `bbox_nw`/`bbox_se` corners keeping their own lat/lon via per-axis `cm_per_meter_x/y`, `rotation_deg` cancelling the plan's north, locked to that north). The menu always binds. The agent binds only with the additive `bind_georeference=true`; the published four-argument call keeps its pre-#1041 behavior and leaves the georeference alone. Both entry points end in the same state when they bind, and one undo (Ctrl+Z or the `undo` tool) restores the old images, the old canvas size and the old georeference, or none.
 
-When a binding import meets a plan that already has a georeference, it asks before it replaces it:
+When a binding import meets a plan that already has a georeference, the menu asks before the picker fetches a billable picture:
 
 ```mermaid
 sequenceDiagram

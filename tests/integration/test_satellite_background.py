@@ -200,16 +200,22 @@ class TestMenuActionGating:
         from PyQt6.QtWidgets import QMessageBox
 
         asked: list[str] = []
+        fetches_when_asked: list[int] = []
         monkeypatch.setattr(
             QMessageBox,
             "question",
             lambda _parent, title, *_a, **_k: (
-                asked.append(title) or QMessageBox.StandardButton.Yes
+                asked.append(title)
+                or fetches_when_asked.append(len(captured_fetch_keys))
+                or QMessageBox.StandardButton.Yes
             ),
         )
         action.trigger()
         win._project_manager.mark_clean()
         assert len(asked) == 1
+        # The question comes BEFORE the picker's billed fetch: only the first import
+        # had fetched when it was asked.
+        assert fetches_when_asked == [1]
         assert captured_api_key == "environment-key"
         assert captured_fetch_keys[-1] == "environment-key"
 

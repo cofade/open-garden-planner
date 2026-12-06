@@ -6185,6 +6185,24 @@ class GardenPlannerApp(QMainWindow):
             )
             return
 
+        # Ask BEFORE the picker fetches a billable picture: the import binds the plan's
+        # georeference to it (#1041), so a plan that already has one is told first, and
+        # "No" leaves the plan and the Google account exactly as they were. The answer is
+        # the operation's replace_georeference, the argument an agent passes explicitly.
+        replace_georeference = False
+        if self._project_manager.georeference is not None:
+            answer = QMessageBox.question(
+                self,
+                self.tr("Update georeference?"),
+                self.tr(
+                    "This plan already has a georeference. Importing this satellite picture "
+                    "replaces it with the picture's location. Import anyway?"
+                ),
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            replace_georeference = True
+
         # The plan the picture is for: an agent may open another one while the picker
         # is up, and the apply refuses it then (plan_changed).
         generation = self.canvas_scene.document_generation
@@ -6201,24 +6219,6 @@ class GardenPlannerApp(QMainWindow):
                 self._active_satellite_picker = None
             if self._app_close_pending:
                 QTimer.singleShot(0, self.close)
-
-        # Ask BEFORE anything is replaced: the import binds the plan's georeference to the
-        # picture (#1041), so a plan that already has one is told, and "No" leaves the plan
-        # exactly as it was (no new picture beside the old anchor). The answer is the
-        # operation's replace_georeference, the argument an agent passes explicitly.
-        replace_georeference = False
-        if self._project_manager.georeference is not None:
-            answer = QMessageBox.question(
-                self,
-                self.tr("Update georeference?"),
-                self.tr(
-                    "This plan already has a georeference. Importing this satellite picture "
-                    "replaces it with the picture's location. Import anyway?"
-                ),
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                return
-            replace_georeference = True
 
         # Phase 3 of the satellite import, the operation the agent's
         # load_satellite_background applies with: the old background images go, the
