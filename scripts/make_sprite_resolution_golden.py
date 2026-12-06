@@ -58,6 +58,7 @@ from open_garden_planner.core.plant_art.resolve import (  # noqa: E402
     CATEGORY_SPRITES,
     DEFAULT_CATEGORY,
     EXACT_CATEGORY_ALIASES,
+    EXACT_SPECIES_ALIASES,
     SPECIES_SPRITES,
     SpriteRef,
     resolve_sprite,
@@ -171,9 +172,13 @@ def reference_resolve(
     if kind not in default_category:
         return None
 
-    alias = EXACT_CATEGORY_ALIASES.get(re.sub(r"[\s\-_]+", " ", species.lower()).strip())
+    normalised = re.sub(r"[\s\-_]+", " ", species.lower()).strip()
+    alias = EXACT_CATEGORY_ALIASES.get(normalised)
     if alias and exists("categories", alias):
         return f"categories/{alias}"
+    exact_species = EXACT_SPECIES_ALIASES.get(normalised)
+    if exact_species and exists("species", exact_species):
+        return f"species/{exact_species}"
 
     # 1. Try species-specific SVG
     for stem in ([] if alias else _reference_candidates(species, species_files)):
@@ -256,7 +261,7 @@ def legacy_diff() -> list[tuple[str, str, str | None, str | None, str | None]]:
 def species_strings() -> list[str]:
     bundled = json.loads(BUNDLED.read_text(encoding="utf-8"))["plants"]
     stems = sorted(path.stem for path in (PLANTS / "species").glob("*.svg"))
-    keys = list(SPECIES_SPRITES)
+    keys = [*SPECIES_SPRITES, *EXACT_SPECIES_ALIASES]
     strings = [*keys, *(key.title() for key in keys), *(f"  {key.upper()} " for key in keys[::7]),
                *(str(record.get("common_name") or "") for record in bundled),
                *(str(record.get("scientific_name") or "") for record in bundled),

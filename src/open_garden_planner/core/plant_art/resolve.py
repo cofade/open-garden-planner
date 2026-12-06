@@ -24,7 +24,7 @@ so the word "lemon" cannot turn that herb into a citrus tree. Bean (Bush) and
 Sweet Potato retain their existing species recipes; those broader art changes
 remain outside L3's three resolver examples.
 
-``tests/fixtures/plant_art/sprite_resolution_golden.json`` holds 1,960 answers
+``tests/fixtures/plant_art/sprite_resolution_golden.json`` holds 1,970 answers
 of the resolver — the golden is regenerated from the rule, and
 ``scripts/make_sprite_resolution_golden.py`` keeps a statement-for-statement
 copy of it as the fixture's provenance (and of the rule it replaced, as
@@ -98,8 +98,21 @@ EXACT_CATEGORY_ALIASES: Final[dict[str, str]] = {
     # the species is assigned to a bed's tree or perennial (#1196 manual test).
     "texas sage": "compact_shrub",
     "texas ranger": "compact_shrub",
+    "texas silverleaf": "compact_shrub",
     "cenizo": "compact_shrub",
     "leucophyllum frutescens": "compact_shrub",
+}
+
+#: A whole name that names a species sprite EXACTLY, without joining the fuzzy
+#: candidates (rule 2/3). The generic desert labels belong here: a bare "cactus"
+#: in ``SPECIES_SPRITES`` would also capture "Pencil Cactus" by substring, and a
+#: bare "aloe" would capture the aquatic "Water Aloe" (#1196 review). The names
+#: still answer when they are exactly what the record is called.
+EXACT_SPECIES_ALIASES: Final[dict[str, str]] = {
+    "cactus": "cactus",
+    "succulent": "succulent",
+    "aloe": "succulent",
+    "american aloe": "succulent",
 }
 
 #: ``PlantCategory`` name → sprite file stem under ``resources/plants/categories``
@@ -169,6 +182,7 @@ SPECIES_SPRITES: Final[dict[str, str]] = {
     "pumpkin": "pumpkin",
     "cucurbita maxima": "pumpkin",
     "squash": "squash",
+    "winter squash": "squash",
     "butternut": "squash",
     "bean": "bean",
     "green bean": "bean",
@@ -395,10 +409,13 @@ SPECIES_SPRITES: Final[dict[str, str]] = {
     # #1042: the desert cacti and succulents. Without these, a Prickly Pear assigned
     # to a tree fell through to the item's category and stayed a tree (the #1196
     # manual test); a record that names a sprite of its own changes the picture on
-    # assignment, in 2D and in 3D alike.
+    # assignment, in 2D and in 3D alike. The keys are whole names or genus/species
+    # names, never a bare common word: "Water Aloe" is not an aloe and "Pencil
+    # Cactus" is a Euphorbia, so neither may draw a desert plant by substring.
     "prickly pear": "cactus",
     "prickly pear cactus": "cactus",
-    "cactus": "cactus",
+    "indian fig": "cactus",
+    "indian fig cactus": "cactus",
     "nopal": "cactus",
     "nopales": "cactus",
     "opuntia": "cactus",
@@ -409,7 +426,6 @@ SPECIES_SPRITES: Final[dict[str, str]] = {
     "golden barrel cactus": "cactus",
     "golden barrel": "cactus",
     "echinocactus grusonii": "cactus",
-    "succulent": "succulent",
     "agave": "succulent",
     "agave americana": "succulent",
     "agave parryi": "succulent",
@@ -417,8 +433,6 @@ SPECIES_SPRITES: Final[dict[str, str]] = {
     "parrys agave": "succulent",
     "mescal agave": "succulent",
     "century plant": "succulent",
-    "american aloe": "succulent",
-    "aloe": "succulent",
     "aloe vera": "succulent",
     "aloe barbadensis": "succulent",
     "red yucca": "succulent",
@@ -543,6 +557,9 @@ def resolve_sprite(
     category_alias = EXACT_CATEGORY_ALIASES.get(_normalise(species))
     if category_alias and (found := usable(GROUP_CATEGORIES, category_alias)) is not None:
         return found
+    exact_species = EXACT_SPECIES_ALIASES.get(_normalise(species))
+    if exact_species and (found := usable(GROUP_SPECIES, exact_species)) is not None:
+        return found
     for stem in ([] if category_alias else species_candidates(species)):
         if (found := usable(GROUP_SPECIES, stem)) is not None:
             return found
@@ -576,9 +593,13 @@ def species_name_for_record(
     """The name a plant should carry for a species record, so that the sprite
     resolver draws the species the record names (#445).
 
-    The record's common name when a sprite answers to it, else its scientific
-    name when one does, else the common name itself — a name the sprites do
-    not know is still the plant's name; it simply draws its category's sprite.
+    An EXACT species or category-alias name wins first, over both the common and
+    the scientific name: a record whose alternate common name merely contains
+    another plant's key (an "Indian Fig" that matches "fig") must still take its
+    exact scientific name ("Opuntia ficus-indica", the cactus). Then the record's
+    common name when a sprite answers to it, else its scientific name when one
+    does, else the common name itself — a name the sprites do not know is still
+    the plant's name; it simply draws its category's sprite.
 
     The name is what the item CARRIES, not what the record happens to call the
     plant: the item's own species string is what the 2D renderer and the 3D
@@ -587,6 +608,15 @@ def species_name_for_record(
     """
     common = str(record.get("common_name") or "").strip()
     scientific = str(record.get("scientific_name") or "").strip()
+
+    def exact_answer(name: str) -> bool:
+        key = _normalise(name)
+        return (key in SPECIES_SPRITES or key in EXACT_CATEGORY_ALIASES
+                or key in EXACT_SPECIES_ALIASES)
+
+    for name in (common, scientific):
+        if name and exact_answer(name):
+            return name
     for name in (common, scientific):
         if name and names_a_species_sprite(kind, name, category):
             return name

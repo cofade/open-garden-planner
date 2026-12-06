@@ -139,7 +139,7 @@ def palette_leaf_colors(
     Mixes palette anchors in sRGB (matching SVG linear/radial gradients) with
     mean tip weight ``FOLIAGE_TIP_WEIGHT[archetype]``, then converts to linear
     light so the mean sRGB foliage hue stays within 10° of the 2D sprite across
-    all 123 recipes.
+    all 128 recipes.
     """
     pal = PALETTES.get(palette_name, PALETTES[DEFAULT_PALETTE])
     t0 = _srgb_hex_to_rgb01(pal["t0"])

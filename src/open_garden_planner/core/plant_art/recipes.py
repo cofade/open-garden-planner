@@ -6,7 +6,7 @@ features. Until Phase 17 L1.7 (#385) these tables lived in
 ``scripts/generate_plant_sprites.py`` and the 3D spike kept a copy of the
 palettes. Now there is one home:
 
-- ``scripts/generate_plant_sprites.py`` imports the tables and draws the 126 SVGs
+- ``scripts/generate_plant_sprites.py`` imports the tables and draws the 128 SVGs
   from them (its output is byte-identical to before the move; pinned by
   ``tests/unit/test_plant_sprite_conformance.py``);
 - ``core/scene3d/builders/plants.py`` reads the SAME recipe to build a plant's

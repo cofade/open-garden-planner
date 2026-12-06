@@ -6333,7 +6333,7 @@ survives is pinned in `tests/unit/test_plant_art.py`: "Lemon Balm", "Bean
 (Bush)" and "Sweet Potato" still take a fruit or vegetable sprite, because their
 names contain a whole word that is another plant's name - a curated alias table
 would fix them and was declined. The golden
-(`tests/fixtures/plant_art/sprite_resolution_golden.json`, 1,624 answers) is
+(`tests/fixtures/plant_art/sprite_resolution_golden.json`, 1,970 answers) is
 regenerated from the rule, and the rule it replaced is kept as `legacy_resolve`
 in the golden's generator. Changing the rule changes what users see on the plan.
 What the 3D view builds for a plant is the recipe of the sprite the plan shows;
@@ -6352,7 +6352,7 @@ assigned species is the one both views draw and build.
 
 **The golden has a generator.** `scripts/make_sprite_resolution_golden.py` keeps
 the rule statement for statement, with the question list; `--check` regenerates
-the 1,624 rows, and `--differential` holds the production rule AND the renderer
+the 1,970 rows, and `--differential` holds the production rule AND the renderer
 (with `Path.exists` patched) against that copy with sprite files missing — each
 of the 123 in turn, random sets, all species, all categories: 481,096
 comparisons, none different. The rule #446 REPLACED is kept there as
@@ -9283,7 +9283,7 @@ mesh scaled from them); only positions are computed, and normals when the stretc
 - *Pure.* The same record gives the same mesh, cold or warm, bit for bit
   (`test_remembering_changes_nothing`, `test_a_warm_tick_gives_what_a_cold_build_gives`).
 - *Bounded in bytes, and it follows the plan.* `SHAPE_CACHE_BYTES` = 256 MB; the NUMBER of
-  shapes is not capped. A shape holds 18 … 139 kB (76 kB on average over the 123 recipes at
+  shapes is not capped. A shape holds 18 … 139 kB (76 kB on average over the 128 recipes at
   mature size), so the cap is about 3,500 average plants or 1,900 of the largest trees; the
   larger bench plan holds 24 MB.
 - *No cliff at the cap.* A plain least-recently-used cache falls off one: a scrub asks for every
@@ -9939,7 +9939,7 @@ day keeps one shape for a bucket and a 90 % growing season costs about 65 builds
 not 365 (#973). A climber's support distance is bucketed by the same 2 % of its
 quantised radius, so a fence-trained climber is not rebuilt every day. Without a cache
 the exact size is built. No disk cache:
-a local Python 3.11 run over all 123 recipes at height 420 cm, radius 180 cm,
+a local Python 3.11 run over all 128 recipes at height 420 cm, radius 180 cm,
 seed 303 (median of three builds per recipe) measured cold median 3.69 ms,
 p90 13.07 ms, maximum 23.01 ms and warm median 0.0012 ms - a hit before #973. A hit
 now also scales the bucket mesh (0.107 ms for a 1,324-vertex cherry), still far below

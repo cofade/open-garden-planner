@@ -29,11 +29,20 @@ like a cactus.
   rosette form until a cactus builder exists. A regression test assigns Prickly
   Pear to a tree and asserts `species/cactus` in 2D and 3D, then Texas Sage and
   `categories/compact_shrub`.
+- **Review round.** The first senior review found two holes in that fix. An
+  alternate common name ("Indian Fig") still beat the exact scientific name
+  (`Opuntia ficus-indica`) because the fuzzy common-name hit came first, and the
+  bare `cactus`/`aloe` keys captured "Pencil Cactus" (a Euphorbia) and "Water
+  Aloe" (an aquatic plant) by substring. The fix checks an exact species or
+  category-alias name first, and the generic labels live in an exact-only map
+  that rules 2 and 3 never see.
 - **Lesson.** When a fix promises "no longer X", assert the positive sprite stem,
   not "not X" and not merely the sprite group. A species record without a sprite of
   its own falls through to whatever category its item already carried, so every
   assignment path keeps the old picture silently. A new recipe also joins the v0
-  silhouette sweep: check `MEASURED_MAX_TRIANGLES` before choosing `n_out`.
+  silhouette sweep: check `MEASURED_MAX_TRIANGLES` before choosing `n_out`. A new
+  key also has substring reach: list the names it must not capture, and keep a
+  generic label exact-only.
 - **Regression pins.** `test_a_desert_species_assigned_to_a_tree_draws_its_own_sprite`
   (`tests/integration/test_scene3d_plants.py`),
   `test_the_arizona_false_friends_are_not_their_namesakes`
