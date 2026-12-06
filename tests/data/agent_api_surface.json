@@ -108,6 +108,7 @@
         "get_plan_summary",
         "list_creatable_types",
         "get_diagnostics",
+        "get_georeference",
         "list_objects",
         "get_object",
         "objects_in_region",
@@ -2039,6 +2040,26 @@
               "center_y_cm"
             ],
             "title": "GeometryResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Report the plan's georeference: how scene cm map to latitude/longitude.\n\n        Returns ``configured`` (false when the plan has no georeference), the stored\n        anchor (origin lat/lon at origin x/y cm, scale, rotation, ground-control points,\n        the calibration affine), the plan's north angle, the canvas corners and extent in\n        (lat, lon) (null, with ``bounds_note``, when a corner lies beyond the\n        projection's reach: past a pole, or half the way round in longitude), and the\n        conversion status. The longitude extent is crossing-aware: min_lon is the west\n        edge and max_lon the east edge, so across the antimeridian one of them lies\n        beyond +-180 and ``crosses_antimeridian`` is true. ``fit_north_angle_deg`` / ``north_locked``\n        report whether the conversion is locked to a north angle: a calibration, a\n        satellite binding and set_georeference(north_lock=true) are, so changing the\n        plan's north later does not move them; any other georeference follows the plan's\n        north. A satellite import (File > Load Satellite Background or\n        load_satellite_background) sets the anchor; set_georeference and\n        calibrate_georeference set it, clear_georeference removes it.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_georeferenceArguments",
+            "type": "object"
+          },
+          "name": "get_georeference",
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "get_georeferenceDictOutput",
             "type": "object"
           }
         },
@@ -9657,6 +9678,10 @@
         "get_plan_summary",
         "list_creatable_types",
         "get_diagnostics",
+        "get_georeference",
+        "set_georeference",
+        "clear_georeference",
+        "calibrate_georeference",
         "list_objects",
         "get_object",
         "objects_in_region",
@@ -12108,6 +12133,101 @@
         {
           "annotations": {
             "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Calibrate the georeference with ground-control points and report the error.\n\n            Each control point pairs a GPS position with the scene position it really has:\n            {\"lat\", \"lon\", \"x_cm\", \"y_cm\", optional \"label\"}; x_cm and y_cm are scene cm\n            within +-100000 (the largest canvas side). One point locks the\n            translation; two or more fit the least-squares similarity (translation,\n            rotation, one uniform scale; it cannot mirror or skew the plan). fit=\"affine\"\n            is an explicit choice for a full 2-D affine (at least three points that are\n            not collinear; a result that would mirror the plan is refused). The reply lists\n            every point's residual error in cm and the RMS error, or null for both with a\n            note when the fit has no redundancy (one point, two for a similarity, three\n            for an affine): it then passes through the points by construction, so zero\n            residuals say nothing about accuracy. With no georeference yet, the first\n            point becomes the origin at true scale with rotation_deg 0, so the plan's north\n            applies on top, exactly as in set_georeference. The fit keeps the north the\n            georeference is already locked to (a satellite binding, an earlier calibration,\n            north_lock), else it is locked to the plan's north at that moment; either way\n            it is reported as fit_north_angle_deg and a later north change does not move\n            it. append=false (default) replaces the stored control points; true adds to\n            them. Every point must be a different place: two points less than 1 mm apart\n            on the ground (lat/lon) or on the plan (each axis at its own scale) are refused,\n            also a new point that repeats a kept one with append=true, so a repeated point\n            never counts as redundancy. At most 64 points; a collinear set is refused for\n            an affine. One undoable step.\n\n            Args:\n                control_points: The ground-control pairs.\n                append: Keep the plan's existing control points and add these.\n                fit: \"similarity\" (default) or \"affine\" (explicit opt-in).\n            ",
+          "inputSchema": {
+            "properties": {
+              "append": {
+                "default": false,
+                "title": "Append",
+                "type": "boolean"
+              },
+              "control_points": {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "title": "Control Points",
+                "type": "array"
+              },
+              "fit": {
+                "default": "similarity",
+                "enum": [
+                  "similarity",
+                  "affine"
+                ],
+                "title": "Fit",
+                "type": "string"
+              }
+            },
+            "required": [
+              "control_points"
+            ],
+            "title": "calibrate_georeferenceArguments",
+            "type": "object"
+          },
+          "name": "calibrate_georeference",
+          "outputSchema": {
+            "description": "Result of ``set_georeference`` / ``clear_georeference`` / ``calibrate_georeference``\n(one undo step).",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "set_georeference",
+                  "clear_georeference",
+                  "calibrate_georeference"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "calibration": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "calibrate_georeference only: method (translation / similarity / affine), rms_error_cm, max_error_cm and the per-point residuals in cm.",
+                "title": "Calibration"
+              },
+              "georeference": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The georeference now stored on the plan (null after a clear).",
+                "title": "Georeference"
+              },
+              "undo_description": {
+                "description": "Label of the one undo step this created.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description"
+            ],
+            "title": "GeoreferenceResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
             "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -12897,6 +13017,75 @@
               "details"
             ],
             "title": "SetupWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Remove the plan's georeference (one undoable step), as File > Clear\n            Georeference does.\n\n            The plan's anchor, its control points and its calibration go; one Ctrl+Z\n            brings them back. A satellite background keeps the coordinates of its own\n            picture centre (list_background_images); remove_background_image removes them.\n\n            Fails if the plan has no georeference.\n            ",
+          "inputSchema": {
+            "properties": {},
+            "title": "clear_georeferenceArguments",
+            "type": "object"
+          },
+          "name": "clear_georeference",
+          "outputSchema": {
+            "description": "Result of ``set_georeference`` / ``clear_georeference`` / ``calibrate_georeference``\n(one undo step).",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "set_georeference",
+                  "clear_georeference",
+                  "calibrate_georeference"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "calibration": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "calibrate_georeference only: method (translation / similarity / affine), rms_error_cm, max_error_cm and the per-point residuals in cm.",
+                "title": "Calibration"
+              },
+              "georeference": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The georeference now stored on the plan (null after a clear).",
+                "title": "Georeference"
+              },
+              "undo_description": {
+                "description": "Label of the one undo step this created.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description"
+            ],
+            "title": "GeoreferenceResult",
             "type": "object"
           }
         },
@@ -21968,6 +22157,26 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "Report the plan's georeference: how scene cm map to latitude/longitude.\n\n        Returns ``configured`` (false when the plan has no georeference), the stored\n        anchor (origin lat/lon at origin x/y cm, scale, rotation, ground-control points,\n        the calibration affine), the plan's north angle, the canvas corners and extent in\n        (lat, lon) (null, with ``bounds_note``, when a corner lies beyond the\n        projection's reach: past a pole, or half the way round in longitude), and the\n        conversion status. The longitude extent is crossing-aware: min_lon is the west\n        edge and max_lon the east edge, so across the antimeridian one of them lies\n        beyond +-180 and ``crosses_antimeridian`` is true. ``fit_north_angle_deg`` / ``north_locked``\n        report whether the conversion is locked to a north angle: a calibration, a\n        satellite binding and set_georeference(north_lock=true) are, so changing the\n        plan's north later does not move them; any other georeference follows the plan's\n        north. A satellite import (File > Load Satellite Background or\n        load_satellite_background) sets the anchor; set_georeference and\n        calibrate_georeference set it, clear_georeference removes it.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_georeferenceArguments",
+            "type": "object"
+          },
+          "name": "get_georeference",
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "get_georeferenceDictOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Report the current undo/redo stack state (US-D2.7, read-only).\n\n        Lets an agent assert the D2 undo contract — \"one call = one undo step\"\n        and \"refusals leave the stack untouched\" — without reading the GUI's\n        Edit menu. This is the same global LIFO stack Ctrl+Z / undo / redo\n        use; calling this tool never mutates it.\n\n        Returns:\n            HistoryState with undo_depth, redo_depth, next_undo_text, and\n            next_redo_text. The texts are stable English descriptions whatever\n            the UI locale; the GUI's Edit menu keeps its translated labels.\n        ",
           "inputSchema": {
             "properties": {},
@@ -28038,9 +28247,14 @@
             "openWorldHint": true,
             "readOnlyHint": false
           },
-          "description": "Load a Google Maps satellite picture of an area as the plan's background\n            (one undoable step), as File > Load Satellite Background does.\n\n            It REPLACES every existing background image, and it RESIZES THE CANVAS to\n            the picture's true size (objects are not moved; one outside the new canvas\n            stays where it is). Each call fetches from Google Maps with the user's key\n            and MAY BE BILLED to the user's Google account: a large area is stitched\n            from up to nine requests (tile_grid). Ask the user before calling it.\n\n            The area is given in WGS84 degrees: north and south are latitudes (north >\n            south), west and east longitudes (east > west; an area across the 180th\n            meridian is not supported). Each side of the area must be from 0.5 m to\n            1000 m, the canvas limits. The picture keeps its attribution line.\n\n            Fails if no Google Maps key is set (the user adds one in Preferences >\n            Online services; no tool can read or set it), if the area is invalid or of\n            the wrong size, if the fetch fails or takes longer than 120 seconds. A\n            refused or failed call changes nothing.\n\n            One Ctrl+Z (or the undo tool) brings back the previous background images\n            and the previous canvas size.\n\n            Args:\n                north: Latitude of the area's north edge, degrees.\n                west: Longitude of its west edge, degrees.\n                south: Latitude of its south edge, degrees.\n                east: Longitude of its east edge, degrees.\n            ",
+          "description": "Load a Google Maps satellite picture of an area as the plan's background\n            (one undoable step), as File > Load Satellite Background does.\n\n            It REPLACES every existing background image, and it RESIZES THE CANVAS to\n            the picture's true size (objects are not moved; one outside the new canvas\n            stays where it is). Each call fetches from Google Maps with the user's key\n            and MAY BE BILLED to the user's Google account: a large area is stitched\n            from up to nine requests (tile_grid). Ask the user before calling it.\n\n            The area is given in WGS84 degrees: north and south are latitudes (north >\n            south), west and east longitudes (east > west; an area across the 180th\n            meridian is not supported). Each side of the area must be from 0.5 m to\n            1000 m, the canvas limits. The picture keeps its attribution line.\n\n            With bind_georeference=true it ALSO BINDS THE PLAN'S GEOREFERENCE to the\n            picture, as the menu does: the picture's corners keep their lat/lon, the\n            binding is north-locked, and it joins the import's one undo step. When the\n            plan already has a georeference such a call is refused before anything is\n            fetched unless replace_georeference is true: ask the user first, as the menu\n            does. Without bind_georeference (the default) the plan's georeference is left\n            exactly as it was, which is this tool's behavior before #1041.\n\n            Fails if no Google Maps key is set (the user adds one in Preferences >\n            Online services; no tool can read or set it), if the area is invalid or of\n            the wrong size, if binding is asked for while the plan has a georeference and\n            replace_georeference is not true, if the fetch fails or takes longer than 120\n            seconds. A refused or failed call changes nothing.\n\n            One Ctrl+Z (or the undo tool) brings back the previous background images\n            and the previous canvas size; when bound, the previous georeference too.\n\n            Args:\n                north: Latitude of the area's north edge, degrees.\n                west: Longitude of its west edge, degrees.\n                south: Latitude of its south edge, degrees.\n                east: Longitude of its east edge, degrees.\n                bind_georeference: True to bind the plan's georeference to the picture\n                    (the menu's behavior); false leaves it untouched.\n                replace_georeference: With bind_georeference, True to replace the plan's\n                    existing georeference with the picture's (the user agreed).\n            ",
           "inputSchema": {
             "properties": {
+              "bind_georeference": {
+                "default": false,
+                "title": "Bind Georeference",
+                "type": "boolean"
+              },
               "east": {
                 "title": "East",
                 "type": "number"
@@ -28048,6 +28262,11 @@
               "north": {
                 "title": "North",
                 "type": "number"
+              },
+              "replace_georeference": {
+                "default": false,
+                "title": "Replace Georeference",
+                "type": "boolean"
               },
               "south": {
                 "title": "South",
@@ -28092,6 +28311,24 @@
                 "title": "Canvas Width Cm",
                 "type": "number"
               },
+              "georeference": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The plan's georeference after the call (get_georeference's 'georeference'), whether or not this call bound it.",
+                "title": "Georeference"
+              },
+              "georeference_bound": {
+                "description": "True when bind_georeference changed the plan's georeference to the picture's; false when binding was not asked for or already was exactly that one.",
+                "title": "Georeference Bound",
+                "type": "boolean"
+              },
               "meters_per_pixel": {
                 "description": "Ground size of one picture pixel, metres.",
                 "title": "Meters Per Pixel",
@@ -28116,7 +28353,7 @@
                 "type": "array"
               },
               "undo_description": {
-                "description": "What one undo reverses: the new picture, the removal of the old background images and the canvas resize, together.",
+                "description": "What one undo reverses: the new picture, the removal of the old background images, the canvas resize and, when one was bound, the georeference, together.",
                 "title": "Undo Description",
                 "type": "string"
               },
@@ -28136,7 +28373,9 @@
               "tile_grid",
               "meters_per_pixel",
               "source",
-              "attribution"
+              "attribution",
+              "georeference_bound",
+              "georeference"
             ],
             "title": "SatelliteBackgroundResult",
             "type": "object"
@@ -40548,6 +40787,170 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Set the plan's georeference: the anchor between GPS and scene cm.\n\n            The WGS84 point (origin_lat, origin_lon) sits at scene (origin_x_cm,\n            origin_y_cm). cm_per_meter_x/y is the plan scale (100 = true scale; y defaults\n            to x). The plan's own north angle is applied on top, so on a north-up plan\n            +x is east and +y is north; rotation_deg is an extra clockwise turn.\n            (calibrate_georeference on a bare plan follows the same rule: rotation_deg 0,\n            the plan's north applied on top.) north_lock=true stores the plan's north at\n            this moment as fit_north_angle_deg: the conversion then keeps what it is now\n            when the plan's north changes later (false: it follows the plan's north).\n            A satellite import (load_satellite_background, File > Load Satellite\n            Background) stores the same georeference as passing the picture's centre\n            lat/lon at the canvas centre, rotation_deg = minus the plan's north angle and\n            north_lock=true, inside the import's one undo step. Replaces any previous anchor and its calibration;\n            clear_georeference removes it. Numbers must be finite; latitude\n            within +-89.9, longitude within +-180. One undoable step.\n\n            Args:\n                origin_lat: Latitude of the anchor point, degrees.\n                origin_lon: Longitude of the anchor point, degrees.\n                origin_x_cm: Scene X of the anchor point, cm.\n                origin_y_cm: Scene Y of the anchor point, cm.\n                cm_per_meter_x: Plan centimetres per ground metre along x.\n                cm_per_meter_y: Same along y (defaults to cm_per_meter_x).\n                rotation_deg: Extra clockwise rotation of the mapping, degrees.\n                north_lock: Lock the conversion to the plan's current north angle.\n            ",
+          "inputSchema": {
+            "properties": {
+              "cm_per_meter_x": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "default": 100.0,
+                "title": "Cm Per Meter X"
+              },
+              "cm_per_meter_y": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Cm Per Meter Y"
+              },
+              "north_lock": {
+                "default": false,
+                "title": "North Lock",
+                "type": "boolean"
+              },
+              "origin_lat": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "title": "Origin Lat"
+              },
+              "origin_lon": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "title": "Origin Lon"
+              },
+              "origin_x_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "default": 0.0,
+                "title": "Origin X Cm"
+              },
+              "origin_y_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "default": 0.0,
+                "title": "Origin Y Cm"
+              },
+              "rotation_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "default": 0.0,
+                "title": "Rotation Deg"
+              }
+            },
+            "required": [
+              "origin_lat",
+              "origin_lon"
+            ],
+            "title": "set_georeferenceArguments",
+            "type": "object"
+          },
+          "name": "set_georeference",
+          "outputSchema": {
+            "description": "Result of ``set_georeference`` / ``clear_georeference`` / ``calibrate_georeference``\n(one undo step).",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "set_georeference",
+                  "clear_georeference",
+                  "calibrate_georeference"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "calibration": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "calibrate_georeference only: method (translation / similarity / affine), rms_error_cm, max_error_cm and the per-point residuals in cm.",
+                "title": "Calibration"
+              },
+              "georeference": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The georeference now stored on the plan (null after a clear).",
+                "title": "Georeference"
+              },
+              "undo_description": {
+                "description": "Label of the one undo step this created.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description"
+            ],
+            "title": "GeoreferenceResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "REPLACE all the plan's ruler guides with this list (one undoable step).\n\n            Every existing guide is dropped and these are set instead, so read list_guides\n            first to keep any; an empty list removes every guide. One call is one undo\n            step however many guides change: one Ctrl+Z restores the previous list.\n\n            A 'horizontal' guide's position_cm is a y value (north positive, 0 at the\n            south edge, up to the canvas height); a 'vertical' guide's is an x value (east\n            positive, 0 at the west edge, up to the canvas width). In the app a guide\n            snaps the objects the USER drags near it (while guides are shown, a view\n            setting); move_object and set_object_position do not snap to it.\n\n            Fails if a position is not on the canvas (resize it first with\n            set_canvas_size), if an entry is malformed, if there are more than 1000\n            guides, or if the plan already has exactly this list.\n\n            Args:\n                guides: The complete new list of {orientation, position_cm}.\n            ",
           "inputSchema": {
             "$defs": {
@@ -46452,6 +46855,7 @@
         "get_plan_summary",
         "list_creatable_types",
         "get_diagnostics",
+        "get_georeference",
         "list_objects",
         "get_object",
         "objects_in_region",
@@ -48383,6 +48787,26 @@
               "center_y_cm"
             ],
             "title": "GeometryResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Report the plan's georeference: how scene cm map to latitude/longitude.\n\n        Returns ``configured`` (false when the plan has no georeference), the stored\n        anchor (origin lat/lon at origin x/y cm, scale, rotation, ground-control points,\n        the calibration affine), the plan's north angle, the canvas corners and extent in\n        (lat, lon) (null, with ``bounds_note``, when a corner lies beyond the\n        projection's reach: past a pole, or half the way round in longitude), and the\n        conversion status. The longitude extent is crossing-aware: min_lon is the west\n        edge and max_lon the east edge, so across the antimeridian one of them lies\n        beyond +-180 and ``crosses_antimeridian`` is true. ``fit_north_angle_deg`` / ``north_locked``\n        report whether the conversion is locked to a north angle: a calibration, a\n        satellite binding and set_georeference(north_lock=true) are, so changing the\n        plan's north later does not move them; any other georeference follows the plan's\n        north. A satellite import (File > Load Satellite Background or\n        load_satellite_background) sets the anchor; set_georeference and\n        calibrate_georeference set it, clear_georeference removes it.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_georeferenceArguments",
+            "type": "object"
+          },
+          "name": "get_georeference",
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "get_georeferenceDictOutput",
             "type": "object"
           }
         },

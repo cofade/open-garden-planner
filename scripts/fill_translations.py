@@ -26,6 +26,7 @@ from scripts.translations_arizona import DE as _ARIZONA_TRANSLATIONS
 from scripts.translations_examples import DE as _EXAMPLES_TRANSLATIONS
 from scripts.translations_exports import DE as _EXPORTS_TRANSLATIONS
 from scripts.translations_f4 import DE as _F4_TRANSLATIONS
+from scripts.translations_georeference import DE as _GEOREFERENCE_TRANSLATIONS
 from scripts.translations_gravel import DE as _GRAVEL_TRANSLATIONS
 from scripts.translations_l2 import DE as _L2_TRANSLATIONS
 from scripts.translations_l4 import DE as _L4_TRANSLATIONS
@@ -3684,6 +3685,10 @@ for _ctx, _strings in _GROUP_B1_TRANSLATIONS.items():
 
 # ── The GUI's refusal texts of the agent-parity operations (#821-#834) ──
 for _ctx, _strings in _P3_REVIEW_TRANSLATIONS.items():
+    TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
+
+# ── The plan georeference (#1041) ──
+for _ctx, _strings in _GEOREFERENCE_TRANSLATIONS.items():
     TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
 
 # ── The key of the hours-of-sun map (#794) ──

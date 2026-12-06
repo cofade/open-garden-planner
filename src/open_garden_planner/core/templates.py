@@ -22,7 +22,7 @@ KEEP_PROJECT_FIELDS = frozenset({
     "north_angle_deg",
 })
 STRIP_PROJECT_FIELDS = frozenset({
-    "location", "task_completions", "seed_inventory", "propagation_overrides",
+    "location", "georeference", "task_completions", "seed_inventory", "propagation_overrides",
     "crop_rotation", "season_year", "linked_seasons", "soil_tests", "pest_disease_logs",
     "shopping_list_prices", "excluded_shopping_items", "enabled_amendments",
     "prefer_organic", "garden_journal_notes", "manual_tasks", "task_states", "harvest_logs",
@@ -82,6 +82,13 @@ def template_plan(plan: dict[str, Any]) -> dict[str, Any]:
             cleaned = _objects(value) if key == "objects" else _portable(value)
             if cleaned is not _REMOVED:
                 result[key] = cleaned
+    # A template never carries the georeference (it is in STRIP_PROJECT_FIELDS), so it
+    # must not advertise the georeferenced format either: keep every template at the
+    # baseline format an older build can open.
+    if "version" in result:
+        from open_garden_planner.core.project import FILE_VERSION
+
+        result["version"] = FILE_VERSION
     return result
 
 
