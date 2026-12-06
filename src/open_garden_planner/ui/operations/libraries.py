@@ -1042,7 +1042,7 @@ def _symbol_backs_name(symbol: Any, scientific_name: Any) -> bool:
     from open_garden_planner.services.bundled_species_db import get_species_entry
 
     record = get_species_entry(scientific_name)
-    if record is None:
+    if not record:
         return False
     return str(record.get("usda_symbol", "")).strip() == symbol.strip()
 
