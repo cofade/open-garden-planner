@@ -280,12 +280,14 @@ powershell -File smoke.ps1
 
 - The issue tracker is the only work list. Read the issue and the roadmap's
   "Current work" section, then `git status` and `git log --oneline -20`.
-- Current release: **v1.51.1** (2026-12-06). No roadmap phase is active.
+- Current release: **v1.52.0** (2026-12-06). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- The USDA PLANTS symbol package (#1042, Part 1, PR #1077) shipped in **v1.51.1**;
-  #1042 stays open for the Arizona/lower-desert set. Open follow-ups: #1190
-  (kit/lab ppm leak), #1191 (kit-level scale), #1188 (mixed-selection
-  background-image drag) and #1193 (multi-select delete in the custom plant library).
+- The plan georeference package (#1041, Part 1, PR #1079) shipped in **v1.52.0**;
+  #1041 stays open for the manual edit dialog, coordinate readout and address
+  geocoding. The USDA PLANTS symbol package's #1042 stays open for the Arizona and
+  lower-desert set. Open follow-ups: #1190 (kit/lab ppm leak), #1191 (kit-level
+  scale), #1188 (mixed-selection background-image drag) and #1193 (multi-select
+  delete in the custom plant library).
 - Open follow-ups: #1061 (3D backlog smells, `priority: high`), #804 (a year lapse;
   a recorded tour costs ~11-17 MB a date), #855 (open-frame path cost at a grazing
   sun), #1029 (remaining SVG polish: oblique/curved clipped strokes, halo metrics,
@@ -372,6 +374,12 @@ powershell -File smoke.ps1
     One `scene_azimuth` rule serves every sun surface. A live frost alert is
     classified against the wall day on every surface; an agent task read stays
     bounded by the window it reports.
+  - Plan georeference (#1041, ADR-086, FR-GEO-01..07): one WGS84 anchor per plan;
+    a file that carries it is format 1.5, while a plain plan or a template stays 1.4;
+    the File menu's satellite import binds through the one
+    `apply_satellite_background` operation and keeps the raster rectangle (an agent
+    import binds only with `bind_georeference=true`); the four agent tools share the
+    same operations.
   - 3D look (#687-#1013): read the ADR-059 and ADR-072 addenda and the
     `ogp-lush-cinematic` references 013-026 before touching `ground.frag`, a built
     part's surface (`core/scene3d/materials.SURFACES`), the twilight fill, wind or

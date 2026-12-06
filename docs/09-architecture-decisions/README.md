@@ -98,4 +98,4 @@ a link to `README.md#adr-069-…` lands on ADR-069's row.
 | [ADR-083](ADR-083-documentation-structure-one-file-per-adr-and-a-generated.md) | Documentation structure: one file per ADR and a generated index | Accepted (2026-11-27) |
 | [ADR-084](ADR-084-agent-parity-every-user-action-is-one-operation-reachable-as.md) | Agent parity: every user action is one operation, reachable as an MCP tool | Accepted and shipped in v1.43.5 after owner acceptance … |
 | [ADR-085](ADR-085-ci-is-the-full-suite-gate-local-runs-are-selected.md) | CI is the full-suite gate; local runs are selected | Accepted (issue #1054, epic #1049) |
-| [ADR-086](ADR-086-one-georeference-per-plan-wgs84-anchor-calibration-and.md) | One georeference per plan: WGS84 anchor, calibration and satellite binding | Proposed (2026-11-28) |
+| [ADR-086](ADR-086-one-georeference-per-plan-wgs84-anchor-calibration-and.md) | One georeference per plan: WGS84 anchor, calibration and satellite binding | Shipped in v1.52.0 after owner acceptance (2026-12-06; PR #1079) |

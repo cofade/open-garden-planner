@@ -94,6 +94,11 @@
     "state": "CLOSED",
     "title": "Restructure functional requirements into prefix-keyed topic files (after #1035)"
   },
+  "1041": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Plan georeferencing and optional address lookup (geocoding)"
+  },
   "1042": {
     "is_pr": false,
     "state": "OPEN",
@@ -159,10 +164,10 @@
     "state": "CLOSED",
     "title": "Senior reviewer reads the requirements itself and reports coverage per requirement"
   },
-  "1077": {
+  "1079": {
     "is_pr": true,
     "state": "MERGED",
-    "title": "fix: the USDA import keeps varieties and subspecies; symbols for the shipped species (#1042)"
+    "title": "feat: plan georeference (#1041)"
   },
   "1095": {
     "is_pr": false,
