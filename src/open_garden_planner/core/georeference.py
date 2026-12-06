@@ -714,7 +714,8 @@ def georeference_bounds(
     ``max_lon`` the east edge, measured the short way from the centre, so
     ``max_lon - min_lon`` is the true width even across the antimeridian. There one edge
     lies beyond +-180 (e.g. ``179.9999`` to ``180.0001``) and ``crosses_antimeridian``
-    is true; the corners themselves keep longitudes folded into [-180, 180).
+    is true; the corners themselves keep longitudes folded into [-180, 180] (the sign
+    at exactly 180 is preserved).
     """
     w = _require_finite(canvas_width_cm, "canvas_width_cm")
     h = _require_finite(canvas_height_cm, "canvas_height_cm")
