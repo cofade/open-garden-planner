@@ -2217,7 +2217,7 @@ class PropertiesPanel(QWidget):
             return
         try:
             set_plant_recipe(
-                context, item_id=str(item.item_id), recipe=override, target="instance"
+                context, item_id=str(getattr(item, "item_id", "")), recipe=override, target="instance"
             )
         except OperationRefused as refused:
             _logger.info("Recipe edit refused: %s", refused)  # nothing changed
