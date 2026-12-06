@@ -1,13 +1,13 @@
 ---
 id: ADR-086
 title: "One georeference per plan: WGS84 anchor, calibration and satellite binding"
-status: "Proposed (2026-11-28)"
+status: "Shipped in [v1.52.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.52.0) after owner acceptance (2026-12-06; [PR #1079](https://github.com/cofade/open-garden-planner/pull/1079))."
 refs: ["#1041"]
 ---
 
 # ADR-086: One georeference per plan: WGS84 anchor, calibration and satellite binding
 
-**Status**: Proposed (2026-11-28)
+**Status**: Shipped in [v1.52.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.52.0) after owner acceptance (2026-12-06; [PR #1079](https://github.com/cofade/open-garden-planner/pull/1079)).
 
 **Context**: The plan knows where north is (ADR-037 addendum) but not where on Earth it lies: a satellite import carries latitude/longitude on its background image and nothing else can use it. Agents and later features need a stable, validated bridge between GPS and scene centimetres.
 
