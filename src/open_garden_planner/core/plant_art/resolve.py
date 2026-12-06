@@ -24,7 +24,7 @@ so the word "lemon" cannot turn that herb into a citrus tree. Bean (Bush) and
 Sweet Potato retain their existing species recipes; those broader art changes
 remain outside L3's three resolver examples.
 
-``tests/fixtures/plant_art/sprite_resolution_golden.json`` holds 1,854 answers
+``tests/fixtures/plant_art/sprite_resolution_golden.json`` holds 1,960 answers
 of the resolver — the golden is regenerated from the rule, and
 ``scripts/make_sprite_resolution_golden.py`` keeps a statement-for-statement
 copy of it as the fixture's provenance (and of the rule it replaced, as
@@ -93,6 +93,13 @@ EXACT_CATEGORY_ALIASES: Final[dict[str, str]] = {
     # Roselle is a tender annual calyx crop, not the frost-hardy-bloom garden hibiscus.
     "roselle": "vegetable",
     "hibiscus sabdariffa": "vegetable",
+    # Texas Sage (Leucophyllum) is a compact desert shrub, not the culinary sage. Its
+    # record reaches no category of its own, so a compact shrub is the right look when
+    # the species is assigned to a bed's tree or perennial (#1196 manual test).
+    "texas sage": "compact_shrub",
+    "texas ranger": "compact_shrub",
+    "cenizo": "compact_shrub",
+    "leucophyllum frutescens": "compact_shrub",
 }
 
 #: ``PlantCategory`` name → sprite file stem under ``resources/plants/categories``
@@ -385,6 +392,38 @@ SPECIES_SPRITES: Final[dict[str, str]] = {
     "grapevine": "grape_vine",
     "vitis": "grape_vine",
     "vitis vinifera": "grape_vine",
+    # #1042: the desert cacti and succulents. Without these, a Prickly Pear assigned
+    # to a tree fell through to the item's category and stayed a tree (the #1196
+    # manual test); a record that names a sprite of its own changes the picture on
+    # assignment, in 2D and in 3D alike.
+    "prickly pear": "cactus",
+    "prickly pear cactus": "cactus",
+    "cactus": "cactus",
+    "nopal": "cactus",
+    "nopales": "cactus",
+    "opuntia": "cactus",
+    "opuntia ficus-indica": "cactus",
+    "saguaro": "cactus",
+    "saguaro cactus": "cactus",
+    "carnegiea gigantea": "cactus",
+    "golden barrel cactus": "cactus",
+    "golden barrel": "cactus",
+    "echinocactus grusonii": "cactus",
+    "succulent": "succulent",
+    "agave": "succulent",
+    "agave americana": "succulent",
+    "agave parryi": "succulent",
+    "parry agave": "succulent",
+    "parrys agave": "succulent",
+    "mescal agave": "succulent",
+    "century plant": "succulent",
+    "american aloe": "succulent",
+    "aloe": "succulent",
+    "aloe vera": "succulent",
+    "aloe barbadensis": "succulent",
+    "red yucca": "succulent",
+    "hummingbird yucca": "succulent",
+    "hesperaloe parviflora": "succulent",
 }
 
 

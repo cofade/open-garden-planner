@@ -5,8 +5,8 @@ result and drops it on the canvas. What the plan then holds is pinned end to end
 
 - the German name the app shows for the species (the catalogue's, not the English record);
 - the bundled record behind the plant (scientific name, importer-set USDA symbol, region);
-- the picture it draws: a category sprite, never the pear tree the old substring rule
-  gave a "prickly PEAR";
+- the picture it draws: its own cactus sprite (the barrel), never the pear tree the
+  old substring rule gave a "prickly PEAR";
 - the task list: the Arizona records carry no calendar (the weeks count from a last
   frost that means nothing in the lower desert), so the temperate last-frost date of
   the plan yields no sow or harvest task for them. A tomato placed the same way does.
@@ -24,7 +24,6 @@ from PyQt6.QtWidgets import QApplication
 
 from open_garden_planner.core import i18n
 from open_garden_planner.core.plant_art.resolve import (
-    GROUP_CATEGORIES,
     GROUP_SPECIES,
     resolve_sprite,
 )
@@ -144,9 +143,8 @@ def test_prickly_pear_from_search_to_canvas_under_german_ui(qtbot, canvas, germa
     category = item.plant_category.name if item.plant_category else None
     sprite = resolve_sprite(kind, item.plant_species, category)
     assert sprite is not None
-    assert sprite.group == GROUP_CATEGORIES
-    assert "pear" not in sprite.name
-    assert not (sprite.group == GROUP_SPECIES and sprite.name == "pear_tree")
+    assert sprite.group == GROUP_SPECIES
+    assert sprite.name == "cactus"
 
     # (d) no sow, transplant or harvest task from a calendar the species does not carry.
     assert _sow_or_harvest(_tasks(canvas)) == []

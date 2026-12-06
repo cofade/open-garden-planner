@@ -218,7 +218,7 @@ A stylesheet's box rules beat the sizes widget code sets, silently (PF-UI-38, PF
 - Gates: `scripts/normalize_icons.py` (idempotent canonicalizer) + `scripts/check_icon_conformance.py` + per-icon PROVENANCE — no entry, no merge
 
 ### Plant SVGs (`resources/plants/`, ADR-040)
-- **Generated, never hand-edited**: all 111 species + 15 category sprites are emitted by `scripts/generate_plant_sprites.py` in the user-approved "Lush Sprite" style; committed files must byte-match regeneration (`--check` + determinism test). See §8.22.
+- **Generated, never hand-edited**: all 113 species + 15 category sprites are emitted by `scripts/generate_plant_sprites.py` in the user-approved "Lush Sprite" style; committed files must byte-match regeneration (`--check` + determinism test). See §8.22.
 - Top-down, rotation-safe radial shading; QtSvg-subset only; contract in `resources/plants/README.md`, provenance in `resources/plants/PROVENANCE.md`
 - Consumed unchanged by `core/plant_renderer.py` (stable per-item rotation, optional tint); the canvas paints them through `paint_plant`, rasterised at the painter's resolution (§8.9.14)
 
@@ -9908,7 +9908,7 @@ the drapes, the sun path and Cutaway (`scripts/render_beauty_board.py --analysis
 
 ### 8.29.11 Plant Forge — procedural 3D species models, LODs and phenology (L3, #387, ADR-064)
 
-All 126 sprite recipes (111 species, 15 categories) feed the same resolver and
+All 128 sprite recipes (113 species, 15 categories) feed the same resolver and
 `Traits3D` table in 2D and 3D. The forge covers 13 archetypes: canopy, conifer,
 palm, mound, hedge, rosette, grass, feathery, allium, head, ground, flower and
 climber. It uses no external model assets. Object sprite colours likewise live

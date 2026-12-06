@@ -376,6 +376,32 @@ def test_a_species_assigned_from_the_database_is_built_as_the_canvas_draws_it(
     assert (sprite.group, sprite.name) == ("species", "oak")       # 3D: the same
 
 
+def test_a_desert_species_assigned_to_a_tree_draws_its_own_sprite(garden: Garden) -> None:
+    """The #1196 manual-test finding: a Prickly Pear assigned to a border tree kept
+    the tree's category look, because no cactus sprite existed and the resolver fell
+    through to the item's category. The record now names a sprite of its own, so the
+    assignment changes the picture in 2D and 3D (#445's rule)."""
+    unknown, item_id = garden.plants["unknown"], garden.item_id("unknown")
+    prickly = lookup_species("prickly pear")
+    assert prickly is not None
+    assign_species(unknown, merge_calendar_data(dict(prickly)))
+    assert unknown.plant_species == "Prickly Pear"
+    drawn = plant_renderer._resolve_svg_path(
+        unknown.object_type, unknown.plant_species, unknown.plant_category)
+    assert drawn is not None and (drawn.parent.name, drawn.stem) == ("species", "cactus")
+    _changes, _calls, records = garden.tick(JUNE_2026)
+    sprite = plant_sprite(records[item_id])
+    assert sprite is not None and (sprite.group, sprite.name) == ("species", "cactus")
+
+    sage = lookup_species("texas sage")
+    assert sage is not None
+    assign_species(unknown, merge_calendar_data(dict(sage)))
+    drawn = plant_renderer._resolve_svg_path(
+        unknown.object_type, unknown.plant_species, unknown.plant_category)
+    assert drawn is not None
+    assert (drawn.parent.name, drawn.stem) == ("categories", "compact_shrub")
+
+
 def _drag_data(entry: GalleryItem) -> str:
     """What the gallery puts on the drag (``ui/widgets/category_dropdown.py``)."""
     data = entry.tool_type.name
@@ -440,14 +466,14 @@ def test_every_gallery_plant_is_built_as_the_sprite_the_canvas_draws(canvas: Can
 
 
 def test_every_species_string_is_built_as_the_sprite_the_canvas_draws(canvas: CanvasView) -> None:
-    """Every key of the species map — 242 strings, on a tree, a shrub and a
+    """Every key of the species map — 270 strings, on a tree, a shrub and a
     perennial in turn — and the strings the 2D rule is odd about (title case,
     blanks around, blanks ONLY, a name that partially matches another plant's
     key, a name the tables do not know): drawn and built from the same sprite."""
     odd = [" Rose ", "ROSE", "   ", " \t ", "Lemon Balm", "Melon", "Bean (Bush)", "Sweet Cherry",
            "no such plant", "e", "Wild Rose Hip", "sweet potato", "Winter Squash", "Watermelon"]
     strings = [*SPECIES_SPRITES, *(key.title() for key in list(SPECIES_SPRITES)[::9]), *odd]
-    assert len(SPECIES_SPRITES) == 242 and not any(":" in text for text in strings)
+    assert len(SPECIES_SPRITES) == 270 and not any(":" in text for text in strings)
     tools = ("TREE", "SHRUB", "PERENNIAL")
     items = [drop(canvas, f"{tools[n % 3]}:species={text}",
                   QPointF(80.0 + 110.0 * (n % 40), 200.0 + 300.0 * (n // 40)))

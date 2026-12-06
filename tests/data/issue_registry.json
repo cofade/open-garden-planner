@@ -244,6 +244,11 @@
     "state": "OPEN",
     "title": "Custom Plant Library: allow multi-select and bulk delete"
   },
+  "1196": {
+    "is_pr": true,
+    "state": "OPEN",
+    "title": "feat: 41 Arizona lower-desert species on the USDA importer (part 2 of #1042)"
+  },
   "12": {
     "is_pr": true,
     "state": "MERGED",

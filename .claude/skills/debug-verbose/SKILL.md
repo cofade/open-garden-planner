@@ -30,4 +30,6 @@ Add a case study in both libraries; preserve the historical lessons.
 | Case study: a History edit rewrote untouched soil readings and a mode switch bypassed lab validation (#1169) | [Read](references/308-case-study-history-edit-rewrote-untouched-readings-1169.md) |
 | Case study: a solver follower carried a plant on a locked layer (#1174) | [Read](references/308-case-study-solver-carrier-lock-1174.md) |
 
+| Case study: assigning a desert species kept the old tree's sprite (#1196) | [Read](references/309-case-study-species-assignment-kept-the-old-sprite-1196.md) |
+
 [Search historical cases](references/case-index.md).

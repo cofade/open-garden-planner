@@ -1,6 +1,6 @@
-"""One recipe table for 2D and 3D — ``core/plant_art`` (Phase 17 L1.7, #385).
+"""One recipe table for 2D and 3D â€” ``core/plant_art`` (Phase 17 L1.7, #385).
 
-The plant sprites' recipe tables and the species → sprite resolution moved out
+The plant sprites' recipe tables and the species â†’ sprite resolution moved out
 of the sprite generator and the 2D renderer into a stdlib-only package, so the
 3D plant builder reads the SAME recipe through the SAME function. This file
 pins the move:
@@ -10,13 +10,13 @@ pins the move:
   renderer holds the package's objects, the generator executes the package's
   ``recipes.py`` by file path (so that it still needs no Qt);
 - ``resolve_sprite`` answers exactly what the golden holds, and the golden is
-  what its generator's reference resolver answers — with every sprite file
+  what its generator's reference resolver answers â€” with every sprite file
   present and with sprite files MISSING, at the pure function and at the
   renderer;
 - the dormant spike's palette copy still equals the shared table (until L1.10).
 
 The sprites themselves are pinned by ``test_plant_sprite_conformance.py``, which
-regenerates all 126 SVGs in memory and compares them with the shipped files.
+regenerates all 128 SVGs in memory and compares them with the shipped files.
 
 **#446 changed the rule** (a plant's name is matched as a whole name, not as a
 substring). The golden was regenerated from the new rule; the rule it replaced
@@ -121,7 +121,7 @@ GOLDEN_ROWS: list[tuple[str, str, str | None, str | None]] = [
 ]
 
 
-# ── gate G8: stdlib only ──────────────────────────────────────────────────────
+# â”€â”€ gate G8: stdlib only â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 MODULES = sorted(PACKAGE.rglob("*.py"))
@@ -145,20 +145,20 @@ def test_package_is_stdlib_only(path: Path) -> None:
         )
 
 
-# ── the tables moved, and nobody kept a copy ──────────────────────────────────
+# â”€â”€ the tables moved, and nobody kept a copy â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 class TestTables:
     def test_counts(self) -> None:
-        assert len(recipes.SPECIES) == 111
+        assert len(recipes.SPECIES) == 113
         assert len(recipes.CATEGORIES) == 15
-        assert len(recipes.PALETTES) == 9
+        assert len(recipes.PALETTES) == 11
         assert len(recipes.FRUITS) == 19
         assert len(recipes.FLOWERS) == 13
 
     def test_the_generator_holds_the_package_s_tables(self) -> None:
-        """The generator executes the package's own ``recipes.py`` — the same file, by
-        its path — and holds what that file defines: the package's tables, key
+        """The generator executes the package's own ``recipes.py`` â€” the same file, by
+        its path â€” and holds what that file defines: the package's tables, key
         order included (sprites are seeded and drawn per table entry)."""
         generator = _load_generator()
         assert generator.RECIPES_FILE.resolve() == Path(recipes.__file__).resolve()
@@ -167,7 +167,7 @@ class TestTables:
             assert loaded == packaged and list(loaded) == list(packaged), name
         assert generator.DEFAULT_PALETTE == recipes.DEFAULT_PALETTE == "fresh"
         assert generator.HEDGE_PALETTE == recipes.HEDGE_PALETTE == "dark"
-        assert len(generator.generate_all()) == 126
+        assert len(generator.generate_all()) == 128
 
     @pytest.mark.guard
     def test_the_generator_defines_no_table_of_its_own(self) -> None:
@@ -190,9 +190,9 @@ class TestTables:
     def test_the_generator_needs_nothing_but_the_standard_library(self) -> None:
         """It was a standard-library script before the tables moved out of it, and it
         still is: with PyQt6 and numpy unimportable it loads, imports no app module,
-        and regenerates all 126 sprites without drift. (An ``import
+        and regenerates all 128 sprites without drift. (An ``import
         open_garden_planner.core.plant_art.recipes`` in it looked just as innocent:
-        the package's files are stdlib-only — and importing them runs
+        the package's files are stdlib-only â€” and importing them runs
         ``core/__init__.py``, which loads PyQt6. Review round 1.)"""
         code = (
             "import importlib.util, sys\n"
@@ -209,7 +209,7 @@ class TestTables:
         result = subprocess.run([sys.executable, "-c", code, str(SCRIPT)], capture_output=True,
                                 text=True, timeout=120, check=False)
         assert result.returncode == 0, result.stderr
-        assert result.stdout.split() == ["126", "0", "0"]
+        assert result.stdout.split() == ["128", "0", "0"]
 
     def test_every_palette_has_the_six_anchors(self) -> None:
         for name, palette in recipes.PALETTES.items():
@@ -246,7 +246,7 @@ class TestTables:
         assert used <= generator._KNOWN_KEYS
 
 
-# ── the shared species → sprite resolution ───────────────────────────────────
+# â”€â”€ the shared species â†’ sprite resolution â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 def test_the_norway_maple_is_green_and_the_japanese_one_red() -> None:
@@ -271,15 +271,15 @@ def test_the_norway_maple_is_green_and_the_japanese_one_red() -> None:
 class TestResolution:
     def test_the_golden_covers_the_whole_sprite_set(self) -> None:
         answers = {sprite for *_rest, sprite in GOLDEN_ROWS if sprite}
-        assert len(GOLDEN_ROWS) == 1854 and len(answers) == 126
+        assert len(GOLDEN_ROWS) == 1960 and len(answers) == 128
         assert any(sprite is None for *_rest, sprite in GOLDEN_ROWS)
 
     @pytest.mark.parametrize("available", [None, _file_exists, resolve.has_recipe],
                              ids=["everything", "file-exists", "has-recipe"])
     def test_resolve_sprite_answers_the_golden(self, available) -> None:
-        """Held to the golden's answers — whichever way availability is asked: the
+        """Held to the golden's answers â€” whichever way availability is asked: the
         2D renderer asks for a file, the 3D builder for a recipe, and the two sets
-        are the same 126 names."""
+        are the same 128 names."""
         wrong = []
         for species, kind, category, expected in GOLDEN_ROWS:
             sprite = resolve_sprite(kind, species, category, available=available)
@@ -295,7 +295,7 @@ class TestResolution:
         exactly the committed rows."""
         script = _load_golden_script()
         assert script.golden_text() == GOLDEN.read_text(encoding="utf-8")
-        assert len(script.cases()) == len(GOLDEN_ROWS) == 1854
+        assert len(script.cases()) == len(GOLDEN_ROWS) == 1960
 
     def test_a_false_friend_of_a_culm_is_not_a_culm(self) -> None:
         """#967: a bare "bamboo" key drew Nandina and Dracaena as culms (rule 2).
@@ -331,8 +331,8 @@ class TestResolution:
     def test_the_arizona_false_friends_are_not_their_namesakes(self) -> None:
         """The same pattern as bamboo: a bare key matches any name that contains it
         (rule 2), so "pear", "sage", "prunus" and "willow" are kept out of the table.
-        A prickly pear is a cactus, a Texas sage a shrub, an apricot no cherry and a
-        desert willow no weeping willow."""
+        A prickly pear is a cactus, a Texas sage a compact shrub, an apricot no cherry
+        and a desert willow no weeping willow."""
         for name, kind, was in (
             ("Prickly Pear", "TREE", "pear_tree"),
             ("Opuntia ficus-indica", "TREE", "pear_tree"),
@@ -342,9 +342,15 @@ class TestResolution:
         ):
             sprite = resolve_sprite(kind, name)
             assert sprite is not None and sprite.name != was, name
-        # Prickly pear and Texas sage take the generic look of their kind.
-        assert resolve_sprite("TREE", "Prickly Pear") == SpriteRef("categories", "round_deciduous")
-        assert resolve_sprite("SHRUB", "Texas Sage") == SpriteRef("categories", "spreading_shrub")
+        # The desert records name a sprite of their own: without one, assigning the
+        # species left the plant with the item's category look (the #1196 manual test).
+        for kind in sorted(PLANT_KINDS):
+            assert resolve_sprite(kind, "Prickly Pear") == SpriteRef("species", "cactus")
+            assert resolve_sprite(kind, "Saguaro") == SpriteRef("species", "cactus")
+            assert resolve_sprite(kind, "Golden Barrel Cactus") == SpriteRef("species", "cactus")
+            assert resolve_sprite(kind, "Agave") == SpriteRef("species", "succulent")
+            assert resolve_sprite(kind, "Aloe Vera") == SpriteRef("species", "succulent")
+            assert resolve_sprite(kind, "Texas Sage") == SpriteRef("categories", "compact_shrub")
         # The real ones still answer, by whole name or by rule 3.
         for name, stem in (
             ("Pear", "pear_tree"), ("Pear Tree", "pear_tree"), ("Pyrus communis", "pear_tree"),
@@ -384,7 +390,7 @@ class TestResolution:
                 wrong.append((species, kind, category, expected, got))
         assert wrong == []
         # ... through the shared function, not by a copy of its rules: what the
-        # renderer returns is whatever ``resolve_sprite`` says — observed, by handing
+        # renderer returns is whatever ``resolve_sprite`` says â€” observed, by handing
         # it a rule that answers something no copy would
         asked: list[tuple[object, ...]] = []
 
@@ -401,7 +407,7 @@ class TestResolution:
     @pytest.mark.guard
     def test_the_renderer_skips_a_sprite_whose_file_is_missing(self, qtbot, monkeypatch) -> None:
         """The renderer's own use of the rule: a mapped sprite whose SVG is not on disk
-        is skipped, and the plant gets the next sprite in line — as it always did.
+        is skipped, and the plant gets the next sprite in line â€” as it always did.
         Dropping the renderer's ``available=`` survived 3,048 tests (review round 1):
         with every file present, nothing ever asked."""
         from open_garden_planner.core import plant_renderer
@@ -496,7 +502,7 @@ class TestResolution:
     def test_the_rule_is_the_old_one_with_files_missing(self, qtbot) -> None:
         """The differential the golden cannot make (the shipped set is complete): the
         old resolver against the extracted rule AND against the renderer, with every
-        sprite file taken away in turn and with larger sets gone — over every fifth
+        sprite file taken away in turn and with larger sets gone â€” over every fifth
         question (the script's ``--differential`` asks them all: 481,096 comparisons,
         0 mismatches, 2026-10-11)."""
         script = _load_golden_script()
@@ -535,8 +541,8 @@ class TestResolution:
 
     def test_plant_kinds_are_the_repo_s_plant_types(self, qtbot) -> None:
         """Drift guard: one answer to "is this a plant?" (the 3D builder registers
-        for ``PLANT_KINDS``). Two modules keep a list of their own — the Qt-free
-        height model and the agent API — and both are held to it here."""
+        for ``PLANT_KINDS``). Two modules keep a list of their own â€” the Qt-free
+        height model and the agent API â€” and both are held to it here."""
         from open_garden_planner.agent_api import creates
         from open_garden_planner.core.object_height import _PLANT_TYPE_NAMES
         from open_garden_planner.core.object_types import ObjectType
@@ -570,7 +576,7 @@ class TestResolution:
 
     def test_an_unavailable_sprite_falls_through_like_a_missing_file(self) -> None:
         """The old resolver went on to the next rule when a mapped file did not
-        exist. The hook keeps that — for a file (2D) or for a recipe (3D)."""
+        exist. The hook keeps that â€” for a file (2D) or for a recipe (3D)."""
         def without(*missing: str):
             return lambda sprite: sprite.name not in missing
 
@@ -687,7 +693,7 @@ class TestTheNameIsMatchedAsAWholeName:
         """The blast radius, measured rather than asserted: of the bundled
         species' 164 names, the new rule changes the melon (drawn as an eggplant) and the legacy
         substring hits of the Arizona set (Prickly Pear and Cowpea drawn as a pea, Roselle as a rose),
-        which was drawn as an eggplant — in all three plant kinds; the exact
+        which was drawn as an eggplant â€” in all three plant kinds; the exact
         category aliases change three more, each drawn with its category's look
         instead of the one its plant kind picks: Lemon Balm (#387), Miscanthus and
         Windmill Palm (#940)."""
@@ -717,12 +723,12 @@ class TestTheNameIsMatchedAsAWholeName:
             ("Date Palm", "PERENNIAL", "categories/flowering_perennial", "categories/palm"),
             ("Date Palm", "SHRUB", "categories/spreading_shrub", "categories/palm"),
             ("Date Palm", "TREE", "categories/round_deciduous", "categories/palm"),
-            ("Prickly Pear", "PERENNIAL", "species/pea", "categories/flowering_perennial"),
-            ("Prickly Pear", "SHRUB", "species/pea", "categories/spreading_shrub"),
-            ("Prickly Pear", "TREE", "species/pea", "categories/round_deciduous"),
             ("Mexican Fan Palm", "PERENNIAL", "categories/flowering_perennial", "categories/palm"),
             ("Mexican Fan Palm", "SHRUB", "categories/spreading_shrub", "categories/palm"),
             ("Mexican Fan Palm", "TREE", "categories/round_deciduous", "categories/palm"),
+            ("Texas Sage", "PERENNIAL", "categories/flowering_perennial", "categories/compact_shrub"),
+            ("Texas Sage", "SHRUB", "categories/spreading_shrub", "categories/compact_shrub"),
+            ("Texas Sage", "TREE", "categories/round_deciduous", "categories/compact_shrub"),
             ("Cowpea", "PERENNIAL", "species/pea", "categories/flowering_perennial"),
             ("Cowpea", "SHRUB", "species/pea", "categories/spreading_shrub"),
             ("Cowpea", "TREE", "species/pea", "categories/round_deciduous"),
@@ -733,16 +739,16 @@ class TestTheNameIsMatchedAsAWholeName:
 
     @pytest.mark.guard
     def test_the_change_is_small_and_measured(self) -> None:
-        """102 of the golden's 1,854 answers change, and 62 distinct (name, before,
-        after) triples are involved: 80 / 41 until #940 added its five species —
+        """106 of the golden's 1,960 answers change, and 64 distinct
+        (name, before, after) triples are involved: 80 / 41 until #940 added its five species â€”
         the two category aliases, the new sprites' own file stems, and "palm",
         which the old substring rule would draw as the Japanese maple (it is
         inside "acer palmatum"). The number is pinned so that a later change to the rule is a
         deliberate act with a visible number attached."""
         script = _load_golden_script()
         rows = script.legacy_diff()
-        assert len(rows) == 104
-        assert len({(name, was, now) for name, _kind, _cat, was, now in rows}) == 62
+        assert len(rows) == 106
+        assert len({(name, was, now) for name, _kind, _cat, was, now in rows}) == 64
 
     def test_recipe_for_and_resolve_recipe(self) -> None:
         assert recipe_for(SpriteRef("species", "tomato")) is recipes.SPECIES["tomato"]
@@ -772,7 +778,7 @@ class TestTheNameIsMatchedAsAWholeName:
                 assert path is not None
                 assert (path.parent.name, path.stem) == (sprite.group, sprite.name), name
             species_sprites += resolved[0].group == "species"
-        assert species_sprites == 111  # the other 53 take a category recipe
+        assert species_sprites == 118  # the other 46 take a category recipe
 
 
 class TestTraits3D:
@@ -824,7 +830,7 @@ class TestTraits3D:
         assert allowed_2d_hexes >= BARK_COLORS
 
         all_traits = [*SPECIES_TRAITS.values(), *CATEGORY_TRAITS.values()]
-        assert len(all_traits) == 126
+        assert len(all_traits) == 128
         for t in all_traits:
             assert t.crown.shape in CROWN_SHAPES, t.sprite
             assert 0.0 <= t.crown.trunk_share <= 0.78, t.sprite
@@ -924,6 +930,3 @@ class TestTraits3D:
             if any(k in raw for k in ("fruit", "fruit2", "pods", "bulb")):
                 assert len(t.fruit_months) >= 1, f"{t.sprite} has fruit/pod/bulb feature but no fruit_months"
         assert set(HARVEST_WINDOWS_WEEKS) <= set(SPECIES_TRAITS)
-
-
-
