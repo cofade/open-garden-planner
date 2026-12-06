@@ -519,6 +519,20 @@ class GardenPlannerApp(QMainWindow):
         self._set_action_icon(north_action, "sun_sim")
         menu.addAction(north_action)
 
+        # Set Georeference (#1041): the manual edit dialog; its OK runs the set_georeference
+        # operation, one undo step.
+        set_georef_action = bind_action(
+            self.tr("Set &Georeference..."),
+            op="set_georeference",
+            parent=self,
+            triggered=self._on_set_georeference,
+        )
+        set_georef_action.setStatusTip(
+            self.tr("Say which GPS position a point of the plan lies at, and its scale")
+        )
+        self._set_action_icon(set_georef_action, "location")
+        menu.addAction(set_georef_action)
+
         # Clear Georeference (#1041): the plan keeps the anchor of a satellite import or an
         # agent's set_georeference until it is cleared here (the clear_georeference
         # operation, one undo step)
@@ -540,6 +554,9 @@ class GardenPlannerApp(QMainWindow):
         clear_georef_action.setEnabled(self._project_manager.georeference is not None)
         self._project_manager.georeference_changed.connect(
             lambda georef: clear_georef_action.setEnabled(georef is not None)
+        )
+        self._project_manager.georeference_changed.connect(
+            lambda _georef: self._refresh_geo_readout()
         )
 
         menu.addSeparator()
@@ -1523,6 +1540,12 @@ class GardenPlannerApp(QMainWindow):
         self.update_coordinates(0.0, 0.0)
         units_notifier().profile_changed.connect(self._on_unit_system_changed)
         status_bar.addPermanentWidget(self.coord_label)
+
+        # GPS readout of the cursor (#1041): shown only while the plan has a georeference.
+        self.geo_label = QLabel()
+        self.geo_label.setToolTip(self.tr("Cursor position as latitude, longitude"))
+        self.geo_label.hide()
+        status_bar.addPermanentWidget(self.geo_label)
 
         # Typed coordinate input (Package A US-A1/A2). Wired up after
         # _setup_central_widget runs (which creates canvas_view).
@@ -6029,9 +6052,36 @@ class GardenPlannerApp(QMainWindow):
             y: Y coordinate in centimeters
         """
         self._last_cursor_cm = (x, y)
+        self._refresh_geo_readout()
         self.coord_label.setText(self.tr("X: {x}  Y: {y}").format(
             x=length_text(x, style=LengthStyle.COORDINATE),
             y=length_text(y, style=LengthStyle.COORDINATE)))
+
+    def _refresh_geo_readout(self) -> None:
+        """Show the cursor's latitude and longitude while the plan is georeferenced (#1041).
+
+        Hidden without a georeference. A point the projection cannot invert (beyond a
+        pole or half the world away) shows a dash rather than a wrong position.
+        """
+        label = getattr(self, "geo_label", None)
+        project = getattr(self, "_project_manager", None)
+        if label is None or project is None:
+            return
+        georef = project.georeference
+        if georef is None:
+            label.hide()
+            return
+        from open_garden_planner.core.georeference import GeoreferenceError, scene_to_gps
+        from open_garden_planner.core.i18n import format_lat_lon
+
+        x, y = getattr(self, "_last_cursor_cm", (0.0, 0.0))
+        try:
+            lat, lon = scene_to_gps(x, y, georef, north_angle_deg=project.north_angle_deg)
+            text = format_lat_lon(lat, lon)
+        except GeoreferenceError:
+            text = "—"
+        label.setText(self.tr("GPS: {position}").format(position=text))
+        label.show()
 
     def update_zoom(self, zoom_percent: float) -> None:
         """Update the zoom display in the status bar.
@@ -6296,6 +6346,38 @@ class GardenPlannerApp(QMainWindow):
             if self._run_plan_setup(set_garden_location, **location_params(dialog.location_data)):
                 self.statusBar().showMessage(self.tr("Garden location updated"), 3000)
 
+    def _on_set_georeference(self) -> None:
+        """Edit the plan's georeference by hand (File menu, #1041): one undo step.
+
+        The dialog's OK runs the ``set_georeference`` operation, the body the agent's
+        ``set_georeference`` runs. The address lookup is offered only when the user turned
+        it on in Preferences and a Google Maps key resolves; nothing is sent until the
+        dialog's Look up button is clicked.
+        """
+        from PyQt6.QtWidgets import QDialog
+
+        from open_garden_planner.app.settings import get_settings
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.dialogs.georeference_dialog import GeoreferenceDialog
+        from open_garden_planner.ui.operations.plan import set_georeference
+
+        rect = self.canvas_scene.sceneRect()
+        centre = (rect.center().x(), rect.center().y())
+        key = self._resolved_google_maps_api_key()
+        lookup_key = key if (get_settings().geocoding_enabled and key) else None
+        dialog = GeoreferenceDialog(
+            self._project_manager.georeference, centre, lookup_key, self
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        try:
+            set_georeference(self._agent_host.op_context, **dialog.values())
+        except OperationRefused as refused:
+            if refused.code != "unchanged":
+                self._show_status_message(str(refused), 6000)
+            return
+        self._show_status_message(self.tr("Georeference set"), 3000)
+
     def _on_clear_georeference(self) -> None:
         """Remove the plan's georeference as one undo step (File menu).
 
@@ -6349,6 +6431,7 @@ class GardenPlannerApp(QMainWindow):
         """Every north change — dialog, undo, load, new — reaches the solar consumers."""
         angle = float(angle)
         self.canvas_view.set_north_angle(angle)
+        self._refresh_geo_readout()
         self._sun_controller.schedule_recompute()
         # The heatmap is a daily total for the old frame: refuse it. With the
         # live map on, it schedules a fresh run for the new north; otherwise the

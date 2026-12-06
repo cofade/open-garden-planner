@@ -240,6 +240,7 @@ class AppSettings:
 
     # Task management (US-C2)
     KEY_NOTIFY_OVERDUE_TASKS = "tasks/notify_overdue_on_startup"
+    KEY_GEOCODING_ENABLED = "online/google_geocoding_enabled"
 
     # Agent API (US-D1.1) — embedded MCP server
     KEY_AGENT_API_ENABLED = "agent_api/enabled"
@@ -317,6 +318,8 @@ class AppSettings:
     DEFAULT_FROST_WARNING_ORANGE_C = 5.0
     DEFAULT_FROST_WARNING_RED_C = 2.0
     DEFAULT_NOTIFY_OVERDUE_TASKS = True
+    #: Google address lookup is opt-in (#1041): nothing is sent until the user turns it on.
+    DEFAULT_GEOCODING_ENABLED = False
     DEFAULT_GOOGLE_MAPS_API_KEY = ""
 
     # Agent API (US-D1.1): embedded MCP server. Default ON (read-only,
@@ -797,6 +800,22 @@ class AppSettings:
     def frost_warning_red_c(self, value: float) -> None:
         """Set the red frost alert threshold."""
         self._settings.setValue(self.KEY_FROST_WARNING_RED_C, value)
+
+    @property
+    def geocoding_enabled(self) -> bool:
+        """Whether the georeference dialog may send an address to Google Geocoding.
+
+        Off by default; only the user's own tick in Preferences turns it on (#1041).
+        """
+        return cast(bool, self._settings.value(
+            self.KEY_GEOCODING_ENABLED,
+            self.DEFAULT_GEOCODING_ENABLED,
+            type=bool,
+        ))
+
+    @geocoding_enabled.setter
+    def geocoding_enabled(self, value: bool) -> None:
+        self._settings.setValue(self.KEY_GEOCODING_ENABLED, bool(value))
 
     @property
     def notify_overdue_tasks_on_startup(self) -> bool:

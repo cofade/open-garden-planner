@@ -85,6 +85,7 @@
     "AppSettings.agent_api_writes_enabled=": 1,
     "AppSettings.chamfer_last_distance_cm=": 1,
     "AppSettings.fillet_last_radius_cm=": 1,
+    "AppSettings.geocoding_enabled=": 1,
     "AppSettings.google_maps_api_key=": 1,
     "AppSettings.perenual_api_key=": 1,
     "AppSettings.permapeople_key_id=": 1,

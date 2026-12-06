@@ -248,6 +248,18 @@ class PreferencesDialog(QDialog):
         google_maps_note.setWordWrap(True)
         google_maps_layout.addRow("", google_maps_note)
 
+        self._geocoding_check = QCheckBox(
+            self.tr("Allow address lookup in Set Georeference (Google Geocoding)")
+        )
+        self._geocoding_check.setToolTip(
+            self.tr(
+                "Off by default. When on, the Look up button in Set Georeference sends "
+                "the address you type to Google, with your API key. Nothing is sent "
+                "until you click it."
+            )
+        )
+        google_maps_layout.addRow("", self._geocoding_check)
+
         online.addWidget(google_maps_group)
 
         # --- Weather (US-12.2) ---
@@ -647,6 +659,7 @@ class PreferencesDialog(QDialog):
         self._permapeople_key_secret.setText(settings.permapeople_key_secret)
         google_maps_key = settings.google_maps_api_key
         self._google_maps_key.setText(google_maps_key)
+        self._geocoding_check.setChecked(settings.geocoding_enabled)
         if not google_maps_key and os.environ.get("OGP_GOOGLE_MAPS_KEY", "").strip():
             self._google_maps_key.setPlaceholderText(
                 self.tr("Using OGP_GOOGLE_MAPS_KEY from environment")
@@ -847,6 +860,7 @@ class PreferencesDialog(QDialog):
         settings.permapeople_key_id = self._permapeople_key_id.text().strip()
         settings.permapeople_key_secret = self._permapeople_key_secret.text().strip()
         settings.google_maps_api_key = self._google_maps_key.text().strip()
+        settings.geocoding_enabled = self._geocoding_check.isChecked()
         # The keys and the Agent API's own switches are never offered to an agent
         # (section 8.19): written here, and only here.
         settings.agent_api_enabled = self._agent_api_check.isChecked()
