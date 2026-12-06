@@ -146,14 +146,9 @@ def test_a_mouse_drag_commits_through_the_operation(
     assert item.pos() == before, "the live preview is put back before the operation commits"
 
 
-def test_a_mixed_selection_drag_keeps_the_generic_command(
-    window: GardenPlannerApp, qtbot: Any, png: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The operation addresses ONE image; a mixed drag stays on the generic path (#1170).
-
-    This is the documented limitation: the image moves with the selection through one
-    MoveItemsCommand, and move_background_image is not called.
-    """
+def _mixed_setup(
+    window: GardenPlannerApp, qtbot: Any, png: Path
+) -> tuple[Any, RectangleItem, Any, QPointF]:
     item = _import(window, png)
     rect = RectangleItem(
         x=item.sceneBoundingRect().center().x() + 150.0,
@@ -164,12 +159,6 @@ def test_a_mixed_selection_drag_keeps_the_generic_command(
         layer_id=window.canvas_scene.active_layer.id,
     )
     window.canvas_scene.addItem(rect)
-    calls: list[dict[str, Any]] = []
-    monkeypatch.setattr(
-        plan_setup,
-        "move_background_image",
-        lambda _ctx, **params: calls.append(params) or {},
-    )
     view = window.canvas_view
     view.set_zoom(1.0)
     view.resize(1200, 900)
@@ -179,24 +168,80 @@ def test_a_mixed_selection_drag_keeps_the_generic_command(
     window.canvas_scene.clearSelection()
     item.setSelected(True)
     rect.setSelected(True)
-    image_start, rect_start = QPointF(item.pos()), QPointF(rect.pos())
-    depth = view.command_manager.undo_depth
-    start = item.mapToScene(item.boundingRect().center())
-    finish = start + QPointF(40.0, 20.0)
+    return item, rect, view, item.mapToScene(item.boundingRect().center())
 
+
+def _drag(qtbot: Any, view: Any, start: QPointF, finish: QPointF) -> None:
     qtbot.mousePress(view.viewport(), Qt.MouseButton.LeftButton, pos=view.mapFromScene(start))
     qtbot.mouseMove(view.viewport(), view.mapFromScene(finish))
     qtbot.mouseRelease(
         view.viewport(), Qt.MouseButton.LeftButton, pos=view.mapFromScene(finish)
     )
 
-    image_delta = QPointF(item.pos()) - image_start
-    assert calls == [], "a mixed selection keeps the generic drag path"
-    assert image_delta == QPointF(rect.pos()) - rect_start, "the selection moved together"
-    assert image_delta.x() == pytest.approx(40.0) and image_delta.y() == pytest.approx(20.0)
-    assert view.command_manager.undo_depth == depth + 1
+
+def test_a_mixed_selection_drag_commits_the_image_through_the_operation(
+    window: GardenPlannerApp, qtbot: Any, png: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A selected image + a shape: the image's move is the operation's command (#1188).
+
+    One undo step restores both; the image's saved position equals what
+    ``move_background_image`` saves for the same displacement.
+    """
+    item, rect, view, start = _mixed_setup(window, qtbot, png)
+    builds: list[dict[str, Any]] = []
+    real = plan_setup.background_image_move_command
+
+    def spy(ctx: Any, **params: Any) -> Any:
+        builds.append(params)
+        return real(ctx, **params)
+
+    monkeypatch.setattr(plan_setup, "background_image_move_command", spy)
+    before = item.to_dict()
+    image_start, rect_start = QPointF(item.pos()), QPointF(rect.pos())
+    depth = view.command_manager.undo_depth
+
+    _drag(qtbot, view, start, start + QPointF(40.0, 20.0))
+
+    delta = QPointF(item.pos()) - image_start
+    assert len(builds) == 1 and builds[0]["image_id"] == str(item.image_id)
+    assert delta.x() == pytest.approx(40.0) and delta.y() == pytest.approx(20.0)
+    assert QPointF(rect.pos()) - rect_start == delta, "the selection moved together"
+    assert view.command_manager.undo_depth == depth + 1, "one undo step for both"
+    dragged = item.to_dict()
     view.command_manager.undo()
     assert item.pos() == image_start and rect.pos() == rect_start
+    assert item.to_dict() == before
+    view.command_manager.redo()
+    assert item.to_dict() == dragged and QPointF(rect.pos()) - rect_start == delta
+    view.command_manager.undo()
+
+    plan_setup.move_background_image(
+        view.operation_context, image_id=str(item.image_id), dx=delta.x(), dy=delta.y()
+    )
+    assert item.to_dict() == dragged, "the mixed drag and the tool save the same position"
+
+
+def test_an_image_locked_mid_drag_stays_put_while_the_objects_move(
+    window: GardenPlannerApp, qtbot: Any, png: Path
+) -> None:
+    """The operation's refusal applies to a mixed drag: the image stays, the shape moves."""
+    item, rect, view, start = _mixed_setup(window, qtbot, png)
+    finish = start + QPointF(40.0, 20.0)
+    image_start, rect_start = QPointF(item.pos()), QPointF(rect.pos())
+    depth = view.command_manager.undo_depth
+
+    qtbot.mousePress(view.viewport(), Qt.MouseButton.LeftButton, pos=view.mapFromScene(start))
+    qtbot.mouseMove(view.viewport(), view.mapFromScene(finish))
+    item.locked = True
+    qtbot.mouseRelease(
+        view.viewport(), Qt.MouseButton.LeftButton, pos=view.mapFromScene(finish)
+    )
+
+    assert item.pos() == image_start, "the refused image is back where the gesture began"
+    assert QPointF(rect.pos()) - rect_start == QPointF(40.0, 20.0)
+    assert view.command_manager.undo_depth == depth + 1
+    view.command_manager.undo()
+    assert rect.pos() == rect_start and item.pos() == image_start
 
 
 def test_a_mouse_drag_and_the_tool_save_the_same_position(

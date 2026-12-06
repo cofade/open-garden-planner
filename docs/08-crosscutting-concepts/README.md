@@ -1560,12 +1560,16 @@ the operation it triggers, or why it changes no data. Build it through
 - **Translate at the call site.** The helpers never call `tr`; keep `self.tr(...)` or
   `QCoreApplication.translate(...)` where it was, so the catalog key and its context do not
   change.
-- **One gesture can share two paths, and a limitation is recorded.** A lone background
-  image's mouse drag commits through `move_background_image`; a mixed selection that also
-  contains objects keeps the generic `MoveItemsCommand` path, so the image tool is not
-  called (it addresses one image; an agent moves images one at a time). This is a
-  documented limitation, not a second implementation: both paths push the same command
-  class, and `test_a_mixed_selection_drag_keeps_the_generic_command` pins it.
+- **One gesture, one operation's command (#1170, #1188).** A lone background image's mouse
+  drag commits through `move_background_image`. A mixed selection (an image with objects)
+  takes the image out of the generic drag builder and builds its move with
+  `background_image_move_command`, the helper the operation itself uses (same refusals,
+  same `MoveItemsCommand`), then wraps it with the objects' command in ONE
+  `CompoundCommand`: one undo step, and the image saves the position the tool saves. An
+  image the helper refuses (locked or removed mid-gesture) stays at its start with the
+  reason in the status bar while the objects still move. Two or more images with no
+  object still use the generic builder. Pinned by
+  `test_a_mixed_selection_drag_commits_the_image_through_the_operation`.
 - **Old sites are counted, not migrated.** The `g7` section of
   `quality/agent-parity-baseline.json` (shared with gates G1-G3) holds the undeclared sites per
   name (`qaction`, `qshortcut`, `add_action_text`, `connect:<signal>`,
