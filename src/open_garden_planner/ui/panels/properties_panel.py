@@ -971,7 +971,7 @@ class PropertiesPanel(QWidget):
         # Spacing radius section (for plant types only)
         self._add_spacing_properties(item)
 
-        # Custom 3D recipe (trees, shrubs, perennials) - ADR-079, FR-RECIPE-06
+        # Custom 3D recipe (trees, shrubs, perennials) - ADR-087, FR-RECIPE-06
         self._add_plant_recipe_properties(item)
 
         # Styling section
@@ -2059,7 +2059,7 @@ class PropertiesPanel(QWidget):
             ),
         )
 
-    # ── Custom 3D plant recipe (ADR-079, FR-RECIPE-06) ────────────────────────
+    # ── Custom 3D plant recipe (ADR-087, FR-RECIPE-06) ────────────────────────
 
     @staticmethod
     def _recipe_inputs(item: QGraphicsItem) -> tuple[str, str, str | None, object, object] | None:
@@ -2122,8 +2122,23 @@ class PropertiesPanel(QWidget):
         status.setText(status_text(initial))
 
         archetype = QComboBox()
+        labels = {
+            "allium": self.tr("Allium (round flower head)"),
+            "canopy": self.tr("Tree (canopy)"),
+            "climber": self.tr("Climber"),
+            "conifer": self.tr("Conifer"),
+            "feathery": self.tr("Feathery plant"),
+            "flower": self.tr("Flower"),
+            "grass": self.tr("Grass"),
+            "ground": self.tr("Ground cover"),
+            "head": self.tr("Flower head"),
+            "hedge": self.tr("Hedge"),
+            "mound": self.tr("Bush (mound)"),
+            "palm": self.tr("Palm"),
+            "rosette": self.tr("Rosette"),
+        }
         for key in re_.archetype_choices():
-            archetype.addItem(key, key)
+            archetype.addItem(labels.get(key, key), key)
         archetype.setToolTip(self.tr("Overall growth form of the plant in the 3D view"))
         archetype.setCurrentIndex(max(0, archetype.findData(initial.archetype)))
         bind_signal(archetype.currentIndexChanged, lambda _i, it=item, c=archetype: self._on_recipe_field_changed(

@@ -1,4 +1,4 @@
-"""Operations: a plant's custom 3D recipe (#1040, ADR-079, FR-RECIPE-05)."""
+"""Operations: a plant's custom 3D recipe (#1040, ADR-087, FR-RECIPE-05)."""
 
 from __future__ import annotations
 

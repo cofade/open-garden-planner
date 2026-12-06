@@ -76,6 +76,10 @@ class _CommandTranslator:
 QCoreApplication = _CommandTranslator  # type: ignore[misc, assignment]
 
 
+class UndoRefused(ValueError):
+    """A command refuses its undo BEFORE changing anything; it stays on the undo stack."""
+
+
 class Command(ABC):
     """Abstract base class for all undoable commands."""
 
@@ -252,13 +256,11 @@ class CommandManager(QObject):
         command = self._undo_stack.pop()
         try:
             command.undo()
-        except Exception:
-            # A command whose undo is refused (e.g. a checked write that failed) must
-            # stay undoable, exactly as redo keeps a refused command redoable. This
-            # applies to every command: a compound whose undo fails halfway stays on the
-            # stack in that half-undone state instead of being dropped, so commands whose
-            # undo can fail must refuse before changing anything (as SetPlantRecipeCommand
-            # does).
+        except UndoRefused:
+            # A command that REFUSES its undo before changing anything (e.g. a checked
+            # library write that failed) stays undoable, exactly as redo keeps a refused
+            # command redoable. Any other failure is a bug and still drops the command,
+            # so a broken command can never wedge the whole history.
             self._undo_stack.append(command)
             raise
         self._redo_stack.append(command)
@@ -5751,7 +5753,10 @@ class SetPlantRecipeCommand(Command):
         # The mirror (custom library) goes FIRST: its write is a checked operation, so when
         # it raises nothing of the plan has changed and the step is simply refused.
         if self._on_apply is not None:
-            self._on_apply(applying)
+            try:
+                self._on_apply(applying)
+            except ValueError as exc:
+                raise UndoRefused(str(exc)) from exc
         metadata = self._item.metadata  # type: ignore[attr-defined]
         container = metadata.get(self._key)
         if not isinstance(container, dict) and value is not None:

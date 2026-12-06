@@ -132,6 +132,7 @@
         "get_plant_details",
         "list_layers",
         "get_history",
+        "list_plant_archetypes",
         "suggest_companions",
         "find_compatible_sets",
         "find_sets_for_bed",
@@ -6151,6 +6152,26 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "List what a custom 3D plant recipe may contain (read-only).\n\n        Returns the plant archetypes (canopy tree, mound bush, conifer, palm, ...),\n        the valid palette / blossom / bark / crown-shape / leaf-shape keys, and the\n        field schema with min, max and default for every numeric recipe field\n        (crown, branching including multi-stem and fork settings, leaf), plus worked\n        examples (a V-forked leaning tree; a bush-form citrus). Use it to write a valid\n        ``recipe`` for set_plant_recipe after studying a photo or botanical description.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_plant_archetypesArguments",
+            "type": "object"
+          },
+          "name": "list_plant_archetypes",
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "list_plant_archetypesDictOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "List every plant list with its entries (#822).\n\n        The same lists the Plant Lists panel shows and the garden://plant-lists\n        resource returns: the reserved favourites list first (`is_favorites` true,\n        id 'favorites'), then the user's lists by name. Each entry carries the\n        `entry_id` the entry tools take and the `species_key` the species tools take.\n        The lists are shared by every plan; they are not part of the open plan.\n\n        Read-only; no token required.\n        ",
           "inputSchema": {
             "properties": {},
@@ -9755,6 +9776,7 @@
         "get_history",
         "undo",
         "redo",
+        "list_plant_archetypes",
         "suggest_companions",
         "find_compatible_sets",
         "find_sets_for_bed",
@@ -9778,6 +9800,7 @@
         "record_soil_test",
         "record_lab_soil_test",
         "set_species",
+        "set_plant_recipe",
         "set_parent_bed",
         "add_pest_log",
         "edit_pest_log",
@@ -10908,6 +10931,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -11577,6 +11601,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -14499,6 +14524,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -15031,6 +15057,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -16688,6 +16715,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -17054,6 +17082,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -17922,6 +17951,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -27431,6 +27461,26 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "List what a custom 3D plant recipe may contain (read-only).\n\n        Returns the plant archetypes (canopy tree, mound bush, conifer, palm, ...),\n        the valid palette / blossom / bark / crown-shape / leaf-shape keys, and the\n        field schema with min, max and default for every numeric recipe field\n        (crown, branching including multi-stem and fork settings, leaf), plus worked\n        examples (a V-forked leaning tree; a bush-form citrus). Use it to write a valid\n        ``recipe`` for set_plant_recipe after studying a photo or botanical description.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_plant_archetypesArguments",
+            "type": "object"
+          },
+          "name": "list_plant_archetypes",
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "list_plant_archetypesDictOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "List every plant list with its entries (#822).\n\n        The same lists the Plant Lists panel shows and the garden://plant-lists\n        resource returns: the reserved favourites list first (`is_favorites` true,\n        id 'favorites'), then the user's lists by name. Each entry carries the\n        `entry_id` the entry tools take and the `species_key` the species tools take.\n        The lists are shared by every plan; they are not part of the open plan.\n\n        Read-only; no token required.\n        ",
           "inputSchema": {
             "properties": {},
@@ -29784,6 +29834,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -32422,6 +32473,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -33431,6 +33483,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -34707,6 +34760,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -35076,6 +35130,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -39768,6 +39823,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -41307,6 +41363,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -41825,6 +41882,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -42186,6 +42244,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -42669,6 +42728,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -43073,6 +43133,341 @@
               "changed_item_ids"
             ],
             "title": "PropertyWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Set (or clear) the custom 3D model recipe of one plant.\n\n            Lets you describe a specimen from a photo or a botanical description -- a\n            V-forked mesquite, a bush-form citrus instead of a lollipop standard, a\n            canopy leaning away from a wall -- and have the 3D view grow it. Call\n            list_plant_archetypes first for the valid values and bounds. Send only the\n            fields that differ from the species default; crown / branching / leaf merge\n            field by field. The recipe is validated strictly (unknown fields, out-of-range\n            numbers, NaN/Inf and booleans-as-numbers are rejected) before anything changes.\n\n            target: 'instance' = this plant only; 'species' = THIS plant's own species\n            snapshot only (other plants of the species are untouched); 'plan_species' =\n            every plant of that species on the plan; 'library' = this plant's species\n            snapshot, and also the matching species in the local custom plant library.\n            recipe=null clears the target's recipe.\n\n            One undoable step (Ctrl+Z reverses it). Fails if the object is not a plant,\n            is on a locked layer, is a group member or journal pin, or if the recipe is\n            invalid, or if it changes nothing.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects/get_object).\n                recipe: The recipe object, or null to clear.\n                target: Where to store it, as described above.\n            ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "recipe": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Recipe"
+              },
+              "target": {
+                "default": "instance",
+                "enum": [
+                  "instance",
+                  "species",
+                  "plan_species",
+                  "library"
+                ],
+                "title": "Target",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id",
+              "recipe"
+            ],
+            "title": "set_plant_recipeArguments",
+            "type": "object"
+          },
+          "name": "set_plant_recipe",
+          "outputSchema": {
+            "description": "Result of a scene-mutating Agent API write tool.\n\nShared by every write tool; fields that don't apply to a given action carry\ntheir documented null/zero default.",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "create",
+                  "move",
+                  "delete",
+                  "resize",
+                  "rotate",
+                  "set_species",
+                  "set_plant_recipe",
+                  "set_parent_bed",
+                  "set_position",
+                  "set_vertex",
+                  "add_vertex",
+                  "delete_vertex",
+                  "arrange",
+                  "set_object_layer",
+                  "create_layer",
+                  "rename_layer",
+                  "delete_layer",
+                  "set_active_layer",
+                  "set_layer_property",
+                  "set_succession_plan",
+                  "record_soil_test"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "bed_membership_changed": {
+                "default": false,
+                "description": "True if this call changed which bed the addressed PLANT belongs to. For move/set_position, that reparenting happened inside the SAME undo step as the move (the move command reconciles membership). For set_parent_bed it is always true and is the whole point of the call — still ONE undo step, since changing the link is the operation rather than a side effect of it. Always false for create (a new plant's link is established inside the single create step — see new_parent_bed_id), for resize/rotate of a plant, and for set_species. A resize or rotate of a BED can unlink or relink that bed's plants (issue #443) — that is reported by those plants' own state, never as this field on the bed's response.",
+                "title": "Bed Membership Changed",
+                "type": "boolean"
+              },
+              "children_moved": {
+                "default": 0,
+                "description": "Contained plants moved along with this object, e.g. moving or absolutely positioning a bed carries its plants. Move/set_position only — always 0 for every other action. Note resize does NOT move a bed's plants: they stay where they are, but the bed's new geometry re-decides which plants it holds (a plant the bed no longer contains is unlinked in the same undo step, and its sun/3D base follows).",
+                "title": "Children Moved",
+                "type": "integer"
+              },
+              "constraints_removed": {
+                "default": 0,
+                "description": "Geometric constraints removed because they referenced this object (delete only). Every geometry write except delete refuses a constrained object instead; get_geometry exposes the blocking records.",
+                "title": "Constraints Removed",
+                "type": "integer"
+              },
+              "height": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting height in cm (resize only; null for a round object and for every other action).",
+                "title": "Height"
+              },
+              "item_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Stable UUID of the object that was modified — for 'create', the newly assigned id of the object just created. Null for the layer-level actions (create_layer/rename_layer/delete_layer/set_active_layer/set_layer_property), which address a layer, not an object — see layer_id.",
+                "title": "Item Id"
+              },
+              "layer_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The layer this action addressed or moved things to: for set_object_layer, the object's new layer; for the layer-level actions (create_layer/rename_layer/delete_layer/set_active_layer/set_layer_property), the layer acted on (for create_layer, its newly assigned id). Null for every other action.",
+                "title": "Layer Id"
+              },
+              "link_is_geometric": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "For set_parent_bed: whether the plant is also physically inside the bed it was linked to. False means the link is valid but the plant sits outside the bed's outline — deliberately allowed (the app's own Link action does the same), but worth telling the user about. It is the app's own link test, and since issue #443 it asks the SAME standing point the sun study and the 3D view use: the plant's stable geometric centre, which no warning badge, selection or spacing ring can move, so this answer and the containment half of the lift always agree. True does NOT by itself mean the plant is lifted: the parent must also be a visible soil container with a resolved height (a trellis, an in-ground bed, a hidden parent or a container without a height stands the plant on the ground even when this is true). Null for a detach and for every other action.",
+                "title": "Link Is Geometric"
+              },
+              "linked_items_created": {
+                "default": 0,
+                "description": "Extra items created alongside the requested object because they are structurally linked to it — currently a HOUSE's auto-created roof ridge (create only, always 0 for every other action). The whole group is still exactly ONE undo step.",
+                "title": "Linked Items Created",
+                "type": "integer"
+              },
+              "linked_items_deleted": {
+                "default": 0,
+                "description": "Other items deleted alongside this one because they were structurally linked to it — currently a HOUSE's roof ridge (delete only, always 0 for move/set_position).",
+                "title": "Linked Items Deleted",
+                "type": "integer"
+              },
+              "new_parent_bed_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The bed the plant now belongs to: for create, the bed it was placed inside (null if it landed outside every bed); for move/set_position, its new parent when bed_membership_changed is true; for set_parent_bed, the bed just linked. Null if it left a bed (including a set_parent_bed detach), is unchanged, or is not a plant.",
+                "title": "New Parent Bed Id"
+              },
+              "objects_moved": {
+                "default": 0,
+                "description": "Objects that were moved to the replacement layer because their layer was deleted (delete_layer only, always 0 for every other action). Deleting a layer never deletes its objects — they survive on a sibling layer, inside the same single undo step.",
+                "title": "Objects Moved",
+                "type": "integer"
+              },
+              "radius": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting radius in cm (resize of a round object only; null for rectangular objects and every other action).",
+                "title": "Radius"
+              },
+              "rotation_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting rotation in degrees, normalised to [0, 360) (rotate only; null for every other action). Positive angles turn the object COUNTER-CLOCKWISE on screen — e.g. an object pointing east points north after +90.",
+                "title": "Rotation Deg"
+              },
+              "species_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The plant's resulting species (its scientific name, the canonical key used throughout the plan) after set_species; null when the species was cleared and for every other action.",
+                "title": "Species Key"
+              },
+              "stack_index": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting position after arrange (0-based, bottom→top, within the object's layer — same meaning as ObjectRef.stack_index); null for every other action.",
+                "title": "Stack Index"
+              },
+              "undo_description": {
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "vertex_count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Vertex count after a polygon/polyline vertex write; null for every other action.",
+                "title": "Vertex Count"
+              },
+              "vertex_index": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Affected or inserted vertex index for set_vertex/add_vertex; the removed index for delete_vertex. Null for every other action.",
+                "title": "Vertex Index"
+              },
+              "vertex_x_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Actual resulting scene-frame X coordinate of the affected vertex. A ROOF_RIDGE request may be projected onto its owning HOUSE boundary, so this is the applied result rather than the request echo.",
+                "title": "Vertex X Cm"
+              },
+              "vertex_y_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Actual resulting scene-frame Y coordinate of the affected vertex.",
+                "title": "Vertex Y Cm"
+              },
+              "width": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting width in cm (resize only; null for a round object, which reports 'radius' instead, and for every other action).",
+                "title": "Width"
+              },
+              "x": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting object centre X in scene cm. Reported by every action that leaves the object in place (create, move, set_position, resize, rotate, vertex writes, set_species, set_parent_bed); null for delete and layer-level actions.",
+                "title": "X"
+              },
+              "y": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting object centre Y in scene cm (Y-up: a larger y is further north). Same actions as x; null for delete and layer-level actions.",
+                "title": "Y"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description"
+            ],
+            "title": "WriteResult",
             "type": "object"
           }
         },
@@ -43638,6 +44033,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -43984,6 +44380,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -44636,6 +45033,7 @@
                   "resize",
                   "rotate",
                   "set_species",
+                  "set_plant_recipe",
                   "set_parent_bed",
                   "set_position",
                   "set_vertex",
@@ -47088,6 +47486,7 @@
         "get_plant_details",
         "list_layers",
         "get_history",
+        "list_plant_archetypes",
         "suggest_companions",
         "find_compatible_sets",
         "find_sets_for_bed",
@@ -53097,6 +53496,26 @@
               "records"
             ],
             "title": "PestLogListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List what a custom 3D plant recipe may contain (read-only).\n\n        Returns the plant archetypes (canopy tree, mound bush, conifer, palm, ...),\n        the valid palette / blossom / bark / crown-shape / leaf-shape keys, and the\n        field schema with min, max and default for every numeric recipe field\n        (crown, branching including multi-stem and fork settings, leaf), plus worked\n        examples (a V-forked leaning tree; a bush-form citrus). Use it to write a valid\n        ``recipe`` for set_plant_recipe after studying a photo or botanical description.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_plant_archetypesArguments",
+            "type": "object"
+          },
+          "name": "list_plant_archetypes",
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "list_plant_archetypesDictOutput",
             "type": "object"
           }
         },

@@ -4,7 +4,7 @@ Pure data, no Qt: the panel shows :func:`effective_recipe` and turns each edited
 field into the specimen's new ``traits3d_override`` with :func:`override_with_field`
 (a ``SetPlantRecipeCommand`` carries it). Everything is validated by
 ``traits3d.validate_traits3d_override``, so the panel cannot store what the agent
-tool would refuse (ADR-079, FR-RECIPE-06).
+tool would refuse (ADR-087, FR-RECIPE-06).
 """
 
 from __future__ import annotations

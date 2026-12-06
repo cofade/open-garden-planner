@@ -167,7 +167,8 @@ def build_forged_tree(
         wood.triangle_count + accent_geo.triangle_count,
     )
     parts = fit_forged_parts(wood, foliage, accent_geo, height_cm, radius_cm,
-                             structural_height=traits.deciduous)
+                             structural_height=traits.deciduous,
+                             anchor_base=traits.crown.lobe_bias_strength > 0.0)
     # #970: a sparse far crown's box sits on diagonals; four leaves on the axes hold
     # its spread. Only LOD2 (beyond 45 m) is sparse enough to lose it, and at that
     # distance a leaf turned about the trunk is not seen.

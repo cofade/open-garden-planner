@@ -396,3 +396,22 @@ def test_the_bundled_catalogue_names_every_valid_key() -> None:
     for example in cat["examples"].values():  # the documented examples are valid recipes
         assert validate_traits3d_override(example) == example
     json.dumps(cat)  # serialisable for MCP
+
+
+def test_a_leaning_recipe_leans_the_forged_crown_and_keeps_the_trunk_on_its_base() -> None:
+    """The lean survives ``fit_forged_parts``: the crown sits east and the trunk does not
+    bend west to re-centre it (#1040 3D review)."""
+    import numpy as np
+
+    lean = json.dumps({"crown": {"lobe_bias_az_deg": 90.0, "lobe_bias_strength": 0.3}},
+                      sort_keys=True, separators=(",", ":"))
+    for seed in range(4):
+        parts = {p.name: p.mesh.positions
+                 for p in forge_plant(OAK, 600, 250, seed=seed, cache=None,
+                                      traits_override_json=lean)}
+        foliage_x = float(parts["foliage"][:, 0].mean())
+        wood = parts["wood"]
+        low = wood[wood[:, 2] < 0.15 * 600]
+        assert foliage_x > 0.05 * 250, (seed, foliage_x)
+        assert float(low[:, 0].mean()) > -0.05 * 250, seed
+        assert float(np.hypot(parts["foliage"][:, 0], parts["foliage"][:, 1]).max()) <= 250 * 1.05

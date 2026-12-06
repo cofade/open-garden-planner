@@ -1058,7 +1058,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 additive=False, idempotent=True)
         async def set_plant_recipe(
             item_id: str,
-            recipe: dict[str, Any] | None = None,
+            recipe: dict[str, Any] | None,
             target: Literal["instance", "species", "plan_species", "library"] = "instance",
         ) -> WriteResult:
             """Set (or clear) the custom 3D model recipe of one plant.
