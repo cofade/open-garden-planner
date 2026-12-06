@@ -9925,6 +9925,9 @@ side arms are opposite pairs of equal reach, because a lone arm makes the fit's
 bounding box lopsided and the fit's `REACH_MAX` clamp then shrinks the whole plant.
 Pale areole discs and spines sit on every crest; the body is green from the ground up
 and carries no seasonal part. The 2D sprite and its archetype letter do not change.
+The 2D sun model reads the same form: `crown_shadow_shell` casts the body's ellipsoid
+(0.85 x the canopy radius, from the ground to the top), not the footprint prism that
+PR #1050 removed from tree crowns; the arms are not separately cast.
 Measured at LOD0/1/2: Prickly Pear (500 × 200 cm) 2552/1386/396 triangles, Golden
 Barrel (100 × 50 cm) 1320/594/220, Saguaro (1500 × 75 cm) 3784/2178/572; the form is
 in `tests/unit/test_plant_forge_cactus.py`.

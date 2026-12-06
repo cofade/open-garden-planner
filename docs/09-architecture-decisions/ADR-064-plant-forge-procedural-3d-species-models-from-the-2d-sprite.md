@@ -369,3 +369,8 @@ cactus recipe is no longer in the herbaceous sweep's parameter list; its gate is
 `tests/unit/test_plant_forge_cactus.py` (traits, plan, 3 sizes, LOD counts, ribs, no
 season, seed variety) plus the forged-part assertions in the two #1196 integration
 tests. The 2D sprite, its golden and the sprite generator are unchanged.
+
+The 2D sun model reads the same form: `crown_shadow_shell` returns the body's
+ellipsoid (0.85 × the canopy radius, from the ground to the top) instead of the
+footprint prism, and `tests/unit/test_tree_crown_shadow.py` pins it. The arms are not
+separately cast — the approximation every plant crown shell makes.
