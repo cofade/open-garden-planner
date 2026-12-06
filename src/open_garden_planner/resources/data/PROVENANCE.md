@@ -64,7 +64,7 @@ follows redirects only to https on the allow-listed hosts.
 | ------ | -------- | ---------------- | --------------------------------- |
 | USDA NRCS PLANTS (plants.usda.gov), official download lists | accepted name and synonyms, family, duration, growth habit, native status per jurisdiction (L48, AK, HI, PR, VI, CAN), presence in a state via a state checklist | edibility, water, sun, pH, size, hardiness, calendar; native status per US state (only presence per state) | data.gov lists the dataset as CC0; USDA's "Conditions of Image and Data Use" calls plant information uncopyrighted and asks for a citation (USDA, NRCS. The PLANTS Database, http://plants.usda.gov). **Images are separate and mostly need permission: none are used.** |
 | ARS GRIN taxonomy (ars-grin.gov, GRIN-Global) | accepted name, synonyms, family, genus, common names, economic-plant flags | per-plant hardiness or edibility fields in the bulk taxonomy export | data.gov lists GRIN-Global as US government public domain; the ARS site carries no separate data-use text; the GBIF copy of GRIN Taxonomy cites Wiersema (2019) |
-| `plantsservices.sc.egov.usda.gov` REST API | what the plants.usda.gov web app calls | n/a | undocumented, no published terms: **not used** |
+| `plantsservices.sc.egov.usda.gov` REST API | what the plants.usda.gov web app calls | n/a | undocumented, no published terms: **not used by any code**; for #1199 about a dozen pH values (and one mature height) were read from it by hand and cited as USDA PLANTS, the same public-domain data the profile pages show. Whether to rely on it is the owner's call (#1198 is the open data-policy issue) |
 
 Retrieved 2026-11-20 (polite single requests, 2 s apart, cached outside the repo, never
 committed):
@@ -186,17 +186,22 @@ Rules applied the same way to every record:
   Arizona Campus Arboretum data sheet, else a secondary source. A value was changed only when
   the source differed from the compiled one by more than rounding.
 - **Hardiness** (`hardiness_zone_min` / `_max`): the zone containing the coldest temperature
-  the Arizona source states (AMWUA, ASDM, UA Arboretum), or the zone range it prints. Where
-  an Arizona source and USDA PLANTS' species-wide minimum temperature disagree, the Arizona
-  source wins (the records are for the Mesa low desert) and the disagreement is not hidden:
-  pomegranate (UA: lows to 10 F; PLANTS: -13 F), prickly pear, oleander and agave. Where two
-  Arizona sources disagree (red bird of paradise, Moringa, lime) the field stays uncertain.
+  the Arizona source states (AMWUA, ASDM, UA Arboretum), or the zone range it prints.
+- **Conflicts.** Where an Arizona source and USDA PLANTS (species-wide minimum temperature,
+  mature height) disagree, the Arizona source wins, because the records are for the Mesa low
+  desert; this moves footprints by up to a factor of two against PLANTS. It applies to
+  pomegranate (UA: winter lows to 10 F and 6-12 ft; PLANTS: -13 F and 20 ft), velvet mesquite
+  height (AMWUA 25 ft; the USDA plant guide says up to 15 m), prickly pear, oleander, yellow
+  bells and century plant zones, and sweet acacia size (AMWUA 20 ft; ASU 15-35 ft). Where two
+  Arizona or two secondary sources disagree, or a source covers only a variety, the field
+  stays `uncertain`: red bird of paradise and blue palo verde zone, lime, Moringa, Parry agave
+  (zone: the ASDM sheet covers var. *truncata* only; spread: ASDM 3 ft, AMWUA 2 ft; water) and
+  okra spread (USU 4 ft, NC State 5 ft; the lower value is kept).
 - **pH** (`ph_min` / `ph_max`): USDA PLANTS characteristics wherever it has a value, else a
   secondary source that prints a tolerance range, else `uncertain`. The Arizona sources print
   no pH. The PLANTS values were read once by hand from the data service behind the
   plants.usda.gov profile pages (the pages are JavaScript-rendered); no code calls it and
-  nothing but the numbers entered the repository, so the "not used" row above still holds for
-  the app and the import script. The pomegranate maximum (PLANTS 6.9) stays at 8.0 and
+  nothing but the numbers entered the repository; the "REST API" row above states the caveat. The pomegranate maximum (PLANTS 6.9) stays at 8.0 and
   uncertain, because the UA publication says the plant tolerates alkaline soil; Chilopsis
   has two PLANTS entries with different maxima (8.5 and 10.0) and stays uncertain.
 - **Water, pollination, days to maturity**: cited only where a source states them; days to
@@ -242,18 +247,18 @@ pollination, days to maturity) are exactly its `uncertain_fields`; a test pins t
 | Carnegiea gigantea | ph_min=USDA, ph_max=USDA, hardiness_zone_min=ASDM, water_needs=ASDM |
 | Tipuana tipu | hardiness_zone_min=ASU, hardiness_zone_max=ASU, max_height_cm=ASU, max_spread_cm=ASU, water_needs=ASU |
 | Nerium oleander | ph_min=USDA, ph_max=USDA, hardiness_zone_min=AMW, max_height_cm=AMW, water_needs=AMW |
-| Parkinsonia florida | hardiness_zone_min=AMW, max_height_cm=AMW, max_spread_cm=AMW, water_needs=AMW |
+| Parkinsonia florida | max_height_cm=AMW, max_spread_cm=AMW, water_needs=AMW |
 | Olneya tesota | ph_min=USDA, ph_max=USDA, hardiness_zone_min=AMW, max_height_cm=AMW, max_spread_cm=AMW, water_needs=AMW |
 | Vachellia farnesiana | hardiness_zone_min=AMW, max_height_cm=AMW, max_spread_cm=AMW, water_needs=AMW |
 | Chilopsis linearis | hardiness_zone_min=AMW, max_height_cm=AMW, max_spread_cm=AMW, water_needs=AMW |
 | Washingtonia robusta | hardiness_zone_min=UAA, hardiness_zone_max=UAA, max_height_cm=UAA, max_spread_cm=UAA |
 | Leucophyllum frutescens | hardiness_zone_min=ASDM, max_height_cm=ASDM, max_spread_cm=ASDM, water_needs=ASDM |
-| Caesalpinia pulcherrima | hardiness_zone_min=ASDM, water_needs=ASDM |
+| Caesalpinia pulcherrima | water_needs=ASDM |
 | Tecoma stans | ph_min=USDA, ph_max=USDA, hardiness_zone_min=AMW, max_height_cm=USDA, water_needs=AMW |
 | Bougainvillea spectabilis | hardiness_zone_min=AMW, max_height_cm=AMW, max_spread_cm=AMW, water_needs=AMW |
 | Hesperaloe parviflora | hardiness_zone_min=UAE, max_height_cm=UAE, water_needs=AMW |
 | Agave americana | ph_min=USDA, ph_max=USDA, hardiness_zone_min=ASU, hardiness_zone_max=ASU, max_height_cm=ASU, max_spread_cm=ASU, water_needs=ASU |
-| Agave parryi | hardiness_zone_min=ASDM, max_height_cm=AMW, max_spread_cm=ASDM |
+| Agave parryi | max_height_cm=AMW |
 | Aloe vera | hardiness_zone_min=ASU, hardiness_zone_max=ASU, max_height_cm=ASU, max_spread_cm=ASU, water_needs=ASU |
 | Larrea tridentata | hardiness_zone_min=AMW, max_height_cm=UAA, max_spread_cm=UAA, water_needs=AMW |
 | Simmondsia chinensis | hardiness_zone_min=UAA, max_height_cm=UAA, max_spread_cm=UAA, water_needs=AMW |
@@ -261,7 +266,7 @@ pollination, days to maturity) are exactly its `uncertain_fields`; a test pins t
 | Echinocactus grusonii | hardiness_zone_min=UAA, hardiness_zone_max=UAA, water_needs=AMW |
 | Lantana camara | hardiness_zone_min=AMW, max_height_cm=UAA, max_spread_cm=UAA, water_needs=UAA |
 | Moringa oleifera | ph_min=ASU, ph_max=ASU, hardiness_zone_max=ASU, max_height_cm=UAA, max_spread_cm=UAA, water_needs=UAA |
-| Abelmoschus esculentus | days_to_maturity_min=AZ1005, days_to_maturity_max=AZ1005, max_height_cm=USU, max_spread_cm=USU, water_needs=USU |
+| Abelmoschus esculentus | days_to_maturity_min=AZ1005, days_to_maturity_max=AZ1005, max_height_cm=USU, water_needs=USU |
 | Vigna unguiculata | days_to_maturity_min=AZ1005, days_to_maturity_max=AZ1005, max_spread_cm=NCS, water_needs=NCS, ph_min=NCS |
 | Phaseolus acutifolius | days_to_maturity_min=NRCS, days_to_maturity_max=NRCS, water_needs=NRCS |
 | Hibiscus sabdariffa | days_to_maturity_min=ECO, days_to_maturity_max=ECO, hardiness_zone_min=NCS, hardiness_zone_max=NCS, ph_min=ECO, ph_max=ECO |

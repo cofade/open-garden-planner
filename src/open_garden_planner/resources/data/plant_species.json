@@ -5560,6 +5560,7 @@
       "uncertain_fields": [
         "ph_min",
         "ph_max",
+        "hardiness_zone_min",
         "hardiness_zone_max",
         "pollination_type"
       ],
@@ -5824,6 +5825,7 @@
       "uncertain_fields": [
         "ph_min",
         "ph_max",
+        "hardiness_zone_min",
         "hardiness_zone_max",
         "max_height_cm",
         "max_spread_cm",
@@ -6021,10 +6023,10 @@
       "min_height_cm": 60.0,
       "max_height_cm": 61.0,
       "min_spread_cm": 60.0,
-      "max_spread_cm": 91.0,
+      "max_spread_cm": 90.0,
       "sun_requirement": "full_sun",
       "water_needs": "low",
-      "hardiness_zone_min": 8,
+      "hardiness_zone_min": 5,
       "hardiness_zone_max": 11,
       "ph_min": 6.5,
       "ph_max": 8.5,
@@ -6044,7 +6046,9 @@
       "uncertain_fields": [
         "ph_min",
         "ph_max",
+        "hardiness_zone_min",
         "hardiness_zone_max",
+        "max_spread_cm",
         "water_needs",
         "pollination_type"
       ],
@@ -6412,6 +6416,7 @@
         "ph_max",
         "hardiness_zone_min",
         "hardiness_zone_max",
+        "max_spread_cm",
         "pollination_type"
       ],
       "notes": "No sowing or harvest weeks: the low-desert timing these were written for does not hold for a temperate last frost, and records are not yet gated by region.",

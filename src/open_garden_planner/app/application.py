@@ -6001,10 +6001,12 @@ class GardenPlannerApp(QMainWindow):
             self.tr(
                 "<li><b>Arizona lower-desert species</b> — 41 records "
                 "hand-compiled by a contributor. Soil pH, hardiness zone, "
-                "mature size, water and pollination are cited per species "
+                "mature size, water, pollination and days to maturity are cited "
+                "per species "
                 "(University of Arizona Extension, Arizona-Sonora Desert "
                 "Museum, Arizona Municipal Water Users Association, USDA "
-                "PLANTS) or marked uncertain; all other fields are not "
+                "PLANTS, a few other extension pages) or marked uncertain; "
+                "all other fields are not "
                 "verified against a cited reference. Nitrogen-fixer "
                 "functions cite their own sources (docs: PROVENANCE.md).</li>"
             ),

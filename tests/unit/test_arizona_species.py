@@ -238,3 +238,14 @@ def test_corrected_mature_spread_sets_the_footprint() -> None:
     assert db_spacing_radius_cm(lookup_species("date palm")) == 762.0  # 1524 cm, UA Arboretum
     assert db_spacing_radius_cm(lookup_species("prickly pear")) == 274.5  # 549 cm, AMWUA
     assert db_spacing_radius_cm(lookup_species("century plant")) == 106.5  # 213 cm, was 400
+
+
+def test_every_cited_source_code_is_in_the_legend() -> None:
+    text = _PROVENANCE.read_text(encoding="utf-8")
+    legend = text.split("Legend:", 1)[1].split("Cited fields per record", 1)[0]
+    codes = {c.split("|")[1].strip() for c in legend.splitlines() if c.startswith("| ")}
+    section = text.split("Cited fields per record", 1)[1]
+    used = {p.split("=")[1].strip(" |") for line in section.splitlines()
+            if line.startswith("| ") and "field=source" not in line
+            for p in line.split("|")[2].split(",") if "=" in p}
+    assert used and used <= codes, used - codes
