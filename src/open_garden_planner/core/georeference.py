@@ -64,6 +64,11 @@ MAX_CONTROL_POINTS = 64
 #: The residual correction must stay a plausible map correction, not a degenerate or
 #: mirrored one: its determinant, relative to its own size, must be positive and not tiny.
 _MIN_REL_DET = 1e-9
+#: The residual's effective linear scale (the RMS singular value) must stay finite and
+#: plausible. A 1e-100 matrix is non-singular by the relative test but collapses every
+#: position onto one point; a 1e100 one destroys the same precision from the other side.
+MIN_RESIDUAL_SCALE = 1e-6
+MAX_RESIDUAL_SCALE = 1e6
 #: A control point's label is a short caption, never a document.
 MAX_LABEL_CHARS = 200
 #: A control point's scene position lies within this many cm of the scene origin on each
@@ -201,6 +206,12 @@ def _check_residual_matrix(vals: list[float]) -> None:
         raise GeoreferenceError("affine_matrix mirrors the plan")
     if det <= _MIN_REL_DET * size:
         raise GeoreferenceError("affine_matrix is singular")
+    linear_scale = math.sqrt(size / 2.0)
+    if not MIN_RESIDUAL_SCALE <= linear_scale <= MAX_RESIDUAL_SCALE:
+        raise GeoreferenceError(
+            f"affine_matrix linear scale must be within "
+            f"[{MIN_RESIDUAL_SCALE:g}, {MAX_RESIDUAL_SCALE:g}]"
+        )
 
 
 @dataclass(frozen=True)
@@ -512,7 +523,6 @@ def _refuse_repeated_points(pts: tuple[ControlPoint, ...], base: PlanGeoreferenc
     the redundancy and report a near-zero RMS error that says nothing about accuracy.
     """
     m_per_lat, m_per_lon = meters_per_degree(base.origin_lat)
-    scene_tol = MIN_POINT_SEPARATION_M * min(base.cm_per_meter_x, base.cm_per_meter_y)
     for j, later in enumerate(pts):
         for i in range(j):
             first = pts[i]
@@ -526,7 +536,14 @@ def _refuse_repeated_points(pts: tuple[ControlPoint, ...], base: PlanGeoreferenc
                     f"than {MIN_POINT_SEPARATION_M * 1000:g} mm apart); each control point "
                     "must be a different place"
                 )
-            if math.hypot(later.x_cm - first.x_cm, later.y_cm - first.y_cm) < scene_tol:
+            # Convert each axis with its OWN scale: a plan with 1000 cm/m east and 100 cm/m
+            # north can have two points 0.5 cm apart east that are only 0.5 mm on the
+            # ground. The smaller scale alone would call them 5 mm apart.
+            scene_m = math.hypot(
+                (later.x_cm - first.x_cm) / base.cm_per_meter_x,
+                (later.y_cm - first.y_cm) / base.cm_per_meter_y,
+            )
+            if scene_m < MIN_POINT_SEPARATION_M:
                 raise GeoreferenceError(
                     f"control points {i + 1} and {j + 1} are at the same scene position "
                     f"(less than {MIN_POINT_SEPARATION_M * 1000:g} mm apart at the plan's "
@@ -818,8 +835,10 @@ __all__ = [
     "MAX_LABEL_CHARS",
     "MAX_LON_OFFSET_DEG",
     "MAX_CM_PER_METER",
+    "MAX_RESIDUAL_SCALE",
     "MAX_RESIDUAL_TRANSLATION_CM",
     "MIN_CM_PER_METER",
+    "MIN_RESIDUAL_SCALE",
     "CalibrationResult",
     "ControlPoint",
     "GeoreferenceError",

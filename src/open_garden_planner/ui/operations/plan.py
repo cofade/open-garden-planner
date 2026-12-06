@@ -185,6 +185,8 @@ def calibrate_georeference(
     from open_garden_planner.core.commands import SetGeoreferenceCommand
     from open_garden_planner.core.georeference import GeoreferenceError
 
+    if not isinstance(append, bool):
+        raise OperationRefused("invalid_georeference", "append must be true or false")
     pm = ctx.project_manager
     try:
         calibrated, report = calibrate(

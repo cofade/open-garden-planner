@@ -167,7 +167,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 additive=False, idempotent=False)
         async def calibrate_georeference(
             control_points: list[dict[str, Any]],
-            append: bool = False,
+            append: StrictBool = False,
             fit: Literal["similarity", "affine"] = "similarity",
         ) -> GeoreferenceResult:
             """Calibrate the georeference with ground-control points and report the error.
@@ -190,7 +190,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             it is reported as fit_north_angle_deg and a later north change does not move
             it. append=false (default) replaces the stored control points; true adds to
             them. Every point must be a different place: two points less than 1 mm apart
-            on the ground (lat/lon) or on the plan (x/y at the plan's scale) are refused,
+            on the ground (lat/lon) or on the plan (each axis at its own scale) are refused,
             also a new point that repeats a kept one with append=true, so a repeated point
             never counts as redundancy. At most 64 points; a collinear set is refused for
             an affine. One undoable step.

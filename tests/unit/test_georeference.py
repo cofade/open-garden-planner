@@ -397,7 +397,7 @@ def test_huge_finite_inputs_that_overflow_are_refused() -> None:
         )
     big_but_valid = PlanGeoreference(
         52.52, 13.405, cm_per_meter_x=1e6, cm_per_meter_y=1e6,
-        affine_matrix=(1e150, 0.0, 0.0, 0.0, 1e150, 0.0),
+        affine_matrix=(1e5, 0.0, 0.0, 0.0, 1e5, 0.0),
     )
     with pytest.raises(GeoreferenceError, match="not finite"):
         _s2g(1e308, 1e308, big_but_valid, 0.0)
@@ -807,6 +807,32 @@ def test_a_residual_translation_beyond_the_scene_is_refused() -> None:
         ),
     )
     assert edge.affine_matrix is not None
+
+
+def test_a_collapsing_or_exploding_affine_linear_scale_is_refused() -> None:
+    """A 1e-100 matrix is not "singular" by the relative determinant test, but it maps
+    every position onto one point; a 1e100 one destroys the same precision."""
+    for matrix in (
+        (1e-100, 0.0, 100.0, 0.0, 1e-100, 100.0),
+        (1e100, 0.0, 0.0, 0.0, 1e100, 0.0),
+    ):
+        with pytest.raises(GeoreferenceError, match="linear scale"):
+            PlanGeoreference(52.52, 13.405, affine_matrix=matrix)
+
+
+def test_the_scene_separation_uses_each_axis_scale() -> None:
+    """A plan with 1000 cm/m east and 100 cm/m north: 0.5 cm east is 0.5 mm on the
+    ground, so the pair is refused even though the smaller scale calls it 5 mm."""
+    base = PlanGeoreference(52.52, 13.405, cm_per_meter_x=1000.0, cm_per_meter_y=100.0)
+    lat, lon = scene_to_gps(0.0, 0.0, base, north_angle_deg=0.0)
+    m_lat, _ = meters_per_degree(lat)
+    first = ControlPoint(lat, lon, 0.0, 0.0, "a")
+    with pytest.raises(GeoreferenceError, match="same scene position"):
+        _fit(base, [first, ControlPoint(lat + 0.0015 / m_lat, lon, 0.5, 0.0, "b")], 0.0)
+    accepted = _fit(
+        base, [first, ControlPoint(lat + 0.0015 / m_lat, lon, 1.5, 0.0, "b")], 0.0
+    )
+    assert accepted.method == "similarity"
 
 
 def test_an_explicit_affine_with_too_few_points_is_refused() -> None:

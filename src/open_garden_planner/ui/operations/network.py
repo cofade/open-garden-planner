@@ -451,19 +451,20 @@ def prepare_satellite_background(
     }
 
 
-def _satellite_georeference(
-    ctx: OpContext, item: Any, width_cm: float, height_cm: float
-) -> Any:
+def _satellite_georeference(ctx: OpContext, item: Any) -> Any:
     """The georeference command binding a new satellite picture, or None when the plan
     already has exactly that georeference.
 
-    The picture is north-up and centred on the new canvas, so its centre (lat, lon) sits
-    at ``(width_cm / 2, height_cm / 2)``; the values come from
+    The binding uses the PICTURE's own rectangle, not the item's selectable bounding
+    rectangle (Qt pads that by half a pixel per side). The picture is north-up, so its
+    centre (lat, lon) is the anchor; the values come from
     ``core.georeference.georeference_from_satellite`` and the command from the one
     builder ``set_georeference`` uses, with ``north_lock``. That function also derives
     the two scales from the picture's bounding box, so the picture's corners keep their
     true lat/lon. A picture without usable bounds is refused before anything changes.
     """
+    from PyQt6.QtCore import QRectF
+
     from open_garden_planner.core.georeference import (
         GeoreferenceError,
         georeference_from_satellite,
@@ -472,11 +473,13 @@ def _satellite_georeference(
 
     pm = ctx.project_manager
     try:
+        pixmap_rect = QRectF(item.pixmap().rect())
+        centre = item.mapToScene(pixmap_rect.center())
         anchor = georeference_from_satellite(
-            item.geo_metadata or {}, width_cm / 2.0, height_cm / 2.0,
+            item.geo_metadata or {}, centre.x(), centre.y(),
             north_angle_deg=pm.north_angle_deg,
-            scene_width_cm=width_cm,
-            scene_height_cm=height_cm,
+            scene_width_cm=pixmap_rect.width() / item.scale_factor,
+            scene_height_cm=pixmap_rect.height() / item.scale_factor,
         )
     except GeoreferenceError:
         raise OperationRefused(
@@ -498,7 +501,7 @@ def _satellite_georeference(
     except OperationRefused:
         raise OperationRefused(
             "invalid_image",
-            "The fetched satellite picture has no usable centre position; nothing changed.",
+            "The fetched satellite picture has no usable bounds; nothing changed.",
         ) from None
     if command.new_georeference == pm.georeference:
         return None
@@ -611,11 +614,7 @@ def apply_satellite_background(
     # size, whatever the scale.
     item.setPos(width_cm / 2 - rect.width() / 2, height_cm / 2 - rect.height() / 2)
     # Built (and refused) before anything changes, the calibration stop included.
-    georeference = (
-        _satellite_georeference(ctx, item, width_cm, height_cm)
-        if bind_georeference
-        else None
-    )
+    georeference = _satellite_georeference(ctx, item) if bind_georeference else None
     old_images: list[Any] = [i for i in scene.items() if isinstance(i, BackgroundImageItem)]
     # An image being calibrated is about to go: stop the calibration first, as
     # remove_background_image does.

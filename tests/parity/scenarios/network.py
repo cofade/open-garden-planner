@@ -91,8 +91,13 @@ def _check_satellite(h: Harness, bag: Bag, result: Result) -> None:
     assert value["georeference_bound"] is True and georef is not None
     assert value["georeference"] == georef.to_dict()
     assert georef.fit_north_angle_deg is not None
-    rect = h.scene.canvas_rect
-    assert (georef.origin_x_cm, georef.origin_y_cm) == (rect.center().x(), rect.center().y())
+    from PyQt6.QtCore import QRectF
+
+    [picture_item] = _backgrounds(h)
+    picture = picture_item.mapRectToScene(QRectF(picture_item.pixmap().rect()))
+    assert (georef.origin_x_cm, georef.origin_y_cm) == (
+        picture.center().x(), picture.center().y()
+    )
     # ... and ONE undo brings the pictures, the canvas size and the anchor back together.
     after = _import_state(h)
     h.commands.undo()

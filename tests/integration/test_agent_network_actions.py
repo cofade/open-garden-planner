@@ -435,8 +435,13 @@ def test_load_satellite_background_binds_the_georeference_as_the_menu_does(
     bound = pm.georeference
     assert bound is not None and loaded[1]["georeference_bound"] is True
     assert loaded[1]["georeference"] == bound.to_dict() and bound.fit_north_angle_deg == 0.0
-    centre = scene.canvas_rect.center()
-    assert (bound.origin_x_cm, bound.origin_y_cm) == (centre.x(), centre.y())
+    from PyQt6.QtCore import QRectF
+
+    picture_item = _backgrounds(window)[0]
+    picture = picture_item.mapRectToScene(QRectF(picture_item.pixmap().rect()))
+    assert (bound.origin_x_cm, bound.origin_y_cm) == (
+        picture.center().x(), picture.center().y()
+    )
 
     set_georeference(window._agent_host.op_context, origin_lat=52.52, origin_lon=13.405)
     kept, size = pm.georeference, (scene.width_cm, scene.height_cm)
@@ -478,30 +483,54 @@ def test_a_four_argument_load_leaves_the_georeference_untouched(
     assert loaded[1]["georeference_bound"] is False
     assert loaded[1]["georeference"] == kept.to_dict()
     assert pm.georeference == kept and len(fake.calls) == requests + 1
+    # The published retry behavior: a SECOND four-argument import is not refused just
+    # because the plan has an anchor; it replaces the picture and leaves the anchor.
+    [again] = _call(
+        window, qtbot,
+        ("load_satellite_background", {**SMALL_AREA, "south": SMALL_AREA["south"] + 0.0001}),
+    )
+    assert not again[0], again[2]
+    assert again[1]["georeference_bound"] is False and pm.georeference == kept
+    assert len(fake.calls) == requests + 2
 
 
 def test_the_georeference_switches_are_not_coerced_from_numbers_or_strings(
     window: GardenPlannerApp, qtbot: Any, fake: FakeServices
 ) -> None:
-    """StrictBool: 1 / "yes" / "true" must not become consent to a billed replacement."""
+    """StrictBool: 1 / "yes" / "true" must not become consent to a billed replacement.
+
+    The bind cases run on a plan WITHOUT a georeference, so a coerced ``true`` would
+    succeed and fetch instead of being masked by the existing-anchor refusal.
+    """
     from open_garden_planner.ui.operations.plan import set_georeference
 
     pm = window._project_manager
-    set_georeference(window._agent_host.op_context, origin_lat=52.52, origin_lon=13.405)
-    kept = pm.georeference
-    requests = len(fake.calls)
     backgrounds = len(_backgrounds(window))
+    requests = len(fake.calls)
     results = _call(
         window, qtbot,
         ("load_satellite_background", {**SMALL_AREA, "bind_georeference": 1}),
         ("load_satellite_background", {**SMALL_AREA, "bind_georeference": "yes"}),
-        ("load_satellite_background", {**SMALL_AREA, "bind_georeference": True,
-                                       "replace_georeference": "true"}),
     )
     for refused in results:
         assert refused[0] and not refused[1]
-    assert pm.georeference == kept and len(fake.calls) == requests
+    assert pm.georeference is None and len(fake.calls) == requests
     assert len(_backgrounds(window)) == backgrounds
+
+    # The replacement switch likewise must not turn a string into consent.
+    set_georeference(window._agent_host.op_context, origin_lat=52.52, origin_lon=13.405)
+    kept = pm.georeference
+    requests = len(fake.calls)
+    [refused] = _call(
+        window, qtbot,
+        ("load_satellite_background", {
+            **SMALL_AREA,
+            "bind_georeference": True,
+            "replace_georeference": "true",
+        }),
+    )
+    assert refused[0] and not refused[1]
+    assert pm.georeference == kept and len(fake.calls) == requests
 
 
 # ------------------------------------------------------------------ the search dialog

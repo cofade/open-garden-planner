@@ -338,15 +338,26 @@ def test_a_georeference_under_metadata_is_ignored_and_the_plan_opens(
     assert app._project_manager.georeference == PlanGeoreference.from_dict(BERLIN)
 
 
-def test_an_unreadable_stored_georeference_still_opens_the_plan(app: Any, tmp_path: Path) -> None:
+def test_an_unreadable_stored_georeference_still_opens_the_plan(
+    app: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     path = tmp_path / "bad.ogp"
     data = _save_and_read(app, path)
-    for bad in ({"origin_lat": "x"}, {"origin_lat": 999.0, "origin_lon": 0.0}, [1, 2], "no"):
+    for bad in (
+        {"origin_lat": "x"},
+        {"origin_lat": 999.0, "origin_lon": 0.0},
+        [1, 2],
+        "no",
+        False,  # a falsey non-object used to become "none" before the parser could log it
+    ):
         data["georeference"] = bad
         path.write_text(json.dumps(data), encoding="utf-8")
         app._project_manager.new_project()
-        app._project_manager.load(app.canvas_scene, path)
+        with caplog.at_level("WARNING", logger="open_garden_planner.core.georeference"):
+            app._project_manager.load(app.canvas_scene, path)
         assert app._project_manager.georeference is None
+        assert "plan georeference" in caplog.text
+        caplog.clear()
 
 
 def test_a_non_finite_stored_number_rejects_the_whole_file(app: Any, tmp_path: Path) -> None:
@@ -444,9 +455,13 @@ def test_the_import_menu_action_binds_the_georeference_end_to_end(
     assert georef is not None and len(_backgrounds(app)) == 1
     # the picture, the canvas size and the georeference are ONE undo step (#834, #1041)
     assert _depth(app) == depth + 1
-    centre = app.canvas_scene.canvas_rect.center()
+    from PyQt6.QtCore import QRectF
+
+    picture = _backgrounds(app)[0].mapRectToScene(
+        QRectF(_backgrounds(app)[0].pixmap().rect())
+    )
     assert gps_to_scene(48.137, 11.575, georef, 0.0) == pytest.approx(
-        (centre.x(), centre.y()), abs=1e-3)
+        (picture.center().x(), picture.center().y()), abs=1e-3)
     app.canvas_view.command_manager.undo()
     assert app._project_manager.georeference is None and _backgrounds(app) == []
     assert app.canvas_scene.canvas_rect == canvas_before
@@ -468,9 +483,6 @@ def test_the_gui_binding_is_what_set_georeference_with_north_lock_stores(
     bound = pm.georeference
     assert bound is not None and bound.fit_north_angle_deg == 25.0
     assert bound.rotation_deg == -25.0
-    centre = app.canvas_scene.canvas_rect.center()
-    image = _backgrounds(app)[0]
-    lat, lon = image.geo_metadata["center"]
     cm.undo()
     assert pm.georeference is None
     _fake_picker(monkeypatch, app)  # the same picture again, then the agent's way
@@ -478,10 +490,10 @@ def test_the_gui_binding_is_what_set_georeference_with_north_lock_stores(
     _set_georef(app, None)
     set_georeference(
         _ctx(app),
-        origin_lat=lat,
-        origin_lon=lon,
-        origin_x_cm=centre.x(),
-        origin_y_cm=centre.y(),
+        origin_lat=bound.origin_lat,
+        origin_lon=bound.origin_lon,
+        origin_x_cm=bound.origin_x_cm,
+        origin_y_cm=bound.origin_y_cm,
         cm_per_meter_x=bound.cm_per_meter_x,
         cm_per_meter_y=bound.cm_per_meter_y,
         rotation_deg=-pm.north_angle_deg,
@@ -500,18 +512,25 @@ def test_the_imported_picture_corners_keep_their_source_lat_lon(
     app._on_load_satellite_background()
     pm = app._project_manager
     georef = pm.georeference
+    from PyQt6.QtCore import QRectF
+
     image = _backgrounds(app)[0]
     nw = image.geo_metadata["bbox_nw"]
     se = image.geo_metadata["bbox_se"]
-    rect = app.canvas_scene.canvas_rect
+    picture = image.mapRectToScene(QRectF(image.pixmap().rect()))
     assert georef is not None
-    # Scene y=0 is the picture's south edge; QRectF.bottom() is the larger (north) y.
-    assert scene_to_gps(rect.left(), rect.bottom(), georef, pm.north_angle_deg) == pytest.approx(
-        (nw[0], nw[1]), abs=1e-9)
-    assert scene_to_gps(rect.right(), rect.top(), georef, pm.north_angle_deg) == pytest.approx(
-        (se[0], se[1]), abs=1e-9)
-    # Each axis gets the source projection's own scale, not a rounded 100 on both. (The
-    # item's 1-pixel bounding-rect border adds a further ~0.25 % to both.)
+    # The binding uses the picture's own rectangle, not Qt's padded item bounds. Scene
+    # y=0 is the picture's south edge; QRectF.bottom() is the larger (north) y.
+    assert scene_to_gps(
+        picture.left(), picture.bottom(), georef, pm.north_angle_deg
+    ) == pytest.approx((nw[0], nw[1]), abs=1e-9)
+    assert scene_to_gps(
+        picture.right(), picture.top(), georef, pm.north_angle_deg
+    ) == pytest.approx((se[0], se[1]), abs=1e-9)
+    # The canvas is the legacy padded item size; the picture sits inside it.
+    canvas = app.canvas_scene.canvas_rect
+    assert canvas.width() > picture.width() and canvas.height() > picture.height()
+    # Each axis gets the source projection's own scale, not a rounded 100 on both.
     assert georef.cm_per_meter_x == pytest.approx(100.0, rel=5e-3)
     assert georef.cm_per_meter_y == pytest.approx(100.0, rel=5e-3)
     assert georef.cm_per_meter_y > georef.cm_per_meter_x
@@ -557,8 +576,14 @@ def test_a_one_point_recalibration_after_a_north_change_keeps_the_picture_in_pla
     assert scene_to_gps(*probe, pm.georeference, pm.north_angle_deg) == pytest.approx(
         before, abs=1e-9)
 
-    report = _calibrate(app, [{"lat": 48.137, "lon": 11.575,
-                               "x_cm": centre.x(), "y_cm": centre.y()}], False)
+    bound = pm.georeference
+    assert bound is not None
+    report = _calibrate(app, [{
+        "lat": bound.origin_lat,
+        "lon": bound.origin_lon,
+        "x_cm": bound.origin_x_cm,
+        "y_cm": bound.origin_y_cm,
+    }], False)
 
     assert report["calibration"]["method"] == "translation"
     after = scene_to_gps(*probe, pm.georeference, pm.north_angle_deg)
@@ -766,6 +791,12 @@ def test_bad_arguments_are_refused_before_any_change(app: Any, qtbot: Any) -> No
             ("clear_georeference", {}),
             ("calibrate_georeference", {"control_points": []}),
             ("calibrate_georeference", {"control_points": [{"lat": 1, "lon": 1, "x_cm": "a", "y_cm": 0}]}),
+            # StrictBool: a valid calibration must not become an append (or a replace)
+            # because the caller sent 1/"yes" instead of true/false.
+            ("calibrate_georeference", {
+                "control_points": [{"lat": 52.52, "lon": 13.405, "x_cm": 0, "y_cm": 0}],
+                "append": 1,
+            }),
         ])
         assert all(c.isError for c in calls)
         assert _depth(app) == depth and app._project_manager.georeference is None
