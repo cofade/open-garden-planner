@@ -31,7 +31,7 @@ Each file carries:
 
 | file | sources |
 | ---- | ------- |
-| `plant_species.json` | RHS, Cornell, Kew, USDA/GRIN, UMN, OSU; the five #940 records (Japanese maple, bamboo, Miscanthus, windmill palm, grape vine) from general horticultural knowledge, curated in-repo, no text copied; the 41 Arizona lower-desert records (#1042) hand-compiled in-repo and **not verified against a cited reference** (see below), their nitrogen-fixer functions cited per species |
+| `plant_species.json` | RHS, Cornell, Kew, USDA/GRIN, UMN, OSU; the five #940 records (Japanese maple, bamboo, Miscanthus, windmill palm, grape vine) from general horticultural knowledge, curated in-repo, no text copied; the 41 Arizona lower-desert records (#1042) hand-compiled in-repo; their pH, hardiness, mature size, water, pollination and maturity fields were checked in #1199 and are cited per species or listed as uncertain, **everything else is not verified against a cited reference** (see below), their nitrogen-fixer functions cited per species |
 | `tests/data/usda_plantlst_extract.txt` | test fixture, not shipped: the header line and 172 rows of USDA NRCS's PLANTS Complete Checklist (`plantlst.txt`, the copy fetched on 2026-11-29): the rows whose names (accepted or synonym) match a record of `plant_species.json`, the accepted rows those point to, and the named resolution regression row `ACWR3` (the author-abbreviation case). US government data, public domain; cite USDA, NRCS. The PLANTS Database, https://plants.usda.gov |
 | `companion_planting.json` | RHS, Riotte, Rodale |
 | `seed_viability.json` | OSU, Johnny's Selected Seeds, Mother Earth News, RHS |
@@ -140,11 +140,13 @@ data that travels into users' plan files.
 The 41 records marked `"regions": ["arizona_lower_desert"]` (citrus, date palm, mesquite,
 cacti, agaves, desert trees and shrubs, and seven warm-season vegetables) were
 **hand-compiled in-repo from general horticultural knowledge** by the contributor, written in
-2026-11 on an earlier branch. They carry **no per-record citations** and were **not verified
-against a cited reference**; the file's top-level `sources` and `attribution.note` say so.
-Each record's `uncertain_fields` lists the fields its compiler flagged as uncertain. The
-maintainer has not ruled on shipping uncited data; this section states what is and is not
-backed, it does not settle that question.
+2026-11 on an earlier branch. Issue #1199 then checked the fields that drive a warning or a
+footprint against the sources below (see "Verification pass"). A field is **cited** when the
+table below names its source, and **uncertain** when it is listed in the record's
+`uncertain_fields`; no field that drives a warning is in neither state. Everything else
+(sun, NPK demand beyond what is listed, growth rate, edible parts, `notes`) is still the
+compiler's unverified knowledge. The maintainer has not ruled on shipping partly-uncited
+data (#1198); this section states what is and is not backed, it does not settle that.
 
 What was checked:
 
@@ -163,8 +165,111 @@ What was checked:
   and in section 8.26 of `docs/08-crosscutting-concepts/README.md`. Blue palo verde, orchid
   tree, red bird of paradise, moringa and neem are not recorded as fixers.
 
-What was not checked: sizes, hardiness zones, pH, sun, water, NPK demand, growth rate,
-pollination, edible parts, days to germination and maturity, and the remaining `notes`.
+What is still not checked: sun, NPK demand (`nutrient_demand`, `n_demand`, `p_demand`,
+`k_demand`), growth rate, edible parts, the minimum height and spread, days to germination,
+and the remaining `notes`; and every field named `uncertain` in the table below.
+
+### Verification pass (#1199, 2026-12-06)
+
+Each source was opened and read for this pass; no value was taken from memory. The reference
+set is the one the issue names (University of Arizona Cooperative Extension, Desert Botanical
+Garden, Arizona-Sonora Desert Museum, USDA PLANTS), plus the Arizona Municipal Water Users
+Association's low-desert plant list, which gives mature size, cold tolerance and water use per
+species in one place, and, for a few species no Arizona source covers, ASU Library's Arizona
+plant profiles and extension pages elsewhere, marked *secondary* in the legend. Desert
+Botanical Garden pages were not consulted: none was found for these species.
+
+Rules applied the same way to every record:
+
+- **Mature size** (`max_height_cm`, `max_spread_cm`): the AMWUA mature height and width where
+  it has the species, else the ASDM care sheet, else the upper end of the University of
+  Arizona Campus Arboretum data sheet, else a secondary source. A value was changed only when
+  the source differed from the compiled one by more than rounding.
+- **Hardiness** (`hardiness_zone_min` / `_max`): the zone containing the coldest temperature
+  the Arizona source states (AMWUA, ASDM, UA Arboretum), or the zone range it prints. Where
+  an Arizona source and USDA PLANTS' species-wide minimum temperature disagree, the Arizona
+  source wins (the records are for the Mesa low desert) and the disagreement is not hidden:
+  pomegranate (UA: lows to 10 F; PLANTS: -13 F), prickly pear, oleander and agave. Where two
+  Arizona sources disagree (red bird of paradise, Moringa, lime) the field stays uncertain.
+- **pH** (`ph_min` / `ph_max`): USDA PLANTS characteristics wherever it has a value, else a
+  secondary source that prints a tolerance range, else `uncertain`. The Arizona sources print
+  no pH. The PLANTS values were read once by hand from the data service behind the
+  plants.usda.gov profile pages (the pages are JavaScript-rendered); no code calls it and
+  nothing but the numbers entered the repository, so the "not used" row above still holds for
+  the app and the import script. The pomegranate maximum (PLANTS 6.9) stays at 8.0 and
+  uncertain, because the UA publication says the plant tolerates alkaline soil; Chilopsis
+  has two PLANTS entries with different maxima (8.5 and 10.0) and stays uncertain.
+- **Water, pollination, days to maturity**: cited only where a source states them; days to
+  maturity come from the UA Extension Maricopa County vegetable planting calendar (AZ1005),
+  which has no row for cowpea (black-eyed peas used) or butternut (winter squash used).
+- **Sources that disagreed or gave no upper bound** leave the field `uncertain` with the
+  compiled value kept: for example loquat height (ASDM 20-30 ft, Arboretum 11-15 ft), grapefruit
+  height and spread, red bird of paradise size ("6 ft or more"), butternut height (a vine),
+  golden barrel size, date palm water use (low listed, heavy for fruit).
+
+Legend:
+
+| code | source |
+| ---- | ------ |
+| UAA | University of Arizona Campus Arboretum plant data sheet (apps.cals.arizona.edu/arboretum) |
+| UAE | University of Arizona Cooperative Extension publication (Backyard Gardener / az-series) |
+| AMW | Arizona Municipal Water Users Association, Landscape plants for the Arizona low desert (amwua.org) |
+| ASDM | Arizona-Sonora Desert Museum plant care sheet (desertmuseum.org) |
+| USDA | USDA NRCS PLANTS characteristics (plants.usda.gov), read by hand from the data service behind the profile page |
+| NRCS | USDA NRCS Plant Guide (plants.usda.gov) |
+| ASU | ASU Library, Arizona plant profile (secondary) |
+| NCS | NC State Extension Plant Toolbox (secondary) |
+| USU | Utah State University Extension (secondary) |
+| ECO | FAO EcoCrop (secondary) |
+| TTU | Texas Tech Plant Resources (secondary) |
+| AZ1005 | UA Extension AZ1005, Vegetable planting calendar, Maricopa County |
+
+Cited fields per record. A record's other scope fields (ph, zones, mature size, water,
+pollination, days to maturity) are exactly its `uncertain_fields`; a test pins this.
+
+| species | cited fields (`field=source`) |
+| ------- | ----------------------------- |
+| Punica granatum | ph_min=USDA, hardiness_zone_min=UAE, max_height_cm=UAE, water_needs=UAE, pollination_type=UAE |
+| Phoenix dactylifera | hardiness_zone_min=UAA, max_height_cm=UAA, max_spread_cm=UAA, pollination_type=UAA |
+| Ziziphus jujuba | hardiness_zone_min=UAA, hardiness_zone_max=UAA, max_height_cm=UAA, max_spread_cm=UAA, water_needs=UAA, pollination_type=UAE |
+| Eriobotrya japonica | hardiness_zone_min=ASDM, max_spread_cm=UAA, water_needs=ASDM |
+| Citrus x paradisi | ph_min=USDA, ph_max=USDA, water_needs=USDA |
+| Citrus x aurantiifolia | hardiness_zone_max=NCS, max_height_cm=NCS, max_spread_cm=NCS |
+| Citrus reticulata | none |
+| Prunus armeniaca | hardiness_zone_min=NCS, max_height_cm=NCS, max_spread_cm=NCS, water_needs=NCS, pollination_type=UAE |
+| Prosopis velutina | hardiness_zone_min=AMW, max_height_cm=AMW, max_spread_cm=AMW, water_needs=AMW |
+| Opuntia ficus-indica | ph_min=USDA, ph_max=USDA, hardiness_zone_min=AMW, max_height_cm=AMW, max_spread_cm=AMW, water_needs=AMW |
+| Carnegiea gigantea | ph_min=USDA, ph_max=USDA, hardiness_zone_min=ASDM, water_needs=ASDM |
+| Tipuana tipu | hardiness_zone_min=ASU, hardiness_zone_max=ASU, max_height_cm=ASU, max_spread_cm=ASU, water_needs=ASU |
+| Nerium oleander | ph_min=USDA, ph_max=USDA, hardiness_zone_min=AMW, max_height_cm=AMW, water_needs=AMW |
+| Parkinsonia florida | hardiness_zone_min=AMW, max_height_cm=AMW, max_spread_cm=AMW, water_needs=AMW |
+| Olneya tesota | ph_min=USDA, ph_max=USDA, hardiness_zone_min=AMW, max_height_cm=AMW, max_spread_cm=AMW, water_needs=AMW |
+| Vachellia farnesiana | hardiness_zone_min=AMW, max_height_cm=AMW, max_spread_cm=AMW, water_needs=AMW |
+| Chilopsis linearis | hardiness_zone_min=AMW, max_height_cm=AMW, max_spread_cm=AMW, water_needs=AMW |
+| Washingtonia robusta | hardiness_zone_min=UAA, hardiness_zone_max=UAA, max_height_cm=UAA, max_spread_cm=UAA |
+| Leucophyllum frutescens | hardiness_zone_min=ASDM, max_height_cm=ASDM, max_spread_cm=ASDM, water_needs=ASDM |
+| Caesalpinia pulcherrima | hardiness_zone_min=ASDM, water_needs=ASDM |
+| Tecoma stans | ph_min=USDA, ph_max=USDA, hardiness_zone_min=AMW, max_height_cm=USDA, water_needs=AMW |
+| Bougainvillea spectabilis | hardiness_zone_min=AMW, max_height_cm=AMW, max_spread_cm=AMW, water_needs=AMW |
+| Hesperaloe parviflora | hardiness_zone_min=UAE, max_height_cm=UAE, water_needs=AMW |
+| Agave americana | ph_min=USDA, ph_max=USDA, hardiness_zone_min=ASU, hardiness_zone_max=ASU, max_height_cm=ASU, max_spread_cm=ASU, water_needs=ASU |
+| Agave parryi | hardiness_zone_min=ASDM, max_height_cm=AMW, max_spread_cm=ASDM |
+| Aloe vera | hardiness_zone_min=ASU, hardiness_zone_max=ASU, max_height_cm=ASU, max_spread_cm=ASU, water_needs=ASU |
+| Larrea tridentata | hardiness_zone_min=AMW, max_height_cm=UAA, max_spread_cm=UAA, water_needs=AMW |
+| Simmondsia chinensis | hardiness_zone_min=UAA, max_height_cm=UAA, max_spread_cm=UAA, water_needs=AMW |
+| Encelia farinosa | hardiness_zone_min=AMW, max_height_cm=UAA, max_spread_cm=UAA, water_needs=AMW |
+| Echinocactus grusonii | hardiness_zone_min=UAA, hardiness_zone_max=UAA, water_needs=AMW |
+| Lantana camara | hardiness_zone_min=AMW, max_height_cm=UAA, max_spread_cm=UAA, water_needs=UAA |
+| Moringa oleifera | ph_min=ASU, ph_max=ASU, hardiness_zone_max=ASU, max_height_cm=UAA, max_spread_cm=UAA, water_needs=UAA |
+| Abelmoschus esculentus | days_to_maturity_min=AZ1005, days_to_maturity_max=AZ1005, max_height_cm=USU, max_spread_cm=USU, water_needs=USU |
+| Vigna unguiculata | days_to_maturity_min=AZ1005, days_to_maturity_max=AZ1005, max_spread_cm=NCS, water_needs=NCS, ph_min=NCS |
+| Phaseolus acutifolius | days_to_maturity_min=NRCS, days_to_maturity_max=NRCS, water_needs=NRCS |
+| Hibiscus sabdariffa | days_to_maturity_min=ECO, days_to_maturity_max=ECO, hardiness_zone_min=NCS, hardiness_zone_max=NCS, ph_min=ECO, ph_max=ECO |
+| Pachyrhizus erosus | none |
+| Brassica juncea | ph_min=NCS, ph_max=NCS, max_height_cm=NCS, max_spread_cm=NCS, water_needs=NCS, days_to_maturity_min=AZ1005, days_to_maturity_max=AZ1005 |
+| Cucurbita moschata | ph_min=NCS, ph_max=NCS, max_spread_cm=TTU, water_needs=TTU, days_to_maturity_min=AZ1005, days_to_maturity_max=AZ1005 |
+| Bauhinia variegata | hardiness_zone_min=ASU, hardiness_zone_max=ASU, max_height_cm=ASU, max_spread_cm=ASU, water_needs=UAA |
+| Azadirachta indica | max_height_cm=UAA, max_spread_cm=UAA, water_needs=UAA |
 
 **Calendars.** Nothing reads `regions` (ADR-014 addendum, 2026-12-06), so a record's
 frost-relative sowing and harvest weeks apply in every climate. Windows written for the

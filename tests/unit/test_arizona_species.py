@@ -168,3 +168,73 @@ def test_every_nitrogen_fixer_among_them_cites_a_source() -> None:
                  *(a.casefold() for a in rec.get("aliases", []))}
         names |= {n for n in ("acacia farnesiana",) if sci == "Vachellia farnesiana"}
         assert any(n in sources for n in names), f"{sci}: no cited source for nitrogen fixation"
+
+
+# --- #1199: the warning-driving fields are cited or uncertain, and drive the right warnings
+
+_PROVENANCE = _DATA.parent / "PROVENANCE.md"
+#: Fields whose value drives a warning, a footprint or a display the user reads.
+CHECKED_FIELDS = (
+    "ph_min", "ph_max", "hardiness_zone_min", "hardiness_zone_max", "max_height_cm",
+    "max_spread_cm", "water_needs", "pollination_type", "days_to_maturity_min",
+    "days_to_maturity_max",
+)
+
+
+def _cited_fields() -> dict[str, set[str]]:
+    """Parse the per-record table of PROVENANCE.md: ``| species | field=CODE, ... |``."""
+    text = _PROVENANCE.read_text(encoding="utf-8")
+    section = text.split("Cited fields per record", 1)[1]
+    cited: dict[str, set[str]] = {}
+    for line in section.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) == 2 and cells[0] not in ("species", "-------"):
+            cited[cells[0]] = {p.split("=")[0].strip() for p in cells[1].split(",") if "=" in p}
+    return cited
+
+
+def test_every_checked_field_is_cited_or_uncertain_and_never_both() -> None:
+    cited = _cited_fields()
+    assert set(cited) == {r["scientific_name"] for r in _arizona().values()}
+    for sci, rec in ((r["scientific_name"], r) for r in _arizona().values()):
+        present = {f for f in CHECKED_FIELDS if rec.get(f) is not None}
+        uncertain = set(rec.get("uncertain_fields", [])) & set(CHECKED_FIELDS)
+        assert cited[sci] <= present, f"{sci}: cites a field the record lacks"
+        assert not (cited[sci] & uncertain), f"{sci}: cited and uncertain: {cited[sci] & uncertain}"
+        assert cited[sci] | uncertain == present, f"{sci}: neither cited nor uncertain"
+
+
+def _spec(name: str):
+    from open_garden_planner.models.plant_data import PlantSpeciesData
+
+    return PlantSpeciesData.from_dict(lookup_species(name))
+
+
+def _reasons(ph: float, name: str) -> list[str]:
+    from open_garden_planner.models.soil_test import SoilTestRecord
+    from open_garden_planner.services.soil_service import SoilService
+
+    out = SoilService.get_mismatch_details(SoilTestRecord(date="2026-12-06", ph=ph), [_spec(name)])
+    return [code for _spec_, reasons in out for code, _text in reasons]
+
+
+def test_corrected_ph_ranges_move_the_soil_warning() -> None:
+    """USDA PLANTS' tolerance ranges (#1199) replaced the compiled ones; the warning follows."""
+    # Saguaro: PLANTS 7.0-9.0 (compiled 6.5-8.0): alkaline desert soil no longer warns, acid soil does.
+    assert _reasons(8.8, "saguaro") == []
+    assert _reasons(6.6, "saguaro") == ["ph_low"]
+    # Oleander: PLANTS 5.5-7.8 (compiled 6.0-8.5): pH 8.2 now warns, pH 5.7 no longer does.
+    assert _reasons(8.2, "oleander") == ["ph_high"]
+    assert _reasons(5.7, "oleander") == []
+    # Prickly pear: PLANTS 7.0-8.5 (compiled 6.0-8.0).
+    assert _reasons(8.4, "prickly pear") == []
+    assert _reasons(6.5, "prickly pear") == ["ph_low"]
+
+
+def test_corrected_mature_spread_sets_the_footprint() -> None:
+    """The drawn footprint is half ``max_spread_cm`` (core/plant_sizing, #213)."""
+    from open_garden_planner.core.plant_sizing import db_spacing_radius_cm
+
+    assert db_spacing_radius_cm(lookup_species("date palm")) == 762.0  # 1524 cm, UA Arboretum
+    assert db_spacing_radius_cm(lookup_species("prickly pear")) == 274.5  # 549 cm, AMWUA
+    assert db_spacing_radius_cm(lookup_species("century plant")) == 106.5  # 213 cm, was 400
