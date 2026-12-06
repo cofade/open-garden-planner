@@ -5,6 +5,9 @@ other string, and ``update_translations.py`` keeps them.
 """
 
 DE = {
+    "SoilTestDialog": {
+        " [Kit]": " [Testkit]",
+    },
     "GardenPlannerApp": {
         "The active layer is locked; unlock it to add a journal note":
             "Die aktive Ebene ist gesperrt; entsperren Sie sie, um eine Tagebuchnotiz hinzuzufügen",
@@ -16,6 +19,9 @@ DE = {
 }
 
 ES = {
+    "SoilTestDialog": {
+        " [Kit]": " [Kit]",
+    },
     "GardenPlannerApp": {
         "The active layer is locked; unlock it to add a journal note":
             "La capa activa está bloqueada; desbloquéala para añadir una nota del diario",
@@ -27,6 +33,9 @@ ES = {
 }
 
 FR = {
+    "SoilTestDialog": {
+        " [Kit]": " [Kit]",
+    },
     "GardenPlannerApp": {
         "The active layer is locked; unlock it to add a journal note":
             "Le calque actif est verrouillé ; déverrouillez-le pour ajouter une note de journal",

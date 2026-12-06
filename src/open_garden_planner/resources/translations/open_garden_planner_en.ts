@@ -1794,7 +1794,7 @@
             <translation>Add constraint</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5705" />
+            <location filename="../../core/commands.py" line="5719" />
             <source>Add garden journal note</source>
             <translation>Add garden journal note</translation>
         </message>
@@ -1824,7 +1824,7 @@
             <translation>Add soil test</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5812" />
+            <location filename="../../core/commands.py" line="5826" />
             <source>Add task</source>
             <translation>Add task</translation>
         </message>
@@ -1915,7 +1915,7 @@
             <translation>Chamfer corner</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6135" />
+            <location filename="../../core/commands.py" line="6149" />
             <source>Change amendment preferences</source>
             <translation>Change amendment preferences</translation>
         </message>
@@ -1960,12 +1960,12 @@
             <translation>Clear garden location</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5672" />
+            <location filename="../../core/commands.py" line="5679" />
             <source>Clear plan georeference</source>
             <translation>Clear plan georeference</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5995" />
+            <location filename="../../core/commands.py" line="6009" />
             <source>Complete task</source>
             <translation>Complete task</translation>
         </message>
@@ -2001,12 +2001,12 @@
             <translation>Create {item_type}</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5943" />
+            <location filename="../../core/commands.py" line="5957" />
             <source>Delete camera tour</source>
             <translation>Delete camera tour</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5781" />
+            <location filename="../../core/commands.py" line="5795" />
             <source>Delete garden journal note</source>
             <translation>Delete garden journal note</translation>
         </message>
@@ -2036,7 +2036,7 @@
             <translation>Delete soil test</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5856" />
+            <location filename="../../core/commands.py" line="5870" />
             <source>Delete task</source>
             <translation>Delete task</translation>
         </message>
@@ -2056,7 +2056,7 @@
             <translation>Detach plant from bed</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5996" />
+            <location filename="../../core/commands.py" line="6010" />
             <source>Dismiss task</source>
             <translation>Dismiss task</translation>
         </message>
@@ -2081,12 +2081,12 @@
             <translation>Edit constraint distance</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6100" />
+            <location filename="../../core/commands.py" line="6114" />
             <source>Edit crop rotation records</source>
             <translation>Edit crop rotation records</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5740" />
+            <location filename="../../core/commands.py" line="5754" />
             <source>Edit garden journal note</source>
             <translation>Edit garden journal note</translation>
         </message>
@@ -2107,7 +2107,7 @@
             <translation>Edit plant details</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6182" />
+            <location filename="../../core/commands.py" line="6196" />
             <source>Edit shopping list item</source>
             <translation>Edit shopping list item</translation>
         </message>
@@ -2117,7 +2117,7 @@
             <translation>Edit soil test</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5834" />
+            <location filename="../../core/commands.py" line="5848" />
             <source>Edit task</source>
             <translation>Edit task</translation>
         </message>
@@ -2147,7 +2147,7 @@
             <translation>Insert guild</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/network.py" line="640" />
+            <location filename="../../ui/operations/network.py" line="639" />
             <source>Load satellite background</source>
             <translation>Load satellite background</translation>
         </message>
@@ -2162,12 +2162,12 @@
             <translation>Lock layer '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6181" />
+            <location filename="../../core/commands.py" line="6195" />
             <source>Mark shopping item as needed</source>
             <translation>Mark shopping item as needed</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6180" />
+            <location filename="../../core/commands.py" line="6194" />
             <source>Mark shopping item as owned</source>
             <translation>Mark shopping item as owned</translation>
         </message>
@@ -2231,7 +2231,7 @@
             <translation>Remove constraint</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5926" />
+            <location filename="../../core/commands.py" line="5940" />
             <source>Rename camera tour</source>
             <translation>Rename camera tour</translation>
         </message>
@@ -2241,7 +2241,7 @@
             <translation>Rename layer to '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5991" />
+            <location filename="../../core/commands.py" line="6005" />
             <source>Reopen task</source>
             <translation>Reopen task</translation>
         </message>
@@ -2251,7 +2251,7 @@
             <translation>Reorder layers</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6064" />
+            <location filename="../../core/commands.py" line="6078" />
             <source>Reset propagation dates</source>
             <translation>Reset propagation dates</translation>
         </message>
@@ -2276,7 +2276,7 @@
             <translation>Rotate item</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5909" />
+            <location filename="../../core/commands.py" line="5923" />
             <source>Save camera tour</source>
             <translation>Save camera tour</translation>
         </message>
@@ -2311,12 +2311,12 @@
             <translation>Set opacity of layer '{name}' to {pct}%</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5673" />
+            <location filename="../../core/commands.py" line="5680" />
             <source>Set plan georeference</source>
             <translation>Set plan georeference</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6065" />
+            <location filename="../../core/commands.py" line="6079" />
             <source>Set propagation dates</source>
             <translation>Set propagation dates</translation>
         </message>
@@ -2331,7 +2331,7 @@
             <translation>Show layer '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5993" />
+            <location filename="../../core/commands.py" line="6007" />
             <source>Snooze task</source>
             <translation>Snooze task</translation>
         </message>
@@ -2381,7 +2381,7 @@
             <translation>area label visibility</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/network.py" line="632" />
+            <location filename="../../ui/operations/network.py" line="631" />
             <location filename="../../ui/operations/plan_setup.py" line="343" />
             <source>background image</source>
             <translation>background image</translation>
@@ -6955,7 +6955,7 @@ Details: {error}</translation>
             <translation>Garden location</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6295" />
+            <location filename="../../app/application.py" line="6297" />
             <source>Garden location updated</source>
             <translation>Garden location updated</translation>
         </message>
@@ -6975,7 +6975,7 @@ Details: {error}</translation>
             <translation>Generating PDF…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6315" />
+            <location filename="../../app/application.py" line="6317" />
             <source>Georeference cleared</source>
             <translation>Georeference cleared</translation>
         </message>
@@ -7093,7 +7093,7 @@ Please restart the application for the change to take effect.</translation>
             <translation type="vanished">Loaded satellite background (captured map view, zoom {zoom}) — canvas resized to {w_m:.0f}m x {h_m:.0f}m</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6259" />
+            <location filename="../../app/application.py" line="6261" />
             <source>Loaded satellite background (captured map view, zoom {zoom}) — canvas resized to {w_m} x {h_m}</source>
             <translation>Loaded satellite background (captured map view, zoom {zoom}) — canvas resized to {w_m} x {h_m}</translation>
         </message>
@@ -7102,7 +7102,7 @@ Please restart the application for the change to take effect.</translation>
             <translation type="vanished">Loaded satellite background ({cols}x{rows} tiles, zoom {zoom}) — canvas resized to {w_m:.0f}m x {h_m:.0f}m</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6270" />
+            <location filename="../../app/application.py" line="6272" />
             <source>Loaded satellite background ({cols}x{rows} tiles, zoom {zoom}) — canvas resized to {w_m} x {h_m}</source>
             <translation>Loaded satellite background ({cols}x{rows} tiles, zoom {zoom}) — canvas resized to {w_m} x {h_m}</translation>
         </message>
@@ -7183,7 +7183,7 @@ Please restart the application for the change to take effect.</translation>
             <translation>No supported entities found in the selected layers.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6340" />
+            <location filename="../../app/application.py" line="6342" />
             <source>North orientation set to {angle}°</source>
             <translation>North orientation set to {angle}°</translation>
         </message>
@@ -7421,7 +7421,7 @@ Please restart the application for the change to take effect.</translation>
             <translation>SVG Vector (*.svg);;All Files (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6247" />
+            <location filename="../../app/application.py" line="6249" />
             <source>Satellite background</source>
             <translation>Satellite background</translation>
         </message>
@@ -7921,7 +7921,7 @@ Details: {error}</translation>
             <translation>This journal pin is part of a group; ungroup it first</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6214" />
+            <location filename="../../app/application.py" line="6201" />
             <source>This plan already has a georeference. Importing this satellite picture replaces it with the picture's location. Import anyway?</source>
             <translation>This plan already has a georeference. Importing this satellite picture replaces it with the picture's location. Import anyway?</translation>
         </message>
@@ -8035,7 +8035,7 @@ Details: {error}</translation>
             <translation>Unsaved Changes</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6213" />
+            <location filename="../../app/application.py" line="6200" />
             <source>Update georeference?</source>
             <translation>Update georeference?</translation>
         </message>
@@ -15805,284 +15805,289 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
     <context>
         <name>SoilTestDialog</name>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="414" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="426" />
             <source> (default)</source>
             <translation> (default)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="570" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="576" />
+            <source> [Kit]</source>
+            <translation> [Kit]</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="575" />
             <source> [Lab]</source>
             <translation> [Lab]</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="559" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="566" />
             <source>(no pH)</source>
             <translation>(no pH)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="250" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="260" />
             <source>(unknown)</source>
             <translation>(unknown)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="65" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="67" />
             <source>Adequate</source>
             <translation>Adequate</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="644" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="667" />
             <source>Amendments for this bed</source>
             <translation>Amendments for this bed</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="590" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="610" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="616" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="636" />
             <source>Calcium (Ca)</source>
             <translation>Calcium (Ca)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="253" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="263" />
             <source>Clayey</source>
             <translation>Clayey</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="254" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="264" />
             <source>Compacted</source>
             <translation>Compacted</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="235" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="245" />
             <source>Date</source>
             <translation>Date</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="147" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="157" />
             <source>Default Soil Test</source>
             <translation>Default Soil Test</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="65" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="67" />
             <source>Deficient</source>
             <translation>Deficient</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="449" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="458" />
             <source>Delete</source>
             <translation>Delete</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="527" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="534" />
             <source>Delete soil test</source>
             <translation>Delete soil test</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="522" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="529" />
             <source>Delete the soil test from {date}?</source>
             <translation>Delete the soil test from {date}?</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="65" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="67" />
             <source>Depleted</source>
             <translation>Depleted</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="429" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="441" />
             <source>Edit</source>
             <translation>Edit</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="145" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="155" />
             <source>Edit Soil Test</source>
             <translation>Edit Soil Test</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="169" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="179" />
             <source>Entry</source>
             <translation>Entry</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="66" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="68" />
             <source>High</source>
             <translation>High</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="171" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="181" />
             <source>History</source>
             <translation>History</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="239" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="575" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="249" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="601" />
             <source>Kit (categorical)</source>
             <translation>Kit (categorical)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="240" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="603" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="250" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="629" />
             <source>Lab (ppm)</source>
             <translation>Lab (ppm)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="252" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="262" />
             <source>Loamy</source>
             <translation>Loamy</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="66" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="68" />
             <source>Low</source>
             <translation>Low</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="910" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="937" />
             <source>Lowers pH {cur:.1f} → {tgt:.1f}</source>
             <translation>Lowers pH {cur:.1f} → {tgt:.1f}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="591" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="611" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="617" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="637" />
             <source>Magnesium (Mg)</source>
             <translation>Magnesium (Mg)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="66" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="68" />
             <source>Medium</source>
             <translation>Medium</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="246" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="256" />
             <source>Mode</source>
             <translation>Mode</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="338" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="582" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="607" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="348" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="608" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="633" />
             <source>Nitrogen (N)</source>
             <translation>Nitrogen (N)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="724" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="747" />
             <source>No deficiencies — soil is adequate.</source>
             <translation>No deficiencies — soil is adequate.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="382" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="394" />
             <source>No past tests yet</source>
             <translation>No past tests yet</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="305" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="315" />
             <source>Notes</source>
             <translation>Notes</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="319" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="329" />
             <source>Past tests</source>
             <translation>Past tests</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="339" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="583" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="608" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="349" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="609" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="634" />
             <source>Phosphorus (P)</source>
             <translation>Phosphorus (P)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="340" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="584" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="609" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="350" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="610" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="635" />
             <source>Potassium (K)</source>
             <translation>Potassium (K)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="906" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="933" />
             <source>Raises pH {cur:.1f} → {tgt:.1f}</source>
             <translation>Raises pH {cur:.1f} → {tgt:.1f}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="917" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="944" />
             <source>Raises {nutrient} level {cur} → {tgt}</source>
             <translation>Raises {nutrient} level {cur} → {tgt}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="251" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="261" />
             <source>Sandy</source>
             <translation>Sandy</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="149" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="159" />
             <source>Soil Test — {name}</source>
             <translation>Soil Test — {name}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="210" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="220" />
             <source>Soil test not saved</source>
             <translation>Soil test not saved</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="255" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="265" />
             <source>Soil texture</source>
             <translation>Soil texture</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="65" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="67" />
             <source>Sufficient</source>
             <translation>Sufficient</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="592" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="612" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="618" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="638" />
             <source>Sulfur (S)</source>
             <translation>Sulfur (S)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="65" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="67" />
             <source>Surplus</source>
             <translation>Surplus</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="665" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="688" />
             <source>Target K</source>
             <translation>Target K</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="663" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="686" />
             <source>Target N</source>
             <translation>Target N</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="664" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="687" />
             <source>Target P</source>
             <translation>Target P</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="658" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="681" />
             <source>Target pH</source>
             <translation>Target pH</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="328" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="338" />
             <source>Trends</source>
             <translation>Trends</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="337" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="347" />
             <source>pH</source>
             <translation>pH</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="266" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="276" />
             <source>pH (0–14)</source>
             <translation>pH (0–14)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="563" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="570" />
             <source>{date} — pH {ph}, N{n} P{p} K{k}</source>
             <translation>{date} — pH {ph}, N{n} P{p} K{k}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="264" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="632" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="274" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="655" />
             <source>—</source>
             <translation>—</translation>
         </message>

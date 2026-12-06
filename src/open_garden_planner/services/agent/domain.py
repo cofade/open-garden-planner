@@ -37,6 +37,7 @@ from open_garden_planner.core.agent.schema import (
 from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE
 from open_garden_planner.models.plant_data import species_key
 from open_garden_planner.models.soil_test import (
+    KIT_LEVEL_SCALES,
     LAB_PPM_KEYS,
     LAB_PPM_RANGE,
     SOIL_PH_RANGE,
@@ -1142,24 +1143,11 @@ def species_key_of(spec: Any) -> str:
 
 # --- US-D3.4: record_soil_test validation -------------------------------------
 
-#: Accepted Rapitest kit level per nutrient, as ``(low, high)`` INCLUSIVE.
-#:
-#: These are not one shared range, and that is the whole point of the table:
-#: nitrogen and phosphorus run 0–4, potassium runs 1–4 because the kit has no
-#: zero for it, and the Ca/Mg/S secondaries run 0–2. A single "is it in range"
-#: check would silently accept a potassium 0 that the engine then reads as
-#: Deficient-but-measured rather than absent.
-#:
-#: Sourced from the field docstrings in ``models/soil_test.py`` and
-#: drift-guarded against them in tests/unit/test_agent_soil_tools.py.
-RAPITEST_LEVEL_RANGES: dict[str, tuple[int, int]] = {
-    "n": (0, 4),
-    "p": (0, 4),
-    "k": (1, 4),
-    "ca": (0, 2),
-    "mg": (0, 2),
-    "s": (0, 2),
-}
+#: Accepted Rapitest kit level per nutrient, as ``(low, high)`` INCLUSIVE: the ONE
+#: table ``models.soil_test.KIT_LEVEL_SCALES`` the Soil Test dialog reads too (#1191).
+#: N, P and K run 0-4 (potassium gained its Depleted step so the three match); the
+#: Ca/Mg/S secondaries run 0-2.
+RAPITEST_LEVEL_RANGES: dict[str, tuple[int, int]] = dict(KIT_LEVEL_SCALES)
 
 #: The soil textures ``SoilTestRecord.soil_texture`` accepts.
 SOIL_TEXTURES: tuple[str, ...] = ("sandy", "loamy", "clayey", "compacted")

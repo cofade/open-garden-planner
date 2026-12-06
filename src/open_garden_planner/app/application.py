@@ -6424,15 +6424,13 @@ class GardenPlannerApp(QMainWindow):
             latest_after = self._soil_service.get_history(target_id).latest
             if _should_skip_add_after_dialog(record, existing, latest_after):
                 return False
-            if record.mode == "lab" or any(
-                getattr(record, key) is not None for key in LAB_PPM_KEYS
-            ):
-                # A record that carries any ppm is laboratory data, whatever page the
-                # dialog was showing when Save was pressed (a Lab -> Kit switch keeps
-                # the hidden readings): route it through the one lab operation, which
-                # validates and writes mode="lab". A lab-mode record with no readings
-                # is refused there rather than stored unchecked. The kit levels ride
-                # along because the dialog's hidden Kit page can carry them.
+            if record.mode == "lab":
+                # Routed by the STORED mode, never by the presence of ppm (#1190): the
+                # dialog nulls the hidden Lab page's readings in a kit save, so a kit
+                # record cannot become a laboratory one. A lab-mode record with no
+                # readings is refused by the one lab operation, which validates and
+                # writes mode="lab". The kit levels ride along because the dialog's
+                # hidden Kit page can carry them.
                 record_lab_soil_test(
                     self._agent_host.op_context,
                     bed_id=None if target_id == "global" else target_id,

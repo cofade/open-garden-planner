@@ -300,3 +300,21 @@ category rendered inside the button's `Enter` event blocked the pointer for
 checks them, and it checks the mapped FILES (`bundled_sprite_problems`): a
 missing species or furniture file falls back to another valid picture, so a
 non-null thumbnail does not prove the asset is in the bundle.
+
+
+### PF-UI-45
+
+- **Rule:** A form's record kind is the stored `mode`, never inferred from which fields hold data: a hidden page's widgets still hold values, so the result and the router read `mode`, and a record kind that stores no field of the other page nulls it.
+- **Pinned by:** `tests/integration/test_soil_kit_mode.py::test_lab_then_kit_save_is_a_kit_record_and_reopens_as_one`; `tests/integration/test_soil_kit_mode.py::test_kit_to_lab_without_ppm_is_refused`; `tests/integration/test_soil_kit_mode.py::test_a_saved_plan_from_before_the_mode_key_still_loads`; `tests/integration/test_soil_kit_mode.py::test_scale_tables_are_one_table`
+- **Source:** #1190, #1191
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+The Soil Test dialog read the Lab page's ppm spin boxes in both modes, and the save
+handler routed any record with a ppm to the laboratory operation, so a kit save
+(after a lab entry) came back as a `[Lab]` record with prefilled ppm. `result_record()`
+now stores no ppm in kit mode, the save handler and the History editor route on
+`mode`, and the badge and the opening page follow it. Only `SoilTestRecord.from_dict`
+infers a mode, for a record from before the `mode` key (ppm present means lab). A
+scale shown in several widgets (entry combo, target combo, History row, trend axis,
+agent range check) reads ONE table, `KIT_LEVEL_SCALES`, so they cannot disagree.

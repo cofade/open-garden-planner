@@ -150,7 +150,7 @@ def test_edit_refuses_a_lab_test_and_keeps_its_ppm(ctx: OpContext) -> None:
     ("over", "message"),
     [
         ({"n_level": 40}, "outside the Rapitest kit scale (0-4)"),
-        ({"k_level": 0}, "outside the Rapitest kit scale (1-4)"),
+        ({"k_level": 5}, "outside the Rapitest kit scale (0-4)"),
         ({"ph": 15.0}, "outside 0.0-14.0"),
         ({"soil_texture": "swampy"}, "is not one of sandy"),
         ({"test_date": "2999-01-01"}, "is in the future"),

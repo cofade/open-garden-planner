@@ -631,7 +631,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         that bed's own tests. Beds without tests of their own are rated from the default
         by get_soil_status; this tool lists only what was recorded on the target you name.
 
-        `mode` is 'kit' (categorical Rapitest levels: n/p 0-4, k 1-4, ca/mg/s 0-2) or
+        `mode` is 'kit' (categorical Rapitest levels: n/p/k 0-4, ca/mg/s 0-2) or
         'lab' (the `*_ppm` fields hold the readings). `soil_texture` is 'sandy', 'loamy',
         'clayey', 'compacted' or null. A null reading was not entered.
 
@@ -840,7 +840,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             the wrong one is refused rather than stored:
 
                 n_level, p_level   integers 0-4
-                k_level            integer 1-4 (the kit has no zero for K)
+                k_level            integer 0-4
                 ca_level, mg_level, s_level   integers 0-2
 
             A lab report in ppm is recorded with record_lab_soil_test.
@@ -866,7 +866,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 ph: Measured pH, 0.0-14.0.
                 n_level: Nitrogen kit level, 0-4.
                 p_level: Phosphorus kit level, 0-4.
-                k_level: Potassium kit level, 1-4.
+                k_level: Potassium kit level, 0-4.
                 ca_level: Calcium kit level, 0-2.
                 mg_level: Magnesium kit level, 0-2.
                 s_level: Sulfur kit level, 0-2.
@@ -951,7 +951,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 n_level: Optional Rapitest nitrogen level, 0-4, only if the record
                     also carries kit readings (normally omit).
                 p_level: Optional Rapitest phosphorus level, 0-4.
-                k_level: Optional Rapitest potassium level, 1-4.
+                k_level: Optional Rapitest potassium level, 0-4.
                 ca_level: Optional Rapitest calcium level, 0-2.
                 mg_level: Optional Rapitest magnesium level, 0-2.
                 s_level: Optional Rapitest sulfur level, 0-2.
@@ -1422,7 +1422,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             borders, the reminder badges, the planting calendar and the Tasks tab refresh.
 
             The values are checked as record_soil_test checks them, on the Rapitest KIT
-            scale: n_level, p_level 0-4; k_level 1-4 (no zero for K); ca_level, mg_level,
+            scale: n_level, p_level 0-4; k_level 0-4; ca_level, mg_level,
             s_level 0-2; ph 0.0-14.0; soil_texture one of sandy, loamy, clayey, compacted;
             test_date ISO YYYY-MM-DD and not in the future; at least one reading. Lab ppm
             values are not accepted.
@@ -1444,7 +1444,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 ph: Measured pH, 0.0-14.0.
                 n_level: Nitrogen kit level, 0-4.
                 p_level: Phosphorus kit level, 0-4.
-                k_level: Potassium kit level, 1-4.
+                k_level: Potassium kit level, 0-4.
                 ca_level: Calcium kit level, 0-2.
                 mg_level: Magnesium kit level, 0-2.
                 s_level: Sulfur kit level, 0-2.

@@ -1163,7 +1163,7 @@ class TestRecordSoilTest:
         ("field", "value", "scale_text"),
         [
             ("n_level", 40, "0-4"),
-            ("k_level", 0, "1-4"),      # the kit has no K0
+            ("k_level", 5, "0-4"),      # K shares the N/P scale (#1191)
             ("ca_level", 7, "0-2"),
         ],
     )

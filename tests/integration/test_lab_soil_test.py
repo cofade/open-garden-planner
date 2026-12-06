@@ -112,33 +112,34 @@ def test_the_dialogs_lab_save_is_the_agents_lab_record(
     assert gui_dict == agent_dict
 
 
-def test_a_lab_to_kit_page_switch_with_ppm_saves_a_lab_record(
+def test_a_lab_to_kit_page_switch_saves_a_kit_record_without_ppm(
     window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The final record carries ppm, so the hidden Kit page cannot make it kit data."""
+    """The hidden Lab page's readings never leak into a kit save (#1190)."""
     bed = _add_bed(window)
     depth = _depth(window)
 
     def exec_dialog(self: SoilTestDialog) -> QDialog.DialogCode:
         self.set_values(mode="lab", date="2026-04-01", ph=6.4, ppm=LAB)
-        self.set_values(mode="kit")  # the visible page, with the readings retained
+        self.set_values(mode="kit")  # the visible page; the readings stay hidden
         assert self.result_record().mode == "kit"
+        assert self.result_record().n_ppm is None
         self._on_save()
         return self.result()
 
     monkeypatch.setattr(SoilTestDialog, "exec", exec_dialog)
     window._open_soil_test_dialog(bed, "South bed")
     records = window._soil_service.get_history(bed).records
-    assert [(r.mode, r.n_ppm, r.p_ppm) for r in records] == [("lab", 40.0, 12.5)]
+    assert [(r.mode, r.n_ppm, r.p_ppm) for r in records] == [("kit", None, None)]
     assert _depth(window) == depth + 1
     window.canvas_view.command_manager.undo()
     assert window._soil_service.get_history(bed).records == []
 
 
-def test_a_lab_to_kit_switch_with_ppm_still_validates_the_lab_record(
+def test_a_lab_save_with_an_out_of_range_date_is_still_validated(
     window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Routing by the readings, not the page, means the lab checks still apply."""
+    """A lab-mode save runs the one lab operation, so its checks apply."""
     bed = _add_bed(window)
     depth = _depth(window)
     warnings: list[tuple[str, str]] = []
@@ -150,7 +151,6 @@ def test_a_lab_to_kit_switch_with_ppm_still_validates_the_lab_record(
 
     def exec_dialog(self: SoilTestDialog) -> QDialog.DialogCode:
         self.set_values(mode="lab", date="1960-06-01", ppm=LAB)
-        self.set_values(mode="kit")
         self._on_save()
         seen["result"] = self.result()
         return self.result()
@@ -344,10 +344,10 @@ def test_a_stored_date_outside_the_plan_range_survives_a_history_edit(
     assert window._soil_service.get_history(bed).records[0].notes == "old"
 
 
-def test_a_lab_to_kit_history_switch_with_ppm_saves_a_lab_record(
+def test_a_lab_to_kit_history_switch_saves_a_kit_record_without_ppm(
     window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The History editor's visible page cannot turn retained readings into kit data."""
+    """The History editor's kit save drops the hidden readings (#1190)."""
     from open_garden_planner.models.soil_test import SoilTestRecord
     from open_garden_planner.ui.operations.records import add_soil_record
 
@@ -360,7 +360,7 @@ def test_a_lab_to_kit_history_switch_with_ppm_saves_a_lab_record(
     qtbot.addWidget(dialog)
 
     def accept(sub: SoilTestDialog) -> QDialog.DialogCode:
-        sub.set_values(mode="kit", notes="revised")  # the readings are still in the spins
+        sub.set_values(mode="kit", notes="revised")  # the readings stay hidden
         assert sub.result_record().mode == "kit"
         sub._on_save()
         return sub.result()
@@ -368,7 +368,7 @@ def test_a_lab_to_kit_history_switch_with_ppm_saves_a_lab_record(
     monkeypatch.setattr(SoilTestDialog, "exec", accept)
     dialog._on_edit_record(old)
     record = window._soil_service.get_history(bed).records[0]
-    assert (record.mode, record.n_ppm, record.notes) == ("lab", 40.0, "revised")
+    assert (record.mode, record.n_ppm, record.notes) == ("kit", None, "revised")
     assert _depth(window) == depth + 1
     window.canvas_view.command_manager.undo()
     restored = window._soil_service.get_history(bed).records[0]
