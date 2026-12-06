@@ -1,4 +1,4 @@
-"""Mulch as an object type: its style, its roles in every render style, its panel colours,
+"""Mulch as an object type: its style, its panel colours,
 its place in each registry that lists the ground surfaces, and that it is a ground surface
 (lies on the ground, no height) like a driveway."""
 
@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from PyQt6.QtGui import QColor
 
-from open_garden_planner.agent_api.creates import _POLYGON_TYPE_NAMES
+from open_garden_planner.core.agent.creates import _POLYGON_TYPE_NAMES, build_create_dict
 from open_garden_planner.core.fill_patterns import MULCH_COLORS, FillPattern, mulch_color_key
 from open_garden_planner.core.object_height import GROUND_SURFACE_TYPE_NAMES, lies_on_ground
 from open_garden_planner.core.object_types import (
@@ -34,6 +34,11 @@ def test_mulch_lies_on_the_ground_until_given_a_height() -> None:
 
 def test_the_agent_can_create_mulch_as_a_polygon() -> None:
     assert "MULCH" in _POLYGON_TYPE_NAMES
+    pts = [(100.0, 100.0), (400.0, 100.0), (400.0, 300.0)]
+    built = build_create_dict(object_type="MULCH", points=pts,
+                              canvas_width_cm=1000.0, canvas_height_cm=600.0)
+    assert built["type"] == "polygon" and built["object_type"] == "MULCH"
+    assert len(built["points"]) == 3
 
 
 def test_mulch_has_a_tool_and_a_gallery_entry(qtbot: object) -> None:

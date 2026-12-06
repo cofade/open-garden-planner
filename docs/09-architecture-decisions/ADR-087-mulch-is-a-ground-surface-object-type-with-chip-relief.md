@@ -1,15 +1,15 @@
 ---
 id: ADR-087
 title: "Mulch is a ground-surface object type with chip relief"
-status: "Proposed (2026-11-28)"
+status: "Proposed (2026-12-06)"
 refs: ["#1046"]
 ---
 
 # ADR-087: Mulch is a ground-surface object type with chip relief
 
-**Status**: Proposed (2026-11-28)
+**Status**: Proposed (2026-12-06)
 
-**Context**: Mulch (extends ADR-065) existed only as a fill pattern. A user could not place it as a surface with its own tool, render style roles or 3D look.
+**Context**: Mulch (extends ADR-065) existed only as a fill pattern. A user could not place it as a surface with its own tool or 3D look.
 
 **Decision**:
 

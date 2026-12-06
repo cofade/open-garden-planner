@@ -663,7 +663,7 @@ def _rect_points(rect: QRectF) -> list[QPointF]:
 #: borders, orange terrace outlines, dark blue pond outlines) is suppressed when baking 3D
 #: ground tiles so 2D blueprint wireframes do not bleed onto 3D grass, soil, decks or ponds.
 SURFACE_OUTLINE_KINDS: Final[frozenset[str]] = frozenset({
-    "LAWN", "GARDEN_BED", "TERRACE_PATIO", "DRIVEWAY", "POND_POOL",
+    "LAWN", "GARDEN_BED", "TERRACE_PATIO", "DRIVEWAY", "POND_POOL", "MULCH",
 })
 
 

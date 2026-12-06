@@ -99,4 +99,4 @@ a link to `README.md#adr-069-…` lands on ADR-069's row.
 | [ADR-084](ADR-084-agent-parity-every-user-action-is-one-operation-reachable-as.md) | Agent parity: every user action is one operation, reachable as an MCP tool | Accepted and shipped in v1.43.5 after owner acceptance … |
 | [ADR-085](ADR-085-ci-is-the-full-suite-gate-local-runs-are-selected.md) | CI is the full-suite gate; local runs are selected | Accepted (issue #1054, epic #1049) |
 | [ADR-086](ADR-086-one-georeference-per-plan-wgs84-anchor-calibration-and.md) | One georeference per plan: WGS84 anchor, calibration and satellite binding | Shipped in v1.52.0 after owner acceptance (2026-12-06; PR #1079) |
-| [ADR-087](ADR-087-mulch-is-a-ground-surface-object-type-with-chip-relief.md) | Mulch is a ground-surface object type with chip relief | Proposed (2026-11-28) |
+| [ADR-087](ADR-087-mulch-is-a-ground-surface-object-type-with-chip-relief.md) | Mulch is a ground-surface object type with chip relief | Proposed (2026-12-06) |

@@ -1,6 +1,6 @@
 """Mulch end to end (§8.10): drawn with its tool, undone, saved and loaded, recoloured
-from the Properties panel's mulch types (one undo step), exported in every render style,
-and written by the Agent API's roster — the whole path a user takes, not the registries."""
+from the Properties panel's mulch types (one undo step), exported to PNG and SVG,
+and kept by the Agent API's create roster — the whole path a user takes, not the registries."""
 
 from __future__ import annotations
 
