@@ -6189,6 +6189,10 @@ class GardenPlannerApp(QMainWindow):
         # georeference to it (#1041), so a plan that already has one is told first, and
         # "No" leaves the plan and the Google account exactly as they were. The answer is
         # the operation's replace_georeference, the argument an agent passes explicitly.
+        # The plan the picture is for, captured BEFORE the modal question: an agent may
+        # open another plan while the question is up, and that answer belongs to the old
+        # plan. The picker and the apply each check the generation again.
+        generation = self.canvas_scene.document_generation
         replace_georeference = False
         if self._project_manager.georeference is not None:
             answer = QMessageBox.question(
@@ -6202,10 +6206,8 @@ class GardenPlannerApp(QMainWindow):
             if answer != QMessageBox.StandardButton.Yes:
                 return
             replace_georeference = True
-
-        # The plan the picture is for: an agent may open another one while the picker
-        # is up, and the apply refuses it then (plan_changed).
-        generation = self.canvas_scene.document_generation
+        if self.canvas_scene.document_generation != generation:
+            return
         dialog = MapPickerDialog(self, api_key=api_key)
         self._active_satellite_picker = dialog
         try:

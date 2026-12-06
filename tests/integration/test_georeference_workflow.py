@@ -614,6 +614,56 @@ def test_declining_the_replacement_changes_nothing(
     assert _depth(app) == depth
 
 
+def test_a_plan_switch_during_the_replacement_question_discards_the_answer(
+    app: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The consent is for the plan that was open when the question appeared. An agent
+    that opens another plan while the modal question is up must not get plan A's "Yes"
+    applied to plan B, and the picker must not fetch at all."""
+    import sys
+    import types
+
+    from PyQt6.QtWidgets import QDialog
+
+    _set_georef(app, dict(BERLIN))
+    opened: list[bool] = []
+
+    class _Picker:
+        DialogCode = QDialog.DialogCode
+        fetch_result = None
+
+        @staticmethod
+        def is_available(_key: Any = None) -> bool:
+            return True
+
+        def __init__(self, *_a: Any, **_k: Any) -> None:
+            opened.append(True)
+
+        def exec(self) -> Any:
+            return QDialog.DialogCode.Accepted
+
+    module = types.ModuleType("open_garden_planner.ui.dialogs.map_picker_dialog")
+    module.MapPickerDialog = _Picker  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    monkeypatch.setattr(app, "_resolved_google_maps_api_key", lambda: "test-key")
+
+    asked: list[bool] = []
+
+    def switch_plan(*_a: Any, **_k: Any) -> Any:
+        asked.append(True)
+        # The agent opens another plan while the modal question is up.
+        app._project_manager.new_project()
+        app.canvas_scene.reset_document_diagnostics()
+        return QMessageBox.StandardButton.Yes
+
+    monkeypatch.setattr(QMessageBox, "question", switch_plan)
+    app._on_load_satellite_background()
+
+    assert asked == [True]
+    assert opened == []  # aborted before the billable picker
+    assert _backgrounds(app) == [] and app._project_manager.georeference is None
+
+
 def test_agreeing_replaces_the_georeference_with_the_pictures(
     app: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

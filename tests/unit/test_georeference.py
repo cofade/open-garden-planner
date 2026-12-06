@@ -815,6 +815,9 @@ def test_a_collapsing_or_exploding_affine_linear_scale_is_refused() -> None:
     for matrix in (
         (1e-100, 0.0, 100.0, 0.0, 1e-100, 100.0),
         (1e100, 0.0, 0.0, 0.0, 1e100, 0.0),
+        # One healthy direction hides a 2e-15 one; the RMS bound alone lets this through
+        # and it collapses 55 m of latitude onto one point.
+        (1.5e-6, 0.0, 0.0, 0.0, 2e-15, 200000.0),
     ):
         with pytest.raises(GeoreferenceError, match="linear scale"):
             PlanGeoreference(52.52, 13.405, affine_matrix=matrix)
