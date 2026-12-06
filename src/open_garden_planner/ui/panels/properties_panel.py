@@ -3180,6 +3180,7 @@ class PropertiesPanel(QWidget):
             combo.blockSignals(True)
             combo.setCurrentIndex(max(combo.findData(key), 0))
             combo.blockSignals(False)
+            combo.setToolTip(combo.currentText())
             combo.setVisible(mulch)
             label.setVisible(mulch)
 
@@ -3191,8 +3192,10 @@ class PropertiesPanel(QWidget):
             fill_btn.set_color(QColor(hex_rgb))
             self._on_color_changed(item, 'fill_color', fill_btn)
 
-        combo.currentIndexChanged.connect(lambda _i: chosen())
-        pattern_combo.currentIndexChanged.connect(lambda _i: read_state())
+        # a type is a fill colour edit: the property table's fill_color
+        bind_signal(combo.currentIndexChanged, lambda _i: chosen(), op="set_object_properties")
+        bind_signal(pattern_combo.currentIndexChanged, lambda _i: read_state(),
+                    view_only="shows or hides the mulch type row")
         self._register_refresh(combo, read_state)
         read_state()
 

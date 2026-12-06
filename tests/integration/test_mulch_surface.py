@@ -67,9 +67,13 @@ def test_mulch_survives_save_and_load_and_keeps_its_type_and_layer(
 
 
 def test_the_panel_offers_mulch_types_and_recolours_in_one_undo_step(qtbot: object) -> None:
+    scene = CanvasScene(width_cm=2000, height_cm=1500)
     commands = CommandManager()
-    panel = PropertiesPanel(command_manager=commands)
+    scene.set_command_manager(commands)
     item = PolygonItem([QPointF(0, 0), QPointF(300, 0), QPointF(300, 200)], ObjectType.MULCH)
+    scene.addItem(item)
+    panel = PropertiesPanel(command_manager=commands)
+    qtbot.addWidget(panel)
     panel.set_selected_items([item])
     combo = panel.findChild(QComboBox, "mulch_color_combo")
     assert combo is not None and combo.count() == 1 + len(MULCH_COLORS)
@@ -78,7 +82,10 @@ def test_the_panel_offers_mulch_types_and_recolours_in_one_undo_step(qtbot: obje
     combo.setCurrentIndex(index)
     assert QColor(item.fill_color).name() == QColor("#3a3027").name()
     commands.undo()
+    panel.set_selected_items([item])  # the main window re-presents the selection after an undo
     assert QColor(item.fill_color).name() == "#7a5234"
+    commands.redo()
+    assert QColor(item.fill_color).name() == QColor("#3a3027").name()
     # a gravel item shows no mulch row
     gravel = PolygonItem([QPointF(0, 0), QPointF(300, 0), QPointF(300, 200)], ObjectType.DRIVEWAY)
     panel.set_selected_items([gravel])
