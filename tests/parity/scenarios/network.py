@@ -110,7 +110,11 @@ def _with_old_background(h: Harness, bag: Bag) -> None:
     """A plan that already has a satellite background (and so its georeference): the
     call replaces both, with the user's consent."""
     _keys(h, bag)
-    h.setup("load_satellite_background", {**SMALL_AREA, "east": SMALL_AREA["east"] + 0.0002})
+    h.setup("load_satellite_background", {
+        **SMALL_AREA,
+        "east": SMALL_AREA["east"] + 0.0002,
+        "bind_georeference": True,
+    })
     _remember(h, bag)
 
 
@@ -171,19 +175,23 @@ SCENARIOS: dict[str, Scenario] = {
     ),
     "load_satellite_background": Scenario(
         setup=_fresh,
-        call=SMALL_AREA,
+        call={**SMALL_AREA, "bind_georeference": True},
         check=_check_satellite,
         variants=(
-            Variant({**SMALL_AREA, "replace_georeference": True}, setup=_with_old_background),
-            Variant({**SMALL_AREA, "replace_georeference": True}, setup=_georeferenced),
+            Variant({**SMALL_AREA, "bind_georeference": True,
+                     "replace_georeference": True}, setup=_with_old_background),
+            Variant({**SMALL_AREA, "bind_georeference": True,
+                     "replace_georeference": True}, setup=_georeferenced),
         ),
         refusals=(
-            Refusal(SMALL_AREA, "already has a georeference", setup=_georeferenced, redo=True),
-            Refusal({**SMALL_AREA, "replace_georeference": False},
+            Refusal({**SMALL_AREA, "bind_georeference": True},
+                    "already has a georeference", setup=_georeferenced, redo=True),
+            Refusal({**SMALL_AREA, "bind_georeference": True, "replace_georeference": False},
                     "then call again with replace_georeference=true",
                     setup=_with_old_background),
             Refusal({**SMALL_AREA, "south": 52.0}, "each side must be from 0.5 m to 1000 m"),
-            Refusal(SMALL_AREA, "No Google Maps API key is set", setup=_no_keys),
+            Refusal({**SMALL_AREA, "bind_georeference": True},
+                    "No Google Maps API key is set", setup=_no_keys),
             Refusal({**SMALL_AREA, "north": 52.4}, "north must be north of south"),
         ),
     ),

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import threading
 from pathlib import Path
 from typing import Any
@@ -254,7 +255,7 @@ def _save_and_read(app: Any, path: Path) -> dict[str, Any]:
 
 
 def test_the_georeference_round_trips_through_an_ogp_file(app: Any, tmp_path: Path) -> None:
-    from open_garden_planner.core.project import FILE_VERSION
+    from open_garden_planner.core.project import FILE_VERSION_GEOREFERENCE
 
     _set_georef(app, dict(BERLIN))
     lat, lon = scene_to_gps(300.0, 400.0, app._project_manager.georeference, 0.0)
@@ -266,7 +267,9 @@ def test_the_georeference_round_trips_through_an_ogp_file(app: Any, tmp_path: Pa
 
     data = _save_and_read(app, path)
 
-    assert data["version"] == FILE_VERSION  # additive: no format bump
+    # A georeferenced file is stamped 1.5: an older build refuses it instead of
+    # dropping the anchor on save (ADR-086).
+    assert data["version"] == FILE_VERSION_GEOREFERENCE == "1.5"
     assert stored is not None
     # a top-level key next to north_angle_deg, not a metadata entry
     assert data["georeference"] == stored.to_dict()
@@ -280,11 +283,29 @@ def test_the_georeference_round_trips_through_an_ogp_file(app: Any, tmp_path: Pa
 
 
 def test_a_plan_without_a_georeference_writes_no_key_and_loads_none(app: Any, tmp_path: Path) -> None:
+    from open_garden_planner.core.project import FILE_VERSION
+
     path = tmp_path / "plain.ogp"
     data = _save_and_read(app, path)
     assert "georeference" not in data and "georeference" not in data["metadata"]
+    # No georeference: the file stays at the old format and opens in older builds.
+    assert data["version"] == FILE_VERSION == "1.4"
     app._project_manager.load(app.canvas_scene, path)
     assert app._project_manager.georeference is None
+
+
+def test_a_file_from_a_format_newer_than_the_georeference_format_is_refused(
+    app: Any, tmp_path: Path
+) -> None:
+    from open_garden_planner.core.project import MAX_SUPPORTED_FILE_VERSION
+
+    assert MAX_SUPPORTED_FILE_VERSION == "1.5"
+    path = tmp_path / "future.ogp"
+    data = _save_and_read(app, path)
+    data["version"] = "1.6"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="newer version"):
+        app._project_manager.load(app.canvas_scene, path)
 
 
 def test_a_georeference_under_metadata_is_ignored_and_the_plan_opens(
@@ -355,11 +376,21 @@ def _fake_picker(monkeypatch: pytest.MonkeyPatch, app: Any) -> None:
 
     from open_garden_planner.services.google_maps_service import BoundingBox, FetchResult
 
+    # A 120 m x 90 m picture at 48.137 N, with the WGS84 corners the real fetch produces
+    # from 400 x 300 pixels at 0.3 m/px (Web Mercator ground metres).
+    spherical_m_per_deg = 111319.49079327358
+    half_lat = 45.0 / spherical_m_per_deg
+    half_lon = 60.0 / (spherical_m_per_deg * math.cos(math.radians(48.137)))
     result = FetchResult(
         image=Image.new("RGB", (400, 300), (60, 90, 50)),
         meters_per_pixel=0.3,
         zoom=19,
-        bbox=BoundingBox(nw_lat=48.1372, nw_lng=11.5748, se_lat=48.1368, se_lng=11.5752),
+        bbox=BoundingBox(
+            nw_lat=48.137 + half_lat,
+            nw_lng=11.575 - half_lon,
+            se_lat=48.137 - half_lat,
+            se_lng=11.575 + half_lon,
+        ),
         tile_grid=(1, 1),
     )
 
@@ -433,10 +464,45 @@ def test_the_gui_binding_is_what_set_georeference_with_north_lock_stores(
     _fake_picker(monkeypatch, app)  # the same picture again, then the agent's way
     app._on_load_satellite_background()
     _set_georef(app, None)
-    set_georeference(_ctx(app), origin_lat=lat, origin_lon=lon, origin_x_cm=centre.x(),
-                     origin_y_cm=centre.y(), rotation_deg=-pm.north_angle_deg,
-                     north_lock=True)
+    set_georeference(
+        _ctx(app),
+        origin_lat=lat,
+        origin_lon=lon,
+        origin_x_cm=centre.x(),
+        origin_y_cm=centre.y(),
+        cm_per_meter_x=bound.cm_per_meter_x,
+        cm_per_meter_y=bound.cm_per_meter_y,
+        rotation_deg=-pm.north_angle_deg,
+        north_lock=True,
+    )
     assert pm.georeference == bound
+
+
+def test_the_imported_picture_corners_keep_their_source_lat_lon(
+    app: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The old binding assumed 100 cm per metre on both axes; a Web-Mercator picture's
+    northing scale differs from WGS84, so an off-centre pixel drifted by metres. Every
+    picture corner must map back to its own bbox lat/lon."""
+    _fake_picker(monkeypatch, app)
+    app._on_load_satellite_background()
+    pm = app._project_manager
+    georef = pm.georeference
+    image = _backgrounds(app)[0]
+    nw = image.geo_metadata["bbox_nw"]
+    se = image.geo_metadata["bbox_se"]
+    rect = app.canvas_scene.canvas_rect
+    assert georef is not None
+    # Scene y=0 is the picture's south edge; QRectF.bottom() is the larger (north) y.
+    assert scene_to_gps(rect.left(), rect.bottom(), georef, pm.north_angle_deg) == pytest.approx(
+        (nw[0], nw[1]), abs=1e-9)
+    assert scene_to_gps(rect.right(), rect.top(), georef, pm.north_angle_deg) == pytest.approx(
+        (se[0], se[1]), abs=1e-9)
+    # Each axis gets the source projection's own scale, not a rounded 100 on both. (The
+    # item's 1-pixel bounding-rect border adds a further ~0.25 % to both.)
+    assert georef.cm_per_meter_x == pytest.approx(100.0, rel=5e-3)
+    assert georef.cm_per_meter_y == pytest.approx(100.0, rel=5e-3)
+    assert georef.cm_per_meter_y > georef.cm_per_meter_x
 
 
 def test_a_picture_pixel_keeps_its_gps_position_when_the_plans_north_changes(

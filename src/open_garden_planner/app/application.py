@@ -6208,6 +6208,7 @@ class GardenPlannerApp(QMainWindow):
                 self._agent_host.op_context,
                 image=encode_satellite_image(result),
                 document_generation=generation,
+                bind_georeference=True,
                 replace_georeference=replace_georeference,
             )
         except OperationRefused as refused:

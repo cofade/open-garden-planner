@@ -5449,7 +5449,7 @@ double gate: `set_object_layer`, `create_layer`, `rename_layer`,
 `delete_layer`, `set_active_layer`, and `set_layer_property`. They call
 the existing layer commands rather than mutating `scene.layers` directly. The plan georeference is the same kind of stored plan state: `get_georeference` is open like the other
 read tools, `set_georeference`, `clear_georeference` and `calibrate_georeference` sit behind the
-same double gate and each apply one `SetGeoreferenceCommand` (ADR-086, FR-GEO-05, FR-AGENT-100).
+same double gate and each apply one `SetGeoreferenceCommand` (ADR-086, FR-GEO-05, FR-AGENT-105).
 Visibility is undoable; the active layer is session state and therefore the
 one layer operation that does not add an undo step. **A locked layer protects
 its OBJECTS, and (since issue #365) the lock itself is agent-writable in both

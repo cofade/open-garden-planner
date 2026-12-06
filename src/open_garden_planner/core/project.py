@@ -62,6 +62,11 @@ from open_garden_planner.models.task import TASK_BED_ID_SEGMENTS
 # 1.4 (Phase 13 Package B): adds ``bezier`` and ``arc`` item types.
 # v1.3 files load transparently with no new items.
 #
+# 1.5 (#1041, ADR-086): a plan carrying the top-level ``georeference`` key is stamped
+# 1.5, so a build that predates the key refuses the file instead of loading it, dropping
+# the anchor and losing it on the next save. A plan without a georeference stays 1.4 and
+# opens everywhere (the additive-key promise of the other features is unchanged).
+#
 # A short-lived earlier draft also wrote a top-level ``paper_layouts``
 # array for the Paper Space MVP; that feature was dropped before PR
 # #191 merged because the existing ``pdf_report_service`` already
@@ -69,6 +74,9 @@ from open_garden_planner.models.task import TASK_BED_ID_SEGMENTS
 # ignores any ``paper_layouts`` key it encounters so projects saved by
 # those draft builds still open.
 FILE_VERSION = "1.4"
+FILE_VERSION_GEOREFERENCE = "1.5"
+#: The newest format this build reads. Only a georeferenced file is stamped 1.5.
+MAX_SUPPORTED_FILE_VERSION = FILE_VERSION_GEOREFERENCE
 
 
 def _is_newer_file_version(file_version: str, supported_version: str) -> bool:
@@ -187,7 +195,9 @@ class ProjectData:
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         data: dict[str, Any] = {
-            "version": FILE_VERSION,
+            # A georeferenced plan is stamped 1.5 so an older build refuses it instead of
+            # silently dropping the anchor on save (ADR-086).
+            "version": FILE_VERSION_GEOREFERENCE if self.georeference else FILE_VERSION,
             "metadata": {
                 "modified": datetime.now(UTC).isoformat(),
             },
@@ -264,7 +274,9 @@ class ProjectData:
             guides=data.get("guides", []),
             location=data.get("location") or None,
             north_angle_deg=north_angle_from_plan(data.get("north_angle_deg")),
-            georeference=data.get("georeference") or None,
+            # Pass the stored value through: a falsey non-dict is malformed and must reach
+            # georeference_from_plan so the load logs it, not become "none" silently.
+            georeference=data.get("georeference"),
             task_completions=data.get("task_completions", []),
             seed_inventory=data.get("seed_inventory", []),
             propagation_overrides=data.get("propagation_overrides", {}),
@@ -1416,15 +1428,15 @@ class ProjectManager(QObject):
 
             # Forward-compat guard: older binaries reading a newer file would
             # silently drop unknown content on save (issue surfaced in the
-            # P1 review pass). Accept ``X.Y`` ≤ ``FILE_VERSION``; reject
-            # anything higher. Unknown version strings are treated as "old"
+            # P1 review pass). Accept ``X.Y`` up to ``MAX_SUPPORTED_FILE_VERSION``;
+            # reject anything higher. Unknown version strings are treated as "old"
             # to keep legacy files loadable.
             file_version = str(raw_data.get("version", "1.0"))
-            if _is_newer_file_version(file_version, FILE_VERSION):
+            if _is_newer_file_version(file_version, MAX_SUPPORTED_FILE_VERSION):
                 raise ValueError(
                     f"Project file was created by a newer version of Open "
                     f"Garden Planner (file format {file_version}, this build "
-                    f"supports up to {FILE_VERSION}). Please update the app "
+                    f"supports up to {MAX_SUPPORTED_FILE_VERSION}). Please update the app "
                     f"before opening this project."
                 )
 

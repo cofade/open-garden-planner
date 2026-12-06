@@ -423,13 +423,14 @@ def test_the_gui_satellite_import_is_undone_by_one_ctrl_z(
 def test_load_satellite_background_binds_the_georeference_as_the_menu_does(
     window: GardenPlannerApp, qtbot: Any, fake: FakeServices
 ) -> None:
-    """The agent's import binds the plan's georeference to the picture, as File > Load
-    Satellite Background does (#1041); replacing an existing one needs the explicit
-    replace_georeference=true, and one undo brings the old one back with the canvas."""
+    """With bind_georeference=true the agent's import binds the plan's georeference to the
+    picture, as File > Load Satellite Background does (#1041); replacing an existing one
+    needs replace_georeference=true, and one undo brings both back with the canvas."""
     from open_garden_planner.ui.operations.plan import set_georeference
 
     pm, scene = window._project_manager, window.canvas_scene
-    [loaded] = _call(window, qtbot, ("load_satellite_background", SMALL_AREA))
+    [loaded] = _call(window, qtbot,
+                     ("load_satellite_background", {**SMALL_AREA, "bind_georeference": True}))
     assert not loaded[0], loaded[2]
     bound = pm.georeference
     assert bound is not None and loaded[1]["georeference_bound"] is True
@@ -440,18 +441,67 @@ def test_load_satellite_background_binds_the_georeference_as_the_menu_does(
     set_georeference(window._agent_host.op_context, origin_lat=52.52, origin_lon=13.405)
     kept, size = pm.georeference, (scene.width_cm, scene.height_cm)
     requests = len(fake.calls)
-    [refused] = _call(window, qtbot, ("load_satellite_background", SMALL_AREA))
+    [refused] = _call(
+        window, qtbot,
+        ("load_satellite_background", {**SMALL_AREA, "bind_georeference": True}),
+    )
     assert refused[0] and "replace_georeference=true" in refused[2]
     assert pm.georeference == kept and len(fake.calls) == requests, "refused before the fetch"
 
     depth = window.canvas_view.command_manager.undo_depth
-    [again] = _call(window, qtbot, ("load_satellite_background",
-                                    {**SMALL_AREA, "replace_georeference": True}))
+    [again] = _call(window, qtbot,
+                    ("load_satellite_background", {
+                        **SMALL_AREA,
+                        "bind_georeference": True,
+                        "replace_georeference": True,
+                    }))
     assert not again[0], again[2]
     assert pm.georeference == bound
     assert window.canvas_view.command_manager.undo_depth == depth + 1
     window.canvas_view.command_manager.undo()
     assert pm.georeference == kept and (scene.width_cm, scene.height_cm) == size
+
+
+def test_a_four_argument_load_leaves_the_georeference_untouched(
+    window: GardenPlannerApp, qtbot: Any, fake: FakeServices
+) -> None:
+    """The published pre-#1041 call keeps its old outcome: replace the background and
+    resize the canvas, but do not bind or refuse because of a georeference."""
+    from open_garden_planner.ui.operations.plan import set_georeference
+
+    pm = window._project_manager
+    set_georeference(window._agent_host.op_context, origin_lat=52.52, origin_lon=13.405)
+    kept = pm.georeference
+    requests = len(fake.calls)
+    [loaded] = _call(window, qtbot, ("load_satellite_background", SMALL_AREA))
+    assert not loaded[0], loaded[2]
+    assert loaded[1]["georeference_bound"] is False
+    assert loaded[1]["georeference"] == kept.to_dict()
+    assert pm.georeference == kept and len(fake.calls) == requests + 1
+
+
+def test_the_georeference_switches_are_not_coerced_from_numbers_or_strings(
+    window: GardenPlannerApp, qtbot: Any, fake: FakeServices
+) -> None:
+    """StrictBool: 1 / "yes" / "true" must not become consent to a billed replacement."""
+    from open_garden_planner.ui.operations.plan import set_georeference
+
+    pm = window._project_manager
+    set_georeference(window._agent_host.op_context, origin_lat=52.52, origin_lon=13.405)
+    kept = pm.georeference
+    requests = len(fake.calls)
+    backgrounds = len(_backgrounds(window))
+    results = _call(
+        window, qtbot,
+        ("load_satellite_background", {**SMALL_AREA, "bind_georeference": 1}),
+        ("load_satellite_background", {**SMALL_AREA, "bind_georeference": "yes"}),
+        ("load_satellite_background", {**SMALL_AREA, "bind_georeference": True,
+                                       "replace_georeference": "true"}),
+    )
+    for refused in results:
+        assert refused[0] and not refused[1]
+    assert pm.georeference == kept and len(fake.calls) == requests
+    assert len(_backgrounds(window)) == backgrounds
 
 
 # ------------------------------------------------------------------ the search dialog

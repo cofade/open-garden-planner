@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from open_garden_planner.core.georeference import (
+    MAX_RESIDUAL_TRANSLATION_CM,
     ControlPoint,
     GeoreferenceError,
     PlanGeoreference,
@@ -285,18 +286,55 @@ def test_bounds_report_the_corners_and_compass_extent() -> None:
     )
 
 
+def _munich_meta(width_m: float = 50.0, height_m: float = 30.0) -> dict[str, Any]:
+    """A north-up 50 m x 30 m picture around Munich, with its real WGS84 corners."""
+    m_lat, m_lon = meters_per_degree(48.137)
+    dlat = (height_m / 2.0) / m_lat
+    dlon = (width_m / 2.0) / m_lon
+    return {
+        "center": [48.137, 11.575],
+        "bbox_nw": [48.137 + dlat, 11.575 - dlon],
+        "bbox_se": [48.137 - dlat, 11.575 + dlon],
+        "meters_per_pixel": 0.3,
+    }
+
+
 def test_satellite_binding_anchors_the_picture_centre_at_the_canvas_centre() -> None:
-    meta = {"center": [48.137, 11.575], "meters_per_pixel": 0.3}
-    georef = georeference_from_satellite(meta, 2500.0, 1500.0, north_angle_deg=0.0)
+    meta = _munich_meta()
+    georef = georeference_from_satellite(
+        meta, 2500.0, 1500.0, north_angle_deg=0.0,
+        scene_width_cm=5000.0, scene_height_cm=3000.0,
+    )
     assert _g2s(48.137, 11.575, georef, 0.0) == pytest.approx((2500.0, 1500.0))
+    # The scales come from the picture's own corners: a consistent picture is near 100,
+    # and its four corners land on the canvas corners.
+    assert georef.cm_per_meter_x == pytest.approx(100.0, rel=1e-6)
+    assert georef.cm_per_meter_y == pytest.approx(100.0, rel=1e-6)
+    assert _g2s(meta["bbox_nw"][0], meta["bbox_nw"][1], georef, 0.0) == pytest.approx(
+        (0.0, 3000.0), abs=1e-6)
+    assert _g2s(meta["bbox_se"][0], meta["bbox_se"][1], georef, 0.0) == pytest.approx(
+        (5000.0, 0.0), abs=1e-6)
     # With the plan's north turned, the binding cancels it so the picture stays north-up.
-    turned = georeference_from_satellite(meta, 2500.0, 1500.0, north_angle_deg=40.0)
+    turned = georeference_from_satellite(
+        meta, 2500.0, 1500.0, north_angle_deg=40.0,
+        scene_width_cm=5000.0, scene_height_cm=3000.0,
+    )
     m_lat, _ = meters_per_degree(48.137)
     x, y = _g2s(48.137 + 10.0 / m_lat, 11.575, turned, 40.0)
     assert (x, y) == pytest.approx((2500.0, 1500.0 + 1000.0), abs=1e-6)
-    for bad in ({}, {"center": [1.0]}, {"center": ["a", "b"]}, {"center": [float("nan"), 1.0]}):
+    for bad in (
+        {},
+        {"center": [1.0]},
+        {"bbox_nw": [1.0]},
+        {"bbox_nw": [48.137, 11.575], "bbox_se": [48.138, 11.576]},  # south-up
+        {"bbox_nw": ["a", "b"], "bbox_se": [0.0, 0.0]},
+        {"bbox_nw": [float("nan"), 1.0], "bbox_se": [0.0, 0.0]},
+    ):
         with pytest.raises(GeoreferenceError):
-            georeference_from_satellite(bad, 0.0, 0.0, north_angle_deg=0.0)
+            georeference_from_satellite(
+                bad, 0.0, 0.0, north_angle_deg=0.0,
+                scene_width_cm=1000.0, scene_height_cm=1000.0,
+            )
 
 
 # --- review fixes: fit-time north lock, finite outputs (ADR-086) -----------------------
@@ -378,7 +416,9 @@ def test_the_view_says_whether_the_conversion_is_locked_to_a_north() -> None:
 
     # a satellite binding is locked too, though it has no calibration
     bound = georeference_from_satellite(
-        {"center": [48.137, 11.575]}, 100.0, 100.0, north_angle_deg=30.0)
+        _munich_meta(), 100.0, 100.0, north_angle_deg=30.0,
+        scene_width_cm=200.0, scene_height_cm=200.0,
+    )
     view = georeference_view(bound, 30.0, 1000.0, 1000.0)
     assert view["calibrated"] is False and view["north_locked"] is True
 
@@ -390,8 +430,11 @@ def test_the_view_says_whether_the_conversion_is_locked_to_a_north() -> None:
 def test_a_satellite_binding_stays_put_when_the_plans_north_changes() -> None:
     """The binding is locked to the north it was made at: the picture does not move, so
     the mapping under it must not rotate when the plan's north is edited later."""
-    meta = {"center": [48.137, 11.575]}
-    bound = georeference_from_satellite(meta, 2500.0, 1500.0, north_angle_deg=30.0)
+    meta = _munich_meta()
+    bound = georeference_from_satellite(
+        meta, 2500.0, 1500.0, north_angle_deg=30.0,
+        scene_width_cm=5000.0, scene_height_cm=3000.0,
+    )
     assert bound.fit_north_angle_deg == 30.0
     m_lat, _ = meters_per_degree(48.137)
     lat = 48.137 + 100.0 / m_lat  # 100 m due north of the picture centre
@@ -475,7 +518,7 @@ def test_the_documented_accuracy_of_the_projection_is_true() -> None:
 # --- a refit keeps the north lock; a repeated point is not redundancy -------------------
 
 
-_PICTURE = {"center": [48.137, 11.575]}
+_PICTURE = _munich_meta()
 
 
 def test_a_one_point_refit_after_a_north_change_keeps_the_locked_rotation() -> None:
@@ -483,7 +526,10 @@ def test_a_one_point_refit_after_a_north_change_keeps_the_locked_rotation() -> N
     the one point that is already right must not turn the mapping. A one-point fit is a
     pure translation on top of the base projection, so the base must be built on the
     north the georeference is locked to, not on the plan's current one."""
-    bound = georeference_from_satellite(_PICTURE, 2500.0, 1500.0, north_angle_deg=30.0)
+    bound = georeference_from_satellite(
+        _PICTURE, 2500.0, 1500.0, north_angle_deg=30.0,
+        scene_width_cm=5000.0, scene_height_cm=3000.0,
+    )
     probe = (2500.0, 1500.0 + 3000.0)  # a picture pixel 30 m plan-up of the centre
     before = _s2g(*probe, bound, 0.0)
     centre = ControlPoint(48.137, 11.575, 2500.0, 1500.0)  # already exactly right
@@ -509,7 +555,10 @@ def test_a_refit_of_an_unlocked_georeference_locks_to_the_plans_north() -> None:
 def test_the_agent_refit_keeps_the_lock_too() -> None:
     from open_garden_planner.core.agent.geo_tools import calibrate
 
-    bound = georeference_from_satellite(_PICTURE, 2500.0, 1500.0, north_angle_deg=30.0)
+    bound = georeference_from_satellite(
+        _PICTURE, 2500.0, 1500.0, north_angle_deg=30.0,
+        scene_width_cm=5000.0, scene_height_cm=3000.0,
+    )
     before = _s2g(2500.0, 4500.0, bound, 0.0)
     refit, report = calibrate(
         bound, [{"lat": 48.137, "lon": 11.575, "x_cm": 2500.0, "y_cm": 1500.0}], 0.0,
@@ -680,3 +729,150 @@ def test_a_scene_point_half_the_world_away_in_longitude_is_refused() -> None:
         lat, lon = scene_to_gps(x, 0.0, georef, north_angle_deg=0.0)
         assert gps_to_scene(lat, lon, georef, north_angle_deg=0.0) == pytest.approx(
             (x, 0.0), abs=1e-6)
+
+
+def test_the_longitude_seam_round_trips_at_the_exact_cutoff() -> None:
+    """The review repro: a delta a hair below +180 rounded the stored longitude to
+    exactly 180, which wrapped to -180 and sent the inverse to the opposite scene point.
+    The seam must keep its side and round trip."""
+    georef = PlanGeoreference(89.9, 0.0, cm_per_meter_x=0.01, cm_per_meter_y=0.01)
+    _m_lat, m_lon = meters_per_degree(89.9)
+    repro = 350.8968038823944  # scene x of the review's failing input
+    lat, lon = scene_to_gps(repro, 0.0, georef, north_angle_deg=0.0)
+    assert lon > 0.0
+    assert gps_to_scene(lat, lon, georef, north_angle_deg=0.0) == pytest.approx(
+        (repro, 0.0), abs=1e-6)
+    # exactly +180, one step inside and one step outside
+    edge = 180.0 * m_lon * 0.01
+    for delta in (0.0, 1e-12, 1e-9):
+        inside = edge - delta * m_lon * 0.01
+        lat, lon = scene_to_gps(inside, 0.0, georef, north_angle_deg=0.0)
+        assert lon == pytest.approx(180.0, abs=1e-9)
+        assert gps_to_scene(lat, lon, georef, north_angle_deg=0.0) == pytest.approx(
+            (inside, 0.0), abs=1e-6)
+        if delta:
+            outside = edge + delta * m_lon * 0.01
+            with pytest.raises(GeoreferenceError, match="longitude"):
+                scene_to_gps(outside, 0.0, georef, north_angle_deg=0.0)
+    # the west side of the seam keeps its own sign too
+    lat, lon = scene_to_gps(-edge, 0.0, georef, north_angle_deg=0.0)
+    assert lon == pytest.approx(-180.0, abs=1e-9)
+    assert gps_to_scene(lat, lon, georef, north_angle_deg=0.0) == pytest.approx(
+        (-edge, 0.0), abs=1e-6)
+
+
+def test_pathological_rotation_angles_do_not_break_the_read() -> None:
+    """Two stored angles near 1e308 used to overflow their sum, and ``get_georeference``
+    raised a raw ``ValueError``. Each angle is reduced modulo 360 before the addition."""
+    from open_garden_planner.core.agent.geo_tools import georeference_view
+
+    huge = PlanGeoreference.from_dict({
+        "origin_lat": 52.52,
+        "origin_lon": 13.405,
+        "rotation_deg": 1e308,
+        "fit_north_angle_deg": 1e308,
+    })
+    lat, lon = scene_to_gps(100.0, 200.0, huge, north_angle_deg=1e308)
+    assert math.isfinite(lat) and math.isfinite(lon)
+    view = georeference_view(huge, 1e308, 1000.0, 1000.0)
+    assert view["configured"] is True and view["bounds"] is not None
+    normal = PlanGeoreference.from_dict({
+        "origin_lat": 52.52,
+        "origin_lon": 13.405,
+        "rotation_deg": 1e308 % 360.0,
+        "fit_north_angle_deg": 1e308 % 360.0,
+    })
+    assert gps_to_scene(52.53, 13.41, huge, north_angle_deg=0.0) == pytest.approx(
+        gps_to_scene(52.53, 13.41, normal, north_angle_deg=0.0))
+
+
+def test_a_residual_translation_beyond_the_scene_is_refused() -> None:
+    """A finite tx/ty of 1e20 destroys the centimetre resolution; it is not a place."""
+    for tx, ty in ((1e20, 0.0), (0.0, -1e20), (MAX_RESIDUAL_TRANSLATION_CM + 1.0, 0.0)):
+        with pytest.raises(GeoreferenceError, match="translation"):
+            PlanGeoreference(
+                52.52, 13.405, affine_matrix=(1.0, 0.0, tx, 0.0, 1.0, ty)
+            )
+    edge = PlanGeoreference(
+        52.52, 13.405,
+        affine_matrix=(
+            1.0, 0.0, MAX_RESIDUAL_TRANSLATION_CM,
+            0.0, 1.0, -MAX_RESIDUAL_TRANSLATION_CM,
+        ),
+    )
+    assert edge.affine_matrix is not None
+
+
+def test_an_explicit_affine_with_too_few_points_is_refused() -> None:
+    base = PlanGeoreference(52.52, 13.405)
+    one = _points(base, [(0.0, 0.0)])
+    two = _points(base, [(0.0, 0.0), (5000.0, 0.0)])
+    for points in (one, two):
+        with pytest.raises(GeoreferenceError, match="at least three"):
+            _fit(base, points, 0.0, method="affine")
+    # the default similarity still treats one point as a translation
+    assert _fit(base, one, 0.0).method == "translation"
+
+
+def test_a_similarity_fit_does_not_depend_on_the_position_of_the_points() -> None:
+    """Two points 1.5 mm apart are a real pair at x=0 and still a real pair at x=90,000;
+    the old spread guard scaled with the absolute scene position and refused the second."""
+    base = PlanGeoreference(52.52, 13.405, cm_per_meter_x=1.0, cm_per_meter_y=1.0)
+    lat, lon = scene_to_gps(0.0, 0.0, base, north_angle_deg=0.0)
+    m_lat, _m_lon = meters_per_degree(lat)
+    points = [
+        ControlPoint(lat, lon, 0.0, 0.0, "a"),
+        ControlPoint(lat + 0.0015 / m_lat, lon, 0.15, 0.0, "b"),
+    ]
+    first = _fit(base, points, 0.0)
+    assert first.method == "similarity"
+    moved = [
+        ControlPoint(lat, lon, 90_000.0, 90_000.0, "a"),
+        ControlPoint(lat + 0.0015 / m_lat, lon, 90_000.15, 90_000.0, "b"),
+    ]
+    second = _fit(base, moved, 0.0)
+    assert second.method == "similarity"
+    first_matrix = first.georeference.affine_matrix
+    second_matrix = second.georeference.affine_matrix
+    assert first_matrix is not None and second_matrix is not None
+    # the linear part is the same; only the translation follows the scene position
+    assert second_matrix[0:2] == pytest.approx(first_matrix[0:2], rel=1e-6)
+    assert second_matrix[3:5] == pytest.approx(first_matrix[3:5], rel=1e-6)
+
+
+def test_falsey_stored_control_points_are_rejected_not_read_as_empty() -> None:
+    for bad in (False, None, 0, "", {}):
+        with pytest.raises(GeoreferenceError, match="control_points"):
+            PlanGeoreference.from_dict({
+                "origin_lat": 52.52, "origin_lon": 13.405, "control_points": bad,
+            })
+
+
+def test_a_satellite_binding_derives_both_scales_from_the_picture_corners() -> None:
+    """At the equator a Web-Mercator picture is sized on a sphere of radius 6378137 m,
+    while the tangent plane converts latitude with the WGS84 meridional radius 6335439 m.
+    A 1 km picture therefore needs 100.67 cm per northing metre, not 100: the old binding
+    put its north edge 3.35 m too far north. The bbox-derived scale lands every corner on
+    its own lat/lon."""
+    half = 500.0 / 111319.49079327358  # 500 m in spherical Web-Mercator degrees
+    meta = {
+        "bbox_nw": [half, -half],
+        "bbox_se": [-half, half],
+        "meters_per_pixel": 0.78125,
+    }
+    georef = georeference_from_satellite(
+        meta, 50000.0, 50000.0, north_angle_deg=0.0,
+        scene_width_cm=100000.0, scene_height_cm=100000.0,
+    )
+    assert georef.cm_per_meter_x == pytest.approx(100.0, rel=1e-9)
+    assert georef.cm_per_meter_y == pytest.approx(100.67, rel=2e-3)
+    for lat, lon, expected in (
+        (half, -half, (0.0, 100000.0)),
+        (-half, half, (100000.0, 0.0)),
+        (half, half, (100000.0, 100000.0)),
+        (-half, -half, (0.0, 0.0)),
+    ):
+        assert gps_to_scene(lat, lon, georef, north_angle_deg=0.0) == pytest.approx(
+            expected, abs=1e-6)
+        assert scene_to_gps(*expected, georef, north_angle_deg=0.0) == pytest.approx(
+            (lat, lon), abs=1e-12)

@@ -3,7 +3,9 @@
 The plan stays a metric CAD drawing; this module is the bridge that says where on
 Earth a scene point lies and back. It is *plan-level data only* - no object coordinate
 is ever rewritten - and it is an additive top-level key (``georeference``, next to
-``north_angle_deg``) in the ``.ogp`` file, so ``FILE_VERSION`` does not move.
+``north_angle_deg``) in the ``.ogp`` file. A file that carries it is stamped file format
+1.5, so a build from before this feature refuses the file instead of silently dropping
+the anchor when it saves; a plan without one stays 1.4.
 
 Frames (ADR-002, ADR-037 addendum, §8.20):
 
@@ -69,6 +71,11 @@ MAX_LABEL_CHARS = 200
 #: on the largest plan and as far again off it to the west or south, and every fit stays
 #: far from floating-point overflow.
 MAX_SCENE_CM = MAX_CANVAS_CM
+#: A residual correction's translation is a scene displacement, not a place: twice the
+#: canvas limit still covers a fit that reaches from one edge to the other, while 1e20
+#: (finite, but far beyond any scene) would destroy the centimetre resolution the plan
+#: promises.
+MAX_RESIDUAL_TRANSLATION_CM = 2.0 * MAX_SCENE_CM
 #: The plan scale (scene cm per ground metre) must stay a plausible one: 1e-2 is a plan
 #: of a whole region, 1e6 a plan a million times true size; either end is a typo.
 MIN_CM_PER_METER = 1e-2
@@ -180,10 +187,16 @@ Affine = tuple[float, float, float, float, float, float]
 def _check_residual_matrix(vals: list[float]) -> None:
     """The residual ``(a, b, tx, c, d, ty)`` must be a proper (non-mirroring), invertible one."""
     a, b, c, d = vals[0], vals[1], vals[3], vals[4]
+    tx, ty = vals[2], vals[5]
     det = a * d - b * c
     size = a * a + b * b + c * c + d * d
     if not math.isfinite(det) or not math.isfinite(size):
         raise GeoreferenceError("affine_matrix is not finite")
+    if abs(tx) > MAX_RESIDUAL_TRANSLATION_CM or abs(ty) > MAX_RESIDUAL_TRANSLATION_CM:
+        raise GeoreferenceError(
+            f"affine_matrix translation must be within "
+            f"±{MAX_RESIDUAL_TRANSLATION_CM:g} cm"
+        )
     if det < 0.0:
         raise GeoreferenceError("affine_matrix mirrors the plan")
     if det <= _MIN_REL_DET * size:
@@ -224,8 +237,8 @@ class PlanGeoreference:
             raise GeoreferenceError(
                 f"origin_lat must be within ±{MAX_ORIGIN_LAT_DEG} degrees"
             )
-        _require_finite(self.origin_x_cm, "origin_x_cm")
-        _require_finite(self.origin_y_cm, "origin_y_cm")
+        _require_scene_cm(self.origin_x_cm, "origin_x_cm")
+        _require_scene_cm(self.origin_y_cm, "origin_y_cm")
         sx = _require_finite(self.cm_per_meter_x, "cm_per_meter_x")
         sy = _require_finite(self.cm_per_meter_y, "cm_per_meter_y")
         if not (MIN_CM_PER_METER <= sx <= MAX_CM_PER_METER
@@ -274,7 +287,9 @@ class PlanGeoreference:
         """Parse and validate a stored georeference; raises :class:`GeoreferenceError`."""
         if not isinstance(data, Mapping):
             raise GeoreferenceError("georeference must be an object")
-        raw_cps = data.get("control_points") or []
+        # Default only an ABSENT field: a stored ``null``/``false``/``0`` is malformed and
+        # must reach the type check, not be treated as an empty collection.
+        raw_cps = data.get("control_points", [])
         if not isinstance(raw_cps, (list, tuple)):
             raise GeoreferenceError("control_points must be a list")
         if len(raw_cps) > MAX_CONTROL_POINTS:
@@ -321,13 +336,32 @@ def georeference_from_plan(value: object) -> PlanGeoreference | None:
 
 
 def _wrap_lon_delta(delta_deg: float) -> float:
-    """A longitude difference folded into [-180, 180): across the antimeridian the short way."""
-    return (delta_deg + 180.0) % 360.0 - 180.0
+    """A longitude difference folded into [-180, 180], the short way.
+
+    Exactly +180 stays +180 (and -180 stays -180). They are the same meridian, but
+    keeping the sign lets a scene point at the eastern edge of the supported projection
+    round trip to the same scene point instead of flipping to the western side.
+    """
+    wrapped = (delta_deg + 180.0) % 360.0 - 180.0
+    if wrapped == -180.0 and delta_deg > 0.0:
+        return 180.0
+    return wrapped
 
 
 def _wrap_lon(lon_deg: float) -> float:
-    """A longitude folded into [-180, 180)."""
+    """A longitude folded into [-180, 180], preserving the sign at the antimeridian."""
     return _wrap_lon_delta(lon_deg)
+
+
+def _theta_radians(north_deg: float, rotation_deg: float) -> float:
+    """The projection turn in radians, with each angle reduced before the addition.
+
+    ``rotation_deg`` and a locked north angle can be any finite number a hostile file
+    stores. Adding two values near 1e308 would overflow to ``inf`` and ``math.cos`` would
+    raise ``ValueError``; reducing each modulo 360 first is the same angle and stays
+    finite.
+    """
+    return math.radians((north_deg % 360.0 + rotation_deg % 360.0) % 360.0)
 
 
 def _base_gps_to_scene(
@@ -337,7 +371,7 @@ def _base_gps_to_scene(
     m_per_lat, m_per_lon = meters_per_degree(georef.origin_lat)
     north_m = (lat - georef.origin_lat) * m_per_lat
     east_m = _wrap_lon_delta(lon - georef.origin_lon) * m_per_lon
-    theta = math.radians(north_angle_deg + georef.rotation_deg)
+    theta = _theta_radians(north_angle_deg, georef.rotation_deg)
     cos_t, sin_t = math.cos(theta), math.sin(theta)
     # east = (cos t, -sin t), north = (sin t, cos t) in the plan frame.
     x_rel_m = east_m * cos_t + north_m * sin_t
@@ -373,8 +407,9 @@ def scene_to_gps(
 
     ``north_angle_deg`` is required, as in :func:`gps_to_scene`. A scene point the
     projection cannot invert uniquely raises :class:`GeoreferenceError`: one beyond a
-    pole, or one :data:`MAX_LON_OFFSET_DEG` or more degrees of longitude east or west of
-    the origin (its longitude would wrap and map back to another scene point).
+    pole, or one more than :data:`MAX_LON_OFFSET_DEG` degrees of longitude east or west
+    of the origin (its longitude would wrap and map back to another scene point). Exactly
+    +180/-180 stays on its own side of the seam and round trips.
     """
     x_f = _require_finite(x_cm, "x_cm")
     y_f = _require_finite(y_cm, "y_cm")
@@ -391,7 +426,7 @@ def scene_to_gps(
 
     x_rel_m = (x0 - georef.origin_x_cm) / georef.cm_per_meter_x
     y_rel_m = (y0 - georef.origin_y_cm) / georef.cm_per_meter_y
-    theta = math.radians(north_f + georef.rotation_deg)
+    theta = _theta_radians(north_f, georef.rotation_deg)
     cos_t, sin_t = math.cos(theta), math.sin(theta)
     east_m = x_rel_m * cos_t - y_rel_m * sin_t
     north_m = x_rel_m * sin_t + y_rel_m * cos_t
@@ -402,7 +437,7 @@ def scene_to_gps(
         east_m / m_per_lon,
         "GPS position",
     )
-    if not -MAX_LON_OFFSET_DEG < delta_lon < MAX_LON_OFFSET_DEG:
+    if not -MAX_LON_OFFSET_DEG <= delta_lon <= MAX_LON_OFFSET_DEG:
         # Half the way round in longitude or more: the wrapped longitude would map back
         # to a different scene point, so the conversion would not be invertible.
         raise GeoreferenceError(
@@ -411,12 +446,28 @@ def scene_to_gps(
             "from the origin for this projection"
         )
     lon = georef.origin_lon + delta_lon
+    wrapped_lon = _wrap_lon(lon)
+    # The sum can round onto the other side of the seam: an origin at 0 with a delta a
+    # hair below +180 becomes exactly 180, which used to wrap to -180 and send the
+    # inverse to the opposite scene point. Only accept a longitude whose short-way delta
+    # from the origin is still the one this scene point produced.
+    if not math.isclose(
+        _wrap_lon_delta(wrapped_lon - georef.origin_lon),
+        delta_lon,
+        rel_tol=0.0,
+        abs_tol=1e-9,
+    ):
+        raise GeoreferenceError(
+            f"the scene point lies at the longitude seam ({delta_lon:.6g} degrees from "
+            "the georeference's origin): its longitude would be stored on the opposite "
+            "side of the antimeridian and would not map back to the same scene point"
+        )
     if not -90.0 <= lat <= 90.0:
         raise GeoreferenceError(
             f"the scene point maps to latitude {lat:.6g}, beyond the pole: it is too far "
             "from the georeference's origin for this projection"
         )
-    return lat, _wrap_lon(lon)
+    return lat, wrapped_lon
 
 
 @dataclass(frozen=True)
@@ -533,6 +584,11 @@ def _fit_calibration(
     cs = [(x - mean_sx, y - mean_sy) for x, y in src]
     cd = [(x - mean_dx, y - mean_dy) for x, y in dst]
 
+    if method == "affine" and count < 3:
+        # An explicit affine is a request for a full affine; one point never becomes a
+        # silent translation just because the caller named a stronger fit.
+        raise GeoreferenceError("a full affine needs at least three control points")
+
     matrix: Affine
     if count == 1:
         # One point fixes only a translation: the linear part (rotation and scale) an
@@ -551,10 +607,13 @@ def _fit_calibration(
         unknowns = 4
         spread_src = sum(x * x + y * y for x, y in cs)
         spread_dst = sum(x * x + y * y for x, y in cd)
-        reach = 1.0 + max(math.hypot(x, y) for x, y in src)
-        if spread_src <= (1e-9 * reach) ** 2 * count:
+        # The centred spread is the only scale-free test: a threshold that grows with the
+        # absolute position rejects two points 1.5 mm apart at x=90,000 cm while accepting
+        # the same pair at x=0. `_refuse_repeated_points` has already measured the actual
+        # separation, so here only a zero spread means the arithmetic collapsed the pair.
+        if spread_src <= 0.0:
             raise GeoreferenceError("the control points share the same GPS location")
-        if spread_dst <= 1e-12 * (1.0 + max(math.hypot(x, y) for x, y in dst)) ** 2 * count:
+        if spread_dst <= 0.0:
             raise GeoreferenceError("the control points share the same scene location")
         a = sum(sx * dx + sy * dy for (sx, sy), (dx, dy) in zip(cs, cd, strict=True)) / spread_src
         b = sum(sx * dy - sy * dx for (sx, sy), (dx, dy) in zip(cs, cd, strict=True)) / spread_src
@@ -687,27 +746,61 @@ def georeference_from_satellite(
     anchor_y_cm: float,
     *,
     north_angle_deg: float,
+    scene_width_cm: float,
+    scene_height_cm: float,
 ) -> PlanGeoreference:
     """The georeference of a plan whose satellite background is centred on a scene point.
 
-    ``geo_metadata`` is what a satellite import stores on its ``BackgroundImageItem``
-    (``center`` = ``[lat, lon]``). The picture is north-up, so the plan point
-    ``(anchor_x_cm, anchor_y_cm)`` is the picture's centre and the scale is the true
-    100 cm per metre; ``rotation_deg`` cancels the plan's own north angle so the bound
-    mapping reproduces the picture as it was placed. The binding is locked to that north
-    (``fit_north_angle_deg``): the picture does not move, so a later change of the plan's
-    north must not rotate the mapping under it.
+    ``geo_metadata`` is what a satellite import stores on its ``BackgroundImageItem``:
+    ``bbox_nw``/``bbox_se`` are the picture's WGS84 corners, which are also its scene
+    corners. The picture is north-up, so the plan point ``(anchor_x_cm, anchor_y_cm)``
+    is the picture's centre; ``rotation_deg`` cancels the plan's own north angle so the
+    bound mapping reproduces the picture as it was placed. The binding is locked to that
+    north (``fit_north_angle_deg``): the picture does not move, so a later change of the
+    plan's north must not rotate the mapping under it.
+
+    The two scales are derived from the picture's own corners, not assumed to be
+    ``100`` on both axes. A Web-Mercator satellite picture is sized in spherical ground
+    metres per pixel, while the tangent plane converts degrees with the WGS84 radii of
+    curvature; on an equatorial picture the northing difference is about 3.35 m at
+    500 m from the centre. Taking ``cm_per_meter_x/y`` from ``bbox_nw``/``bbox_se`` and
+    the picture's scene size makes the picture's corners land on their true lat/lon.
     """
-    center = geo_metadata.get("center") if isinstance(geo_metadata, Mapping) else None
-    if not isinstance(center, (list, tuple)) or len(center) != 2:
-        raise GeoreferenceError("satellite metadata has no centre")
-    lat, lon = _require_lat_lon(center[0], center[1])
+    if not isinstance(geo_metadata, Mapping):
+        raise GeoreferenceError("satellite metadata must be an object")
+    nw = geo_metadata.get("bbox_nw")
+    se = geo_metadata.get("bbox_se")
+    if not (
+        isinstance(nw, (list, tuple)) and len(nw) == 2
+        and isinstance(se, (list, tuple)) and len(se) == 2
+    ):
+        raise GeoreferenceError("satellite metadata has no bounding box")
+    nw_lat, nw_lon = _require_lat_lon(nw[0], nw[1])
+    se_lat, se_lon = _require_lat_lon(se[0], se[1])
+    if not (nw_lat > se_lat and se_lon > nw_lon):
+        raise GeoreferenceError("satellite bounding box is not north-up")
+    width_cm = _require_finite(scene_width_cm, "scene_width_cm")
+    height_cm = _require_finite(scene_height_cm, "scene_height_cm")
+    if width_cm <= 0.0 or height_cm <= 0.0:
+        raise GeoreferenceError("the satellite picture's scene size must be positive")
+    lat = (nw_lat + se_lat) / 2.0
+    lon = (nw_lon + se_lon) / 2.0
+    m_per_lat, m_per_lon = meters_per_degree(lat)
+    ground_width_m = _wrap_lon_delta(se_lon - nw_lon) * m_per_lon
+    ground_height_m = (nw_lat - se_lat) * m_per_lat
+    if not (
+        math.isfinite(ground_width_m) and ground_width_m > 0.0
+        and math.isfinite(ground_height_m) and ground_height_m > 0.0
+    ):
+        raise GeoreferenceError("the satellite picture's bounding box has no area")
     north_f = _require_finite(north_angle_deg, "north_angle_deg")
     return PlanGeoreference(
         origin_lat=lat,
         origin_lon=lon,
-        origin_x_cm=_require_finite(anchor_x_cm, "anchor_x_cm"),
-        origin_y_cm=_require_finite(anchor_y_cm, "anchor_y_cm"),
+        origin_x_cm=_require_scene_cm(anchor_x_cm, "anchor_x_cm"),
+        origin_y_cm=_require_scene_cm(anchor_y_cm, "anchor_y_cm"),
+        cm_per_meter_x=width_cm / ground_width_m,
+        cm_per_meter_y=height_cm / ground_height_m,
         rotation_deg=-north_f,
         fit_north_angle_deg=north_f,
     )
@@ -722,6 +815,7 @@ __all__ = [
     "MAX_LABEL_CHARS",
     "MAX_LON_OFFSET_DEG",
     "MAX_CM_PER_METER",
+    "MAX_RESIDUAL_TRANSLATION_CM",
     "MIN_CM_PER_METER",
     "CalibrationResult",
     "ControlPoint",
