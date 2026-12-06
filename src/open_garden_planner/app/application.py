@@ -6364,6 +6364,7 @@ class GardenPlannerApp(QMainWindow):
 
         from open_garden_planner.app.settings import get_settings
         from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
         from open_garden_planner.ui.dialogs.georeference_dialog import GeoreferenceDialog
         from open_garden_planner.ui.operations.plan import set_georeference
 
@@ -6382,7 +6383,17 @@ class GardenPlannerApp(QMainWindow):
             set_georeference(self._agent_host.op_context, **dialog.values())
         except OperationRefused as refused:
             if refused.code != "unchanged":
-                self._show_status_message(str(refused), 6000)
+                self._show_status_message(
+                    message_for(
+                        {
+                            "invalid_georeference": self.tr(
+                                "The georeference values are not valid; nothing changed."
+                            )
+                        },
+                        refused,
+                    ),
+                    6000,
+                )
             return
         self._show_status_message(self.tr("Georeference set"), 3000)
 
