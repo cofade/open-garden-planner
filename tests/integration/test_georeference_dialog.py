@@ -158,7 +158,9 @@ def test_a_point_that_cannot_be_inverted_shows_a_dash(app: Any, monkeypatch: pyt
     def refuse(*_a: Any, **_k: Any) -> Any:
         raise geo.GeoreferenceError("beyond the pole")
 
-    monkeypatch.setattr(geo, "scene_to_gps", refuse)
+    import open_garden_planner.app.application as app_mod
+
+    monkeypatch.setattr(app_mod, "scene_to_gps", refuse)
     app.update_coordinates(1.0, 1.0)
     assert app.geo_label.text().endswith("—")
 
@@ -263,3 +265,72 @@ def test_preferences_round_trip_the_opt_in(qtbot: Any) -> None:
     dialog._save_and_accept()
     assert settings.geocoding_enabled is True
     settings.geocoding_enabled = False
+
+
+# --- review round 1 ----------------------------------------------------------------
+
+
+def test_an_untouched_dialog_keeps_non_round_stored_values(qtbot: Any) -> None:
+    stored = geo.PlanGeoreference(
+        origin_lat=52.5200123456, origin_lon=13.4050987654, origin_x_cm=1234.5678,
+        origin_y_cm=-9.8765, cm_per_meter_x=100.0004, cm_per_meter_y=99.9996,
+        rotation_deg=12.3456,
+    )
+    d = GeoreferenceDialog(stored, (0.0, 0.0), None)
+    qtbot.addWidget(d)
+    v = d.values()
+    assert (v["origin_lat"], v["origin_x_cm"], v["cm_per_meter_x"], v["rotation_deg"]) == (
+        stored.origin_lat, stored.origin_x_cm, stored.cm_per_meter_x, stored.rotation_deg,
+    )
+    d.rotation_spin.setValue(20.0)  # editing one field leaves the others unrounded
+    v = d.values()
+    assert v["rotation_deg"] == 20.0 and v["origin_lat"] == stored.origin_lat
+
+
+def test_ok_on_an_untouched_non_round_georeference_pushes_no_undo_step(
+    app: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from open_garden_planner.ui.operations.plan import set_georeference
+
+    set_georeference(
+        app._agent_host.op_context, origin_lat=52.5200123456, origin_lon=13.4050987654,
+        origin_x_cm=1234.5678, origin_y_cm=2.0, cm_per_meter_x=100.0004, rotation_deg=12.3456,
+    )
+    before = _depth(app)
+    stored = app._project_manager.georeference
+    _run_menu(app, monkeypatch, lambda _d: None)
+    assert _depth(app) == before
+    assert app._project_manager.georeference == stored
+
+
+def test_closing_the_dialog_mid_lookup_does_not_block_or_crash(
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    release = threading.Event()
+
+    def slow(*_a: Any, **_k: Any) -> svc.GeocodeResult:
+        release.wait(10)
+        return svc.GeocodeResult(1.0, 2.0, "late")
+
+    monkeypatch.setattr(svc, "geocode_address", slow)
+    d = GeoreferenceDialog(None, (0.0, 0.0), "KEY")
+    qtbot.addWidget(d)
+    d.address_edit.setText("Slow")  # type: ignore[union-attr]
+    d.lookup_button.click()  # type: ignore[union-attr]
+    qtbot.waitUntil(lambda: d._worker is not None and d._worker.isRunning(), timeout=5000)
+    worker = d._worker
+    d.reject()  # returns at once although the lookup is still running
+    assert worker is not None and worker.isRunning()
+    release.set()
+    from open_garden_planner.ui.dialogs import georeference_dialog as gd
+
+    qtbot.waitUntil(lambda: not gd._ORPHANED_WORKERS, timeout=5000)
+    assert (d.lat_spin.value(), d.lon_spin.value()) == (0.0, 0.0)  # the late answer is dropped
+
+
+def test_no_agent_operation_or_tool_mentions_geocoding() -> None:
+    from open_garden_planner.core.operations import OPERATIONS
+
+    assert not [name for name in OPERATIONS if "geocod" in name or "address" in name]

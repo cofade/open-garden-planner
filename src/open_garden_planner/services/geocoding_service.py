@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import math
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -23,6 +24,8 @@ _GEOCODE_URL = "https://maps.googleapis.com/maps/api/geocode/json"
 MAX_RESPONSE_BYTES = 256 * 1024
 MAX_ADDRESS_CHARS = 200
 TIMEOUT_S = 10.0
+#: The whole answer, not one read: a slow trickle cannot hold the lookup open.
+DEADLINE_S = 15.0
 
 
 class GeocodingError(RuntimeError):
@@ -53,7 +56,10 @@ class GeocodeResult:
 
 def _body(response: Any) -> bytes:
     content = bytearray()
+    deadline = time.monotonic() + DEADLINE_S
     for chunk in response.iter_content(chunk_size=16_384):
+        if time.monotonic() > deadline:
+            raise GeocodingError("Google Geocoding could not be reached.", "unreachable")
         content.extend(chunk)
         if len(content) > MAX_RESPONSE_BYTES:
             raise GeocodingError("The geocoding answer was too large.", "too_large")

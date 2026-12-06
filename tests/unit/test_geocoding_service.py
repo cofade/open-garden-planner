@@ -148,3 +148,14 @@ def test_a_non_json_answer_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_format_lat_lon_is_signed_decimal_degrees(qtbot: Any) -> None:
     assert format_lat_lon(52.5, -13.25) == "52.500000, -13.250000"
+
+
+def test_a_slow_trickle_hits_the_overall_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = iter([0.0, 1.0, 100.0, 200.0])
+    monkeypatch.setattr(svc.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(
+        svc.requests, "get", lambda *_a, **_k: _Response(b"x" * 100_000)
+    )
+    with pytest.raises(svc.GeocodingError) as caught:
+        svc.geocode_address("Berlin", api_key=KEY, enabled=True)
+    assert caught.value.code == "unreachable"

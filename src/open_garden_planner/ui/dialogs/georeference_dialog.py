@@ -40,6 +40,9 @@ from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import theme_color
 from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
 
+#: Workers whose dialog closed mid-lookup: kept alive until they finish, never waited for.
+_ORPHANED_WORKERS: set[QThread] = set()
+
 
 class _GeocodeWorker(QThread):
     """Runs one address lookup off the GUI thread."""
@@ -90,6 +93,11 @@ class GeoreferenceDialog(QDialog):
         self._worker: _GeocodeWorker | None = None
         self._setup_ui()
         self._load(current, default_origin_cm)
+        # What each field shows after the spin boxes rounded the stored value. A field the
+        # user did not touch keeps its stored float (see values()), so accepting an
+        # unchanged dialog, or editing one field, never nudges the others.
+        self._shown = self._spin_values()
+        self._stored = self._stored_values(current)
 
     # -- layout ---------------------------------------------------------------
 
@@ -178,7 +186,13 @@ class GeoreferenceDialog(QDialog):
         )
         plan_form.addRow(self.tr("Extra rotation:"), self.rotation_spin)
         self.lock_check = QCheckBox(
-            self.tr("Keep this georeference when the plan's north changes")
+            self.tr("Lock this georeference to the plan's north as it is now")
+        )
+        self.lock_check.setToolTip(
+            self.tr(
+                "Later changes to the plan's north then leave this GPS mapping as it is. "
+                "Saving with this ticked locks to the north the plan has right now."
+            )
         )
         plan_form.addRow("", self.lock_check)
         layout.addWidget(plan)
@@ -230,8 +244,32 @@ class GeoreferenceDialog(QDialog):
 
     # -- result ---------------------------------------------------------------
 
+    @staticmethod
+    def _stored_values(current: PlanGeoreference | None) -> dict[str, float]:
+        if current is None:
+            return {}
+        return {
+            "origin_lat": current.origin_lat,
+            "origin_lon": current.origin_lon,
+            "origin_x_cm": current.origin_x_cm,
+            "origin_y_cm": current.origin_y_cm,
+            "cm_per_meter_x": current.cm_per_meter_x,
+            "cm_per_meter_y": current.cm_per_meter_y,
+            "rotation_deg": current.rotation_deg,
+        }
+
     def values(self) -> dict[str, Any]:
-        """The ``set_georeference`` arguments the dialog describes."""
+        """The ``set_georeference`` arguments the dialog describes.
+
+        A field still showing what it showed on open returns the stored value unrounded.
+        """
+        result = self._spin_values()
+        for key, stored in self._stored.items():
+            if result[key] == self._shown[key]:
+                result[key] = stored
+        return result
+
+    def _spin_values(self) -> dict[str, Any]:
         return {
             "origin_lat": self.lat_spin.value(),
             "origin_lon": self.lon_spin.value(),
@@ -323,7 +361,19 @@ class GeoreferenceDialog(QDialog):
             self._worker = None
 
     def done(self, result: int) -> None:
+        # Closing mid-lookup must not block the GUI: the answer is dropped and the worker
+        # finishes by itself (the service has its own deadline).
         worker = self._worker
-        if worker is not None:
-            worker.wait(15_000)
+        self._worker = None
+        if worker is not None and worker.isRunning():
+            worker.found.disconnect()
+            worker.failed.disconnect()
+            worker.finished.disconnect()
+            _ORPHANED_WORKERS.add(worker)
+            worker.finished.connect(lambda w=worker: self._retire(w))
         super().done(result)
+
+    @staticmethod
+    def _retire(worker: QThread) -> None:
+        _ORPHANED_WORKERS.discard(worker)
+        worker.deleteLater()

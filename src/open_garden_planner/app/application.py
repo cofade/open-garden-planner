@@ -32,7 +32,13 @@ from open_garden_planner.core import (
     ProjectManager,
     calculate_area_and_perimeter,
 )
-from open_garden_planner.core.i18n import format_decimal, format_trimmed, list_separator
+from open_garden_planner.core.georeference import GeoreferenceError, scene_to_gps
+from open_garden_planner.core.i18n import (
+    format_decimal,
+    format_lat_lon,
+    format_trimmed,
+    list_separator,
+)
 from open_garden_planner.core.measurement_display import area_text, length_text
 from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.plan_time import plan_now, plan_timezone
@@ -6071,17 +6077,17 @@ class GardenPlannerApp(QMainWindow):
         if georef is None:
             label.hide()
             return
-        from open_garden_planner.core.georeference import GeoreferenceError, scene_to_gps
-        from open_garden_planner.core.i18n import format_lat_lon
-
         x, y = getattr(self, "_last_cursor_cm", (0.0, 0.0))
         try:
             lat, lon = scene_to_gps(x, y, georef, north_angle_deg=project.north_angle_deg)
             text = format_lat_lon(lat, lon)
         except GeoreferenceError:
             text = "—"
-        label.setText(self.tr("GPS: {position}").format(position=text))
-        label.show()
+        shown = self.tr("GPS: {position}").format(position=text)
+        if label.text() != shown:
+            label.setText(shown)
+        if label.isHidden():
+            label.show()
 
     def update_zoom(self, zoom_percent: float) -> None:
         """Update the zoom display in the status bar.
