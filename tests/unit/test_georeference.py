@@ -823,6 +823,18 @@ def test_a_collapsing_or_exploding_affine_linear_scale_is_refused() -> None:
             PlanGeoreference(52.52, 13.405, affine_matrix=matrix)
 
 
+def test_a_strongly_anisotropic_affine_inside_the_bounds_is_accepted() -> None:
+    """A 1e5 : 3e-4 ratio is still a usable map correction; computing the smaller
+    singular value as sqrt((trace - root)/2) loses it to cancellation and refused it."""
+    matrix = (1e5, 0.0, 0.0, 0.0, 3e-4, 0.0)
+    georef = PlanGeoreference(52.52, 13.405, affine_matrix=matrix)
+    assert georef.affine_matrix == matrix
+    # both directions are real: the same scene delta maps to very different metres
+    x0, y0 = gps_to_scene(52.52, 13.405, georef, north_angle_deg=0.0)
+    x1, y1 = gps_to_scene(52.5201, 13.4051, georef, north_angle_deg=0.0)
+    assert abs(x1 - x0) > 1000.0 * abs(y1 - y0)
+
+
 def test_the_scene_separation_uses_each_axis_scale() -> None:
     """A plan with 1000 cm/m east and 100 cm/m north: 0.5 cm east is 0.5 mm on the
     ground, so the pair is refused even though the smaller scale calls it 5 mm."""

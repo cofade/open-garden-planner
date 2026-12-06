@@ -209,8 +209,11 @@ def _check_residual_matrix(vals: list[float]) -> None:
     # Both singular values, not their RMS: a matrix can have one healthy direction and a
     # 2e-15 one hidden behind it, collapsing latitude while the RMS looks plausible.
     root = math.sqrt(max(size * size - 4.0 * det * det, 0.0))
-    s_min = math.sqrt(max((size - root) / 2.0, 0.0))
     s_max = math.sqrt(max((size + root) / 2.0, 0.0))
+    # det / s_max recovers the smaller singular value without the cancellation that
+    # sqrt((trace - root)/2) suffers at a 1e8 scale ratio. The determinant is positive
+    # (checked above), so this is exact in the same sense as s_max.
+    s_min = det / s_max if s_max > 0.0 else 0.0
     if not (s_min >= MIN_RESIDUAL_SCALE and s_max <= MAX_RESIDUAL_SCALE):
         raise GeoreferenceError(
             f"affine_matrix linear scale must be within "
