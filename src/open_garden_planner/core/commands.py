@@ -5693,6 +5693,74 @@ class SetGeoreferenceCommand(Command):
         self._pm.set_georeference(self._old)
 
 
+class SetPlantRecipeCommand(Command):
+    """Set or clear a custom 3D plant recipe on a plant item — ONE undo step.
+
+    ``target`` picks where the override lives in the item's metadata:
+    ``"instance"`` writes ``metadata['plant_instance']['traits3d_override']`` (this
+    specimen only); ``"species"`` writes ``metadata['plant_species']['traits3d_override']``
+    (the item's own species snapshot). The 3D view reads both through
+    ``plant_art.traits3d.merge_overrides`` - instance over species over the bundled
+    recipe - so the geometry signature changes and the plant is re-forged.
+    The override is validated by the caller (``validate_traits3d_override``).
+    """
+
+    changes_ground_band = False
+
+    _KEYS = {"instance": "plant_instance", "species": "plant_species"}
+
+    def __init__(
+        self,
+        item: QGraphicsItem,
+        new_override: dict[str, Any] | None,
+        *,
+        target: str = "instance",
+        on_apply: Callable[[dict[str, Any] | None], None] | None = None,
+    ) -> None:
+        if target not in self._KEYS:
+            raise ValueError(f"target must be 'instance' or 'species', got {target!r}")
+        self._item = item
+        self._key = self._KEYS[target]
+        #: Called with the value each execute/undo applies, so a mirror (the custom
+        #: plant library) follows the same undo step as the plan.
+        self._on_apply = on_apply
+        meta = getattr(item, "metadata", None)
+        container = meta.get(self._key) if isinstance(meta, dict) else None
+        old = container.get("traits3d_override") if isinstance(container, dict) else None
+        self._old: dict[str, Any] | None = deepcopy(old)
+        self._new: dict[str, Any] | None = deepcopy(new_override)
+
+    @property
+    def description(self) -> str:
+        return QCoreApplication.translate("Commands", "Set plant 3D recipe")
+
+    def _apply(self, value: dict[str, Any] | None) -> None:
+        metadata = self._item.metadata  # type: ignore[attr-defined]
+        container = metadata.get(self._key)
+        if not isinstance(container, dict):
+            if value is None:
+                return
+            container = {}
+            metadata[self._key] = container
+        if value is None:
+            container.pop("traits3d_override", None)
+        else:
+            container["traits3d_override"] = deepcopy(value)
+        scene = self._item.scene()
+        note = getattr(scene, "note_plan_changed", None)
+        if callable(note):
+            note()
+        self._item.update()
+        if self._on_apply is not None:
+            self._on_apply(deepcopy(value))
+
+    def execute(self) -> None:
+        self._apply(self._new)
+
+    def undo(self) -> None:
+        self._apply(self._old)
+
+
 class AddJournalNoteCommand(Command):
     """Place a garden journal pin and persist its note dict — undoable (US-12.9).
 
@@ -6259,6 +6327,7 @@ CONTAINMENT_NEUTRAL_COMMANDS = (
     DeleteItemsCommand,
     SetPlanNorthCommand,
     SetGeoreferenceCommand,
+    SetPlantRecipeCommand,
     _CameraToursCommand,
     SaveCameraTourCommand,
     RenameCameraTourCommand,

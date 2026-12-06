@@ -23,10 +23,12 @@ from ..plant_art import (
     resolve_sprite,
     traits_for,
 )
+from ..plant_art.traits3d import traits_with_override_json
 from ..scene3d import (
     MAX_LENGTH_CM,
     PARAM_RADIUS_CM,
     PARAM_SEED,
+    PARAM_TRAITS3D_OVERRIDE,
     BuilderRegistry,
     MeshPart,
     Record,
@@ -75,6 +77,7 @@ from .climbers import (
     climber_support_signature,
     enrich_climber_record,
     enrich_climber_records,
+    recipe_traits,
     resolve_climber_support,
 )
 from .foliage import RawGeo, concat_geo, empty_geo, micro_leaves, palette_leaf_colors
@@ -176,11 +179,17 @@ def forge_plant(
     cache: ForgeCache | None = DEFAULT_FORGE_CACHE,
     support: Mapping[str, Any] | None = None,
     include_accents: bool = True,
+    traits_override_json: str = "",
 ) -> tuple[MeshPart, ...]:
     """Forge a 3D plant mesh for ``sprite`` at ``(height_cm, radius_cm, seed, lod)``.
 
     With a cache, the mesh is built at the 2 % size bucket and stretched to the exact
-    height and spread (#973); without one, the exact size is built."""
+    height and spread (#973); without one, the exact size is built.
+
+    ``traits_override_json`` is the canonical JSON of a custom recipe (specimen over
+    species, ``traits3d.merge_overrides``). It is part of the cache key, so editing a
+    recipe can never serve a mesh forged from the old one.
+    """
     validate_lod(lod)
     h = float(height_cm)
     r = float(radius_cm)
@@ -200,10 +209,12 @@ def forge_plant(
     extra_sig = _support_signature(build_support, distance_step_cm=distance_step)
     if not include_accents:
         extra_sig = f"{extra_sig}|no_accents"
+    if traits_override_json:
+        extra_sig = f"{extra_sig}|recipe={traits_override_json}"
     key = make_cache_key(sprite.group, sprite.name, seed, lod, h_bucket, r_bucket, extra_sig)
 
     def _build() -> tuple[MeshPart, ...]:
-        traits = traits_for(sprite)
+        traits = traits_with_override_json(traits_for(sprite), traits_override_json)
         if traits.archetype == "canopy":
             parts = build_forged_tree(traits, h_bucket, r_bucket, seed, lod=lod)
         elif traits.archetype == "conifer":
@@ -261,6 +272,7 @@ def forge_species_plant(
     lod: int = LOD0,
     cache: ForgeCache | None = DEFAULT_FORGE_CACHE,
     support: Mapping[str, Any] | None = None,
+    traits_override_json: str = "",
 ) -> tuple[MeshPart, ...]:
     """Resolve ``(kind, common_name, scientific_name, plant_category)`` and forge the plant."""
     species_text = f"{common_name} {scientific_name}".strip() if scientific_name else common_name
@@ -280,6 +292,7 @@ def forge_species_plant(
         lod=lod,
         cache=cache,
         support=support,
+        traits_override_json=traits_override_json,
     )
 
 
@@ -360,6 +373,9 @@ def record_forge_spec(
     extra_sig = _support_signature(build_support, distance_step_cm=distance_step)
     if not include_accents:
         extra_sig = f"{extra_sig}|no_accents"
+    raw_recipe = record.params.get(PARAM_TRAITS3D_OVERRIDE)
+    if isinstance(raw_recipe, str) and raw_recipe:
+        extra_sig = f"{extra_sig}|recipe={raw_recipe}"
     key = make_cache_key(sprite.group, sprite.name, seed, lod, h_bucket, r_bucket, extra_sig)
     return sprite, h, radius, seed, support_map, key
 
@@ -394,6 +410,8 @@ def forge_record(
     if spec is None:
         return default_builder(record)
     sprite, h, radius, seed, support_map, _key = spec
+    raw_recipe = record.params.get(PARAM_TRAITS3D_OVERRIDE)
+    recipe_json = raw_recipe if isinstance(raw_recipe, str) else ""
     return forge_plant(
         sprite,
         h,
@@ -402,6 +420,7 @@ def forge_record(
         lod=lod,
         cache=cache,
         support=support_map,
+        traits_override_json=recipe_json,
     )
 
 
@@ -500,6 +519,7 @@ __all__ = [
     "quantised_size_cm",
     "record_forge_spec",
     "register_forged_plants",
+    "recipe_traits",
     "resolve_climber_support",
     "select_lod",
     "select_lod_held",
