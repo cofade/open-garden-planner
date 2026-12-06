@@ -726,9 +726,9 @@ class TestTheNameIsMatchedAsAWholeName:
             ("Cowpea", "PERENNIAL", "species/pea", "categories/flowering_perennial"),
             ("Cowpea", "SHRUB", "species/pea", "categories/spreading_shrub"),
             ("Cowpea", "TREE", "species/pea", "categories/round_deciduous"),
-            ("Roselle", "PERENNIAL", "species/rose", "categories/flowering_perennial"),
-            ("Roselle", "SHRUB", "species/rose", "categories/spreading_shrub"),
-            ("Roselle", "TREE", "species/rose", "categories/round_deciduous"),
+            ("Roselle", "PERENNIAL", "species/rose", "categories/vegetable"),
+            ("Roselle", "SHRUB", "species/rose", "categories/vegetable"),
+            ("Roselle", "TREE", "species/rose", "categories/vegetable"),
         ]
 
     @pytest.mark.guard
@@ -741,7 +741,7 @@ class TestTheNameIsMatchedAsAWholeName:
         deliberate act with a visible number attached."""
         script = _load_golden_script()
         rows = script.legacy_diff()
-        assert len(rows) == 102
+        assert len(rows) == 104
         assert len({(name, was, now) for name, _kind, _cat, was, now in rows}) == 62
 
     def test_recipe_for_and_resolve_recipe(self) -> None:

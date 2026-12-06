@@ -90,6 +90,9 @@ EXACT_CATEGORY_ALIASES: Final[dict[str, str]] = {
     "phoenix dactylifera": "palm",
     "mexican fan palm": "palm",
     "washingtonia robusta": "palm",
+    # Roselle is a tender annual calyx crop, not the frost-hardy-bloom garden hibiscus.
+    "roselle": "vegetable",
+    "hibiscus sabdariffa": "vegetable",
 }
 
 #: ``PlantCategory`` name → sprite file stem under ``resources/plants/categories``
