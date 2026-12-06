@@ -250,7 +250,17 @@ class CommandManager(QObject):
             return
 
         command = self._undo_stack.pop()
-        command.undo()
+        try:
+            command.undo()
+        except Exception:
+            # A command whose undo is refused (e.g. a checked write that failed) must
+            # stay undoable, exactly as redo keeps a refused command redoable. This
+            # applies to every command: a compound whose undo fails halfway stays on the
+            # stack in that half-undone state instead of being dropped, so commands whose
+            # undo can fail must refuse before changing anything (as SetPlantRecipeCommand
+            # does).
+            self._undo_stack.append(command)
+            raise
         self._redo_stack.append(command)
 
         self._mutation_serial += 1
@@ -5715,13 +5725,13 @@ class SetPlantRecipeCommand(Command):
         new_override: dict[str, Any] | None,
         *,
         target: str = "instance",
-        on_apply: Callable[[dict[str, Any] | None], None] | None = None,
+        on_apply: Callable[[bool], None] | None = None,
     ) -> None:
         if target not in self._KEYS:
             raise ValueError(f"target must be 'instance' or 'species', got {target!r}")
         self._item = item
         self._key = self._KEYS[target]
-        #: Called with the value each execute/undo applies, so a mirror (the custom
+        #: Called with True on execute and False on undo, so a mirror (the custom
         #: plant library) follows the same undo step as the plan.
         self._on_apply = on_apply
         meta = getattr(item, "metadata", None)
@@ -5729,36 +5739,43 @@ class SetPlantRecipeCommand(Command):
         old = container.get("traits3d_override") if isinstance(container, dict) else None
         self._old: dict[str, Any] | None = deepcopy(old)
         self._new: dict[str, Any] | None = deepcopy(new_override)
+        #: True once ``_apply`` had to create the container dict, so undo removes the
+        #: empty shell it leaves instead of an empty ``plant_instance: {}`` for ever.
+        self._created_container = False
 
     @property
     def description(self) -> str:
         return QCoreApplication.translate("Commands", "Set plant 3D recipe")
 
-    def _apply(self, value: dict[str, Any] | None) -> None:
+    def _apply(self, value: dict[str, Any] | None, applying: bool) -> None:
+        # The mirror (custom library) goes FIRST: its write is a checked operation, so when
+        # it raises nothing of the plan has changed and the step is simply refused.
+        if self._on_apply is not None:
+            self._on_apply(applying)
         metadata = self._item.metadata  # type: ignore[attr-defined]
         container = metadata.get(self._key)
-        if not isinstance(container, dict):
-            if value is None:
-                return
+        if not isinstance(container, dict) and value is not None:
             container = {}
             metadata[self._key] = container
-        if value is None:
-            container.pop("traits3d_override", None)
-        else:
-            container["traits3d_override"] = deepcopy(value)
+            self._created_container = True
+        if isinstance(container, dict):
+            if value is None:
+                container.pop("traits3d_override", None)
+                if self._created_container and not container and not applying:
+                    metadata.pop(self._key, None)
+            else:
+                container["traits3d_override"] = deepcopy(value)
         scene = self._item.scene()
         note = getattr(scene, "note_plan_changed", None)
         if callable(note):
             note()
         self._item.update()
-        if self._on_apply is not None:
-            self._on_apply(deepcopy(value))
 
     def execute(self) -> None:
-        self._apply(self._new)
+        self._apply(self._new, True)
 
     def undo(self) -> None:
-        self._apply(self._old)
+        self._apply(self._old, False)
 
 
 class AddJournalNoteCommand(Command):

@@ -6,11 +6,12 @@ status and soil tests, and a plant's species and parent bed.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import anyio
 from pydantic import StrictFloat, StrictInt
 
+from open_garden_planner.agent_api import recipes as agent_recipes
 from open_garden_planner.agent_api.registry import doc_values
 from open_garden_planner.core.agent.records_schema import (
     HarvestListView,
@@ -45,6 +46,19 @@ if TYPE_CHECKING:
 
 def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the garden tools on ``r``."""
+
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def list_plant_archetypes() -> dict[str, Any]:
+        """List what a custom 3D plant recipe may contain (read-only).
+
+        Returns the plant archetypes (canopy tree, mound bush, conifer, palm, ...),
+        the valid palette / blossom / bark / crown-shape / leaf-shape keys, and the
+        field schema with min, max and default for every numeric recipe field
+        (crown, branching including multi-stem and fork settings, leaf), plus worked
+        examples (a V-forked leaning tree; a bush-form citrus). Use it to write a valid
+        ``recipe`` for set_plant_recipe after studying a photo or botanical description.
+        """
+        return agent_recipes.plant_archetype_catalogue()
 
     @r.tool(effect="read", gate="open", toolset="garden")
     async def suggest_companions(
@@ -1040,6 +1054,45 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 )
             )
             return EditWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def set_plant_recipe(
+            item_id: str,
+            recipe: dict[str, Any] | None = None,
+            target: Literal["instance", "species", "plan_species", "library"] = "instance",
+        ) -> WriteResult:
+            """Set (or clear) the custom 3D model recipe of one plant.
+
+            Lets you describe a specimen from a photo or a botanical description -- a
+            V-forked mesquite, a bush-form citrus instead of a lollipop standard, a
+            canopy leaning away from a wall -- and have the 3D view grow it. Call
+            list_plant_archetypes first for the valid values and bounds. Send only the
+            fields that differ from the species default; crown / branching / leaf merge
+            field by field. The recipe is validated strictly (unknown fields, out-of-range
+            numbers, NaN/Inf and booleans-as-numbers are rejected) before anything changes.
+
+            target: 'instance' = this plant only; 'species' = THIS plant's own species
+            snapshot only (other plants of the species are untouched); 'plan_species' =
+            every plant of that species on the plan; 'library' = this plant's species
+            snapshot, and also the matching species in the local custom plant library.
+            recipe=null clears the target's recipe.
+
+            One undoable step (Ctrl+Z reverses it). Fails if the object is not a plant,
+            is on a locked layer, is a group member or journal pin, or if the recipe is
+            invalid, or if it changes nothing.
+
+            Args:
+                item_id: The plant's stable UUID (from list_objects/get_object).
+                recipe: The recipe object, or null to clear.
+                target: Where to store it, as described above.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "set_plant_recipe", item_id=item_id, recipe=recipe, target=target
+                )
+            )
+            return WriteResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="garden",
                 additive=False, idempotent=True)

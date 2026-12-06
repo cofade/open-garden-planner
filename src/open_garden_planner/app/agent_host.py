@@ -40,6 +40,7 @@ from open_garden_planner.ui.operations import plan as _plan_operations  # noqa: 
 from open_garden_planner.ui.operations import plan_data as _plan_data_operations  # noqa: F401
 from open_garden_planner.ui.operations import plan_setup as _plan_setup_operations  # noqa: F401
 from open_garden_planner.ui.operations import properties as _property_operations  # noqa: F401
+from open_garden_planner.ui.operations import recipes as _recipe_operations  # noqa: F401
 from open_garden_planner.ui.operations import render as _render_operations  # noqa: F401
 from open_garden_planner.ui.operations import resolve as _resolve_operations  # noqa: F401
 from open_garden_planner.ui.operations import selection as _selection_operations  # noqa: F401

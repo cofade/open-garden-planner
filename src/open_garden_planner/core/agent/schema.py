@@ -711,6 +711,7 @@ class WriteResult(BaseModel):
         "resize",
         "rotate",
         "set_species",
+        "set_plant_recipe",
         "set_parent_bed",
         "set_position",
         "set_vertex",

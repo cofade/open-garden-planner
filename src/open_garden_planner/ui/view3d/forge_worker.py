@@ -36,8 +36,8 @@ from ...core.plant_forge import (
     climber_support_signature,
     enrich_climber_record,
     forge_record,
-    record_forge_spec,
     recipe_traits,
+    record_forge_spec,
     validate_lod,
 )
 from ...core.plant_forge.lod import LodSelector
@@ -233,7 +233,7 @@ class ForgeWorker:
     @staticmethod
     def _blossoms_on_wood(record: Record) -> bool:
         sprite = plant_sprite(record)
-        return sprite is not None and traits_for(sprite).flowers_on_wood
+        return sprite is not None and recipe_traits(record, sprite).flowers_on_wood
 
     def _lod0_reach(self, record: Record) -> float:
         """Delegate to :class:`LodSelector` for per-plant LOD0 reach."""

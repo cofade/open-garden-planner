@@ -288,10 +288,15 @@ def test_the_cache_key_carries_the_recipe_so_an_edit_can_never_serve_the_old_mes
     first = forge_plant(OAK, 600, 250, seed=3, cache=cache)
     with_a = forge_plant(OAK, 600, 250, seed=3, cache=cache, traits_override_json=a)
     with_b = forge_plant(OAK, 600, 250, seed=3, cache=cache, traits_override_json=b)
-    assert len({id(first), id(with_a), id(with_b)}) == 3 and len(cache) == 3
-    assert forge_plant(OAK, 600, 250, seed=3, cache=cache, traits_override_json=a) is with_a
-    assert forge_plant(OAK, 600, 250, seed=3, cache=cache) is first
-    assert cache.hits == 2
+    # one cache entry per recipe: the three calls built three meshes, not one
+    assert len(cache) == 3
+    assert len({_positions(first), _positions(with_a), _positions(with_b)}) == 3
+    # (a result is stretched from its size bucket, so identity is not the signal: the
+    # cache's own hit counter is)
+    again_a = forge_plant(OAK, 600, 250, seed=3, cache=cache, traits_override_json=a)
+    again = forge_plant(OAK, 600, 250, seed=3, cache=cache)
+    assert _positions(again_a) == _positions(with_a) and _positions(again) == _positions(first)
+    assert cache.hits == 2 and len(cache) == 3
 
 
 def test_a_corrupt_recipe_json_forges_the_bundled_plant() -> None:
@@ -330,7 +335,7 @@ def test_species_and_instance_round_trip_the_recipe() -> None:
 
 
 def test_without_a_recipe_nothing_new_is_serialised() -> None:
-    assert "traits3d_override" not in _species().to_dict()
+    assert _species().to_dict()["traits3d_override"] is None
     assert "traits3d_override" not in PlantInstance().to_dict()
     assert _species().traits3d_override is None
     assert PlantSpeciesData.from_dict(_species().to_dict()).traits3d_override is None
@@ -358,16 +363,29 @@ def test_serialised_recipes_are_copies() -> None:
         {"x": object()},
     ],
 )
-def test_malformed_stored_recipes_fail_closed_in_the_models(bad: Any) -> None:
+def test_malformed_stored_recipes_are_dropped_by_the_readers_and_rejected_by_the_validator(
+    bad: Any,
+) -> None:
     data = _species().to_dict() | {"traits3d_override": bad}
+    assert PlantSpeciesData.from_dict(data).traits3d_override is None  # the species still loads
+    assert PlantInstance.from_dict({"traits3d_override": bad}).traits3d_override is None
+    from open_garden_planner.models.plant_data import validate_traits3d_override as structural
+
     with pytest.raises(ValueError):
-        PlantSpeciesData.from_dict(data)
+        structural(bad)
+
+
+@pytest.mark.parametrize("bad", [{"palette": ["x"]}, {"archetype": {}}, {"blossom_spec": [1]},
+                                 {"autumn_palette": {"a": 1}}])
+def test_unhashable_values_are_a_value_error_never_a_type_error(bad: Any) -> None:
     with pytest.raises(ValueError):
-        PlantInstance.from_dict({"traits3d_override": bad})
+        validate_traits3d_override(bad)
+    assert layered_recipe_json(bad, None) == ""
+    assert layered_recipe_json({"crown": {"droop": 0.2}}, bad) == '{"crown":{"droop":0.2}}'
 
 
 def test_the_bundled_catalogue_names_every_valid_key() -> None:
-    from open_garden_planner.agent_api.geo_recipes import plant_archetype_catalogue
+    from open_garden_planner.agent_api.recipes import plant_archetype_catalogue
 
     cat = plant_archetype_catalogue()
     assert cat["archetypes"] == sorted(ARCHETYPES) and len(cat["archetypes"]) == 13
