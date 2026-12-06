@@ -271,7 +271,7 @@ def test_the_norway_maple_is_green_and_the_japanese_one_red() -> None:
 class TestResolution:
     def test_the_golden_covers_the_whole_sprite_set(self) -> None:
         answers = {sprite for *_rest, sprite in GOLDEN_ROWS if sprite}
-        assert len(GOLDEN_ROWS) == 1970 and len(answers) == 128
+        assert len(GOLDEN_ROWS) == 1966 and len(answers) == 128
         assert any(sprite is None for *_rest, sprite in GOLDEN_ROWS)
 
     @pytest.mark.parametrize("available", [None, _file_exists, resolve.has_recipe],
@@ -295,7 +295,7 @@ class TestResolution:
         exactly the committed rows."""
         script = _load_golden_script()
         assert script.golden_text() == GOLDEN.read_text(encoding="utf-8")
-        assert len(script.cases()) == len(GOLDEN_ROWS) == 1970
+        assert len(script.cases()) == len(GOLDEN_ROWS) == 1966
 
     def test_a_false_friend_of_a_culm_is_not_a_culm(self) -> None:
         """#967: a bare "bamboo" key drew Nandina and Dracaena as culms (rule 2).
@@ -369,7 +369,10 @@ class TestResolution:
         from open_garden_planner.core.plant_art.resolve import species_name_for_record
 
         for common, scientific, expected, group, name in (
-            ("Indian Fig", "Opuntia ficus-indica", "Indian Fig", "species", "cactus"),
+            ("Indian Fig", "Opuntia ficus-indica", "Opuntia ficus-indica",
+             "species", "cactus"),
+            ("Barbary Fig", "Opuntia ficus-indica", "Opuntia ficus-indica",
+             "species", "cactus"),
             ("Texas Silverleaf", "Leucophyllum frutescens", "Texas Silverleaf",
              "categories", "compact_shrub"),
         ):
@@ -377,6 +380,13 @@ class TestResolution:
             chosen = species_name_for_record(record, "TREE")
             assert chosen == expected
             assert resolve_sprite("TREE", chosen) == SpriteRef(group, name), common
+
+        # A banyan is a fig: "East Indian Fig Tree" must not become a cactus.
+        banyan = species_name_for_record(
+            {"common_name": "East Indian Fig Tree",
+             "scientific_name": "Ficus benghalensis"}, "TREE")
+        assert banyan == "East Indian Fig Tree"
+        assert resolve_sprite("TREE", banyan) == SpriteRef("species", "fig_tree")
 
         # No exact answer in either name: the common name stays and the item's
         # category is the fallback (Water Aloe is not an aloe).
@@ -776,7 +786,7 @@ class TestTheNameIsMatchedAsAWholeName:
 
     @pytest.mark.guard
     def test_the_change_is_small_and_measured(self) -> None:
-        """114 of the golden's 1,970 answers change, and 72 distinct
+        """114 of the golden's 1,966 answers change, and 72 distinct
         (name, before, after) triples are involved: 80 / 41 until #940 added its five species —
         the two category aliases, the new sprites' own file stems, and "palm",
         which the old substring rule would draw as the Japanese maple (it is

@@ -68,6 +68,16 @@ GOLDEN = REPO / "tests" / "fixtures" / "plant_art" / "sprite_resolution_golden.j
 PLANTS = REPO / "src" / "open_garden_planner" / "resources" / "plants"
 BUNDLED = REPO / "src" / "open_garden_planner" / "resources" / "data" / "plant_species.json"
 
+
+def _normalise(name: str) -> str:
+    return re.sub(r"[\s\-_]+", " ", name.lower()).strip()
+
+
+# The exact-only maps are keyed by words, but a name may carry a hyphen; compare
+# in the same normalised form the production resolver uses (#1196 re-review).
+_CATEGORY_ALIASES = {_normalise(key): stem for key, stem in EXACT_CATEGORY_ALIASES.items()}
+_EXACT_SPECIES_ALIASES = {_normalise(key): stem for key, stem in EXACT_SPECIES_ALIASES.items()}
+
 Exists = Callable[[str, str], bool]          # (group, stem) -> is there a sprite file
 Case = tuple[str, str, "str | None"]         # (species, kind, category)
 
@@ -173,10 +183,10 @@ def reference_resolve(
         return None
 
     normalised = re.sub(r"[\s\-_]+", " ", species.lower()).strip()
-    alias = EXACT_CATEGORY_ALIASES.get(normalised)
+    alias = _CATEGORY_ALIASES.get(normalised)
     if alias and exists("categories", alias):
         return f"categories/{alias}"
-    exact_species = EXACT_SPECIES_ALIASES.get(normalised)
+    exact_species = _EXACT_SPECIES_ALIASES.get(normalised)
     if exact_species and exists("species", exact_species):
         return f"species/{exact_species}"
 

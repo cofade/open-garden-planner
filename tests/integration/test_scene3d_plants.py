@@ -406,11 +406,12 @@ def test_a_desert_species_assigned_to_a_tree_draws_its_own_sprite(garden: Garden
     assert (drawn.parent.name, drawn.stem) == ("categories", "compact_shrub")
 
     # An alternate common name that hits another plant by substring must not
-    # defeat the exact scientific name (#1196 review).
+    # defeat the exact scientific name (#1196 review); the chosen name is the
+    # scientific one, because "Indian Fig" is also a banyan name.
     indian = {"common_name": "Indian Fig", "scientific_name": "Opuntia ficus-indica",
               "max_spread_cm": 400.0}
     assign_species(unknown, merge_calendar_data(dict(indian)))
-    assert unknown.plant_species == "Indian Fig"
+    assert unknown.plant_species == "Opuntia ficus-indica"
     drawn = plant_renderer._resolve_svg_path(
         unknown.object_type, unknown.plant_species, unknown.plant_category)
     assert drawn is not None and (drawn.parent.name, drawn.stem) == ("species", "cactus")
@@ -480,7 +481,7 @@ def test_every_gallery_plant_is_built_as_the_sprite_the_canvas_draws(canvas: Can
 
 
 def test_every_species_string_is_built_as_the_sprite_the_canvas_draws(canvas: CanvasView) -> None:
-    """Every key of the species map — 273 strings, on a tree, a shrub and a
+    """Every key of the species map — 272 strings, on a tree, a shrub and a
     perennial in turn — and the strings the 2D rule is odd about (title case,
     blanks around, blanks ONLY, a name that partially matches another plant's
     key, a name the tables do not know): drawn and built from the same sprite."""
@@ -488,7 +489,7 @@ def test_every_species_string_is_built_as_the_sprite_the_canvas_draws(canvas: Ca
            "no such plant", "e", "Wild Rose Hip", "sweet potato", "Winter Squash", "Watermelon"]
     strings = [*SPECIES_SPRITES, *EXACT_SPECIES_ALIASES,
                *(key.title() for key in list(SPECIES_SPRITES)[::9]), *odd]
-    assert len(SPECIES_SPRITES) + len(EXACT_SPECIES_ALIASES) == 273
+    assert len(SPECIES_SPRITES) + len(EXACT_SPECIES_ALIASES) == 272
     assert not any(":" in text for text in strings)
     tools = ("TREE", "SHRUB", "PERENNIAL")
     items = [drop(canvas, f"{tools[n % 3]}:species={text}",

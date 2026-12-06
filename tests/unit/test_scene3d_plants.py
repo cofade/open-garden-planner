@@ -1431,7 +1431,7 @@ class TestShapeCache:
             merged.colors.base.setflags(write=True)
 
     def test_an_entry_is_small_and_the_cap_is_in_bytes(self) -> None:
-        """Measured 2026-10-11 over the 128 recipes at their mature size
+        """Measured 2026-10-11 over the 123 recipes at their mature size
         (``scripts/measure_plant_art_3d.py shapes``): a shape holds 17.6 … 138.7 kB,
         76.4 kB on average — the cap of 256 MB is about 3,500 average shapes."""
         assert shape_cache_info().max_bytes == SHAPE_CACHE_BYTES == 256 * 1024 * 1024

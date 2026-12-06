@@ -24,7 +24,7 @@ so the word "lemon" cannot turn that herb into a citrus tree. Bean (Bush) and
 Sweet Potato retain their existing species recipes; those broader art changes
 remain outside L3's three resolver examples.
 
-``tests/fixtures/plant_art/sprite_resolution_golden.json`` holds 1,970 answers
+``tests/fixtures/plant_art/sprite_resolution_golden.json`` holds 1,966 answers
 of the resolver — the golden is regenerated from the rule, and
 ``scripts/make_sprite_resolution_golden.py`` keeps a statement-for-statement
 copy of it as the fixture's provenance (and of the rule it replaced, as
@@ -414,7 +414,6 @@ SPECIES_SPRITES: Final[dict[str, str]] = {
     # Cactus" is a Euphorbia, so neither may draw a desert plant by substring.
     "prickly pear": "cactus",
     "prickly pear cactus": "cactus",
-    "indian fig": "cactus",
     "indian fig cactus": "cactus",
     "nopal": "cactus",
     "nopales": "cactus",
@@ -459,6 +458,16 @@ def _normalise(name: str) -> str:
 #: Every species key, normalised, to the sprite it names. The first key wins
 #: when two keys normalise to the same string.
 _NORMALISED_SPECIES: Final[dict[str, str]] = {}
+
+#: The exact-only aliases and category aliases, normalised the same way. The
+#: hyphen in "opuntia ficus-indica" is a blank to ``_normalise``, so the raw
+#: table lookup is not enough (#1196 review: Barbary Fig).
+_NORMALISED_CATEGORY_ALIASES: Final[dict[str, str]] = {
+    _normalise(key): stem for key, stem in EXACT_CATEGORY_ALIASES.items()
+}
+_NORMALISED_EXACT_SPECIES: Final[dict[str, str]] = {
+    _normalise(key): stem for key, stem in EXACT_SPECIES_ALIASES.items()
+}
 
 #: Every species key as (its words, its length, the sprite it names), in table
 #: order. The table's order is the tie-break of the last matching rule.
@@ -554,10 +563,10 @@ def resolve_sprite(
         sprite = SpriteRef(group, name)
         return sprite if available is None or available(sprite) else None
 
-    category_alias = EXACT_CATEGORY_ALIASES.get(_normalise(species))
+    category_alias = _NORMALISED_CATEGORY_ALIASES.get(_normalise(species))
     if category_alias and (found := usable(GROUP_CATEGORIES, category_alias)) is not None:
         return found
-    exact_species = EXACT_SPECIES_ALIASES.get(_normalise(species))
+    exact_species = _NORMALISED_EXACT_SPECIES.get(_normalise(species))
     if exact_species and (found := usable(GROUP_SPECIES, exact_species)) is not None:
         return found
     for stem in ([] if category_alias else species_candidates(species)):
@@ -611,8 +620,8 @@ def species_name_for_record(
 
     def exact_answer(name: str) -> bool:
         key = _normalise(name)
-        return (key in SPECIES_SPRITES or key in EXACT_CATEGORY_ALIASES
-                or key in EXACT_SPECIES_ALIASES)
+        return (key in _NORMALISED_SPECIES or key in _NORMALISED_CATEGORY_ALIASES
+                or key in _NORMALISED_EXACT_SPECIES)
 
     for name in (common, scientific):
         if name and exact_answer(name):
