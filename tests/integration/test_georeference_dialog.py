@@ -287,6 +287,41 @@ def test_an_untouched_dialog_keeps_non_round_stored_values(qtbot: Any) -> None:
     assert v["rotation_deg"] == 20.0 and v["origin_lat"] == stored.origin_lat
 
 
+def test_ok_on_an_untouched_locked_georeference_keeps_its_old_north(
+    app: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from open_garden_planner.ui.operations.plan import set_georeference
+
+    set_georeference(app._agent_host.op_context, **BERLIN, north_lock=True)
+    locked = app._project_manager.georeference
+    assert locked is not None and locked.fit_north_angle_deg is not None
+    app._project_manager.set_north_angle(40.0)  # the plan's north moves on; the lock must not
+    before = _depth(app)
+    _run_menu(app, monkeypatch, lambda _d: None)
+    assert _depth(app) == before
+    assert app._project_manager.georeference == locked
+
+
+def test_ok_on_an_untouched_calibrated_georeference_keeps_the_calibration(
+    app: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from open_garden_planner.ui.operations.plan import calibrate_georeference
+
+    calibrate_georeference(
+        app._agent_host.op_context,
+        control_points=[
+            {"x_cm": 0.0, "y_cm": 0.0, "lat": 52.52, "lon": 13.405},
+            {"x_cm": 2000.0, "y_cm": 0.0, "lat": 52.52, "lon": 13.40527},
+        ],
+        append=False,
+    )
+    calibrated = app._project_manager.georeference
+    before = _depth(app)
+    _run_menu(app, monkeypatch, lambda _d: None)
+    assert _depth(app) == before
+    assert app._project_manager.georeference == calibrated
+
+
 def test_ok_on_an_untouched_non_round_georeference_pushes_no_undo_step(
     app: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

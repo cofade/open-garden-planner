@@ -44,6 +44,11 @@ from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
 _ORPHANED_WORKERS: set[QThread] = set()
 
 
+def _retire_worker(worker: QThread) -> None:
+    _ORPHANED_WORKERS.discard(worker)
+    worker.deleteLater()
+
+
 class _GeocodeWorker(QThread):
     """Runs one address lookup off the GUI thread."""
 
@@ -98,6 +103,7 @@ class GeoreferenceDialog(QDialog):
         # unchanged dialog, or editing one field, never nudges the others.
         self._shown = self._spin_values()
         self._stored = self._stored_values(current)
+        self._loaded_lock = self.lock_check.isChecked()
 
     # -- layout ---------------------------------------------------------------
 
@@ -258,6 +264,18 @@ class GeoreferenceDialog(QDialog):
             "rotation_deg": current.rotation_deg,
         }
 
+    def is_unchanged(self) -> bool:
+        """``True`` when the dialog opened on a georeference and nothing was edited.
+
+        Accepting it then must be a no-op: the operation would re-lock a locked
+        georeference to the plan's north of this moment and drop a calibration.
+        """
+        return (
+            bool(self._stored)
+            and self._spin_values() == self._shown
+            and self.lock_check.isChecked() == self._loaded_lock
+        )
+
     def values(self) -> dict[str, Any]:
         """The ``set_georeference`` arguments the dialog describes.
 
@@ -370,10 +388,7 @@ class GeoreferenceDialog(QDialog):
             worker.failed.disconnect()
             worker.finished.disconnect()
             _ORPHANED_WORKERS.add(worker)
-            worker.finished.connect(lambda w=worker: self._retire(w))
+            worker.finished.connect(lambda w=worker: _retire_worker(w))
         super().done(result)
 
-    @staticmethod
-    def _retire(worker: QThread) -> None:
-        _ORPHANED_WORKERS.discard(worker)
-        worker.deleteLater()
+

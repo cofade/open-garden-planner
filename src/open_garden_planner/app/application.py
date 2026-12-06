@@ -6376,6 +6376,8 @@ class GardenPlannerApp(QMainWindow):
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
+        if dialog.is_unchanged():
+            return  # nothing edited: no re-lock to today's north, no lost calibration
         try:
             set_georeference(self._agent_host.op_context, **dialog.values())
         except OperationRefused as refused:

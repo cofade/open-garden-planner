@@ -57,7 +57,7 @@ class GeocodeResult:
 def _body(response: Any) -> bytes:
     content = bytearray()
     deadline = time.monotonic() + DEADLINE_S
-    for chunk in response.iter_content(chunk_size=16_384):
+    for chunk in response.iter_content(chunk_size=1_024):
         if time.monotonic() > deadline:
             raise GeocodingError("Google Geocoding could not be reached.", "unreachable")
         content.extend(chunk)
