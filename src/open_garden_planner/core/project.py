@@ -26,6 +26,11 @@ from PyQt6.QtWidgets import QGraphicsItem, QGraphicsScene
 from open_garden_planner.config.settings import active_language, get_settings
 from open_garden_planner.core import camera_tours as plan_tours
 from open_garden_planner.core.fill_patterns import FillPattern
+from open_garden_planner.core.georeference import (
+    GeoreferenceError,
+    PlanGeoreference,
+    georeference_from_plan,
+)
 from open_garden_planner.core.item_look import (
     adopt_pen,
     fill_brush,
@@ -57,6 +62,11 @@ from open_garden_planner.models.task import TASK_BED_ID_SEGMENTS
 # 1.4 (Phase 13 Package B): adds ``bezier`` and ``arc`` item types.
 # v1.3 files load transparently with no new items.
 #
+# 1.5 (#1041, ADR-086): a plan carrying the top-level ``georeference`` key is stamped
+# 1.5, so a build that predates the key refuses the file instead of loading it, dropping
+# the anchor and losing it on the next save. A plan without a georeference stays 1.4 and
+# opens everywhere (the additive-key promise of the other features is unchanged).
+#
 # A short-lived earlier draft also wrote a top-level ``paper_layouts``
 # array for the Paper Space MVP; that feature was dropped before PR
 # #191 merged because the existing ``pdf_report_service`` already
@@ -64,6 +74,9 @@ from open_garden_planner.models.task import TASK_BED_ID_SEGMENTS
 # ignores any ``paper_layouts`` key it encounters so projects saved by
 # those draft builds still open.
 FILE_VERSION = "1.4"
+FILE_VERSION_GEOREFERENCE = "1.5"
+#: The newest format this build reads. Only a georeferenced file is stamped 1.5.
+MAX_SUPPORTED_FILE_VERSION = FILE_VERSION_GEOREFERENCE
 
 
 def _is_newer_file_version(file_version: str, supported_version: str) -> bool:
@@ -111,6 +124,11 @@ class ProjectData:
     # #663: the direction of true north on the plan, clockwise from plan-up
     # (0 = north up). Additive: old files read 0, old apps ignore the key.
     north_angle_deg: float = DEFAULT_NORTH_ANGLE_DEG
+    # The plan's WGS84 (lat, lon) <-> scene (x, y) anchor (#1041, ADR-086), stored RAW as
+    # the additive top-level ``georeference`` key next to ``north_angle_deg``
+    # (``core/georeference``; old files read None, old apps ignore it; a
+    # ``metadata.georeference`` entry is not read). ``ProjectManager`` is the one parser.
+    georeference: dict[str, Any] | None = None
     task_completions: list[str] = field(default_factory=list)
     seed_inventory: list[dict[str, Any]] = field(default_factory=list)
     # US-9.5: per-species user overrides for propagation step dates
@@ -177,7 +195,9 @@ class ProjectData:
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         data: dict[str, Any] = {
-            "version": FILE_VERSION,
+            # A georeferenced plan is stamped 1.5 so an older build refuses it instead of
+            # silently dropping the anchor on save (ADR-086).
+            "version": FILE_VERSION_GEOREFERENCE if self.georeference else FILE_VERSION,
             "metadata": {
                 "modified": datetime.now(UTC).isoformat(),
             },
@@ -196,6 +216,8 @@ class ProjectData:
             data["location"] = self.location
         if self.north_angle_deg:
             data["north_angle_deg"] = self.north_angle_deg
+        if self.georeference:
+            data["georeference"] = self.georeference
         if self.task_completions:
             data["task_completions"] = sorted(self.task_completions)
         if self.seed_inventory:
@@ -252,6 +274,9 @@ class ProjectData:
             guides=data.get("guides", []),
             location=data.get("location") or None,
             north_angle_deg=north_angle_from_plan(data.get("north_angle_deg")),
+            # Pass the stored value through: a falsey non-dict is malformed and must reach
+            # georeference_from_plan so the load logs it, not become "none" silently.
+            georeference=data.get("georeference"),
             task_completions=data.get("task_completions", []),
             seed_inventory=data.get("seed_inventory", []),
             propagation_overrides=data.get("propagation_overrides", {}),
@@ -293,6 +318,7 @@ class ProjectManager(QObject):
     before_save = pyqtSignal()
     location_changed = pyqtSignal(object)  # dict or None
     north_angle_changed = pyqtSignal(float)  # degrees clockwise from plan-up (#663)
+    georeference_changed = pyqtSignal(object)  # PlanGeoreference | None
     task_completions_changed = pyqtSignal(object)  # set[str]
     seed_inventory_changed = pyqtSignal(object)    # list[SeedPacket]
     propagation_overrides_changed = pyqtSignal(object)  # dict
@@ -328,6 +354,7 @@ class ProjectManager(QObject):
         self._dirty_serial = 0
         self._location: dict[str, Any] | None = None
         self._north_angle_deg: float = DEFAULT_NORTH_ANGLE_DEG
+        self._georeference: PlanGeoreference | None = None
         self._task_completions: set[str] = set()
         self._seed_inventory: list[dict[str, Any]] = []
         self._propagation_overrides: dict[str, Any] = {}
@@ -434,6 +461,30 @@ class ProjectManager(QObject):
             return
         self._north_angle_deg = angle
         self.north_angle_changed.emit(angle)
+        self.mark_dirty()
+
+    @property
+    def georeference(self) -> PlanGeoreference | None:
+        """The plan's WGS84 <-> scene anchor, or None when never set."""
+        return self._georeference
+
+    def set_georeference(self, georef: PlanGeoreference | dict[str, Any] | None) -> None:
+        """Set or clear the plan's georeference and mark the project dirty.
+
+        The ONE writer besides load and new: the undoable ``SetGeoreferenceCommand``
+        calls it for execute and for undo. Raises ``GeoreferenceError`` (a
+        ``ValueError``) for an invalid value, before anything is mutated.
+        """
+        if georef is None or isinstance(georef, PlanGeoreference):
+            parsed = georef
+        elif isinstance(georef, dict):
+            parsed = PlanGeoreference.from_dict(georef)
+        else:
+            raise GeoreferenceError("georeference must be a PlanGeoreference, dict or None")
+        if parsed == self._georeference:
+            return
+        self._georeference = parsed
+        self.georeference_changed.emit(parsed)
         self.mark_dirty()
 
     @property
@@ -1068,6 +1119,7 @@ class ProjectManager(QObject):
         self._dirty = False
         self._location = None
         self._north_angle_deg = DEFAULT_NORTH_ANGLE_DEG
+        self._georeference = None
         self._task_completions = set()
         self._seed_inventory = []
         self._propagation_overrides = {}
@@ -1094,6 +1146,7 @@ class ProjectManager(QObject):
         self.dirty_changed.emit(False)
         self.location_changed.emit(None)
         self.north_angle_changed.emit(DEFAULT_NORTH_ANGLE_DEG)
+        self.georeference_changed.emit(None)
         self.task_completions_changed.emit(set())
         self.seed_inventory_changed.emit([])
         self.propagation_overrides_changed.emit({})
@@ -1161,6 +1214,9 @@ class ProjectManager(QObject):
         data = self._serialize_scene(scene, repair_ownership=repair_ownership)
         data.location = self._location
         data.north_angle_deg = self._north_angle_deg
+        data.georeference = (
+            self._georeference.to_dict() if self._georeference is not None else None
+        )
         data.task_completions = sorted(self._task_completions)
         data.seed_inventory = list(self._seed_inventory)
         data.propagation_overrides = dict(self._propagation_overrides)
@@ -1372,15 +1428,15 @@ class ProjectManager(QObject):
 
             # Forward-compat guard: older binaries reading a newer file would
             # silently drop unknown content on save (issue surfaced in the
-            # P1 review pass). Accept ``X.Y`` ≤ ``FILE_VERSION``; reject
-            # anything higher. Unknown version strings are treated as "old"
+            # P1 review pass). Accept ``X.Y`` up to ``MAX_SUPPORTED_FILE_VERSION``;
+            # reject anything higher. Unknown version strings are treated as "old"
             # to keep legacy files loadable.
             file_version = str(raw_data.get("version", "1.0"))
-            if _is_newer_file_version(file_version, FILE_VERSION):
+            if _is_newer_file_version(file_version, MAX_SUPPORTED_FILE_VERSION):
                 raise ValueError(
                     f"Project file was created by a newer version of Open "
                     f"Garden Planner (file format {file_version}, this build "
-                    f"supports up to {FILE_VERSION}). Please update the app "
+                    f"supports up to {MAX_SUPPORTED_FILE_VERSION}). Please update the app "
                     f"before opening this project."
                 )
 
@@ -1427,6 +1483,8 @@ class ProjectManager(QObject):
         self._plan_weather = _plan_weather(data.weather)
         self._north_angle_deg = normalize_north_angle(data.north_angle_deg)
         self.north_angle_changed.emit(self._north_angle_deg)
+        self._georeference = georeference_from_plan(data.georeference)
+        self.georeference_changed.emit(self._georeference)
         self._task_completions = set(data.task_completions)
         self.task_completions_changed.emit(self._task_completions)
         self._seed_inventory = list(data.seed_inventory)
@@ -1499,6 +1557,9 @@ class ProjectManager(QObject):
         current_data.location = self._location
         current_data.weather = self._plan_weather
         current_data.north_angle_deg = self._north_angle_deg
+        current_data.georeference = (
+            self._georeference.to_dict() if self._georeference is not None else None
+        )
         current_data.task_completions = []
         current_data.seed_inventory = list(self._seed_inventory)
         current_data.propagation_overrides = dict(self._propagation_overrides)

@@ -142,7 +142,12 @@ def test_agent_undo_descriptions_stay_english_under_de_locale(qtbot: object) -> 
         manager = view.command_manager
         item = RectangleItem(100, 100, 100, 100, ObjectType.GARDEN_BED, "Bed", layer_id=scene.layers[0].id)
         scene.addItem(item)
-        ctx = OpContext(SimpleNamespace(canvas_scene=scene, canvas_view=view))
+        from open_garden_planner.core.project import ProjectManager
+
+        project = ProjectManager()
+        ctx = OpContext(SimpleNamespace(
+            canvas_scene=scene, canvas_view=view, _project_manager=project
+        ))
 
         moved = set_object_position(ctx, item_id=str(item.item_id), x=300.0, y=300.0)
         assert moved["undo_description"] == "Move item"
@@ -169,5 +174,28 @@ def test_agent_undo_descriptions_stay_english_under_de_locale(qtbot: object) -> 
         assert properties["undo_description"] == "Change fill color"
         assert manager.undo_description != "Change fill color"
         assert get_history(ctx)["next_undo_text"] == "Change fill color"
+
+        from open_garden_planner.ui.operations.plan import (
+            calibrate_georeference,
+            clear_georeference,
+            set_georeference,
+        )
+
+        anchored = set_georeference(ctx, origin_lat=52.52, origin_lon=13.405)
+        assert anchored["undo_description"] == "Set plan georeference"
+        assert manager.undo_description == "Georeferenz des Plans festlegen"
+        calibrated = calibrate_georeference(
+            ctx,
+            control_points=[
+                {"lat": 52.52, "lon": 13.405, "x_cm": 0.0, "y_cm": 0.0},
+                {"lat": 52.52, "lon": 13.406, "x_cm": 1000.0, "y_cm": 0.0},
+            ],
+            append=False,
+        )
+        assert calibrated["undo_description"] == "Calibrate plan georeference"
+        assert manager.undo_description != "Calibrate plan georeference"
+        cleared = clear_georeference(ctx)
+        assert cleared["undo_description"] == "Clear plan georeference"
+        assert manager.undo_description == "Georeferenz des Plans entfernen"
     finally:
         app.removeTranslator(translator)

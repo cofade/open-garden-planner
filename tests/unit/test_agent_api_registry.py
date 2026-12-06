@@ -351,6 +351,11 @@ IDEMPOTENT_WRITES = frozenset(
         "reorder_layers",  # #813; the same order again is refused ("unchanged")
         "set_object_position",
         "delete_object",
+        # #1041: the same georeference again is refused ("unchanged"), and a second clear
+        # finds nothing to clear; calibrate_georeference is not listed (append=True
+        # accumulates), though a repeat of the same points is refused too.
+        "set_georeference",
+        "clear_georeference",
         # #816: a repeat of the same call is refused ("unchanged"), plan untouched
         # (pinned by tests/unit/test_property_operations.py)
         "set_object_properties",
@@ -456,7 +461,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 225  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, two #1169 lab-soil tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools, two #826 north tools, four #826 camera-tour tools, two #826 reference-point tools, one #826 plant-grid tool, one #826 group-B set_objects_layer tool, two #1141 read tools, move_background_image (#1170), one #1168 custom-species tool
+    assert len(tools) == 229  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, two #1169 lab-soil tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools, two #826 north tools, four #826 camera-tour tools, two #826 reference-point tools, one #826 plant-grid tool, one #826 group-B set_objects_layer tool, two #1141 read tools, move_background_image (#1170), one #1168 custom-species tool, and the four georeference tools of #1041 (get, set, clear, calibrate)
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

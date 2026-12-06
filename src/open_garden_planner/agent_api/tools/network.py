@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import anyio
+from pydantic import StrictBool
 
 from open_garden_planner.agent_api import network as _network
 from open_garden_planner.core.agent.network_schema import (
@@ -211,7 +212,12 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         @r.tool(effect="network", gate="write_token", toolset="core",
                 additive=False, idempotent=False)
         async def load_satellite_background(
-            north: float, west: float, south: float, east: float
+            north: float,
+            west: float,
+            south: float,
+            east: float,
+            bind_georeference: StrictBool = False,
+            replace_georeference: StrictBool = False,
         ) -> SatelliteBackgroundResult:
             """Load a Google Maps satellite picture of an area as the plan's background
             (one undoable step), as File > Load Satellite Background does.
@@ -227,19 +233,32 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             meridian is not supported). Each side of the area must be from 0.5 m to
             1000 m, the canvas limits. The picture keeps its attribution line.
 
+            With bind_georeference=true it ALSO BINDS THE PLAN'S GEOREFERENCE to the
+            picture, as the menu does: the picture's corners keep their lat/lon, the
+            binding is north-locked, and it joins the import's one undo step. When the
+            plan already has a georeference such a call is refused before anything is
+            fetched unless replace_georeference is true: ask the user first, as the menu
+            does. Without bind_georeference (the default) the plan's georeference is left
+            exactly as it was, which is this tool's behavior before #1041.
+
             Fails if no Google Maps key is set (the user adds one in Preferences >
             Online services; no tool can read or set it), if the area is invalid or of
-            the wrong size, if the fetch fails or takes longer than 120 seconds. A
-            refused or failed call changes nothing.
+            the wrong size, if binding is asked for while the plan has a georeference and
+            replace_georeference is not true, if the fetch fails or takes longer than 120
+            seconds. A refused or failed call changes nothing.
 
             One Ctrl+Z (or the undo tool) brings back the previous background images
-            and the previous canvas size.
+            and the previous canvas size; when bound, the previous georeference too.
 
             Args:
                 north: Latitude of the area's north edge, degrees.
                 west: Longitude of its west edge, degrees.
                 south: Latitude of its south edge, degrees.
                 east: Longitude of its east edge, degrees.
+                bind_georeference: True to bind the plan's georeference to the picture
+                    (the menu's behavior); false leaves it untouched.
+                replace_georeference: With bind_georeference, True to replace the plan's
+                    existing georeference with the picture's (the user agreed).
             """
             prepared = await anyio.to_thread.run_sync(
                 lambda: providers.call(
@@ -248,6 +267,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                     west=west,
                     south=south,
                     east=east,
+                    bind_georeference=bind_georeference,
+                    replace_georeference=replace_georeference,
                 )
             )
             request = prepared["request"]
@@ -261,6 +282,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                     "apply_satellite_background",
                     image=image,
                     document_generation=prepared["document_generation"],
+                    bind_georeference=bind_georeference,
+                    replace_georeference=replace_georeference,
                 )
             )
             return SatelliteBackgroundResult(**result)

@@ -7,6 +7,8 @@ settings, or clears them for the refusals that need no key.
 
 from __future__ import annotations
 
+from typing import Any
+
 from tests.network_fakes import FAKE_KEY, SMALL_AREA, configure_keys
 from tests.parity.harness import Harness, Result
 from tests.parity.scenario import Bag, Refusal, Scenario, Variant
@@ -55,16 +57,80 @@ def _check_companions(h: Harness, bag: Bag, result: Result) -> None:
     assert result.value()["companion_count"] == 2
 
 
+#: A hand-set georeference (Munich), far from the satellite area.
+MUNICH = {"origin_lat": 48.137, "origin_lon": 11.575, "origin_x_cm": 100.0, "origin_y_cm": 200.0}
+
+
+def _backgrounds(h: Harness) -> list[Any]:
+    from open_garden_planner.ui.canvas.items import BackgroundImageItem
+
+    return [i for i in h.scene.items() if isinstance(i, BackgroundImageItem)]
+
+
+def _import_state(h: Harness) -> tuple[Any, ...]:
+    """What a satellite import changes: the pictures, the canvas and the anchor."""
+    rect = h.scene.canvas_rect
+    return (
+        sorted(str(getattr(i, "item_id", id(i))) for i in _backgrounds(h)),
+        (rect.width(), rect.height()),
+        h.project.georeference,
+    )
+
+
+def _remember(h: Harness, bag: Bag) -> None:
+    bag["before_import"] = _import_state(h)
+
+
 def _check_satellite(h: Harness, bag: Bag, result: Result) -> None:
     _no_leak(result)
-    assert result.value()["tile_grid"] == [1, 1]
+    value = result.value()
+    assert value["tile_grid"] == [1, 1]
     assert 2500 < h.scene.width_cm < 3500
+    # The import binds the plan's georeference to the picture's centre (#1041) ...
+    georef = h.project.georeference
+    assert value["georeference_bound"] is True and georef is not None
+    assert value["georeference"] == georef.to_dict()
+    assert georef.fit_north_angle_deg is not None
+    from PyQt6.QtCore import QRectF
+
+    [picture_item] = _backgrounds(h)
+    picture = picture_item.mapRectToScene(QRectF(picture_item.pixmap().rect()))
+    assert (georef.origin_x_cm, georef.origin_y_cm) == (
+        picture.center().x(), picture.center().y()
+    )
+    # ... and ONE undo brings the pictures, the canvas size and the anchor back together.
+    after = _import_state(h)
+    h.commands.undo()
+    assert _import_state(h) == bag["before_import"]
+    h.commands.redo()
+    assert _import_state(h) == after
+
+
+def _fresh(h: Harness, bag: Bag) -> None:
+    _keys(h, bag)
+    _remember(h, bag)
 
 
 def _with_old_background(h: Harness, bag: Bag) -> None:
-    """A plan that already has a satellite background: the call replaces it."""
+    """A plan that already has a satellite background (and so its georeference): the
+    call replaces both, with the user's consent."""
     _keys(h, bag)
-    h.setup("load_satellite_background", {**SMALL_AREA, "east": SMALL_AREA["east"] + 0.0002})
+    h.setup("load_satellite_background", {
+        **SMALL_AREA,
+        "east": SMALL_AREA["east"] + 0.0002,
+        "bind_georeference": True,
+    })
+    _remember(h, bag)
+
+
+def _georeferenced(h: Harness, bag: Bag) -> None:
+    """A plan with a hand-set georeference and an imported picture."""
+    from tests.parity.scenarios.plan_setup import _image
+
+    _keys(h, bag)
+    _image(h, bag)
+    h.setup("set_georeference", MUNICH)
+    _remember(h, bag)
 
 
 SCENARIOS: dict[str, Scenario] = {
@@ -113,13 +179,24 @@ SCENARIOS: dict[str, Scenario] = {
         ),
     ),
     "load_satellite_background": Scenario(
-        setup=_keys,
-        call=SMALL_AREA,
+        setup=_fresh,
+        call={**SMALL_AREA, "bind_georeference": True},
         check=_check_satellite,
-        variants=(Variant(SMALL_AREA, setup=_with_old_background),),
+        variants=(
+            Variant({**SMALL_AREA, "bind_georeference": True,
+                     "replace_georeference": True}, setup=_with_old_background),
+            Variant({**SMALL_AREA, "bind_georeference": True,
+                     "replace_georeference": True}, setup=_georeferenced),
+        ),
         refusals=(
+            Refusal({**SMALL_AREA, "bind_georeference": True},
+                    "already has a georeference", setup=_georeferenced, redo=True),
+            Refusal({**SMALL_AREA, "bind_georeference": True, "replace_georeference": False},
+                    "then call again with replace_georeference=true",
+                    setup=_with_old_background),
             Refusal({**SMALL_AREA, "south": 52.0}, "each side must be from 0.5 m to 1000 m"),
-            Refusal(SMALL_AREA, "No Google Maps API key is set", setup=_no_keys),
+            Refusal({**SMALL_AREA, "bind_georeference": True},
+                    "No Google Maps API key is set", setup=_no_keys),
             Refusal({**SMALL_AREA, "north": 52.4}, "north must be north of south"),
         ),
     ),

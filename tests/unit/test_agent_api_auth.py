@@ -122,6 +122,10 @@ WRITE_TOOL_NAMES = frozenset(
         "set_species",
         "set_parent_bed",
         "arrange_object",
+        # #1041: the plan's georeference anchor (ProjectData state): one undoable command.
+        "set_georeference",
+        "clear_georeference",
+        "calibrate_georeference",
         # US-D3.3 / US-D3.4: manual-task writes and the soil-test write. The
         # manual-task writes mutate ProjectManager.manual_tasks and the soil
         # write mutates ProjectManager.soil_tests - stored document state, not
@@ -350,7 +354,7 @@ def test_write_tool_names_count() -> None:
     # the two reference-point writes (154), create_plant_grid (155). #826 group B:
     # set_objects_layer (156), move_background_image (157), the two #1169
     # laboratory soil-test writes (159) and the #1168 custom-species write (160).
-    assert len(WRITE_TOOL_NAMES) == 160
+    assert len(WRITE_TOOL_NAMES) == 163
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

@@ -519,6 +519,29 @@ class GardenPlannerApp(QMainWindow):
         self._set_action_icon(north_action, "sun_sim")
         menu.addAction(north_action)
 
+        # Clear Georeference (#1041): the plan keeps the anchor of a satellite import or an
+        # agent's set_georeference until it is cleared here (the clear_georeference
+        # operation, one undo step)
+        clear_georef_action = bind_action(
+            self.tr("Clear Georeference"),
+            op="clear_georeference",
+            parent=self,
+            triggered=self._on_clear_georeference,
+        )
+        clear_georef_action.setStatusTip(
+            self.tr(
+                "Remove the plan's georeference (its GPS anchor and calibration); a "
+                "satellite background keeps its own centre coordinates. Undo restores it."
+            )
+        )
+        self._set_action_icon(clear_georef_action, "location")
+        menu.addAction(clear_georef_action)
+        self._clear_georef_action = clear_georef_action
+        clear_georef_action.setEnabled(self._project_manager.georeference is not None)
+        self._project_manager.georeference_changed.connect(
+            lambda georef: clear_georef_action.setEnabled(georef is not None)
+        )
+
         menu.addSeparator()
 
         # Export submenu
@@ -6137,6 +6160,10 @@ class GardenPlannerApp(QMainWindow):
                 "GardenPlannerApp",
                 "Another plan was opened while the picture was fetched; nothing changed."
             ),
+            "georeference_exists": QCoreApplication.translate(
+                "GardenPlannerApp",
+                "This plan already has a georeference; nothing changed."
+            ),
         }
 
     def _on_load_satellite_background(self) -> None:
@@ -6158,9 +6185,29 @@ class GardenPlannerApp(QMainWindow):
             )
             return
 
-        # The plan the picture is for: an agent may open another one while the picker
-        # is up, and the apply refuses it then (plan_changed).
+        # Ask BEFORE the picker fetches a billable picture: the import binds the plan's
+        # georeference to it (#1041), so a plan that already has one is told first, and
+        # "No" leaves the plan and the Google account exactly as they were. The answer is
+        # the operation's replace_georeference, the argument an agent passes explicitly.
+        # The plan the picture is for, captured BEFORE the modal question: an agent may
+        # open another plan while the question is up, and that answer belongs to the old
+        # plan. The picker and the apply each check the generation again.
         generation = self.canvas_scene.document_generation
+        replace_georeference = False
+        if self._project_manager.georeference is not None:
+            answer = QMessageBox.question(
+                self,
+                self.tr("Update georeference?"),
+                self.tr(
+                    "This plan already has a georeference. Importing this satellite picture "
+                    "replaces it with the picture's location. Import anyway?"
+                ),
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            replace_georeference = True
+        if self.canvas_scene.document_generation != generation:
+            return
         dialog = MapPickerDialog(self, api_key=api_key)
         self._active_satellite_picker = dialog
         try:
@@ -6178,6 +6225,10 @@ class GardenPlannerApp(QMainWindow):
         # Phase 3 of the satellite import, the operation the agent's
         # load_satellite_background applies with: the old background images go, the
         # picture comes in centred and the canvas takes its size, as ONE undo step (#834).
+        # The operation also binds the plan's georeference to the picture in that same
+        # step (north-locked as set_georeference(north_lock=True) stores it), for the menu
+        # and the agent alike, so one Ctrl+Z brings back the old images, canvas size and
+        # georeference (#1041).
         from open_garden_planner.core.operations import OperationRefused
         from open_garden_planner.services.network_fetch import encode_satellite_image
         from open_garden_planner.ui.operations.network import apply_satellite_background
@@ -6187,6 +6238,8 @@ class GardenPlannerApp(QMainWindow):
                 self._agent_host.op_context,
                 image=encode_satellite_image(result),
                 document_generation=generation,
+                bind_georeference=True,
+                replace_georeference=replace_georeference,
             )
         except OperationRefused as refused:
             from open_garden_planner.core.tools.refusal_messages import message_for
@@ -6242,6 +6295,26 @@ class GardenPlannerApp(QMainWindow):
             # One undo step (#833); the dialog's answer is the operation's parameters.
             if self._run_plan_setup(set_garden_location, **location_params(dialog.location_data)):
                 self.statusBar().showMessage(self.tr("Garden location updated"), 3000)
+
+    def _on_clear_georeference(self) -> None:
+        """Remove the plan's georeference as one undo step (File menu).
+
+        Runs the ``clear_georeference`` operation, the body the agent's
+        ``clear_georeference`` runs (#1041, ADR-086).
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.plan import clear_georeference
+
+        if self._project_manager.georeference is None:
+            return
+        try:
+            clear_georeference(self._agent_host.op_context)
+        except OperationRefused as refused:
+            logger.warning("Clear Georeference refused: %s", refused)
+            return
+        status_bar = self.statusBar()
+        if status_bar is not None:
+            status_bar.showMessage(self.tr("Georeference cleared"), 5000)
 
     def _on_set_north_orientation(self) -> None:
         """Handle Set North Orientation (#663): one undoable plan setting."""
