@@ -408,8 +408,10 @@ def scene_to_gps(
     ``north_angle_deg`` is required, as in :func:`gps_to_scene`. A scene point the
     projection cannot invert uniquely raises :class:`GeoreferenceError`: one beyond a
     pole, or one more than :data:`MAX_LON_OFFSET_DEG` degrees of longitude east or west
-    of the origin (its longitude would wrap and map back to another scene point). Exactly
-    +180/-180 stays on its own side of the seam and round trips.
+    of the origin (its longitude would wrap and map back to another scene point). A point
+    exactly 180 degrees away round trips when the wrapped longitude keeps that same
+    short-way delta from the origin; otherwise the seam check refuses it rather than
+    answer the opposite side.
     """
     x_f = _require_finite(x_cm, "x_cm")
     y_f = _require_finite(y_cm, "y_cm")

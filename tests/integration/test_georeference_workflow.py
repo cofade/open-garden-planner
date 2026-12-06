@@ -308,6 +308,18 @@ def test_a_file_from_a_format_newer_than_the_georeference_format_is_refused(
         app._project_manager.load(app.canvas_scene, path)
 
 
+def test_a_template_from_a_georeferenced_plan_stays_format_1_4(
+    app: Any, tmp_path: Path
+) -> None:
+    """The template strips the georeference, so it must also drop the 1.5 stamp an
+    older build would refuse."""
+    _set_georef(app, dict(BERLIN))
+    path = tmp_path / "template.ogp"
+    app._project_manager.save_template(app.canvas_scene, path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["version"] == "1.4" and "georeference" not in data
+
+
 def test_a_georeference_under_metadata_is_ignored_and_the_plan_opens(
     app: Any, tmp_path: Path
 ) -> None:

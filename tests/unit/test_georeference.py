@@ -759,6 +759,12 @@ def test_the_longitude_seam_round_trips_at_the_exact_cutoff() -> None:
     assert lon == pytest.approx(-180.0, abs=1e-9)
     assert gps_to_scene(lat, lon, georef, north_angle_deg=0.0) == pytest.approx(
         (-edge, 0.0), abs=1e-6)
+    # At an origin away from 0, a point exactly 180 degrees east wraps to a longitude
+    # whose short-way delta is 180 degrees WEST; the seam check refuses it instead of
+    # returning the opposite side.
+    off_origin = PlanGeoreference(89.9, 10.0, cm_per_meter_x=0.01, cm_per_meter_y=0.01)
+    with pytest.raises(GeoreferenceError, match="seam"):
+        scene_to_gps(edge, 0.0, off_origin, north_angle_deg=0.0)
 
 
 def test_pathological_rotation_angles_do_not_break_the_read() -> None:
