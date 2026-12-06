@@ -5651,11 +5651,18 @@ class SetGeoreferenceCommand(Command):
 
     changes_ground_band = False
 
-    def __init__(self, project_manager: "Any", new_georef: "Any") -> None:
+    def __init__(
+        self,
+        project_manager: "Any",
+        new_georef: "Any",
+        *,
+        english_description: str | None = None,
+    ) -> None:
         from open_garden_planner.core.georeference import PlanGeoreference
 
         self._pm = project_manager
         self._old = project_manager.georeference
+        self._english_description = english_description
         if new_georef is None or isinstance(new_georef, PlanGeoreference):
             self._new = new_georef
         else:
@@ -5671,6 +5678,13 @@ class SetGeoreferenceCommand(Command):
         if self._new is None:
             return QCoreApplication.translate("Commands", "Clear plan georeference")
         return QCoreApplication.translate("Commands", "Set plan georeference")
+
+    @property
+    def english_description(self) -> str:
+        """Stable English description for the Agent API (#1112)."""
+        if self._english_description is not None:
+            return self._english_description
+        return "Clear plan georeference" if self._new is None else "Set plan georeference"
 
     def execute(self) -> None:
         self._pm.set_georeference(self._new)

@@ -138,7 +138,7 @@ def set_georeference(
     ctx.command_manager.execute(cmd)
     return {
         "action": "set_georeference",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "georeference": None if pm.georeference is None else pm.georeference.to_dict(),
     }
 
@@ -161,7 +161,7 @@ def clear_georeference(ctx: OpContext) -> dict[str, Any]:
     ctx.command_manager.execute(cmd)
     return {
         "action": "clear_georeference",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "georeference": None,
     }
 
@@ -196,11 +196,13 @@ def calibrate_georeference(
         raise OperationRefused(
             "unchanged", "the plan is already calibrated to exactly this fit; nothing to change."
         )
-    cmd = SetGeoreferenceCommand(pm, calibrated)
+    cmd = SetGeoreferenceCommand(
+        pm, calibrated, english_description="Calibrate plan georeference"
+    )
     ctx.command_manager.execute(cmd)
     return {
         "action": "calibrate_georeference",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "georeference": calibrated.to_dict(),
         "calibration": report,
     }
