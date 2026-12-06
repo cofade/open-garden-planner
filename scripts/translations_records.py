@@ -6,6 +6,9 @@ other string, and ``update_translations.py`` keeps them.
 
 DE = {
     "SoilTestDialog": {
+        "Replace laboratory readings?": "Laborwerte ersetzen?",
+        "Saving on the Kit page removes the ppm readings of this laboratory record. Continue?":
+            "Beim Speichern auf der Kit-Seite werden die ppm-Werte dieser Laborprobe entfernt. Fortfahren?",
         " [Kit]": " [Testkit]",
     },
     "GardenPlannerApp": {
@@ -20,6 +23,9 @@ DE = {
 
 ES = {
     "SoilTestDialog": {
+        "Replace laboratory readings?": "¿Reemplazar las lecturas de laboratorio?",
+        "Saving on the Kit page removes the ppm readings of this laboratory record. Continue?":
+            "Guardar en la página del kit elimina las lecturas en ppm de este registro de laboratorio. ¿Continuar?",
         " [Kit]": " [Kit]",
     },
     "GardenPlannerApp": {
@@ -34,6 +40,9 @@ ES = {
 
 FR = {
     "SoilTestDialog": {
+        "Replace laboratory readings?": "Remplacer les valeurs de laboratoire ?",
+        "Saving on the Kit page removes the ppm readings of this laboratory record. Continue?":
+            "L'enregistrement sur la page du kit supprime les valeurs en ppm de ce relevé de laboratoire. Continuer ?",
         " [Kit]": " [Kit]",
     },
     "GardenPlannerApp": {

@@ -133,6 +133,7 @@ class SoilTestDialog(QDialog):
         self._bed_area_m2 = bed_area_m2
         self._edit_mode = edit_mode
         self._edit_record_id = existing_latest.id if (edit_mode and existing_latest) else None
+        self._edit_original_mode = existing_latest.mode if (edit_mode and existing_latest) else None
         self._project_manager = project_manager
         self._operation_context = operation_context
         self._save_handler = save_handler
@@ -210,6 +211,24 @@ class SoilTestDialog(QDialog):
         The History editor's handler runs the operation; a refusal keeps the editor
         open and shows the translated text (never the agent's English sentence).
         """
+        if (
+            self._edit_mode
+            and self._edit_original_mode == "lab"
+            and self._mode_combo.currentData() == "kit"
+        ):
+            # Saving a laboratory record on the Kit page drops its ppm readings.
+            answer = QMessageBox.question(
+                self,
+                self.tr("Replace laboratory readings?"),
+                self.tr(
+                    "Saving on the Kit page removes the ppm readings of this "
+                    "laboratory record. Continue?"
+                ),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
         if self._save_handler is not None:
             from open_garden_planner.core.tools.refusal_messages import message_for
 

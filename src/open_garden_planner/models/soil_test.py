@@ -7,8 +7,8 @@ Kit scale: ONE table per nutrient, :data:`KIT_LEVEL_SCALES` (#1191). N, P and K 
 0=Depleted, 1=Deficient, 2=Adequate, 3=Sufficient, 4=Surplus (the printed Rapitest
 chart's last column reads "Surplus / Sufficient"; the app keeps the two steps apart).
 Ca/Mg/S are not on the Rapitest chart; they keep 0=Low, 1=Medium, 2=High. The dialog's
-entry and target combos, History row, trend axes and the Agent API's range check all
-read that table.
+entry and target combos, the trend sparkline bounds and the Agent API's range check read
+that table; the label names sit in the dialog and are drift-tested against it.
 
 Storage: serialised under top-level ``soil_tests`` key in the .ogp file as
 ``{target_id: SoilTestHistory.to_dict()}`` where ``target_id`` is a bed UUID
@@ -76,7 +76,11 @@ class SoilTestRecord:
         if self.notes:
             d["notes"] = self.notes
         # Only emit non-default mode to keep diffs minimal for legacy records.
-        if self.mode and self.mode != "kit":
+        # A kit record that holds ppm must say so, or ``from_dict`` would read it as a
+        # pre-``mode`` laboratory record (#1190).
+        if self.mode and (
+            self.mode != "kit" or any(getattr(self, key) is not None for key in LAB_PPM_KEYS)
+        ):
             d["mode"] = self.mode
         if self.soil_texture is not None:
             d["soil_texture"] = self.soil_texture
@@ -197,6 +201,3 @@ KIT_LEVEL_SCALES: dict[str, tuple[int, int]] = {
     "mg": (0, 2),
     "s": (0, 2),
 }
-
-#: The nutrients whose level reaches the amendment engine's targets (N, P, K).
-KIT_TARGET_NUTRIENTS: tuple[str, ...] = ("n", "p", "k")

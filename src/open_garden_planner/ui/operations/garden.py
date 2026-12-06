@@ -1886,13 +1886,9 @@ def edit_soil_test(
         raise records.no_soil_record(target_id, record_id)
     if test_date is not None:
         _edit_date(test_date, "test_date")
-    # A record from before the ``mode`` field defaults to "kit": one with any ppm value is
-    # a laboratory test whatever its mode says (package-2 review).
-    has_ppm = any(
-        getattr(existing, f"{name}_ppm", None) is not None
-        for name in ("n", "p", "k", "ca", "mg", "s")
-    )
-    if existing.mode == "lab" or has_ppm:
+    # The stored ``mode`` says what the record is (#1190); a record from before the key
+    # was given its mode when it was loaded.
+    if existing.mode == "lab":
         raise OperationRefused(
             "lab_record",
             "This soil test was entered from a laboratory report (mode 'lab'). Its ppm "
@@ -1912,9 +1908,7 @@ def edit_soil_test(
         built,
         id=existing.id,
         date=built.date if test_date else existing.date,
-        n_ppm=existing.n_ppm, p_ppm=existing.p_ppm, k_ppm=existing.k_ppm,
-        ca_ppm=existing.ca_ppm, mg_ppm=existing.mg_ppm, s_ppm=existing.s_ppm,
-    )
+    )  # a kit record stores no ppm: a reading a pre-fix save leaked into it is dropped
     if replacement.to_dict() == existing.to_dict():
         raise OperationRefused(
             "unchanged", "The soil test already has those values; nothing to change."

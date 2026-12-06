@@ -316,5 +316,6 @@ handler routed any record with a ppm to the laboratory operation, so a kit save
 now stores no ppm in kit mode, the save handler and the History editor route on
 `mode`, and the badge and the opening page follow it. Only `SoilTestRecord.from_dict`
 infers a mode, for a record from before the `mode` key (ppm present means lab). A
-scale shown in several widgets (entry combo, target combo, History row, trend axis,
-agent range check) reads ONE table, `KIT_LEVEL_SCALES`, so they cannot disagree.
+scale shown in several widgets (entry combo, target combo, trend axis, agent range
+check) reads ONE table, `KIT_LEVEL_SCALES`; the label names are drift-tested against
+it. Saving a laboratory record on the Kit page asks first, because it drops the ppm.

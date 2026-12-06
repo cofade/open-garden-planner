@@ -12028,7 +12028,7 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>Width</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/garden.py" line="2361" />
+            <location filename="../../ui/operations/garden.py" line="2355" />
             <source>plants</source>
             <translation>plants</translation>
         </message>
@@ -15797,7 +15797,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
     <context>
         <name>SoilSparklineWidget</name>
         <message>
-            <location filename="../../ui/widgets/soil_sparkline_widget.py" line="132" />
+            <location filename="../../ui/widgets/soil_sparkline_widget.py" line="134" />
             <source>No history yet</source>
             <translation>No history yet</translation>
         </message>
@@ -15805,27 +15805,27 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
     <context>
         <name>SoilTestDialog</name>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="426" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="445" />
             <source> (default)</source>
             <translation> (default)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="576" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="595" />
             <source> [Kit]</source>
             <translation> [Kit]</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="575" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="594" />
             <source> [Lab]</source>
             <translation> [Lab]</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="566" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="585" />
             <source>(no pH)</source>
             <translation>(no pH)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="260" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="279" />
             <source>(unknown)</source>
             <translation>(unknown)</translation>
         </message>
@@ -15835,33 +15835,33 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Adequate</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="667" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="686" />
             <source>Amendments for this bed</source>
             <translation>Amendments for this bed</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="616" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="636" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="635" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="655" />
             <source>Calcium (Ca)</source>
             <translation>Calcium (Ca)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="263" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="282" />
             <source>Clayey</source>
             <translation>Clayey</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="264" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="283" />
             <source>Compacted</source>
             <translation>Compacted</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="245" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="264" />
             <source>Date</source>
             <translation>Date</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="157" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="158" />
             <source>Default Soil Test</source>
             <translation>Default Soil Test</translation>
         </message>
@@ -15871,17 +15871,17 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Deficient</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="458" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="477" />
             <source>Delete</source>
             <translation>Delete</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="534" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="553" />
             <source>Delete soil test</source>
             <translation>Delete soil test</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="529" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="548" />
             <source>Delete the soil test from {date}?</source>
             <translation>Delete the soil test from {date}?</translation>
         </message>
@@ -15891,17 +15891,17 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Depleted</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="441" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="460" />
             <source>Edit</source>
             <translation>Edit</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="155" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="156" />
             <source>Edit Soil Test</source>
             <translation>Edit Soil Test</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="179" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="180" />
             <source>Entry</source>
             <translation>Entry</translation>
         </message>
@@ -15911,24 +15911,24 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>High</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="181" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="182" />
             <source>History</source>
             <translation>History</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="249" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="601" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="268" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="620" />
             <source>Kit (categorical)</source>
             <translation>Kit (categorical)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="250" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="629" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="269" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="648" />
             <source>Lab (ppm)</source>
             <translation>Lab (ppm)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="262" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="281" />
             <source>Loamy</source>
             <translation>Loamy</translation>
         </message>
@@ -15938,13 +15938,13 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Low</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="937" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="956" />
             <source>Lowers pH {cur:.1f} → {tgt:.1f}</source>
             <translation>Lowers pH {cur:.1f} → {tgt:.1f}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="617" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="637" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="636" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="656" />
             <source>Magnesium (Mg)</source>
             <translation>Magnesium (Mg)</translation>
         </message>
@@ -15954,78 +15954,88 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Medium</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="256" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="275" />
             <source>Mode</source>
             <translation>Mode</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="348" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="608" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="633" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="367" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="627" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="652" />
             <source>Nitrogen (N)</source>
             <translation>Nitrogen (N)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="747" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="766" />
             <source>No deficiencies — soil is adequate.</source>
             <translation>No deficiencies — soil is adequate.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="394" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="413" />
             <source>No past tests yet</source>
             <translation>No past tests yet</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="315" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="334" />
             <source>Notes</source>
             <translation>Notes</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="329" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="348" />
             <source>Past tests</source>
             <translation>Past tests</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="349" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="609" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="634" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="368" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="628" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="653" />
             <source>Phosphorus (P)</source>
             <translation>Phosphorus (P)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="350" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="610" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="635" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="369" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="629" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="654" />
             <source>Potassium (K)</source>
             <translation>Potassium (K)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="933" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="952" />
             <source>Raises pH {cur:.1f} → {tgt:.1f}</source>
             <translation>Raises pH {cur:.1f} → {tgt:.1f}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="944" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="963" />
             <source>Raises {nutrient} level {cur} → {tgt}</source>
             <translation>Raises {nutrient} level {cur} → {tgt}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="261" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="222" />
+            <source>Replace laboratory readings?</source>
+            <translation>Replace laboratory readings?</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="280" />
             <source>Sandy</source>
             <translation>Sandy</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="159" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="223" />
+            <source>Saving on the Kit page removes the ppm readings of this laboratory record. Continue?</source>
+            <translation>Saving on the Kit page removes the ppm readings of this laboratory record. Continue?</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="160" />
             <source>Soil Test — {name}</source>
             <translation>Soil Test — {name}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="220" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="239" />
             <source>Soil test not saved</source>
             <translation>Soil test not saved</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="265" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="284" />
             <source>Soil texture</source>
             <translation>Soil texture</translation>
         </message>
@@ -16035,8 +16045,8 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Sufficient</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="618" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="638" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="637" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="657" />
             <source>Sulfur (S)</source>
             <translation>Sulfur (S)</translation>
         </message>
@@ -16046,48 +16056,48 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Surplus</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="688" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="707" />
             <source>Target K</source>
             <translation>Target K</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="686" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="705" />
             <source>Target N</source>
             <translation>Target N</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="687" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="706" />
             <source>Target P</source>
             <translation>Target P</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="681" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="700" />
             <source>Target pH</source>
             <translation>Target pH</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="338" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="357" />
             <source>Trends</source>
             <translation>Trends</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="347" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="366" />
             <source>pH</source>
             <translation>pH</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="276" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="295" />
             <source>pH (0–14)</source>
             <translation>pH (0–14)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="570" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="589" />
             <source>{date} — pH {ph}, N{n} P{p} K{k}</source>
             <translation>{date} — pH {ph}, N{n} P{p} K{k}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="274" />
-            <location filename="../../ui/dialogs/soil_test_dialog.py" line="655" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="293" />
+            <location filename="../../ui/dialogs/soil_test_dialog.py" line="674" />
             <source>—</source>
             <translation>—</translation>
         </message>

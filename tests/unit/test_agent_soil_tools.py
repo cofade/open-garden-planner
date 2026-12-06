@@ -456,7 +456,7 @@ def test_rapitest_ranges_match_the_record_model():
 
     source = inspect.getsource(soil_module)  # forces the import to be real
     assert source  # the engine must be importable for this guard to mean anything
-    # K is the one asymmetry, and the reason it is easy to get wrong.
+    # N, P and K share one scale, and the reason it is easy to get wrong.
     assert RAPITEST_LEVEL_RANGES["k"] == (0, 4)
     assert RAPITEST_LEVEL_RANGES["n"] == (0, 4)
     assert RAPITEST_LEVEL_RANGES["p"] == (0, 4)

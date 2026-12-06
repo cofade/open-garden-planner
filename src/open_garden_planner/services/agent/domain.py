@@ -1147,7 +1147,7 @@ def species_key_of(spec: Any) -> str:
 #: table ``models.soil_test.KIT_LEVEL_SCALES`` the Soil Test dialog reads too (#1191).
 #: N, P and K run 0-4 (potassium gained its Depleted step so the three match); the
 #: Ca/Mg/S secondaries run 0-2.
-RAPITEST_LEVEL_RANGES: dict[str, tuple[int, int]] = dict(KIT_LEVEL_SCALES)
+RAPITEST_LEVEL_RANGES = KIT_LEVEL_SCALES
 
 #: The soil textures ``SoilTestRecord.soil_texture`` accepts.
 SOIL_TEXTURES: tuple[str, ...] = ("sandy", "loamy", "clayey", "compacted")

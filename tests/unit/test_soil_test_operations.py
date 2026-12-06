@@ -248,11 +248,12 @@ def test_a_test_recorded_with_an_upper_case_id_is_reachable_by_the_new_tools(ctx
     assert list_soil_tests(ctx, bed_id=bed.upper())["records"] == []
 
 
-def test_edit_refuses_an_old_kit_record_that_carries_ppm(ctx: OpContext) -> None:
-    """Records from before the mode field default to "kit"; one with ppm values is a lab
-    record whatever its mode says, so its ppm cannot be contradicted (package-2 review)."""
+def test_edit_refuses_a_pre_mode_record_that_carries_ppm(ctx: OpContext) -> None:
+    """A stored record with no ``mode`` key and ppm loads as laboratory (#1190), so its
+    ppm cannot be contradicted by a kit edit."""
     bed = add_bed(ctx)
-    old = SoilTestRecord(date="2026-04-01", ph=6.0, n_level=2, k_ppm=180.0, mode="kit")
+    old = SoilTestRecord.from_dict({"date": "2026-04-01", "ph": 6.0, "n_level": 2, "k_ppm": 180.0})
+    assert old.mode == "lab"
     add_soil_record(ctx, bed, old)
     before = _state(ctx)
     with pytest.raises(OperationRefused) as refused:
