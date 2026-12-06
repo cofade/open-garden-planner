@@ -38,6 +38,7 @@ from scripts.translations_records import DE as _RECORDS_TRANSLATIONS
 from scripts.translations_showcase import DE as _SHOWCASE_TRANSLATIONS
 from scripts.translations_sun_map import DE as _SUN_MAP_TRANSLATIONS
 from scripts.translations_units_prefs import DE as _UNITS_PREFS_TRANSLATIONS
+from scripts.translations_arizona import DE as _ARIZONA_TRANSLATIONS
 from scripts.translations_usda_symbols import DE as _USDA_SYMBOLS_TRANSLATIONS
 
 if sys.stdout is not None and hasattr(sys.stdout, "reconfigure"):
@@ -3655,6 +3656,10 @@ for _ctx, _strings in _GRAVEL_TRANSLATIONS.items():
 
 # ── The USDA PLANTS credit in the Data Sources dialog (#1042) ──
 for _ctx, _strings in _USDA_SYMBOLS_TRANSLATIONS.items():
+    TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
+
+# ── The Arizona lower-desert names and credit (#1042) ──
+for _ctx, _strings in _ARIZONA_TRANSLATIONS.items():
     TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
 
 # ── The network actions (#834) ──

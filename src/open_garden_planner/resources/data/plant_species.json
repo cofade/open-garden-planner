@@ -6479,10 +6479,6 @@
         "arizona_lower_desert"
       ],
       "uncertain_fields": [
-        "direct_sow_start",
-        "direct_sow_end",
-        "harvest_start",
-        "harvest_end",
         "hardiness_zone_min",
         "hardiness_zone_max",
         "ph_min",
@@ -6536,8 +6532,6 @@
         "arizona_lower_desert"
       ],
       "uncertain_fields": [
-        "harvest_start",
-        "harvest_end",
         "days_to_maturity_min",
         "days_to_maturity_max",
         "hardiness_zone_min",
@@ -6594,8 +6588,6 @@
         "arizona_lower_desert"
       ],
       "uncertain_fields": [
-        "harvest_start",
-        "harvest_end",
         "hardiness_zone_min",
         "hardiness_zone_max",
         "ph_min",

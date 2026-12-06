@@ -5231,7 +5231,7 @@ makes no second stack; the app always sets `op_context`.
 the first five below; `garden://examples` and `garden://plant-lists` came later) — `garden://plan`
 (curated `PlanSummary`), `garden://plan/raw` (uncurated snapshot dict),
 `garden://canvas.png` (full-canvas PNG, no region/layer args), `garden://
-diagnostics`, `garden://species` (bundled species DB, 123 records) — and two
+diagnostics`, `garden://species` (bundled species DB, 164 records) — and two
 read-analysis prompts, `audit-plan` and `describe-garden` (new Qt-free
 `agent_api/prompts.py`; D3 later added four more, six in all), round out the epic's
 "tools + resources + prompts" MCP surface. Four of the five D1.5 resources are one-line reuses of existing
@@ -12083,3 +12083,7 @@ loosen.
   against a fresh checklist before a release. A custom-plant copy keeps the symbol only
   while its scientific name is the bundled taxon the symbol belongs to; renaming the copy
   to another species clears it.
+- **Adding species moves pinned numbers.** The sprite-resolution golden 
+  (`scripts/make_sprite_resolution_golden.py`), the counts in `test_plant_art.py` and the
+  harness figures quoted in the ADR and pitfall docs (`test_retracted_figures.py`) all derive
+  from the species count; regenerate or update them in the same change.
