@@ -143,6 +143,10 @@ SURFACES: Final = MappingProxyType(dict((
     # #888: a plant's wood (trunk, limbs, stems). It had the default 0.78 / 0.35, and a
     # birch's pale bark mirrored the blue sky: its shaded side read grey-blue
     _surface(BARK_SURFACE, 0.92, 0.10),
+    # §4 bark, soil, mulch 0.85-0.95: a mulch bed's edge and loose chips. No detail picture:
+    # the MULCH texture's bright chips reach 4.7x its mean, past the detail texel's 2.5x
+    # headroom (``surface_detail.ALBEDO_ENCODE``) - 6 % of it would clip and its mean fall 2.9 %
+    _surface("mulch", 0.92, 0.08),
     _surface("roof_tile", 0.80, 0.15,      # #801, #884: §4 roof tiles 0.70-0.85
              SurfaceDetail("ROOF_TILES", DETAIL_UV, 256.0, 1.5, 4000.0, 0.6),
              albedo_scale=0.76),
