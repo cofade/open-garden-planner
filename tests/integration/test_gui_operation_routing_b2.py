@@ -257,10 +257,8 @@ def test_the_vertex_menu_runs_add_vertex_and_delete_vertex(
 
 def test_load_custom_plant_reaches_a_drilled_down_member(window: GardenPlannerApp) -> None:
     """A group member plant takes a species record from the panel, as it always did."""
-    from open_garden_planner.services.bundled_species_db import (
-        lookup_species,
-        merge_calendar_data,
-    )
+    from open_garden_planner.services.bundled_species_db import lookup_species
+    from open_garden_planner.ui.operations.libraries import save_custom_plant
     from open_garden_planner.ui.operations.selection import group_items
 
     layer = window.canvas_scene.active_layer
@@ -270,13 +268,16 @@ def test_load_custom_plant_reaches_a_drilled_down_member(window: GardenPlannerAp
     assert plant.parentItem() is not None
     record = lookup_species("Zucchini")
     assert record is not None
+    plant_id = save_custom_plant(
+        window._agent_host.op_context, fields=dict(record), trusted=True
+    )["plant_id"]
     manager = window.canvas_view.command_manager
     depth = manager.undo_depth
 
-    assert window.plant_database_panel._apply_species_to_item(
-        plant, merge_calendar_data(dict(record)))
+    assert window.plant_database_panel._apply_species_to_item(plant, plant_id)
 
     assert plant.metadata["plant_species"]["scientific_name"] == record["scientific_name"]
+    assert plant.metadata["plant_species"]["source_id"] == plant_id
     assert manager.undo_depth == depth + 1
 
 
@@ -292,3 +293,39 @@ def test_move_to_layer_carries_a_selected_journal_pin_along(window: GardenPlanne
     assert move_items_to_layer(None, [rect, pin], paths.id)
 
     assert (rect.layer_id, pin.layer_id) == (paths.id, paths.id)
+
+
+def test_grouping_a_constrained_selection_reports_status_not_an_error(
+    window: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1145: Ctrl+G on a constrained object refuses in the status bar, not the excepthook."""
+    from open_garden_planner.ui.operations import constraints as constraint_ops
+
+    scene = window.canvas_scene
+    layer = _layer(window, "Paths")
+    a = _add(window, RectangleItem(100.0, 100.0, 200.0, 100.0), layer)
+    b = _add(window, RectangleItem(500.0, 100.0, 200.0, 100.0), layer)
+    c = _add(window, RectangleItem(900.0, 100.0, 200.0, 100.0), layer)
+    ctx = window._agent_host.op_context
+    constraint_ops.add_constraint(
+        ctx,
+        constraint_type="HORIZONTAL",
+        a_item_id=str(a.item_id),
+        a_anchor_type="CENTER",
+        b_item_id=str(b.item_id),
+        b_anchor_type="CENTER",
+    )
+    depth = ctx.command_manager.undo_depth
+    messages: list[str] = []
+    view = window.canvas_view
+    monkeypatch.setattr(view, "set_status_message", messages.append)
+
+    scene.clearSelection()
+    a.setSelected(True)
+    c.setSelected(True)
+    view.group_selected()
+
+    assert messages, "the refusal must be a status-bar message"
+    assert "constraint" in messages[-1].lower()
+    assert a.parentItem() is None and c.parentItem() is None
+    assert ctx.command_manager.undo_depth == depth

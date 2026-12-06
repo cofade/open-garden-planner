@@ -21,6 +21,7 @@ from open_garden_planner.core.agent.library_schema import (
     PlantListsView,
     SeedPacketListView,
 )
+from open_garden_planner.core.agent.schema import ApplyCustomSpeciesResult
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import OperationDispatcher
@@ -537,9 +538,10 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             so undo does not reverse it; call this tool again with the old values.
             Plants ALREADY PLACED in a plan keep their own copy of the species data and
             are not rewritten; this tool never changes the plan. set_species assigns
-            bundled species only; a custom plant joins a plan through insert_guild (its
-            plant_id is a valid species key there) or the app's own Load Custom Plant
-            button. The result's `plant_id` is the species key of the plant. The library
+            bundled species only; apply_custom_species gives an existing plant a custom
+            one, and a custom plant also joins a plan through insert_guild (its plant_id
+            is a valid species key there) or the app's own Load Custom Plant button. The
+            result's `plant_id` is the species key of the plant. The library
             file is read back after the write; if it was not written the call is refused
             and nothing changes.
 
@@ -633,6 +635,48 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 )
             )
             return LibraryWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=False)
+        async def apply_custom_species(
+            item_id: str, plant_id: str
+        ) -> ApplyCustomSpeciesResult:
+            """Give an existing plant a custom-plant library species (one undoable step).
+
+            This is the second half of the app's species-field edit (the first half is
+            save_custom_plant, whose library write is not undoable): the record of
+            `plant_id` (from list_custom_plants) is merged with the planting calendar and
+            assigned here as one undo step. The plant KEEPS its id, its own records and
+            its links (notes, dates, seed packet, tasks); only its species data, its
+            species name and picture and, when the footprint followed the old species
+            size, its radius change. A manual spacing override or a measured current
+            spread keeps the footprint; otherwise the footprint adopts the record's
+            mature spread. The result reports the changed_fields, the new radius_cm and
+            the custom-library record (plant_id).
+
+            To give a plant a bundled species use set_species; an online record is
+            applied with apply_online_species. To edit a plant's species fields, edit the
+            custom record with save_custom_plant and then call this tool with its
+            plant_id.
+
+            Fails, and nothing changes, if plant_id is not a custom plant; the object is
+            not a plant (TREE, SHRUB or PERENNIAL); it is on a locked layer, is a group
+            member, has a geometric constraint, or already has exactly this record
+            (unchanged). A refused call changes nothing.
+
+            One Ctrl+Z (or the undo tool) restores the plant's previous species data and
+            footprint. The plant is not created or deleted: its id does not change.
+
+            Args:
+                item_id: The plant's stable UUID (from list_objects/get_object).
+                plant_id: The custom-plant id from list_custom_plants.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "apply_custom_species", item_id=item_id, plant_id=plant_id
+                )
+            )
+            return ApplyCustomSpeciesResult(**result)
 
         @r.tool(effect="app_data", gate="write_token", toolset="library",
                 additive=False, idempotent=True)

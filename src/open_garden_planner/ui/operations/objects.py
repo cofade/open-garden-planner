@@ -21,8 +21,10 @@ from open_garden_planner.ui.operations.resolve import (
     document_items,
     item_center,
     item_constraints,
+    item_is_locked,
     item_uuid,
     linked_roof_ridge,
+    object_type_name,
     require_unique_items,
     resolve_item,
 )
@@ -186,7 +188,7 @@ def create_object(
     return {
         "item_id": str(cast(Any, item).item_id),
         "action": "create",
-        "undo_description": create_cmd.description,
+        "undo_description": create_cmd.english_description,
         "x": cx,
         "y": cy,
         # False by definition for create: the link (if any) happened inside
@@ -202,7 +204,9 @@ def move_object(ctx: OpContext, *, item_id: str, dx: float, dy: float) -> dict[s
     """Main-thread body of ``move_object`` (US-D2.0)."""
     from PyQt6.QtCore import QPointF
 
-    item = resolve_item(ctx, item_id, allow_journal_pin=True, allow_group_member=True)
+    item = resolve_item(
+        ctx, item_id, allow_journal_pin=True, allow_group_member=True, include_curves=True
+    )
     return apply_object_move(
         ctx,
         item,
@@ -230,7 +234,9 @@ def set_object_position(ctx: OpContext, *, item_id: str, x: float, y: float) -> 
         canvas_width_cm=canvas.width(),
         canvas_height_cm=canvas.height(),
     )
-    item = resolve_item(ctx, item_id, allow_journal_pin=True, allow_group_member=True)
+    item = resolve_item(
+        ctx, item_id, allow_journal_pin=True, allow_group_member=True, include_curves=True
+    )
     require_unique_items(ctx, [item], action="set_object_position")
     current_x, current_y = item_center(ctx, item)
     delta = QPointF(target_x - current_x, target_y - current_y)
@@ -390,6 +396,7 @@ def apply_object_move(
         delta_frame="scene",
         uniform=len(item_deltas) == 1,
         description=QCoreApplication.translate("Commands", "Move item"),
+        english_description="Move item",
         links=[link_cmd] if link_cmd is not None else [],
     )
     moved_items = [moved for moved, _ in item_deltas]
@@ -409,7 +416,7 @@ def apply_object_move(
     return {
         "item_id": item_id,
         "action": action,
-        "undo_description": final_cmd.description,
+        "undo_description": final_cmd.english_description,
         "x": cx,
         "y": cy,
         "children_moved": len(item_deltas) - 1,
@@ -447,6 +454,9 @@ def move_item_deltas(ctx: OpContext, item: Any, delta: Any) -> list[tuple[Any, A
     from open_garden_planner.ui.canvas.items import GardenItemMixin
 
     item_deltas: list[tuple[Any, Any]] = [(item, delta)]
+    # A group can HOLD the bed: MoveItemsCommand's expand_with_bed_children walks
+    # into groups, so the preflight must too (#1174 review P0).
+    require_carried_children_unlocked(ctx, [item], moved={item})
     if isinstance(item, GardenItemMixin) and is_plant_parent_type(item.object_type):
         for child in contained_plants(ctx.scene, item, moved={item}, skip_constrained=True):
             item_deltas.append((child, delta))
@@ -478,6 +488,83 @@ def contained_plants(
         if skip_constrained and bed_child_has_constraints(scene, child_id):
             continue
         yield child
+
+
+def _child_lock_message(
+    ctx: OpContext, parent: Any, child: Any, *, verb: str, advice: str
+) -> str:
+    """The sentence that names the parent, the child and the locked layer (#1174)."""
+    layer_id = getattr(child, "layer_id", None)
+    layer = ctx.scene.get_layer_by_id(layer_id) if layer_id is not None else None
+    layer_name = getattr(layer, "name", "")
+    parent_name = getattr(parent, "name", "") or object_type_name(parent)
+    child_name = getattr(child, "name", "") or object_type_name(child)
+    return (
+        f"Cannot {verb} {parent_name}: it holds {child_name} on the locked layer "
+        f"{layer_name!r}. {advice}"
+    )
+
+
+def require_carried_children_unlocked(
+    ctx: OpContext,
+    parents: Sequence[Any],
+    *,
+    moved: set[Any],
+    skip_constrained: bool = True,
+) -> None:
+    """Refuse a move that would carry a child on a locked layer (#1174, option A).
+
+    The one rule ``move_object``, ``set_object_position``, ``move_objects`` and the
+    canvas's mouse drag share: moving a bed, container or trellis carries the plants it
+    holds, and the lock protects them too. Refused before any command runs, with
+    ``carries_locked`` naming the plant and the layer. ``moved`` and
+    ``skip_constrained`` are :func:`contained_plants`' own: a child a listed ancestor
+    already carries (a group move) and a child with its own constraints are not carried.
+    """
+    from open_garden_planner.core.commands import iter_plant_parents
+
+    for parent in iter_plant_parents(list(parents)):
+        for child in contained_plants(
+            ctx.scene, parent, moved=moved, skip_constrained=skip_constrained
+        ):
+            if item_is_locked(ctx, child):
+                raise OperationRefused(
+                    "carries_locked",
+                    _child_lock_message(
+                        ctx, parent, child, verb="move", advice="Unlock the layer first."
+                    ),
+                )
+
+
+def require_deleted_children_unlocked(
+    ctx: OpContext, items: Sequence[Any], selected_ids: set[Any]
+) -> None:
+    """Refuse a delete-with-plants that would remove a plant on a locked layer (#1174).
+
+    ``items`` is the delete's selection, ``selected_ids`` the ids already listed (those
+    were resolved and are not on a locked layer). The "keep" answer never reaches this:
+    it detaches the plants and leaves them in the plan, which the lock permits.
+    """
+    from open_garden_planner.core.commands import iter_plant_parents
+
+    for parent in iter_plant_parents(list(items)):
+        if not parent.has_children:
+            continue
+        for child_id in parent.child_item_ids:
+            if child_id in selected_ids:
+                continue
+            child = ctx.scene.find_item_by_id(child_id)
+            if child is not None and item_is_locked(ctx, child):
+                raise OperationRefused(
+                    "contains_locked",
+                    _child_lock_message(
+                        ctx,
+                        parent,
+                        child,
+                        verb="delete",
+                        advice="Unlock the layer first, or choose to keep the plants.",
+                    ),
+                )
 
 
 def bed_link_change(
@@ -529,6 +616,7 @@ def move_command(
     delta_frame: Literal["scene", "local"],
     uniform: bool,
     description: str | None = None,
+    english_description: str | None = None,
     links: Sequence[Command] = (),
 ) -> Command:
     """ONE undo step for a move: the command the drag, the nudge and the agent build.
@@ -553,9 +641,18 @@ def move_command(
             [item for item, _delta in item_deltas], item_deltas[0][1], delta_frame=delta_frame
         )
     else:
-        command = AlignItemsCommand(item_deltas, description, delta_frame=delta_frame)
+        command = AlignItemsCommand(
+            item_deltas,
+            description,
+            english_description=english_description,
+            delta_frame=delta_frame,
+        )
     if links:
-        command = CompoundCommand([command, *links], command.description)
+        command = CompoundCommand(
+            [command, *links],
+            command.description,
+            english_description=command.english_description,
+        )
     return command
 
 
@@ -674,6 +771,7 @@ def delete_items(
     selected_ids = {item_uuid(item) for item in selected} - {None}
 
     if delete_contained_plants:
+        require_deleted_children_unlocked(ctx, selected, selected_ids)
         for parent in iter_plant_parents(list(selected)):
             if not parent.has_children:
                 continue
@@ -743,6 +841,7 @@ def delete_items(
         command = CompoundCommand(
             commands,
             delete_command.description if delete_command is not None else None,
+            english_description=delete_command.english_description if delete_command is not None else None,
         )
     if command is not None:
         ctx.command_manager.execute(command)
@@ -786,7 +885,7 @@ def delete_object(
     return {
         "item_id": item_id,
         "action": "delete",
-        "undo_description": outcome.command.description,
+        "undo_description": outcome.command.english_description,
         "linked_items_deleted": len(outcome.ridges),
         "constraints_removed": len(outcome.constraints),
     }
@@ -813,6 +912,10 @@ def arrange_object(ctx: OpContext, *, item_id: str, action: str) -> dict[str, An
     """
     from open_garden_planner.core.stacking import ArrangeMode, ArrangeOutcome
     from open_garden_planner.ui.canvas.arrange import build_arrange_command
+    from open_garden_planner.ui.canvas.items.construction_item import (
+        ConstructionCircleItem,
+        ConstructionLineItem,
+    )
 
     try:
         mode = ArrangeMode(action)
@@ -823,7 +926,12 @@ def arrange_object(ctx: OpContext, *, item_id: str, action: str) -> dict[str, An
             f"{allowed}."
         ) from exc
 
-    item = resolve_item(ctx, item_id)
+    item = resolve_item(ctx, item_id, include_curves=True)
+    if isinstance(item, (ConstructionLineItem, ConstructionCircleItem)):
+        raise ValueError(
+            f"{item_id} is a {object_type_name(item)}. Construction helpers carry no layer "
+            "to arrange within. Use move_object to change its position."
+        )
 
     cmd, outcome = build_arrange_command(ctx.scene, [item], mode)
     if cmd is None:
@@ -845,8 +953,7 @@ def arrange_object(ctx: OpContext, *, item_id: str, action: str) -> dict[str, An
                 "layer; nothing to change."
             ),
             ArrangeOutcome.NOTHING_SELECTED: (
-                f"{item_id} is not on an arrangeable layer; nothing to "
-                "change."
+                f"{item_id} is not on an arrangeable layer; nothing to change."
             ),
         }
         raise ValueError(messages[outcome])
@@ -868,7 +975,7 @@ def arrange_object(ctx: OpContext, *, item_id: str, action: str) -> dict[str, An
     return {
         "item_id": item_id,
         "action": "arrange",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "x": cx,
         "y": cy,
         "stack_index": stack_index,

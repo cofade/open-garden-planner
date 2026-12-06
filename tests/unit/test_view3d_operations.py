@@ -114,6 +114,32 @@ def test_photo_settings_are_checked_against_their_ranges(
     assert caught.value.code == code
 
 
+class _FailingWriteCapture:
+    """A capture that renders nothing, so ``save_3d_photo`` reports ``write_failed``."""
+
+    recording_file = None
+
+    @staticmethod
+    def capture_blocker() -> None:
+        return None
+
+    @staticmethod
+    def write_photo(_path: Path, _size: str) -> bool:
+        return False
+
+
+def test_a_photo_that_cannot_be_written_is_refused_with_write_failed(tmp_path: Path) -> None:
+    """#1181: the refusal the description now lists."""
+    workspace = SimpleNamespace(capture=_FailingWriteCapture())
+    ctx = OpContext(SimpleNamespace(_workspace=workspace))
+    with pytest.raises(OperationRefused) as refused:
+        OPERATIONS["save_3d_photo"].fn(
+            ctx, file_path=str(tmp_path / "photo.png"), size="1080p"
+        )
+    assert refused.value.code == "write_failed"
+    assert "another path" in str(refused.value)
+
+
 def test_photo_settings_keep_what_was_not_given_and_the_focus() -> None:
     from open_garden_planner.core.scene3d.photo import PhotoSettings
 

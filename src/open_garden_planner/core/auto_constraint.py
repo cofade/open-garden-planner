@@ -85,12 +85,13 @@ def emit_for_polyline(
     no previous vertex for a tangent line) are skipped silently.
     """
     from open_garden_planner.core.commands import AddConstraintCommand
+    from open_garden_planner.ui.canvas.items.group_item import is_group_member
 
     graph = _constraint_graph(view)
     if graph is None or not snap_contexts:
         return 0
     polyline_id = getattr(polyline_item, "item_id", None)
-    if polyline_id is None:
+    if polyline_id is None or is_group_member(polyline_item):
         return 0
 
     cmd_manager = getattr(view, "command_manager", None)
@@ -99,7 +100,7 @@ def emit_for_polyline(
         if snap is None or snap.item is None:
             continue
         source_id = getattr(snap.item, "item_id", None)
-        if source_id is None or source_id == polyline_id:
+        if source_id is None or source_id == polyline_id or is_group_member(snap.item):
             continue
 
         for ctype, anchor_a, anchor_b, anchor_c, target in _constraints_for_snap(

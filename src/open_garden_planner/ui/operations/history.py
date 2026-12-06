@@ -25,7 +25,7 @@ def undo(ctx: OpContext) -> dict[str, Any]:
     manager = ctx.command_manager
     if not manager.can_undo:
         raise ValueError("Nothing to undo.")
-    description = manager.undo_description or "Unknown command"
+    description = manager.undo_english_description or "Unknown command"
     manager.undo()
     return {
         "action": "undo",
@@ -42,7 +42,7 @@ def redo(ctx: OpContext) -> dict[str, Any]:
     manager = ctx.command_manager
     if not manager.can_redo:
         raise ValueError("Nothing to redo.")
-    description = manager.redo_description or "Unknown command"
+    description = manager.redo_english_description or "Unknown command"
     manager.redo()
     return {
         "action": "redo",

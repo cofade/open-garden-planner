@@ -92,7 +92,7 @@ def _of(mcp: Any, *toolsets: str) -> set[str]:
 
 def test_filter_keeps_only_the_requested_toolsets(mcp: Any) -> None:
     every = _listed(mcp, None)
-    assert len(every) == 223  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools, two #826 north tools, four #826 camera-tour tools, two #826 reference-point tools, one #826 plant-grid tool, one #826 group-B set_objects_layer tool and the four georeference tools of #1041 (get, set, clear, calibrate).
+    assert len(every) == 229  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, two #1169 lab-soil tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools, two #826 north tools, four #826 camera-tour tools, two #826 reference-point tools, one #826 plant-grid tool, one #826 group-B set_objects_layer tool, two #1141 read tools, move_background_image (#1170), one #1168 custom-species tool, and the four georeference tools of #1041 (get, set, clear, calibrate)
     assert _listed(mcp, frozenset({"core"})) == _of(mcp, "core")
     assert _listed(mcp, frozenset({"garden", "view"})) == _of(mcp, "garden", "view")
     assert _listed(mcp, frozenset({"core", "bogus"})) == _of(mcp, "core")

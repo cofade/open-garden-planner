@@ -5,10 +5,9 @@ and the height ladder in :mod:`open_garden_planner.core.object_height` (the one
 the 3D view and the shadows read). Qt-free; nothing here mutates the plan, so no
 undo entry and no dirty flag. Units: scene centimetres (ADR-078), Y-up.
 
-Error shape: an unknown object id returns ``None`` (as ``measure_distance``);
-malformed or untrusted input (NaN, infinity, absurd coordinates, too many
-points, a wrong point form) raises ``ValueError``, which MCP reports as a tool
-error with that message.
+An unresolved target object returns ``None``. An unknown ID used as a point,
+invalid coordinates, too many points or a wrong point form raises
+``ValueError``, which MCP reports as a tool error with that message.
 """
 
 from __future__ import annotations
@@ -75,7 +74,22 @@ def _boundary_shape(snapshot: dict[str, Any]) -> tuple[dict[str, Any] | None, sm
     return None, None
 
 
-def _resolve_shape(snapshot: dict[str, Any], item_id: str) -> tuple[dict[str, Any] | None, sm.Shape | None]:
+def _index_by_id(snapshot: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Build a one-pass ``item_id -> object`` lookup for a snapshot."""
+    index: dict[str, dict[str, Any]] = {}
+    for obj in snapshot.get("objects") or []:
+        iid = obj.get("item_id")
+        if iid is not None:
+            index.setdefault(str(iid), obj)
+    return index
+
+
+def _resolve_shape(
+    snapshot: dict[str, Any],
+    item_id: str,
+    *,
+    by_id: Mapping[str, dict[str, Any]] | None = None,
+) -> tuple[dict[str, Any] | None, sm.Shape | None]:
     if item_id == BOUNDARY_ALIAS:
         obj, shape = _boundary_shape(snapshot)
         if shape is None:
@@ -84,7 +98,7 @@ def _resolve_shape(snapshot: dict[str, Any], item_id: str) -> tuple[dict[str, An
                 'this plan has no boundary object ("boundary" means an object whose name '
                 'contains boundary, property line or parcel); pass an item id instead')
         return obj, shape
-    obj = queries._find(snapshot, item_id)
+    obj = by_id.get(item_id) if by_id is not None else queries._find(snapshot, item_id)
     if obj is None:
         return None, None
     return obj, sm.shape_from_object(obj)
@@ -127,8 +141,9 @@ def measure_length(snapshot: dict[str, Any], item_id: str) -> LengthMeasurement 
 
 
 def measure_clearance(snapshot: dict[str, Any], id_a: str, id_b: str) -> Clearance | None:
-    obj_a, shape_a = _resolve_shape(snapshot, id_a)
-    obj_b, shape_b = _resolve_shape(snapshot, id_b)
+    by_id = _index_by_id(snapshot)
+    obj_a, shape_a = _resolve_shape(snapshot, id_a, by_id=by_id)
+    obj_b, shape_b = _resolve_shape(snapshot, id_b, by_id=by_id)
     if obj_a is None or obj_b is None:
         return None
     if shape_a is None or shape_b is None:
@@ -143,10 +158,15 @@ def measure_clearance(snapshot: dict[str, Any], id_a: str, id_b: str) -> Clearan
 # --- points -----------------------------------------------------------------
 
 
-def resolve_point(snapshot: dict[str, Any], spec: object) -> ResolvedPoint:
+def resolve_point(
+    snapshot: dict[str, Any],
+    spec: object,
+    *,
+    by_id: Mapping[str, dict[str, Any]] | None = None,
+) -> ResolvedPoint:
     """A point form -> scene cm: ``{x_cm, y_cm}`` or an object id string."""
     if isinstance(spec, str):
-        obj = queries._find(snapshot, spec)
+        obj = by_id.get(spec) if by_id is not None else queries._find(snapshot, spec)
         if obj is None:
             raise ValueError(f"unknown object id {spec!r}")
         cx, cy = queries.object_center(obj)
@@ -160,7 +180,7 @@ def resolve_point(snapshot: dict[str, Any], spec: object) -> ResolvedPoint:
                              y_cm=sm.finite_cm(spec["y_cm"], "y_cm"), kind="plan")
     if "lat" in spec or "lon" in spec:
         raise ValueError(
-            "{lat, lon} points are not supported yet: use plan points {x_cm, y_cm} or object ids")
+            "Geographic {lat, lon} points are not supported yet: use plan points {x_cm, y_cm} or object ids")
     raise ValueError("a point is {x_cm, y_cm} or an object id string")
 
 
@@ -171,7 +191,8 @@ def _north(snapshot: dict[str, Any]) -> float:
 
 
 def measure_points(snapshot: dict[str, Any], a: object, b: object) -> PointMeasurement:
-    pa, pb = resolve_point(snapshot, a), resolve_point(snapshot, b)
+    by_id = _index_by_id(snapshot) if isinstance(a, str) or isinstance(b, str) else None
+    pa, pb = resolve_point(snapshot, a, by_id=by_id), resolve_point(snapshot, b, by_id=by_id)
     start, end = (pa.x_cm, pa.y_cm), (pb.x_cm, pb.y_cm)
     north = _north(snapshot)
     dist = sm.distance(start, end)
@@ -189,7 +210,8 @@ def measure_path(snapshot: dict[str, Any], points: Sequence[object], closed: boo
     if not 2 <= len(points) <= sm.MAX_PATH_POINTS:
         raise ValueError(
             f"a path needs 2 to {sm.MAX_PATH_POINTS} points, got {len(points)}")
-    resolved = [resolve_point(snapshot, p) for p in points]
+    by_id = _index_by_id(snapshot) if any(isinstance(p, str) for p in points) else None
+    resolved = [resolve_point(snapshot, p, by_id=by_id) for p in points]
     coords = [(p.x_cm, p.y_cm) for p in resolved]
     legs = sm.leg_lengths(coords, bool(closed))
     total = sum(legs)
@@ -198,12 +220,13 @@ def measure_path(snapshot: dict[str, Any], points: Sequence[object], closed: boo
 
 
 def measure_to_object(snapshot: dict[str, Any], point: object, item_id: str) -> PointToObject | None:
-    obj, shape = _resolve_shape(snapshot, item_id)
+    by_id = _index_by_id(snapshot)
+    obj, shape = _resolve_shape(snapshot, item_id, by_id=by_id)
     if obj is None:
         return None
     if shape is None:
         raise ValueError("a background image has no edges to measure")
-    resolved = resolve_point(snapshot, point)
+    resolved = resolve_point(snapshot, point, by_id=by_id)
     res = sm.point_to_shape((resolved.x_cm, resolved.y_cm), shape)
     return PointToObject(
         item_id=str(item_id), name=obj.get("name"), point=resolved,
@@ -284,6 +307,7 @@ def site_extents(snapshot: dict[str, Any]) -> SiteExtents:
     counts: dict[str, int] = dict.fromkeys(names.values(), 0)
     boxes: list[tuple[float, float, float, float]] = []
     tallest: ObjectHeight | None = None
+    boundary_pair: tuple[dict[str, Any], sm.Shape | None] | None = None
     for obj in objects:
         lid = str(obj.get("layer_id") or "")
         key = names.get(lid) or "(no layer)"
@@ -292,6 +316,8 @@ def site_extents(snapshot: dict[str, Any]) -> SiteExtents:
             shape = sm.shape_from_object(obj)
         except ValueError:
             shape = None
+        if boundary_pair is None and _is_boundary(obj):
+            boundary_pair = (obj, shape)
         if shape is not None:
             boxes.append(shape.bbox)
         else:
@@ -301,9 +327,10 @@ def site_extents(snapshot: dict[str, Any]) -> SiteExtents:
         if info.height_cm is not None and (tallest is None or info.height_cm > (tallest.height_cm or 0.0)):
             tallest = info
     width, height = queries._canvas_size(snapshot)
+    boundary = _boundary_summary_from_pair(*boundary_pair) if boundary_pair is not None else None
     out = SiteExtents(
         object_count=len(objects), canvas_width_cm=width, canvas_height_cm=height,
-        layer_counts=counts, boundary=_boundary_summary(snapshot),
+        layer_counts=counts, boundary=boundary,
         tallest=None if tallest is None else ObjectHeightSummary(
             item_id=tallest.item_id, name=tallest.name, object_type=tallest.object_type,
             height_cm=tallest.height_cm or 0.0, source=tallest.source))
@@ -316,11 +343,9 @@ def site_extents(snapshot: dict[str, Any]) -> SiteExtents:
     return out
 
 
-def _boundary_summary(snapshot: dict[str, Any]) -> SiteBoundary | None:
-    try:
-        obj, shape = _boundary_shape(snapshot)
-    except ValueError:
-        return None
+def _boundary_summary_from_pair(
+    obj: dict[str, Any] | None, shape: sm.Shape | None
+) -> SiteBoundary | None:
     if shape is None or len(shape.parts) != 1 or shape.parts[0].kind == "point":
         return None
     part = shape.parts[0]
@@ -333,3 +358,5 @@ def _boundary_summary(snapshot: dict[str, Any]) -> SiteBoundary | None:
         name=None if obj is None else obj.get("name"), origin="object",
         area_cm2=area, area_m2=area / 1e4, perimeter_cm=perimeter, perimeter_m=_m(perimeter),
         closed_implicitly=implicit)
+
+

@@ -2776,11 +2776,16 @@ class PropertiesPanel(QWidget):
                             # Combine dragged + propagated into per-item deltas
                             all_deltas = [(item, delta)]
                             all_deltas.extend(propagated_deltas)
+                            if self._refuse_carried_locked(
+                                item, [moved for moved, _ in all_deltas]
+                            ):
+                                return
                             command = AlignItemsCommand(
                                 all_deltas,
                                 QCoreApplication.translate(
                                     "Commands", "Move item (constrained)"
                                 ),
+                                english_description="Move item (constrained)",
                                 delta_frame="local",
                             )
                             if self._command_manager:
@@ -2789,6 +2794,8 @@ class PropertiesPanel(QWidget):
                             return
 
         # No constraints or no propagation - simple move
+        if self._refuse_carried_locked(item, [item]):
+            return
         command = MoveItemsCommand([item], move_delta, delta_frame="local")
         if self._command_manager:
             self._command_manager.execute(command)
@@ -2878,6 +2885,46 @@ class PropertiesPanel(QWidget):
         # The typed value was never applied; put the field back on the model.
         self._refresh_field_values()
         return True
+
+    def _refuse_carried_locked(
+        self, item: QGraphicsItem, moved_items: list[QGraphicsItem]
+    ) -> bool:
+        """Refuse a panel move that would carry a plant on a locked layer (#1174).
+
+        The panel builds its move command itself, so it runs the SAME preflight as
+        ``move_objects`` / the nudge: every moved bed, container or trellis (and those
+        inside a group) may not carry a child on a locked layer. A refusal leaves the
+        plan and the undo stack untouched and puts the typed values back.
+        """
+        scene = item.scene()
+        views = scene.views() if scene is not None else []
+        view = next(
+            (v for v in views if hasattr(v, "nudge_refusal_messages")), None
+        )
+        if view is None:
+            return False
+
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.objects import (
+            require_carried_children_unlocked,
+        )
+
+        try:
+            require_carried_children_unlocked(
+                view.operation_context, list(moved_items), moved=set(moved_items)
+            )
+        except OperationRefused as refused:
+            self._show_status_message(
+                message_for(view.nudge_refusal_messages(), refused), item
+            )
+            self._history_refresh = True
+            try:
+                self._refresh_field_values()
+            finally:
+                self._history_refresh = False
+            return True
+        return False
 
     def _show_status_message(self, message: str, item: QGraphicsItem) -> None:
         """Show *message* in the canvas view's status bar, if one is attached."""

@@ -1066,3 +1066,89 @@ def test_angle_tool_accepts_distinct_anchor_types_and_warns_on_infeasible(
     # Rigid rectangle cannot satisfy 60° on its own anchors -> user-facing warning shown.
     assert len(warnings) == 1
     assert ctx.scene.constraint_graph.constraints == {}
+
+
+@pytest.mark.parametrize("ctype", ["HORIZONTAL", "VERTICAL", "DISTANCE", "COINCIDENT", "FIXED"])
+def test_constraints_on_group_members_are_refused_for_agent_and_gui(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch, ctype: str
+) -> None:
+    """#1145: neither the agent (add_constraint) nor GUI (apply_constraint) can constrain a group member."""
+    from open_garden_planner.core.measure_snapper import AnchorType
+    from open_garden_planner.ui.operations.selection import group_objects
+
+    m1 = _rect(ctx, 100.0, 100.0)
+    m2 = _rect(ctx, 300.0, 100.0)
+    outside = _rect(ctx, 600.0, 200.0)
+    group_objects(ctx, item_ids=[m1, m2])
+
+    before = _state(ctx)
+    depth = ctx.command_manager.undo_depth
+
+    kwargs: dict[str, object] = {"constraint_type": ctype, "a_item_id": m1}
+    if ctype != "FIXED":
+        kwargs["b_item_id"] = outside
+    if ctype == "DISTANCE":
+        kwargs["value"] = 500.0
+
+    with pytest.raises(OperationRefused) as exc:
+        ops.add_constraint(ctx, **kwargs)  # type: ignore[arg-type]
+    assert exc.value.code == "group_member"
+    assert ctx.scene.constraint_graph.constraints == {}
+    assert ctx.command_manager.undo_depth == depth
+    assert _state(ctx) == before
+
+    # GUI path (CanvasView.apply_constraint) refuses with the same rule and shows a status message.
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.core.measure_snapper import AnchorPoint
+
+    messages: list[str] = []
+    monkeypatch.setattr(ctx.view, "set_status_message", lambda msg: messages.append(msg))
+    item_m1 = ctx.scene.find_item_by_id(uuid.UUID(m1))
+    item_out = ctx.scene.find_item_by_id(uuid.UUID(outside))
+    anchor_a = AnchorPoint(QPointF(150.0, 150.0), AnchorType.CENTER, item_m1, 0)
+    anchor_b = (
+        None
+        if ctype == "FIXED"
+        else AnchorPoint(QPointF(650.0, 250.0), AnchorType.CENTER, item_out, 0)
+    )
+    ct = ConstraintType[ctype]
+    ctx.view.apply_constraint(
+        ct,
+        anchor_a,
+        anchor_b,
+        value=500.0 if ctype == "DISTANCE" else None,
+    )
+    assert ctx.scene.constraint_graph.constraints == {}
+    assert ctx.command_manager.undo_depth == depth
+    assert messages and "group member" in messages[0].lower()
+
+
+def test_grouping_a_constrained_object_is_refused(ctx: OpContext) -> None:
+    """#1145: a constrained object must not become a group member either.
+
+    Constraint creation refuses group members; the inverse transition (grouping an
+    already-constrained object) would create the same stranded state after the fact.
+    """
+    from open_garden_planner.ui.operations.selection import group_items
+
+    a = _rect(ctx, 100.0, 100.0)
+    b = _rect(ctx, 500.0, 100.0)
+    c = _rect(ctx, 900.0, 100.0)
+    ops.add_constraint(
+        ctx,
+        constraint_type="HORIZONTAL",
+        a_item_id=a,
+        a_anchor_type="CENTER",
+        b_item_id=b,
+        b_anchor_type="CENTER",
+    )
+    depth = ctx.command_manager.undo_depth
+    a_item = ctx.scene.find_item_by_id(uuid.UUID(a))
+    c_item = ctx.scene.find_item_by_id(uuid.UUID(c))
+    with pytest.raises(OperationRefused) as refused:
+        group_items(ctx, [a_item, c_item])
+    assert "constraint" in str(refused.value).lower()
+    assert "remove_constraints" in str(refused.value)
+    assert ctx.command_manager.undo_depth == depth
+    assert a_item.parentItem() is None and c_item.parentItem() is None

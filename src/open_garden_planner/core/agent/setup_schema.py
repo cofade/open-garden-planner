@@ -113,12 +113,20 @@ class SeasonList(BaseModel):
     seasons: list[Season] = Field(description="Linked seasons, oldest year first.")
 
 
+class PermacultureAutoAssignState(BaseModel):
+    """Result of ``get_permaculture_auto_assign`` (#1141)."""
+
+    enabled: bool = Field(
+        description="True when automatic food-forest layer assignment is enabled for this plan."
+    )
+
+
 class SetupWriteResult(BaseModel):
     """Outcome of a plan-setup write tool."""
 
     action: str = Field(description="The tool that ran, for example 'set_canvas_size'.")
     undo_description: str | None = Field(
-        description="The label of the ONE undo step the call pushed (in the user's language), "
+        description="The label of the ONE undo step the call pushed (in English), "
         "or null for create_season, which writes a file and pushes none."
     )
     details: dict[str, Any] = Field(
@@ -147,7 +155,7 @@ class NorthOrientationResult(BaseModel):
 
     action: str = Field(description="Always 'set_north_orientation'.")
     undo_description: str = Field(
-        description="The label of the ONE undo step the call pushed (in the user's language)."
+        description="The label of the ONE undo step the call pushed (in English)."
     )
     north_angle_deg: float = Field(
         description="True north now, degrees clockwise from plan-up, 0 to under 360."

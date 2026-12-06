@@ -27,6 +27,7 @@ crosses a BaseModel is a contract, and only the transport exercises it.
 from __future__ import annotations
 
 import asyncio
+import json
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -2470,3 +2471,197 @@ def test_set_object_height_over_the_real_transport(canvas: Any, qtbot: Any) -> N
     assert dirty_before is False
     assert manager.is_dirty is True
     assert stack.can_undo
+
+
+def _curve_item(kind: str, layer_id: Any) -> Any:
+    """One real curve or construction item for the #1131 transport matrix."""
+    from open_garden_planner.ui.canvas.items.construction_item import (
+        ConstructionCircleItem,
+        ConstructionLineItem,
+    )
+
+    if kind == "arc":
+        return ArcItem(
+            QPointF(300.0, 300.0), 60.0, 0.0, 90.0, name="curve", layer_id=layer_id
+        )
+    if kind == "bezier":
+        return BezierItem(
+            [QPointF(500.0, 300.0), QPointF(700.0, 300.0)],
+            [QPointF(560.0, 240.0), QPointF(640.0, 360.0)],
+            [QPointF(540.0, 240.0), QPointF(660.0, 360.0)],
+            name="curve",
+            layer_id=layer_id,
+        )
+    if kind == "construction_line":
+        return ConstructionLineItem(QPointF(100.0, 100.0), QPointF(200.0, 200.0))
+    return ConstructionCircleItem(400.0, 400.0, 50.0)
+
+
+def _result_text(result: Any) -> str:
+    if result.isError:
+        return result.content[0].text
+    return json.dumps(result.structuredContent)
+
+
+@pytest.mark.parametrize(
+    "kind", ["arc", "bezier", "construction_line", "construction_circle"]
+)
+def test_pre_package_2_tools_address_curves_over_mcp(
+    canvas: Any, qtbot: Any, kind: str
+) -> None:
+    """#1131: every pre-package-2 tool resolves curve/construction ids over the real MCP client.
+
+    Supported writes succeed as one undo step; a refused edit names the resolved kind,
+    never "No object with id", and leaves the undo stack untouched. Construction helpers
+    carry no layer, so layer/arrange calls refuse with that reason.
+    """
+    from open_garden_planner.models.layer import Layer
+
+    view = canvas
+    scene = view.scene()
+    # A second item on the layer gives arrange_object something to reorder.
+    scene.addItem(RectangleItem(0.0, 0.0, 50.0, 50.0, layer_id=scene.active_layer.id))
+    item = _curve_item(kind, scene.active_layer.id)
+    scene.addItem(item)
+    item_id = str(item.item_id)
+    extra = Layer(name="Extra")
+    scene.add_layer(extra)
+    server, _ = start_server(_providers(view), write_token=TOKEN, writes_enabled=True)
+    out: dict[str, Any] = {}
+
+    async def body(ctx: Any) -> None:
+        http_client, ClientSession, url = ctx
+        async with (
+            http_client(url, headers={"Authorization": f"Bearer {TOKEN}"}) as (r, w, _),
+            ClientSession(r, w) as session,
+        ):
+            await session.initialize()
+
+            async def call(name: str, args: dict[str, Any]) -> Any:
+                return await session.call_tool(name, args)
+
+            async def depth() -> int:
+                res = await call("get_history", {})
+                return int(res.structuredContent["undo_depth"])
+
+            start = await depth()
+            for name, args in (
+                ("move_object", {"item_id": item_id, "dx": 10.0, "dy": 5.0}),
+                ("set_object_position", {"item_id": item_id, "x": 450.0, "y": 350.0}),
+            ):
+                res = await call(name, args)
+                out[name] = (res.isError, _result_text(res), await depth() - start)
+                assert not res.isError, out[name]
+                undone = await call("undo", {})
+                assert not undone.isError
+                assert await depth() == start
+
+            res = await call("list_object_properties", {"item_id": item_id})
+            out["list_object_properties"] = (
+                res.isError, _result_text(res), await depth() - start
+            )
+            assert not res.isError
+            assert out["list_object_properties"][2] == 0
+
+            has_layer = kind in ("arc", "bezier")
+            res = await call(
+                "set_object_layer", {"item_id": item_id, "layer_id": str(extra.id)}
+            )
+            out["set_object_layer"] = (res.isError, _result_text(res), await depth() - start)
+            if has_layer:
+                assert not res.isError, out["set_object_layer"]
+                assert await depth() == start + 1
+                assert not (await call("undo", {})).isError
+                assert await depth() == start
+            else:
+                assert res.isError and "no layer" in out["set_object_layer"][1]
+                assert await depth() == start
+
+            res = await call(
+                "arrange_object", {"item_id": item_id, "action": "bring_to_front"}
+            )
+            out["arrange_object"] = (res.isError, _result_text(res), await depth() - start)
+            if has_layer:
+                # Curves are arrangeable; a layering no-op is still an addressed item,
+                # never the pre-#1131 "No object with id".
+                if res.isError:
+                    assert "nothing to change" in out["arrange_object"][1]
+                    assert await depth() == start
+                else:
+                    assert await depth() == start + 1
+                    assert not (await call("undo", {})).isError
+                    assert await depth() == start
+            else:
+                assert res.isError and "no layer" in out["arrange_object"][1]
+                assert await depth() == start
+
+            refusals = (
+                ("resize_object",
+                 {"item_id": item_id, "width": 100.0, "height": 100.0, "radius": None}),
+                ("rotate_object",
+                 {"item_id": item_id, "angle": 45.0, "relative": False}),
+                ("set_vertex",
+                 {"item_id": item_id, "index": 0, "x": 10.0, "y": 10.0}),
+                ("add_vertex",
+                 {"item_id": item_id, "index": 0, "x": 10.0, "y": 10.0}),
+                ("delete_vertex", {"item_id": item_id, "index": 0}),
+                ("set_object_properties",
+                 {"item_ids": [item_id], "properties": {"fill_color": "#FF0000"}}),
+                ("change_object_type",
+                 {"item_ids": [item_id], "object_type": "GARDEN_BED"}),
+                ("set_object_height", {"item_id": item_id, "height_cm": 100.0}),
+            )
+            for name, args in refusals:
+                res = await call(name, args)
+                text = _result_text(res)
+                out[name] = (res.isError, text, await depth() - start)
+                assert res.isError, (name, text)
+                assert "No object with id" not in text, (name, text)
+                assert await depth() == start, (name, text)
+                if name in (
+                    "resize_object", "rotate_object", "set_vertex", "add_vertex",
+                    "delete_vertex", "set_object_properties", "change_object_type",
+                ):
+                    assert kind in text, (name, text)
+                if kind in ("construction_line", "construction_circle") and name in (
+                    "set_vertex", "add_vertex", "delete_vertex",
+                ):
+                    assert "resize_object" not in text, (name, text)
+            if has_layer:
+                # A locked curve must hear its permanent kind restriction, not "unlock
+                # it first": unlocking cannot make a rotate/resize possible (#1131).
+                locked = await call("lock_object_position", {"item_id": item_id})
+                out["lock_curve"] = (
+                    locked.isError, _result_text(locked), await depth() - start
+                )
+                assert not locked.isError, out["lock_curve"]
+                for name, args in (
+                    ("resize_object",
+                     {"item_id": item_id, "width": 100.0, "height": 100.0, "radius": None}),
+                    ("rotate_object",
+                     {"item_id": item_id, "angle": 45.0, "relative": False}),
+                    ("set_vertex",
+                     {"item_id": item_id, "index": 0, "x": 10.0, "y": 10.0}),
+                    ("add_vertex",
+                     {"item_id": item_id, "index": 0, "x": 10.0, "y": 10.0}),
+                    ("delete_vertex", {"item_id": item_id, "index": 0}),
+                ):
+                    res = await call(name, args)
+                    text = _result_text(res)
+                    assert res.isError, (name, text)
+                    assert kind in text and "unlock" not in text.lower(), (name, text)
+                    assert "set_curve_geometry" in text, (name, text)
+                unlocked = await call("unlock_object_position", {"item_id": item_id})
+                assert not unlocked.isError
+                assert not (await call("undo", {})).isError
+                assert not (await call("undo", {})).isError
+                assert await depth() == start
+            body.out = out  # type: ignore[attr-defined]
+
+    try:
+        _run(server, body, qtbot)
+    finally:
+        server.stop()
+    out = body.out  # type: ignore[attr-defined]
+    assert out["move_object"][2] == 1
+    assert out["set_object_position"][2] == 1

@@ -236,7 +236,7 @@ def apply_task_status(
     _refresh_tasks_view(ctx)
     return {
         "action": "set_task_status",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "task_id": task_id,
         "status": status,
         "done_date": done_date,
@@ -338,12 +338,55 @@ def apply_propagation_steps(
     step_id, start, end = changing[-1]
     return {
         "action": action,
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "species_key": key,
         "step_id": step_id,
         "start": start,
         "end": end,
     }
+
+
+@operation(domain="plan_data", effect="read", gate="open")
+def get_propagation_dates(
+    ctx: OpContext, *, species_key: str | None = None
+) -> dict[str, Any]:
+    """Read stored propagation date overrides for all species or one species (#1141)."""
+    from open_garden_planner.models.propagation import STEP_IDS
+
+    filter_key: str | None = None
+    if species_key is not None:
+        if not isinstance(species_key, str) or not species_key.strip():
+            raise OperationRefused(
+                "unknown_species",
+                "species_key must be a non-empty string or omitted to read all overrides.",
+            )
+        filter_key = species_key.strip().lower()
+
+    step_rank = {sid: idx for idx, sid in enumerate(STEP_IDS)}
+    overrides: list[dict[str, str]] = []
+    for raw_key, steps in sorted(ctx.project_manager.propagation_overrides.items()):
+        norm_key = str(raw_key).strip().lower()
+        if filter_key is not None and norm_key != filter_key:
+            continue
+        if not isinstance(steps, dict):
+            continue
+        for step_id, dates in sorted(
+            steps.items(), key=lambda pair: (step_rank.get(str(pair[0]), 99), str(pair[0]))
+        ):
+            if not isinstance(dates, dict):
+                continue
+            start = dates.get("start")
+            end = dates.get("end")
+            if isinstance(start, str) and isinstance(end, str):
+                overrides.append(
+                    {
+                        "species_key": norm_key,
+                        "step_id": str(step_id),
+                        "start": start,
+                        "end": end,
+                    }
+                )
+    return {"species_key": filter_key, "overrides": overrides}
 
 
 @operation(domain="plan_data", effect="plan_write", gate="write_token")
@@ -536,7 +579,7 @@ def replace_bed_records(
     names = record_ops.names_by_id(ctx)
     return {
         "action": "set_planting_records",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "bed_id": canonical,
         "removed": len(old_bed),
         "added": len(new_rows),
@@ -669,7 +712,7 @@ def set_amendment_preferences(
     ctx.command_manager.execute(cmd)
     result = _amendment_preferences(ctx)
     result["action"] = "set_amendment_preferences"
-    result["undo_description"] = cmd.description
+    result["undo_description"] = cmd.english_description
     return result
 
 
@@ -798,7 +841,7 @@ def apply_shopping_item(
     ctx.command_manager.execute(cmd)
     return {
         "action": "set_shopping_item",
-        "undo_description": cmd.description,
+        "undo_description": cmd.english_description,
         "item_id": item_id,
         "excluded": bool(pm.is_shopping_item_excluded(item_id)),
         "price_each": pm.shopping_list_prices.get(item_id),

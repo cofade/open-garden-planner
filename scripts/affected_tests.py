@@ -66,10 +66,11 @@ import argparse
 import ast
 import json
 import re
+import sqlite3
 import subprocess  # nosec B404 - fixed git commands, no shell
 import sys
 import tomllib
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -602,7 +603,89 @@ def _names_file(text: str, rel: str) -> bool:
     return rel in text or (name in text and (not parent or parent in text))
 
 
-def classify(repo: Repository, rel: str) -> Change:
+def _normalize_rel(path_str: str, root: Path) -> str | None:
+    """Normalize a coverage file path to a repo-relative forward-slash path, or None if outside."""
+    cleaned = path_str.replace("\\", "/")
+    root_norm = str(root.resolve()).replace("\\", "/").rstrip("/")
+    if cleaned.lower().startswith(root_norm.lower() + "/"):
+        return cleaned[len(root_norm) + 1 :]
+    p = Path(path_str)
+    if p.is_absolute():
+        try:
+            return p.resolve().relative_to(root.resolve()).as_posix()
+        except ValueError:
+            return None
+    return cleaned.lstrip("./")
+
+
+def _test_file_from_context(context: str) -> str | None:
+    """Extract a test file path (``tests/...py``) from a pytest-cov dynamic context string."""
+    if not context:
+        return None
+    node_id = context.split("|", 1)[0].strip()
+    file_part = node_id.split("::", 1)[0].replace("\\", "/").lstrip("./")
+    if is_test_file(file_part):
+        return file_part
+    return None
+
+
+def build_coverage_map(coverage_db: Path, root: Path) -> dict[str, list[str]]:
+    """Build a compact ``{source_rel: [test_file_rel, ...]}`` map from a ``--cov-context=test`` DB (#1109)."""
+    mapping: dict[str, set[str]] = {}
+    conn = sqlite3.connect(f"{coverage_db.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        tables = {
+            row[0]
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        files_by_id: dict[int, str] = {}
+        for fid, fpath in conn.execute("SELECT id, path FROM file"):
+            rel = _normalize_rel(str(fpath), root)
+            if rel is not None:
+                files_by_id[int(fid)] = rel
+        contexts_by_id: dict[int, str] = {}
+        for cid, ctx in conn.execute("SELECT id, context FROM context"):
+            test_rel = _test_file_from_context(str(ctx))
+            if test_rel is not None:
+                contexts_by_id[int(cid)] = test_rel
+        for table in ("line_bits", "arc"):
+            if table not in tables:
+                continue
+            for fid, cid in conn.execute(f"SELECT DISTINCT file_id, context_id FROM {table}"):  # nosec B608 - fixed allowlisted table names
+                src_rel = files_by_id.get(int(fid))
+                test_rel = contexts_by_id.get(int(cid))
+                if src_rel is not None and test_rel is not None:
+                    mapping.setdefault(src_rel, set()).add(test_rel)
+    finally:
+        conn.close()
+    return {src: sorted(tests) for src, tests in sorted(mapping.items())}
+
+
+def load_coverage_map(path: Path, root: Path) -> dict[str, set[str]]:
+    """Load a compact JSON coverage map or a raw ``.coverage`` SQLite database (#1109)."""
+    with path.open("rb") as stream:
+        raw_head = stream.read(16)
+    if raw_head.startswith(b"SQLite format 3"):
+        built = build_coverage_map(path, root)
+        return {src: set(tests) for src, tests in built.items()}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    files_map = data.get("files", data) if isinstance(data, dict) else {}
+    out: dict[str, set[str]] = {}
+    if isinstance(files_map, dict):
+        for src, tests in files_map.items():
+            if isinstance(src, str) and isinstance(tests, list):
+                out[src.replace("\\", "/")] = {
+                    str(t).replace("\\", "/") for t in tests if isinstance(t, str)
+                }
+    return out
+
+
+def classify(
+    repo: Repository,
+    rel: str,
+    *,
+    coverage_map: Mapping[str, set[str]] | None = None,
+) -> Change:
     """Apply every rule to one changed file."""
     change = Change(rel)
     name = rel.rsplit("/", 1)[-1]
@@ -637,13 +720,21 @@ def classify(repo: Repository, rel: str) -> Change:
             change.full = f"{rel} was deleted or moved; its importers are not known"
             change.level = HARNESS
             return change
-        change.selected |= repo.tests_reaching(_rule_targets(repo, rel))
+        static_selected = repo.tests_reaching(_rule_targets(repo, rel))
+        change.selected |= static_selected
+        if coverage_map and rel in coverage_map:
+            cov_tests = {t for t in coverage_map[rel] if t in repo.tests}
+            change.selected |= cov_tests
+            change.direct |= cov_tests
         if rule == 4 and repo.dynamic:
             change.full = (f"a computed import with no literal prefix in "
                            f"{sorted(repo.dynamic)[0]} can load any module")
             change.level = CLOSURE
             return change
-        if rule == 4 and not change.selected:
+        # The map may ADD evidence, never suppress the static floor: a source no
+        # static test reaches is still a FULL (harness) run even when a stale map
+        # happens to name one test (#1109 review).
+        if rule == 4 and not static_selected:
             change.full, change.level = f"no test file reaches {rel}", HARNESS
             return change
     elif rel.startswith(("src/", "tests/", "scripts/")):
@@ -714,8 +805,13 @@ def _commands(repo: Repository, files: list[str]) -> list[str]:
     return commands
 
 
-def select(repo: Repository, files: Iterable[str]) -> Selection:
-    changes = [classify(repo, rel) for rel in sorted(set(files))]
+def select(
+    repo: Repository,
+    files: Iterable[str],
+    *,
+    coverage_map: Mapping[str, set[str]] | None = None,
+) -> Selection:
+    changes = [classify(repo, rel, coverage_map=coverage_map) for rel in sorted(set(files))]
     full = [change.full for change in changes if change.full]
     selected = sorted(set().union(*(change.selected for change in changes)))
     direct = set().union(*(change.direct for change in changes))
@@ -798,13 +894,40 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--files", nargs="+", help="the changed files (no git)")
     parser.add_argument("--root", type=Path, default=ROOT, help="the repository checkout")
     parser.add_argument("--json", action="store_true", help="print JSON")
+    parser.add_argument(
+        "--coverage-map",
+        type=Path,
+        default=None,
+        help="optional per-test coverage map (JSON or .coverage SQLite DB) to union with the static graph (#1109)",
+    )
+    parser.add_argument(
+        "--build-coverage-map",
+        type=Path,
+        default=None,
+        help="build a compact JSON coverage map from a --cov-context=test .coverage SQLite DB and exit (#1109)",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="output path for --build-coverage-map (stdout if omitted)",
+    )
     args = parser.parse_args(argv)
     root = args.root.resolve()
+    if args.build_coverage_map is not None:
+        cov_files = build_coverage_map(args.build_coverage_map, root)
+        payload = json.dumps({"version": 1, "files": cov_files}, indent=2)
+        if args.output is not None:
+            args.output.write_text(payload + "\n", encoding="utf-8")
+        else:
+            print(payload)
+        return 0
     if not (root / "tests").is_dir():
         parser.error(f"{root} has no tests/ folder")
     files = [f.replace("\\", "/") for f in args.files] if args.files else changed_files(root, args.base)
+    cov_map = load_coverage_map(args.coverage_map, root) if args.coverage_map is not None else None
     repo = Repository.scan(root)
-    selection = select(repo, files)
+    selection = select(repo, files, coverage_map=cov_map)
     print(json.dumps(as_json(selection, repo), indent=2) if args.json else report(selection))
     return 0
 

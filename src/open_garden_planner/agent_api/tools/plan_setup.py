@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 import anyio
 
+from open_garden_planner.agent_api.registry import doc_values
 from open_garden_planner.core.agent.setup_schema import (
     BackgroundImageList,
     GardenLocationResult,
@@ -21,9 +22,11 @@ from open_garden_planner.core.agent.setup_schema import (
     GuideList,
     NorthOrientation,
     NorthOrientationResult,
+    PermacultureAutoAssignState,
     SeasonList,
     SetupWriteResult,
 )
+from open_garden_planner.services.agent.paths import read_path_rule
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import OperationDispatcher
@@ -69,6 +72,18 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         """
         result = await anyio.to_thread.run_sync(lambda: providers.call("list_guides"))
         return GuideList(**result)
+
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def get_permaculture_auto_assign() -> PermacultureAutoAssignState:
+        """Read whether automatic food-forest layer assignment is enabled on the plan.
+
+        Returns the current state of the Layers panel's permaculture auto-assign switch
+        changed by set_permaculture_auto_assign.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("get_permaculture_auto_assign")
+        )
+        return PermacultureAutoAssignState(**result)
 
     if r.writes_active:
 
@@ -241,7 +256,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             return SetupWriteResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="core",
-                additive=True, idempotent=False)
+                additive=True, idempotent=False, paths=("file_path",))
+        @doc_values(path_rule=read_path_rule())
         async def import_background_image(file_path: str) -> SetupWriteResult:
             """Add an image file as a background under the drawing (one undoable step).
 
@@ -255,8 +271,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             image, or if it cannot be decoded (too large or damaged).
 
             Args:
-                file_path: Path of the image file on this computer; a relative path is
-                    taken from the plan's folder.
+                file_path: Path of the image file on this computer. {path_rule}
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call("import_background_image", file_path=file_path)
@@ -285,6 +300,40 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call(
                     "set_background_image", image_id=image_id, opacity=opacity, locked=locked
+                )
+            )
+            return SetupWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=False, idempotent=False)
+        async def move_background_image(image_id: str, dx: float, dy: float) -> SetupWriteResult:
+            """Move a background image by a relative offset in scene centimetres (one undoable step).
+
+            The same frame and sign convention as move_objects: the canvas is CAD Y-up,
+            so a positive dx moves the image EAST (right), a negative dx WEST (left), a
+            positive dy NORTH (up on the plan) and a negative dy SOUTH (down). To move an
+            image south, pass a NEGATIVE dy. list_background_images reports the image's
+            SOUTH-WEST corner as x_cm/y_cm; after this call that corner is at
+            (x_cm + dx, y_cm + dy). width_cm/height_cm and scale_factor do not change.
+
+            The image is NOT clamped to the canvas: the app's mouse drag and arrow keys
+            let a background image overhang the plan edge, and this matches them. A GUI
+            drag of a LONE image commits through this operation; a mixed selection that
+            also contains objects keeps the generic drag command, so this tool still moves
+            one image per call. One Ctrl+Z restores the old position exactly.
+
+            Fails, changing nothing, if image_id is unknown, if the image is locked
+            (unlock it first with set_background_image(image_id, locked=false)), if a
+            value is not a finite number, or if dx and dy are both 0.
+
+            Args:
+                image_id: The image's id (from list_background_images).
+                dx: Eastward offset in scene cm (negative = west).
+                dy: Northward offset in scene cm (negative = south).
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "move_background_image", image_id=image_id, dx=dx, dy=dy
                 )
             )
             return SetupWriteResult(**result)
@@ -345,7 +394,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             return SetupWriteResult(**result)
 
         @r.tool(effect="file", gate="write_token", toolset="garden",
-                additive=False, idempotent=True)
+                additive=False, idempotent=True, paths=("file_path",))
+        @doc_values(path_rule=read_path_rule())
         async def create_season(
             year: int, file_path: str | None = None, keep_plants: bool = False
         ) -> SetupWriteResult:
@@ -362,13 +412,14 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
             Fails if the plan has never been saved (save_plan first), if year is not a whole
             number from 2000 to 2100, if the plan is that year's season or already links
-            that year in another file, if file_path does not end in .ogp, its folder does not exist, it is
-            the plan's own file, or it already exists.
+            that year in another file, if the folder of file_path does not exist, if it is
+            the plan's own file, or if it already exists.
 
             Args:
                 year: The new season's year.
-                file_path: Where to write it; leave out for the default name. A relative
-                    path is taken from the saved plan's folder.
+                file_path: Where to write it; leave it out for the default name. The
+                    file gets the .ogp suffix (a different suffix is replaced), and an
+                    existing season file is refused, never overwritten. {path_rule}
                 keep_plants: True to carry annual plants over as well.
             """
             result = await anyio.to_thread.run_sync(

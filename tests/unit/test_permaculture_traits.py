@@ -21,7 +21,8 @@ def test_roundtrip_unknowns_and_deduplication():
     assert species.raw_data["unrecognized_permaculture_layer"] == "future"
     assert species.raw_data["unrecognized_functions"] == ["future"]
     assert PlantSpeciesData.from_dict(species.to_dict()) == species
-    assert {f.name for f in fields(species)} == set(species.to_dict())
+    # usda_symbol is optional: it is serialized only when a bundled species carries one
+    assert {f.name for f in fields(species)} - {"usda_symbol"} == set(species.to_dict())
     a, b = PlantSpeciesData("A", "A"), PlantSpeciesData("B", "B")
     a.functions.append(PlantFunction.DYE)
     assert b.functions == []

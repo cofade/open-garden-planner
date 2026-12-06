@@ -59,6 +59,7 @@ def _full_spec() -> PlantSpeciesData:
         data_source="custom",
         source_id="42",
         description="Classic garden tomato.",
+        usda_symbol="SOLY2",
         indoor_sow_start=-8,
         indoor_sow_end=-6,
         direct_sow_start=2,
@@ -134,3 +135,9 @@ class TestPlantSpeciesDataRoundTrip:
         assert revived.p_demand is None
         assert revived.k_demand is None
         assert revived.nutrient_demand == "heavy"
+
+
+def test_an_empty_usda_symbol_stays_out_of_the_serialized_form() -> None:
+    species = PlantSpeciesData("Lactuca sativa", "Lettuce")
+    assert "usda_symbol" not in species.to_dict()
+    assert PlantSpeciesData.from_dict(species.to_dict()).usda_symbol == ""

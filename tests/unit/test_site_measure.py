@@ -404,3 +404,38 @@ class TestClearanceBounds:
         b = _shape({"type": "circle", "center_x": 500, "center_y": 0, "radius": 10})
         with pytest.raises(ValueError, match="too many edges"):
             sm.clearance(a, b)
+
+
+class TestFollowUps1117:
+    def test_geographic_point_error_does_not_start_with_brace(self) -> None:
+        snap = _snapshot()
+        with pytest.raises(ValueError, match="not supported yet") as exc_info:
+            q.measure_points(snap, {"lat": 33.0, "lon": -111.0}, {"x_cm": 0.0, "y_cm": 0.0})
+        assert not str(exc_info.value).startswith("{")
+
+    def test_multi_object_queries_build_index_once_without_linear_find(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from open_garden_planner.core.agent import queries
+
+        snap = _snapshot()
+        snap["objects"] = [
+            {"type": "rectangle", "item_id": "a", "name": "Boundary", "x": 0, "y": 0, "width": 100, "height": 100},
+            {"type": "rectangle", "item_id": "b", "x": 200, "y": 0, "width": 100, "height": 100},
+            {"type": "rectangle", "item_id": "c", "x": 400, "y": 0, "width": 100, "height": 100},
+        ]
+
+        def _forbid_find(*_args: object, **_kwargs: object) -> None:
+            raise AssertionError("linear queries._find should not be called in indexed site queries")
+
+        monkeypatch.setattr(queries, "_find", _forbid_find)
+        path = q.measure_path(snap, ["a", "b", "c"])
+        assert path.total_cm == pytest.approx(400.0)
+        pts = q.measure_points(snap, "a", "c")
+        assert pts.distance_cm == pytest.approx(400.0)
+        clr = q.measure_clearance(snap, "a", "b")
+        assert clr is not None and clr.distance_cm == pytest.approx(100.0)
+        to_obj = q.measure_to_object(snap, "a", "b")
+        assert to_obj is not None and to_obj.distance_cm == pytest.approx(150.0)
+        ext = q.site_extents(snap)
+        assert ext.boundary is not None and ext.boundary.item_id == "a"

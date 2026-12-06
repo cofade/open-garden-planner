@@ -122,7 +122,7 @@ WRITE_TOOL_NAMES = frozenset(
         "set_species",
         "set_parent_bed",
         "arrange_object",
-        # The plan's georeference anchor (ProjectData state): one undoable command.
+        # #1041: the plan's georeference anchor (ProjectData state): one undoable command.
         "set_georeference",
         "clear_georeference",
         "calibrate_georeference",
@@ -134,6 +134,8 @@ WRITE_TOOL_NAMES = frozenset(
         "edit_manual_task",
         "delete_manual_task",
         "record_soil_test",
+        "record_lab_soil_test",
+        "edit_lab_soil_test",
         # US-D2.4: layer write tools.
         "set_object_layer",
         "set_objects_layer",  # #826 group B
@@ -223,6 +225,7 @@ WRITE_TOOL_NAMES = frozenset(
         "set_guides",
         "import_background_image",
         "set_background_image",
+        "move_background_image",
         "calibrate_background_image",
         "remove_background_image",
         "create_season",
@@ -279,6 +282,8 @@ WRITE_TOOL_NAMES = frozenset(
         "edit_reference_point",
         # #826: the Plant Grid tool's commit
         "create_plant_grid",
+        # #1168: a custom-library species applied to an existing plant
+        "apply_custom_species",
     }
 )
 
@@ -335,7 +340,7 @@ def test_registry_gates_exactly_the_hand_written_write_tools() -> None:
 
 
 def test_write_tool_names_count() -> None:
-    # 151 in all: 118 scene, document, plan-data, library and network writes (among them
+    # 148 in all: 115 scene, document, plan-data, library and network writes (among them
     # reorder_layers since #813, three property writes since #816, set_object_height since
     # #1043, seven multi-object tools since #817, eleven copy-and-repeat tools since #832,
     # twelve drawing-board tools since #818, five constraint writes since #819, eleven
@@ -347,8 +352,9 @@ def test_write_tool_names_count() -> None:
     # 143) and the five writes of #824 (settings, view state, selection, tool and sun
     # clock; 148). #826 group A: set_north_orientation (149), the three tour writes (152),
     # the two reference-point writes (154), create_plant_grid (155). #826 group B:
-    # set_objects_layer (156), and the three georeference writes of #1041 (set_georeference, clear_georeference, calibrate_georeference; 159).
-    assert len(WRITE_TOOL_NAMES) == 159
+    # set_objects_layer (156), move_background_image (157), the two #1169
+    # laboratory soil-test writes (159) and the #1168 custom-species write (160).
+    assert len(WRITE_TOOL_NAMES) == 163
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

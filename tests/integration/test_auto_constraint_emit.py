@@ -75,6 +75,31 @@ def _commit_polyline_with_snap_on_second_vertex(
 
 
 class TestPolylineAutoConstraint:
+    def test_snap_to_a_group_member_emits_no_constraint(self, canvas: CanvasView) -> None:
+        """#1145: drawing a polyline snapped to a group member must not constrain the member."""
+        from open_garden_planner.core.commands import GroupCommand
+
+        scene = canvas.scene()
+        member = RectangleItem(0, 0, 200, 100)
+        other = RectangleItem(400, 0, 200, 100)
+        scene.addItem(member)
+        scene.addItem(other)
+        GroupCommand(scene, [member, other]).execute()
+        assert member.parentItem() is not None
+        snap = SnapCandidate(
+            point=QPointF(50, 0),
+            kind=SnapCandidateKind.NEAREST,
+            priority=45,
+            item=member,
+            source_edge_index=0,
+        )
+
+        _commit_polyline_with_snap_on_second_vertex(
+            canvas, snap, QPointF(500, 500), QPointF(50, 0)
+        )
+
+        assert not scene.constraint_graph.constraints
+
     def test_nearest_snap_on_rectangle_emits_point_on_edge(
         self, canvas: CanvasView
     ) -> None:

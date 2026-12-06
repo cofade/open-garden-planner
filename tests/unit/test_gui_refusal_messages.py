@@ -169,14 +169,15 @@ def _p3_cases() -> list[tuple[str, frozenset[str], tuple[Callable[..., Any], ...
     from open_garden_planner.ui.operations import guilds, libraries, network
 
     return [
-        ("apply_species", network.APPLY_SPECIES_CODES,
+        ("apply_species", network.APPLY_SPECIES_CODES | libraries.APPLY_CUSTOM_SPECIES_CODES,
          (network.apply_species_record, network.require_species_target, resolve.resolve_plant,
-          resolve.resolve_item, resolve.require_unconstrained),
+          resolve.resolve_item, resolve.require_unconstrained, libraries.apply_custom_species),
          _species_map),
-        # #826 group B2: Load and Create Custom Plant run the same apply
-        ("apply_species_panel", network.APPLY_SPECIES_CODES,
+        # #826 group B2: Load and Create Custom Plant run the same apply (#1168: as
+        # apply_custom_species)
+        ("apply_species_panel", network.APPLY_SPECIES_CODES | libraries.APPLY_CUSTOM_SPECIES_CODES,
          (network.apply_species_record, network.require_species_target, resolve.resolve_plant,
-          resolve.resolve_item, resolve.require_unconstrained),
+          resolve.resolve_item, resolve.require_unconstrained, libraries.apply_custom_species),
          _panel_species_map),
         ("satellite", network.SATELLITE_CODES, (network.apply_satellite_background,),
          _satellite_map),
@@ -254,6 +255,25 @@ def test_the_reference_point_tool_has_a_text_for_every_code(qtbot: Any) -> None:
         assert texts[code] != generic, code
     # only the beyond-plan case says "too far outside the plan" (#826 review)
     assert texts["outside_plan"] != texts["invalid_value"]
+
+
+def test_the_lab_soil_save_has_a_text_for_every_code(qtbot: Any) -> None:
+    """#1169: the Soil Test dialog's laboratory Save runs record_lab_soil_test; every
+    code its body (and the builder behind it) can raise is declared and has a text."""
+    from open_garden_planner.app.application import GardenPlannerApp
+    from open_garden_planner.services.agent import domain
+    from open_garden_planner.ui.operations import garden, records
+
+    raised = literal_codes(
+        garden.record_lab_soil_test,
+        garden.edit_lab_soil_test,
+        garden.resolve_soil_bed,
+        records.no_soil_record,
+    ) | set(domain.LAB_SOIL_READING_CODES)
+    assert raised - garden.LAB_SOIL_CODES == set(), "a lab-soil operation raises an undeclared code"
+    messages = GardenPlannerApp.lab_soil_refusal_messages()
+    assert garden.LAB_SOIL_CODES - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())
 
 
 def test_the_plant_grid_tool_has_a_text_for_every_code(qtbot: Any) -> None:
@@ -875,6 +895,33 @@ def test_the_arrow_key_nudge_has_a_text_for_every_move_code(qtbot: Any) -> None:
     messages = CanvasView.nudge_refusal_messages()
     assert selection.MOVE_OBJECTS_CODES - set(messages) == set()
     assert all(isinstance(text, str) and text for text in messages.values())
+
+
+def test_the_locked_carrier_delete_and_paste_handlers_have_texts(qtbot: Any) -> None:
+    """#1174: the mouse drag, the Delete key and Ctrl+V show their own translated text."""
+    from open_garden_planner.ui.canvas.canvas_view import CanvasView
+    from open_garden_planner.ui.operations import editing, objects
+
+    carried = literal_codes(objects.require_carried_children_unlocked)
+    deleted = literal_codes(objects.require_deleted_children_unlocked)
+    pasted = literal_codes(
+        editing._require_recorded_layers_unlocked, editing.restore_layer_id
+    )
+    assert carried == {"carries_locked"}
+    assert deleted == {"contains_locked"}
+    assert pasted == {"layer_locked"}
+    assert carried <= set(CanvasView.nudge_refusal_messages())
+    assert deleted <= set(CanvasView.delete_refusal_messages())
+    assert pasted <= set(CanvasView.paste_refusal_messages())
+    assert all(
+        text
+        for messages in (
+            CanvasView.nudge_refusal_messages(),
+            CanvasView.delete_refusal_messages(),
+            CanvasView.paste_refusal_messages(),
+        )
+        for text in messages.values()
+    )
 
 
 def test_attach_photo_has_a_text_for_every_photo_code(qtbot: Any) -> None:

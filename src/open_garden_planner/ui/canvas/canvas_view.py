@@ -435,6 +435,9 @@ class CanvasView(QGraphicsView):
 
         # Drag tracking for undo support
         self._drag_start_positions: dict[QGraphicsItem, QPointF] = {}
+        # Set when the solver moved a bed that carries a plant on a locked layer:
+        # the release reverts the gesture and pushes no step (#1174 review).
+        self._drag_locked_refusal = False
         # Undo depth when the current drag started. A resize/rotate command
         # already on the stack from an EARLIER gesture must not swallow this
         # drag's own move (see _finalize_drag_move).
@@ -2211,6 +2214,13 @@ class CanvasView(QGraphicsView):
         return None
 
     def _report_constraint_refusal(self, refused: OperationRefused) -> OperationRefused | None:
+        if refused.code == "group_member":
+            self.set_status_message(
+                self.tr(
+                    "Cannot add a constraint to a group member; ungroup first or constrain the group itself."
+                )
+            )
+            return None
         if refused.code == "attached_reference_point":
             from open_garden_planner.ui.reference_points import attachment_constraint_message
 
@@ -3024,6 +3034,7 @@ class CanvasView(QGraphicsView):
             self._drag_start_positions = {
                 item: item.pos() for item in self.scene().selectedItems()
             }
+            self._drag_locked_refusal = False
             self._drag_start_undo_depth = self._command_manager.undo_depth
             self._freeze_fixed_drag_items()
 
@@ -3045,6 +3056,7 @@ class CanvasView(QGraphicsView):
         from open_garden_planner.core.constraints import ConstraintType
 
         self._thaw_fixed_drag_items()
+        self._freeze_locked_carrier_drags()
         graph = self._canvas_scene.constraint_graph
         fixed_ids = {
             c.anchor_a.item_id
@@ -3060,6 +3072,37 @@ class CanvasView(QGraphicsView):
             if item.flags() & movable:
                 self._fixed_drag_flag_restore[item] = True
                 item.setFlag(movable, False)
+
+    def _freeze_locked_carrier_drags(self) -> None:
+        """Stop a drag that would carry a plant on a locked layer (#1174, option A).
+
+        The mouse drag is a second implementation of the move, so it applies the same
+        rule as ``move_object`` / ``move_objects``: a bed, container or trellis may not
+        carry a child on a locked layer. Every selected movable item is frozen for this
+        gesture (the operation is all-or-nothing), so nothing moves and no step is pushed;
+        release thaws them. The status bar says the translated ``carries_locked`` text.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.objects import (
+            require_carried_children_unlocked,
+        )
+
+        if not self._drag_start_positions:
+            return
+        try:
+            require_carried_children_unlocked(
+                self.operation_context,
+                list(self._drag_start_positions),
+                moved=set(self._drag_start_positions),
+            )
+        except OperationRefused as refused:
+            self.set_status_message(message_for(self.nudge_refusal_messages(), refused))
+            movable = QGraphicsItem.GraphicsItemFlag.ItemIsMovable
+            for item in self._drag_start_positions:
+                if item.flags() & movable:
+                    self._fixed_drag_flag_restore[item] = True
+                    item.setFlag(movable, False)
 
     def _thaw_fixed_drag_items(self) -> None:
         """Give a drag-frozen FIXED item its ``ItemIsMovable`` flag back (#662)."""
@@ -3974,12 +4017,47 @@ class CanvasView(QGraphicsView):
         if delete_contained_plants is None:
             return
 
-        delete_items(
-            self.operation_context,
-            selected,
-            delete_contained_plants=delete_contained_plants,
-            note_commands=self._journal_note_commands,
-        )
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+
+        try:
+            delete_items(
+                self.operation_context,
+                selected,
+                delete_contained_plants=delete_contained_plants,
+                note_commands=self._journal_note_commands,
+            )
+        except OperationRefused as refused:
+            self.set_status_message(message_for(self.delete_refusal_messages(), refused))
+
+    @staticmethod
+    def delete_refusal_messages() -> dict[str, str]:
+        """The status text for each code the Delete key's shared body can raise (#1174)."""
+        from open_garden_planner.core.tools.refusal_messages import common_messages
+
+        return {
+            **common_messages(),
+            "contains_locked": QCoreApplication.translate(
+                "CanvasView",
+                "The bed or container holds a plant on a locked layer; unlock the layer first, or keep the plants. Nothing was deleted",
+            ),
+        }
+
+    @staticmethod
+    def paste_refusal_messages() -> dict[str, str]:
+        """The status text for each code a paste can raise (#1174)."""
+        from open_garden_planner.core.tools.refusal_messages import common_messages
+
+        return {
+            **common_messages(),
+            "clipboard_empty": QCoreApplication.translate("CanvasView", "Nothing to paste"),
+            "ridge_only": QCoreApplication.translate("CanvasView", "Nothing to paste"),
+            "nothing_created": QCoreApplication.translate("CanvasView", "Nothing to paste"),
+            "layer_locked": QCoreApplication.translate(
+                "CanvasView",
+                "The copied objects' layer is locked; unlock it before pasting",
+            ),
+        }
 
     def _ask_delete_contained_plants(self, selected: list[Any]) -> bool | None:
         """The "Delete Bed" question for a delete or a cut: ``True`` deletes the plants too.
@@ -4146,6 +4224,8 @@ class CanvasView(QGraphicsView):
             return
 
         reason = self.drill_down_movement_reason()
+        if reason is None:
+            reason = self._drill_down_carried_locked_reason(self._drill_down_item)
         if reason is not None:
             self.set_status_message(reason)
             return
@@ -4215,6 +4295,10 @@ class CanvasView(QGraphicsView):
             "no_offset": QCoreApplication.translate("CanvasView", "The step is zero; nothing was moved"),
             "at_edge": QCoreApplication.translate("CanvasView", "The selection is already at the edge of the plan"),
             "fixed": QCoreApplication.translate("CanvasView", "An object of the selection is locked in place; nothing was moved"),
+            "carries_locked": QCoreApplication.translate(
+                "CanvasView",
+                "The bed or container holds a plant on a locked layer; unlock the layer first. Nothing was moved",
+            ),
             "constrained_group_member": QCoreApplication.translate(
                 "CanvasView",
                 "A constraint reaches into a group; remove it or ungroup first. Nothing was moved",
@@ -4233,6 +4317,12 @@ class CanvasView(QGraphicsView):
         Captures both directly dragged items and constraint-propagated items
         in a single compound undo command with per-item deltas.
         """
+        if self._drag_locked_refusal:
+            # The solver carried a locked plant (#1174): put every tracked item back
+            # and push nothing. The status text was already shown at the refusal.
+            self._revert_drag_to_starts()
+            self._clear_drag_tracking()
+            return
         if not self._drag_start_positions:
             self._constraint_propagated_starts.clear()
             return
@@ -4283,6 +4373,21 @@ class CanvasView(QGraphicsView):
             delta = current_pos - start_pos
             if delta.x() != 0 or delta.y() != 0:
                 item_deltas.append((item, delta))
+
+        # A lone background image drag commits through the agent's own operation
+        # (#1170): the live preview stays, the image goes back to where the gesture
+        # started, and the operation makes the one MoveItemsCommand. A drag that
+        # carries other items keeps the shared builder below (only the image is not
+        # addressable as an object, so no tool can move more than one at a time).
+        if len(item_deltas) == 1 and not self._constraint_propagated_starts:
+            from open_garden_planner.ui.canvas.items import BackgroundImageItem
+
+            dragged, delta = item_deltas[0]
+            if isinstance(dragged, BackgroundImageItem):
+                self._set_position_exact(dragged, self._drag_start_positions[dragged])
+                self._commit_background_image_drag(dragged, delta)
+                self._clear_drag_tracking()
+                return
 
         # Propagate parent (bed/container/trellis) movement to child plants: the
         # same contained plants the nudge and the agent's moves take (#813).
@@ -4363,6 +4468,9 @@ class CanvasView(QGraphicsView):
                 delta_frame="local",
                 uniform=len(item_deltas) == 1 and not has_propagated and not has_children,
                 description=desc,
+                english_description=(
+                    "Move items (constrained)" if has_propagated else "Move item"
+                ),
                 links=links,
             )
             self._command_manager.execute(command)
@@ -4370,12 +4478,54 @@ class CanvasView(QGraphicsView):
         # Since #443 every command that moves/reshapes an item reconciles its own
         # links, so doing it on a bare click would overrule an explicit Link
         # action the user made on purpose (ADR-037 addendum decision 5).
+        self._clear_drag_tracking()
+
+    def _revert_drag_to_starts(self) -> None:
+        """Put every item a refused drag moved back where the gesture started (#1174)."""
+        starts: dict[QGraphicsItem, QPointF] = {}
+        starts.update(self._drag_start_positions)
+        starts.update(self._constraint_propagated_starts)
+        starts.update(self._child_drag_origins)
+        for item, position in starts.items():
+            self._set_position_exact(item, position)
+
+    def _clear_drag_tracking(self) -> None:
+        """Forget the drag's start positions after its one command (or a refusal)."""
         self._drag_start_positions.clear()
         self._constraint_propagated_starts.clear()
         self._drag_carried_points.clear()
         self._drag_carried_points_built = False
+        self._drag_locked_refusal = False
         if hasattr(self, "_child_drag_origins"):
             self._child_drag_origins.clear()
+
+    def _commit_background_image_drag(self, item: QGraphicsItem, delta: QPointF) -> None:
+        """Commit a lone background image drag through ``move_background_image`` (#1170).
+
+        The live preview is kept; the caller has already put the image back where the
+        gesture started, so the operation's one ``MoveItemsCommand`` makes exactly the
+        undo step the generic drag would have made. A refusal (the image was locked or
+        removed while the drag was in flight) leaves it at its start and says why.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.canvas.items import BackgroundImageItem
+        from open_garden_planner.ui.operations.plan_setup import (
+            move_background_image,
+            refusal_messages,
+        )
+
+        if not isinstance(item, BackgroundImageItem):  # defensive: the caller checks
+            return
+        try:
+            move_background_image(
+                self.operation_context,
+                image_id=str(item.image_id),
+                dx=delta.x(),
+                dy=delta.y(),
+            )
+        except OperationRefused as refused:
+            self.set_status_message(message_for(refusal_messages(), refused))
 
     @staticmethod
     def _set_position_exact(item: QGraphicsItem, position: QPointF) -> None:
@@ -5587,11 +5737,36 @@ class CanvasView(QGraphicsView):
             )
         return None
 
+    def _drill_down_carried_locked_reason(self, item: QGraphicsItem | None) -> str | None:
+        """The translated ``carries_locked`` text for a drilled member, or None (#1174).
+
+        The drill-down's body drag and nudge build a ``MoveItemsCommand`` themselves;
+        its child expansion would carry a bed's linked external plants. Run the ONE
+        shared carrier preflight before the move commits.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.objects import (
+            require_carried_children_unlocked,
+        )
+
+        if item is None:
+            return None
+        try:
+            require_carried_children_unlocked(
+                self.operation_context, [item], moved={item}
+            )
+        except OperationRefused as refused:
+            return message_for(self.nudge_refusal_messages(), refused)
+        return None
+
     def begin_drill_down_drag(
         self, item: QGraphicsItem, scene_pos: QPointF
     ) -> bool:
         """Start a body drag of the drilled member (#771). False when refused."""
-        reason = self.drill_down_movement_reason(item)
+        reason = self.drill_down_movement_reason(item) or (
+            self._drill_down_carried_locked_reason(item)
+        )
         if reason is not None:
             self.set_status_message(reason)
             return False
@@ -5757,6 +5932,12 @@ class CanvasView(QGraphicsView):
         item.setPos(start_pos)
         if delta.x() == 0 and delta.y() == 0:
             return
+        # The layer may have been locked while the drag was in flight; the release
+        # is the commit point, so re-run the carrier preflight here (#1174).
+        reason = self._drill_down_carried_locked_reason(item)
+        if reason is not None:
+            self.set_status_message(reason)
+            return
         from open_garden_planner.core.commands import MoveItemsCommand
 
         self._command_manager.execute(
@@ -5868,8 +6049,20 @@ class CanvasView(QGraphicsView):
             self.set_status_message(self.tr("Select 2 or more items to group"))
             return
 
-        # The one body Ctrl+G and the agent's group_objects share (#817).
-        group_items(self.operation_context, selected)
+        # The one body Ctrl+G and the agent's group_objects share (#817). Its
+        # refusals are status-bar messages, never the process-wide error dialog
+        # (#1145: a constrained object cannot become a member).
+        try:
+            group_items(self.operation_context, selected)
+        except OperationRefused as refused:
+            if refused.code != "constrained":
+                raise
+            self.set_status_message(
+                self.tr(
+                    "A constrained object cannot be grouped; remove its constraints first."
+                )
+            )
+            return
         self.set_status_message(self.tr("Grouped {n} items").format(n=len(selected)))
 
     def ungroup_selected(self) -> None:

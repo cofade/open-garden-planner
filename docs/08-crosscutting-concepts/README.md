@@ -1560,6 +1560,12 @@ the operation it triggers, or why it changes no data. Build it through
 - **Translate at the call site.** The helpers never call `tr`; keep `self.tr(...)` or
   `QCoreApplication.translate(...)` where it was, so the catalog key and its context do not
   change.
+- **One gesture can share two paths, and a limitation is recorded.** A lone background
+  image's mouse drag commits through `move_background_image`; a mixed selection that also
+  contains objects keeps the generic `MoveItemsCommand` path, so the image tool is not
+  called (it addresses one image; an agent moves images one at a time). This is a
+  documented limitation, not a second implementation: both paths push the same command
+  class, and `test_a_mixed_selection_drag_keeps_the_generic_command` pins it.
 - **Old sites are counted, not migrated.** The `g7` section of
   `quality/agent-parity-baseline.json` (shared with gates G1-G3) holds the undeclared sites per
   name (`qaction`, `qshortcut`, `add_action_text`, `connect:<signal>`,
@@ -4805,15 +4811,15 @@ the `garden://plant-lists` resource reads the library store itself) and `plan_da
 `plan-my-week` prompt's default date; else today). The app has both capabilities; a stub has
 one only when it answers that operation.
 
-The registered surface with editing on is **219 tools, 7 resources and 6 prompts** (63 tools
+The registered surface with editing on is **229 tools, 7 resources and 6 prompts** (66 tools
 with the write gate off, all of them `open`; `tests/data/agent_api_surface.json` is the exact
 record):
 
 | Toolset | Tools | Open (read) | Behind the write token |
 |---------|-------|-------------|------------------------|
-| `core` | 57 | 23: `find_objects`, `get_diagnostics`, `get_history`, `get_object`, `get_object_height`, `get_plan_summary`, `list_creatable_types`, `list_layers`, `list_object_heights`, `list_object_properties`, `list_objects`, the seven `measure_*`, `nearest_objects`, `objects_in`, `objects_in_region`, `plants_in_bed`, `site_extents` | 34: object create/move/position/delete (single and several), arrange, layers (create, rename, delete, reorder, active, property, object layer, several objects' layer), group/ungroup, copy/cut/paste/duplicate, properties, type, height, canvas size, background images (import, list, set, calibrate, remove, satellite), `undo`, `redo` |
+| `core` | 62 | 24: `find_objects`, `get_diagnostics`, `get_georeference`, `get_history`, `get_object`, `get_object_height`, `get_plan_summary`, `list_creatable_types`, `list_layers`, `list_object_heights`, `list_object_properties`, `list_objects`, the seven `measure_*`, `nearest_objects`, `objects_in`, `objects_in_region`, `plants_in_bed`, `site_extents` | 38: object create/move/position/delete (single and several), arrange, layers (create, rename, delete, reorder, active, property, object layer, several objects' layer), group/ungroup, copy/cut/paste/duplicate, properties, type, height, canvas size, background images (import, list, set, move, calibrate, remove, satellite), georeference (get is read; set, clear, calibrate), `undo`, `redo` |
 | `cad` | 37 | 4: `get_geometry`, `list_anchors`, `list_constraints`, `list_guides` | 33: resize, rotate, vertices, curves, arcs, text, construction lines and circles, reference points, trim/extend/split/offset/fillet/chamfer, mirror, boolean, align, distribute, the four arrays, constraints and the position lock, guides |
-| `garden` | 62 | 23: companions and compatible sets, placement, succession, tasks and calendar, soil status/mismatches/amendments, shopping list, location, north orientation, plant details, guilds, the record lists | 39: species and bed links, plant grids, succession plans, manual tasks and task status, soil tests, harvest, pest and journal records, propagation dates, planting records, amendment preferences, shopping items, location, north orientation, seasons, guilds, food-forest layers, online species |
+| `garden` | 67 | 25: companions and compatible sets, placement, succession, tasks and calendar, soil status/mismatches/amendments, shopping list, location, north orientation, plant details, guilds, the record lists, `get_propagation_dates`, `get_permaculture_auto_assign` | 42: species and bed links, a custom species, plant grids, succession plans, manual tasks and task status, soil tests (kit and laboratory), harvest, pest and journal records, propagation dates, planting records, amendment preferences, shopping items, location, north orientation, seasons, guilds, food-forest layers, online species |
 | `library` | 20 | 5: `export_plant_list`, `list_custom_plants`, `list_plant_lists`, `list_seed_packets`, `search_plant_catalog` | 15: plant lists and favourites, custom plants, seed packets, guild templates, `search_plants_online`, `fetch_companion_data` |
 | `files` | 17 | 0 | 17: new/open/save, templates, recent plans, PDF/DXF/CSV/PNG/SVG export, DXF import, printing |
 | `view` | 24 | 7: `get_3d_state`, `get_selection`, `get_sun_clock`, `get_view_state`, `list_camera_tours`, `render_3d_view`, `render_canvas_image` | 17: workspace mode, 3D camera/analysis/walk/weather/years/photo mode, photos and tours, the plan's saved tours (save, rename, delete), active tool, selection, view state, sun clock |
@@ -4845,8 +4851,10 @@ south-west, 1 south-east, 2 north-east, 3 north-west before it turns). Arcs, bez
 the helper lines and circles are not `GardenItemMixin` items; `resolve_item(...,
 include_curves=True)` finds them for `delete_object`, `get_geometry`, `set_curve_geometry` and
 the drawing-board tools (which refuse a kind they cannot edit by name), and
-`resolve.resolve_ids(..., include_curves=True)` for every package-2 list tool (the package-2
-review: the master single-object tools such as `move_object` still do not find them).
+`resolve.resolve_ids(..., include_curves=True)` for every package-2 list tool. Since #1131
+the pre-package-2 single-object tools resolve them too (`move_object`, `set_object_position`,
+`arrange_object`, `set_object_layer`, `list_object_properties`); an unsupported edit refuses
+by the resolved kind, never `"No object with id"`.
 
 **The object property table (#816, ADR-084).** Every property the Properties panel
 edits is one `PropertySpec` row in the Qt-free `core/object_properties.py` (tool key,
@@ -4887,21 +4895,34 @@ back and roll the memory back (`PlantLibrary.stored_record`); never return a pat
 `clear_fields` for the nullable ones. Tests build their stores with `tests/library_helpers.py`.
 
 **The garden records (#820, ADR-084).** Soil tests, pest and disease logs, harvest entries and
-journal notes with their pins have fifteen tools in the `garden` toolset (`list_*`, then `add_*`
-or `record_soil_test`, `edit_*`, `delete_*` for each kind). A record has two writers, a dialog
-and an agent, and the dialog may hold what a tool must refuse (a lab-mode soil test, a pest entry
+journal notes with their pins have seventeen tools in the `garden` toolset (`list_*`, then
+`add_*` or `record_soil_test`, `edit_*`, `delete_*` for each kind; the laboratory soil test has
+`record_lab_soil_test` and `edit_lab_soil_test`, #1169). A record has two writers, a dialog
+and an agent, and the dialog may hold what a tool refuses on purpose (a pest entry
 without a name or a harvest of zero that the user confirmed). So each kind has TWO layers:
 `ui/operations/records.py` holds the record-level helpers (`add_pest_record`, `edit_soil_record`,
 ...), the one place that constructs the twelve commands, and the operations in
 `ui/operations/garden.py` take the tool's flat values, refuse what an agent must not do, build the
 record and call the same helper. The dialogs call the helper with the record they built; their
 History tabs' Edit and Delete run through the `OpContext` the main window hands them
-(`operation_context=`, which replaced `command_manager=`). Rules a new record tool follows: an
-edit changes only the fields given, except `edit_soil_test`, which REPLACES the kit readings; a
+(`operation_context=`, which replaced `command_manager=`). A laboratory record is built by
+`services/agent/domain.build_lab_soil_record_for_agent` over the one table
+`models/soil_test.LAB_PPM_FIELDS`, which the dialog's Lab (ppm) page reads too; every save whose
+record carries any ppm - the visible page does not matter, so a Lab-to-Kit switch keeps its lab
+data - runs `record_lab_soil_test` before the new-report dialog accepts (a refusal shows its
+translated text and keeps the form), and the History editor's Save does the same through
+`edit_lab_soil_test` (a kit record converts when it names a reading, carrying the kit levels
+the form holds; a refusal is shown in the editor and keeps it open). The editor keeps a stored
+pH/ppm reading it did not touch byte for byte, so a notes-only edit cannot turn a measured 0.0
+into blank or round 12.345. Rules a new record tool follows: an
+edit changes only the fields given, except `edit_soil_test`, which REPLACES the kit readings,
+and `edit_lab_soil_test`, which REPLACES the laboratory ones; a
 call that changes nothing is refused (`unchanged`); the target of a pest or harvest entry is a bed
 (`is_plant_parent_type`) or a plant (`is_plant_type`); a list, an edit and a delete are resolved
 against the STORED histories, so a deleted plant's entries stay readable and editable; and a photo
-is named by absolute path in `photo_file`, checked (an existing file, an image extension the
+is named in `photo_file` under the **Path rules (#1175)** below (`~`, a relative path from the
+plan's folder, or an absolute path; an agent's source and the plan's photo folder are local),
+checked (an existing file, an image extension the
 dialogs offer AND an image `QImageReader` can read, a plan that has been saved), and copied next
 to the plan by `core/record_photos.copy_photo_into_project` as the LAST step, so a refusal leaves
 no file. Only soil needs explicit refreshes (`records.refresh_after_soil_write`: overlay,
@@ -4975,7 +4996,7 @@ in-memory, read-only `.ogp`-shaped dict (it does NOT run the journal-pin sync th
 the curated pydantic `schema.py` (`PlanSummary`); object classification inlines the
 bed/plant `ObjectType` name sets, drift-guarded by `tests/unit/test_agent_api_mapping.py`.
 
-**Site measurements and heights (FR-AGENT-33/34).** Nine more read tools answer "how far / how big / how tall" from the same snapshot (`core/agent/site_queries.py` over `core/site_measure.py`, Qt-free, no provider seam). Pick by question: centre-to-centre `measure_distance`, edge-to-edge `measure_clearance`, point-to-point `measure_points` (bearing uses the plan's `north_angle_deg`, not the canvas angle), along a route `measure_path`, point-to-edge `measure_to_object`. Inputs are untrusted: finite numbers within 100 km, at most 200 path points; unknown ids return null. A `{lat, lon}` point needs a georeference and otherwise errors. Heights are `core/object_height.resolve_height` at the snapshot's plan date.
+**Site measurements and heights (FR-AGENT-33/34).** Nine more read tools answer "how far / how big / how tall" from the same snapshot (`core/agent/site_queries.py` over `core/site_measure.py`, Qt-free, no provider seam). Pick by question: centre-to-centre `measure_distance`, edge-to-edge `measure_clearance`, point-to-point `measure_points` (bearing uses the plan's `north_angle_deg`, not the canvas angle), along a route `measure_path`, point-to-edge `measure_to_object`. Inputs are untrusted: finite numbers within 100 km, at most 200 path points; an unknown target id returns null, but an unknown id supplied as a point is a tool error. Geographic `{lat, lon}` points are not supported yet and always return an explicit refusal. Heights are `core/object_height.resolve_height` at the snapshot's plan date.
 
 **Read/query tools (US-D1.2).** `build_server`/`AgentApiServer` take the app's
 `OperationDispatcher` (Qt-free; until #826 a bundle of main-thread-marshaled callables);
@@ -5009,7 +5030,8 @@ x east, y north, z up, cm. **While only the plan is shown (#736, ADR-034 addendu
 starts the workspace's engine UNSEEN (`Workspace.serve_agent`, `Quick3DHost.show_unseen`); the
 provider asks again on its worker thread every 0.25 s for up to 20 s (`AGENT_BUILD_WAIT_S`), one
 short main-thread hop each, then answers "warming up"; the engine goes `AGENT_WARM_MS` (120 s)
-after the last request, and the owner opening 3D replaces it with the owner's own. The picture's
+after the last request, and the owner opening 3D replaces it with the owner's own. This costs
+graphics memory, not data (#1181). The picture's
 camera gets its own plant detail, upgrade only (`ForgeWorker.agent_eyes`). While the unseen engine
 starts and builds, the window's status bar says "An AI assistant is preparing a 3D picture…"
 (`Workspace.agent_notice`, painted with `repaint()` before the work, cleared when the engine is
@@ -5117,14 +5139,49 @@ plan) is behind the write token, even when it only reads (`list_seasons`,
 `list_background_images`, `list_guild_templates`, `list_plan_templates`, `list_recent_plans`,
 `list_dxf_layers`); an open read returns ids and values only. Tools that existed before P3 keep
 the gate they shipped with. A path a tool TAKES is never resolved against the process's working
-folder (the install folder in the frozen build, #199): `resolve_plan_relative` joins a relative
-path to the folder the GUI's dialogs open in (`default_dialog_dir`); `resolve_export_path`
-(an output: suffix applied, folder must exist) and `resolve_input_path` (an input: the name as
-given, since the open dialogs offer All Files, and the file must exist) are built on it. The DXF
-import reads through `resolve_input_path`; a template to open, a background image and
-`create_season`'s target (an output that keeps its own `.ogp` check) join the same base folder
-through `resolve_plan_relative` / `check_image_path(base_dir=...)` and keep their own checks,
-codes and agent text (`validate_open_plan`, `check_image_path`).
+folder (the install folder in the frozen build, #199). The rules are stated once under
+**Path rules (#1175)** below; `resolve_plan_relative`, `resolve_export_path`,
+`resolve_input_path` and `check_image_path` are their implementation. The DXF import reads
+through `resolve_input_path`; a template to open, a background image and a season's target
+join the same base folder and keep their own checks, codes and agent text
+(`validate_open_plan`, `check_image_path`).
+
+**Path rules (#1175).** The rules below are stated once; the callers above and the record
+tools link here. Every path parameter is declared on its registration
+(`@r.tool(paths=("file_path",))`) and checked by
+`services/agent/paths.check_agent_path` before the tool body and before any filesystem
+call:
+
+- A colon after the drive specifier (an NTFS alternate data stream) and a drive-relative
+  name (`C:foo`) are refused with `invalid_path`.
+- A UNC path is accepted only when its host is this computer (`localhost`, `127.0.0.1`,
+  `::1` or `socket.gethostname()`, case-insensitively); any other host and every `\\?\` /
+  `\\.\` device path is refused with `network_path`, so an agent never opens an SMB
+  connection to another host.
+- `~` is expanded. A relative path joins the plan's folder, or
+  `<Documents>/Open Garden Planner` for an unsaved plan; the Documents default is computed
+  and checked BEFORE the folder is created. `open_plan` follows the same rule. The GUI's
+  own calls skip the agent-only refusals: a share the owner picked is allowed.
+- A written file gets its tool's suffix after trailing dots and spaces are stripped
+  (`dots.csv...` becomes `dots.csv`, never `dots.csv....csv`), and a photo's format is
+  chosen from that stripped name. `create_season` normalizes its final destination to
+  `.ogp` before its checks; an existing season file is refused (the one written-file
+  exception), while the other writers replace an existing file.
+- A photo (`photo_file`) follows the same source rule; it is validated and copied next to
+  the plan as the last step. For an agent, the source and the plan's photo folder must
+  both be local (the folder is the destination).
+- In an Agent API call (`AGENT_CALL`, set by `AgentHost.dispatch` around the operation
+  body) a resolver re-checks the EFFECTIVE path after joining a relative/default name to
+  the plan's folder, before it is probed; a plan on another computer is refused, and
+  `save_plan` with no path refuses the current remote plan. The photo destination, the
+  season destination, every linked season file and the season's source plan are checked
+  too, before they are probed or written.
+
+Each path-taking description states the rule from `PATH_READ_RULE` / `write_path_rule`
+(one constant per variant). `tests/unit/test_agent_file_paths.py` derives the tool list
+from the surface snapshot, runs every registered handler for the accepted rules and checks
+the refused ones; the real writers' files and read-backs are in
+`tests/integration/test_agent_file_actions.py` and `test_agent_3d_control_app.py`.
 
 **A refusal in the GUI.** A GUI handler never shows a refusal's `str()`: that is the agent's
 English sentence and names tools. It maps `refused.code` with
@@ -5428,8 +5485,8 @@ refusals and the duplicate-UUID guard); the body under each operation takes live
 the one the GUI's Group, Ungroup, Align, Distribute, Arrange and Delete entries and the nudge
 share. A GUI selection can hold items without an id and, in drill-down, group members, so the
 GUI never passes ids. Compass facts an agent needs, pinned by
-`tests/unit/test_selection_operations.py`: `align_objects` mode `TOP` aligns the SOUTH edges and
-`BOTTOM` the NORTH edges (the scene is Y-up and the menu works on the smallest y), `LEFT` and
+`tests/unit/test_selection_operations.py`: `align_objects` mode `TOP` aligns the NORTH (visual top, max y) edges and
+`BOTTOM` the SOUTH (visual bottom, min y) edges (`#1125`), `LEFT` and
 `RIGHT` the west and east edges; `distribute_objects` keeps the two outermost objects.
 
 **i18n.** MCP tool/resource/prompt descriptions are an English API contract
@@ -5459,7 +5516,14 @@ unlocks through the same `SetLayerPropertyCommand` the Layers panel's own
 toggle runs, as one undo step. What is unchanged is the object-level
 protection — while a layer is locked, agents may not delete it, move objects
 onto it, or edit objects on it — and every one of those guards tests the
-layer's **current** lock state rather than a permission bit. So "unlock, then
+layer's **current** lock state rather than a permission bit. Since #1174 the
+protection also covers a carried child: a move whose bed, container or trellis
+holds a plant on a locked layer refuses (`carries_locked`), a delete or Cut with
+`contained_plants="delete"` refuses (`contains_locked`; Cut leaves the clipboard
+unchanged), and a paste whose copied object's EFFECTIVE destination layer (the
+copied layer, else the active layer when the copied one is gone) is locked
+refuses (`layer_locked`); the GUI's mouse drag, nudge, Delete key, Ctrl+X and
+Ctrl+V follow the same rules. So "unlock, then
 edit" is simply two ordinary undoable calls the user can see and reverse; no
 guard had to become conditional, and the tests that pin them are unchanged.
 Every refusal now names `set_layer_property(layer_id, locked=False)` as the
@@ -11895,8 +11959,8 @@ package 2 (#817-#820, #832; 127 tools). Before it, 18 tests with 9 domain tests 
 10 s under `-n 6`; with 8 domains before #816 it took 10-18 s.
 
 **The state during the close-out (#826 in progress, measured 2026-12-02).** `check_agent_parity.py` passes;
-`tests/parity` has one scenario per registered tool (219, pinned by
-`test_every_registered_tool_has_exactly_one_scenario`); the exemption list is empty; G3's
+`tests/parity` has one scenario per registered tool (219 at the time; 223 since
+#1169, pinned by `test_every_registered_tool_has_exactly_one_scenario`); the exemption list is empty; G3's
 baseline is zero. The other baselines are NOT zero; #826's acceptance row asks for zero (apart
 from the live-preview entries), so that row is unmet (TD-043) and burns down in follow-up pull
 requests: G1 counts 34 constructions of 21 command classes and 26 pushes, G2 34 writes of 27
@@ -11980,3 +12044,43 @@ N times outside ui/operations/, baseline M`: move the change into an operation; 
 the number. `has no parity scenario`: add it under `tests/parity/scenarios/`. `one undo did not
 restore the plan` lists the JSON paths that differ: that is a product defect, not a test to
 loosen.
+
+## 8.39 The USDA PLANTS symbol import (#1042)
+
+- **Tool.** `scripts/import_usda_species.py` merges the PLANTS accepted-name list into
+  `plant_species.json` offline (tests: `tests/unit/test_import_usda_species.py`). A dry run
+  is the default, `--write` rewrites the file in its own LF/2-space format and `--check`
+  exits 1 when the file differs from what the import produces. Hand-curated keys are never
+  overwritten; only the `usda_*` keys are import-owned. Sources, terms and what each does
+  not provide: `resources/data/PROVENANCE.md`.
+- **Names.** A record matches the accepted row whose name, with rank and epithet, equals its
+  own (`normalize_name` keeps `var.`/`subsp.`/`f.`). A variety is never read as its species,
+  a misapplied synonym (`non Mill.`) is skipped, and a homonym, a synonym with two accepted
+  symbols, or a name that is both an accepted row and a synonym of a *different* accepted
+  symbol stays unmatched, so a symbol is never chosen by row order. A hybrid sign (`×`/`x`)
+  before the epithet is ignored on both sides; an `[excluded]` row is accepted (it marks a
+  taxon outside USDA's geographic scope, not an invalid name). A row that names a taxon but
+  has a blank required `Symbol` is refused (exit 2, nothing written); a row that stops before
+  a declared column is refused as truncated; and conflicting duplicate rows (same name, or
+  two names sharing one symbol, with different values) are refused while identical repeats
+  pass.
+- **Unmatched means no symbol.** A record that matches nothing loses every PLANTS-owned key
+  and `--check` reports it; a record GRIN knows but the supplied PLANTS checklist lacks loses
+  its PLANTS-owned keys too (each source is checked for the keys it owns), and an empty
+  supplied checklist is an error (exit 2, nothing written). A supplied characteristics
+  column that is blank clears that import-owned key; a column absent from the file leaves it
+  alone. `usda_state_presence` belongs to the state checklist alone: `--state XX` is the
+  state the `--state-csv` belongs to and adds or removes only that code, and a state list
+  that carries the accepted symbol counts as carrying the taxon (its symbols are collected
+  before ambiguous names are removed, so a homonymous row still answers for its symbol).
+  `--write` goes through `models.atomic_io.atomic_write_bytes`, so an interrupted write
+  keeps the previous catalog.
+  Name keys never read an author abbreviation (`Hook. f. ex Hemsl.`) as a rank. Downloads
+  re-check https and the host allow-list on every redirect. The only hand-set symbol is the named `OVERRIDES` table (the
+  cultivated apple, `Malus domestica` -> `MAPU`), which the importer verifies against the
+  checklist it reads and refuses to run without.
+- **Saved plans keep what they were given.** A plan stores the species snapshot with its
+  symbol, so a wrong symbol that ships is copied into users' files: verify with `--check`
+  against a fresh checklist before a release. A custom-plant copy keeps the symbol only
+  while its scientific name is the bundled taxon the symbol belongs to; renaming the copy
+  to another species clears it.

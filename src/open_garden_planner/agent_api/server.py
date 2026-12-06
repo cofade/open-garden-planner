@@ -42,10 +42,14 @@ import socket
 import threading
 import time
 import urllib.parse
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
+from mcp.types import ContentBlock
 from mcp.types import Tool as MCPTool
+from pydantic import ValidationError
 
 from open_garden_planner.agent_api.providers import OperationDispatcher
 from open_garden_planner.agent_api.registry import TOOLSETS, Registrar, Registration
@@ -251,6 +255,83 @@ class PortInUseError(RuntimeError):
         self.port = port
 
 
+def _format_error_loc(loc: Sequence[Any]) -> str:
+    """Format a Pydantic error location tuple as a dotted/indexed argument path."""
+    if not loc:
+        return "arguments"
+    parts: list[str] = []
+    for item in loc:
+        if isinstance(item, int):
+            if parts:
+                parts[-1] = f"{parts[-1]}[{item}]"
+            else:
+                parts.append(f"[{item}]")
+        else:
+            parts.append(str(item))
+    return ".".join(parts)
+
+
+def _short_input_repr(value: Any, *, max_len: int = 60) -> str:
+    text = repr(value)
+    if len(text) > max_len:
+        return text[: max_len - 3] + "..."
+    return text
+
+
+_UNION_BRANCH_TAGS = frozenset({"bool", "dict", "float", "int", "list", "none", "str"})
+
+
+def _strip_union_branch_tag(loc: Sequence[str | int]) -> tuple[str | int, ...]:
+    """Drop Pydantic's trailing union-branch tag (e.g. ``('height_cm', 'float')`` -> ``('height_cm',)``)."""
+    if len(loc) >= 2 and isinstance(loc[-1], str):
+        tail = loc[-1]
+        if tail in _UNION_BRANCH_TAGS or "[" in tail or tail.startswith("function-"):
+            return tuple(loc[:-1])
+    return tuple(loc)
+
+
+def _is_argument_validation(exc: ValidationError) -> bool:
+    """Whether ``exc`` validated the tool's arguments, not its own result (#1146 review).
+
+    FastMCP names the generated argument model ``{tool name}Arguments``; an output
+    model keeps its own class name. A malformed tool RESULT is a server bug and must
+    not be reported to the agent as a bad argument.
+    """
+    title = getattr(exc, "title", None)
+    return bool(title) and str(title).endswith("Arguments")
+
+
+def format_validation_error(exc: ValidationError) -> str:
+    """Turn a Pydantic schema ValidationError into one clean sentence per bad argument (#1146)."""
+    grouped: dict[str, dict[str, Any]] = {}
+    for err in exc.errors(include_url=False):
+        field = _format_error_loc(_strip_union_branch_tag(err.get("loc") or ()))
+        err_type = str(err.get("type") or "")
+        msg = str(err.get("msg") or "Invalid value").strip().rstrip(".")
+        entry = grouped.get(field)
+        if entry is None:
+            grouped[field] = {
+                "type": err_type,
+                "input": err.get("input"),
+                "msgs": [msg],
+            }
+        elif msg not in entry["msgs"]:
+            entry["msgs"].append(msg)
+
+    sentences: list[str] = []
+    for field, entry in grouped.items():
+        err_type = entry["type"]
+        if err_type == "missing":
+            sentences.append(f"Missing required argument '{field}'.")
+        elif err_type == "extra_forbidden":
+            sentences.append(f"Unexpected argument '{field}': extra arguments are not allowed.")
+        else:
+            given = _short_input_repr(entry["input"])
+            reason = " or ".join(entry["msgs"])
+            sentences.append(f"Invalid argument '{field}': got {given}; {reason}.")
+    return " ".join(sentences) if sentences else "Invalid tool arguments."
+
+
 class AgentMCP(FastMCP):
     """The Agent API's ``FastMCP`` server: it keeps its registrations and filters the
     tool list by toolset (#812).
@@ -261,6 +342,22 @@ class AgentMCP(FastMCP):
     """
 
     registrations: tuple[Registration, ...] = ()
+
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any]
+    ) -> Sequence[ContentBlock] | dict[str, Any]:
+        """Translate Pydantic schema validation dumps into concise one-sentence refusals (#1146)."""
+        try:
+            return await super().call_tool(name, arguments)
+        except ValidationError as exc:
+            if _is_argument_validation(exc):
+                raise ToolError(format_validation_error(exc)) from None
+            raise
+        except ToolError as exc:
+            cause = exc.__cause__
+            if isinstance(cause, ValidationError) and _is_argument_validation(cause):
+                raise ToolError(format_validation_error(cause)) from None
+            raise
 
     async def list_tools(self) -> list[MCPTool]:
         """The tools of the toolsets this request asked for, or every tool.

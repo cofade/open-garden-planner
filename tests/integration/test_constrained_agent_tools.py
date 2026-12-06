@@ -1179,17 +1179,15 @@ def test_the_gui_species_undo_is_exact(ctx: OpContext, qtbot: Any) -> None:
         merge_calendar_data,
     )
     from open_garden_planner.ui.canvas.items import CircleItem
-    from open_garden_planner.ui.panels.plant_database_panel import PlantDatabasePanel
+    from tests.species_helpers import assign_species
 
     plant = CircleItem(1000.0, 1000.0, 20.0, object_type=ObjectType.PERENNIAL,
                        layer_id=ctx.scene.active_layer.id)
     ctx.command_manager.execute(CreateItemCommand(ctx.scene, plant, "plant"))
     before = plan_state(ctx)
-    panel = PlantDatabasePanel()
-    qtbot.addWidget(panel)
     record = lookup_species("Solanum lycopersicum")
     assert record is not None
-    panel._apply_species_to_item(plant, merge_calendar_data(dict(record)))
+    assign_species(plant, merge_calendar_data(dict(record)))
     assert plant.radius == pytest.approx(45.0)
     after = plan_state(ctx)
     ctx.command_manager.undo()

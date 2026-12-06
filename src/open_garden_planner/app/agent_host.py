@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any, cast
 from PyQt6.QtCore import QCoreApplication, QThread
 
 from open_garden_planner.agent_api.providers import CAPABILITIES, OperationDispatcher
-from open_garden_planner.core.operations import OPERATIONS
+from open_garden_planner.core.operations import AGENT_CALL, OPERATIONS
 
 # Every operation module is imported here, so its operations register (and
 # PyInstaller bundles them); the dispatcher finds them by name in OPERATIONS.
@@ -89,7 +89,14 @@ class AgentHost:
         arguments = dict(params)
 
         def body() -> Any:
-            return spec.fn(context, **arguments)
+            # The body runs on the Qt main thread; the flag lets a path resolver
+            # refuse a relative/default destination on another computer before it
+            # probes it (#1175 review). Reset on the same thread, in finally.
+            token = AGENT_CALL.set(True)
+            try:
+                return spec.fn(context, **arguments)
+            finally:
+                AGENT_CALL.reset(token)
 
         host = self._host
         bridge = host._agent_bridge

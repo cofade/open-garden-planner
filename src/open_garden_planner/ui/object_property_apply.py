@@ -59,8 +59,10 @@ from open_garden_planner.core.object_properties import (
     BY_KEY,
     TEXTURED_PATH_STYLES,
     ItemFacts,
+    Kind,
     PropertyRefused,
     PropertySpec,
+    indefinite_article,
     properties_for,
     spec_for,
     validate_request,
@@ -81,6 +83,8 @@ from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE
 from open_garden_planner.models.plant_data import PermacultureLayer, PlantFunction
 from open_garden_planner.ui.canvas.footprints import item_has_footprint
 from open_garden_planner.ui.canvas.items import (
+    ArcItem,
+    BezierItem,
     CalloutItem,
     CircleItem,
     EllipseItem,
@@ -89,6 +93,10 @@ from open_garden_planner.ui.canvas.items import (
     PolylineItem,
     RectangleItem,
     TextItem,
+)
+from open_garden_planner.ui.canvas.items.construction_item import (
+    ConstructionCircleItem,
+    ConstructionLineItem,
 )
 from open_garden_planner.ui.canvas.items.garden_item import (
     DEFAULT_GRID_ENABLED,
@@ -123,14 +131,18 @@ _UNSET: Any = object()
 # ── Facts ─────────────────────────────────────────────────────────────────
 
 
-def _kind(item: Any) -> str:
+def _kind(item: Any) -> Kind:
     if is_reference_point(getattr(item, "metadata", None)):
         return "reference_point"
-    for cls, kind in (
+    kinds: tuple[tuple[type, Kind], ...] = (
         (GroupItem, "group"), (TextItem, "text"), (CalloutItem, "callout"),
         (RectangleItem, "rectangle"), (EllipseItem, "ellipse"), (CircleItem, "circle"),
         (PolygonItem, "polygon"), (PolylineItem, "polyline"),
-    ):
+        (ArcItem, "arc"), (BezierItem, "bezier"),
+        (ConstructionLineItem, "construction_line"),
+        (ConstructionCircleItem, "construction_circle"),
+    )
+    for cls, kind in kinds:
         if isinstance(item, cls):
             return kind
     return "other"
@@ -517,9 +529,11 @@ def _applicable(item: Any, key: str) -> tuple[PropertySpec, ItemFacts]:
     spec = spec_for(key)
     facts = item_facts(item)
     if not spec.applies(facts):
+        subject = str(facts.object_type or facts.kind)
+        article = indefinite_article(subject).capitalize()
         raise PropertyRefused(
             "not_applicable",
-            f"A {facts.object_type or facts.kind} object has no property {key!r}; "
+            f"{article} {subject} object has no property {key!r}; "
             "list_object_properties names the ones it has.",
         )
     return spec, facts
@@ -776,7 +790,8 @@ def apply_object_properties(items: Iterable[QGraphicsItem], values: Mapping[str,
     # step); one property on several objects keeps that property's own label
     several = len({command.description for command in commands}) > 1
     label = QCoreApplication.translate("Commands", "Change properties") if several else None
-    return CompoundCommand(commands, label)
+    english_label = "Change properties" if several else None
+    return CompoundCommand(commands, label, english_description=english_label)
 
 
 
@@ -835,9 +850,13 @@ def object_type_command(items: Iterable[QGraphicsItem], object_type: ObjectType)
         if object_type not in valid:
             facts = item_facts(item)
             if not valid:
-                message = f"A {facts.object_type or facts.kind} object has no type to change."
+                subject = str(facts.object_type or facts.kind)
+                article = indefinite_article(subject).capitalize()
+                message = f"{article} {subject} object has no type to change."
             else:
-                message = (f"A {facts.kind} cannot become {object_type.name}; it can become one of "
+                kind = str(facts.kind)
+                article = indefinite_article(kind).capitalize()
+                message = (f"{article} {kind} cannot become {object_type.name}; it can become one of "
                            f"{', '.join(t.name for t in valid)}.")
             refused = PropertyRefused("not_applicable", message)
             raise _naming(item, refused) if len(targets) > 1 else refused

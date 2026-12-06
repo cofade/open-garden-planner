@@ -277,6 +277,10 @@ class DragConstraints:
         items to satisfy distance constraints.
         """
         host = self._host
+        if getattr(host, "_drag_locked_refusal", False):
+            # A previous frame's solution carried a locked plant: the gesture is
+            # refused and the release reverts it, so the solver must not move more.
+            return
         rotating = getattr(host, "_rotating_item", None)
         if not host._drag_start_positions and rotating is None:
             return
@@ -495,6 +499,35 @@ class DragConstraints:
                     if child not in host._constraint_propagated_starts:
                         host._constraint_propagated_starts[child] = child.pos()
                     child.setPos(host._constraint_propagated_starts[child] + delta)
+
+        # The solver may have moved a DIFFERENT bed than the selection, and its
+        # child loop above then moved that bed's plants. Validate the ACTUAL moved
+        # set with the shared preflight before the release commits (#1174 review).
+        moved = [
+            item
+            for item, start in {
+                **host._drag_start_positions,
+                **host._constraint_propagated_starts,
+            }.items()
+            if item.pos() != start
+        ]
+        if moved and rotating is None:
+            from open_garden_planner.core.operations import OperationRefused
+            from open_garden_planner.core.tools.refusal_messages import message_for
+            from open_garden_planner.ui.operations.objects import (
+                require_carried_children_unlocked,
+            )
+
+            try:
+                require_carried_children_unlocked(
+                    host.operation_context, moved, moved=set(moved)
+                )
+            except OperationRefused as refused:
+                host._drag_locked_refusal = True
+                host.set_status_message(
+                    message_for(host.nudge_refusal_messages(), refused)
+                )
+                return
 
         # Apply vertex deltas for deformable items
         for (uid, vi), (vdx, vdy) in result.vertex_deltas.items():

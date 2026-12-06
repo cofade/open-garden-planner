@@ -117,8 +117,14 @@ def test_the_badge_is_upright_and_where_it_was(qtbot) -> None:
     view.set_zoom(4.0)
     view.centerOn(plant)
     QApplication.processEvents()
+    # Force the paint synchronously: under the full parallel suite the viewport can be
+    # grabbed before the badge's first paint, which made this pixel assertion flaky.
+    view.viewport().repaint()
+    QApplication.processEvents()
     with_badge = _pixels(view.viewport().grab().toImage())
     badge.setOpacity(0.0)
+    QApplication.processEvents()
+    view.viewport().repaint()
     QApplication.processEvents()
     without = _pixels(view.viewport().grab().toImage())
     ink = np.abs(with_badge - without).sum(axis=2) > 60

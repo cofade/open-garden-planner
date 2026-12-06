@@ -173,7 +173,19 @@ FR-EXP-08, FR-VIS-07, FR-VIS-09; debug-verbose case study 225.
     keeps a <use> on the right pixel: the referenced <image> keeps its own x/y,
     so the use carries `new - first` (a plain copy of x/y moved the balcony's shade
     sprites; the fidelity test caught it). `QSvgRenderer` resolves a `<use>` of an
-    `<image>` (measured); Edge does too. Clipped-stroke editability, halo metrics
-    and the badge typeface are deliberately still open (#1029).
+    `<image>` (measured); Edge does too.
+21. **SVG clipped-stroke editability and badge fallback sizing** (part of #1029).
+    - `_replay_stroke` (`services/svg_export.py`) keeps solid axis-aligned segments as an
+      editable stroke when every segment fits the rectangular clip with a flat cap. It
+      emits the segments as one path. Mixed geometry, untouched nonflat caps and
+      translucent paths with multiple subpaths use the filled-outline fallback.
+      QSvgRenderer composites a translucent crossing twice even within one stroked path.
+    - `SuccessionBadgeItem._recompute_size` (`ui/canvas/items/garden_item.py`) measures each
+      row against both the primary font and the generic `sans-serif` fallback at the same
+      pixel size and weight, preventing overflow under `QSvgRenderer`'s font substitution
+      without a guessed multiplier.
+    - Oblique, curved and non-solid clipped strokes, a solid axis-aligned segment grazing a
+      parallel clip edge or with an untouched non-flat cap, the shared halo and glyph metrics,
+      and the serif badge fallback remain open in #1029.
 
 Cross-refs: §8.36; FR-EXP-03, FR-EXP-08; PF-CAN-55.

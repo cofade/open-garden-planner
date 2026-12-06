@@ -94,6 +94,11 @@
     "state": "CLOSED",
     "title": "Restructure functional requirements into prefix-keyed topic files (after #1035)"
   },
+  "1042": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Add USDA PLANTS symbols and expand arid/desert species in the bundled plant catalog"
+  },
   "1044": {
     "is_pr": false,
     "state": "CLOSED",
@@ -103,6 +108,11 @@
     "is_pr": false,
     "state": "CLOSED",
     "title": "Test suite latency: CI gate under 10 minutes, a parallel render tier, and a growth brake"
+  },
+  "1050": {
+    "is_pr": true,
+    "state": "MERGED",
+    "title": "feat(3d): the 3D backlog package (#475, #736, #808, #888, #895, #971, #972, #974, #1013)"
   },
   "1051": {
     "is_pr": false,
@@ -146,13 +156,28 @@
   },
   "1062": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Senior reviewer reads the requirements itself and reports coverage per requirement"
+  },
+  "1077": {
+    "is_pr": true,
+    "state": "MERGED",
+    "title": "fix: the USDA import keeps varieties and subspecies; symbols for the shipped species (#1042)"
   },
   "1095": {
     "is_pr": false,
     "state": "CLOSED",
     "title": "Flaky: test_ungrouping_a_loaded_nested_group_survives_save_and_reload loses one item after reload"
+  },
+  "1109": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "affected_tests: use a per-test coverage map (--cov-context=test) next to the static import graph"
+  },
+  "1112": {
+    "is_pr": false,
+    "state": "CLOSED",
+    "title": "Agent API: undo descriptions in tool results follow the UI locale instead of English"
   },
   "114": {
     "is_pr": true,
@@ -161,7 +186,7 @@
   },
   "1148": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Saving into an ACL-protected folder hangs the app on Windows (tempfile TMP_MAX retry loop): plan save, tour video, plant lists"
   },
   "1160": {
@@ -174,10 +199,45 @@
     "state": "MERGED",
     "title": "refactor: agent parity burn-down group C — GUI wiring declared (part of 826)"
   },
+  "1169": {
+    "is_pr": false,
+    "state": "CLOSED",
+    "title": "Agent parity: record and edit a laboratory (ppm) soil test (Fable P0-2; epic #810)"
+  },
+  "1174": {
+    "is_pr": false,
+    "state": "CLOSED",
+    "title": "Locked layer does not protect its objects from move_objects, delete_objects, paste_objects (Fable P1-13; epic #810)"
+  },
   "1178": {
     "is_pr": true,
-    "state": "OPEN",
+    "state": "MERGED",
     "title": "fix: backlog package (#1033, #1062, #1132, #1148; partial #855, #1061, #1083, #1084, #1144)"
+  },
+  "1185": {
+    "is_pr": true,
+    "state": "MERGED",
+    "title": "fix: backlog package (#1117, #1112, #1125, #1146, #1145, #1141, #1131; partial #1029, #1109)"
+  },
+  "1188": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "2D canvas: a mixed-selection drag with a background image does not commit through move_background_image (follow-up of #1170)"
+  },
+  "1190": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Soil Test: kit record is saved as Laboratory with prefilled ppm (hidden lab values leak into kit mode)"
+  },
+  "1191": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Soil test kit levels: inconsistent categories across nutrients and no numeric scale"
+  },
+  "1193": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Custom Plant Library: allow multi-select and bulk delete"
   },
   "12": {
     "is_pr": true,

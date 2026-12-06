@@ -159,6 +159,8 @@ class PlantSpeciesData:
     source_id: str = ""  # ID in the source database
     slug: str = ""  # URL slug for the source provider (e.g., Permapeople)
     description: str = ""
+    # USDA PLANTS symbol (bundled species only); kept off the serialized form while empty
+    usda_symbol: str = ""
 
     # Planting calendar — EVERY offset below is in weeks relative to the plan's
     # LAST SPRING FROST date; negative = before that frost. This includes
@@ -213,7 +215,7 @@ class PlantSpeciesData:
         Returns:
             Dictionary representation of the plant data
         """
-        return {
+        result: dict[str, Any] = {
             "scientific_name": self.scientific_name,
             "common_name": self.common_name,
             "family": self.family,
@@ -270,6 +272,9 @@ class PlantSpeciesData:
             "k_demand": self.k_demand,
             "raw_data": self.raw_data,
         }
+        if self.usda_symbol:
+            result["usda_symbol"] = self.usda_symbol
+        return result
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "PlantSpeciesData":
@@ -339,6 +344,7 @@ class PlantSpeciesData:
             source_id=data.get("source_id", ""),
             slug=data.get("slug", ""),
             description=data.get("description", ""),
+            usda_symbol=data.get("usda_symbol") or "",
             indoor_sow_start=data.get("indoor_sow_start"),
             indoor_sow_end=data.get("indoor_sow_end"),
             direct_sow_start=data.get("direct_sow_start"),

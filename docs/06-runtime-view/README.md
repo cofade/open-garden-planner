@@ -412,9 +412,18 @@ sequenceDiagram
 
     V->>V: top-level selection, then ask "Delete bed and plants / Keep plants"
     V->>O: delete_items(ctx, items, delete_contained_plants, note_commands)
-    O->>O: add contained plants (if asked) and linked roof ridges
-    O->>O: walk selection_tree: constraints of every member with an item_id, journal pins
-    O->>C: execute(CompoundCommand[RemoveConstraintCommand..., DeleteItemsCommand, DeleteJournalNoteCommand...])
+    alt delete_contained_plants and a contained plant is on a locked layer
+        O-->>V: OperationRefused("contains_locked", ...)
+        Note over V,O: its translated text, the plan and the undo stack are unchanged
+    else Keep plants (delete_contained_plants=False)
+        O->>O: the child is NOT added, the bed alone is deleted, the plant stays
+        O->>O: walk selection_tree: constraints of every member with an item_id, journal pins
+        O->>C: execute(CompoundCommand[RemoveConstraintCommand..., DeleteItemsCommand, DeleteJournalNoteCommand...])
+    else Delete bed and plants
+        O->>O: add contained plants and linked roof ridges
+        O->>O: walk selection_tree: constraints of every member with an item_id, journal pins
+        O->>C: execute(CompoundCommand[RemoveConstraintCommand..., DeleteItemsCommand, DeleteJournalNoteCommand...])
+    end
     Note over C: named after the delete, one Ctrl+Z restores items, constraints and notes
 ```
 

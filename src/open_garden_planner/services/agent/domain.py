@@ -34,7 +34,13 @@ from open_garden_planner.core.agent.schema import (
     TaskListView,
     TaskView,
 )
+from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE
 from open_garden_planner.models.plant_data import species_key
+from open_garden_planner.models.soil_test import (
+    LAB_PPM_KEYS,
+    LAB_PPM_RANGE,
+    SOIL_PH_RANGE,
+)
 from open_garden_planner.models.succession import (
     SEASON_SEGMENTS,
     SuccessionEntry,
@@ -1284,5 +1290,191 @@ def build_soil_record_for_agent(
         # Kit scale only — see the docstring. Persisted so the dialog reopens in
         # the mode the record was actually entered in.
         mode="kit",
+        soil_texture=soil_texture,
+    )
+
+
+# --- #1169: laboratory (ppm) soil tests ---------------------------------------
+
+
+class LabSoilTestError(ValueError):
+    """A refusal from ``build_lab_soil_record_for_agent``.
+
+    ``code`` is the stable key the operation re-raises as ``OperationRefused`` and
+    the GUI maps to translated text.
+    """
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+#: Every refusal code :func:`build_lab_soil_record_for_agent` raises.
+LAB_SOIL_READING_CODES: frozenset[str] = frozenset({
+    "ppm_not_a_mapping",
+    "empty_ppm",
+    "unknown_ppm_key",
+    "invalid_ppm_value",
+    "invalid_ph",
+    "invalid_level",
+    "unknown_soil_texture",
+    "invalid_date",
+    "date_out_of_range",
+    "not_text",
+})
+
+
+def _check_ppm(name: str, value: Any) -> float:
+    """One laboratory reading: a finite number in the dialog's own ppm range."""
+    low, high = LAB_PPM_RANGE
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise LabSoilTestError(
+            "invalid_ppm_value",
+            f"ppm[{name!r}]={value!r} must be a number of parts per million. "
+            "Pass the laboratory reading as a number, not text.",
+        )
+    number = float(value)
+    if not math.isfinite(number):
+        raise LabSoilTestError(
+            "invalid_ppm_value", f"ppm[{name!r}]={value!r} is not a finite number."
+        )
+    if not low <= number <= high:
+        raise LabSoilTestError(
+            "invalid_ppm_value",
+            f"ppm[{name!r}]={value} is outside the supported range {low:g} to "
+            f"{high:g} ppm.",
+        )
+    return number
+
+
+def build_lab_soil_record_for_agent(
+    *,
+    ppm: Any,
+    date: str | None = None,
+    ph: float | None = None,
+    n_level: int | None = None,
+    p_level: int | None = None,
+    k_level: int | None = None,
+    ca_level: int | None = None,
+    mg_level: int | None = None,
+    s_level: int | None = None,
+    soil_texture: str | None = None,
+    notes: str | None = None,
+    today: datetime.date | None = None,
+) -> Any:
+    """Validate agent-supplied laboratory readings into a ``SoilTestRecord``.
+
+    The record is exactly the one the Soil Test dialog's Lab mode builds for the
+    same input: ``mode="lab"``, the six ``*_ppm`` fields from ``ppm`` and the
+    dialog's own ppm/pH ranges. ``ppm`` holds the dialog's laboratory keys
+    (``models.soil_test.LAB_PPM_FIELDS``); an unknown key is refused rather than
+    silently dropped, and at least one reading is required.
+
+    The optional kit levels exist because the dialog's hidden Kit panel can carry
+    readings into a lab-mode record (the user filled them before switching modes);
+    the app passes them so its save is the same record. An agent normally omits
+    them, and a lab report is recorded from ``ppm``.
+
+    Every refusal raises :class:`LabSoilTestError` BEFORE a record is built, so a
+    refused call cannot reach ``AddSoilTestCommand`` or touch the undo stack.
+    """
+    from open_garden_planner.models.soil_test import SoilTestRecord
+
+    reference = today or datetime.date.today()
+
+    if not isinstance(ppm, dict):
+        raise LabSoilTestError(
+            "ppm_not_a_mapping",
+            "ppm must be an object mapping a laboratory reading name to its value. "
+            f"Use any of {', '.join(LAB_PPM_KEYS)}.",
+        )
+    if not ppm:
+        raise LabSoilTestError(
+            "empty_ppm",
+            "ppm is empty. Pass at least one laboratory reading: "
+            f"{', '.join(LAB_PPM_KEYS)}.",
+        )
+    unknown = sorted(set(ppm) - set(LAB_PPM_KEYS))
+    if unknown:
+        raise LabSoilTestError(
+            "unknown_ppm_key",
+            f"ppm has the unknown key {unknown[0]!r}. Use only "
+            f"{', '.join(LAB_PPM_KEYS)}.",
+        )
+    readings = {name: _check_ppm(name, value) for name, value in ppm.items()}
+
+    if ph is not None:
+        low, high = SOIL_PH_RANGE
+        if isinstance(ph, bool) or not isinstance(ph, (int, float)):
+            raise LabSoilTestError("invalid_ph", f"ph={ph!r} must be a number.")
+        if not math.isfinite(float(ph)):
+            raise LabSoilTestError("invalid_ph", f"ph={ph!r} is not a finite number.")
+        if not low <= float(ph) <= high:
+            raise LabSoilTestError(
+                "invalid_ph", f"ph={ph} is outside {low:g}-{high:g}. Pass the measured pH."
+            )
+
+    levels: dict[str, int | None] = {}
+    for name, value in (
+        ("n", n_level),
+        ("p", p_level),
+        ("k", k_level),
+        ("ca", ca_level),
+        ("mg", mg_level),
+        ("s", s_level),
+    ):
+        if value is None:
+            levels[name] = None
+            continue
+        try:
+            levels[name] = _check_level(name, value)
+        except SoilTestError as exc:
+            raise LabSoilTestError("invalid_level", str(exc)) from exc
+
+    if soil_texture is not None and soil_texture not in SOIL_TEXTURES:
+        raise LabSoilTestError(
+            "unknown_soil_texture",
+            f"soil_texture={soil_texture!r} is not one of {', '.join(SOIL_TEXTURES)}.",
+        )
+
+    if notes is not None and not isinstance(notes, str):
+        raise LabSoilTestError("not_text", f"notes={notes!r} must be text; got {type(notes).__name__}.")
+
+    resolved_date = reference
+    if date is not None:
+        if not isinstance(date, str) or not date:
+            raise LabSoilTestError(
+                "invalid_date", "date is empty. Pass the sample date as YYYY-MM-DD."
+            )
+        parsed = parse_iso_date(date)
+        if parsed is None:
+            raise LabSoilTestError(
+                "invalid_date", f"date={date!r} is not an ISO date. Use YYYY-MM-DD."
+            )
+        if not MIN_PLAN_DATE <= parsed <= MAX_PLAN_DATE:
+            raise LabSoilTestError(
+                "date_out_of_range",
+                f"date={date} is outside the plan's supported range "
+                f"{MIN_PLAN_DATE.isoformat()} to {MAX_PLAN_DATE.isoformat()}.",
+            )
+        resolved_date = parsed
+
+    return SoilTestRecord(
+        date=resolved_date.isoformat(),
+        ph=float(ph) if ph is not None else None,
+        n_level=levels["n"],
+        p_level=levels["p"],
+        k_level=levels["k"],
+        ca_level=levels["ca"],
+        mg_level=levels["mg"],
+        s_level=levels["s"],
+        n_ppm=readings.get("n_ppm"),
+        p_ppm=readings.get("p_ppm"),
+        k_ppm=readings.get("k_ppm"),
+        ca_ppm=readings.get("ca_ppm"),
+        mg_ppm=readings.get("mg_ppm"),
+        s_ppm=readings.get("s_ppm"),
+        notes=notes or "",
+        mode="lab",
         soil_texture=soil_texture,
     )

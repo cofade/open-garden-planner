@@ -787,6 +787,21 @@ _NOT_FEASIBLE = (
 )
 
 
+def _uses_group_member(ctx: OpContext, plan: ConstraintPlan) -> Any | None:
+    """Return the first group-member item referenced by ``plan``, or ``None`` (#1145)."""
+    from open_garden_planner.ui.canvas.items.group_item import is_group_member
+
+    item_ids = {
+        ref.item_id for ref in (plan.anchor_a, plan.anchor_b, plan.anchor_c) if ref is not None
+    }
+    if not item_ids:
+        return None
+    for item in ctx.scene.items():
+        if getattr(item, "item_id", None) in item_ids and is_group_member(item):
+            return item
+    return None
+
+
 def commit_plan(
     ctx: OpContext,
     plan: ConstraintPlan,
@@ -827,6 +842,12 @@ def commit_plan(
 
     view = ctx.view
     graph = ctx.scene.constraint_graph
+    if (member := _uses_group_member(ctx, plan)) is not None:
+        raise OperationRefused(
+            "group_member",
+            f"{member.item_id} is a member of a group; constraints cannot attach to a "
+            "group member — address the group itself or ungroup it first.",
+        )
     if plan.constraint_type != _CT.FIXED and _uses_attached_datum(ctx, plan):
         raise OperationRefused(
             "attached_reference_point",
@@ -943,7 +964,11 @@ def commit_plan(
         vertex_moves=vertex_moves,
     )
     step: Command = (
-        CompoundCommand([*removals, command], description=command.description)
+        CompoundCommand(
+            [*removals, command],
+            description=command.description,
+            english_description=command.english_description,
+        )
         if removals else command
     )
     ctx.command_manager.execute(step)
@@ -953,7 +978,7 @@ def commit_plan(
     constraint = graph.constraints[added_id]
     return {
         "action": "add_constraint",
-        "undo_description": step.description,
+        "undo_description": step.english_description,
         "constraint_id": str(constraint.constraint_id),
         "constraint_type": constraint.constraint_type.name,
         "anchor_a": _anchor_record(constraint.anchor_a),
@@ -1044,6 +1069,14 @@ def resolve_anchor(
     from open_garden_planner.ui.canvas.items import ArcItem, BezierItem
 
     item = _scene_item(ctx, item_id, role)
+    from open_garden_planner.ui.canvas.items.group_item import is_group_member
+
+    if is_group_member(item):
+        raise OperationRefused(
+            "group_member",
+            f"{item.item_id} is a member of a group; constraints cannot attach to a "
+            "group member — address the group itself or ungroup it first.",
+        )
     _require_selectable(item, role)
     kind = _parse_anchor_type(anchor_type, role)
     if isinstance(anchor_index, bool) or not isinstance(anchor_index, int):
@@ -1333,7 +1366,7 @@ def edit_constraint_value(ctx: OpContext, *, constraint_id: str, value: float) -
     moved |= {getattr(item, "item_id", None) for item, *_rest in vertex_moves}
     return {
         "action": "edit_constraint_value",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "constraint_id": str(cid),
         "constraint_type": constraint.constraint_type.name,
         "value": float(new_value),
@@ -1381,7 +1414,7 @@ def remove_constraints(
     ctx.scene.update_dimension_lines()
     return {
         "action": "remove_constraints",
-        "undo_description": step.description,
+        "undo_description": step.english_description,
         "removed_constraint_ids": [str(cid) for cid in ids],
     }
 
@@ -1444,7 +1477,7 @@ def unlock_object_position(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
         refresh()
     return {
         "action": "unlock_object_position",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_id": item_id,
         "constraint_id": str(target.constraint_id),
     }

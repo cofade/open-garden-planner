@@ -26,7 +26,7 @@ import logging
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
-from open_garden_planner.core.object_properties import PropertyRefused
+from open_garden_planner.core.object_properties import PropertyRefused, indefinite_article
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.core.operations import OperationRefused, operation
 from open_garden_planner.ui.object_property_apply import (
@@ -67,7 +67,9 @@ def _resolve_items(
     if not item_ids:
         raise PropertyRefused("no_items", "Name at least one object in item_ids.")
     return [
-        resolve_item(ctx, item_id, allow_group_member=allow_group_member)
+        resolve_item(
+            ctx, item_id, allow_group_member=allow_group_member, include_curves=True
+        )
         for item_id in item_ids
     ]
 
@@ -112,7 +114,7 @@ def list_object_properties(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
     A read: an object on a locked layer can be read (``resolve_read_item``), and so can a
     member of a group, whose properties ``set_object_properties`` writes (#825).
     """
-    item = resolve_read_item(ctx, item_id, allow_group_member=True)
+    item = resolve_read_item(ctx, item_id, allow_group_member=True, include_curves=True)
     return {
         "item_id": item_id,
         "object_type": object_type_name(item),
@@ -142,7 +144,7 @@ def set_object_properties(
     ctx.command_manager.execute(command)
     return {
         "action": "set_object_properties",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_ids": _ids(items),
         "changed_item_ids": changed,
     }
@@ -277,7 +279,7 @@ def change_object_type(
     _run_type_command(ctx.command_manager, command)
     return {
         "action": "change_object_type",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_ids": _ids(items),
         "changed_item_ids": changed,
     }
@@ -298,9 +300,10 @@ def get_plant_details(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
 def set_plant_details(ctx: OpContext, *, item_id: str, details: dict[str, Any]) -> dict[str, Any]:
     """Set a plant's instance fields, dates and traits as ONE undo step (#816).
 
-    Species fields are not accepted: the GUI writes the app-wide plant library
-    first, which no undo reverses; that decision belongs to #822 (owner decision,
-    option (c), 2026-11-29).
+    Species fields are not accepted here: save the edited record with
+    ``save_custom_plant`` and apply it with ``apply_custom_species`` (#1168), or choose a
+    bundled species with ``set_species``. A plant's species changes only by applying a
+    library record.
     """
     item = resolve_plant(ctx, item_id, "set_plant_details", allow_group_member=True)
     if not isinstance(details, Mapping) or not all(isinstance(k, str) for k in details):
@@ -311,7 +314,7 @@ def set_plant_details(ctx: OpContext, *, item_id: str, details: dict[str, Any]) 
     ctx.command_manager.execute(command)
     return {
         "action": "set_plant_details",
-        "undo_description": command.description,
+        "undo_description": command.english_description,
         "item_ids": [item_id],
         "changed_item_ids": [item_id],
     }
@@ -341,7 +344,7 @@ def set_object_height(
     from open_garden_planner.core.operations import OperationRefused
     from open_garden_planner.ui.object_property_apply import item_facts, property_command
 
-    item = resolve_item(ctx, item_id)
+    item = resolve_item(ctx, item_id, include_curves=True)
     try:
         new_value = edits.validate_object_height(height_cm)
     except ValueError as exc:
@@ -349,9 +352,11 @@ def set_object_height(
     # The table's own rule for the panel's height field (``shows_height_field``
     # on an object with a type and metadata), so the panel and the agent agree.
     if not spec_for("object_height_cm").applies(item_facts(item)):
+        kind = object_type_name(item)
         raise OperationRefused(
             "not_applicable",
-            f"{item_id} is a {object_type_name(item)}, which has no vertical height to set.",
+            f"{item_id} is {indefinite_article(kind)} {kind}, which has no vertical "
+            "height to set.",
         )
     old_value = oh.explicit_height_cm(item.metadata)
     command = property_command(item, "object_height_cm", new_value)
@@ -364,7 +369,7 @@ def set_object_height(
     return {
         "item_id": item_id,
         "changed": command is not None,
-        "undo_description": command.description if command is not None else None,
+        "undo_description": command.english_description if command is not None else None,
         "explicit_height_cm": oh.explicit_height_cm(item.metadata),
         "previous_explicit_height_cm": old_value,
         "height_cm": info.height_cm,
