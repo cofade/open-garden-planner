@@ -5911,7 +5911,9 @@ class GardenPlannerApp(QMainWindow):
         from PyQt6.QtWidgets import QDialog, QTextEdit, QVBoxLayout
 
         dialog = QDialog(self)
-        dialog.setWindowTitle(self.tr("Data Sources && Licenses"))
+        # A window title has no mnemonics, so the "&&" escape that gives the button
+        # its single ampersand would be displayed literally here.
+        dialog.setWindowTitle(self.tr("Data Sources && Licenses").replace("&&", "&"))
         dialog.setMinimumSize(500, 400)
 
         layout = QVBoxLayout(dialog)
