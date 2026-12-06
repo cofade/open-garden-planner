@@ -117,8 +117,10 @@ def _stored_mode(data: dict[str, Any]) -> str:
     A record with a ``mode`` key says what it is, whatever else it carries (#1190). A
     record from before the key existed is a laboratory record exactly when it holds ppm.
     """
-    if "mode" in data:
+    if data.get("mode") in ("kit", "lab"):
         return str(data["mode"])
+    if "mode" in data and data["mode"] is not None:
+        return "kit"
     return "lab" if any(data.get(key) is not None for key in LAB_PPM_KEYS) else "kit"
 
 
@@ -190,8 +192,8 @@ SOIL_PH_RANGE: tuple[float, float] = (0.0, 14.0)
 
 
 #: The kit level scale per nutrient: ``(lowest, highest)`` stored level, inclusive
-#: (#1191). The ONE table the dialog's entry and target combos, the History row, the
-#: trend axes and the Agent API's range check read (drift-tested). A stored level is
+#: (#1191). The ONE table the dialog's entry and target combos, the trend sparkline bounds and
+#: the Agent API's range check read (the dialog's label names are drift-tested against it). A stored level is
 #: shown as ``"<level> – <label>"`` so ``N1`` is explainable.
 KIT_LEVEL_SCALES: dict[str, tuple[int, int]] = {
     "n": (0, 4),

@@ -166,6 +166,9 @@ def test_a_saved_plan_from_before_the_mode_key_still_loads() -> None:
         {"target_id": "global", "records": [{"date": "2025-01-01", "k_level": 1}]}
     )
     assert history.records[0].k_level == 1
+    # A kit record that holds ppm says so, or it would reload as a laboratory record.
+    hybrid = SoilTestRecord(mode="kit", n_ppm=3.0)
+    assert SoilTestRecord.from_dict(hybrid.to_dict()).mode == "kit"
 
 
 def test_scale_tables_are_one_table() -> None:

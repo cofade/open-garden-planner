@@ -215,6 +215,7 @@ class SoilTestDialog(QDialog):
             self._edit_mode
             and self._edit_original_mode == "lab"
             and self._mode_combo.currentData() == "kit"
+            and any(spin.value() > 0.0 for spin in self._ppm_spins.values())
         ):
             # Saving a laboratory record on the Kit page drops its ppm readings.
             answer = QMessageBox.question(
