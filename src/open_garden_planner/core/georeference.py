@@ -211,7 +211,7 @@ def _check_residual_matrix(vals: list[float]) -> None:
     root = math.sqrt(max(size * size - 4.0 * det * det, 0.0))
     s_min = math.sqrt(max((size - root) / 2.0, 0.0))
     s_max = math.sqrt(max((size + root) / 2.0, 0.0))
-    if not (MIN_RESIDUAL_SCALE <= s_min and s_max <= MAX_RESIDUAL_SCALE):
+    if not (s_min >= MIN_RESIDUAL_SCALE and s_max <= MAX_RESIDUAL_SCALE):
         raise GeoreferenceError(
             f"affine_matrix linear scale must be within "
             f"[{MIN_RESIDUAL_SCALE:g}, {MAX_RESIDUAL_SCALE:g}] on both axes"
