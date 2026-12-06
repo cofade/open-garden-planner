@@ -12,7 +12,15 @@
     "Cornell Three Sisters (bean fixation, squash ground cover): https://warren.cce.cornell.edu/gardening-landscape/warren-county-master-gardener-articles/creating-a-three-sisters-garden",
     "Penn State walnut tolerance (observational): https://extension.psu.edu/landscaping-and-gardening-around-walnuts-and-other-juglone-producing-plants",
     "University of Minnesota legume/rhizobia guidance (bean, pea, broad bean fixation): https://blog-fruit-vegetable-ipm.extension.umn.edu/2022/01/rhizobia-inoculation-for-organic.html",
-    "Japanese maple, bamboo (Fargesia murielae), Miscanthus sinensis, windmill palm (Trachycarpus fortunei) and grape vine (#940): general horticultural knowledge, curated in-repo; sizes, hardiness zones, pH and the grape harvest window are typical temperate-garden values, no text copied from a source"
+    "Japanese maple, bamboo (Fargesia murielae), Miscanthus sinensis, windmill palm (Trachycarpus fortunei) and grape vine (#940): general horticultural knowledge, curated in-repo; sizes, hardiness zones, pH and the grape harvest window are typical temperate-garden values, no text copied from a source",
+    "Arizona lower-desert records (41, #1042; marked \"regions\": [\"arizona_lower_desert\"]): hand-compiled in-repo from general horticultural knowledge, not verified against a cited reference, no text copied from a source; each record's uncertain_fields lists the fields its compiler flagged; nitrogen-fixer functions cite the sources listed in this array; see PROVENANCE.md",
+    "USDA Forest Service FEIS, Prosopis velutina species review (velvet mesquite fixation; cites Felker & Clark 1980, Plant and Soil 57:177-186): https://www.fs.usda.gov/database/feis/plants/tree/provel/all.html",
+    "SARE, Managing Cover Crops Profitably, 3rd ed., Cowpeas (cowpea nodulation and fixation): https://www.sare.org/publications/managing-cover-crops-profitably/legume-cover-crops/cowpeas/",
+    "Somasegaran, Hoben & Lewinson 1991, Can. J. Microbiol. 37:497-503 (tepary bean nodulation and N2 fixation with Bradyrhizobium): https://www.ctahr.hawaii.edu/bnf/Downloads/Bibliography/Symbiotic%20interactions%20of%20P.%20acutifolius%20and%20P.%20acutifolius%20x%20P.%20vularis%20hybrid,%20Somasegaran%20et%20al,%201990.PDF",
+    "Fuentes et al. 2002, J. Gen. Appl. Microbiol. 48:181-191 (root-nodule bacteria of jicama, Pachyrhizus erosus): https://www.jstage.jst.go.jp/article/jgam/48/4/48_4_181/_article",
+    "IUCN SSC Global Invasive Species Database, Acacia farnesiana (= Vachellia farnesiana; fixes nitrogen with Rhizobium): https://www.iucngisd.org/gisd/speciesname/Acacia+farnesiana",
+    "Winrock International NFTA 92-08, Olneya tesota (desert ironwood nodulation; cites Felker & Clark 1981, Oecologia 48:292-293): https://winrock.org/olneya-tesota-a-potential-food-crop-for-hot-arid-zones/",
+    "World Agroforestry (ICRAF) Agroforestree Database, Tipuana tipu (fixes atmospheric nitrogen): https://apps.worldagroforestry.org/treedb2/speciesprofile.php?Spid=1648"
   ],
   "license": {
     "spdx": "CC-BY-SA-4.0",
@@ -28,7 +36,7 @@
       "University of Minnesota Extension (vegetable nutrient management)",
       "Oregon State University Extension (commercial vegetable production)"
     ],
-    "note": "Curated from public horticultural references. Derived data, not verbatim copies."
+    "note": "Curated from public horticultural references. Derived data, not verbatim copies. Exception: the Arizona lower-desert records are hand-compiled and uncited (see PROVENANCE.md)."
   },
   "plants": [
     {
@@ -4958,8 +4966,7 @@
       "scientific_name": "Phoenix dactylifera",
       "common_name": "Date Palm",
       "aliases": [
-        "date palm tree",
-        "date"
+        "date palm tree"
       ],
       "family": "Arecaceae",
       "genus": "Phoenix",
@@ -5131,7 +5138,6 @@
       "scientific_name": "Citrus x aurantiifolia",
       "common_name": "Lime Tree",
       "aliases": [
-        "lime",
         "key lime",
         "mexican lime"
       ],
@@ -5262,8 +5268,6 @@
       "scientific_name": "Prosopis velutina",
       "common_name": "Velvet Mesquite",
       "aliases": [
-        "mesquite",
-        "mesquite tree",
         "arizona mesquite"
       ],
       "family": "Fabaceae",
@@ -5409,8 +5413,7 @@
       "common_name": "Tipu Tree",
       "aliases": [
         "tipuana",
-        "tipu",
-        "rosewood tree"
+        "tipu"
       ],
       "family": "Fabaceae",
       "genus": "Tipuana",
@@ -5432,12 +5435,14 @@
       "edible_parts": [],
       "data_source": "bundled",
       "frost_tolerance": "tender",
-      "nutrient_demand": "light",
-      "n_demand": "low",
+      "nutrient_demand": "fixer",
+      "n_demand": "fixer",
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "canopy",
-      "functions": [],
+      "functions": [
+        "nitrogen_fixer"
+      ],
       "regions": [
         "arizona_lower_desert"
       ],
@@ -5496,7 +5501,6 @@
       "scientific_name": "Parkinsonia florida",
       "common_name": "Blue Palo Verde",
       "aliases": [
-        "palo verde",
         "blue paloverde",
         "cercidium floridum"
       ],
@@ -5541,7 +5545,6 @@
       "scientific_name": "Olneya tesota",
       "common_name": "Desert Ironwood",
       "aliases": [
-        "ironwood",
         "palo fierro"
       ],
       "family": "Fabaceae",
@@ -5564,12 +5567,14 @@
       "edible_parts": [],
       "data_source": "bundled",
       "frost_tolerance": "half-hardy",
-      "nutrient_demand": "light",
-      "n_demand": "low",
+      "nutrient_demand": "fixer",
+      "n_demand": "fixer",
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "sub_canopy",
-      "functions": [],
+      "functions": [
+        "nitrogen_fixer"
+      ],
       "regions": [
         "arizona_lower_desert"
       ],
@@ -5609,12 +5614,14 @@
       "edible_parts": [],
       "data_source": "bundled",
       "frost_tolerance": "half-hardy",
-      "nutrient_demand": "light",
-      "n_demand": "low",
+      "nutrient_demand": "fixer",
+      "n_demand": "fixer",
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "sub_canopy",
-      "functions": [],
+      "functions": [
+        "nitrogen_fixer"
+      ],
       "regions": [
         "arizona_lower_desert"
       ],
@@ -5671,10 +5678,6 @@
     {
       "scientific_name": "Washingtonia robusta",
       "common_name": "Mexican Fan Palm",
-      "aliases": [
-        "washingtonia palm",
-        "fan palm"
-      ],
       "family": "Arecaceae",
       "genus": "Washingtonia",
       "cycle": "perennial",
@@ -5716,8 +5719,7 @@
       "common_name": "Texas Sage",
       "aliases": [
         "texas ranger",
-        "cenizo",
-        "leucophyllum"
+        "cenizo"
       ],
       "family": "Scrophulariaceae",
       "genus": "Leucophyllum",
@@ -5759,8 +5761,7 @@
       "scientific_name": "Caesalpinia pulcherrima",
       "common_name": "Red Bird of Paradise",
       "aliases": [
-        "pride of barbados",
-        "caesalpinia"
+        "pride of barbados"
       ],
       "family": "Fabaceae",
       "genus": "Caesalpinia",
@@ -5930,7 +5931,6 @@
       "scientific_name": "Agave americana",
       "common_name": "Century Plant",
       "aliases": [
-        "agave",
         "american aloe"
       ],
       "family": "Asparagaceae",
@@ -6016,7 +6016,6 @@
       "scientific_name": "Aloe vera",
       "common_name": "Aloe Vera",
       "aliases": [
-        "aloe",
         "aloe barbadensis"
       ],
       "family": "Asphodelaceae",
@@ -6062,8 +6061,7 @@
       "common_name": "Creosote Bush",
       "aliases": [
         "creosote",
-        "creosotebush",
-        "greasewood"
+        "creosotebush"
       ],
       "family": "Zygophyllaceae",
       "genus": "Larrea",
@@ -6194,8 +6192,7 @@
       "scientific_name": "Echinocactus grusonii",
       "common_name": "Golden Barrel Cactus",
       "aliases": [
-        "golden barrel",
-        "barrel cactus"
+        "golden barrel"
       ],
       "family": "Cactaceae",
       "genus": "Echinocactus",
@@ -6354,10 +6351,6 @@
       ],
       "data_source": "bundled",
       "frost_tolerance": "tender",
-      "direct_sow_start": 6,
-      "direct_sow_end": 18,
-      "harvest_start": 14,
-      "harvest_end": 34,
       "days_to_germination_min": 4,
       "days_to_germination_max": 10,
       "days_to_maturity_min": 50,
@@ -6379,7 +6372,7 @@
         "ph_min",
         "ph_max"
       ],
-      "notes": "Frost-relative weeks assume a Mesa/Phoenix last spring frost of about 10 Feb. A second sowing in August is not encoded because the schema holds one window per task.",
+      "notes": "No sowing or harvest weeks: the low-desert timing these were written for does not hold for a temperate last frost, and records are not yet gated by region.",
       "usda_symbol": "ABES"
     },
     {
@@ -6413,10 +6406,6 @@
       ],
       "data_source": "bundled",
       "frost_tolerance": "tender",
-      "direct_sow_start": 6,
-      "direct_sow_end": 22,
-      "harvest_start": 14,
-      "harvest_end": 34,
       "days_to_germination_min": 5,
       "days_to_germination_max": 10,
       "days_to_maturity_min": 60,
@@ -6440,7 +6429,7 @@
         "ph_min",
         "ph_max"
       ],
-      "notes": "Frost-relative weeks assume a Mesa/Phoenix last spring frost of about 10 Feb.",
+      "notes": "No sowing or harvest weeks: the low-desert timing these were written for does not hold for a temperate last frost, and records are not yet gated by region.",
       "usda_symbol": "VIUN"
     },
     {
@@ -6472,10 +6461,6 @@
       ],
       "data_source": "bundled",
       "frost_tolerance": "tender",
-      "direct_sow_start": 20,
-      "direct_sow_end": 24,
-      "harvest_start": 30,
-      "harvest_end": 38,
       "days_to_germination_min": 5,
       "days_to_germination_max": 10,
       "days_to_maturity_min": 60,
@@ -6503,16 +6488,14 @@
         "ph_min",
         "ph_max"
       ],
-      "notes": "Frost-relative weeks assume a Mesa/Phoenix last spring frost of about 10 Feb. Traditionally sown with the July monsoon; window is a best estimate.",
+      "notes": "No sowing or harvest weeks: the low-desert timing these were written for does not hold for a temperate last frost, and records are not yet gated by region. Traditionally sown with the July monsoon in the low desert.",
       "usda_symbol": "PHAC"
     },
     {
       "scientific_name": "Hibiscus sabdariffa",
       "common_name": "Roselle",
       "aliases": [
-        "jamaica",
-        "sorrel",
-        "red sorrel"
+        "jamaica"
       ],
       "family": "Malvaceae",
       "genus": "Hibiscus",
@@ -6537,10 +6520,6 @@
       ],
       "data_source": "bundled",
       "frost_tolerance": "tender",
-      "direct_sow_start": 6,
-      "direct_sow_end": 12,
-      "harvest_start": 32,
-      "harvest_end": 42,
       "days_to_germination_min": 5,
       "days_to_germination_max": 10,
       "days_to_maturity_min": 150,
@@ -6565,7 +6544,7 @@
         "ph_min",
         "ph_max"
       ],
-      "notes": "Frost-relative weeks assume a Mesa/Phoenix last spring frost of about 10 Feb. Edible part is the fleshy calyx; it forms as days shorten in autumn.",
+      "notes": "No sowing or harvest weeks: the low-desert timing these were written for does not hold for a temperate last frost, and records are not yet gated by region. Edible part is the fleshy calyx; it forms as days shorten in autumn.",
       "usda_symbol": "HISA2"
     },
     {
@@ -6597,10 +6576,6 @@
       ],
       "data_source": "bundled",
       "frost_tolerance": "tender",
-      "direct_sow_start": 8,
-      "direct_sow_end": 14,
-      "harvest_start": 34,
-      "harvest_end": 44,
       "days_to_germination_min": 7,
       "days_to_germination_max": 14,
       "days_to_maturity_min": 150,
@@ -6612,7 +6587,9 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "root",
-      "functions": [],
+      "functions": [
+        "nitrogen_fixer"
+      ],
       "regions": [
         "arizona_lower_desert"
       ],
@@ -6626,14 +6603,13 @@
         "n_demand",
         "nutrient_demand"
       ],
-      "notes": "Frost-relative weeks assume a Mesa/Phoenix last spring frost of about 10 Feb. Leaves, pods and seeds are poisonous; only the root is eaten.",
+      "notes": "No sowing or harvest weeks: the low-desert timing these were written for does not hold for a temperate last frost, and records are not yet gated by region. Leaves, pods and seeds are poisonous; only the root is eaten.",
       "usda_symbol": "PAER3"
     },
     {
       "scientific_name": "Brassica juncea",
       "common_name": "Mustard Greens",
       "aliases": [
-        "mustard",
         "indian mustard",
         "brown mustard"
       ],
@@ -6659,10 +6635,6 @@
       ],
       "data_source": "bundled",
       "frost_tolerance": "hardy",
-      "direct_sow_start": 30,
-      "direct_sow_end": 38,
-      "harvest_start": 38,
-      "harvest_end": 52,
       "days_to_germination_min": 4,
       "days_to_germination_max": 7,
       "days_to_maturity_min": 40,
@@ -6682,14 +6654,13 @@
         "hardiness_zone_min",
         "hardiness_zone_max"
       ],
-      "notes": "Frost-relative weeks assume a Mesa/Phoenix last spring frost of about 10 Feb. A cool-season crop for the Phoenix autumn and winter: sown September to early November, harvested from late October to February.",
+      "notes": "No sowing or harvest weeks: the low-desert timing these were written for does not hold for a temperate last frost, and records are not yet gated by region. A cool-season crop for the Phoenix autumn and winter: sown September to early November, harvested from late October to February.",
       "usda_symbol": "BRJU"
     },
     {
       "scientific_name": "Cucurbita moschata",
       "common_name": "Butternut Squash",
       "aliases": [
-        "butternut",
         "calabaza",
         "seminole pumpkin"
       ],
@@ -6716,10 +6687,6 @@
       ],
       "data_source": "bundled",
       "frost_tolerance": "tender",
-      "direct_sow_start": 1,
-      "direct_sow_end": 5,
-      "harvest_start": 12,
-      "harvest_end": 20,
       "days_to_germination_min": 5,
       "days_to_germination_max": 10,
       "days_to_maturity_min": 90,
@@ -6740,7 +6707,7 @@
         "hardiness_zone_min",
         "hardiness_zone_max"
       ],
-      "notes": "Frost-relative weeks assume a Mesa/Phoenix last spring frost of about 10 Feb. A second sowing in August is not encoded. Copes with desert heat better than C. pepo.",
+      "notes": "No sowing or harvest weeks: the low-desert timing these were written for does not hold for a temperate last frost, and records are not yet gated by region. Copes with desert heat better than C. pepo.",
       "usda_symbol": "CUMO"
     },
     {
@@ -6748,8 +6715,7 @@
       "common_name": "Orchid Tree",
       "aliases": [
         "phanera variegata",
-        "mountain ebony",
-        "bauhinia"
+        "mountain ebony"
       ],
       "family": "Fabaceae",
       "genus": "Bauhinia",

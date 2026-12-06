@@ -81,6 +81,12 @@ ODD = [
     "heavenly bamboo", "lucky bamboo", "Nandina domestica", "Dracaena sanderiana",
     "bamboo", "Fargesia nitida", "Phyllostachys aurea", "Bambusa vulgaris",
     "Golden Bamboo", "Black Bamboo",
+    # The Arizona false friends: a prickly pear is no pear, a Texas sage no culinary
+    # sage, an apricot no cherry, a desert willow no willow, a date palm no maple.
+    "Prickly Pear", "Opuntia ficus-indica", "Texas Sage", "Leucophyllum frutescens",
+    "Apricot Tree", "Prunus armeniaca", "Prunus domestica", "Desert Willow",
+    "Date Palm", "Phoenix dactylifera", "Mexican Fan Palm", "Washingtonia robusta",
+    "Weeping Willow", "Garden Sage", "Pear Tree",
 ]
 
 

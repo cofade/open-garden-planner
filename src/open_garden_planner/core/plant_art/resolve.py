@@ -24,7 +24,7 @@ so the word "lemon" cannot turn that herb into a citrus tree. Bean (Bush) and
 Sweet Potato retain their existing species recipes; those broader art changes
 remain outside L3's three resolver examples.
 
-``tests/fixtures/plant_art/sprite_resolution_golden.json`` holds 1,624 answers
+``tests/fixtures/plant_art/sprite_resolution_golden.json`` holds 1,854 answers
 of the resolver — the golden is regenerated from the rule, and
 ``scripts/make_sprite_resolution_golden.py`` keeps a statement-for-statement
 copy of it as the fixture's provenance (and of the rule it replaced, as
@@ -84,6 +84,12 @@ EXACT_CATEGORY_ALIASES: Final[dict[str, str]] = {
     "windmill palm": "palm",
     "chusan palm": "palm",
     "trachycarpus fortunei": "palm",
+    # The Arizona palms: a species record reaches only a tree's round crown, and there
+    # is no "palm" key in the species table (it would draw "palm" as a maple, see #940).
+    "date palm": "palm",
+    "phoenix dactylifera": "palm",
+    "mexican fan palm": "palm",
+    "washingtonia robusta": "palm",
 }
 
 #: ``PlantCategory`` name → sprite file stem under ``resources/plants/categories``
@@ -120,7 +126,15 @@ SPECIES_SPRITES: Final[dict[str, str]] = {
     "malus": "apple_tree",
     "cherry": "cherry_tree",
     "cherry tree": "cherry_tree",
-    "prunus": "cherry_tree",
+    # No bare "prunus" (rule 2): the genus is also the apricot, the almond and the
+    # plum, none of them a cherry. The species name answers by name instead.
+    "prunus avium": "cherry_tree",
+    "prunus cerasus": "cherry_tree",
+    "prunus domestica": "plum_tree",
+    # No sprite of its own: the peach is the nearest stone fruit in look and colour.
+    "apricot": "peach_tree",
+    "apricot tree": "peach_tree",
+    "prunus armeniaca": "peach_tree",
     "sunflower": "sunflower",
     "helianthus": "sunflower",
     "tomato": "tomato",
@@ -202,7 +216,10 @@ SPECIES_SPRITES: Final[dict[str, str]] = {
     "rosmarinus": "rosemary",
     "thyme": "thyme",
     "thymus": "thyme",
-    "sage": "sage",
+    # No bare "sage" (rule 2): "Texas sage" (Leucophyllum), "Russian sage" and
+    # "pineapple sage" are not the culinary herb; "sage" itself still finds it by rule 3.
+    "garden sage": "sage",
+    "common sage": "sage",
     "salvia officinalis": "sage",
     "mint": "mint",
     "mentha": "mint",
@@ -271,7 +288,8 @@ SPECIES_SPRITES: Final[dict[str, str]] = {
     "hibiscus": "hibiscus",
     "crocus": "crocus",
     # Trees
-    "pear": "pear_tree",
+    # No bare "pear" (rule 2): "prickly pear" (Opuntia, a cactus) is not a pear tree.
+    # A name that IS "pear" still finds the tree through "pear tree" by rule 3.
     "pear tree": "pear_tree",
     "pyrus": "pear_tree",
     "plum": "plum_tree",
@@ -304,7 +322,10 @@ SPECIES_SPRITES: Final[dict[str, str]] = {
     "acer": "maple",
     "birch": "birch",
     "betula": "birch",
-    "willow": "willow",
+    # No bare "willow" (rule 2): "desert willow" (Chilopsis) is no weeping willow;
+    # "willow" itself still finds it through "willow tree" by rule 3.
+    "willow tree": "willow",
+    "weeping willow": "willow",
     "salix": "willow",
     "magnolia": "magnolia",
     "pine": "pine",
