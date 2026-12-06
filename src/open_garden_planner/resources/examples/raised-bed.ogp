@@ -336,7 +336,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-08-01"
@@ -409,7 +410,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-08-01"
@@ -482,7 +484,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-08-01"
@@ -555,7 +558,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-08-01"
@@ -628,7 +632,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-08-01"
@@ -701,7 +706,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-08-01"
@@ -774,7 +780,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-08-01"
@@ -847,7 +854,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-08-01"
@@ -920,7 +928,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-08-01"
@@ -993,7 +1002,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-08-01"
@@ -1066,7 +1076,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-08-01"
@@ -1139,7 +1150,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-08-01"
@@ -1212,7 +1224,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-08-01"
@@ -1285,7 +1298,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-08-01"
@@ -1358,7 +1372,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-08-01"
@@ -1431,7 +1446,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-08-01"
@@ -1498,7 +1514,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -1565,7 +1582,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -1632,7 +1650,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -1699,7 +1718,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -1766,7 +1786,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -1833,7 +1854,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -1900,7 +1922,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -1967,7 +1990,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -2034,7 +2058,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -2101,7 +2126,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -2168,7 +2194,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -2235,7 +2262,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -2302,7 +2330,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -2369,7 +2398,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -2436,7 +2466,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -2503,7 +2534,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -2570,7 +2602,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -2637,7 +2670,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -2704,7 +2738,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -2771,7 +2806,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -2838,7 +2874,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -2905,7 +2942,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -2972,7 +3010,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -3039,7 +3078,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -3106,7 +3146,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -3173,7 +3214,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -3240,7 +3282,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -3307,7 +3350,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -3374,7 +3418,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -3441,7 +3486,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -3508,7 +3554,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -3575,7 +3622,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -3642,7 +3690,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -3709,7 +3758,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -3776,7 +3826,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -3843,7 +3894,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -3910,7 +3962,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -3977,7 +4030,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -4044,7 +4098,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -4111,7 +4166,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -4178,7 +4234,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -4245,7 +4302,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -4312,7 +4370,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -4379,7 +4438,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -4446,7 +4506,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -4513,7 +4574,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -4580,7 +4642,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -4647,7 +4710,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -4714,7 +4778,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -4781,7 +4846,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -4848,7 +4914,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -4915,7 +4982,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -4982,7 +5050,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -5049,7 +5118,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -5116,7 +5186,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -5183,7 +5254,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -5250,7 +5322,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -5317,7 +5390,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -5384,7 +5458,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -5451,7 +5526,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-06-15"
@@ -5519,7 +5595,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -5587,7 +5664,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -5655,7 +5733,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -5723,7 +5802,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -5791,7 +5871,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -5859,7 +5940,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -5927,7 +6009,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -5995,7 +6078,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -6063,7 +6147,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -6131,7 +6216,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -6199,7 +6285,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -6267,7 +6354,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -6335,7 +6423,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -6403,7 +6492,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -6471,7 +6561,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -6539,7 +6630,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -6607,7 +6699,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -6675,7 +6768,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -6743,7 +6837,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -6811,7 +6906,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -6879,7 +6975,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -6947,7 +7044,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -7015,7 +7113,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -7083,7 +7182,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -7151,7 +7251,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -7219,7 +7320,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -7287,7 +7389,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -7355,7 +7458,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -7423,7 +7527,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -7491,7 +7596,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -7559,7 +7665,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -7627,7 +7734,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -7695,7 +7803,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -7763,7 +7872,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -7831,7 +7941,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -7899,7 +8010,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -7967,7 +8079,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -8035,7 +8148,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -8103,7 +8217,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -8171,7 +8286,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -8239,7 +8355,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -8307,7 +8424,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -8375,7 +8493,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -8443,7 +8562,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -8511,7 +8631,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -8579,7 +8700,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -8647,7 +8769,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -8715,7 +8838,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -8783,7 +8907,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -8851,7 +8976,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -8919,7 +9045,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -8987,7 +9114,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -9055,7 +9183,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -9123,7 +9252,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -9191,7 +9321,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -9259,7 +9390,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -9327,7 +9459,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -9395,7 +9528,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -9463,7 +9597,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -9531,7 +9666,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -9599,7 +9735,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -9667,7 +9804,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -9735,7 +9873,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -9803,7 +9942,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -9871,7 +10011,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -9939,7 +10080,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -10007,7 +10149,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -10075,7 +10218,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -10143,7 +10287,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -10211,7 +10356,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -10279,7 +10425,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -10347,7 +10494,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -10415,7 +10563,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -10483,7 +10632,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -10551,7 +10701,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -10619,7 +10770,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -10687,7 +10839,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -10755,7 +10908,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -10823,7 +10977,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -10891,7 +11046,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -10959,7 +11115,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -11027,7 +11184,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -11095,7 +11253,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -11163,7 +11322,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -11231,7 +11391,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -11299,7 +11460,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -11367,7 +11529,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -11435,7 +11598,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RASA2"
         },
         "plant_instance": {
           "planting_date": "2026-08-20"
@@ -11504,7 +11668,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "CAOF"
         },
         "plant_instance": {
           "planting_date": "2026-05-20"
@@ -11577,7 +11742,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "ALSC"
         },
         "plant_instance": {
           "planting_date": "2023-04-15"
@@ -11646,7 +11812,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "CAOF"
         },
         "plant_instance": {
           "planting_date": "2026-05-20"
@@ -11719,7 +11886,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "ALSC"
         },
         "plant_instance": {
           "planting_date": "2023-04-15"
@@ -11788,7 +11956,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "CAOF"
         },
         "plant_instance": {
           "planting_date": "2026-05-20"
@@ -11861,7 +12030,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "ALSC"
         },
         "plant_instance": {
           "planting_date": "2023-04-15"
@@ -11930,7 +12100,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "CAOF"
         },
         "plant_instance": {
           "planting_date": "2026-05-20"
@@ -12003,7 +12174,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "ALSC"
         },
         "plant_instance": {
           "planting_date": "2023-04-15"
@@ -12072,7 +12244,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "CAOF"
         },
         "plant_instance": {
           "planting_date": "2026-05-20"
@@ -12145,7 +12318,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "ALSC"
         },
         "plant_instance": {
           "planting_date": "2023-04-15"

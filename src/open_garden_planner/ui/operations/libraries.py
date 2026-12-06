@@ -899,7 +899,12 @@ _PLANT_CHOICES: dict[str, tuple[str, ...]] = {
 #: The fields only the app sets (the provider a plant came from, its picture, the raw
 #: provider payload): an agent cannot, and a GUI save that carries them passes
 #: ``trusted=True``.
-_PLANT_MANAGED = ("data_source", "source_id", "slug", "image_url", "thumbnail_url", "raw_data")
+#: Species fields only the app sets: provider identity and the USDA symbol the importer
+#: owns. A ``trusted=True`` GUI save preserves them; an agent save refuses them.
+_PLANT_MANAGED = (
+    "data_source", "source_id", "slug", "image_url", "thumbnail_url", "raw_data",
+    "usda_symbol",
+)
 #: Every editable species field (what ``save_custom_plant`` takes).
 PLANT_FIELDS = (
     *_PLANT_TEXT, *_PLANT_ENUMS, *_PLANT_BOOLS, *_PLANT_LISTS, *_PLANT_NUMBERS, *_PLANT_CHOICES,
@@ -1023,6 +1028,25 @@ def _check_pairs(merged: dict[str, Any]) -> None:
             )
 
 
+def _symbol_backs_name(symbol: Any, scientific_name: Any) -> bool:
+    """Whether the bundled species under this name is the taxon the symbol belongs to.
+
+    ``usda_symbol`` is import-owned data for a bundled taxon. A custom copy keeps it only
+    while its scientific name is that taxon; renaming the copy to another species (or
+    editing the name before the first GUI save) drops the old symbol.
+    """
+    if not isinstance(symbol, str) or not symbol.strip():
+        return False
+    if not isinstance(scientific_name, str) or not scientific_name.strip():
+        return False
+    from open_garden_planner.services.bundled_species_db import get_species_entry
+
+    record = get_species_entry(scientific_name)
+    if not record:
+        return False
+    return str(record.get("usda_symbol", "")).strip() == symbol.strip()
+
+
 @operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",
            reason=APP_DATA_REASON)
 def save_custom_plant(
@@ -1058,6 +1082,9 @@ def save_custom_plant(
         scientific_name="", common_name=""
     ).to_dict()
     merged = {**base, **values, **dict.fromkeys(nulled)}
+    symbol = merged.get("usda_symbol")
+    if symbol and not _symbol_backs_name(symbol, merged.get("scientific_name", "")):
+        merged.pop("usda_symbol", None)
     if not trusted:
         if not (merged["scientific_name"] or merged["common_name"]):
             raise OperationRefused(

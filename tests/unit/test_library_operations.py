@@ -472,6 +472,104 @@ def test_add_change_and_delete_a_custom_plant(ctx: OpContext, libs: Libraries) -
     assert libs.plants.stored_record(plant_id) is None
 
 
+def test_a_trusted_save_keeps_the_import_owned_usda_symbol(
+    ctx: OpContext, libs: Libraries
+) -> None:
+    """A custom copy of a bundled species keeps its symbol; an agent cannot set it.
+
+    ``usda_symbol`` is import-owned, like the provider identity fields: the GUI's trusted
+    save carries it through, while the agent's untrusted save is refused (the parametrised
+    refusal list above).
+    """
+    made = ops.save_custom_plant(
+        ctx,
+        fields={
+            "common_name": "Tomato copy",
+            "scientific_name": "Solanum lycopersicum",
+            "usda_symbol": "SOLY2",
+        },
+        trusted=True,
+    )
+    plant = libs.plants.get_plant(made["plant_id"])
+    assert plant is not None and plant.usda_symbol == "SOLY2"
+    assert libs.plants.stored_record(made["plant_id"])["usda_symbol"] == "SOLY2"
+
+
+@pytest.mark.parametrize("trusted", [False, True])
+def test_a_renamed_custom_plant_drops_the_previous_usda_symbol(
+    ctx: OpContext, libs: Libraries, trusted: bool
+) -> None:
+    """The symbol belongs to the taxon; renaming the copy to another species clears it."""
+    made = ops.save_custom_plant(
+        ctx,
+        fields={
+            "common_name": "Tomato copy",
+            "scientific_name": "Solanum lycopersicum",
+            "usda_symbol": "SOLY2",
+        },
+        trusted=True,
+    )
+    plant_id = made["plant_id"]
+    ops.save_custom_plant(
+        ctx, plant_id=plant_id, fields={"scientific_name": "Lactuca sativa"}, trusted=trusted
+    )
+    assert libs.plants.get_plant(plant_id).usda_symbol == ""
+    assert "usda_symbol" not in libs.plants.stored_record(plant_id)
+
+
+def test_a_first_trusted_save_does_not_keep_another_species_symbol(
+    ctx: OpContext, libs: Libraries
+) -> None:
+    """A new custom copy whose name was edited before its first save has no old symbol."""
+    made = ops.save_custom_plant(
+        ctx,
+        fields={
+            "common_name": "Lettuce copy",
+            "scientific_name": "Lactuca sativa",
+            "usda_symbol": "SOLY2",
+        },
+        trusted=True,
+    )
+    assert libs.plants.get_plant(made["plant_id"]).usda_symbol == ""
+
+
+@pytest.mark.parametrize("symbol", [123, ["SOLY2"], "   "])
+def test_an_invalid_usda_symbol_value_is_dropped(
+    ctx: OpContext, libs: Libraries, symbol: object
+) -> None:
+    made = ops.save_custom_plant(
+        ctx,
+        fields={
+            "common_name": "Lettuce copy",
+            "scientific_name": "Lactuca sativa",
+            "usda_symbol": symbol,
+        },
+        trusted=True,
+    )
+    assert libs.plants.get_plant(made["plant_id"]).usda_symbol == ""
+
+
+@pytest.mark.parametrize("record", [False, []])
+def test_a_falsy_bundled_lookup_drops_the_symbol_instead_of_raising(
+    ctx: OpContext, libs: Libraries, monkeypatch: pytest.MonkeyPatch, record: object
+) -> None:
+    """The lookup is typed ``dict | None``; a stray falsy value still means no record."""
+    monkeypatch.setattr(
+        "open_garden_planner.services.bundled_species_db.get_species_entry",
+        lambda _name: record,
+    )
+    made = ops.save_custom_plant(
+        ctx,
+        fields={
+            "common_name": "Tomato copy",
+            "scientific_name": "Solanum lycopersicum",
+            "usda_symbol": "SOLY2",
+        },
+        trusted=True,
+    )
+    assert libs.plants.get_plant(made["plant_id"]).usda_symbol == ""
+
+
 def test_a_custom_plant_joins_the_catalogue_the_tools_use(ctx: OpContext, libs: Libraries) -> None:
     plant_id = ops.save_custom_plant(ctx, fields={"common_name": "Moonflower X"})["plant_id"]
     a = ops.create_plant_list(ctx, name="Mine")["list_id"]
@@ -497,6 +595,7 @@ def test_a_custom_plant_joins_the_catalogue_the_tools_use(ctx: OpContext, libs: 
         ({"common_name": "A", "source_id": "x"}, "unknown_field"),
         ({"common_name": "A", "raw_data": {}}, "unknown_field"),
         ({"common_name": "A", "data_source": "perenual"}, "unknown_field"),
+        ({"common_name": "A", "usda_symbol": "SOLY2"}, "unknown_field"),
         ({"common_name": "A", "nonsense": 1}, "unknown_field"),
         ({"common_name": None}, "invalid_value"),
     ],

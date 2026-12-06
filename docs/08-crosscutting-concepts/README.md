@@ -12042,3 +12042,43 @@ N times outside ui/operations/, baseline M`: move the change into an operation; 
 the number. `has no parity scenario`: add it under `tests/parity/scenarios/`. `one undo did not
 restore the plan` lists the JSON paths that differ: that is a product defect, not a test to
 loosen.
+
+## 8.39 The USDA PLANTS symbol import (#1042)
+
+- **Tool.** `scripts/import_usda_species.py` merges the PLANTS accepted-name list into
+  `plant_species.json` offline (tests: `tests/unit/test_import_usda_species.py`). A dry run
+  is the default, `--write` rewrites the file in its own LF/2-space format and `--check`
+  exits 1 when the file differs from what the import produces. Hand-curated keys are never
+  overwritten; only the `usda_*` keys are import-owned. Sources, terms and what each does
+  not provide: `resources/data/PROVENANCE.md`.
+- **Names.** A record matches the accepted row whose name, with rank and epithet, equals its
+  own (`normalize_name` keeps `var.`/`subsp.`/`f.`). A variety is never read as its species,
+  a misapplied synonym (`non Mill.`) is skipped, and a homonym, a synonym with two accepted
+  symbols, or a name that is both an accepted row and a synonym of a *different* accepted
+  symbol stays unmatched, so a symbol is never chosen by row order. A hybrid sign (`×`/`x`)
+  before the epithet is ignored on both sides; an `[excluded]` row is accepted (it marks a
+  taxon outside USDA's geographic scope, not an invalid name). A row that names a taxon but
+  has a blank required `Symbol` is refused (exit 2, nothing written); a row that stops before
+  a declared column is refused as truncated; and conflicting duplicate rows (same name, or
+  two names sharing one symbol, with different values) are refused while identical repeats
+  pass.
+- **Unmatched means no symbol.** A record that matches nothing loses every PLANTS-owned key
+  and `--check` reports it; a record GRIN knows but the supplied PLANTS checklist lacks loses
+  its PLANTS-owned keys too (each source is checked for the keys it owns), and an empty
+  supplied checklist is an error (exit 2, nothing written). A supplied characteristics
+  column that is blank clears that import-owned key; a column absent from the file leaves it
+  alone. `usda_state_presence` belongs to the state checklist alone: `--state XX` is the
+  state the `--state-csv` belongs to and adds or removes only that code, and a state list
+  that carries the accepted symbol counts as carrying the taxon (its symbols are collected
+  before ambiguous names are removed, so a homonymous row still answers for its symbol).
+  `--write` goes through `models.atomic_io.atomic_write_bytes`, so an interrupted write
+  keeps the previous catalog.
+  Name keys never read an author abbreviation (`Hook. f. ex Hemsl.`) as a rank. Downloads
+  re-check https and the host allow-list on every redirect. The only hand-set symbol is the named `OVERRIDES` table (the
+  cultivated apple, `Malus domestica` -> `MAPU`), which the importer verifies against the
+  checklist it reads and refuses to run without.
+- **Saved plans keep what they were given.** A plan stores the species snapshot with its
+  symbol, so a wrong symbol that ships is copied into users' files: verify with `--check`
+  against a fresh checklist before a release. A custom-plant copy keeps the symbol only
+  while its scientific name is the bundled taxon the symbol belongs to; renaming the copy
+  to another species clears it.
