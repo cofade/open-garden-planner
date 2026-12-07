@@ -557,6 +557,43 @@ def test_an_image_only_drag_bypasses_the_helper_and_undoes_in_one_step(
     assert QPointF(item.pos()) == starts[0]
 
 
+def test_an_image_only_drag_refuses_an_image_locked_mid_gesture(
+    window: GardenPlannerApp, qtbot: Any, png: Path
+) -> None:
+    """Two images selected, one locked before press, the other locked before release:
+    neither moves, undo depth is unchanged, and the lock refusal is shown."""
+    item = _import(window, png)
+    second = _import(window, png)
+    view = window.canvas_view
+    view.set_zoom(1.0)
+    view.resize(1200, 900)
+    view.show()
+    qtbot.waitExposed(view)
+    view.centerOn(item.sceneBoundingRect().center())
+    window.canvas_scene.clearSelection()
+    item.setSelected(True)
+    second.setSelected(True)
+    item.locked = True
+    starts = [QPointF(item.pos()), QPointF(second.pos())]
+    depth = view.command_manager.undo_depth
+    drag_start = second.mapToScene(second.boundingRect().center())
+    finish = drag_start + QPointF(40.0, 20.0)
+
+    qtbot.mousePress(
+        view.viewport(), Qt.MouseButton.LeftButton, pos=view.mapFromScene(drag_start)
+    )
+    qtbot.mouseMove(view.viewport(), view.mapFromScene(finish))
+    second.locked = True
+    qtbot.mouseRelease(
+        view.viewport(), Qt.MouseButton.LeftButton, pos=view.mapFromScene(finish)
+    )
+
+    assert QPointF(item.pos()) == starts[0]
+    assert QPointF(second.pos()) == starts[1]
+    assert view.command_manager.undo_depth == depth
+    assert window.statusBar().currentMessage() == plan_setup.refusal_messages()["locked"]
+
+
 def test_a_mouse_drag_and_the_tool_save_the_same_position(
     window: GardenPlannerApp, qtbot: Any, png: Path
 ) -> None:

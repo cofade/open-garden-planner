@@ -4511,13 +4511,13 @@ class CanvasView(QGraphicsView):
     def _split_background_image_moves(
         self, item_deltas: list[tuple[QGraphicsItem, QPointF]]
     ) -> tuple[list[Command], list[tuple[QGraphicsItem, QPointF]]]:
-        """Take a mixed drag's background images out of its deltas (#1188).
+        """Validate background image deltas and split mixed-selection moves (#1188).
 
-        Returns the images' ``MoveItemsCommand``s (built by ``move_background_image``'s own
-        helper, so its refusals apply) and the deltas of everything else. A drag with no
-        other item, or with no image, comes back unchanged. An image the operation refuses
-        (locked or removed mid-gesture) stays at its start and the reason is shown; the
-        objects still move.
+        Any image locked or removed mid-gesture is put back at its drag start with the
+        operation's refusal text and dropped from the deltas, whether the selection is
+        image-only or mixed. For a mixed selection, kept images become
+        ``MoveItemsCommand``s built by ``background_image_move_command``; for an
+        image-only selection, the kept image deltas return to the generic builder.
         """
         from open_garden_planner.core.operations import OperationRefused
         from open_garden_planner.core.tools.refusal_messages import message_for
@@ -4529,14 +4529,28 @@ class CanvasView(QGraphicsView):
 
         images = [(i, d) for i, d in item_deltas if isinstance(i, BackgroundImageItem)]
         rest = [(i, d) for i, d in item_deltas if not isinstance(i, BackgroundImageItem)]
+        if not images:
+            return [], item_deltas
+        messages = refusal_messages()
+        kept_images: list[tuple[BackgroundImageItem, QPointF]] = []
+        for image, delta in images:
+            if image.scene() is not self._canvas_scene:
+                self._set_position_exact(image, self._drag_start_positions[image])
+                self.set_status_message(messages["unknown_image"])
+                continue
+            if image.locked:
+                self._set_position_exact(image, self._drag_start_positions[image])
+                self.set_status_message(messages["locked"])
+                continue
+            kept_images.append((image, delta))
         # Mixed is decided by who was in the gesture at press, not by who moved: an
         # object a FIXED constraint pins has no delta but is still in the selection.
         tracked = [*self._drag_start_positions, *self._constraint_propagated_starts]
         selection_is_mixed = any(not isinstance(i, BackgroundImageItem) for i in tracked)
-        if not images or not (rest or selection_is_mixed):
-            return [], item_deltas
+        if not (rest or selection_is_mixed):
+            return [], [(i, d) for i, d in kept_images]
         commands: list[Command] = []
-        for image, delta in images:
+        for image, delta in kept_images:
             self._set_position_exact(image, self._drag_start_positions[image])
             try:
                 _item, command = background_image_move_command(
@@ -4546,7 +4560,7 @@ class CanvasView(QGraphicsView):
                     dy=delta.y(),
                 )
             except OperationRefused as refused:
-                self.set_status_message(message_for(refusal_messages(), refused))
+                self.set_status_message(message_for(messages, refused))
                 continue
             commands.append(command)
         return commands, rest
