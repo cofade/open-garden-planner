@@ -777,7 +777,7 @@ def _within_reach(centres: F64, sizes: F64, angles: F64, record: Record) -> np.n
         rings = [np.asarray(ring, dtype=np.float64) for outer, holes in record.regions
                  for ring in (outer, *holes) if len(ring) >= 3]
         fits[off] = _within_edges(points[off], rings, MULCH_REACH_CM - CHIP_OUTLINE_STEP_CM / 2.0)
-    return fits.reshape(outline.shape[:2]).all(axis=1)
+    return np.asarray(fits.reshape(outline.shape[:2]).all(axis=1), dtype=bool)
 
 
 def _chips_meet_rings(centres: F64, sizes: F64, angles: F64, rings: list[F64], margin: float) -> np.ndarray:

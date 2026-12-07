@@ -312,6 +312,17 @@ def grown_polygon(ring: Sequence[Point], distance_cm: float) -> list[Polygon]:
     return [_from_int(path) for path in result]
 
 
+def shrunk_polygon(ring: Sequence[Point], distance_cm: float) -> list[Polygon]:
+    """``ring`` shrunk inwards by ``distance_cm`` (round joins at its reflex corners):
+    nothing when it is narrower than twice that."""
+    if len(ring) < 3 or distance_cm <= 0:
+        return [list(ring)] if len(ring) >= 3 else []
+    pco = pyclipper.PyclipperOffset(arc_tolerance=ROUND_ARC_TOLERANCE_CM * CLIPPER_SCALE)
+    pco.AddPath(_to_int(ring), pyclipper.JT_ROUND, pyclipper.ET_CLOSEDPOLYGON)
+    result = pco.Execute(-round(distance_cm * CLIPPER_SCALE))
+    return [_from_int(path) for path in result if len(path) >= 3]
+
+
 def base_offset_cm(base_cm: float | None, elevation_deg: float) -> float:
     """How far along the shadow direction a raised caster's shadow STARTS:
     ``base / tan α``. 0.0 for a caster on the ground — and for a base that is

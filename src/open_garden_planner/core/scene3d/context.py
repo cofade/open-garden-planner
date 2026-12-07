@@ -48,14 +48,12 @@ from dataclasses import replace
 from typing import Final
 
 import numpy as np
-import pyclipper
 from numpy.typing import NDArray
 
 from ..shadow_geometry import (
-    CLIPPER_SCALE,
-    ROUND_ARC_TOLERANCE_CM,
     grown_polygon,
     polyline_round_outline,
+    shrunk_polygon,
 )
 from .builders import OBJECT_KINDS, hedges
 from .builders.common import centre_line
@@ -301,11 +299,8 @@ def _has_chips(record: Record) -> bool:
 def _shrunk_ring(ring: Sequence[tuple[float, float]], distance_cm: float) -> list[list[tuple[float, float]]]:
     """``ring`` shrunk inwards by ``distance_cm`` (round joins at its reflex corners);
     nothing when it is narrower than twice that."""
-    pco = pyclipper.PyclipperOffset(arc_tolerance=ROUND_ARC_TOLERANCE_CM * CLIPPER_SCALE)
-    pco.AddPath([(round(x * CLIPPER_SCALE), round(y * CLIPPER_SCALE)) for x, y in ring],
-                pyclipper.JT_ROUND, pyclipper.ET_CLOSEDPOLYGON)
-    return [[(x / CLIPPER_SCALE, y / CLIPPER_SCALE) for x, y in path]
-            for path in pco.Execute(-round(distance_cm * CLIPPER_SCALE)) if len(path) >= 3]
+    return [[(float(x), float(y)) for x, y in path]
+            for path in shrunk_polygon([(float(x), float(y)) for x, y in ring], distance_cm)]
 
 
 def _keyhole(outer: Sequence[tuple[float, float]], holes: Sequence[Sequence[tuple[float, float]]]
