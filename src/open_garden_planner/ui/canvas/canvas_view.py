@@ -4395,9 +4395,9 @@ class CanvasView(QGraphicsView):
         image_commands, item_deltas = self._split_background_image_moves(item_deltas)
         if image_commands and not item_deltas:
             # No object moved (a pinned one): the accepted images still commit as ONE step.
-            from open_garden_planner.ui.operations.objects import combine_commands
+            from open_garden_planner.ui.operations.objects import execute_combined
 
-            self._command_manager.execute(combine_commands(image_commands))
+            execute_combined(self.operation_context, image_commands)
             self._clear_drag_tracking()
             return
 
