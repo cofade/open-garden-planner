@@ -23,7 +23,7 @@ from open_garden_planner.core.object_height import METADATA_KEY
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.services.scene_rendering import render_scene_region
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
-from open_garden_planner.ui.canvas.items import RectangleItem
+from open_garden_planner.ui.canvas.items import CircleItem, RectangleItem
 from open_garden_planner.ui.canvas.sun_heatmap import SunHeatmapController
 from open_garden_planner.ui.canvas.sun_legend import SunMapLegendItem
 from open_garden_planner.ui.canvas.sun_shadow_controller import (
@@ -245,3 +245,14 @@ def test_a_cactus_shades_its_body_in_any_plant_kind(qtbot) -> None:
         assert caster.roof_triangles, name
         assert caster.is_tree is False, name
         assert caster.roof_convex is True, name
+
+    # The control: a non-cactus crown sprite assigned to a non-tree keeps its
+    # footprint prism (the tree-only rule must not turn a shrub palm into a shell).
+    scene = CanvasScene(1200.0, 900.0)
+    shrub = CircleItem(600.0, 450.0, 150.0, object_type=ObjectType.SHRUB)
+    shrub.plant_species = "Windmill Palm"
+    shrub.metadata[METADATA_KEY] = 300.0
+    scene.addItem(shrub)
+    (caster,) = collect_identified_casters(scene)
+    assert caster.roof_triangles == ()
+    assert caster.is_tree is False

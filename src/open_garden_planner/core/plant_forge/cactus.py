@@ -122,10 +122,12 @@ def plan_cactus(height_cm: float, radius_cm: float, rng: np.random.Generator) ->
             tilt = math.radians(55.0 + 10.0 * float(rng.uniform(0.0, 1.0)))
             length = height_cm * (0.14 + 0.04 * float(rng.uniform(0.0, 1.0)))
             arm_radius = body_radius * (0.22 + 0.05 * float(rng.uniform(0.0, 1.0)))
-            # The pup's WIDEST ring is its lowest point when tilted (the ribs put
-            # it at 1 + _RIB_DEPTH of the arm radius). Keep the whole pup clear of
-            # the ground: the shared fit lifts the WHOLE plant to its lowest vertex,
-            # so a pup below z = 0 would leave the main barrel standing in the air.
+            # A conservative bound on the pup's lowest point when tilted: the widest
+            # ring's lower side can reach (1 + _RIB_DEPTH) x arm radius below the
+            # base (that ring itself sits above the base, so the real lowest is
+            # higher). Keep the whole pup clear of the ground: the shared fit lifts
+            # the WHOLE plant to its lowest vertex, so a pup below z = 0 would leave
+            # the main barrel standing in the air.
             z_cm = height_cm * 0.05
             lowest = z_cm - (1.0 + _RIB_DEPTH) * arm_radius * math.sin(tilt)
             z_cm += max(0.0, 1.0 - lowest)

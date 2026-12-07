@@ -175,7 +175,9 @@ class TestTheCactusForm:
         parts = forge_plant(CACTUS, 100.0, 100.0, seed=seed, lod=LOD0, cache=None)
         z = np.concatenate([part.mesh.positions[:, 2] for part in parts])
         assert float(z.min()) == pytest.approx(0.0, abs=1e-4)
-        # The body's own bottom ring and cap sit on the ground (44 + 45 at LOD0).
+        # The pup is clear (above), so every ground vertex is the main body's own
+        # bottom ring plus cap (44 + 45 at LOD0); a lifted barrel would leave only
+        # the pup's clipped sole down there.
         assert int(np.count_nonzero(z < 1e-3)) >= 40
 
     def test_a_cactus_makes_no_seasonal_claim(self) -> None:

@@ -1153,11 +1153,15 @@ def collect_identified_casters(
             elif is_plant_type(object_type):
                 # #1196: a cactus is a trunkless body in ANY plant item — a catalog
                 # Golden Barrel is a SHRUB, a cactus assigned to a tomato stays a
-                # PERENNIAL. The helper returns () for every other plant, so a shrub
-                # or perennial keeps its footprint prism.
+                # PERENNIAL. Every OTHER non-tree plant keeps its footprint prism:
+                # a canopy/conifer/palm sprite assigned to a shrub or perennial is
+                # a raised crown, and the tree-only rule must not turn it into a
+                # shell (review round 3).
                 roof_tris, trunkless = _plant_crown_triangles(
                     item, kind, height, footprints, at_date
                 )
+                if kind != "TREE" and not trunkless:
+                    roof_tris = ()
             casters.append(IdentifiedCaster(
                 str(getattr(item, "item_id", id(item))), footprints, height,
                 base_cm,
