@@ -389,3 +389,18 @@ def test_a_conversion_with_no_reading_is_refused_and_an_accepted_one_undoes(
     assert _depth(window) == depth + 1
     window.canvas_view.command_manager.undo()
     assert window._soil_service.get_history(bed).records[0].to_dict() == old.to_dict()
+
+
+def test_an_untouched_ok_on_a_lab_record_that_carries_levels_adds_nothing(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An older lab record paired with kit levels: OK without a reading is still a no-op."""
+    bed = _add_bed(window)
+    _store(window, bed, SoilTestRecord(date="2026-04-01", ph=6.0, mode="lab", n_level=2, **LAB))
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda _p, _t, text, *_a, **_k: warnings.append(text)
+    )
+    _run_dialog(window, monkeypatch, bed, lambda dlg: dlg._on_save())
+    assert len(window._soil_service.get_history(bed).records) == 1
+    assert warnings == []

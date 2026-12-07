@@ -577,8 +577,8 @@ class SoilTestDialog(QDialog):
                 )
             except OperationRefused:
                 raise
-            except ValueError as invalid:
-                raise OperationRefused("invalid_kit_reading", str(invalid)) from invalid
+            except ValueError as invalid:  # a date outside the plan's range
+                raise OperationRefused("date_out_of_range", str(invalid)) from invalid
         else:
             edit_soil_record(operation_context, self._target_id, new_record)
 
@@ -905,7 +905,11 @@ class SoilTestDialog(QDialog):
             else:
                 ppm_values[field] = self._ppm_value(spin)
         levels: dict[str, int | None]
-        if mode == "lab" and not preview:
+        if mode == "lab" and not preview and not (
+            self._edit_mode and self._edit_original_mode != "lab"
+        ):
+            # A lab save keeps the levels its stored record had and nothing hidden; a
+            # kit record edited into a lab one (below) carries the visible Kit levels.
             levels = {
                 name: self._loaded_levels.get(name)
                 for name in (

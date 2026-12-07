@@ -135,8 +135,14 @@ def _is_untouched_lab_add(form_record: Any, existing: Any) -> bool:
         return False
     if any(getattr(form_record, key) is not None for key in LAB_PPM_KEYS):
         return False
+    level_fields = ("n_level", "p_level", "k_level", "ca_level", "mg_level", "s_level")
+    # The form carries no ppm and (a lab add stores no hidden Kit value) no levels, so
+    # compare against the record opened on with both cleared.
     return _records_equivalent(
-        form_record, dataclasses.replace(existing, **dict.fromkeys(LAB_PPM_KEYS))
+        form_record,
+        dataclasses.replace(
+            existing, **dict.fromkeys(LAB_PPM_KEYS), **dict.fromkeys(level_fields)
+        ),
     )
 
 
@@ -6459,8 +6465,7 @@ class GardenPlannerApp(QMainWindow):
                 # dialog nulls the hidden Lab page's readings in a kit save, so a kit
                 # record cannot become a laboratory one. A lab-mode record with no
                 # readings is refused by the one lab operation, which validates and
-                # writes mode="lab". The kit levels ride along because the dialog's
-                # hidden Kit page can carry them.
+                # writes mode="lab". The form carries no hidden Kit levels.
                 record_lab_soil_test(
                     self._agent_host.op_context,
                     bed_id=None if target_id == "global" else target_id,

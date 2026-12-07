@@ -312,8 +312,9 @@ def test_convert_refuses_what_it_should_leave_alone(ctx: OpContext) -> None:
     with pytest.raises(OperationRefused) as not_lab:
         _convert(ctx, kit.id, bed)
     assert not_lab.value.code == "not_lab_record"
-    with pytest.raises(ValueError, match="no readings"):  # the kit validator's own check
+    with pytest.raises(OperationRefused, match="no readings") as empty:  # kit validator
         _convert(ctx, lab.id, bed, ph=None, n_level=None)
+    assert empty.value.code == "invalid_kit_reading"
     with pytest.raises(OperationRefused) as still_lab:  # edit_soil_test keeps its refusal
         _edit(ctx, lab.id, bed)
     assert still_lab.value.code == "lab_record"

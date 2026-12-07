@@ -1184,8 +1184,8 @@ def record_lab_soil_test(
     ``models.soil_test.LAB_PPM_FIELDS`` table), then runs the one soil-add path the
     dialog runs: one ``AddSoilTestCommand`` and the same five refreshes.
 
-    The optional kit levels carry the dialog's hidden Kit panel readings into a
-    lab-mode record, as its save does; an agent normally leaves them out.
+    The optional kit levels are the readings a lab record is paired with (an agent may pass
+    them); the dialog's new lab entry sends none, so no hidden Kit value is stored.
 
     Validation runs BEFORE the command is built, so a refused call leaves
     ``ProjectManager.soil_tests`` and the undo stack untouched.
@@ -1972,6 +1972,8 @@ def _replace_with_kit_record(
             test_date=test_date, notes=notes, today=datetime.date.today(),
         )
     except SoilTestError as exc:
+        if converting:  # the dialog shows this one translated, by its own code
+            raise OperationRefused("invalid_kit_reading", str(exc)) from exc
         raise ValueError(str(exc)) from exc
     replacement = dataclasses.replace(
         built,
