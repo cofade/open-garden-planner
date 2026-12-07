@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import dataclasses
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -511,9 +512,12 @@ def _mulch(ring, height=None, **params):  # noqa: ANN001, ANN202
 
 #: A chip: a bevelled slab, 38 triangles, 114 vertices (``bevelled_boxes``).
 CHIP_TRIANGLES = 38
-#: How far a border chip may reach past the outline: its centre's spill (slid past a
-#: corner by at most 0.45 of a step) plus the largest chip's half diagonal (``EDGE_CHIP_*_CM``).
+#: How far a chip may reach past the outline or into a hole: the builder leaves out a
+#: border chip any corner of which would reach further (``_within_reach``).
 CHIP_REACH_CM = surfaces.MULCH_REACH_CM
+#: A 300 x 250 bed with a 100 x 110 hole off its centre (the hole's lawn is the ground).
+HOLED_RING = rectangle(300.0, 250.0)
+HOLE = ((-60.0, -45.0), (-60.0, 65.0), (40.0, 65.0), (40.0, -45.0))   # clockwise
 
 
 def _chips(part) -> np.ndarray:  # noqa: ANN001 - a MeshPart
@@ -670,16 +674,66 @@ def _under_chips(points: np.ndarray, part) -> np.ndarray:  # noqa: ANN001 - a Me
     return under
 
 
-def test_no_lawn_blade_grows_out_of_a_border_chip() -> None:
+def _holed_mulch(seed: str = "bed", item_id: str = "bed"):  # noqa: ANN202 - a Record
+    record = polygon_record("MULCH", HOLED_RING, None, item_id=item_id,
+                            params={"seed": seed, "surface_pattern": "MULCH"})
+    return dataclasses.replace(record, holes=((HOLE,),))
+
+
+def _outside_ground(points: np.ndarray, record) -> np.ndarray:  # noqa: ANN001 - a Record
+    """How far each plan point lies off ``record``'s ground (past its outline or into a
+    hole); 0 on it."""
+    on = np.array([point_in_ring(x, y, record.footprints[0])
+                   and not any(point_in_ring(x, y, hole) for hole in (record.holes[0] if record.holes else ()))
+                   for x, y in points])
+    rings = [np.asarray(ring, dtype=np.float64) for outer, holes in record.regions for ring in (outer, *holes)]
+    gap = np.full(len(points), np.inf)
+    for ring in rings:
+        a, edge = ring, np.roll(ring, -1, axis=0) - ring
+        t = np.clip(((points[:, None] - a) * edge).sum(axis=2) / (edge * edge).sum(axis=1), 0.0, 1.0)
+        gap = np.minimum(gap, np.linalg.norm(points[:, None] - (a + t[..., None] * edge), axis=2).min(axis=1))
+    return np.where(on, 0.0, gap)
+
+
+@pytest.mark.parametrize("shape", ["box", "L", "holed"])
+def test_no_chip_reaches_further_than_the_proven_reach(shape: str) -> None:
+    """2nd review of #1046: a border chip turned up to 60 degrees off a straight edge
+    reached 7.9 cm past it, 9.3 cm past a corner — beyond the lawn's 6.4 cm cut-out. Over
+    40 seeds, no chip vertex lies more than ``MULCH_REACH_CM`` past the outline or into a
+    hole, and the reach stays inside the lawn's cut-out by its arc tolerance."""
+    assert pytest.approx(surfaces.MULCH_LAWN_CLEARANCE_CM - 0.5) == CHIP_REACH_CM
+    assert 2.0 + 5.5 * np.sin(np.radians(60.0)) + 2.2 * 0.5 > surfaces.MULCH_LAWN_CLEARANCE_CM  # unchecked
+    worst = 0.0
+    for seed in range(40):
+        if shape == "holed":
+            record = _holed_mulch(f"reach-{seed}")
+        else:
+            record = _mulch(rectangle(400.0, 300.0) if shape == "box" else L_SHAPE, seed=f"reach-{seed}")
+        (part,) = REGISTRY.build(record)
+        corners = np.unique(part.mesh.positions[:, :2].astype(np.float64).round(4), axis=0)
+        worst = max(worst, float(_outside_ground(corners, record).max()))
+    assert worst <= CHIP_REACH_CM + 1e-3
+    assert worst > CHIP_REACH_CM - 1.5            # the border still spills: not clamped to the outline
+
+
+@pytest.mark.parametrize("holed", [False, True], ids=["plain", "with-hole"])
+def test_no_lawn_blade_grows_out_of_a_border_chip(holed: bool) -> None:
     """3D review of #1046: the lawn's cut-out grown by the 2 cm spill alone left 6-14 blade
-    roots a bed under the border chips, which reach 6-7 cm past the outline. Grown by the
-    spill plus a chip's width, the blades stop at the chips."""
-    bed = at(polygon_record("MULCH", rectangle(400.0, 400.0), None, item_id="bed",
-                            params={"seed": "bed", "surface_pattern": "MULCH"}), 0.0, 0.0)
+    roots a bed under the border chips. 2nd review: at 6.4 cm two roots were still left
+    under chips turned across the edge, and a hole kept its lawn at full size under the
+    chips spilling into it. With the reach bounded and the holes shrunk, none."""
+    bed = at(_holed_mulch() if holed else polygon_record(
+        "MULCH", rectangle(400.0, 400.0), None, item_id="bed",
+        params={"seed": "bed", "surface_pattern": "MULCH"}), 0.0, 0.0)
     whole, cut = _blade_roots_cut(bed)
     (chips,) = REGISTRY.build(painted(bed))
     assert _under_chips(whole, chips).sum() > 50          # the uncut lawn grew under the chips …
-    assert _under_chips(cut, chips).sum() <= 2            # … the cut one (nearly) never does
+    assert _under_chips(cut, chips).sum() == 0            # … the cut one never does
+    if holed:   # the hole keeps its lawn away from the chips
+        clear = surfaces.MULCH_LAWN_CLEARANCE_CM + 0.6
+        in_hole = lambda roots: ((roots[:, 0] > -60.0 + clear) & (roots[:, 0] < 40.0 - clear)  # noqa: E731
+                                 & (roots[:, 1] > -45.0 + clear) & (roots[:, 1] < 65.0 - clear))
+        assert in_hole(whole).sum() > 20 and in_hole(cut).sum() == in_hole(whole).sum()
 
 
 def _flat_mulch(item_id: str = "bed") -> object:
@@ -707,26 +761,73 @@ def test_a_mulch_bed_under_a_later_lawn_grows_no_chips(bed_first: bool) -> None:
     assert (len(chips) == 0) is bed_first
 
 
-def test_no_mulch_chip_lies_on_a_path_painted_over_the_bed() -> None:
+def _chip_mesh_meets(parts, ring, margin: float) -> int:  # noqa: ANN001 - the built parts
+    """How many chips' real meshes come within ``margin`` of ``ring`` (plan cm): a chip
+    vertex inside or near it, or a ring vertex under the chip."""
+    if not parts:
+        return 0
+    (part,) = parts
+    poly = np.asarray(ring, dtype=np.float64)
+    met = 0
+    for chip in _chips(part)[:, :, :2]:
+        near = any(point_in_ring(float(x), float(y), ring) for x, y in chip) \
+            or float(_segment_gap(chip, poly).min()) < margin
+        one = SimpleNamespace(mesh=SimpleNamespace(positions=chip))   # _under_chips reads x, y
+        under = _under_chips(poly, one).any()
+        met += bool(near or under)
+    return met
+
+
+def _segment_gap(points: np.ndarray, ring: np.ndarray) -> np.ndarray:
+    a, edge = ring, np.roll(ring, -1, axis=0) - ring
+    t = np.clip(((points[:, None] - a) * edge).sum(axis=2) / (edge * edge).sum(axis=1), 0.0, 1.0)
+    return np.linalg.norm(points[:, None] - (a + t[..., None] * edge), axis=2).min(axis=1)
+
+
+@pytest.mark.parametrize("offset", [0.0, 31.0], ids=["across", "1cm-beyond"])
+def test_no_mulch_chip_lies_on_a_path_painted_over_the_bed(offset: float) -> None:
     """3D review of #1046: a gravel path painted across a bed kept the bed's chips on its
-    gravel and kerb. No chip centre lies within the path's stroke grown by
-    ``MULCH_CUTOUT_CLEARANCE_CM``; the rest of the bed keeps its chips."""
+    gravel and kerb. 2nd review: a chip was tested by its centre alone, so a 14 cm chip
+    centred 3 cm off the path lay across it, and a path 1 cm past the bed was no cut-out
+    at all. No chip's MESH comes within ``MULCH_CUTOUT_CLEARANCE_CM`` of the path's
+    stroke; the rest of the bed keeps its chips."""
     bed = _flat_mulch()
-    path = painted(line_record("PATH", ((-300.0, 0.0), (300.0, 0.0)), None, width=60.0,
+    y = 100.0 + offset if offset else 0.0     # the bed is 200 x 200 round the origin
+    path = painted(line_record("PATH", ((-300.0, y), (300.0, y)), None, width=60.0,
                                style="GRAVEL_PATH", item_id="path"))
     records = {"bed": bed, "path": path}
     with_context(records)
-    assert records["bed"].params.get("lawn_cutouts")
-    before = _chip_centres(REGISTRY.build(bed))
-    after = _chip_centres(REGISTRY.build(records["bed"]))
-    reach = 30.0 + surfaces.MULCH_CUTOUT_CLEARANCE_CM
-    assert (np.abs(before[:, 1]) < reach).sum() > 10      # the uncut bed had chips there …
-    assert not (np.abs(after[:, 1]) < reach - 1e-6).any()  # … the cut one has none
-    assert len(after) > 0.5 * (np.abs(before[:, 1]) >= reach).sum()
+    (stroke,) = records["bed"].params.get("lawn_cutouts")
+    before = REGISTRY.build(bed)
+    after = REGISTRY.build(records["bed"])
+    margin = surfaces.MULCH_CUTOUT_CLEARANCE_CM - 1e-3
+    assert _chip_mesh_meets(before, stroke, margin) > (10 if not offset else 2)   # the uncut bed's did …
+    assert _chip_mesh_meets(after, stroke, margin) == 0                          # … the cut one's never
+    assert len(_chip_centres(after)) > 0.5 * len(_chip_centres(before))
     # a path painted UNDER the bed is hidden by it: the bed keeps every chip
     records = {"path": path, "bed": bed}
     with_context(records)
     assert not records["bed"].params.get("lawn_cutouts")
+
+
+@pytest.mark.parametrize(("mulch_cm", "cut"), [(5.0, True), (1.0, False)])
+def test_a_raised_lawn_grows_no_blade_through_a_taller_raised_mulch(mulch_cm: float, cut: bool) -> None:
+    """2nd review of #1046: a 2 cm lawn over a 5 cm mulch solid grew its blades on its
+    top, through the mulch. A raised covering standing above a raised lawn cuts its blades
+    out whatever their paint order; a lower one is under the lawn's top and cuts nothing."""
+    lawn = at(painted(polygon_record("LAWN", rectangle(600.0, 600.0), 2.0, item_id="lawn")), 0.0, 0.0)
+    mulch = at(painted(polygon_record("MULCH", rectangle(200.0, 200.0), mulch_cm, item_id="mulch",
+                                      params={"seed": "mulch", "surface_pattern": "MULCH"})), 0.0, 0.0)
+    for order in ((lawn, mulch), (mulch, lawn)):
+        records = {r.item_id: r for r in order}
+        with_context(records)
+        assert bool(records["lawn"].params.get("lawn_cutouts")) is cut
+        assert "lawn_blades" not in records["lawn"].params      # still no share of the plan's
+        blades = next(p for p in REGISTRY.build(records["lawn"]) if p.name == surfaces.LAWN_BLADES)
+        roots = _roots(blades)
+        under = (np.abs(roots[:, 0]) < 100.0) & (np.abs(roots[:, 1]) < 100.0)
+        assert (not under.any()) if cut else under.sum() > 100
+        assert float(blades.mesh.positions[:, 2].min()) >= 2.0 - 1e-4     # they ride the lawn's top
 
 
 def test_the_mulch_presets_stay_dark_enough_not_to_clip_at_noon() -> None:

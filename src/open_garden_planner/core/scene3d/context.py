@@ -15,8 +15,8 @@ the record's own frame, once every record exists (``with_context``):
   ``params["lawn_cutouts"]`` holds the outer outlines of every such record
   (painted on the ground, no height, not a plant, later in paint order; or
   enclosed) whose box meets the lawn's, in the lawn's frame — a pond's grown by its
-  coping (``POND_CLEARANCE_CM``), a mulch bed's by its border chips
-  (``MULCH_LAWN_CLEARANCE_CM``),
+  coping (``POND_CLEARANCE_CM``), a flat mulch bed's by its border chips
+  (``MULCH_LAWN_CLEARANCE_CM``, its holes shrunk by as much),
   an open gravel or dirt path's the rounded stroke the
   canvas paints (``ROUND_PATH_STYLES``), a stepping-stone path's each painted stone —
   the path itself is not a continuous surface, so grass grows and a rake runs between
@@ -24,13 +24,17 @@ the record's own frame, once every record exists (``with_context``):
   ``MAX_CUTOUTS`` outlines and ``MAX_CUTOUT_VERTICES`` vertices, the largest
   first: beyond that, the smallest items let blades through. A SAND court's rake and
   a flat MULCH bed's chips take the same param from the same pass — for them a later
-  lawn is a cut-out too (a bed drawn under the lawn is hidden in 2D, 3D review of #1046).
+  lawn is a cut-out too (a bed drawn under the lawn is hidden in 2D, 3D review of #1046);
+  a bed's box is grown by its chips' reach and clearance, so an item just past its
+  outline still keeps the border chips off it.
 - **How many blades a lawn grows** is the PLAN's to say: ``params["lawn_blades"]``
   shares ``MAX_PLAN_BLADES`` among the plan's lawns by area (each lawn its own
   density and ``surfaces.MAX_BLADES`` at most; what a capped or small lawn cannot
   use goes to the others), so a plan of many lawns — or of 2,000 stacked ones —
-  grows a bounded meadow. A lawn with a height is a plain solid that grows no blades:
-  it takes neither param.
+  grows a bounded meadow. A lawn with a height takes no share (it grows its own count
+  on its top, #627); its cut-outs are only the raised coverings
+  (``RAISED_COVERING_KINDS``) whose top stands above its own, whatever their paint
+  order — a 2 cm lawn grew blades through a 5 cm mulch solid (2nd review of #1046).
 
 Because these params are GEOMETRY, an edit that changes them rebuilds the house
 whose door turns to another wall and the lawn a flat item crosses — and only
@@ -44,9 +48,15 @@ from dataclasses import replace
 from typing import Final
 
 import numpy as np
+import pyclipper
 from numpy.typing import NDArray
 
-from ..shadow_geometry import grown_polygon, polyline_round_outline
+from ..shadow_geometry import (
+    CLIPPER_SCALE,
+    ROUND_ARC_TOLERANCE_CM,
+    grown_polygon,
+    polyline_round_outline,
+)
 from .builders import OBJECT_KINDS, hedges
 from .builders.common import centre_line
 from .builders.facade import door_wall_index
@@ -54,8 +64,10 @@ from .builders.surfaces import (
     BLADES_PER_M2,
     COPING_OUT_CM,
     MOSS_BLADES_PER_M2,
+    MULCH_CUTOUT_CLEARANCE_CM,
     MULCH_LAWN_CLEARANCE_CM,
     MULCH_PATTERN,
+    MULCH_REACH_CM,
     is_moss,
     is_sand,
     pond_regions,
@@ -239,10 +251,13 @@ def _cutout_rings(record: Record) -> list[tuple[tuple[float, float], ...]]:
     if record.kind == "POND_POOL":  # the outline its coping is built on (a round pond: round)
         return [_keyhole(grown, holes) for outer, holes in pond_regions(record)
                 for grown in grown_polygon(outer, POND_CLEARANCE_CM)]
-    if record.kind == "MULCH" and record.params.get(PARAM_SURFACE_PATTERN, MULCH_PATTERN) == MULCH_PATTERN:
-        # a mulch bed's border chips spill past its outline: no blade grows through a
-        # chip (``surfaces.MULCH_LAWN_CLEARANCE_CM``, the spill plus a chip's width)
-        return [_keyhole(grown, holes) for outer, holes in record.regions
+    if _has_chips(record):
+        # a flat mulch bed's border chips spill past its outline and into its holes: no
+        # blade grows through a chip (``surfaces.MULCH_LAWN_CLEARANCE_CM``; the builder
+        # leaves out a chip reaching further, ``MULCH_REACH_CM``)
+        return [_keyhole(grown, [inner for hole in holes
+                                 for inner in _shrunk_ring(hole, MULCH_LAWN_CLEARANCE_CM)])
+                for outer, holes in record.regions
                 for grown in grown_polygon(outer, MULCH_LAWN_CLEARANCE_CM)]
     width = record.path_width_cm
     style = record.params.get(PARAM_PATH_STYLE)
@@ -277,6 +292,22 @@ def _cutout_rings(record: Record) -> list[tuple[tuple[float, float], ...]]:
     return [_keyhole(outer, holes) for outer, holes in record.regions]
 
 
+def _has_chips(record: Record) -> bool:
+    """A flat mulch bed with the mulch pattern: the one whose chips the builder lays."""
+    return (record.kind == "MULCH" and record.height_cm is None
+            and record.params.get(PARAM_SURFACE_PATTERN, MULCH_PATTERN) == MULCH_PATTERN)
+
+
+def _shrunk_ring(ring: Sequence[tuple[float, float]], distance_cm: float) -> list[list[tuple[float, float]]]:
+    """``ring`` shrunk inwards by ``distance_cm`` (round joins at its reflex corners);
+    nothing when it is narrower than twice that."""
+    pco = pyclipper.PyclipperOffset(arc_tolerance=ROUND_ARC_TOLERANCE_CM * CLIPPER_SCALE)
+    pco.AddPath([(round(x * CLIPPER_SCALE), round(y * CLIPPER_SCALE)) for x, y in ring],
+                pyclipper.JT_ROUND, pyclipper.ET_CLOSEDPOLYGON)
+    return [[(x / CLIPPER_SCALE, y / CLIPPER_SCALE) for x, y in path]
+            for path in pco.Execute(-round(distance_cm * CLIPPER_SCALE)) if len(path) >= 3]
+
+
 def _keyhole(outer: Sequence[tuple[float, float]], holes: Sequence[Sequence[tuple[float, float]]]
              ) -> tuple[tuple[float, float], ...]:
     """ONE ring for a region with holes: each hole is joined to the ring by a doubled
@@ -296,9 +327,14 @@ def _keyhole(outer: Sequence[tuple[float, float]], holes: Sequence[Sequence[tupl
 
 def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
     order = list(records)
-    lawns = [index for index, item_id in enumerate(order)   # a lawn with a height grows no blades
+    lawns = [index for index, item_id in enumerate(order)   # a lawn with a height takes no share
              if records[item_id].kind == "LAWN" and records[item_id].footprints
              and records[item_id].height_cm is None]
+    # 2nd review of #1046: a raised lawn grows its blades on its top, so a raised covering
+    # whose top stands above it would have them poke through: it cuts them out
+    raised_lawns = [index for index, item_id in enumerate(order)
+                    if records[item_id].kind == "LAWN" and records[item_id].footprints
+                    and records[item_id].height_cm is not None]
     # #960 review: a SAND court's rake stops at a flat item painted above it too (the
     # Japanese garden's moss islands lie on the court), so the same pass serves both.
     sands = [index for index, item_id in enumerate(order)
@@ -307,12 +343,10 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
     # 3D review of #1046: a mulch bed's chips stop where an item painted above it covers
     # its bark — a later lawn too (a bed drawn under the lawn is hidden in 2D).
     mulches = [index for index, item_id in enumerate(order)
-               if records[item_id].kind == "MULCH" and records[item_id].footprints
-               and records[item_id].height_cm is None
-               and records[item_id].params.get(PARAM_SURFACE_PATTERN, MULCH_PATTERN) == MULCH_PATTERN]
-    if not lawns and not sands and not mulches:
+               if records[item_id].footprints and _has_chips(records[item_id])]
+    if not lawns and not raised_lawns and not sands and not mulches:
         return
-    lawn_set = set(lawns)
+    lawn_set, raised_set, mulch_set = set(lawns), set(raised_lawns), set(mulches)
     candidates = []  # every record that cuts a ground surface it lies on: collected once
     for index, item_id in enumerate(order):
         other = records[item_id]
@@ -330,15 +364,17 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
         if not own:
             continue
         rings = [np.asarray(pose_ring(other.transform, ring), dtype=np.float64) for ring in own]
+        raised_top = (other.height_cm if other.kind in RAISED_COVERING_KINDS
+                      and other.height_cm is not None else None)
         candidates.append((len(order) if enclosed else index, own, rings, _box(rings),
-                           other.kind not in _NOT_A_CUTOUT))
+                           other.kind not in _NOT_A_CUTOUT, raised_top))
     shares = _blade_shares(
         {index: sum(ring_area(ring) for ring in records[order[index]].footprints)
          for index in lawns},
         {index: MOSS_BLADES_PER_M2 if is_moss(records[order[index]]) else BLADES_PER_M2
          for index in lawns},
     )
-    for index in [*lawns, *sands, *mulches]:
+    for index in [*lawns, *raised_lawns, *sands, *mulches]:
         item_id = order[index]
         target = records[item_id]
         merged: dict[str, object] = {}
@@ -347,9 +383,15 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
         target_rings = [np.asarray(pose_ring(target.transform, ring), dtype=np.float64)
                         for ring in target.footprints]
         lx0, ly0, lx1, ly1 = _box(target_rings)
+        if index in mulch_set:   # its border chips reach past its outline: so does its box
+            grow = MULCH_REACH_CM + MULCH_CUTOUT_CLEARANCE_CM
+            lx0, ly0, lx1, ly1 = lx0 - grow, ly0 - grow, lx1 + grow, ly1 + grow
         found: list[tuple[float, tuple[tuple[float, float], ...]]] = []
-        for other_index, own, rings, (ox0, oy0, ox1, oy1), cuts_lawn in candidates:
-            if other_index <= index:  # painted under the target: the target hides it
+        for other_index, own, rings, (ox0, oy0, ox1, oy1), cuts_lawn, raised_top in candidates:
+            if index in raised_set:   # only a solid standing above its top, in any order
+                if raised_top is None or raised_top <= float(target.height_cm or 0.0):
+                    continue
+            elif other_index <= index:  # painted under the target: the target hides it
                 continue
             if index in lawn_set and not cuts_lawn:  # a second lawn is not a lawn cut-out
                 continue
