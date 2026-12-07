@@ -183,6 +183,7 @@ def _fast_deadline(monkeypatch: pytest.MonkeyPatch, seconds: float = 0.3) -> Non
     monkeypatch.setattr(svc, "DEADLINE_S", seconds)
 
 
+@pytest.mark.perf
 def test_delayed_headers_hit_the_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
     import time
 
@@ -200,6 +201,7 @@ def test_delayed_headers_hit_the_deadline(monkeypatch: pytest.MonkeyPatch) -> No
     assert time.monotonic() - started < 0.9  # not the full header delay
 
 
+@pytest.mark.perf
 def test_a_stalled_body_hits_the_deadline_and_the_helper_stops(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
