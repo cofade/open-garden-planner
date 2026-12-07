@@ -101,7 +101,7 @@
   },
   "1042": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Add USDA PLANTS symbols and expand arid/desert species in the bundled plant catalog"
   },
   "1044": {
@@ -243,6 +243,21 @@
     "is_pr": false,
     "state": "OPEN",
     "title": "Custom Plant Library: allow multi-select and bulk delete"
+  },
+  "1196": {
+    "is_pr": true,
+    "state": "MERGED",
+    "title": "feat: 41 Arizona lower-desert species on the USDA importer (part 2 of #1042)"
+  },
+  "1198": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Decide how regions gates records, calendars and the gallery"
+  },
+  "1199": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Verify the 41 Arizona lower-desert species records against cited sources"
   },
   "12": {
     "is_pr": true,

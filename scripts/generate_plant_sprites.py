@@ -1,4 +1,4 @@
-"""Generate all plant sprite SVGs (111 species + 15 categories) — issue #281.
+"""Generate all plant sprite SVGs (113 species + 15 categories) — issue #281.
 
 This script IS the provenance record for every file under
 `src/open_garden_planner/resources/plants/` (see PROVENANCE.md there).
@@ -684,7 +684,77 @@ _KNOWN_KEYS = frozenset({
     "a", "pal", "r", "n_out", "leaf_scale", "frilly", "narrow", "rib_color",
     "rib_width", "heart", "head", "head_scale", "shadow_col", "fruit",
     "fruit2", "flowers", "puffs", "clusters", "umbels", "pods", "bulb",
+    # 2D-only shape keys (the 3D builder reads the shared archetype instead)
+    "barrel",
 })
+
+
+def _barrel_cactus(
+    p: dict[str, str], key: str, r: float, n_ribs: int = 14
+) -> tuple[list[str], list[str]]:
+    """A ribbed cactus seen from above (the desert set, #1042).
+
+    A barrel rather than a pad cluster: at plan scale the ribbed disc with its
+    areoles and crown flower is the one cactus silhouette that stays readable at
+    16 px. The 3D builder still uses this recipe's shared rosette form.
+    """
+    light = lighten(p["t1"], 0.08)
+    defs = [
+        f'<radialGradient id="{key}_body" cx="50%" cy="50%" r="50%">'
+        f'<stop offset="0%" stop-color="{light}"/>'
+        f'<stop offset="55%" stop-color="{p["b1"]}"/>'
+        f'<stop offset="100%" stop-color="{p["b0"]}"/>'
+        "</radialGradient>"
+    ]
+    body = [
+        f'<circle cx="50" cy="50" r="{r:.1f}" fill="url(#{key}_body)" '
+        f'stroke="{p["occ"]}" stroke-width="1"/>'
+    ]
+    for index in range(n_ribs):
+        angle = 360.0 * index / n_ribs
+        body.append(
+            f'<g transform="rotate({angle:.2f} 50 50)">'
+            f'<path d="M 50 {50 - r * 0.78:.1f} L 50 {50 - r * 0.18:.1f}" '
+            f'stroke="{p["rib"]}" stroke-width="2.4" stroke-linecap="round"/>'
+            f'<path d="M 50 {50 - r * 0.76:.1f} L 50 {50 - r * 0.18:.1f}" '
+            f'stroke="{lighten(p["rib"], 0.28)}" stroke-width="1.1" '
+            f'stroke-linecap="round"/>'
+            "</g>"
+        )
+        for step in (0.42, 0.62, 0.82):
+            x = 50 + r * step * math.cos(math.radians(angle))
+            y = 50 + r * step * math.sin(math.radians(angle))
+            body.append(
+                f'<circle cx="{x:.1f}" cy="{y:.1f}" r="0.6" '
+                f'fill="{lighten(p["rib"], 0.7)}"/>'
+            )
+        if index % 2 == 0:  # a spine just outside the rim
+            a = math.radians(angle)
+            body.append(
+                f'<line x1="{50 + r * 0.97 * math.cos(a):.1f}" '
+                f'y1="{50 + r * 0.97 * math.sin(a):.1f}" '
+                f'x2="{50 + (r + 5.0) * math.cos(a):.1f}" '
+                f'y2="{50 + (r + 5.0) * math.sin(a):.1f}" '
+                f'stroke="{lighten(p["rib"], 0.55)}" stroke-width="0.8" '
+                f'stroke-linecap="round"/>'
+            )
+    # the crown: a lighter centre and a small flower
+    body.append(
+        f'<circle cx="50" cy="50" r="{r * 0.22:.1f}" '
+        f'fill="{lighten(p["t1"], 0.12)}" opacity="0.5"/>'
+    )
+    petal = FLOWERS["pink"]
+    for index in range(6):
+        body.append(
+            f'<g transform="rotate({60.0 * index:.0f} 50 50)">'
+            f'<ellipse cx="50" cy="{50 - r * 0.16:.1f}" rx="{r * 0.07:.1f}" '
+            f'ry="{r * 0.11:.1f}" fill="{petal[0]}"/>'
+            f'<ellipse cx="50" cy="{50 - r * 0.18:.1f}" rx="{r * 0.035:.1f}" '
+            f'ry="{r * 0.06:.1f}" fill="{petal[1]}" opacity="0.85"/>'
+            "</g>"
+        )
+    body.append(f'<circle cx="50" cy="50" r="{r * 0.07:.1f}" fill="{petal[2]}"/>')
+    return defs, body
 
 
 def build_sprite(name: str, cfg: dict) -> str:
@@ -727,6 +797,10 @@ def build_sprite(name: str, cfg: dict) -> str:
             d, b = dome_leaf_rings(key, p, rng, r_out=r - 1, leaf_len=r * 0.38 * scale,
                                    leaf_w=r * 0.26 * scale, tang_gap=gap,
                                    frilly=frilly, rib_color=rib_color, rib_width=rib_width)
+        defs += d
+        body += b
+    elif arch == "rosette" and cfg.get("barrel"):
+        d, b = _barrel_cactus(p, key, r, cfg.get("n_out", 14))
         defs += d
         body += b
     elif arch == "rosette":
@@ -954,7 +1028,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="restrict to these sprite names (stems)")
     args = parser.parse_args(argv)
 
-    assert len(SPECIES) == 111, f"species table has {len(SPECIES)} entries, expected 111"
+    assert len(SPECIES) == 113, f"species table has {len(SPECIES)} entries, expected 113"
     assert len(CATEGORIES) == 15, f"category table has {len(CATEGORIES)} entries, expected 15"
 
     files = generate_all()

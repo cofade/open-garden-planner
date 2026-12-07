@@ -218,7 +218,7 @@ A stylesheet's box rules beat the sizes widget code sets, silently (PF-UI-38, PF
 - Gates: `scripts/normalize_icons.py` (idempotent canonicalizer) + `scripts/check_icon_conformance.py` + per-icon PROVENANCE — no entry, no merge
 
 ### Plant SVGs (`resources/plants/`, ADR-040)
-- **Generated, never hand-edited**: all 111 species + 15 category sprites are emitted by `scripts/generate_plant_sprites.py` in the user-approved "Lush Sprite" style; committed files must byte-match regeneration (`--check` + determinism test). See §8.22.
+- **Generated, never hand-edited**: all 113 species + 15 category sprites are emitted by `scripts/generate_plant_sprites.py` in the user-approved "Lush Sprite" style; committed files must byte-match regeneration (`--check` + determinism test). See §8.22.
 - Top-down, rotation-safe radial shading; QtSvg-subset only; contract in `resources/plants/README.md`, provenance in `resources/plants/PROVENANCE.md`
 - Consumed unchanged by `core/plant_renderer.py` (stable per-item rotation, optional tint); the canvas paints them through `paint_plant`, rasterised at the painter's resolution (§8.9.14)
 
@@ -5239,7 +5239,7 @@ makes no second stack; the app always sets `op_context`.
 the first five below; `garden://examples` and `garden://plant-lists` came later) — `garden://plan`
 (curated `PlanSummary`), `garden://plan/raw` (uncurated snapshot dict),
 `garden://canvas.png` (full-canvas PNG, no region/layer args), `garden://
-diagnostics`, `garden://species` (bundled species DB, 123 records) — and two
+diagnostics`, `garden://species` (bundled species DB, 164 records) — and two
 read-analysis prompts, `audit-plan` and `describe-garden` (new Qt-free
 `agent_api/prompts.py`; D3 later added four more, six in all), round out the epic's
 "tools + resources + prompts" MCP surface. Four of the five D1.5 resources are one-line reuses of existing
@@ -6341,7 +6341,7 @@ survives is pinned in `tests/unit/test_plant_art.py`: "Lemon Balm", "Bean
 (Bush)" and "Sweet Potato" still take a fruit or vegetable sprite, because their
 names contain a whole word that is another plant's name - a curated alias table
 would fix them and was declined. The golden
-(`tests/fixtures/plant_art/sprite_resolution_golden.json`, 1,624 answers) is
+(`tests/fixtures/plant_art/sprite_resolution_golden.json`, 1,966 answers) is
 regenerated from the rule, and the rule it replaced is kept as `legacy_resolve`
 in the golden's generator. Changing the rule changes what users see on the plan.
 What the 3D view builds for a plant is the recipe of the sprite the plan shows;
@@ -6360,7 +6360,7 @@ assigned species is the one both views draw and build.
 
 **The golden has a generator.** `scripts/make_sprite_resolution_golden.py` keeps
 the rule statement for statement, with the question list; `--check` regenerates
-the 1,624 rows, and `--differential` holds the production rule AND the renderer
+the 1,966 rows, and `--differential` holds the production rule AND the renderer
 (with `Path.exists` patched) against that copy with sprite files missing — each
 of the 123 in turn, random sets, all species, all categories: 481,096
 comparisons, none different. The rule #446 REPLACED is kept there as
@@ -6866,13 +6866,14 @@ only subdivides the same band, it does not widen it).
 
 ## 8.26 Recorded permaculture traits and guild templates
 
-Species traits are curated facts/design annotations, not a planting-success score. `unknown` and empty functions mean no recorded fact. Botanical niche is independent of the illustration category and drawing layer. `scripts/curate_permaculture_traits.py` is the explicit reviewable assignment table for all 123 bundled species: tall woodland/walnut trees use canopy; fruit/smaller ornamental trees sub-canopy; woody bushes/subshrubs shrub; selected low spreading plants ground-cover; harvested underground crops root; climbing/trailing crops vine; remaining herbaceous crops/bulbs/flowers herbaceous. This is a representative food-forest niche, not a universal cultivar height prediction. A bulb grown for flowers stays herbaceous, while garlic grown underground is root. User snapshots can be edited independently.
+Species traits are curated facts/design annotations, not a planting-success score. `unknown` and empty functions mean no recorded fact. Botanical niche is independent of the illustration category and drawing layer. `scripts/curate_permaculture_traits.py` is the explicit reviewable assignment table for all 164 bundled species (the 41 Arizona lower-desert records of #1042 in its own `ARIZONA_LAYERS` block): tall woodland/walnut trees use canopy; fruit/smaller ornamental trees sub-canopy; woody bushes/subshrubs shrub; selected low spreading plants ground-cover; harvested underground crops root; climbing/trailing crops vine; remaining herbaceous crops/bulbs/flowers herbaceous. This is a representative food-forest niche, not a universal cultivar height prediction. A bulb grown for flowers stays herbaceous, while garlic grown underground is root. User snapshots can be edited independently.
 
 ### Function evidence and limitations
 
 | Recorded function | Bundled records | Evidence |
 |---|---|---|
 | Nitrogen fixer | Bush/runner beans, garden pea, broad bean | [UMN legume physiology](https://extension.umn.edu/agriculture/crop-production/forages/legume-life-cycles-and-characteristics), [rhizobia](https://blog-fruit-vegetable-ipm.extension.umn.edu/2022/01/rhizobia-inoculation-for-organic.html), [Cornell Three Sisters](https://warren.cce.cornell.edu/gardening-landscape/warren-county-master-gardener-articles/creating-a-three-sisters-garden). Function depends on compatible symbionts and conditions; it does not mean immediate nitrogen supply to neighbours. |
+| Nitrogen fixer (Arizona lower-desert records, #1042) | Velvet mesquite, cowpea, tepary bean, jicama, sweet acacia, desert ironwood, tipu | Mesquite: [USDA FEIS species review](https://www.fs.usda.gov/database/feis/plants/tree/provel/all.html) (cites Felker & Clark 1980, *Plant and Soil* 57:177-186). Cowpea: [SARE, Managing Cover Crops Profitably](https://www.sare.org/publications/managing-cover-crops-profitably/legume-cover-crops/cowpeas/). Tepary bean: [Somasegaran, Hoben & Lewinson 1991](https://www.ctahr.hawaii.edu/bnf/Downloads/Bibliography/Symbiotic%20interactions%20of%20P.%20acutifolius%20and%20P.%20acutifolius%20x%20P.%20vularis%20hybrid,%20Somasegaran%20et%20al,%201990.PDF), *Can. J. Microbiol.* 37:497-503 (effective only with some Bradyrhizobium strains). Jicama: [Fuentes et al. 2002](https://www.jstage.jst.go.jp/article/jgam/48/4/48_4_181/_article), *J. Gen. Appl. Microbiol.* 48:181-191. Sweet acacia: [IUCN Global Invasive Species Database](https://www.iucngisd.org/gisd/speciesname/Acacia+farnesiana). Desert ironwood: [Winrock NFTA 92-08](https://winrock.org/olneya-tesota-a-potential-food-crop-for-hot-arid-zones/) (cites Felker & Clark 1981, *Oecologia* 48:292-293, a greenhouse result). Tipu: [ICRAF Agroforestree Database](https://apps.worldagroforestry.org/treedb2/speciesprofile.php?Spid=1648). Not recorded: blue palo verde (Felker & Clark 1981 observed no nodulation in *Cercidium floridum*; no checkable positive source), orchid tree and red bird of paradise (non-nodulating lineages), moringa and neem (not legumes). Each recorded fixer has `n_demand` and `nutrient_demand` `fixer`; the rest of these records is hand-compiled and uncited (`resources/data/PROVENANCE.md`). |
 | Pollinator attractor | Borage, aster, strawberry | [RHS lists](https://www.rhs.org.uk/science/research/plants-for-pollinators), [aster profile](https://www.rhs.org.uk/garden-inspiration/wildlife/top-12-plants-for-autumn-pollinators). |
 | Ground cover | Strawberry, winter squash | Strawberry's runner habit and RHS profile, Cornell squash shade/cover guidance. Coverage is design use, not guaranteed weed suppression. Common thyme's low-layer niche does not imply a recorded ground-cover function. |
 
@@ -9915,11 +9916,35 @@ the drapes, the sun path and Cutaway (`scripts/render_beauty_board.py --analysis
 
 ### 8.29.11 Plant Forge — procedural 3D species models, LODs and phenology (L3, #387, ADR-064)
 
-All 126 sprite recipes (111 species, 15 categories) feed the same resolver and
-`Traits3D` table in 2D and 3D. The forge covers 13 archetypes: canopy, conifer,
-palm, mound, hedge, rosette, grass, feathery, allium, head, ground, flower and
-climber. It uses no external model assets. Object sprite colours likewise live
-in one stdlib-only material table; the SVG byte-conformance gate preserves them.
+All 128 sprite recipes (113 species, 15 categories) feed the same resolver and
+`Traits3D` table in 2D and 3D. The forge covers 14 forms: the 13 recipe archetypes
+(canopy, conifer, palm, mound, hedge, rosette, grass, feathery, allium, head, ground,
+flower, climber) plus `cactus`, which a `barrel=True` recipe selects (#1196). It uses
+no external model assets. Object sprite colours likewise live in one stdlib-only
+material table; the SVG byte-conformance gate preserves them.
+
+**The cactus form (#1196).** The cactus sprite's recipe says `a="rosette"` because
+that is how the 2D generator draws its top-down disc; a flag, `barrel=True`, is the
+only statement that the plant is a cactus. `traits3d` promotes a barrel recipe to
+`Traits3D.archetype = "cactus"`, and `core/plant_forge/cactus.py` builds it: a ribbed
+lathe whose 11 ridges come from the recipe's `n_out`, a barrel when the height is at
+most 2.1 × the radius, 1.05 × the spread (Golden Barrel), and a column otherwise
+(Prickly Pear, Saguaro);
+side arms are opposite pairs of equal reach, because a lone arm makes the fit's
+bounding box lopsided and the fit's `REACH_MAX` clamp then shrinks the whole plant.
+Pale areole discs and spines sit on every crest; the body is green from the ground up
+and carries no seasonal part. The 2D sprite and its archetype letter do not change.
+The 2D sun model reads the same form: `crown_shadow_shell` casts the body's ellipsoid
+(0.85 x the canopy radius, from the ground to the top), not the footprint prism that
+PR #1050 removed from tree crowns; the arms are not separately cast. The caster walk
+asks for that shell for every plant kind, but keeps it only for a TREE or a cactus:
+a catalog cactus is a SHRUB and an assigned one can stay a PERENNIAL, while a canopy,
+conifer or palm sprite assigned to a shrub or perennial keeps its footprint prism (a
+raised crown there would be a new shell, not the old rule). It never sets `is_tree` for
+a cactus: the body reaches the ground, so its cells are not ground under a crown.
+Measured at LOD0/1/2: Prickly Pear (500 × 200 cm) 2189/1232/396 triangles, Golden
+Barrel (100 × 50 cm) 1155/528/220, Saguaro (1500 × 75 cm) 3223/1936/572; the form is
+in `tests/unit/test_plant_forge_cactus.py`.
 
 `lod.py` caps total triangles at 25,000 / 6,000 / 800. Camera distances up to
 18 m use LOD0, up to 45 m use LOD1, beyond that LOD2. The view's own camera holds
@@ -12092,3 +12117,7 @@ loosen.
   against a fresh checklist before a release. A custom-plant copy keeps the symbol only
   while its scientific name is the bundled taxon the symbol belongs to; renaming the copy
   to another species clears it.
+- **Adding species moves pinned numbers.** The sprite-resolution golden 
+  (`scripts/make_sprite_resolution_golden.py`), the counts in `test_plant_art.py` and the
+  harness figures quoted in the ADR and pitfall docs (`test_retracted_figures.py`) all derive
+  from the species count; regenerate or update them in the same change.
