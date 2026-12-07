@@ -217,3 +217,31 @@ def test_the_map_is_the_same_picture_whatever_the_time_of_day(qtbot) -> None:
         assert np.abs(evening_shadow - without_map).sum(axis=2).max() > 60
     finally:
         heatmap.shutdown()
+
+def test_a_cactus_shades_its_body_in_any_plant_kind(qtbot) -> None:
+    """#1196 review: the shell walk only ran for TREE items. A Golden Barrel is a
+    SHRUB and a Prickly Pear a TREE; both must enter the walk with a shell and
+    ``is_tree`` false (a cactus reaches the ground, so its cells are not ground
+    under a crown)."""
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.services.bundled_species_db import lookup_species
+    from open_garden_planner.ui.canvas.sun_shadow_controller import collect_identified_casters
+    from open_garden_planner.ui.plant_creation import build_species_plant
+
+    for name, diameter, kind in (
+        ("Golden Barrel Cactus", 100.0, ObjectType.SHRUB),
+        ("Prickly Pear", 400.0, ObjectType.TREE),
+    ):
+        scene = CanvasScene(1200.0, 900.0)
+        species = lookup_species(name)
+        assert species is not None
+        item = build_species_plant(
+            scene, QPointF(600.0, 450.0), species, diameter_cm=diameter
+        )
+        assert item.object_type == kind
+        scene.addItem(item)
+        (caster,) = collect_identified_casters(scene)
+        assert caster.roof_triangles, name
+        assert caster.is_tree is False, name
+        assert caster.roof_convex is True, name

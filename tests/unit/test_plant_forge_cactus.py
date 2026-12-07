@@ -168,8 +168,9 @@ class TestTheCactusForm:
 
         seed = next(seed for seed in range(64) if plan_for(seed).arms)
         for arm in plan_for(seed).arms:
-            # The arm's bottom rim is its lowest point; the rib crest adds 8.5 %.
-            lowest = arm.z_cm - 0.56 * 1.085 * arm.radius_cm * math.sin(arm.tilt)
+            # The arm's widest ring is its lowest point when tilted; the rib crest
+            # adds 8.5 %.
+            lowest = arm.z_cm - 1.085 * arm.radius_cm * math.sin(arm.tilt)
             assert lowest >= 1.0 - 1e-6
         parts = forge_plant(CACTUS, 100.0, 100.0, seed=seed, lod=LOD0, cache=None)
         z = np.concatenate([part.mesh.positions[:, 2] for part in parts])

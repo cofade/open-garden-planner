@@ -61,7 +61,7 @@ _ARM_RINGS: Final[dict[int, tuple[float, ...]]] = {
 
 #: Spikes per areole and the areole rings that carry them, per LOD.
 _SPIKES_PER_AREOLES: Final[dict[int, int]] = {LOD0: 3, LOD1: 2, LOD2: 0}
-_BODY_AREOLES_RINGS: Final[dict[int, tuple[int, ...]]] = {LOD0: (2, 4, 6, 8, -1), LOD1: (2, 5, -1)}
+_BODY_AREOLES_RINGS: Final[dict[int, tuple[int, ...]]] = {LOD0: (2, 4, 6, 8, -1), LOD1: (2, 4, -1)}
 _ARM_AREOLES_RINGS: Final[dict[int, tuple[int, ...]]] = {LOD0: (2, 5, -1), LOD1: (2, -1)}
 
 #: Spine colour: the 2D tables' white (``FLOWERS["white"][0]``, the neutral the birch
@@ -122,11 +122,12 @@ def plan_cactus(height_cm: float, radius_cm: float, rng: np.random.Generator) ->
             tilt = math.radians(55.0 + 10.0 * float(rng.uniform(0.0, 1.0)))
             length = height_cm * (0.14 + 0.04 * float(rng.uniform(0.0, 1.0)))
             arm_radius = body_radius * (0.22 + 0.05 * float(rng.uniform(0.0, 1.0)))
-            # The pup's tilted bottom rim is its lowest point. Keep it above the
-            # ground: the shared fit lifts the WHOLE plant to its lowest vertex, so a
-            # pup below z = 0 would leave the main barrel standing in the air.
+            # The pup's WIDEST ring is its lowest point when tilted (the ribs put
+            # it at 1 + _RIB_DEPTH of the arm radius). Keep the whole pup clear of
+            # the ground: the shared fit lifts the WHOLE plant to its lowest vertex,
+            # so a pup below z = 0 would leave the main barrel standing in the air.
             z_cm = height_cm * 0.05
-            lowest = z_cm - 0.56 * (1.0 + _RIB_DEPTH) * arm_radius * math.sin(tilt)
+            lowest = z_cm - (1.0 + _RIB_DEPTH) * arm_radius * math.sin(tilt)
             z_cm += max(0.0, 1.0 - lowest)
             arms.append(CactusArm(
                 z_cm, float(rng.uniform(0.0, 2.0 * math.pi)), tilt, length, arm_radius,

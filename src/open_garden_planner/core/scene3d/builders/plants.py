@@ -1923,6 +1923,18 @@ Triangle3D: TypeAlias = tuple[
 ]
 
 
+def crown_is_cactus(kind: str, species: str, category: str | None) -> bool:
+    """True when the plant resolves to the forge's trunkless cactus form (#1196).
+
+    The 2D caster walk asks this to attach the body shell to a cactus in ANY plant
+    item (a catalog Golden Barrel is a SHRUB, a cactus assigned to a tomato stays a
+    PERENNIAL) and to keep ``is_tree`` false: a cactus reaches the ground, so its
+    cells are not the ground under a crown.
+    """
+    sprite = _resolve(kind, species, category)
+    return sprite is not None and traits_for(sprite).archetype == "cactus"
+
+
 def crown_shadow_shell(
     kind: str, species: str, category: str | None, radius_cm: float, height_cm: float
 ) -> tuple[Triangle3D, ...]:
