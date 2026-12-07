@@ -2344,11 +2344,17 @@ class ProjectManager(QObject):
         from open_garden_planner.ui.canvas.items import BackgroundImageItem
 
         seen_image_ids: set[UUID] = set()
-        for item in deserialized_items:
-            if isinstance(item, BackgroundImageItem):
-                if item.image_id in seen_image_ids:
-                    item._image_id = uuid4()
-                seen_image_ids.add(item.image_id)
+
+        def _repair_image_ids(items: list[QGraphicsItem]) -> None:
+            for item in items:
+                if isinstance(item, BackgroundImageItem):
+                    if item.image_id in seen_image_ids:
+                        item._image_id = uuid4()
+                    seen_image_ids.add(item.image_id)
+                if hasattr(item, "childItems"):
+                    _repair_image_ids(item.childItems())
+
+        _repair_image_ids(deserialized_items)
 
         # Let Qt compute rotation, image calibration and aggregate group bounds.
         # Check the detached graph before any active-document mutation, rather

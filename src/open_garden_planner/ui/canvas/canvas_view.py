@@ -4379,7 +4379,11 @@ class CanvasView(QGraphicsView):
         # started, and the operation makes the one MoveItemsCommand. A drag that
         # carries other items builds the image's command with the operation's helper
         # and rides it in the selection's one step (#1188, split below).
-        if len(item_deltas) == 1 and not self._constraint_propagated_starts:
+        if (
+            len(item_deltas) == 1
+            and len(self._drag_start_positions) == 1
+            and not self._constraint_propagated_starts
+        ):
             from open_garden_planner.ui.canvas.items import BackgroundImageItem
 
             dragged, delta = item_deltas[0]
@@ -4397,7 +4401,19 @@ class CanvasView(QGraphicsView):
             # No object moved (a pinned one): the accepted images still commit as ONE step.
             from open_garden_planner.ui.operations.objects import execute_combined
 
-            execute_combined(self.operation_context, image_commands)
+            count = len(image_commands)
+            execute_combined(
+                self.operation_context,
+                image_commands,
+                description=(
+                    QCoreApplication.translate("Commands", "Move {count} items").format(
+                        count=count
+                    )
+                    if count > 1
+                    else None
+                ),
+                english_description=f"Move {count} items" if count > 1 else None,
+            )
             self._clear_drag_tracking()
             return
 

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from PyQt6.QtCore import QPointF, Qt
+from PyQt6.QtCore import QCoreApplication, QPointF, Qt
 from PyQt6.QtGui import QColor, QImage, QKeyEvent
 
 from open_garden_planner.app.application import GardenPlannerApp
@@ -317,6 +317,127 @@ def test_a_plan_with_duplicate_image_ids_loads_with_distinct_ids(
     assert len({i.image_id for i in images}) == 2
 
 
+def test_placeholder_images_preserve_repaired_ids_across_save_and_reopen(
+    window: GardenPlannerApp, tmp_path: Path
+) -> None:
+    """Two placeholders sharing one id save and reopen with their distinct repaired ids."""
+    import json
+
+    from open_garden_planner.core.project import ProjectData
+
+    shared_id = "11111111-1111-4111-8111-111111111111"
+    record = {
+        "type": "background_image",
+        "image_id": shared_id,
+        "image_path": str(tmp_path / "missing.png"),
+        "position": {"x": 10.0, "y": 20.0},
+        "opacity": 1.0,
+        "locked": False,
+        "scale_factor": 1.0,
+    }
+    initial_path = tmp_path / "duplicate_placeholders.ogp"
+    initial_path.write_text(
+        json.dumps(ProjectData(objects=[dict(record), dict(record)]).to_dict()),
+        encoding="utf-8",
+    )
+
+    window._project_manager.load(window.canvas_scene, initial_path)
+    loaded = [i for i in window.canvas_scene.items() if isinstance(i, BackgroundImageItem)]
+    assert len(loaded) == 2
+    assert all(i.is_placeholder for i in loaded)
+    repaired_ids = {i.image_id for i in loaded}
+    assert len(repaired_ids) == 2
+
+    saved_path = tmp_path / "repaired_placeholders.ogp"
+    window._project_manager.save(window.canvas_scene, saved_path)
+    saved_payload = json.loads(saved_path.read_text(encoding="utf-8"))
+    saved_ids = {
+        obj["image_id"]
+        for obj in saved_payload["objects"]
+        if obj.get("type") == "background_image"
+    }
+    assert saved_ids == {str(i) for i in repaired_ids}
+
+    window._project_manager.load(window.canvas_scene, saved_path)
+    reopened = [i for i in window.canvas_scene.items() if isinstance(i, BackgroundImageItem)]
+    assert len(reopened) == 2
+    assert all(i.is_placeholder for i in reopened)
+    assert {i.image_id for i in reopened} == repaired_ids
+
+
+def test_duplicated_placeholder_keeps_its_new_id_on_save_and_reopen(
+    window: GardenPlannerApp, tmp_path: Path
+) -> None:
+    """Duplicating a placeholder mints a new id that survives save and reopen."""
+    import json
+
+    from open_garden_planner.core.project import ProjectData
+    from open_garden_planner.ui.operations.editing import duplicate_items
+
+    record = {
+        "type": "background_image",
+        "image_id": "22222222-2222-4222-8222-222222222222",
+        "image_path": str(tmp_path / "missing.png"),
+        "position": {"x": 5.0, "y": 15.0},
+        "opacity": 1.0,
+        "locked": False,
+        "scale_factor": 1.0,
+    }
+    initial_path = tmp_path / "single_placeholder.ogp"
+    initial_path.write_text(
+        json.dumps(ProjectData(objects=[record]).to_dict()),
+        encoding="utf-8",
+    )
+
+    window._project_manager.load(window.canvas_scene, initial_path)
+    original = next(i for i in window.canvas_scene.items() if isinstance(i, BackgroundImageItem))
+    assert original.is_placeholder
+
+    outcome = duplicate_items(window.canvas_view.operation_context, [original], 10.0, 10.0)
+    copy = next(i for i in outcome.items if isinstance(i, BackgroundImageItem))
+    assert copy.is_placeholder
+    assert copy.image_id != original.image_id
+    assert copy.to_dict()["image_id"] == str(copy.image_id)
+
+    expected_ids = {original.image_id, copy.image_id}
+    saved_path = tmp_path / "duplicated_placeholder.ogp"
+    window._project_manager.save(window.canvas_scene, saved_path)
+    window._project_manager.load(window.canvas_scene, saved_path)
+    reopened = [i for i in window.canvas_scene.items() if isinstance(i, BackgroundImageItem)]
+    assert len(reopened) == 2
+    assert {i.image_id for i in reopened} == expected_ids
+
+
+def test_a_root_and_grouped_image_sharing_an_id_load_with_distinct_ids(
+    window: GardenPlannerApp, png: Path
+) -> None:
+    """Duplicate-id repair walks grouped descendants as well as root items."""
+    from open_garden_planner.core.project import ProjectData
+
+    item = _import(window, png)
+    record = item.to_dict()
+    group_record = {
+        "type": "group",
+        "name": "Grouped image",
+        "children": [dict(record)],
+    }
+    data = ProjectData(objects=[dict(record), group_record])
+    items, *_ = window._project_manager._prepare_scene_data(data)
+
+    images: list[BackgroundImageItem] = []
+
+    def _collect(nodes: list[Any]) -> None:
+        for node in nodes:
+            if isinstance(node, BackgroundImageItem):
+                images.append(node)
+            if hasattr(node, "childItems"):
+                _collect(node.childItems())
+
+    _collect(items)
+    assert len(images) == 2
+    assert len({i.image_id for i in images}) == 2
+
+
 def test_a_pinned_object_still_makes_the_drag_mixed(
     window: GardenPlannerApp, qtbot: Any, png: Path
 ) -> None:
@@ -352,6 +473,40 @@ def test_a_pinned_object_still_makes_the_drag_mixed(
     assert item.pos() == starts[0]
 
 
+def test_two_unlocked_images_and_a_pinned_shape_get_plural_undo_label(
+    window: GardenPlannerApp, qtbot: Any, png: Path
+) -> None:
+    """Two unlocked images with a FIXED-pinned shape combine under the plural undo label."""
+    from open_garden_planner.core.constraints import AnchorRef, AnchorType, ConstraintType
+
+    item, rect, view, start = _mixed_setup(window, qtbot, png)
+    second = _import(window, png)
+    second.setSelected(True)
+    ref = AnchorRef(rect.item_id, AnchorType.CENTER)
+    pinned_at = QPointF(rect.pos())
+    window.canvas_scene.constraint_graph.add_constraint(
+        ref, ref, 0.0, constraint_type=ConstraintType.FIXED,
+        target_x=pinned_at.x(), target_y=pinned_at.y(),
+    )
+    starts = [QPointF(item.pos()), QPointF(second.pos()), QPointF(rect.pos())]
+    depth = view.command_manager.undo_depth
+
+    _drag(qtbot, view, start, start + QPointF(40.0, 20.0))
+
+    assert QPointF(item.pos()) - starts[0] == QPointF(40.0, 20.0)
+    assert QPointF(second.pos()) - starts[1] == QPointF(40.0, 20.0)
+    assert rect.pos() == starts[2]
+    assert view.command_manager.undo_depth == depth + 1
+    assert view.command_manager.undo_description == QCoreApplication.translate(
+        "Commands", "Move {count} items"
+    ).format(count=2)
+    assert view.command_manager.undo_english_description == "Move 2 items"
+    view.command_manager.undo()
+    assert item.pos() == starts[0]
+    assert second.pos() == starts[1]
+    assert rect.pos() == starts[2]
+
+
 def test_an_image_only_drag_bypasses_the_helper_and_undoes_in_one_step(
     window: GardenPlannerApp, qtbot: Any, png: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -380,6 +535,26 @@ def test_an_image_only_drag_bypasses_the_helper_and_undoes_in_one_step(
     assert view.command_manager.undo_depth == depth + 1
     view.command_manager.undo()
     assert [QPointF(item.pos()), QPointF(second.pos())] == starts
+
+    # Select both images, lock one before pressing, and drag the unlocked one:
+    # only one delta remains, yet the two-image selection still bypasses the lone-image path.
+    window.canvas_scene.clearSelection()
+    item.setSelected(True)
+    second.setSelected(True)
+    item.locked = True
+    depth = view.command_manager.undo_depth
+    second_start = QPointF(second.pos())
+    drag_start = second.mapToScene(second.boundingRect().center())
+
+    _drag(qtbot, view, drag_start, drag_start + QPointF(40.0, 20.0))
+
+    assert calls == []
+    assert QPointF(second.pos()) - second_start == QPointF(40.0, 20.0)
+    assert QPointF(item.pos()) == starts[0]
+    assert view.command_manager.undo_depth == depth + 1
+    view.command_manager.undo()
+    assert QPointF(second.pos()) == second_start
+    assert QPointF(item.pos()) == starts[0]
 
 
 def test_a_mouse_drag_and_the_tool_save_the_same_position(
