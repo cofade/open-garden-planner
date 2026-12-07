@@ -1,13 +1,13 @@
 ---
 id: ADR-084
 title: "Agent parity: every user action is one operation, reachable as an MCP tool"
-status: "Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out is in progress: the scaffolding is removed, the G1/G2/G7 baselines are not yet zero (see the close-out addendum)."
+status: "Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out is in progress: the scaffolding is removed, the G1/G2/G7 baselines are not yet zero (see the close-out addendum); the mixed-selection background-image follow-up (#1188) shipped in [v1.53.1](https://github.com/cofade/open-garden-planner/releases/tag/v1.53.1) (PR #1200)."
 refs: ["#810", "#811"]
 ---
 
 # ADR-084: Agent parity: every user action is one operation, reachable as an MCP tool
 
-**Status**: Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out is in progress: the scaffolding is removed, the G1/G2/G7 baselines are not yet zero (see the close-out addendum).
+**Status**: Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out is in progress: the scaffolding is removed, the G1/G2/G7 baselines are not yet zero (see the close-out addendum); the mixed-selection background-image follow-up (#1188) shipped in [v1.53.1](https://github.com/cofade/open-garden-planner/releases/tag/v1.53.1) (PR #1200).
 
 **Context**: The Agent API (ADR-033, ADR-034, ADR-036) is a local MCP server through which an
 AI assistant ("agent") reads and edits the plan open in the app. On 2026-11-09 it had 58 tools
@@ -1956,10 +1956,11 @@ autonomous #826 run; the owner may overrule each.
   live preview, resets to the gesture's start and commits through the same operation.
   `binding.py` has no declaration form for a mouse gesture, so G7 does not count it; the
   drag is not a menu entry, a signal connection or a key test.
-- **A mixed selection is not this operation.** A lone image's drag commits through
-  `move_background_image`; a drag that also carries objects keeps the generic
-  `MoveItemsCommand` path, because the operation addresses one image. Section 8.9.23
-  records the limitation, pinned by `test_a_mixed_selection_drag_keeps_the_generic_command`.
+- **A mixed selection shares the operation's command (#1188).** A lone image's drag commits
+  through `move_background_image`; a drag that also carries objects builds the image's move
+  with `background_image_move_command` (the operation's own validation and
+  `MoveItemsCommand`) and runs it in the selection's one `CompoundCommand`. Section 8.9.23
+  records it, pinned by `test_a_mixed_selection_drag_commits_the_image_through_the_operation`.
 - **Delivered in the canvas follow-up package (#1170, #1174).**
 
 ## ADR-084 addendum: a locked layer protects what a bed carries and a paste restores (#1174)

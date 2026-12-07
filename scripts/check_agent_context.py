@@ -8,7 +8,9 @@ import sys
 import tomllib
 from pathlib import Path
 
-HOST_ONLY_SKILLS = frozenset({"agent-tools", "find-skills", "skill-creator"})
+HOST_ONLY_SKILLS = frozenset(
+    {"agent-tools", "find-skills", "skill-creator", "obsidian-bases", "obsidian-markdown"}
+)
 """Skills supplied by the host rather than maintained by this repository."""
 
 ROOT_SOFT_LIMIT_BYTES = 32768
