@@ -9929,9 +9929,11 @@ and carries no seasonal part. The 2D sprite and its archetype letter do not chan
 The 2D sun model reads the same form: `crown_shadow_shell` casts the body's ellipsoid
 (0.85 x the canopy radius, from the ground to the top), not the footprint prism that
 PR #1050 removed from tree crowns; the arms are not separately cast. The caster walk
-asks for that shell for every plant kind, not only TREE items (a catalog cactus is a
-SHRUB; an assigned one can stay a PERENNIAL), and it never sets `is_tree` for a cactus:
-the body reaches the ground, so its cells are not ground under a crown.
+asks for that shell for every plant kind, but keeps it only for a TREE or a cactus:
+a catalog cactus is a SHRUB and an assigned one can stay a PERENNIAL, while a canopy,
+conifer or palm sprite assigned to a shrub or perennial keeps its footprint prism (a
+raised crown there would be a new shell, not the old rule). It never sets `is_tree` for
+a cactus: the body reaches the ground, so its cells are not ground under a crown.
 Measured at LOD0/1/2: Prickly Pear (500 × 200 cm) 2189/1232/396 triangles, Golden
 Barrel (100 × 50 cm) 1155/528/220, Saguaro (1500 × 75 cm) 3223/1936/572; the form is
 in `tests/unit/test_plant_forge_cactus.py`.

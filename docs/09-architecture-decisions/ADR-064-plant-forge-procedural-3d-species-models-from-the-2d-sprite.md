@@ -379,3 +379,8 @@ The caster walk asks for that shell for every plant kind, not only TREE items: a
 catalog cactus is a SHRUB and an assigned one can stay a PERENNIAL. A cactus is never
 marked `is_tree` — its body reaches the ground, so its cells are not ground under a
 crown.
+
+The shell is kept only for a TREE or a cactus: every OTHER non-tree plant keeps its
+footprint prism (a canopy, conifer or palm sprite assigned to a shrub or perennial
+must not become a raised crown). `tests/integration/test_sun_map_and_time_shadows.py`
+pins the cactus path and that non-cactus control.
