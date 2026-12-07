@@ -169,31 +169,16 @@ def _records_equivalent(a: object, b: object) -> bool:
 
 def _should_skip_add_after_dialog(
     form_record: object,
-    existing_pre_dialog: object,
     latest_after_dialog: object,
 ) -> bool:
     """Decide whether to skip ``AddSoilTestCommand`` after the soil test dialog closes.
 
-    Two cases must skip the Add:
-
-    1. **No-op outer OK.** The user clicked OK without touching the entry
-       tab. The form values therefore equal the originally-shown
-       ``existing_pre_dialog`` record — this also covers the
-       Edit-via-History flow where an inner ``EditSoilTestCommand`` already
-       committed the change but the outer entry tab still displays the
-       *pre-edit* values. Comparing against ``latest_after_dialog`` alone
-       would miss this case (regression discovered 2026-05-07).
-
-    2. **Form happens to match the current latest.** Defensive: if the
-       form ended up identical to whatever record is currently latest
-       (e.g. user re-typed the existing values), don't append a duplicate.
-
-    Otherwise return False so the Add proceeds normally.
+    Compare the form against the LIVE latest record only. The record the dialog opened
+    on may have been deleted or replaced while it was open, so that opening snapshot
+    must not veto a valid add (#1190 review). An untouched blank form is handled by
+    ``_is_blank_soil_add`` by the caller; this guard only suppresses an exact repeat of
+    the sample that is current now (same date, texture and readings).
     """
-    if existing_pre_dialog is not None and _records_equivalent(
-        form_record, existing_pre_dialog
-    ):
-        return True
     return latest_after_dialog is not None and _records_equivalent(
         form_record, latest_after_dialog
     )
@@ -6458,18 +6443,20 @@ class GardenPlannerApp(QMainWindow):
         def save_record(record: SoilTestRecord) -> bool:
             """Write one new record; ``False`` when nothing changed. A refusal raises."""
             latest_after = self._soil_service.get_history(target_id).latest
-            if _should_skip_add_after_dialog(record, existing, latest_after):
-                return False
             opening_mode = (
                 "lab" if (existing is not None and existing.mode == "lab") else "kit"
             )
             explicit_lab = bool(
                 dialog_ref and getattr(dialog_ref[0], "explicit_lab_attempt", False)
             )
-            if _is_blank_soil_add(record) and not (
-                record.mode == "lab" and (opening_mode != "lab" or explicit_lab)
-            ):
-                return False
+            blank = _is_blank_soil_add(record)
+            # An explicit empty Lab attempt goes to the operation's validation, so the
+            # missing-ppm warning is shown instead of being swallowed as a duplicate.
+            if not (explicit_lab and blank):
+                if _should_skip_add_after_dialog(record, latest_after):
+                    return False
+                if blank and not (record.mode == "lab" and opening_mode != "lab"):
+                    return False
             if record.mode == "lab":
                 # Routed by the STORED mode, never by the presence of ppm (#1190): the
                 # dialog nulls the hidden Lab page's readings in a kit save, so a kit

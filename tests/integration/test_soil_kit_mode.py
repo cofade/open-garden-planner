@@ -703,20 +703,33 @@ def test_a_texture_only_kit_add_is_stored(
 def test_a_texture_only_lab_add_gets_the_missing_ppm_warning(
     window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A texture-only Lab form is not blank, so it reaches the ppm validation."""
+    """A texture-only Lab form is not blank, so it reaches the ppm validation.
+
+    The form opens on the stored Lab record and only the texture is set: if the blank
+    check ignored the texture, this would be skipped as an untouched no-op instead of
+    warning, so this pins the texture as input (not just the mode-switch path).
+    """
     bed = _add_bed(window)
+    old = SoilTestRecord(date="2026-04-01", ph=6.0, n_ppm=40.0, mode="lab")
+    _store(window, bed, old)
+    depth = _depth(window)
     warnings: list[str] = []
     monkeypatch.setattr(
         QMessageBox, "warning", lambda _p, _t, text, *_a, **_k: warnings.append(text)
     )
+    seen: dict[str, Any] = {}
 
     def enter(dlg: SoilTestDialog) -> None:
-        dlg.set_values(mode="lab", soil_texture="loamy")
+        seen["mode"] = dlg._mode_combo.currentData()
+        dlg.set_values(soil_texture="loamy")
         dlg._on_save()
 
     _run_dialog(window, monkeypatch, bed, enter)
+    assert seen["mode"] == "lab"  # the opening mode, no explicit switch
     assert warnings == ["Enter at least one laboratory reading in ppm"]
-    assert window._soil_service.get_history(bed).records == []
+    records = window._soil_service.get_history(bed).records
+    assert len(records) == 1 and records[0].to_dict() == old.to_dict()
+    assert _depth(window) == depth
 
 
 def test_a_second_sample_with_the_same_reading_on_another_date_is_added(
@@ -786,3 +799,26 @@ def test_an_explicit_lab_return_after_a_lab_opening_reaches_the_ppm_warning(
     _run_dialog(window, monkeypatch, bed, switch_back)
     assert warnings == ["Enter at least one laboratory reading in ppm"]
     assert len(window._soil_service.get_history(bed).records) == 1
+
+
+def test_a_sample_deleted_while_the_add_form_is_open_is_still_added(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The add guard compares the live history, not the opening snapshot (#1190)."""
+    from open_garden_planner.ui.operations.garden import delete_soil_test
+
+    bed = _add_bed(window)
+    old = SoilTestRecord(date="2026-04-01", ph=6.5, mode="kit")
+    _store(window, bed, old)
+    depth = _depth(window)
+
+    def delete_then_reenter(dlg: SoilTestDialog) -> None:
+        delete_soil_test(window._agent_host.op_context, record_id=old.id, bed_id=bed)
+        dlg.set_values(ph=6.5, date="2026-04-01")
+        dlg._on_save()
+
+    _run_dialog(window, monkeypatch, bed, delete_then_reenter)
+    records = window._soil_service.get_history(bed).records
+    assert len(records) == 1
+    assert (records[0].date, records[0].ph) == ("2026-04-01", 6.5)
+    assert _depth(window) == depth + 2  # the delete and the new sample

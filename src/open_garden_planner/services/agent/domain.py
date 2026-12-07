@@ -1358,10 +1358,11 @@ def build_lab_soil_record_for_agent(
     (``models.soil_test.LAB_PPM_FIELDS``); an unknown key is refused rather than
     silently dropped, and at least one reading is required.
 
-    The optional kit levels exist because the dialog's hidden Kit panel can carry
-    readings into a lab-mode record (the user filled them before switching modes);
-    the app passes them so its save is the same record. An agent normally omits
-    them, and a lab report is recorded from ``ppm``.
+    The optional kit levels are deliberate paired readings: the History editor
+    passes an existing laboratory record's levels so they survive an edit, and an
+    agent may pass them to pair a kit assessment with the readings. A kit record
+    converted to Lab stores none, and a new Lab entry sends none. Normally omit
+    them; a lab report is recorded from ``ppm``.
 
     Every refusal raises :class:`LabSoilTestError` BEFORE a record is built, so a
     refused call cannot reach ``AddSoilTestCommand`` or touch the undo stack.

@@ -122,36 +122,31 @@ class TestDeleteSoilTestCommand:
 
 
 class TestEditViaHistoryDuplicateGuard:
-    """Regression: the add guard must not append an exact duplicate of the current
-    sample after an inner History edit. The untouched Add form is now blank (#1190)
-    and is skipped by ``_is_blank_soil_add``; this helper still catches a form that
-    exactly repeats an existing record (date, texture and all), while a different
-    date or texture is a deliberately new sample.
+    """Regression: the add guard deduplicates against the LIVE latest sample only. An
+    exact repeat of it is skipped; a sample that only matches the record the dialog
+    opened on (deleted or replaced while it was open) is added. The untouched Add form
+    is blank (#1190) and is handled by ``_is_blank_soil_add``.
     """
 
-    def test_outer_ok_after_inner_edit_does_not_duplicate(self) -> None:
-        """The full Edit-via-History flow with the actual public helper.
-
-        Previously only ``_records_equivalent(record, latest_after)`` was
-        checked, which silently let through the form-still-shows-old-values
-        case (regression introduced during the US-12.10 epic squash).
-        """
+    def test_an_exact_repeat_of_the_live_latest_is_skipped(self) -> None:
+        """A form identical to the current latest sample (date and all) is a duplicate."""
         from open_garden_planner.app.application import (
             _should_skip_add_after_dialog,
         )
 
-        bed_id = "bed-A"
-        original = _record("2026-04-01", ph=5.5, n_level=1)
-        pm = _seeded_pm(bed_id, original)
-        existing = SoilTestHistory.from_dict(pm.soil_tests[bed_id]).latest
-
-        edited = SoilTestRecord(id=original.id, date="2026-04-01", ph=6.5, n_level=1)
-        EditSoilTestCommand(pm, bed_id, edited).execute()
-
+        latest = _record("2026-04-01", ph=5.5, n_level=1)
         form_record = SoilTestRecord(date="2026-04-01", ph=5.5, n_level=1)
-        latest_after = SoilTestHistory.from_dict(pm.soil_tests[bed_id]).latest
+        assert _should_skip_add_after_dialog(form_record, latest) is True
 
-        assert _should_skip_add_after_dialog(form_record, existing, latest_after) is True
+    def test_a_form_matching_a_non_latest_record_is_not_skipped(self) -> None:
+        """Only the live latest counts; an older sample must not veto a new entry."""
+        from open_garden_planner.app.application import (
+            _should_skip_add_after_dialog,
+        )
+
+        latest = _record("2026-05-01", ph=6.0)
+        form_record = SoilTestRecord(date="2026-04-01", ph=5.5)
+        assert _should_skip_add_after_dialog(form_record, latest) is False
 
     def test_outer_ok_with_modified_entry_tab_still_adds(self) -> None:
         """User edits the entry tab → guard must NOT fire (Add must proceed)."""
@@ -161,7 +156,7 @@ class TestEditViaHistoryDuplicateGuard:
 
         existing = _record("2026-04-01", ph=5.5, n_level=1)
         form_record = SoilTestRecord(date="2026-05-01", ph=6.5, n_level=1)
-        assert _should_skip_add_after_dialog(form_record, existing, existing) is False
+        assert _should_skip_add_after_dialog(form_record, existing) is False
 
     def test_first_record_with_no_existing_proceeds(self) -> None:
         """First-time entry (no prior records) → Add must proceed."""
@@ -170,7 +165,7 @@ class TestEditViaHistoryDuplicateGuard:
         )
 
         form_record = SoilTestRecord(date="2026-04-01", ph=5.5)
-        assert _should_skip_add_after_dialog(form_record, None, None) is False
+        assert _should_skip_add_after_dialog(form_record, None) is False
 
     def test_real_dialog_unmodified_add_form_is_blank_and_skipped(self, qtbot) -> None:
         """End-to-end with the actual SoilTestDialog: an Add form inherits only the

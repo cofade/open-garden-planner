@@ -922,9 +922,10 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             stores - `n_ppm`, `p_ppm`, `k_ppm`, `ca_ppm`, `mg_ppm`, `s_ppm` - and
             whose values are parts per million, 0 or more (the dialog's 0 to 100000
             range). A nutrient you leave out was not measured and stays null; at
-            least one reading is required. The kit-level arguments exist only for
-            the app's own save of a record that also holds hidden kit readings;
-            normally omit them.
+            least one reading is required. The kit-level arguments are deliberate
+            paired readings (the History editor passes an existing laboratory
+            record's levels); the dialog's new Lab entry sends none. An agent may
+            pass them to pair a kit assessment; normally omit them.
 
             ONE call is ONE undo step, so a single Ctrl+Z removes the record.
 

@@ -4918,12 +4918,13 @@ record and call the same helper. The dialogs call the helper with the record the
 History tabs' Edit and Delete run through the `OpContext` the main window hands them
 (`operation_context=`, which replaced `command_manager=`). A laboratory record is built by
 `services/agent/domain.build_lab_soil_record_for_agent` over the one table
-`models/soil_test.LAB_PPM_FIELDS`, which the dialog's Lab (ppm) page reads too; every save whose
-record carries any ppm - the visible page does not matter, so a Lab-to-Kit switch keeps its lab
-data - runs `record_lab_soil_test` before the new-report dialog accepts (a refusal shows its
-translated text and keeps the form), and the History editor's Save does the same through
-`edit_lab_soil_test` (a kit record converts when it names a reading, carrying the kit levels
-the form holds; a refusal is shown in the editor and keeps it open). The editor keeps a stored
+`models/soil_test.LAB_PPM_FIELDS`, which the dialog's Lab (ppm) page reads too; a save whose
+answer is Lab runs `record_lab_soil_test` before the new-report dialog accepts (a refusal shows
+its translated text and keeps the form), while a Kit answer stores no ppm and keeps
+`record_soil_test`'s helper. The History editor's Save runs `edit_lab_soil_test` for a Lab answer
+(a kit record converts when it names a reading and stores no inherited kit levels; an existing
+laboratory record's paired levels survive) or `convert_lab_soil_test_to_kit` for a Kit answer (a
+refusal is shown in the editor and keeps it open). The editor keeps a stored
 pH/ppm reading it did not touch byte for byte, so a notes-only edit cannot turn a measured 0.0
 into blank or round 12.345. Rules a new record tool follows: an
 edit changes only the fields given, except `edit_soil_test`, which REPLACES the kit readings,

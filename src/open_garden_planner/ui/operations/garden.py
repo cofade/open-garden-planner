@@ -43,6 +43,7 @@ LAB_SOIL_CODES: frozenset[str] = LAB_SOIL_READING_CODES | frozenset({
     "unchanged",
     "unknown_level_key",
     "empty_date",
+    "date_out_of_range",
     "date_in_future",
     "stale_record",
     "lab_record",
@@ -152,10 +153,8 @@ def _today() -> datetime.date:
 
 def _edit_date(value: str, field: str) -> str:
     """The ISO date an EDIT sets: ``None`` is "keep" (handled by the caller), and an empty
-    text is refused instead of silently becoming some default (package-2 review). An
-    explicit date outside the plan's supported range is refused too (#1190 review)."""
+    text is refused instead of silently becoming some default (package-2 review)."""
     from open_garden_planner.core.operations import OperationRefused
-    from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE
 
     if isinstance(value, str) and not value.strip():
         raise OperationRefused(
@@ -163,14 +162,7 @@ def _edit_date(value: str, field: str) -> str:
             f"{field} is empty. Pass a date as YYYY-MM-DD, or leave {field} out to keep "
             "the record's date.",
         )
-    parsed = _parse_agent_date(value, _today(), field)
-    if not MIN_PLAN_DATE <= parsed <= MAX_PLAN_DATE:
-        raise OperationRefused(
-            "date_out_of_range",
-            f"{field}={value!r} is outside the plan's supported range "
-            f"{MIN_PLAN_DATE.isoformat()} to {MAX_PLAN_DATE.isoformat()}.",
-        )
-    return parsed.isoformat()
+    return _parse_agent_date(value, _today(), field).isoformat()
 
 
 @operation(domain="garden", effect="read", gate="open")
@@ -1972,6 +1964,17 @@ def _replace_with_kit_record(
                 f"test_date={test_date} is in the future (today is {_today().isoformat()}); "
                 "a soil test cannot be recorded in the future.",
             )
+        if converting:
+            # The conversion is new (#1190): an explicit date must be one the plan can
+            # hold. The shared _edit_date parser keeps the other record edits' contract.
+            from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE
+
+            if not MIN_PLAN_DATE <= parsed_date <= MAX_PLAN_DATE:
+                raise OperationRefused(
+                    "date_out_of_range",
+                    f"test_date={test_date!r} is outside the plan's supported range "
+                    f"{MIN_PLAN_DATE.isoformat()} to {MAX_PLAN_DATE.isoformat()}.",
+                )
     # The stored ``mode`` says what the record is (#1190); a record from before the key
     # was given its mode when it was loaded.
     if converting and existing.mode != "lab":
