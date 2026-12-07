@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "operation": "set_address_lookup_allowed",
+    "category": "security",
+    "reason": "The user's own consent, in Preferences, to send a typed address to Google Geocoding (#1041, ADR-087). It is off by default and no tool may read or change it, like the API keys: an assistant must not be able to switch a network request on. The lookup itself has no tool either; only a click on Look up in the Set Georeference dialog starts it."
+  }
+]

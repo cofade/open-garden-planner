@@ -836,6 +836,29 @@ class PreferencesDialog(QDialog):
                 if refused.code != "unchanged":
                     logger.warning("Setting %s refused: %s", key, refused.code)
 
+    def _save_address_lookup(self, allowed: bool) -> None:
+        """Store the address-lookup consent through its GUI-only operation (#1041).
+
+        ``set_address_lookup_allowed`` has no Agent API tool by design (parity exemption,
+        category ``security``); an unchanged value is skipped.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.context import (
+            app_operation_context,
+            required_context,
+        )
+        from open_garden_planner.ui.operations.settings import set_address_lookup_allowed
+
+        context = required_context(
+            self._operation_context or app_operation_context(self), "PreferencesDialog")
+        if context is None:
+            return
+        try:
+            set_address_lookup_allowed(context, allowed=allowed)
+        except OperationRefused as refused:
+            if refused.code != "unchanged":
+                logger.warning("Address lookup setting refused: %s", refused.code)
+
     def _save_and_accept(self) -> None:
         from open_garden_planner.app.settings import get_settings
 
@@ -860,7 +883,7 @@ class PreferencesDialog(QDialog):
         settings.permapeople_key_id = self._permapeople_key_id.text().strip()
         settings.permapeople_key_secret = self._permapeople_key_secret.text().strip()
         settings.google_maps_api_key = self._google_maps_key.text().strip()
-        settings.geocoding_enabled = self._geocoding_check.isChecked()
+        self._save_address_lookup(self._geocoding_check.isChecked())
         # The keys and the Agent API's own switches are never offered to an agent
         # (section 8.19): written here, and only here.
         settings.agent_api_enabled = self._agent_api_check.isChecked()

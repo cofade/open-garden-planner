@@ -253,12 +253,12 @@ def test_a_place_near_a_pole_is_refused_by_the_dialog(
     assert d.lat_spin.value() == 0.0
 
 
-def test_preferences_round_trip_the_opt_in(qtbot: Any) -> None:
+def test_preferences_round_trip_the_opt_in(app: Any, qtbot: Any) -> None:
     from open_garden_planner.ui.dialogs.preferences_dialog import PreferencesDialog
 
     settings = get_settings()
     settings.geocoding_enabled = False
-    dialog = PreferencesDialog()
+    dialog = PreferencesDialog(operation_context=app._agent_host.op_context)
     qtbot.addWidget(dialog)
     assert dialog._geocoding_check.isChecked() is False
     dialog._geocoding_check.setChecked(True)
@@ -365,7 +365,15 @@ def test_closing_the_dialog_mid_lookup_does_not_block_or_crash(
     assert (d.lat_spin.value(), d.lon_spin.value()) == (0.0, 0.0)  # the late answer is dropped
 
 
-def test_no_agent_operation_or_tool_mentions_geocoding() -> None:
-    from open_garden_planner.core.operations import OPERATIONS
+def test_no_agent_tool_mentions_geocoding_or_the_address_lookup() -> None:
+    """The lookup and its consent are GUI only: the published tool surface never names them."""
+    import json
+    from pathlib import Path
 
-    assert not [name for name in OPERATIONS if "geocod" in name or "address" in name]
+    surface = (Path(__file__).resolve().parents[1] / "data" / "agent_api_surface.json").read_text(
+        encoding="utf-8"
+    )
+    assert "geocod" not in surface.lower()
+    assert "address_lookup" not in surface.lower()
+    data = json.loads(surface)
+    assert data  # the snapshot is real, so the two checks above looked at something
