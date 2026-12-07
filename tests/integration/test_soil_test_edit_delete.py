@@ -172,17 +172,13 @@ class TestEditViaHistoryDuplicateGuard:
         form_record = SoilTestRecord(date="2026-04-01", ph=5.5)
         assert _should_skip_add_after_dialog(form_record, None, None) is False
 
-    def test_real_dialog_unmodified_form_matches_existing(self, qtbot) -> None:
-        """End-to-end with the actual SoilTestDialog: when the dialog is
-        constructed with ``existing_latest`` and the user does NOT touch
-        the entry tab, ``result_record()`` must be field-equivalent to
-        ``existing_latest``. That invariant is what
-        ``_should_skip_add_after_dialog`` relies on to detect the no-op
-        outer-OK / Edit-via-History case. If a future change breaks the
-        invariant (e.g. the form starts mutating values silently), this
-        test fails before the duplicate hits production.
+    def test_real_dialog_unmodified_add_form_is_blank_and_skipped(self, qtbot) -> None:
+        """End-to-end with the actual SoilTestDialog: an Add form inherits only the
+        opening mode, so an untouched form is blank and the add guard skips it. Stored
+        sample values load only when a History record is edited (#1190). This replaces
+        the old invariant that the untouched add form equalled ``existing_latest``.
         """
-        from open_garden_planner.app.application import _records_equivalent
+        from open_garden_planner.app.application import _is_blank_soil_add
         from open_garden_planner.ui.dialogs import SoilTestDialog
 
         existing = SoilTestRecord(
@@ -202,6 +198,11 @@ class TestEditViaHistoryDuplicateGuard:
         )
         qtbot.addWidget(dialog)
 
-        # User opens the dialog and clicks OK without changing anything.
+        # Opening Add and clicking OK unchanged leaves a blank form: the prior
+        # sample's pH and levels are not copied, so the blank guard skips the add.
         form_record = dialog.result_record()
-        assert _records_equivalent(form_record, existing) is True
+        assert _is_blank_soil_add(form_record) is True
+        assert form_record.ph is None
+        assert (form_record.n_level, form_record.p_level, form_record.k_level) == (
+            None, None, None)
+        assert form_record.mode == "kit"

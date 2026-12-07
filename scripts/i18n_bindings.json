@@ -361,7 +361,7 @@
     {
       "file": "ui/dialogs/soil_test_dialog.py",
       "scope": "SoilTestDialog._level_text",
-      "expression": "labels[level - low]",
+      "expression": "labels[level]",
       "context": "SoilTestDialog",
       "sources": [
         "npk",

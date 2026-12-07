@@ -55,7 +55,7 @@ def _run_dialog(window: Any, monkeypatch: pytest.MonkeyPatch, bed: str, script: 
 def test_lab_then_kit_save_is_a_kit_record_and_reopens_as_one(
     window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The owner's reproduction: lab 40/12.5, then kit 0/0/0, then reopen."""
+    """The owner's reproduction: lab 40/12.5, then kit 1/1/1, reopen, switch to Lab."""
     bed = _add_bed(window)
 
     def lab_entry(dlg: SoilTestDialog) -> None:
@@ -65,7 +65,7 @@ def test_lab_then_kit_save_is_a_kit_record_and_reopens_as_one(
     _run_dialog(window, monkeypatch, bed, lab_entry)
 
     def kit_entry(dlg: SoilTestDialog) -> None:
-        dlg.set_values(mode="kit", date="2026-04-02", n_level=0, p_level=0, k_level=0)
+        dlg.set_values(mode="kit", date="2026-04-02", n_level=1, p_level=1, k_level=1)
         assert dlg._mode_combo.currentData() == "kit"
         dlg._on_save()
 
@@ -75,7 +75,7 @@ def test_lab_then_kit_save_is_a_kit_record_and_reopens_as_one(
     records = window._soil_service.get_history(bed).records
     assert [r.mode for r in records] == ["lab", "kit"]
     kit = records[1]
-    assert (kit.n_level, kit.p_level, kit.k_level) == (0, 0, 0)
+    assert (kit.n_level, kit.p_level, kit.k_level) == (1, 1, 1)
     assert all(getattr(kit, f"{n}_ppm") is None for n in ("n", "p", "k", "ca", "mg", "s"))
 
     seen: dict[str, Any] = {}
@@ -90,9 +90,28 @@ def test_lab_then_kit_save_is_a_kit_record_and_reopens_as_one(
     _run_dialog(window, monkeypatch, bed, reopen)
     assert seen["mode"] == "kit"
     assert not any(seen["ppm"].values())  # no ppm prefilled
-    assert seen["row"].endswith("[Kit]")
-    assert "N0 (Depleted)" in seen["row"] and "K0 (Depleted)" in seen["row"]
+    assert "[Kit]" in seen["row"] and seen["row"].endswith("[Kit]")
+    assert "N1 (Deficient)" in seen["row"] and "K1 (Deficient)" in seen["row"]
     assert seen["lab_row"].endswith("[Lab]")
+
+    # Issue's second half: switching that kit record to Lab with no ppm is refused.
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda _p, _t, text, *_a, **_k: warnings.append(text)
+    )
+
+    def switch_to_lab_empty(sub: SoilTestDialog) -> QDialog.DialogCode:
+        assert sub._mode_combo.currentData() == "kit"
+        assert not any(s.value() for s in sub._ppm_spins.values())
+        sub.set_values(mode="lab")
+        sub._on_save()
+        return sub.result()
+
+    monkeypatch.setattr(SoilTestDialog, "exec", switch_to_lab_empty)
+    _history_dialog(window, bed, kit)._on_edit_record(kit)
+    assert warnings == ["Enter at least one laboratory reading in ppm"]
+    still_kit = window._soil_service.get_history(bed).records[1]
+    assert still_kit.to_dict() == kit.to_dict()
 
 
 def test_kit_to_lab_without_ppm_is_refused(
@@ -134,10 +153,9 @@ def test_kit_levels_save_reopen_with_one_scale_and_numbers(
 
     seen: dict[str, Any] = {}
 
-    def reopen(dlg: SoilTestDialog) -> None:
-        seen["levels"] = [dlg._n_combo.currentData(), dlg._p_combo.currentData(),
-                          dlg._k_combo.currentData(), dlg._ca_combo.currentData()]
-        seen["text"] = dlg._n_combo.currentText()
+    def reopen_add(dlg: SoilTestDialog) -> None:
+        seen["add_levels"] = [dlg._n_combo.currentData(), dlg._p_combo.currentData(),
+                              dlg._k_combo.currentData(), dlg._ca_combo.currentData()]
         seen["targets"] = [
             [c.itemData(i) for i in range(c.count())]
             for c in (dlg._target_n_combo, dlg._target_p_combo, dlg._target_k_combo)
@@ -149,11 +167,22 @@ def test_kit_levels_save_reopen_with_one_scale_and_numbers(
         seen["tip"] = dlg._sparklines["k"].toolTip()
         dlg.reject()
 
-    _run_dialog(window, monkeypatch, bed, reopen)
-    assert seen["levels"] == [1, 2, 0, 1]
-    assert seen["text"] == "1 – Deficient"
+    _run_dialog(window, monkeypatch, bed, reopen_add)
+    assert seen["add_levels"] == [None, None, None, None]  # new add form starts blank
     assert seen["targets"] == seen["entries"] == [[0, 1, 2, 3, 4]] * 3
     assert "0 – Depleted" in seen["tip"] and "4 – Surplus" in seen["tip"]
+
+    def reopen_edit(sub: SoilTestDialog) -> QDialog.DialogCode:
+        seen["levels"] = [sub._n_combo.currentData(), sub._p_combo.currentData(),
+                          sub._k_combo.currentData(), sub._ca_combo.currentData()]
+        seen["text"] = sub._n_combo.currentText()
+        sub.reject()
+        return sub.result()
+
+    monkeypatch.setattr(SoilTestDialog, "exec", reopen_edit)
+    _history_dialog(window, bed, rec)._on_edit_record(rec)
+    assert seen["levels"] == [1, 2, 0, 1]
+    assert seen["text"] == "1 – Deficient"
 
 
 def test_a_saved_plan_from_before_the_mode_key_still_loads() -> None:
@@ -182,8 +211,8 @@ def test_scale_tables_are_one_table(window: GardenPlannerApp, qtbot: Any,
     from open_garden_planner.ui.widgets import soil_sparkline_widget as sw
 
     assert set(KIT_LEVEL_LABELS_KEY) == set(KIT_LEVEL_SCALES)
-    for nutrient, (low, high) in KIT_LEVEL_SCALES.items():
-        assert len(KIT_LEVEL_LABELS_KEY[nutrient]) == high - low + 1
+    for nutrient, (_low, high) in KIT_LEVEL_SCALES.items():
+        assert len(KIT_LEVEL_LABELS_KEY[nutrient]) == high + 1
     assert RAPITEST_LEVEL_RANGES is KIT_LEVEL_SCALES
     for nutrient in ("n", "p", "k"):
         bounds = tuple(float(v) for v in KIT_LEVEL_SCALES[nutrient])
@@ -206,6 +235,20 @@ def test_scale_tables_are_one_table(window: GardenPlannerApp, qtbot: Any,
     assert entry == target == [0, 1, 2, 3]
     with pytest.raises(SoilTestError):
         kit(4)
+
+    monkeypatch.setitem(KIT_LEVEL_SCALES, "k", (1, 4))  # lower-bound shift
+    dialog_low = SoilTestDialog(parent=window)
+    qtbot.addWidget(dialog_low)
+    entry_low = [dialog_low._k_combo.itemData(i) for i in range(1, dialog_low._k_combo.count())]
+    target_low = [
+        dialog_low._target_k_combo.itemData(i) for i in range(dialog_low._target_k_combo.count())
+    ]
+    assert entry_low == target_low == [1, 2, 3, 4]
+    assert dialog_low._level_text("k", 2) == "2 – Adequate"
+    assert dialog_low._level_text("k", 0) == "0"
+    with pytest.raises(SoilTestError):
+        kit(0)
+    assert kit(4).k_level == 4
 
 
 def test_agent_records_k_level_zero(window: GardenPlannerApp, qtbot: Any) -> None:
@@ -404,3 +447,235 @@ def test_an_untouched_ok_on_a_lab_record_that_carries_levels_adds_nothing(
     _run_dialog(window, monkeypatch, bed, lambda dlg: dlg._on_save())
     assert len(window._soil_service.get_history(bed).records) == 1
     assert warnings == []
+
+
+def test_edit_lab_soil_test_clears_kit_levels_on_conversion_and_keeps_paired_lab_levels(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    """Converting a kit record to Lab clears kit levels; editing a Lab record keeps them."""
+    from open_garden_planner.services.soil_service import HealthLevel, SoilService
+    from open_garden_planner.ui.operations.garden import edit_lab_soil_test
+
+    bed = _add_bed(window)
+    kit = SoilTestRecord(date="2026-04-01", ph=6.2, k_level=0, mode="kit")
+    lab = SoilTestRecord(date="2026-04-02", ph=6.4, k_level=2, mode="lab", n_ppm=40.0)
+    _store(window, bed, kit)
+    _store(window, bed, lab)
+
+    edit_lab_soil_test(
+        window._agent_host.op_context,
+        record_id=kit.id,
+        bed_id=bed,
+        ppm={"n_ppm": 45.0},
+        ph=6.2,
+        soil_texture=None,
+        date=None,
+        notes="",
+    )
+    converted = next(
+        r for r in window._soil_service.get_history(bed).records if r.id == kit.id
+    )
+    assert converted.mode == "lab" and converted.n_ppm == 45.0
+    assert all(
+        getattr(converted, f"{n}_level") is None for n in ("n", "p", "k", "ca", "mg", "s")
+    )
+    assert SoilService.health_level(converted, "k") == HealthLevel.UNKNOWN
+
+    edit_lab_soil_test(
+        window._agent_host.op_context,
+        record_id=lab.id,
+        bed_id=bed,
+        ppm={"n_ppm": 55.0},
+        ph=6.4,
+        soil_texture=None,
+        date=None,
+        notes="",
+    )
+    edited_lab = next(
+        r for r in window._soil_service.get_history(bed).records if r.id == lab.id
+    )
+    assert (edited_lab.mode, edited_lab.n_ppm, edited_lab.k_level) == ("lab", 55.0, 2)
+
+
+def test_history_kit_to_lab_clears_kit_levels_and_undoes(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """History kit-to-Lab conversion drops the kit levels and undoes cleanly."""
+    bed = _add_bed(window)
+    kit = SoilTestRecord(date="2026-04-01", ph=6.0, k_level=0, mode="kit")
+    _store(window, bed, kit)
+    depth = _depth(window)
+
+    def convert(sub: SoilTestDialog) -> QDialog.DialogCode:
+        sub.set_values(mode="lab", ppm={"n_ppm": 40.0})
+        sub._on_save()
+        return sub.result()
+
+    monkeypatch.setattr(SoilTestDialog, "exec", convert)
+    _history_dialog(window, bed, kit)._on_edit_record(kit)
+    rec = window._soil_service.get_history(bed).records[0]
+    assert (rec.id, rec.mode, rec.n_ppm) == (kit.id, "lab", 40.0)
+    assert all(getattr(rec, f"{n}_level") is None for n in ("n", "p", "k", "ca", "mg", "s"))
+    assert _depth(window) == depth + 1
+
+    window.canvas_view.command_manager.undo()
+    assert window._soil_service.get_history(bed).records[0].to_dict() == kit.to_dict()
+    assert _depth(window) == depth
+
+
+def test_new_add_after_lab_record_starts_blank_with_today_date(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A new Add form inherits only the opening mode, never the prior sample's values."""
+    import datetime
+
+    bed = _add_bed(window)
+    _store(
+        window,
+        bed,
+        SoilTestRecord(
+            date="2026-04-01", ph=6.0, mode="lab", soil_texture="loamy", notes="prior", **LAB
+        ),
+    )
+    today_iso = datetime.date.today().isoformat()
+    seen: dict[str, Any] = {}
+
+    def enter_only_n(dlg: SoilTestDialog) -> None:
+        seen["mode"] = dlg._mode_combo.currentData()
+        qd = dlg._date_edit.date()
+        seen["date"] = f"{qd.year():04d}-{qd.month():02d}-{qd.day():02d}"
+        seen["ph_widget"] = dlg._ph_spin.value()
+        seen["levels"] = [
+            c.currentData()
+            for c in (
+                dlg._n_combo, dlg._p_combo, dlg._k_combo,
+                dlg._ca_combo, dlg._mg_combo, dlg._s_combo,
+            )
+        ]
+        seen["ppm"] = [s.value() for s in dlg._ppm_spins.values()]
+        seen["notes"] = dlg._notes_edit.toPlainText()
+        seen["texture"] = dlg._soil_texture_combo.currentData()
+        dlg.set_values(ppm={"n_ppm": 35.0})
+        dlg._on_save()
+
+    _run_dialog(window, monkeypatch, bed, enter_only_n)
+    assert seen["mode"] == "lab"
+    assert seen["date"] == today_iso
+    assert seen["ph_widget"] == 0.0
+    assert seen["levels"] == [None] * 6
+    assert not any(seen["ppm"])
+    assert seen["notes"] == ""
+    assert seen["texture"] is None
+
+    records = window._soil_service.get_history(bed).records
+    assert len(records) == 2
+    added = records[-1]
+    assert (added.mode, added.date, added.ph, added.n_ppm) == ("lab", today_iso, None, 35.0)
+
+
+def test_untouched_add_after_hybrid_kit_record_adds_nothing(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An untouched Add after a kit record carrying leaked ppm is a no-op."""
+    bed = _add_bed(window)
+    _store(window, bed, SoilTestRecord(date="2026-04-01", ph=6.0, n_level=1, n_ppm=3.0, mode="kit"))
+    depth = _depth(window)
+    _run_dialog(window, monkeypatch, bed, lambda dlg: dlg._on_save())
+    assert len(window._soil_service.get_history(bed).records) == 1
+    assert _depth(window) == depth
+
+
+def test_stale_history_editor_refuses_to_overwrite_live_record(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A History editor whose record changed while open refuses to overwrite it."""
+    from open_garden_planner.ui.operations.garden import edit_lab_soil_test
+
+    bed = _add_bed(window)
+    kit = SoilTestRecord(date="2026-04-01", ph=6.0, n_level=1, mode="kit")
+    _store(window, bed, kit)
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda _p, _t, text, *_a, **_k: warnings.append(text)
+    )
+    depth_after_agent: list[int] = []
+
+    def stale_save(sub: SoilTestDialog) -> QDialog.DialogCode:
+        edit_lab_soil_test(
+            window._agent_host.op_context,
+            record_id=kit.id,
+            bed_id=bed,
+            ppm={"n_ppm": 40.0},
+            ph=6.0,
+            soil_texture=None,
+            date=None,
+            notes="",
+        )
+        depth_after_agent.append(_depth(window))
+        sub.set_values(n_level=2)
+        sub._on_save()
+        return sub.result()
+
+    monkeypatch.setattr(SoilTestDialog, "exec", stale_save)
+    _history_dialog(window, bed, kit)._on_edit_record(kit)
+    assert warnings == [
+        "This soil test changed while the editor was open. Close it and open the test again."
+    ]
+    live = window._soil_service.get_history(bed).records[0]
+    assert (live.mode, live.n_ppm) == ("lab", 40.0)
+    assert _depth(window) == depth_after_agent[0]
+
+
+def test_amendment_preview_matches_save_and_refreshes_on_mode_switch(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    """The inline amendment preview uses Save's record and refreshes on a mode switch."""
+    bed = _add_bed(window)
+    dialog = SoilTestDialog(parent=window, target_id=bed, bed_area_m2=2.0)
+    qtbot.addWidget(dialog)
+
+    dialog.set_values(mode="kit", k_level=0)
+    kit_lines = [
+        dialog._amendments_list.item(i).text()
+        for i in range(dialog._amendments_list.count())
+    ]
+    assert kit_lines and kit_lines != ["No deficiencies — soil is adequate."]
+    assert any("K" in line for line in kit_lines)
+
+    dialog.set_values(mode="lab")
+    lab_lines = [
+        dialog._amendments_list.item(i).text()
+        for i in range(dialog._amendments_list.count())
+    ]
+    assert lab_lines == ["No deficiencies — soil is adequate."]
+
+
+def test_future_date_on_lab_to_kit_conversion_is_refused_with_date_message(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A future date on a History lab->kit conversion gets the date_in_future message."""
+    import datetime
+
+    bed = _add_bed(window)
+    old = SoilTestRecord(date="2026-04-01", ph=6.0, n_ppm=40.0, mode="lab")
+    _store(window, bed, old)
+    depth = _depth(window)
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *_a, **_k: QMessageBox.StandardButton.Yes
+    )
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda _p, _t, text, *_a, **_k: warnings.append(text)
+    )
+    tomorrow = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
+
+    def future_kit(sub: SoilTestDialog) -> QDialog.DialogCode:
+        sub.set_values(mode="kit", n_level=1, date=tomorrow)
+        sub._on_save()
+        return sub.result()
+
+    monkeypatch.setattr(SoilTestDialog, "exec", future_kit)
+    _history_dialog(window, bed, old)._on_edit_record(old)
+    assert warnings == ["The date is in the future"]
+    assert window._soil_service.get_history(bed).records[0].to_dict() == old.to_dict()
+    assert _depth(window) == depth

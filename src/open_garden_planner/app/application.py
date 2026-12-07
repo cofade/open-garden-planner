@@ -120,30 +120,20 @@ _SIDEBAR_DEFAULT_WIDTH = 450
 
 
 
-def _is_untouched_lab_add(form_record: Any, existing: Any) -> bool:
-    """True for an OK on an add form that opened on a Lab record and entered no reading.
+def _is_blank_soil_add(record: Any) -> bool:
+    """True when an add form has no readings and no notes (ignoring date, mode and texture).
 
-    The add form starts with empty ppm (#1190), so pressing OK without touching it is a
-    no-op, not an "enter at least one reading" refusal: everything but the ppm equals
-    the record it opened on.
+    Covers an untouched OK on a new soil-test form after a lab record, after a kit
+    record, or after a leaked hybrid kit record (#1190). A notes-only add is not
+    blank, so a Lab-mode save with only notes still reaches ``record_lab_soil_test``
+    and gets the "enter at least one laboratory reading" warning.
     """
-    import dataclasses
-
     from open_garden_planner.models.soil_test import LAB_PPM_KEYS
 
-    if existing is None or form_record.mode != "lab" or existing.mode != "lab":
-        return False
-    if any(getattr(form_record, key) is not None for key in LAB_PPM_KEYS):
+    if record is None or record.ph is not None or record.notes:
         return False
     level_fields = ("n_level", "p_level", "k_level", "ca_level", "mg_level", "s_level")
-    # The form carries no ppm and (a lab add stores no hidden Kit value) no levels, so
-    # compare against the record opened on with both cleared.
-    return _records_equivalent(
-        form_record,
-        dataclasses.replace(
-            existing, **dict.fromkeys(LAB_PPM_KEYS), **dict.fromkeys(level_fields)
-        ),
-    )
+    return all(getattr(record, field, None) is None for field in (*level_fields, *LAB_PPM_KEYS))
 
 
 def _records_equivalent(a: object, b: object) -> bool:
@@ -6458,7 +6448,12 @@ class GardenPlannerApp(QMainWindow):
             latest_after = self._soil_service.get_history(target_id).latest
             if _should_skip_add_after_dialog(record, existing, latest_after):
                 return False
-            if _is_untouched_lab_add(record, existing):
+            opening_mode = (
+                "lab" if (existing is not None and existing.mode == "lab") else "kit"
+            )
+            if _is_blank_soil_add(record) and not (
+                record.mode == "lab" and opening_mode != "lab"
+            ):
                 return False
             if record.mode == "lab":
                 # Routed by the STORED mode, never by the presence of ppm (#1190): the
@@ -6556,6 +6551,11 @@ class GardenPlannerApp(QMainWindow):
                 "GardenPlannerApp", "The soil test already has those values"),
             "empty_date": translate(
                 "GardenPlannerApp", "The date is empty"),
+            "date_in_future": translate(
+                "GardenPlannerApp", "The date is in the future"),
+            "stale_record": translate(
+                "GardenPlannerApp",
+                "This soil test changed while the editor was open. Close it and open the test again."),
             "lab_record": translate(
                 "GardenPlannerApp", "That soil test is a laboratory record"),
             "not_lab_record": translate(

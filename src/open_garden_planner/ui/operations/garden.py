@@ -43,6 +43,8 @@ LAB_SOIL_CODES: frozenset[str] = LAB_SOIL_READING_CODES | frozenset({
     "unchanged",
     "unknown_level_key",
     "empty_date",
+    "date_in_future",
+    "stale_record",
     "lab_record",
     "not_lab_record",
     "invalid_kit_reading",
@@ -1932,7 +1934,14 @@ def _replace_with_kit_record(
     notes: str | None,
     converting: bool,
 ) -> dict[str, Any]:
-    """Replace one record with kit readings; ``converting`` is the lab -> kit conversion."""
+    """Replace one record with kit readings; ``converting`` is the lab -> kit conversion.
+
+    When ``converting=False`` (``edit_soil_test``), refuses any record whose mode is
+    ``"lab"`` or that carries any ``*_ppm`` reading so stored laboratory values are
+    never silently dropped, and preserves the existing ``*_ppm`` fields on the
+    replacement. When ``converting=True`` (``convert_lab_soil_test_to_kit``), requires
+    ``existing.mode == "lab"`` and discards all ``*_ppm`` values.
+    """
     import dataclasses
 
     from open_garden_planner.core.operations import OperationRefused
@@ -1947,7 +1956,13 @@ def _replace_with_kit_record(
     if existing is None:
         raise records.no_soil_record(target_id, record_id)
     if test_date is not None:
-        _edit_date(test_date, "test_date")
+        parsed_date = datetime.date.fromisoformat(_edit_date(test_date, "test_date"))
+        if parsed_date > _today():
+            raise OperationRefused(
+                "date_in_future",
+                f"test_date={test_date} is in the future (today is {_today().isoformat()}); "
+                "a soil test cannot be recorded in the future.",
+            )
     # The stored ``mode`` says what the record is (#1190); a record from before the key
     # was given its mode when it was loaded.
     if converting and existing.mode != "lab":
@@ -1956,7 +1971,11 @@ def _replace_with_kit_record(
             "This soil test is not a laboratory test (mode 'kit'); edit_soil_test edits "
             "its kit readings. convert_lab_soil_test_to_kit only converts a laboratory test.",
         )
-    if not converting and existing.mode == "lab":
+    has_ppm = any(
+        getattr(existing, f"{name}_ppm", None) is not None
+        for name in ("n", "p", "k", "ca", "mg", "s")
+    )
+    if not converting and (existing.mode == "lab" or has_ppm):
         raise OperationRefused(
             "lab_record",
             "This soil test was entered from a laboratory report (mode 'lab'). Its ppm "
@@ -1969,17 +1988,30 @@ def _replace_with_kit_record(
         built = build_soil_record_for_agent(
             ph=ph, n_level=n_level, p_level=p_level, k_level=k_level, ca_level=ca_level,
             mg_level=mg_level, s_level=s_level, soil_texture=soil_texture,
-            test_date=test_date, notes=notes, today=datetime.date.today(),
+            test_date=test_date, notes=notes, today=_today(),
         )
     except SoilTestError as exc:
         if converting:  # the dialog shows this one translated, by its own code
             raise OperationRefused("invalid_kit_reading", str(exc)) from exc
         raise ValueError(str(exc)) from exc
-    replacement = dataclasses.replace(
-        built,
-        id=existing.id,
-        date=built.date if test_date else existing.date,
-    )  # a kit record stores no ppm: a reading a pre-fix save leaked into it is dropped
+    if converting:
+        replacement = dataclasses.replace(
+            built,
+            id=existing.id,
+            date=built.date if test_date else existing.date,
+        )
+    else:
+        replacement = dataclasses.replace(
+            built,
+            id=existing.id,
+            date=built.date if test_date else existing.date,
+            n_ppm=existing.n_ppm,
+            p_ppm=existing.p_ppm,
+            k_ppm=existing.k_ppm,
+            ca_ppm=existing.ca_ppm,
+            mg_ppm=existing.mg_ppm,
+            s_ppm=existing.s_ppm,
+        )
     if replacement.to_dict() == existing.to_dict():
         raise OperationRefused(
             "unchanged", "The soil test already has those values; nothing to change."
@@ -2014,10 +2046,11 @@ def edit_lab_soil_test(
     conversion is refused (``empty_ppm``).
 
     ``kit_levels`` is GUI-only (:data:`core.operations.GUI_ONLY_KWARGS`): the Soil
-    Test dialog's History editor passes the kit levels its form carries, so a level
-    changed in the same edit survives a kit-to-lab conversion. Left out, the
-    record's stored kit levels are kept, as ``edit_soil_test`` keeps a record's ppm
-    values.
+    Test dialog's History editor passes its kit levels when editing an existing
+    laboratory record (so paired levels can be edited) and all ``None`` when
+    converting a kit record to laboratory. Left out, a laboratory record's paired
+    kit levels are kept, while a kit record converted to laboratory stores no kit
+    levels.
 
     A request that changes nothing is refused (``unchanged``) and no undo step is
     pushed. ONE call is ONE undo step (``EditSoilTestCommand``) plus the same
@@ -2038,9 +2071,12 @@ def edit_lab_soil_test(
     if existing is None:
         raise records.no_soil_record(target_id, record_id)
     if kit_levels is None:
-        chosen_levels: dict[str, int | None] = {
-            name: getattr(existing, name) for name in level_fields
-        }
+        if existing.mode == "lab":
+            chosen_levels: dict[str, int | None] = {
+                name: getattr(existing, name) for name in level_fields
+            }
+        else:
+            chosen_levels = dict.fromkeys(level_fields)
     else:
         unknown = sorted(set(kit_levels) - set(level_fields))
         if unknown:

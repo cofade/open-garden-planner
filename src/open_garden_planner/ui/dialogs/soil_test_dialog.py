@@ -63,7 +63,8 @@ from open_garden_planner.ui.widgets import SoilSparklineWidget
 # the 0-4 scale (Depleted/Deficient/Adequate/Sufficient/Surplus); Ca/Mg/S use
 # Low/Medium/High (0-2). ``KIT_LEVEL_LABELS_KEY`` is the one per-nutrient table the entry
 # combos, the target combos, the History row and the trend legends read; its lengths are
-# drift-tested against ``models.soil_test.KIT_LEVEL_SCALES`` (#1191).
+# ``high + 1`` (indexed by the stored ordinal) and drift-tested against
+# ``models.soil_test.KIT_LEVEL_SCALES`` (#1191).
 _NPK_LABELS_KEY = ("Depleted", "Deficient", "Adequate", "Sufficient", "Surplus")
 _SECONDARY_LABELS_KEY = ("Low", "Medium", "High")
 KIT_LEVEL_LABELS_KEY: dict[str, tuple[str, ...]] = {
@@ -142,10 +143,6 @@ class SoilTestDialog(QDialog):
             and existing_latest is not None
             and any(getattr(existing_latest, key) is not None for key in LAB_PPM_KEYS)
         )
-        # The kit levels a stored laboratory record carries, kept on a lab save of that
-        # same record; a NEW lab record or a conversion to lab never inherits hidden Kit
-        # values (#1190).
-        self._loaded_levels: dict[str, int | None] = {}
         self._project_manager = project_manager
         self._operation_context = operation_context
         self._save_handler = save_handler
@@ -523,15 +520,23 @@ class SoilTestDialog(QDialog):
         self, rec: SoilTestRecord, new_record: SoilTestRecord
     ) -> None:
         """Write one History edit; a refusal propagates to the editor's Save dialog."""
+        from open_garden_planner.ui.operations import records
         from open_garden_planner.ui.operations.garden import (
             convert_lab_soil_test_to_kit,
             edit_lab_soil_test,
         )
-        from open_garden_planner.ui.operations.records import edit_soil_record
 
         operation_context = self._operation_context
         if operation_context is None:  # the History buttons are only built with it
             return
+        live = records.find_record(
+            operation_context.soil_service.get_history(self._target_id).records, rec.id
+        )
+        if live is None or live.to_dict() != rec.to_dict():
+            raise OperationRefused(
+                "stale_record",
+                "This soil test changed while the editor was open. Close it and open the test again.",
+            )
         if new_record.mode == "lab":
             ppm: dict[str, float] = {
                 key: getattr(new_record, key)
@@ -580,7 +585,7 @@ class SoilTestDialog(QDialog):
             except ValueError as invalid:  # a date outside the plan's range
                 raise OperationRefused("date_out_of_range", str(invalid)) from invalid
         else:
-            edit_soil_record(operation_context, self._target_id, new_record)
+            records.edit_soil_record(operation_context, self._target_id, new_record)
 
     def _on_delete_record(self, rec: SoilTestRecord) -> None:
         """Delete ``rec`` after a confirmation prompt (issue #171)."""
@@ -650,7 +655,7 @@ class SoilTestDialog(QDialog):
         low, high = KIT_LEVEL_SCALES[nutrient]
         if not low <= level <= high:
             return str(level)
-        label = self.tr(labels[level - low])
+        label = self.tr(labels[level])
         return f"{level} ({label})" if compact else f"{level} – {label}"
 
     def _scale_legend(self, nutrient: str) -> str:
@@ -789,12 +794,13 @@ class SoilTestDialog(QDialog):
 
     def _on_mode_changed(self, index: int) -> None:
         self._stack.setCurrentIndex(index)
+        self._refresh_amendments()
 
     def _refresh_amendments(self) -> None:
         """Recompute and re-render the inline amendments list."""
         if self._bed_area_m2 <= 0.0:
             return
-        record = self._form_record(preview=True)
+        record = self._form_record()
         recs = SoilService.calculate_amendments(
             record,
             target_ph=self._target_ph_spin.value(),
@@ -815,21 +821,22 @@ class SoilTestDialog(QDialog):
             )
 
     def _populate(self, record: SoilTestRecord) -> None:
-        """Pre-populate fields from an existing record."""
+        """Populate the form from ``record``.
+
+        In add mode (``not self._edit_mode``), only the opening entry mode is taken
+        from ``record.mode`` so a new sample starts blank (today's date, empty pH,
+        empty levels/ppm, empty notes, no texture). Stored sample values are loaded
+        only in edit mode.
+        """
+        if not self._edit_mode:
+            if record.mode == "lab":
+                self._mode_combo.setCurrentIndex(1)
+            return
         self._loaded_ph_value = record.ph
-        # Stored readings load only when EDITING that record from History; a new
-        # entry opens with empty lab fields, in the mode of the latest record (#1190).
-        load_ppm = self._edit_mode and record.mode == "lab"
+        load_ppm = record.mode == "lab"
         self._loaded_ppm_values = {
             key: (getattr(record, key) if load_ppm else None) for key in LAB_PPM_KEYS
         }
-        if self._edit_mode and record.mode == "lab":
-            self._loaded_levels = {
-                name: getattr(record, name)
-                for name in (
-                    "n_level", "p_level", "k_level", "ca_level", "mg_level", "s_level",
-                )
-            }
         if record.date:
             try:
                 yyyy, mm, dd = (int(p) for p in record.date.split("-"))
@@ -875,13 +882,20 @@ class SoilTestDialog(QDialog):
         """Return a ``SoilTestRecord`` populated from the dialog fields.
 
         In edit mode the existing record id is preserved so EditSoilTestCommand
-        can update the record in place rather than appending a new one. A Lab record
-        carries no hidden Kit-page values: only the levels its stored record already had.
+        can update the record in place rather than appending a new one. A new Lab
+        record or a kit record converted to Lab carries no Kit-page levels; an edit
+        of an existing Lab record keeps the visible Kit combos so paired levels can
+        be edited.
         """
-        return self._form_record(preview=False)
+        return self._form_record()
 
-    def _form_record(self, *, preview: bool) -> SoilTestRecord:
-        """The form as a record; ``preview`` keeps the Kit combos for the amendment list."""
+    def _form_record(self) -> SoilTestRecord:
+        """Build the ``SoilTestRecord`` Save stores (also used for the amendment preview).
+
+        In Kit mode every ``*_ppm`` field is cleared. In Lab mode, kit levels are
+        all ``None`` for a new record or a kit-to-Lab conversion; only an edit of an
+        existing Lab record reads the visible Kit combos so paired levels can be edited.
+        """
         qd = self._date_edit.date()
         date_iso = f"{qd.year():04d}-{qd.month():02d}-{qd.day():02d}"
         ph = self._ph_spin.value()
@@ -904,27 +918,21 @@ class SoilTestDialog(QDialog):
                 ppm_values[field] = self._loaded_ppm_values[field]
             else:
                 ppm_values[field] = self._ppm_value(spin)
-        levels: dict[str, int | None]
-        if mode == "lab" and not preview and not (
-            self._edit_mode and self._edit_original_mode != "lab"
-        ):
-            # A lab save keeps the levels its stored record had and nothing hidden; a
-            # kit record edited into a lab one (below) carries the visible Kit levels.
-            levels = {
-                name: self._loaded_levels.get(name)
-                for name in (
-                    "n_level", "p_level", "k_level", "ca_level", "mg_level", "s_level",
-                )
-            }
+        level_fields = (
+            "n_level", "p_level", "k_level", "ca_level", "mg_level", "s_level",
+        )
+        combos: dict[str, int | None] = {
+            "n_level": self._n_combo.currentData(),
+            "p_level": self._p_combo.currentData(),
+            "k_level": self._k_combo.currentData(),
+            "ca_level": self._ca_combo.currentData(),
+            "mg_level": self._mg_combo.currentData(),
+            "s_level": self._s_combo.currentData(),
+        }
+        if mode == "lab" and not (self._edit_mode and self._edit_original_mode == "lab"):
+            levels: dict[str, int | None] = dict.fromkeys(level_fields)
         else:
-            levels = {
-                "n_level": self._n_combo.currentData(),
-                "p_level": self._p_combo.currentData(),
-                "k_level": self._k_combo.currentData(),
-                "ca_level": self._ca_combo.currentData(),
-                "mg_level": self._mg_combo.currentData(),
-                "s_level": self._s_combo.currentData(),
-            }
+            levels = combos
         kwargs: dict[str, Any] = {
             "date": date_iso,
             "ph": ph_value,

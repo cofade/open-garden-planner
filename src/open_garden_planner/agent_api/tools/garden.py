@@ -1561,8 +1561,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             `notes` are replaced too (null clears them); `soil_texture` is replaced
             (null clears it); the date stays unless you pass `date`. A Rapitest kit
             record is converted to a laboratory record by passing a non-empty `ppm`
-            (its kit levels are kept); the Soil Test dialog's mode switch runs the
-            same conversion. The test's id stays. ONE call is ONE undo step: a single
+            (a kit record converted to laboratory stores no kit levels; a laboratory
+            record's paired levels are kept); the Soil Test dialog's mode switch runs
+            the same conversion. The test's id stays. ONE call is ONE undo step: a single
             Ctrl+Z restores the test exactly. The soil mismatch borders, the reminder
             badges, the planting calendar and the Tasks tab refresh.
 
