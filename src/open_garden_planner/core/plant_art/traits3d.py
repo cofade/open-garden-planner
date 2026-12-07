@@ -938,6 +938,27 @@ def _build_traits(group: str, stem: str, recipe: Recipe) -> Traits3D:
             bloom_months, blossom_spec, fruit_months, harvest_weeks, autumn_pal,
         )
 
+    if recipe.get("barrel"):
+        # #1196: ``barrel`` is the 2D cactus disc, and it is the tables' only statement
+        # that this recipe is a cactus. The forge builds its own ribbed form from the
+        # flag (a rosette of broad leaves read as a shrub at eye level, not a cactus).
+        # The recipe's archetype letter stays "rosette" for the 2D sprite generator;
+        # ``Traits3D.archetype`` is the 3D form and may name one of its own.
+        crown = CrownTraits("mound", trunk_share=0.0, taper=0.0, droop=0.0, aspect_xy=1.0)
+        branching = BranchingTraits(0, 2.2, 0.010, 0.20, 0.03, BARK_STEM, 1.0)
+        leaf = LeafTraits(
+            "ovate",
+            round(8.0 * leaf_scale, 2),
+            0.30,
+            leaf_scale,
+            frilly,
+            narrow,
+        )
+        return Traits3D(
+            ref, "cactus", pal, crown, branching, leaf, False,
+            bloom_months, blossom_spec, fruit_months, harvest_weeks, pal,
+        )
+
     if archetype in ("rosette", "head"):
         crown = CrownTraits("mound", trunk_share=0.0, taper=0.10, droop=-0.10, aspect_xy=1.0)
         branching = BranchingTraits(0, 2.2, 0.010, 0.20, 0.03, BARK_STEM, 1.0)

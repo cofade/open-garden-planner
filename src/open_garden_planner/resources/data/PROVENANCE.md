@@ -31,8 +31,8 @@ Each file carries:
 
 | file | sources |
 | ---- | ------- |
-| `plant_species.json` | RHS, Cornell, Kew, USDA/GRIN, UMN, OSU; the five #940 records (Japanese maple, bamboo, Miscanthus, windmill palm, grape vine) from general horticultural knowledge, curated in-repo, no text copied |
-| `tests/data/usda_plantlst_extract.txt` | test fixture, not shipped: the header line and 128 rows of USDA NRCS's PLANTS Complete Checklist (`plantlst.txt`, the copy fetched on 2026-11-29): the rows whose names (accepted or synonym) match a record of `plant_species.json`, the accepted rows those point to, and the named resolution regression row `ACWR3` (the author-abbreviation case). US government data, public domain; cite USDA, NRCS. The PLANTS Database, https://plants.usda.gov |
+| `plant_species.json` | RHS, Cornell, Kew, USDA/GRIN, UMN, OSU; the five #940 records (Japanese maple, bamboo, Miscanthus, windmill palm, grape vine) from general horticultural knowledge, curated in-repo, no text copied; the 41 Arizona lower-desert records (#1042) hand-compiled in-repo and **not verified against a cited reference** (see below), their nitrogen-fixer functions cited per species |
+| `tests/data/usda_plantlst_extract.txt` | test fixture, not shipped: the header line and 172 rows of USDA NRCS's PLANTS Complete Checklist (`plantlst.txt`, the copy fetched on 2026-11-29): the rows whose names (accepted or synonym) match a record of `plant_species.json`, the accepted rows those point to, and the named resolution regression row `ACWR3` (the author-abbreviation case). US government data, public domain; cite USDA, NRCS. The PLANTS Database, https://plants.usda.gov |
 | `companion_planting.json` | RHS, Riotte, Rodale |
 | `seed_viability.json` | OSU, Johnny's Selected Seeds, Mother Earth News, RHS |
 | `amendments.json` | Rodale, RHS, USDA Extension |
@@ -134,6 +134,47 @@ above. The GRIN site states no data-use terms at all. Credit: USDA, NRCS. The
 PLANTS Database, https://plants.usda.gov. It is given in the app's Data Sources & Licenses
 dialog ("USDA PLANTS symbols", under Bundled data), because the PLANTS symbol is bundled
 data that travels into users' plan files.
+
+## Arizona lower-desert records (#1042)
+
+The 41 records marked `"regions": ["arizona_lower_desert"]` (citrus, date palm, mesquite,
+cacti, agaves, desert trees and shrubs, and seven warm-season vegetables) were
+**hand-compiled in-repo from general horticultural knowledge** by the contributor, written in
+2026-11 on an earlier branch. They carry **no per-record citations** and were **not verified
+against a cited reference**; the file's top-level `sources` and `attribution.note` say so.
+Each record's `uncertain_fields` lists the fields its compiler flagged as uncertain. The
+maintainer has not ruled on shipping uncited data; this section states what is and is not
+backed, it does not settle that question.
+
+What was checked:
+
+- **Toxic or inedible flags** (`edible` and the toxicity warnings) were checked in the
+  maintainer's review of the earlier branch.
+- **Names and USDA symbols**: `scripts/import_usda_species.py` matched 40 of the 41
+  scientific names against the PLANTS Complete Checklist and set `usda_symbol` for those 40
+  (and no other `usda_*` key, as for the other records). `Echinocactus grusonii` is not in the
+  PLANTS checklist, so it stays unmatched and carries no symbol. `usda_state_presence` stays
+  unset because the Arizona state checklist is not served publicly (see above). No GRIN file
+  was used. The test extract `tests/data/usda_plantlst_extract.txt` grew from 128 to 172 rows
+  (plus the header) to hold the checklist rows these names match.
+- **Nitrogen fixers**: `nitrogen_fixer` is recorded only where a source was found and read:
+  velvet mesquite, cowpea, tepary bean, jicama, sweet acacia, desert ironwood and tipu. The
+  sources are in the file's top-level `sources`, in `scripts/curate_permaculture_traits.py`
+  and in section 8.26 of `docs/08-crosscutting-concepts/README.md`. Blue palo verde, orchid
+  tree, red bird of paradise, moringa and neem are not recorded as fixers.
+
+What was not checked: sizes, hardiness zones, pH, sun, water, NPK demand, growth rate,
+pollination, edible parts, days to germination and maturity, and the remaining `notes`.
+
+**Calendars.** Nothing reads `regions` (ADR-014 addendum, 2026-12-06), so a record's
+frost-relative sowing and harvest weeks apply in every climate. Windows written for the
+Phoenix-area last frost (about 10 February) that do not hold for a temperate last frost were
+removed from all seven records that had one: okra, cowpea, tepary bean (monsoon-sown),
+roselle (short-day), jicama (long short-day season), mustard greens (autumn-sown) and
+butternut squash (its harvest started before its own stated maturity under the
+frost-relative reading). Their `notes` say why. The non-calendar crop facts (days to
+germination and maturity, germination temperature, seed depth) were kept, so no Arizona
+record carries a sowing or harvest week.
 
 ## Rule
 

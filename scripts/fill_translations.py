@@ -22,6 +22,7 @@ from scripts.translation_gate_translations import TRANSLATIONS as _GATE_TRANSLAT
 from scripts.translations_3d_backlog import DE as _BACKLOG_3D_TRANSLATIONS
 from scripts.translations_826_group_a import DE as _GROUP_A_TRANSLATIONS
 from scripts.translations_826_group_b1 import DE as _GROUP_B1_TRANSLATIONS
+from scripts.translations_arizona import DE as _ARIZONA_TRANSLATIONS
 from scripts.translations_examples import DE as _EXAMPLES_TRANSLATIONS
 from scripts.translations_exports import DE as _EXPORTS_TRANSLATIONS
 from scripts.translations_f4 import DE as _F4_TRANSLATIONS
@@ -3656,6 +3657,10 @@ for _ctx, _strings in _GRAVEL_TRANSLATIONS.items():
 
 # ── The USDA PLANTS credit in the Data Sources dialog (#1042) ──
 for _ctx, _strings in _USDA_SYMBOLS_TRANSLATIONS.items():
+    TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
+
+# ── The Arizona lower-desert names and credit (#1042) ──
+for _ctx, _strings in _ARIZONA_TRANSLATIONS.items():
     TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
 
 # ── The network actions (#834) ──
