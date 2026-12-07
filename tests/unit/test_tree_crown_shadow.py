@@ -72,6 +72,20 @@ def test_a_palm_crown_is_an_ellipsoid_from_its_frond_tips() -> None:
     assert high == pytest.approx(500.0)
 
 
+def test_a_cactus_shades_its_body_from_the_ground() -> None:
+    """#1196: a cactus assigned to a tree is a rosette-shaped recipe but a tall body.
+    A ground prism shaded the whole footprint all day; its shade is the body's
+    ellipsoid from the ground to the top, as the 3D build casts it."""
+    shell = crown_shadow_shell("TREE", "Prickly Pear", None, 200.0, 500.0)
+    assert shell
+    low, high = _z_span(shell)
+    assert low == pytest.approx(0.0)
+    assert high == pytest.approx(500.0)
+    assert _reach(shell) == pytest.approx(0.85 * 200.0)
+    # A non-cactus rosette keeps the footprint prism.
+    assert crown_shadow_shell("TREE", "Lettuce", None, 20.0, 30.0) == ()
+
+
 def test_a_tree_in_a_raised_bed_spares_nothing_in_the_map() -> None:
     """Senior review (Gemini, round 7): a tree standing in a raised bed must not spare
     the bed in the cells under its overhanging crown - that erased the bed's shadow

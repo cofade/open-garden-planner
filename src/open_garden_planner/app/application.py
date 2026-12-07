@@ -6007,7 +6007,8 @@ class GardenPlannerApp(QMainWindow):
             self.tr(
                 "<li><b>Species database</b> — RHS, Cornell University, "
                 "Royal Botanic Gardens Kew, USDA/GRIN-Global, "
-                "University of Minnesota, Oregon State University</li>"
+                "University of Minnesota, Oregon State University "
+                "(all species except the Arizona lower-desert set below)</li>"
             ),
             self.tr(
                 "<li><b>Companion planting</b> — RHS Companion Planting guide, "
@@ -6025,6 +6026,13 @@ class GardenPlannerApp(QMainWindow):
                 "<li><b>USDA PLANTS symbols</b> — USDA, NRCS. The PLANTS Database, "
                 "<a href='https://plants.usda.gov'>plants.usda.gov</a>. "
                 "Public domain.</li>"
+            ),
+            self.tr(
+                "<li><b>Arizona lower-desert species</b> — 41 records "
+                "hand-compiled by a contributor from general horticultural "
+                "knowledge, not verified against a cited reference. "
+                "Nitrogen-fixer functions cite their own sources "
+                "(docs: PROVENANCE.md).</li>"
             ),
             "</ul>",
             self.tr("<h4>Icons</h4>"),

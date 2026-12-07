@@ -46,7 +46,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import date, datetime
 from functools import lru_cache
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
 
 from PyQt6.QtCore import QObject, QPointF, QRect, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import (
@@ -984,27 +984,36 @@ def _glasshouse_frame(
         return None
 
 
-def _tree_crown_triangles(
-    item: Any, height: float, footprints: tuple[tuple[Point, ...], ...],
+def _plant_crown_triangles(
+    item: Any, kind: str, height: float, footprints: tuple[tuple[Point, ...], ...],
     at_date: date | None,
-) -> tuple[Triangle3D, ...]:
-    """A tree's shade cast from its crown on a bare trunk (PR #1050, owner's manual
-    test): the crown shell of its 3D archetype (``crown_shadow_shell``), placed on
-    the centre of its one circular footprint and sized to it, in scene centimetres.
+) -> tuple[tuple[Triangle3D, ...], bool]:
+    """A plant's shade cast from its crown shell (PR #1050, owner's manual test): the
+    shell of its 3D form (``crown_shadow_shell``), placed on the centre of its one
+    circular footprint and sized to it, in scene centimetres. Returns the triangles
+    and whether the plant is a trunkless cactus (``crown_is_cactus``).
 
     A prism from the ground shaded the ground under every crown all day — a dark
     disc in the hours-of-sun map; the crown lets a low sun in under it and throws
     its shade away from the trunk, as the 3D view's shadows do. ``()`` keeps the
-    prism: a tree the shell table does not list, or one that is not a circle (3D
+    prism: a plant the shell table does not list, or one that is not a circle (3D
     builds such a footprint as a prism too).
     """
-    from open_garden_planner.core.scene3d.builders.plants import crown_shadow_shell
+    from open_garden_planner.core.scene3d.builders.plants import (
+        crown_is_cactus,
+        crown_shadow_shell,
+    )
 
+    species = getattr(item, "plant_species", None)
+    category = getattr(item, "plant_category", None)
+    species_text = species if isinstance(species, str) else ""
+    category_name = getattr(category, "name", None)
+    trunkless = crown_is_cactus(kind, species_text, category_name)
     if len(footprints) != 1 or len(footprints[0]) < 3 or not math.isfinite(height):
-        return ()
+        return (), trunkless
     outline = item_outline(item, at_date)
     if outline is None or outline.shape != OUTLINE_CIRCLE:
-        return ()
+        return (), trunkless
     ring = footprints[0]
     xs = [x for x, _y in ring]
     ys = [y for _x, y in ring]
@@ -1013,19 +1022,15 @@ def _tree_crown_triangles(
     cx = round((min(xs) + max(xs)) / 2.0, 6)
     cy = round((min(ys) + max(ys)) / 2.0, 6)
     radius = round(max(math.hypot(x - cx, y - cy) for x, y in ring), 6)
-    species = getattr(item, "plant_species", None)
-    category = getattr(item, "plant_category", None)
-    shell = crown_shadow_shell(
-        "TREE",
-        species if isinstance(species, str) else "",
-        getattr(category, "name", None),
-        radius,
-        height,
+    shell = crown_shadow_shell(kind, species_text, category_name, radius, height)
+    placed = cast(
+        tuple[Triangle3D, ...],
+        tuple(
+            tuple((round(x + cx, 6), round(y + cy, 6), z) for x, y, z in triangle)
+            for triangle in shell
+        ),
     )
-    return tuple(
-        tuple((round(x + cx, 6), round(y + cy, 6), z) for x, y, z in triangle)  # type: ignore[misc]
-        for triangle in shell
-    )
+    return placed, trunkless
 
 
 def _raised_parasol(
@@ -1130,6 +1135,7 @@ def collect_identified_casters(
                 item, kind, meta_dict, at_date
             )
             roof_tris: tuple[Triangle3D, ...] = ()
+            trunkless = False
             # The plan's live ridge (one ownership rule for the roof projection,
             # the 3D view and a glasshouse's frame-only caster, #830 review).
             ridge_item = None
@@ -1147,8 +1153,18 @@ def collect_identified_casters(
                 roof_tris = _building_roof_triangles(
                     item, kind, meta_dict, height, ridge_item, at_date
                 )
-            elif kind == "TREE":
-                roof_tris = _tree_crown_triangles(item, height, footprints, at_date)
+            elif is_plant_type(object_type):
+                # #1196: a cactus is a trunkless body in ANY plant item — a catalog
+                # Golden Barrel is a SHRUB, a cactus assigned to a tomato stays a
+                # PERENNIAL. Every OTHER non-tree plant keeps its footprint prism:
+                # a canopy/conifer/palm sprite assigned to a shrub or perennial is
+                # a raised crown, and the tree-only rule must not turn it into a
+                # shell (review round 3).
+                roof_tris, trunkless = _plant_crown_triangles(
+                    item, kind, height, footprints, at_date
+                )
+                if kind != "TREE" and not trunkless:
+                    roof_tris = ()
             casters.append(IdentifiedCaster(
                 str(getattr(item, "item_id", id(item))), footprints, height,
                 base_cm,
@@ -1166,9 +1182,10 @@ def collect_identified_casters(
                 ),
                 is_plant=is_plant_type(object_type),
                 # a tree WITH a crown shell (a crown on a trunk); one whose archetype
-                # reaches the ground keeps its prism and #830's sparing, as a shrub
-                is_tree=kind == "TREE" and bool(roof_tris),
-                roof_convex=kind == "TREE" and bool(roof_tris),
+                # reaches the ground keeps its prism and #830's sparing, as a shrub.
+                # A cactus shell is the body from the ground up: it is NOT a tree.
+                is_tree=kind == "TREE" and bool(roof_tris) and not trunkless,
+                roof_convex=is_plant_type(object_type) and bool(roof_tris),
             ))
     _last_identified = (id(scene), at_date, casters)
     return casters

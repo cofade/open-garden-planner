@@ -62,6 +62,7 @@ from .cache import (
     quantised_size_cm,
     size_bucket,
 )
+from .cactus import build_forged_cactus, plan_cactus
 from .climbers import (
     CLIMBER_SUPPORT_MAX_DISTANCE_CM,
     PARAM_CLIMBER_SUPPORT,
@@ -213,6 +214,8 @@ def forge_plant(
             parts = build_forged_shrub(traits, h_bucket, r_bucket, seed, lod=lod)
         elif traits.archetype == "hedge":
             parts = build_forged_hedge(traits, h_bucket, r_bucket, seed, lod=lod)
+        elif traits.archetype == "cactus":
+            parts = build_forged_cactus(traits, h_bucket, r_bucket, seed, lod=lod)
         elif traits.archetype == "rosette":
             parts = build_forged_rosette(traits, h_bucket, r_bucket, seed, lod=lod)
         elif traits.archetype == "grass":
@@ -458,6 +461,7 @@ __all__ = [
     "build_accents",
     "build_blossom_accents",
     "build_forged_allium",
+    "build_forged_cactus",
     "build_forged_climber",
     "climber_support_signature",
     "build_forged_conifer",
@@ -492,6 +496,7 @@ __all__ = [
     "make_cache_key",
     "micro_leaves",
     "palette_leaf_colors",
+    "plan_cactus",
     "quantised_size_cm",
     "record_forge_spec",
     "register_forged_plants",
