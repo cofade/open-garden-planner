@@ -121,27 +121,35 @@ _SIDEBAR_DEFAULT_WIDTH = 450
 
 
 def _is_blank_soil_add(record: Any) -> bool:
-    """True when an add form has no readings and no notes (ignoring date, mode and texture).
+    """True when an add form has no readings, notes or texture (ignoring date and mode).
 
     Covers an untouched OK on a new soil-test form after a lab record, after a kit
     record, or after a leaked hybrid kit record (#1190). A notes-only add is not
-    blank, so a Lab-mode save with only notes still reaches ``record_lab_soil_test``
-    and gets the "enter at least one laboratory reading" warning.
+    blank, and neither is a selected soil texture: the amendment engine reads the
+    texture, so a texture-only Kit entry is stored and a texture-only Lab entry
+    reaches the "enter at least one laboratory reading" warning.
     """
     from open_garden_planner.models.soil_test import LAB_PPM_KEYS
 
-    if record is None or record.ph is not None or record.notes:
+    if (
+        record is None
+        or record.ph is not None
+        or record.notes
+        or record.soil_texture is not None
+    ):
         return False
     level_fields = ("n_level", "p_level", "k_level", "ca_level", "mg_level", "s_level")
     return all(getattr(record, field, None) is None for field in (*level_fields, *LAB_PPM_KEYS))
 
 
 def _records_equivalent(a: object, b: object) -> bool:
-    """True iff two SoilTestRecord instances match field-by-field, ignoring id and date.
+    """True iff two SoilTestRecord instances match field-by-field, ignoring only id.
 
     Used by ``_open_soil_test_dialog`` (F12 / F2.6c) to skip ``AddSoilTestCommand``
-    when the user clicks OK without changing the entry tab — common after using
-    Edit-via-History, which already committed the change via ``EditSoilTestCommand``.
+    when the form exactly repeats the current sample. The date and the soil texture
+    are part of a sample's identity: the same readings on another date (or with a
+    different texture) are a deliberate second entry, not a duplicate, so they must
+    not be ignored (#1190 review).
     """
     if a is None or b is None:
         return False
@@ -152,7 +160,9 @@ def _records_equivalent(a: object, b: object) -> bool:
         "n_ppm", "p_ppm", "k_ppm",
         "ca_ppm", "mg_ppm", "s_ppm",
         "notes",
+        "date",
         "mode",
+        "soil_texture",
     )
     return all(getattr(a, f, None) == getattr(b, f, None) for f in fields)
 
@@ -6443,6 +6453,8 @@ class GardenPlannerApp(QMainWindow):
             else self._soil_service.get_history("global")
         )
 
+        dialog_ref: list[Any] = []
+
         def save_record(record: SoilTestRecord) -> bool:
             """Write one new record; ``False`` when nothing changed. A refusal raises."""
             latest_after = self._soil_service.get_history(target_id).latest
@@ -6451,8 +6463,11 @@ class GardenPlannerApp(QMainWindow):
             opening_mode = (
                 "lab" if (existing is not None and existing.mode == "lab") else "kit"
             )
+            explicit_lab = bool(
+                dialog_ref and getattr(dialog_ref[0], "explicit_lab_attempt", False)
+            )
             if _is_blank_soil_add(record) and not (
-                record.mode == "lab" and opening_mode != "lab"
+                record.mode == "lab" and (opening_mode != "lab" or explicit_lab)
             ):
                 return False
             if record.mode == "lab":
@@ -6499,6 +6514,7 @@ class GardenPlannerApp(QMainWindow):
             save_handler=save_record,
             refusal_messages=self.lab_soil_refusal_messages(),
         )
+        dialog_ref.append(dialog)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         self.statusBar().showMessage(

@@ -679,3 +679,110 @@ def test_future_date_on_lab_to_kit_conversion_is_refused_with_date_message(
     assert warnings == ["The date is in the future"]
     assert window._soil_service.get_history(bed).records[0].to_dict() == old.to_dict()
     assert _depth(window) == depth
+
+
+def test_a_texture_only_kit_add_is_stored(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A selected texture is real input: a texture-only Kit add is not a blank no-op."""
+    bed = _add_bed(window)
+
+    def enter(dlg: SoilTestDialog) -> None:
+        dlg.set_values(soil_texture="clayey")
+        dlg._on_save()
+
+    _run_dialog(window, monkeypatch, bed, enter)
+    rec = window._soil_service.get_history(bed).records[0]
+    assert (rec.mode, rec.soil_texture, rec.ph) == ("kit", "clayey", None)
+    assert all(
+        getattr(rec, f"{n}_level") is None
+        for n in ("n", "p", "k", "ca", "mg", "s")
+    )
+
+
+def test_a_texture_only_lab_add_gets_the_missing_ppm_warning(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A texture-only Lab form is not blank, so it reaches the ppm validation."""
+    bed = _add_bed(window)
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda _p, _t, text, *_a, **_k: warnings.append(text)
+    )
+
+    def enter(dlg: SoilTestDialog) -> None:
+        dlg.set_values(mode="lab", soil_texture="loamy")
+        dlg._on_save()
+
+    _run_dialog(window, monkeypatch, bed, enter)
+    assert warnings == ["Enter at least one laboratory reading in ppm"]
+    assert window._soil_service.get_history(bed).records == []
+
+
+def test_a_second_sample_with_the_same_reading_on_another_date_is_added(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The duplicate guard compares the date and texture, so a new date is a new sample."""
+    bed = _add_bed(window)
+    _store(window, bed, SoilTestRecord(date="2026-04-01", ph=6.5, mode="kit"))
+    depth = _depth(window)
+
+    def second(dlg: SoilTestDialog) -> None:
+        dlg.set_values(ph=6.5, date="2026-04-02")
+        dlg._on_save()
+
+    _run_dialog(window, monkeypatch, bed, second)
+    records = window._soil_service.get_history(bed).records
+    assert len(records) == 2
+    assert (records[-1].date, records[-1].ph) == ("2026-04-02", 6.5)
+    assert _depth(window) == depth + 1
+
+
+def test_a_conversion_date_before_the_plan_minimum_is_refused(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An explicit pre-1971 conversion date gets the date_out_of_range message."""
+    bed = _add_bed(window)
+    old = SoilTestRecord(date="2026-04-01", ph=6.0, n_ppm=40.0, mode="lab")
+    _store(window, bed, old)
+    depth = _depth(window)
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *_a, **_k: QMessageBox.StandardButton.Yes
+    )
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda _p, _t, text, *_a, **_k: warnings.append(text)
+    )
+
+    def old_kit(sub: SoilTestDialog) -> QDialog.DialogCode:
+        sub.set_values(mode="kit", n_level=1, date="1970-12-31")
+        sub._on_save()
+        return sub.result()
+
+    monkeypatch.setattr(SoilTestDialog, "exec", old_kit)
+    _history_dialog(window, bed, old)._on_edit_record(old)
+    assert warnings == ["The date is outside the plan's supported range"]
+    assert window._soil_service.get_history(bed).records[0].to_dict() == old.to_dict()
+    assert _depth(window) == depth
+
+
+def test_an_explicit_lab_return_after_a_lab_opening_reaches_the_ppm_warning(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Lab-opening add form switched to Kit and back is an explicit Lab attempt."""
+    bed = _add_bed(window)
+    _store(window, bed, SoilTestRecord(date="2026-04-01", ph=6.0, n_ppm=40.0, mode="lab"))
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda _p, _t, text, *_a, **_k: warnings.append(text)
+    )
+
+    def switch_back(dlg: SoilTestDialog) -> None:
+        assert dlg._mode_combo.currentData() == "lab"
+        dlg.set_values(mode="kit")
+        dlg.set_values(mode="lab")
+        dlg._on_save()
+
+    _run_dialog(window, monkeypatch, bed, switch_back)
+    assert warnings == ["Enter at least one laboratory reading in ppm"]
+    assert len(window._soil_service.get_history(bed).records) == 1

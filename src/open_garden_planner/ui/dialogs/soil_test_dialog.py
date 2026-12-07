@@ -160,6 +160,11 @@ class SoilTestDialog(QDialog):
         self._loaded_ph_widget = 0.0
         self._loaded_ppm_values: dict[str, float | None] = dict.fromkeys(LAB_PPM_KEYS)
         self._loaded_ppm_widgets: dict[str, float] = dict.fromkeys(LAB_PPM_KEYS, 0.0)
+        # The mode the form opened in and every mode the user visited. An add form that
+        # opens on Lab and is explicitly switched away and back is a Lab attempt, not an
+        # untouched no-op, even when the final fields are blank (#1190 review).
+        self._initial_mode_index = 0
+        self._visited_mode_indexes: set[int] = {0}
 
         if edit_mode:
             self.setWindowTitle(self.tr("Edit Soil Test"))
@@ -173,6 +178,8 @@ class SoilTestDialog(QDialog):
         self._setup_ui(existing_history)
         if existing_latest is not None:
             self._populate(existing_latest)
+        self._initial_mode_index = self._mode_combo.currentIndex()
+        self._visited_mode_indexes = {self._initial_mode_index}
         self._remember_loaded_widgets()
         self._refresh_amendments()
 
@@ -253,6 +260,20 @@ class SoilTestDialog(QDialog):
     def last_save_result(self) -> bool | None:
         """Whether the last Save wrote a record (``False``: nothing changed)."""
         return self._last_save_result
+
+    @property
+    def explicit_lab_attempt(self) -> bool:
+        """True when a Lab-opening add form was switched away and back to Lab.
+
+        A blank form that simply opened on a Lab record is an untouched no-op; one the
+        user deliberately left Lab and returned to is a Lab save attempt, so the caller
+        routes it through the missing-ppm validation (#1190 review).
+        """
+        return (
+            self._initial_mode_index == 1
+            and 0 in self._visited_mode_indexes
+            and self._mode_combo.currentIndex() == 1
+        )
 
     def _remember_loaded_widgets(self) -> None:
         """Snapshot what the one-decimal pH/ppm widgets display after loading."""
@@ -793,6 +814,7 @@ class SoilTestDialog(QDialog):
     # ── Behaviour ────────────────────────────────────────────────────────────
 
     def _on_mode_changed(self, index: int) -> None:
+        self._visited_mode_indexes.add(index)
         self._stack.setCurrentIndex(index)
         self._refresh_amendments()
 

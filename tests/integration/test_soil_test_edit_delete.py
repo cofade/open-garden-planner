@@ -122,11 +122,11 @@ class TestDeleteSoilTestCommand:
 
 
 class TestEditViaHistoryDuplicateGuard:
-    """Regression: editing a soil test via the History tab and then clicking
-    OK on the outer dialog must NOT append a duplicate of the pre-edit
-    record. The guard must compare the outer entry-tab values against the
-    originally-shown `existing` (which the form is still displaying after
-    the inner edit dialog commits), NOT only against the post-edit latest.
+    """Regression: the add guard must not append an exact duplicate of the current
+    sample after an inner History edit. The untouched Add form is now blank (#1190)
+    and is skipped by ``_is_blank_soil_add``; this helper still catches a form that
+    exactly repeats an existing record (date, texture and all), while a different
+    date or texture is a deliberately new sample.
     """
 
     def test_outer_ok_after_inner_edit_does_not_duplicate(self) -> None:
