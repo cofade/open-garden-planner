@@ -374,3 +374,8 @@ The 2D sun model reads the same form: `crown_shadow_shell` returns the body's
 ellipsoid (0.85 × the canopy radius, from the ground to the top) instead of the
 footprint prism, and `tests/unit/test_tree_crown_shadow.py` pins it. The arms are not
 separately cast — the approximation every plant crown shell makes.
+
+The caster walk asks for that shell for every plant kind, not only TREE items: a
+catalog cactus is a SHRUB and an assigned one can stay a PERENNIAL. A cactus is never
+marked `is_tree` — its body reaches the ground, so its cells are not ground under a
+crown.
