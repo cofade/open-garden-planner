@@ -46,7 +46,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import date, datetime
 from functools import lru_cache
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
 
 from PyQt6.QtCore import QObject, QPointF, QRect, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import (
@@ -1023,9 +1023,12 @@ def _plant_crown_triangles(
     cy = round((min(ys) + max(ys)) / 2.0, 6)
     radius = round(max(math.hypot(x - cx, y - cy) for x, y in ring), 6)
     shell = crown_shadow_shell(kind, species_text, category_name, radius, height)
-    placed = tuple(
-        tuple((round(x + cx, 6), round(y + cy, 6), z) for x, y, z in triangle)  # type: ignore[misc]
-        for triangle in shell
+    placed = cast(
+        tuple[Triangle3D, ...],
+        tuple(
+            tuple((round(x + cx, 6), round(y + cy, 6), z) for x, y, z in triangle)
+            for triangle in shell
+        ),
     )
     return placed, trunkless
 
