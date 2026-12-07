@@ -443,15 +443,12 @@ MULCH_COLORS: tuple[tuple[str, str, str], ...] = (
 
 
 def mulch_color_key(color: QColor) -> str | None:
-    """The key of the mulch colour ``color`` is (within ``GRAVEL_COLOR_MATCH``), else None."""
-    best: tuple[float, str] | None = None
+    """The key of the mulch type ``color`` is exactly (every channel, alpha included), else
+    None: a fill one step off a preset is a custom colour the combo must not hide."""
     for key, _name, hex_rgb in MULCH_COLORS:
-        ref = QColor(hex_rgb)
-        dist = math.sqrt((color.red() - ref.red()) ** 2 + (color.green() - ref.green()) ** 2
-                         + (color.blue() - ref.blue()) ** 2)
-        if dist <= GRAVEL_COLOR_MATCH and (best is None or dist < best[0]):
-            best = (dist, key)
-    return best[1] if best else None
+        if color.rgba() == QColor(hex_rgb).rgba():
+            return key
+    return None
 
 
 def _hue_reference(pattern: FillPattern | None, image: QImage) -> tuple[float, float, float, float] | None:

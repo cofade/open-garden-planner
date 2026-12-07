@@ -3185,8 +3185,17 @@ class PropertiesPanel(QWidget):
             label.setVisible(mulch)
 
         def chosen() -> None:
+            if self._updating:
+                return
             key = combo.currentData()
-            if key is None or self._updating:
+            if key is None:
+                # Custom opens the colour picker; an accepted colour is a fill edit and a
+                # cancelled one puts the combo back on what the plan still holds
+                before = QColor(fill_btn.color)
+                fill_btn._pick_color()
+                if fill_btn.color.rgba() != before.rgba():
+                    self._on_color_changed(item, 'fill_color', fill_btn)
+                read_state()
                 return
             hex_rgb = next(h for k, _n, h in MULCH_COLORS if k == key)
             fill_btn.set_color(QColor(hex_rgb))

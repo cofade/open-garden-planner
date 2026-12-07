@@ -103,6 +103,88 @@ def test_mulch_exports_to_png_and_svg(qtbot: object, tmp_path: Path) -> None:
     assert not image.isNull() and image.width() > 50
     assert len({image.pixel(x, y) for x in range(0, image.width(), 5)
                 for y in range(0, image.height(), 5)}) > 3
-    svg = tmp_path / "mulch.svg"
-    ExportService.export_to_svg(scene, svg, output_width_cm=40)
-    assert svg.stat().st_size > 500
+
+
+def test_the_svg_export_paints_the_same_mulch_as_the_png(qtbot: object, tmp_path: Path) -> None:
+    """The SVG, rasterised on the PNG's grid, matches the PNG: the same mean difference,
+    the same mulch tint inside the polygon and the bare page outside it."""
+    from tests.integration.test_svg_export_fidelity import (
+        MAX_MEAN_DIFFERENCE,
+        MAX_SHARE_OFF,
+        _colour_at,
+        _difference,
+        _export_both,
+        _near,
+    )
+
+    scene = CanvasScene(width_cm=2000, height_cm=1400)
+    scene.addItem(PolygonItem([QPointF(200, 200), QPointF(900, 200), QPointF(900, 700),
+                               QPointF(200, 700)], ObjectType.MULCH, layer_id=scene.layers[0].id))
+    png, svg, text = _export_both(scene, tmp_path, width_cm=40.0)
+    mean, share = _difference(png, svg)
+    assert mean <= MAX_MEAN_DIFFERENCE and share <= MAX_SHARE_OFF, (mean, share)
+    inside, outside = (550.0, 450.0), (1500.0, 1100.0)
+    ref_in = _colour_at(png, scene, *inside)
+    assert _near(ref_in, _colour_at(svg, scene, *inside), tolerance=32)
+    assert not _near(ref_in, _colour_at(png, scene, *outside), tolerance=32)  # the polygon is drawn
+    assert _near(_colour_at(png, scene, *outside), _colour_at(svg, scene, *outside))
+    assert "<svg" in text
+
+
+def test_custom_opens_the_picker_commits_an_accepted_colour_and_survives_reopening(
+        qtbot: object, tmp_path: Path, monkeypatch) -> None:
+    from open_garden_planner.ui.panels import properties_panel as pp
+
+    scene = CanvasScene(width_cm=2000, height_cm=1500)
+    commands = CommandManager()
+    scene.set_command_manager(commands)
+    item = PolygonItem([QPointF(0, 0), QPointF(300, 0), QPointF(300, 200)], ObjectType.MULCH)
+    scene.addItem(item)
+    panel = PropertiesPanel(command_manager=commands)
+    qtbot.addWidget(panel)
+    panel.set_selected_items([item])
+    combo = panel.findChild(QComboBox, "mulch_color_combo")
+    assert combo is not None and combo.currentData() == "bark"
+
+    # cancelled picker: nothing is stored and the combo goes back to Bark
+    monkeypatch.setattr(pp.QColorDialog, "exec", lambda _self: 0)
+    depth = commands.undo_depth
+    combo.setCurrentIndex(combo.findData(None))
+    assert commands.undo_depth == depth
+    assert QColor(item.fill_color).name() == "#7a5234" and combo.currentData() == "bark"
+
+    # accepted picker: one undo step, stored, and the combo reads Custom after a refresh
+    chosen = QColor("#7b5234")  # one blue-channel step off Bark: a custom colour
+    monkeypatch.setattr(pp.QColorDialog, "exec", lambda _self: 1)
+    monkeypatch.setattr(pp.QColorDialog, "selectedColor", lambda _self: chosen)
+    combo.setCurrentIndex(combo.findData(None))
+    assert commands.undo_depth == depth + 1
+    assert QColor(item.fill_color).name() == "#7b5234"
+    panel.set_selected_items([item])
+    combo = panel.findChild(QComboBox, "mulch_color_combo")
+    assert combo.currentData() is None and combo.currentText() == "Custom"
+
+    path = tmp_path / "custom.ogp"
+    ProjectManager().save(scene, path)
+    loaded = CanvasScene(width_cm=2000, height_cm=1500)
+    loaded.set_command_manager(CommandManager())
+    ProjectManager().load(loaded, path)
+    (back,) = [i for i in loaded.items() if isinstance(i, PolygonItem)]
+    assert QColor(back.fill_color).name() == "#7b5234"
+    reopened = PropertiesPanel(command_manager=loaded.get_command_manager())
+    qtbot.addWidget(reopened)
+    reopened.set_selected_items([back])
+    assert reopened.findChild(QComboBox, "mulch_color_combo").currentData() is None
+
+
+def test_a_mulch_area_with_corners_on_one_line_is_refused_with_a_message(
+        canvas: CanvasView, qtbot: object) -> None:
+    messages: list[str] = []
+    canvas.status_message.connect(messages.append)
+    canvas.set_active_tool(ToolType.MULCH)
+    tool = canvas.tool_manager.active_tool
+    for point in (QPointF(100, 100), QPointF(300, 100), QPointF(500, 100)):
+        tool.mouse_press(_click(), point)
+    tool.mouse_double_click(_click(), QPointF(500, 100))
+    assert not [i for i in canvas.scene().items() if isinstance(i, PolygonItem)]
+    assert any("span both directions" in m for m in messages), messages

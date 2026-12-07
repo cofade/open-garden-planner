@@ -239,7 +239,11 @@ class PolygonTool(BaseTool):
         """Finalize the polygon."""
         self._cleanup_preview()
 
-        if len(self._vertices) >= 3:
+        if len(self._vertices) >= 3 and self._object_type is ObjectType.MULCH and not self._spans_both_axes():
+            # the Agent API's create_object refuses the same vertices ("enclose no area")
+            self._view.set_status_message(QCoreApplication.translate(
+                "PolygonTool", "A mulch area needs corners that span both directions."))
+        elif len(self._vertices) >= 3:
             from open_garden_planner.ui.canvas.items import PolygonItem
             # Get active layer from scene
             scene = self._view.scene()
@@ -253,6 +257,13 @@ class PolygonTool(BaseTool):
                 self._create_roof_ridge(item, layer_id)
 
         self._reset_state()
+
+    def _spans_both_axes(self) -> bool:
+        """True when the vertices' bounding box has an area (the rule ``create_object``
+        applies to every closed polygon)."""
+        xs = [v.x() for v in self._vertices]
+        ys = [v.y() for v in self._vertices]
+        return max(xs) > min(xs) and max(ys) > min(ys)
 
     def _create_roof_ridge(self, polygon_item: "PolygonItem", layer_id: object) -> None:
         """Auto-create a roof ridge polyline as a sibling of a HOUSE polygon.

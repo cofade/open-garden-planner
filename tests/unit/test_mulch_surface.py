@@ -53,5 +53,10 @@ def test_mulch_presets_are_distinct_and_recognised() -> None:
     for key, _name, hex_rgb in MULCH_COLORS:
         assert mulch_color_key(QColor(hex_rgb)) == key
     assert mulch_color_key(QColor("#33aa33")) is None
+    # exact, alpha included: one channel step off a preset, or a see-through preset, is Custom
+    assert mulch_color_key(QColor("#7b5234")) is None
+    translucent = QColor("#7a5234")
+    translucent.setAlpha(128)
+    assert mulch_color_key(translucent) is None
     # the type's own default fill is a preset, so a fresh mulch reads "Bark", not "Custom"
     assert mulch_color_key(get_style(ObjectType.MULCH).fill_color) == "bark"

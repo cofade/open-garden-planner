@@ -2665,3 +2665,59 @@ def test_pre_package_2_tools_address_curves_over_mcp(
     out = body.out  # type: ignore[attr-defined]
     assert out["move_object"][2] == 1
     assert out["set_object_position"][2] == 1
+
+
+def test_a_mulch_polygon_is_created_recoloured_undone_and_redone_over_mcp(
+    canvas: Any, qtbot: Any
+) -> None:
+    """#1046: create_object makes a MULCH polygon, set_object_properties recolours it,
+    undo and redo walk both steps back and forth, and a flat polygon is refused."""
+    from uuid import UUID
+
+    view = canvas
+    scene = view.scene()
+    server, _ = start_server(_providers(view), write_token=TOKEN, writes_enabled=True)
+    points = [[200.0, 100.0], [500.0, 100.0], [500.0, 400.0], [200.0, 400.0]]
+    seen: dict[str, Any] = {}
+
+    async def body(ctx: Any) -> None:
+        http_client, ClientSession, url = ctx
+        headers = {"Authorization": f"Bearer {TOKEN}"}
+        async with (
+            http_client(url, headers=headers) as (r, w, _),
+            ClientSession(r, w) as session,
+        ):
+            await session.initialize()
+            flat = await session.call_tool(
+                "create_object",
+                {"object_type": "MULCH", "points": [[0.0, 100.0], [50.0, 100.0], [90.0, 100.0]]},
+            )
+            seen["flat"] = (flat.isError, str(flat.content))
+            made = await session.call_tool(
+                "create_object", {"object_type": "MULCH", "points": points}
+            )
+            seen["made"] = made.structuredContent
+            item_id = made.structuredContent["item_id"]
+            seen["recolour"] = (await session.call_tool(
+                "set_object_properties",
+                {"item_ids": [item_id], "properties": {"fill_color": "#3a3027"}},
+            )).structuredContent
+            seen["undo"] = (await session.call_tool("undo", {})).structuredContent
+            seen["redo"] = (await session.call_tool("redo", {})).structuredContent
+
+    try:
+        _run(server, body, qtbot)
+    finally:
+        server.stop()
+
+    assert seen["flat"][0], "a polygon with no area must be refused"
+    assert "no area" in seen["flat"][1]
+    item = scene.find_item_by_id(UUID(seen["made"]["item_id"]))
+    assert item is not None and item.object_type is ObjectType.MULCH
+    from PyQt6.QtGui import QColor
+
+    assert QColor(item.fill_color).name() == "#3a3027"  # the redo put the recolour back
+    view.command_manager.undo()
+    assert QColor(item.fill_color).name() == "#7a5234"  # undo of the recolour: the bark default
+    view.command_manager.undo()
+    assert scene.find_item_by_id(UUID(seen["made"]["item_id"])) is None
