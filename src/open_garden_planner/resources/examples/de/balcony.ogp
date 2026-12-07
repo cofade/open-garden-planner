@@ -1320,6 +1320,7 @@
           "p_level": 2,
           "k_level": 3,
           "notes": "Fiktive \u00dcbungsprobe vom 20. Mai 2026; keine echte Bodenanalyse.",
+          "mode": "kit",
           "soil_texture": "loamy"
         }
       ]

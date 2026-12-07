@@ -367,6 +367,9 @@ class TestInlineAmendments:
             target_name="Bed 1",
             existing_latest=existing,
             bed_area_m2=2.0,
+            # A new Add form starts blank (#1190); stored readings load in the
+            # History editor, whose inline amendments this test exercises.
+            edit_mode=True,
         )
         qtbot.addWidget(dialog)  # type: ignore[attr-defined]
 

@@ -12434,6 +12434,7 @@
           "p_level": 2,
           "k_level": 3,
           "notes": "Fictional teaching sample, 20 May 2026; not a real soil analysis.",
+          "mode": "kit",
           "soil_texture": "loamy"
         }
       ]

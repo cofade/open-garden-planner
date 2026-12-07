@@ -267,6 +267,7 @@ def test_the_lab_soil_save_has_a_text_for_every_code(qtbot: Any) -> None:
     raised = literal_codes(
         garden.record_lab_soil_test,
         garden.edit_lab_soil_test,
+        garden._replace_with_kit_record,
         garden.resolve_soil_bed,
         records.no_soil_record,
     ) | set(domain.LAB_SOIL_READING_CODES)

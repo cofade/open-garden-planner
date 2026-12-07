@@ -4327,9 +4327,12 @@ Effective record for a bed = bed's latest record → falls back to global latest
 
 | Field | Range | Labels |
 |---|---|---|
-| `n_level`, `p_level` | 0–4 | Depleted / Deficient / Adequate / Sufficient / Surplus |
-| `k_level` | 1–4 | (no K0 on the kit) — Deficient / Adequate / Sufficient / Surplus |
+| `n_level`, `p_level`, `k_level` | 0–4 | Depleted / Deficient / Adequate / Sufficient / Surplus |
 | `ca_level`, `mg_level`, `s_level` | 0–2 | Low / Medium / High |
+
+One table, `models.soil_test.KIT_LEVEL_SCALES` (#1191), is read by the dialog's entry and target combos, the trend sparkline bounds and the Agent API's range check; the label names (History row `N1 (Deficient)`, trend tooltip legend) sit in the dialog and a drift test pins them to it. Saving a laboratory record on the Kit page asks for confirmation, because it drops the ppm. A level is shown with its number (`1 – Deficient`, History `N1 (Deficient)`). Potassium gained its Depleted step (it was 1–4): the printed Rapitest instructions give N, P and K the same Depleted / Deficient / Adequate columns, so the three now match; stored 1–4 values are unchanged. The five stored levels follow the comparator charts, which show Sufficient and Surplus as separate steps 3 and 4; the manufacturer's fertiliser-recommendation table merges them into one "Surplus / Sufficient" column, which is a recommendation table and not the scale the app stores. Ca/Mg/S are not on the kit chart and keep Low / Medium / High.
+
+**Entry mode (#1190).** A record's `mode` is the only thing that says whether it is kit or laboratory. A kit save stores no `*_ppm`; the History badge (`[Kit]` / `[Lab]`), the dialog's opening page and the save routing read `mode`. Only `SoilTestRecord.from_dict` infers a mode, for a stored record with no `mode` key (ppm present means lab). A kit record converted to Lab stores no kit levels; a laboratory record's paired levels survive an edit.
 
 Lab-mode ppm values (`*_ppm`) are stored alongside the categorical fields so they survive between sub-stories without a second data migration; conversion ppm → categorical lands in 12.10c.
 
@@ -4819,7 +4822,7 @@ the `garden://plant-lists` resource reads the library store itself) and `plan_da
 `plan-my-week` prompt's default date; else today). The app has both capabilities; a stub has
 one only when it answers that operation.
 
-The registered surface with editing on is **229 tools, 7 resources and 6 prompts** (66 tools
+The registered surface with editing on is **230 tools, 7 resources and 6 prompts** (66 tools
 with the write gate off, all of them `open`; `tests/data/agent_api_surface.json` is the exact
 record):
 
@@ -4827,7 +4830,7 @@ record):
 |---------|-------|-------------|------------------------|
 | `core` | 62 | 24: `find_objects`, `get_diagnostics`, `get_georeference`, `get_history`, `get_object`, `get_object_height`, `get_plan_summary`, `list_creatable_types`, `list_layers`, `list_object_heights`, `list_object_properties`, `list_objects`, the seven `measure_*`, `nearest_objects`, `objects_in`, `objects_in_region`, `plants_in_bed`, `site_extents` | 38: object create/move/position/delete (single and several), arrange, layers (create, rename, delete, reorder, active, property, object layer, several objects' layer), group/ungroup, copy/cut/paste/duplicate, properties, type, height, canvas size, background images (import, list, set, move, calibrate, remove, satellite), georeference (get is read; set, clear, calibrate), `undo`, `redo` |
 | `cad` | 37 | 4: `get_geometry`, `list_anchors`, `list_constraints`, `list_guides` | 33: resize, rotate, vertices, curves, arcs, text, construction lines and circles, reference points, trim/extend/split/offset/fillet/chamfer, mirror, boolean, align, distribute, the four arrays, constraints and the position lock, guides |
-| `garden` | 67 | 25: companions and compatible sets, placement, succession, tasks and calendar, soil status/mismatches/amendments, shopping list, location, north orientation, plant details, guilds, the record lists, `get_propagation_dates`, `get_permaculture_auto_assign` | 42: species and bed links, a custom species, plant grids, succession plans, manual tasks and task status, soil tests (kit and laboratory), harvest, pest and journal records, propagation dates, planting records, amendment preferences, shopping items, location, north orientation, seasons, guilds, food-forest layers, online species |
+| `garden` | 68 | 25: companions and compatible sets, placement, succession, tasks and calendar, soil status/mismatches/amendments, shopping list, location, north orientation, plant details, guilds, the record lists, `get_propagation_dates`, `get_permaculture_auto_assign` | 43: species and bed links, a custom species, plant grids, succession plans, manual tasks and task status, soil tests (kit, lab-to-kit conversion and laboratory), harvest, pest and journal records, propagation dates, planting records, amendment preferences, shopping items, location, north orientation, seasons, guilds, food-forest layers, online species |
 | `library` | 20 | 5: `export_plant_list`, `list_custom_plants`, `list_plant_lists`, `list_seed_packets`, `search_plant_catalog` | 15: plant lists and favourites, custom plants, seed packets, guild templates, `search_plants_online`, `fetch_companion_data` |
 | `files` | 17 | 0 | 17: new/open/save, templates, recent plans, PDF/DXF/CSV/PNG/SVG export, DXF import, printing |
 | `view` | 24 | 7: `get_3d_state`, `get_selection`, `get_sun_clock`, `get_view_state`, `list_camera_tours`, `render_3d_view`, `render_canvas_image` | 17: workspace mode, 3D camera/analysis/walk/weather/years/photo mode, photos and tours, the plan's saved tours (save, rename, delete), active tool, selection, view state, sun clock |
@@ -4915,12 +4918,14 @@ record and call the same helper. The dialogs call the helper with the record the
 History tabs' Edit and Delete run through the `OpContext` the main window hands them
 (`operation_context=`, which replaced `command_manager=`). A laboratory record is built by
 `services/agent/domain.build_lab_soil_record_for_agent` over the one table
-`models/soil_test.LAB_PPM_FIELDS`, which the dialog's Lab (ppm) page reads too; every save whose
-record carries any ppm - the visible page does not matter, so a Lab-to-Kit switch keeps its lab
-data - runs `record_lab_soil_test` before the new-report dialog accepts (a refusal shows its
-translated text and keeps the form), and the History editor's Save does the same through
-`edit_lab_soil_test` (a kit record converts when it names a reading, carrying the kit levels
-the form holds; a refusal is shown in the editor and keeps it open). The editor keeps a stored
+`models/soil_test.LAB_PPM_FIELDS`, which the dialog's Lab (ppm) page reads too; a save whose
+answer is Lab runs `record_lab_soil_test` before the new-report dialog accepts (a refusal shows
+its translated text and keeps the form), while a Kit answer stores no ppm and keeps
+`record_soil_test`'s helper. The History editor's Save runs `edit_lab_soil_test` for a Lab answer
+(a kit record converts when it names a reading and stores no inherited kit levels; an existing
+laboratory record's paired levels survive) or `convert_lab_soil_test_to_kit` when a stored
+laboratory record is saved as Kit (a kit record edited as Kit uses the ordinary edit helper; a
+refusal is shown in the editor and keeps it open). The editor keeps a stored
 pH/ppm reading it did not touch byte for byte, so a notes-only edit cannot turn a measured 0.0
 into blank or round 12.345. Rules a new record tool follows: an
 edit changes only the fields given, except `edit_soil_test`, which REPLACES the kit readings,

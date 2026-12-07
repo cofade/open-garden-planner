@@ -120,7 +120,7 @@ def test_the_dialog_preserves_untouched_stored_readings(qtbot: Any) -> None:
     """A one-decimal widget cannot rewrite a measured 0.0 or a 12.345 on a notes edit."""
     record = SoilTestRecord(
         date="2026-04-01", ph=6.45, n_ppm=0.0, p_ppm=12.345, mode="lab", notes="old")
-    dialog = SoilTestDialog(existing_latest=record)
+    dialog = SoilTestDialog(existing_latest=record, edit_mode=True)
     qtbot.addWidget(dialog)
     dialog.set_values(notes="revised")
     result = dialog.result_record()
@@ -389,11 +389,11 @@ def test_edit_refuses_a_missing_record_and_converts_a_kit_record(ctx: OpContext)
     assert refused.value.code == "empty_ppm"
     assert _state(ctx) == before
     # With an explicit reading the same record converts to a lab record (the
-    # dialog's Lab mode switch runs this body).
+    # dialog's Lab mode switch runs this body); kit levels are cleared on conversion.
     _edit(ctx, kit_id, bed, ppm={"n_ppm": 40.0})
     record = ctx.soil_service.get_history(bed).records[0]
     assert (record.id, record.mode, record.n_ppm, record.n_level) == (
-        kit_id, "lab", 40.0, 2)
+        kit_id, "lab", 40.0, None)
     assert ctx.command_manager.undo_depth == before[1] + 1
 
 

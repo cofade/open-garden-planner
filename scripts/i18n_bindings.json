@@ -360,18 +360,8 @@
     },
     {
       "file": "ui/dialogs/soil_test_dialog.py",
-      "scope": "SoilTestDialog._make_level_combo",
-      "expression": "labels[idx]",
-      "context": "SoilTestDialog",
-      "sources": [
-        "npk",
-        "secondary"
-      ]
-    },
-    {
-      "file": "ui/dialogs/soil_test_dialog.py",
-      "scope": "SoilTestDialog._make_target_level_combo",
-      "expression": "label",
+      "scope": "SoilTestDialog._level_text",
+      "expression": "labels[level]",
       "context": "SoilTestDialog",
       "sources": [
         "npk",

@@ -150,7 +150,7 @@ def test_edit_refuses_a_lab_test_and_keeps_its_ppm(ctx: OpContext) -> None:
     ("over", "message"),
     [
         ({"n_level": 40}, "outside the Rapitest kit scale (0-4)"),
-        ({"k_level": 0}, "outside the Rapitest kit scale (1-4)"),
+        ({"k_level": 5}, "outside the Rapitest kit scale (0-4)"),
         ({"ph": 15.0}, "outside 0.0-14.0"),
         ({"soil_texture": "swampy"}, "is not one of sandy"),
         ({"test_date": "2999-01-01"}, "is in the future"),
@@ -248,11 +248,12 @@ def test_a_test_recorded_with_an_upper_case_id_is_reachable_by_the_new_tools(ctx
     assert list_soil_tests(ctx, bed_id=bed.upper())["records"] == []
 
 
-def test_edit_refuses_an_old_kit_record_that_carries_ppm(ctx: OpContext) -> None:
-    """Records from before the mode field default to "kit"; one with ppm values is a lab
-    record whatever its mode says, so its ppm cannot be contradicted (package-2 review)."""
+def test_edit_refuses_a_pre_mode_record_that_carries_ppm(ctx: OpContext) -> None:
+    """A stored record with no ``mode`` key and ppm loads as laboratory (#1190), so its
+    ppm cannot be contradicted by a kit edit."""
     bed = add_bed(ctx)
-    old = SoilTestRecord(date="2026-04-01", ph=6.0, n_level=2, k_ppm=180.0, mode="kit")
+    old = SoilTestRecord.from_dict({"date": "2026-04-01", "ph": 6.0, "n_level": 2, "k_ppm": 180.0})
+    assert old.mode == "lab"
     add_soil_record(ctx, bed, old)
     before = _state(ctx)
     with pytest.raises(OperationRefused) as refused:
@@ -270,4 +271,51 @@ def test_edit_refuses_an_empty_test_date(ctx: OpContext) -> None:
     with pytest.raises(OperationRefused) as refused:
         _edit(ctx, record_id, bed, ph=7.0, test_date="")
     assert refused.value.code == "empty_date"
+    assert _state(ctx) == before
+
+
+def _convert(ctx: OpContext, record_id: str, bed: str | None, **over: Any) -> dict[str, Any]:
+    from open_garden_planner.ui.operations.garden import convert_lab_soil_test_to_kit
+
+    args: dict[str, Any] = {
+        "record_id": record_id, "bed_id": bed, "ph": 6.5, "n_level": 2, "p_level": None,
+        "k_level": None, "ca_level": None, "mg_level": None, "s_level": None,
+        "soil_texture": None, "test_date": None, "notes": None,
+    }
+    args.update(over)
+    return convert_lab_soil_test_to_kit(ctx, **args)
+
+
+def test_convert_turns_a_lab_record_into_a_kit_record_in_one_undo_step(ctx: OpContext) -> None:
+    """#1190: the one explicit conversion; the ppm is discarded, the id and date stay."""
+    bed = add_bed(ctx)
+    lab = SoilTestRecord(date="2026-04-01", ph=6.0, mode="lab", n_ppm=40.0, n_level=4)
+    add_soil_record(ctx, bed, lab)
+    before = _state(ctx)
+    result = _convert(ctx, lab.id, bed, k_level=0)
+    assert result["action"] == "convert_lab_soil_test_to_kit"
+    rec = ctx.soil_service.get_history(bed).records[0]
+    assert (rec.id, rec.date, rec.mode, rec.n_ppm, rec.n_level, rec.k_level) == (
+        lab.id, "2026-04-01", "kit", None, 2, 0)
+    assert ctx.command_manager.undo_depth == before[1] + 1
+    ctx.command_manager.undo()
+    assert ctx.soil_service.get_history(bed).records[0].to_dict() == lab.to_dict()
+
+
+def test_convert_refuses_what_it_should_leave_alone(ctx: OpContext) -> None:
+    bed = add_bed(ctx)
+    lab = SoilTestRecord(date="2026-04-01", ph=6.0, mode="lab", n_ppm=40.0)
+    kit = SoilTestRecord(date="2026-04-02", ph=6.0, n_level=2)
+    add_soil_record(ctx, bed, lab)
+    add_soil_record(ctx, bed, kit)
+    before = _state(ctx)
+    with pytest.raises(OperationRefused) as not_lab:
+        _convert(ctx, kit.id, bed)
+    assert not_lab.value.code == "not_lab_record"
+    with pytest.raises(OperationRefused, match="no readings") as empty:  # kit validator
+        _convert(ctx, lab.id, bed, ph=None, n_level=None)
+    assert empty.value.code == "invalid_kit_reading"
+    with pytest.raises(OperationRefused) as still_lab:  # edit_soil_test keeps its refusal
+        _edit(ctx, lab.id, bed)
+    assert still_lab.value.code == "lab_record"
     assert _state(ctx) == before
