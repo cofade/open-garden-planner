@@ -36,17 +36,10 @@ from open_garden_planner.core.georeference import (
     PlanGeoreference,
 )
 from open_garden_planner.core.units import LengthStyle
+from open_garden_planner.core.worker_lifecycle import retain_worker_until_finished
 from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import theme_color
 from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
-
-#: Workers whose dialog closed mid-lookup: kept alive until they finish, never waited for.
-_ORPHANED_WORKERS: set[QThread] = set()
-
-
-def _retire_worker(worker: QThread) -> None:
-    _ORPHANED_WORKERS.discard(worker)
-    worker.deleteLater()
 
 
 class _GeocodeWorker(QThread):
@@ -69,6 +62,9 @@ class _GeocodeWorker(QThread):
             )
         except geocoding_service.GeocodingError as exc:
             self.failed.emit(exc.code)
+            return
+        except Exception:
+            self.failed.emit("bad_answer")
             return
         self.found.emit(hit.lat, hit.lon, hit.formatted_address)
 
@@ -96,6 +92,7 @@ class GeoreferenceDialog(QDialog):
         self._current = current
         self._lookup_key = lookup_api_key
         self._worker: _GeocodeWorker | None = None
+        self._closed = False
         self._setup_ui()
         self._load(current, default_origin_cm)
         # What each field shows after the spin boxes rounded the stored value. A field the
@@ -152,7 +149,12 @@ class GeoreferenceDialog(QDialog):
             bind_signal(
                 self.lookup_button.clicked,
                 self._on_lookup_clicked,
-                view_only="Fills this dialog's latitude and longitude; the dialog's OK writes.",
+                view_only=(
+                    "Changes no plan or app data: it fills this dialog's fields (OK writes). "
+                    "It does send the typed address to Google Geocoding and spends quota, "
+                    "only on this click and only with the Preferences consent, and no tool "
+                    "starts it."
+                ),
             )
         else:
             self.lookup_status.setText(
@@ -162,6 +164,10 @@ class GeoreferenceDialog(QDialog):
                 )
             )
         gps_form.addRow("", self.lookup_status)
+        self.attribution_label = QLabel(self.tr("Address lookup by Google Maps Platform"))
+        self.attribution_label.setProperty("hint", True)
+        self.attribution_label.setVisible(self._lookup_key is not None)
+        gps_form.addRow("", self.attribution_label)
         layout.addWidget(gps)
 
         plan = QGroupBox(self.tr("Plan point and scale"))
@@ -237,7 +243,12 @@ class GeoreferenceDialog(QDialog):
         self.y_spin.setValue(current.origin_y_cm)
         self.scale_x_spin.setValue(current.cm_per_meter_x)
         self.scale_y_spin.setValue(current.cm_per_meter_y)
-        self.rotation_spin.setValue(current.rotation_deg)
+        rotation = current.rotation_deg
+        if not -360.0 <= rotation <= 360.0:
+            # The same angle inside the field's range (721 degrees shows as 1); an untouched
+            # field still returns the stored value (see values()).
+            rotation = ((rotation + 180.0) % 360.0) - 180.0
+        self.rotation_spin.setValue(rotation)
         self.lock_check.setChecked(current.fit_north_angle_deg is not None)
         if current.affine_matrix is not None or current.control_points:
             self.calibration_note.setText(
@@ -313,8 +324,15 @@ class GeoreferenceDialog(QDialog):
                 cm_per_meter_y=v["cm_per_meter_y"],
                 rotation_deg=v["rotation_deg"],
             )
-        except GeoreferenceError as exc:
-            self.error_label.setText(str(exc))
+        except GeoreferenceError:
+            # The model's own wording is English and names internal fields: the user gets
+            # a translated sentence that names what they can edit.
+            self.error_label.setText(
+                self.tr(
+                    "These values are not valid. Check the latitude, the plan position "
+                    "and the scales."
+                )
+            )
             self.error_label.show()
             return
         self.accept()
@@ -339,9 +357,16 @@ class GeoreferenceDialog(QDialog):
         self._worker.found.connect(self._on_found)
         self._worker.failed.connect(self._on_failed)
         self._worker.finished.connect(self._on_lookup_finished)
+        # Every signal is wired before it starts. The shared registry retains it from the
+        # moment it runs (its own isRunning check closes the race with a worker that is
+        # already done) and the app drains it at exit (core/worker_lifecycle.py): closing
+        # the dialog or quitting mid-lookup can never destroy a running thread.
         self._worker.start()
+        retain_worker_until_finished(self._worker)
 
     def _on_found(self, lat: float, lon: float, label: str) -> None:
+        if self._closed:
+            return
         if abs(lat) > MAX_ORIGIN_LAT_DEG:
             self._on_failed("pole")
             return
@@ -367,28 +392,22 @@ class GeoreferenceDialog(QDialog):
         return texts.get(code, self.tr("The geocoding answer was not understood."))
 
     def _on_failed(self, code: str) -> None:
+        if self._closed:
+            return
         self.lookup_status.setText(
             self.tr("Lookup failed: {error}").format(error=self._failure_text(code))
         )
 
     def _on_lookup_finished(self) -> None:
+        if self._closed:
+            return
         if self.lookup_button is not None:
             self.lookup_button.setEnabled(True)
-        if self._worker is not None:
-            self._worker.deleteLater()
-            self._worker = None
+        self._worker = None
 
     def done(self, result: int) -> None:
-        # Closing mid-lookup must not block the GUI: the answer is dropped and the worker
-        # finishes by itself (the service has its own deadline).
-        worker = self._worker
-        self._worker = None
-        if worker is not None and worker.isRunning():
-            worker.found.disconnect()
-            worker.failed.disconnect()
-            worker.finished.disconnect()
-            _ORPHANED_WORKERS.add(worker)
-            worker.finished.connect(lambda w=worker: _retire_worker(w))
+        # Closing mid-lookup must not block the GUI: from here on no answer is delivered
+        # (every slot checks the flag), and the registry keeps the worker alive until it
+        # finishes (the service has its own deadline).
+        self._closed = True
         super().done(result)
-
-

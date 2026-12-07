@@ -12,8 +12,9 @@ passed on (it can contain the URL); an error carries a fixed, key-free message.
 from __future__ import annotations
 
 import json
+import logging
 import math
-import time
+import threading
 from dataclasses import dataclass
 from typing import Any
 
@@ -23,8 +24,13 @@ _GEOCODE_URL = "https://maps.googleapis.com/maps/api/geocode/json"
 #: A geocoding answer is a few KB; anything near this is not one.
 MAX_RESPONSE_BYTES = 256 * 1024
 MAX_ADDRESS_CHARS = 200
-TIMEOUT_S = 10.0
-#: The whole answer, not one read: a slow trickle cannot hold the lookup open.
+_CHUNK_BYTES = 1_024
+CONNECT_TIMEOUT_S = 5.0
+READ_TIMEOUT_S = 5.0
+#: The whole lookup, from the request start through the last body byte. ``requests`` only
+#: bounds each socket operation, so the request runs in a helper thread the caller stops
+#: waiting for at this deadline; the helper then sees ``cancel`` between chunks and ends
+#: within one read timeout.
 DEADLINE_S = 15.0
 
 
@@ -54,16 +60,36 @@ class GeocodeResult:
     formatted_address: str
 
 
-def _body(response: Any) -> bytes:
-    content = bytearray()
-    deadline = time.monotonic() + DEADLINE_S
-    for chunk in response.iter_content(chunk_size=1_024):
-        if time.monotonic() > deadline:
-            raise GeocodingError("Google Geocoding could not be reached.", "unreachable")
-        content.extend(chunk)
-        if len(content) > MAX_RESPONSE_BYTES:
-            raise GeocodingError("The geocoding answer was too large.", "too_large")
-    return bytes(content)
+class _DropGeocodeRecords(logging.Filter):
+    """Keep the request line, which carries the address and the API key, out of any log.
+
+    urllib3 logs ``GET /maps/api/geocode/json?address=...&key=...`` at DEBUG. A debug log
+    level must never write that anywhere.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            text = record.getMessage()
+        except Exception:
+            return False
+        return "geocode" not in text.lower() and "key=" not in text.lower()
+
+
+for _name in ("urllib3.connectionpool", "urllib3.util.retry", "urllib3.response"):
+    logging.getLogger(_name).addFilter(_DropGeocodeRecords())
+
+
+def _number(value: Any) -> float:
+    """``value`` as a float, only after it is known to be a real number in range.
+
+    The type and the range are checked on the JSON value itself: ``float(10**400)`` and
+    ``math.isfinite(10**400)`` raise OverflowError, a comparison does not.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise GeocodingError("The geocoding answer was not understood.")
+    if isinstance(value, float) and not math.isfinite(value):
+        raise GeocodingError("The geocoding answer was not understood.")
+    return float(value) if -1e9 <= value <= 1e9 else float("nan")
 
 
 def parse_response(payload: Any) -> GeocodeResult:
@@ -74,31 +100,56 @@ def parse_response(payload: Any) -> GeocodeResult:
     if status == "ZERO_RESULTS":
         raise GeocodingError("No place matches this address.", "no_match")
     if status != "OK":
-        # Only the status code, never the free-text error_message (it can echo the key).
-        code = status if isinstance(status, str) and status.isidentifier() else "UNKNOWN"
-        raise GeocodingError(f"Google Geocoding refused the request ({code}).", "refused")
+        # A fixed text: neither the provider's status string nor its free-text
+        # error_message is shown or logged (they can echo the request, and so the key).
+        raise GeocodingError("Google Geocoding refused the request.", "refused")
     results = payload.get("results")
     if not isinstance(results, list) or not results or not isinstance(results[0], dict):
         raise GeocodingError("The geocoding answer was not understood.")
     first = results[0]
-    location = (first.get("geometry") or {}).get("location") if isinstance(
-        first.get("geometry"), dict
-    ) else None
+    geometry = first.get("geometry")
+    location = geometry.get("location") if isinstance(geometry, dict) else None
     if not isinstance(location, dict):
         raise GeocodingError("The geocoding answer was not understood.")
-    lat, lon = location.get("lat"), location.get("lng")
-    ok = all(
-        isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
-        for v in (lat, lon)
-    )
-    if not ok or not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):  # type: ignore[operator]
+    lat, lon = _number(location.get("lat")), _number(location.get("lng"))
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):  # False for the NaN of a huge int
         raise GeocodingError("The geocoding answer was not understood.")
     text = first.get("formatted_address")
     return GeocodeResult(
-        lat=float(lat),  # type: ignore[arg-type]
-        lon=float(lon),  # type: ignore[arg-type]
-        formatted_address=text[:300] if isinstance(text, str) else "",
+        lat=lat, lon=lon, formatted_address=text[:300] if isinstance(text, str) else ""
     )
+
+
+def _fetch(text: str, key: str, cancel: threading.Event, out: dict[str, Any]) -> None:
+    """The request, in a helper thread. Leaves ``body`` or ``error`` in ``out``."""
+    try:
+        with requests.get(
+            _GEOCODE_URL,
+            params={"address": text, "key": key},
+            timeout=(CONNECT_TIMEOUT_S, READ_TIMEOUT_S),
+            stream=True,
+            allow_redirects=False,  # one HTTPS destination: a redirect is never followed
+        ) as response:
+            if response.status_code != 200:
+                # Includes every 3xx: its body is never read.
+                raise GeocodingError(
+                    f"Google Geocoding answered HTTP {response.status_code}.", "http"
+                )
+            content = bytearray()
+            for chunk in response.iter_content(chunk_size=_CHUNK_BYTES):
+                if cancel.is_set():
+                    return
+                content.extend(chunk)
+                if len(content) > MAX_RESPONSE_BYTES:
+                    raise GeocodingError("The geocoding answer was too large.", "too_large")
+            out["body"] = bytes(content)
+    except GeocodingError as exc:
+        out["error"] = exc
+    except requests.RequestException:
+        # Not the exception text: it can contain the request URL, and so the key.
+        out["error"] = GeocodingError("Google Geocoding could not be reached.", "unreachable")
+    except Exception:
+        out["error"] = GeocodingError("The geocoding answer was not understood.")
 
 
 def geocode_address(address: str, *, api_key: str, enabled: bool) -> GeocodeResult:
@@ -106,7 +157,7 @@ def geocode_address(address: str, *, api_key: str, enabled: bool) -> GeocodeResu
 
     Raises :class:`GeocodingDisabledError` before any connection when ``enabled`` is not
     exactly ``True``, the key is empty, or the address is blank or over
-    :data:`MAX_ADDRESS_CHARS`.
+    :data:`MAX_ADDRESS_CHARS`. The whole lookup is over after :data:`DEADLINE_S`.
     """
     if enabled is not True:
         raise GeocodingDisabledError("Address lookup is turned off in Preferences.", "turned_off")
@@ -117,23 +168,22 @@ def geocode_address(address: str, *, api_key: str, enabled: bool) -> GeocodeResu
         raise GeocodingDisabledError("Type an address first.", "blank")
     if len(text) > MAX_ADDRESS_CHARS:
         raise GeocodingDisabledError("The address is too long.", "too_long")
+    cancel = threading.Event()
+    out: dict[str, Any] = {}
+    helper = threading.Thread(
+        target=_fetch, args=(text, api_key.strip(), cancel, out), daemon=True,
+        name="geocoding-request",
+    )
+    helper.start()
+    helper.join(DEADLINE_S)
+    if helper.is_alive():
+        cancel.set()
+        raise GeocodingError("Google Geocoding could not be reached.", "unreachable")
+    error = out.get("error")
+    if error is not None:
+        raise error
     try:
-        with requests.get(
-            _GEOCODE_URL,
-            params={"address": text, "key": api_key.strip()},
-            timeout=TIMEOUT_S,
-            stream=True,
-        ) as response:
-            if response.status_code != 200:
-                raise GeocodingError(f"Google Geocoding answered HTTP {response.status_code}.", "http")
-            body = _body(response)
-    except GeocodingError:
-        raise
-    except requests.RequestException:
-        # Not the exception text: it can contain the request URL, and so the key.
-        raise GeocodingError("Google Geocoding could not be reached.", "unreachable") from None
-    try:
-        payload = json.loads(body)
-    except ValueError:
+        payload = json.loads(out.get("body", b""))
+    except (ValueError, RecursionError):
         raise GeocodingError("The geocoding answer was not understood.") from None
     return parse_response(payload)

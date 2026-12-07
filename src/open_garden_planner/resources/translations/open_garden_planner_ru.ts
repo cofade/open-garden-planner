@@ -6190,19 +6190,19 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</source>
             <translation>&lt;p&gt;Версия {v}&lt;/p&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6610" />
-            <location filename="../../app/application.py" line="6612" />
+            <location filename="../../app/application.py" line="6626" />
+            <location filename="../../app/application.py" line="6628" />
             <source>A kit level is outside its scale</source>
             <translation>Уровень набора вне его шкалы</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6600" />
+            <location filename="../../app/application.py" line="6616" />
             <source>A laboratory reading is not one the dialog stores</source>
             <translation>Лабораторное значение не относится к сохраняемым диалогом</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6602" />
-            <location filename="../../app/application.py" line="6605" />
+            <location filename="../../app/application.py" line="6618" />
+            <location filename="../../app/application.py" line="6621" />
             <source>A laboratory reading must be a number from 0 to 100000 ppm</source>
             <translation>Лабораторное значение должно быть числом от 0 до 100000 ppm</translation>
         </message>
@@ -6522,7 +6522,7 @@ Details: {error}</source>
         </message>
         <message>
             <location filename="../../app/application.py" line="1594" />
-            <location filename="../../app/application.py" line="7091" />
+            <location filename="../../app/application.py" line="7107" />
             <source>Current season year — use File &gt; Manage Seasons to configure</source>
             <translation>Текущий год сезона — настройте через Файл &gt; Управление сезонами</translation>
         </message>
@@ -6568,7 +6568,7 @@ Details: {error}</source>
             <translation>Удалить все ограничения</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6913" />
+            <location filename="../../app/application.py" line="6929" />
             <source>Delete journal note</source>
             <translation>Удалить заметку из журнала</translation>
         </message>
@@ -6578,7 +6578,7 @@ Details: {error}</source>
             <translation>Удалить выбранные объекты</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6914" />
+            <location filename="../../app/application.py" line="6930" />
             <source>Delete this journal note?</source>
             <translation>Удалить эту заметку из журнала?</translation>
         </message>
@@ -6636,7 +6636,7 @@ Details: {error}</source>
             <translation>Включить или отключить автоматическое сохранение</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6598" />
+            <location filename="../../app/application.py" line="6614" />
             <source>Enter at least one laboratory reading in ppm</source>
             <translation>Введите хотя бы одно лабораторное значение в ppm</translation>
         </message>
@@ -6651,7 +6651,7 @@ Details: {error}</source>
             <location filename="../../app/application.py" line="3522" />
             <location filename="../../app/application.py" line="3526" />
             <location filename="../../app/application.py" line="6193" />
-            <location filename="../../app/application.py" line="7150" />
+            <location filename="../../app/application.py" line="7166" />
             <source>Error</source>
             <translation>Ошибка</translation>
         </message>
@@ -6763,7 +6763,7 @@ Details: {error}</source>
             <translation>Экспортировано: {path}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7151" />
+            <location filename="../../app/application.py" line="7167" />
             <source>Failed to create season file:
 {error}</source>
             <translation>Не удалось создать файл сезона:
@@ -6874,7 +6874,7 @@ Details: {error}</source>
             <translation>Найти и заменить объекты по имени, типу, слою или виду</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7067" />
+            <location filename="../../app/application.py" line="7083" />
             <source>First fall frost</source>
             <translation>Первый осенний заморозок</translation>
         </message>
@@ -6905,7 +6905,7 @@ Details: {error}</source>
         </message>
         <message>
             <location filename="../../app/application.py" line="1586" />
-            <location filename="../../app/application.py" line="7046" />
+            <location filename="../../app/application.py" line="7062" />
             <source>Garden GPS location — use File &gt; Set Garden Location to configure</source>
             <translation>GPS-координаты участка — настройте через Файл &gt; Задать местоположение участка</translation>
         </message>
@@ -6945,12 +6945,12 @@ Details: {error}</source>
             <translation>Формируется PDF…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6418" />
+            <location filename="../../app/application.py" line="6434" />
             <source>Georeference cleared</source>
             <translation>Геопривязка удалена</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6398" />
+            <location filename="../../app/application.py" line="6414" />
             <source>Georeference set</source>
             <translation>Геопривязка задана</translation>
         </message>
@@ -6960,7 +6960,7 @@ Details: {error}</source>
             <translation>Сбор урожая</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6707" />
+            <location filename="../../app/application.py" line="6723" />
             <source>Harvest recorded</source>
             <translation>Сбор урожая зафиксирован</translation>
         </message>
@@ -7025,7 +7025,7 @@ Details: {error}</source>
             <translation>Вставить гильдию…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6870" />
+            <location filename="../../app/application.py" line="6886" />
             <source>Journal note added</source>
             <translation>Заметка в журнале добавлена</translation>
         </message>
@@ -7044,12 +7044,12 @@ Please restart the application for the change to take effect.</source>
 Перезапустите приложение, чтобы изменения вступили в силу.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7065" />
+            <location filename="../../app/application.py" line="7081" />
             <source>Last spring frost</source>
             <translation>Последний весенний заморозок</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7058" />
+            <location filename="../../app/application.py" line="7074" />
             <source>Latitude: {lat}, Longitude: {lon}</source>
             <translation>Широта: {lat}, Долгота: {lon}</translation>
         </message>
@@ -7086,7 +7086,7 @@ Please restart the application for the change to take effect.</source>
             <translation type="vanished">Управление &amp;сезонами...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7159" />
+            <location filename="../../app/application.py" line="7175" />
             <source>New Season Created</source>
             <translation>Новый сезон создан</translation>
         </message>
@@ -7126,13 +7126,13 @@ Please restart the application for the change to take effect.</source>
             <translation>Растения не найдены</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6580" />
+            <location filename="../../app/application.py" line="6596" />
             <source>No changes</source>
             <translation>Изменений нет</translation>
         </message>
         <message>
             <location filename="../../app/application.py" line="1585" />
-            <location filename="../../app/application.py" line="7044" />
+            <location filename="../../app/application.py" line="7060" />
             <source>No location set</source>
             <translation>Местоположение не задано</translation>
         </message>
@@ -7158,7 +7158,7 @@ Please restart the application for the change to take effect.</source>
             <translation>В выбранных слоях нет поддерживаемых объектов</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6443" />
+            <location filename="../../app/application.py" line="6459" />
             <source>North orientation set to {angle}°</source>
             <translation>Направление на север: {angle}°</translation>
         </message>
@@ -7230,7 +7230,7 @@ Please restart the application for the change to take effect.</source>
             <translation>Наложить полупрозрачные позиции растений из предыдущего сезона</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7209" />
+            <location filename="../../app/application.py" line="7225" />
             <source>Overlay {year} season plants (ghosted)</source>
             <translation>Наложить растения сезона {year} (полупрозрачно)</translation>
         </message>
@@ -7250,7 +7250,7 @@ Please restart the application for the change to take effect.</source>
             <translation>Вставить объекты из буфера обмена</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6666" />
+            <location filename="../../app/application.py" line="6682" />
             <source>Pest/disease log recorded</source>
             <translation>Журнал вредителей и болезней зафиксирован</translation>
         </message>
@@ -7449,7 +7449,7 @@ Please restart the application for the change to take effect.</source>
             <translation>Сезон</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7160" />
+            <location filename="../../app/application.py" line="7176" />
             <source>Season {year} has been created.
 
 Open the new season now?</source>
@@ -7458,18 +7458,18 @@ Open the new season now?</source>
 Открыть новый сезон сейчас?</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7096" />
+            <location filename="../../app/application.py" line="7112" />
             <source>Season {year} — use File &gt; Manage Seasons to manage seasons</source>
             <translation>Сезон {year} — настройте через Файл &gt; Управление сезонами</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7094" />
+            <location filename="../../app/application.py" line="7110" />
             <source>Season: {year}</source>
             <translation>Сезон: {year}</translation>
         </message>
         <message>
             <location filename="../../app/application.py" line="1593" />
-            <location filename="../../app/application.py" line="7089" />
+            <location filename="../../app/application.py" line="7105" />
             <source>Season: —</source>
             <translation>Сезон: —</translation>
         </message>
@@ -7709,12 +7709,12 @@ Open the new season now?</source>
             <translation>Параметр почвы:</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6579" />
+            <location filename="../../app/application.py" line="6595" />
             <source>Soil test recorded</source>
             <translation>Анализ почвы зафиксирован</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6759" />
+            <location filename="../../app/application.py" line="6775" />
             <source>Succession plan saved</source>
             <translation>План севооборота сохранён</translation>
         </message>
@@ -7734,8 +7734,8 @@ Open the new season now?</source>
             <translation>Шаблоны удаляют местоположение, заметки и метки журнала, журналы сбора урожая и вредителей, анализы почвы, привязки к сезонам и год, историю культур, инвентарь семян, переопределения выращивания, ручные задачи и их состояния, списки покупок и предпочтения удобрений, фоновые изображения, фотографии и абсолютные пути. Геометрия, виды растений, слои, гильдии, ограничения и планы севооборота сохраняются. Проверьте названия и произвольный текст перед отправкой.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6592" />
-            <location filename="../../app/application.py" line="6594" />
+            <location filename="../../app/application.py" line="6608" />
+            <location filename="../../app/application.py" line="6610" />
             <source>That bed is no longer in the plan</source>
             <translation>Этой грядки больше нет в плане</translation>
         </message>
@@ -7744,7 +7744,7 @@ Open the new season now?</source>
             <translation type="vanished">Этот анализ почвы — тест набора, а не лабораторный отчёт</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6622" />
+            <location filename="../../app/application.py" line="6638" />
             <source>That soil test is no longer in the plan</source>
             <translation>Этого анализа почвы больше нет в плане</translation>
         </message>
@@ -7757,12 +7757,12 @@ Details: {error}</source>
 Подробности: {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6838" />
+            <location filename="../../app/application.py" line="6854" />
             <source>The active layer is locked; unlock it to add a journal note</source>
             <translation>Активный слой заблокирован; разблокируйте его, чтобы добавить заметку в журнал</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6754" />
+            <location filename="../../app/application.py" line="6770" />
             <source>The bed is no longer in the plan</source>
             <translation>Грядки больше нет в плане</translation>
         </message>
@@ -7778,17 +7778,17 @@ Details: {error}</source>
             <translation>Собственный вид растения больше не существует</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6626" />
+            <location filename="../../app/application.py" line="6642" />
             <source>The date is empty</source>
             <translation>Дата пуста</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6616" />
+            <location filename="../../app/application.py" line="6632" />
             <source>The date is not a valid date</source>
             <translation>Дата не является допустимой датой</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6618" />
+            <location filename="../../app/application.py" line="6634" />
             <source>The date is outside the plan's supported range</source>
             <translation>Дата вне поддерживаемого диапазона плана</translation>
         </message>
@@ -7803,7 +7803,7 @@ Details: {error}</source>
             <translation>Не удалось загрузить полученный спутниковый снимок; ничего не изменено.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6389" />
+            <location filename="../../app/application.py" line="6405" />
             <source>The georeference values are not valid; nothing changed.</source>
             <translation>Значения геопривязки недопустимы; ничего не изменено.</translation>
         </message>
@@ -7813,12 +7813,12 @@ Details: {error}</source>
             <translation>Гильдия не вставлена; план за это время изменился</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6866" />
+            <location filename="../../app/application.py" line="6882" />
             <source>The journal note could not be added; nothing changed</source>
             <translation>Не удалось добавить заметку дневника; ничего не изменено</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6901" />
+            <location filename="../../app/application.py" line="6917" />
             <source>The journal note could not be saved; nothing changed</source>
             <translation>Не удалось сохранить заметку дневника; ничего не изменено</translation>
         </message>
@@ -7838,17 +7838,17 @@ Details: {error}</source>
             <translation>Слоя больше нет в плане</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6620" />
+            <location filename="../../app/application.py" line="6636" />
             <source>The notes must be text</source>
             <translation>Заметки должны быть текстом</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6596" />
+            <location filename="../../app/application.py" line="6612" />
             <source>The object no longer holds soil</source>
             <translation>Объект больше не содержит почву</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6608" />
+            <location filename="../../app/application.py" line="6624" />
             <source>The pH must be between 0 and 14</source>
             <translation>pH должен быть от 0 до 14</translation>
         </message>
@@ -7868,18 +7868,23 @@ Details: {error}</source>
             <translation>Значение в поле {field} плана должно быть положительным.</translation>
         </message>
         <message>
+            <location filename="../../app/application.py" line="6389" />
+            <source>The plan's georeference changed while the dialog was open; nothing was saved. Open Set Georeference again.</source>
+            <translation>Геопривязка плана изменилась, пока диалог был открыт; ничего не сохранено. Откройте «Задать геопривязку» снова.</translation>
+        </message>
+        <message>
             <location filename="../../app/application.py" line="5769" />
             <location filename="../../ui/panels/plant_database_panel.py" line="2276" />
             <source>The plant already has this species data</source>
             <translation>У растения уже есть эти данные о виде</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6624" />
+            <location filename="../../app/application.py" line="6640" />
             <source>The soil test already has those values</source>
             <translation>У этого анализа почвы уже такие значения</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6614" />
+            <location filename="../../app/application.py" line="6630" />
             <source>The soil texture is not one the dialog offers</source>
             <translation>Текстура почвы не из тех, что предлагает диалог</translation>
         </message>
@@ -7897,12 +7902,12 @@ Details: {error}</source>
             <translation>Тема изменена на {theme}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6927" />
+            <location filename="../../app/application.py" line="6943" />
             <source>This journal pin is on a locked layer; unlock the layer first</source>
             <translation>Эта булавка журнала находится на заблокированном слое; сначала разблокируйте слой</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6925" />
+            <location filename="../../app/application.py" line="6941" />
             <source>This journal pin is part of a group; ungroup it first</source>
             <translation>Эта булавка журнала входит в группу; сначала разгруппируйте её</translation>
         </message>
@@ -8083,7 +8088,7 @@ Please save your project to a permanent location.</source>
 Сохраните проект в постоянное расположение.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7061" />
+            <location filename="../../app/application.py" line="7077" />
             <source>Zone</source>
             <translation>Зона</translation>
         </message>
@@ -8113,12 +8118,12 @@ Please save your project to a permanent location.</source>
             <translation>Отдалить холст</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7278" />
+            <location filename="../../app/application.py" line="7294" />
             <source>frost alert</source>
             <translation>Оповещение о заморозках</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7278" />
+            <location filename="../../app/application.py" line="7294" />
             <source>frost alerts</source>
             <translation>Оповещения о заморозках</translation>
         </message>
@@ -8175,57 +8180,62 @@ Please save your project to a permanent location.</source>
     <context>
         <name>GeoreferenceDialog</name>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="351" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="376" />
             <source>(no name)</source>
             <translation>(без названия)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="159" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="167" />
+            <source>Address lookup by Google Maps Platform</source>
+            <translation>Поиск адреса через Google Maps Platform</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="161" />
             <source>Address lookup is off. Turn it on in Preferences (Online) with a Google Maps API key to find a position from an address.</source>
             <translation>Поиск по адресу выключен. Включите его в настройках (Онлайн) с ключом API Google Maps, чтобы найти позицию по адресу.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="356" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="381" />
             <source>Address lookup is turned off in Preferences.</source>
             <translation>Поиск по адресу выключен в настройках.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="357" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="382" />
             <source>Address lookup needs a Google Maps API key.</source>
             <translation>Для поиска по адресу нужен ключ API Google Maps.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="148" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="145" />
             <source>Address:</source>
             <translation>Адрес:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="193" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="199" />
             <source>Extra rotation:</source>
             <translation>Дополнительный поворот:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="351" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="376" />
             <source>Found: {place}</source>
             <translation>Найдено: {place}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="122" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="119" />
             <source>GPS position</source>
             <translation>GPS-позиция</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="362" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="387" />
             <source>Google Geocoding answered with an error.</source>
             <translation>Google Geocoding ответил ошибкой.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="363" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="388" />
             <source>Google Geocoding could not be reached.</source>
             <translation>Не удалось связаться с Google Geocoding.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="361" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="386" />
             <source>Google Geocoding refused the request.</source>
             <translation>Google Geocoding отклонил запрос.</translation>
         </message>
@@ -8234,128 +8244,133 @@ Please save your project to a permanent location.</source>
             <translation type="vanished">Сохранять эту геопривязку при изменении севера плана</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="198" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="204" />
             <source>Later changes to the plan's north then leave this GPS mapping as it is. Saving with this ticked locks to the north the plan has right now.</source>
             <translation>Последующие изменения севера плана не затронут это соответствие GPS. Сохранение с этой отметкой привяжет его к северу, который у плана сейчас.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="128" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="125" />
             <source>Latitude:</source>
             <translation>Широта:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="195" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="201" />
             <source>Lock this georeference to the plan's north as it is now</source>
             <translation>Привязать эту геопривязку к северу плана в его нынешнем положении</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="133" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="130" />
             <source>Longitude:</source>
             <translation>Долгота:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="145" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="142" />
             <source>Look up</source>
             <translation>Найти</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="150" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="147" />
             <source>Look up sends the address to Google Geocoding.</source>
             <translation>«Найти» отправляет адрес в Google Geocoding.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="337" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="355" />
             <source>Looking up the address…</source>
             <translation>Поиск адреса…</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="371" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="398" />
             <source>Lookup failed: {error}</source>
             <translation>Поиск не удался: {error}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="360" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="385" />
             <source>No place matches this address.</source>
             <translation>Нет места, соответствующего этому адресу.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="174" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="180" />
             <source>Plan X of this position:</source>
             <translation>X плана для этой позиции:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="175" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="181" />
             <source>Plan Y of this position:</source>
             <translation>Y плана для этой позиции:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="182" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="188" />
             <source>Plan centimetres per metre on the ground; 100 is true scale.</source>
             <translation>Сантиметров плана на метр на местности; 100 — истинный масштаб.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="167" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="173" />
             <source>Plan point and scale</source>
             <translation>Точка плана и масштаб</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="113" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="110" />
             <source>Say which GPS position a point of the plan lies at, how large the plan is on the ground and how it is turned. The plan's north comes from Set North Orientation.</source>
             <translation>Укажите, в какой GPS-позиции находится точка плана, каков размер плана на местности и как он повёрнут. Север плана задаётся в «Задать ориентацию севера».</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="184" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="190" />
             <source>Scale along X (cm per m):</source>
             <translation>Масштаб по X (см на м):</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="185" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="191" />
             <source>Scale along Y (cm per m):</source>
             <translation>Масштаб по Y (см на м):</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="94" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="90" />
             <source>Set Georeference</source>
             <translation>Задать геопривязку</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="144" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="141" />
             <source>Street, town or place</source>
             <translation>Улица, город или место</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="365" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="390" />
             <source>That place is too close to a pole to georeference.</source>
             <translation>Это место слишком близко к полюсу для геопривязки.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="359" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="384" />
             <source>The address is too long.</source>
             <translation>Адрес слишком длинный.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="367" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="392" />
             <source>The geocoding answer was not understood.</source>
             <translation>Ответ геокодирования не распознан.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="364" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="389" />
             <source>The geocoding answer was too large.</source>
             <translation>Ответ геокодирования слишком велик.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="244" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="331" />
+            <source>These values are not valid. Check the latitude, the plan position and the scales.</source>
+            <translation>Эти значения недопустимы. Проверьте широту, положение на плане и масштабы.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="255" />
             <source>This georeference was calibrated from ground-control points. Saving it here replaces that calibration with the values above.</source>
             <translation>Эта геопривязка откалибрована по опорным точкам. Сохранение здесь заменит калибровку значениями выше.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="191" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="197" />
             <source>Turns the plan on the ground on top of the plan's north.</source>
             <translation>Поворачивает план на местности поверх севера плана.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="334" />
-            <location filename="../../ui/dialogs/georeference_dialog.py" line="358" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="352" />
+            <location filename="../../ui/dialogs/georeference_dialog.py" line="383" />
             <source>Type an address first.</source>
             <translation>Сначала введите адрес.</translation>
         </message>
@@ -13108,7 +13123,7 @@ to assign species data.</source>
             <translation>Подключить ИИ‑ассистента…</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="926" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="949" />
             <source>Connection to {api} is working.</source>
             <translation>Соединение с {api} работает.</translation>
         </message>
@@ -13118,7 +13133,7 @@ to assign species data.</source>
             <translation>Копировать</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="932" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="955" />
             <source>Could not connect to {api}. Please check your credentials.</source>
             <translation>Не удалось подключиться к {api}. Проверьте учётные данные.</translation>
         </message>
@@ -13168,7 +13183,7 @@ to assign species data.</source>
             <translation>Введите токен API Trefle...</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="943" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="966" />
             <source>Error testing {api}: {error}</source>
             <translation>Ошибка при проверке {api}: {error}</translation>
         </message>
@@ -13305,17 +13320,17 @@ to assign species data.</source>
             <translation>Permapeople (permapeople.org)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="900" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="923" />
             <source>Please enter a Perenual API key first.</source>
             <translation>Сначала введите API ключ Perenual.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="892" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="915" />
             <source>Please enter a Trefle API token first.</source>
             <translation>Сначала введите токен API Trefle.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="911" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="934" />
             <source>Please enter both Permapeople Key ID and Key Secret.</source>
             <translation>Введите и ID ключа, и секретный ключ для Permapeople</translation>
         </message>
@@ -13418,24 +13433,24 @@ to assign species data.</source>
             <location filename="../../ui/dialogs/preferences_dialog.py" line="154" />
             <location filename="../../ui/dialogs/preferences_dialog.py" line="183" />
             <location filename="../../ui/dialogs/preferences_dialog.py" line="218" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="892" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="900" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="910" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="915" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="923" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="933" />
             <source>Test</source>
             <translation>Проверить</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="942" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="965" />
             <source>Test Error</source>
             <translation>Ошибка проверки</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="931" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="954" />
             <source>Test Failed</source>
             <translation>Проверка не пройдена</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="925" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="948" />
             <source>Test Successful</source>
             <translation>Проверка успешна</translation>
         </message>

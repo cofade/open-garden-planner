@@ -92,7 +92,8 @@ def test_a_good_answer_is_parsed(monkeypatch: pytest.MonkeyPatch) -> None:
     assert hit.formatted_address == "Brandenburg Gate, Berlin"
     assert seen["url"].startswith("https://maps.googleapis.com/")
     assert seen["params"]["address"] == "Brandenburg Gate"
-    assert seen["timeout"] == svc.TIMEOUT_S
+    assert seen["timeout"] == (svc.CONNECT_TIMEOUT_S, svc.READ_TIMEOUT_S)
+    assert seen["allow_redirects"] is False
 
 
 @pytest.mark.parametrize(
@@ -100,6 +101,9 @@ def test_a_good_answer_is_parsed(monkeypatch: pytest.MonkeyPatch) -> None:
     [
         ({"status": "ZERO_RESULTS", "results": []}, "no_match"),
         ({"status": "REQUEST_DENIED", "error_message": f"bad key {KEY}"}, "refused"),
+        ({"status": f"EVIL {KEY}"}, "refused"),
+        ({"status": "OK", "results": [{"geometry": {"location": {"lat": 10**400, "lng": 0}}}]}, "bad_answer"),
+        ({"status": "OK", "results": [{"geometry": {"location": {"lat": 0, "lng": -(10**400)}}}]}, "bad_answer"),
         ({"status": "OK", "results": []}, "bad_answer"),
         ([], "bad_answer"),
         ({"status": "OK", "results": [{"geometry": {"location": {"lat": 91, "lng": 0}}}]}, "bad_answer"),
@@ -150,12 +154,115 @@ def test_format_lat_lon_is_signed_decimal_degrees(qtbot: Any) -> None:
     assert format_lat_lon(52.5, -13.25) == "52.500000, -13.250000"
 
 
-def test_a_slow_trickle_hits_the_overall_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
-    clock = iter([0.0, 1.0, 100.0, 200.0])
-    monkeypatch.setattr(svc.time, "monotonic", lambda: next(clock))
-    monkeypatch.setattr(
-        svc.requests, "get", lambda *_a, **_k: _Response(b"x" * 100_000)
-    )
+def test_the_refusal_text_never_carries_the_provider_status() -> None:
+    with pytest.raises(svc.GeocodingError) as caught:
+        svc.parse_response({"status": f"EVIL_{KEY}"})
+    assert KEY not in str(caught.value) and "EVIL" not in str(caught.value)
+
+
+def test_a_deeply_nested_answer_is_a_bad_answer_not_a_crash(monkeypatch: pytest.MonkeyPatch) -> None:
+    nested = b"[" * 20_000 + b"]" * 20_000
+    monkeypatch.setattr(svc.requests, "get", lambda *_a, **_k: _Response(nested))
+    with pytest.raises(svc.GeocodingError) as caught:
+        svc.geocode_address("Berlin", api_key=KEY, enabled=True)
+    assert caught.value.code == "bad_answer"
+
+
+def test_a_huge_integer_coordinate_is_a_bad_answer_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
+    body = b'{"status":"OK","results":[{"geometry":{"location":{"lat":' + b"9" * 400 + b',"lng":1}}}]}'
+    monkeypatch.setattr(svc.requests, "get", lambda *_a, **_k: _Response(body))
+    with pytest.raises(svc.GeocodingError) as caught:
+        svc.geocode_address("Berlin", api_key=KEY, enabled=True)
+    assert caught.value.code == "bad_answer"
+
+
+# --- the whole lookup is bounded, from the request start --------------------------------
+
+
+def _fast_deadline(monkeypatch: pytest.MonkeyPatch, seconds: float = 0.3) -> None:
+    monkeypatch.setattr(svc, "DEADLINE_S", seconds)
+
+
+def test_delayed_headers_hit_the_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    import time
+
+    _fast_deadline(monkeypatch)
+
+    def slow_headers(*_a: Any, **_k: Any) -> _Response:
+        time.sleep(1.0)  # the server accepts the connection and sends nothing
+        return _Response(b"{}")
+
+    monkeypatch.setattr(svc.requests, "get", slow_headers)
+    started = time.monotonic()
     with pytest.raises(svc.GeocodingError) as caught:
         svc.geocode_address("Berlin", api_key=KEY, enabled=True)
     assert caught.value.code == "unreachable"
+    assert time.monotonic() - started < 0.9  # not the full header delay
+
+
+def test_a_stalled_body_hits_the_deadline_and_the_helper_stops(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import time
+
+    _fast_deadline(monkeypatch)
+    pulled: list[int] = []
+
+    class _Trickle(_Response):
+        def iter_content(self, chunk_size: int = 1) -> Any:
+            while True:
+                time.sleep(0.05)  # a byte every 50 ms: never a whole answer
+                pulled.append(1)
+                yield b" "
+
+    monkeypatch.setattr(svc.requests, "get", lambda *_a, **_k: _Trickle(b""))
+    started = time.monotonic()
+    with pytest.raises(svc.GeocodingError) as caught:
+        svc.geocode_address("Berlin", api_key=KEY, enabled=True)
+    assert caught.value.code == "unreachable"
+    assert time.monotonic() - started < 1.0
+    count = len(pulled)
+    time.sleep(0.3)  # the helper saw the cancel: it stops pulling
+    assert len(pulled) <= count + 2
+
+
+def test_a_redirect_is_never_followed_and_its_body_never_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: dict[str, Any] = {}
+
+    class _Redirect(_Response):
+        def iter_content(self, chunk_size: int = 1) -> Any:
+            raise AssertionError("a redirect's body must not be read")
+
+    def fake_get(url: str, **kwargs: Any) -> _Redirect:
+        seen.update(kwargs)
+        return _Redirect(b"x" * (svc.MAX_RESPONSE_BYTES * 4), status=302)
+
+    monkeypatch.setattr(svc.requests, "get", fake_get)
+    with pytest.raises(svc.GeocodingError) as caught:
+        svc.geocode_address("Berlin", api_key=KEY, enabled=True)
+    assert caught.value.code == "http"
+    assert seen["allow_redirects"] is False
+    assert isinstance(seen["timeout"], tuple)
+
+
+def test_the_request_line_never_reaches_a_debug_log(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    import json
+    import logging
+
+    def noisy(url: str, **kwargs: Any) -> _Response:
+        # what urllib3 writes at DEBUG for this request
+        logging.getLogger("urllib3.connectionpool").debug(
+            '%s://%s "GET /maps/api/geocode/json?address=%s&key=%s HTTP/1.1" 200 None',
+            "https", "maps.googleapis.com", kwargs["params"]["address"], kwargs["params"]["key"],
+        )
+        return _Response(json.dumps(OK).encode())
+
+    monkeypatch.setattr(svc.requests, "get", noisy)
+    with caplog.at_level(logging.DEBUG):
+        svc.geocode_address("Secret Street 1", api_key=KEY, enabled=True)
+    text = " | ".join(record.getMessage() for record in caplog.records)
+    assert KEY not in text and "Secret Street" not in text

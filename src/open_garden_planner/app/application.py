@@ -6372,10 +6372,26 @@ class GardenPlannerApp(QMainWindow):
         centre = (rect.center().x(), rect.center().y())
         key = self._resolved_google_maps_api_key()
         lookup_key = key if (get_settings().geocoding_enabled and key) else None
-        dialog = GeoreferenceDialog(
-            self._project_manager.georeference, centre, lookup_key, self
-        )
+        # The plan and the georeference the dialog was opened on, captured BEFORE the modal
+        # dialog: a write-enabled agent may open another plan or set its own calibration
+        # while it is up, and OK must not write these values onto that (satellite picker
+        # guard, same generation).
+        generation = self.canvas_scene.document_generation
+        opened_on = self._project_manager.georeference
+        dialog = GeoreferenceDialog(opened_on, centre, lookup_key, self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        if (
+            self.canvas_scene.document_generation != generation
+            or self._project_manager.georeference != opened_on
+        ):
+            self._show_status_message(
+                self.tr(
+                    "The plan's georeference changed while the dialog was open; "
+                    "nothing was saved. Open Set Georeference again."
+                ),
+                8000,
+            )
             return
         if dialog.is_unchanged():
             return  # nothing edited: no re-lock to today's north, no lost calibration
