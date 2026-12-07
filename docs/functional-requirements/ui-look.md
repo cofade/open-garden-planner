@@ -78,7 +78,7 @@ Acceptance: `tests/integration/test_icon_system.py` (every menu action recursive
 
 ## Plant illustrations
 
-- **FR-PLANT-ART-01**: Every species (111) and category (15) plant sprite renders in one cohesive top-down "Lush Sprite" style — individual shingled leaves with depth (occlusion + per-leaf gradients), glossy fruit and chunky bloom clusters — replacing the washed-out translucent-blob set, on the same files and render path the canvas already uses (no behavior change in `plant_renderer`).
+- **FR-PLANT-ART-01**: Every species (113) and category (15) plant sprite renders in one cohesive top-down "Lush Sprite" style — individual shingled leaves with depth (occlusion + per-leaf gradients), glossy fruit and chunky bloom clusters — replacing the washed-out translucent-blob set, on the same files and render path the canvas already uses (no behavior change in `plant_renderer`).
 - **FR-PLANT-ART-02**: Sprites stay visually correct under the canvas' stable per-plant random rotation (radial shading, no baked light direction) and remain legible at small growth-model sizes (≈16 px) as well as large tree footprints.
 - **FR-PLANT-ART-03**: Each species keeps one signature recognition cue at plan scale (fruit color, bloom shape/color, rib color, root-vegetable bulb at the center, silhouette — e.g. tomato ≠ pepper ≠ eggplant, carrot ≠ radish ≠ beet).
 - **FR-PLANT-ART-04**: The whole set is procedurally regenerable by `scripts/generate_plant_sprites.py` from per-species recipes — since Phase 17 L1.7 the recipe tables live in `core/plant_art/recipes.py`, shared with the 3D plant builder (FR-3D-PLANT-01); committed SVGs byte-match regeneration (deterministic, seeded) and carry provenance (`resources/plants/PROVENANCE.md`) — no external or image-model assets.

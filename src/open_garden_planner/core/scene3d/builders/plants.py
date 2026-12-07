@@ -76,6 +76,7 @@ from open_garden_planner.core.plant_art import (
     palette_key,
     recipe_for,
     resolve_sprite,
+    traits_for,
 )
 from open_garden_planner.core.scene3d import (
     MAX_LENGTH_CM,
@@ -1922,6 +1923,18 @@ Triangle3D: TypeAlias = tuple[
 ]
 
 
+def crown_is_cactus(kind: str, species: str, category: str | None) -> bool:
+    """True when the plant resolves to the forge's trunkless cactus form (#1196).
+
+    The 2D caster walk asks this to attach the body shell to a cactus in ANY plant
+    item (a catalog Golden Barrel is a SHRUB, a cactus assigned to a tomato stays a
+    PERENNIAL) and to keep ``is_tree`` false: a cactus reaches the ground, so its
+    cells are not the ground under a crown.
+    """
+    sprite = _resolve(kind, species, category)
+    return sprite is not None and traits_for(sprite).archetype == "cactus"
+
+
 def crown_shadow_shell(
     kind: str, species: str, category: str | None, radius_cm: float, height_cm: float
 ) -> tuple[Triangle3D, ...]:
@@ -1935,6 +1948,8 @@ def crown_shadow_shell(
     shadows never show. The archetype is resolved by the 2D sprite rule on the
     item's own inputs, as ``plant_sprite`` does, so the sun model and the 3D build
     agree on what the tree is. The thin trunk casts nothing, as a parasol's pole.
+    A cactus (#1196) has no clear trunk and no low rosette: its ribbed body shades
+    from the ground to the top, so its shell is the body's ellipsoid, not a disc.
     """
     if not (math.isfinite(radius_cm) and math.isfinite(height_cm)):
         return ()
@@ -1943,6 +1958,9 @@ def crown_shadow_shell(
     sprite = _resolve(kind, species, category)
     if sprite is None:
         return ()
+    if traits_for(sprite).archetype == "cactus":
+        return _crown_shell("ellipsoid", round(0.85 * radius_cm, 3), 0.0,
+                            round(height_cm, 3))
     shell = _CROWN_SHELLS.get(str(recipe_for(sprite).get("a")))
     if shell is None:
         return ()

@@ -44,3 +44,23 @@ wrong symbol that ships is therefore copied into users' files (§8.39). A custom
 copy keeps the symbol only while its `scientific_name` is the bundled taxon the symbol
 belongs to; renaming the copy to another species clears it. The credit is given
 in the Data Sources dialog; terms and provenance: `resources/data/PROVENANCE.md`.
+
+**Addendum (2026-12-06, #1042 — three optional, informational record keys).**
+The 41 Arizona lower-desert records brought three optional keys that no code reads. They
+are part of the record (ADR-014's "one file"). `populate_item_species_metadata` copies the
+whole record, so a plant placed by that path carries them in its plan snapshot;
+`PlantSpeciesData.from_dict` does not keep them. Either way nothing reads them.
+- `regions`: a list of region ids the record was compiled for (only
+  `"arizona_lower_desert"` exists). **Informational: nothing reads it.** It does not hide a
+  record, filter the gallery or gate a calendar. Because nothing gates by region, a
+  frost-relative calendar on such a record is read in every climate, so a window that
+  holds only for the low desert (an autumn-sown or monsoon-sown crop, a short-day crop) is
+  left out of the record rather than shipped (its `notes` says so). Region gating would be
+  a separate decision.
+- `uncertain_fields`: a list of field names the record's compiler flagged as uncertain. It
+  is a reviewer's aid, not a confidence model; no UI or computation reads it.
+- `notes`: free text about the species (a toxicity warning, why a calendar is missing). It
+  is not the plant instance's `notes`, which the user writes in Plant Details.
+Records without these keys are unchanged. Their provenance (hand-compiled, uncited) is
+stated in `resources/data/PROVENANCE.md` and in the file's top-level `sources` and
+`attribution`.
