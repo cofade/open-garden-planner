@@ -38,6 +38,10 @@ def window(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
     win = GardenPlannerApp()
     qtbot.addWidget(win)
     win.show()
+    # The zoom test measures the canvas viewport: without the exposed window the
+    # viewport is still the pre-layout size, and a slower (coverage) run measured
+    # it before and after the layout (CI coverage shard, #1196).
+    qtbot.waitExposed(win)
     try:
         yield win
     finally:
