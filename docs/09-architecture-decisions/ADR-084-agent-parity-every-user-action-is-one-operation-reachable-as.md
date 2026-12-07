@@ -1887,9 +1887,14 @@ autonomous #826 run; the owner may overrule each.
   `core.sim_clock.MIN_PLAN_DATE`/`MAX_PLAN_DATE` plan date range; the dialog shows a stored
   date unchanged (an older out-of-range date survives an unrelated History edit, which sends
   the date only when the user changed it).
-- **The dialog's lab-mode writes run the operations.** `GardenPlannerApp._open_soil_test_dialog`
-  writes every answer that carries ppm - whatever page the dialog shows, so a Lab-to-Kit switch
-  cannot save hidden readings unchecked - through `record_lab_soil_test`; the Save validates
+- **The dialog's lab-mode writes run the operations.** (**Superseded in part, #1190:** the
+  rule that a record carrying ppm is written as laboratory "whatever page the dialog shows" is
+  gone. The stored `mode` decides: a kit save stores no ppm, a lab save carries no hidden Kit
+  value, and a History edit that turns a laboratory record into a kit one runs the explicit
+  `convert_lab_soil_test_to_kit` operation, which the agent calls too and which reuses the kit
+  reading checks; `edit_soil_test` keeps refusing a laboratory record.)
+  `GardenPlannerApp._open_soil_test_dialog`
+  writes every answer whose mode is lab through `record_lab_soil_test`; the Save validates
   BEFORE the dialog accepts, so an empty ppm or an out-of-range date is refused with translated
   feedback and the entered values stay in the open dialog. The History tab's editor does the
   same through `edit_lab_soil_test` (a kit record switched to Lab converts when it names a

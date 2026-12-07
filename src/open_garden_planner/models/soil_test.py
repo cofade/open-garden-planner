@@ -75,13 +75,8 @@ class SoilTestRecord:
                 d[key] = value
         if self.notes:
             d["notes"] = self.notes
-        # Only emit non-default mode to keep diffs minimal for legacy records.
-        # A kit record that holds ppm must say so, or ``from_dict`` would read it as a
-        # pre-``mode`` laboratory record (#1190).
-        if self.mode and (
-            self.mode != "kit" or any(getattr(self, key) is not None for key in LAB_PPM_KEYS)
-        ):
-            d["mode"] = self.mode
+        # Always written: the stored mode is the one thing that says kit or lab (#1190).
+        d["mode"] = self.mode or "kit"
         if self.soil_texture is not None:
             d["soil_texture"] = self.soil_texture
         return d
@@ -112,15 +107,14 @@ class SoilTestRecord:
 
 
 def _stored_mode(data: dict[str, Any]) -> str:
-    """The entry mode of a stored record; the ppm fallback is for legacy records only.
+    """The entry mode of a stored record; the ppm fallback is for an ABSENT key only.
 
-    A record with a ``mode`` key says what it is, whatever else it carries (#1190). A
-    record from before the key existed is a laboratory record exactly when it holds ppm.
+    A record with a ``mode`` key says what it is, whatever else it carries (#1190); an
+    unreadable value (``null``, an unknown word) is a kit record. A record from before
+    the key existed is a laboratory record exactly when it holds ppm.
     """
-    if data.get("mode") in ("kit", "lab"):
-        return str(data["mode"])
-    if "mode" in data and data["mode"] is not None:
-        return "kit"
+    if "mode" in data:
+        return "lab" if data["mode"] == "lab" else "kit"
     return "lab" if any(data.get(key) is not None for key in LAB_PPM_KEYS) else "kit"
 
 

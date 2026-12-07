@@ -120,7 +120,7 @@ def test_the_dialog_preserves_untouched_stored_readings(qtbot: Any) -> None:
     """A one-decimal widget cannot rewrite a measured 0.0 or a 12.345 on a notes edit."""
     record = SoilTestRecord(
         date="2026-04-01", ph=6.45, n_ppm=0.0, p_ppm=12.345, mode="lab", notes="old")
-    dialog = SoilTestDialog(existing_latest=record)
+    dialog = SoilTestDialog(existing_latest=record, edit_mode=True)
     qtbot.addWidget(dialog)
     dialog.set_values(notes="revised")
     result = dialog.result_record()

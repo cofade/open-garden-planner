@@ -66,6 +66,9 @@
     "SetGeoreferenceCommand"
   ],
   "clear_recent_plans": [],
+  "convert_lab_soil_test_to_kit": [
+    "EditSoilTestCommand"
+  ],
   "copy_objects": [],
   "create_arc": [
     "CreateItemCommand"

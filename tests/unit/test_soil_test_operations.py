@@ -272,3 +272,49 @@ def test_edit_refuses_an_empty_test_date(ctx: OpContext) -> None:
         _edit(ctx, record_id, bed, ph=7.0, test_date="")
     assert refused.value.code == "empty_date"
     assert _state(ctx) == before
+
+
+def _convert(ctx: OpContext, record_id: str, bed: str | None, **over: Any) -> dict[str, Any]:
+    from open_garden_planner.ui.operations.garden import convert_lab_soil_test_to_kit
+
+    args: dict[str, Any] = {
+        "record_id": record_id, "bed_id": bed, "ph": 6.5, "n_level": 2, "p_level": None,
+        "k_level": None, "ca_level": None, "mg_level": None, "s_level": None,
+        "soil_texture": None, "test_date": None, "notes": None,
+    }
+    args.update(over)
+    return convert_lab_soil_test_to_kit(ctx, **args)
+
+
+def test_convert_turns_a_lab_record_into_a_kit_record_in_one_undo_step(ctx: OpContext) -> None:
+    """#1190: the one explicit conversion; the ppm is discarded, the id and date stay."""
+    bed = add_bed(ctx)
+    lab = SoilTestRecord(date="2026-04-01", ph=6.0, mode="lab", n_ppm=40.0, n_level=4)
+    add_soil_record(ctx, bed, lab)
+    before = _state(ctx)
+    result = _convert(ctx, lab.id, bed, k_level=0)
+    assert result["action"] == "convert_lab_soil_test_to_kit"
+    rec = ctx.soil_service.get_history(bed).records[0]
+    assert (rec.id, rec.date, rec.mode, rec.n_ppm, rec.n_level, rec.k_level) == (
+        lab.id, "2026-04-01", "kit", None, 2, 0)
+    assert ctx.command_manager.undo_depth == before[1] + 1
+    ctx.command_manager.undo()
+    assert ctx.soil_service.get_history(bed).records[0].to_dict() == lab.to_dict()
+
+
+def test_convert_refuses_what_it_should_leave_alone(ctx: OpContext) -> None:
+    bed = add_bed(ctx)
+    lab = SoilTestRecord(date="2026-04-01", ph=6.0, mode="lab", n_ppm=40.0)
+    kit = SoilTestRecord(date="2026-04-02", ph=6.0, n_level=2)
+    add_soil_record(ctx, bed, lab)
+    add_soil_record(ctx, bed, kit)
+    before = _state(ctx)
+    with pytest.raises(OperationRefused) as not_lab:
+        _convert(ctx, kit.id, bed)
+    assert not_lab.value.code == "not_lab_record"
+    with pytest.raises(ValueError, match="no readings"):  # the kit validator's own check
+        _convert(ctx, lab.id, bed, ph=None, n_level=None)
+    with pytest.raises(OperationRefused) as still_lab:  # edit_soil_test keeps its refusal
+        _edit(ctx, lab.id, bed)
+    assert still_lab.value.code == "lab_record"
+    assert _state(ctx) == before

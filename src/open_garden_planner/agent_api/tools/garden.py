@@ -1473,6 +1473,76 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
         @r.tool(effect="plan_write", gate="write_token", toolset="garden",
                 additive=False, idempotent=True)
+        async def convert_lab_soil_test_to_kit(
+            record_id: str,
+            bed_id: str | None = None,
+            ph: StrictFloat | None = None,
+            n_level: StrictInt | None = None,
+            p_level: StrictInt | None = None,
+            k_level: StrictInt | None = None,
+            ca_level: StrictInt | None = None,
+            mg_level: StrictInt | None = None,
+            s_level: StrictInt | None = None,
+            soil_texture: str | None = None,
+            test_date: str | None = None,
+            notes: str | None = None,
+        ) -> RecordWriteResult:
+            """Turn a laboratory soil test into a kit soil test (#1190).
+
+            The one explicit conversion: the test's ppm readings are DISCARDED and the test
+            is REPLACED by exactly the kit readings you pass (a reading you leave out is
+            cleared). The test's id stays, and so does its date unless you pass test_date.
+            ONE call is ONE undo step: a single Ctrl+Z restores the laboratory test with
+            its ppm readings. The Soil Test dialog's History editor runs this same operation
+            when its Save turns a laboratory record into a kit one.
+
+            The values are checked as record_soil_test checks them, on the Rapitest KIT
+            scale: n_level, p_level, k_level 0-4; ca_level, mg_level, s_level 0-2; ph
+            0.0-14.0; soil_texture one of sandy, loamy, clayey, compacted; test_date ISO
+            YYYY-MM-DD and not in the future; at least one reading.
+
+            Refused, leaving the plan and the undo stack untouched, when the test is not
+            found (see list_soil_tests); it is not a laboratory test (use edit_soil_test);
+            a value is invalid or test_date is empty; bed_id is unknown or names an object
+            that holds no soil. Pass bed_id=None for a plan-wide default test.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                record_id: The test's record_id from list_soil_tests.
+                bed_id: Soil-capable bed UUID, or omit for the plan-wide default.
+                ph: Measured pH, 0.0-14.0.
+                n_level: Nitrogen kit level, 0-4.
+                p_level: Phosphorus kit level, 0-4.
+                k_level: Potassium kit level, 0-4.
+                ca_level: Calcium kit level, 0-2.
+                mg_level: Magnesium kit level, 0-2.
+                s_level: Sulfur kit level, 0-2.
+                soil_texture: sandy, loamy, clayey or compacted.
+                test_date: ISO date; omit to keep the test's date (an empty text is refused).
+                notes: Free-text detail.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "convert_lab_soil_test_to_kit",
+                    record_id=record_id,
+                    bed_id=bed_id,
+                    ph=ph,
+                    n_level=n_level,
+                    p_level=p_level,
+                    k_level=k_level,
+                    ca_level=ca_level,
+                    mg_level=mg_level,
+                    s_level=s_level,
+                    soil_texture=soil_texture,
+                    test_date=test_date,
+                    notes=notes,
+                )
+            )
+            return RecordWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
         async def edit_lab_soil_test(
             record_id: str,
             ppm: dict[str, StrictFloat],

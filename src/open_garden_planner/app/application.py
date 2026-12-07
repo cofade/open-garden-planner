@@ -120,6 +120,26 @@ _SIDEBAR_DEFAULT_WIDTH = 450
 
 
 
+def _is_untouched_lab_add(form_record: Any, existing: Any) -> bool:
+    """True for an OK on an add form that opened on a Lab record and entered no reading.
+
+    The add form starts with empty ppm (#1190), so pressing OK without touching it is a
+    no-op, not an "enter at least one reading" refusal: everything but the ppm equals
+    the record it opened on.
+    """
+    import dataclasses
+
+    from open_garden_planner.models.soil_test import LAB_PPM_KEYS
+
+    if existing is None or form_record.mode != "lab" or existing.mode != "lab":
+        return False
+    if any(getattr(form_record, key) is not None for key in LAB_PPM_KEYS):
+        return False
+    return _records_equivalent(
+        form_record, dataclasses.replace(existing, **dict.fromkeys(LAB_PPM_KEYS))
+    )
+
+
 def _records_equivalent(a: object, b: object) -> bool:
     """True iff two SoilTestRecord instances match field-by-field, ignoring id and date.
 
@@ -6432,6 +6452,8 @@ class GardenPlannerApp(QMainWindow):
             latest_after = self._soil_service.get_history(target_id).latest
             if _should_skip_add_after_dialog(record, existing, latest_after):
                 return False
+            if _is_untouched_lab_add(record, existing):
+                return False
             if record.mode == "lab":
                 # Routed by the STORED mode, never by the presence of ppm (#1190): the
                 # dialog nulls the hidden Lab page's readings in a kit save, so a kit
@@ -6529,6 +6551,13 @@ class GardenPlannerApp(QMainWindow):
                 "GardenPlannerApp", "The soil test already has those values"),
             "empty_date": translate(
                 "GardenPlannerApp", "The date is empty"),
+            "lab_record": translate(
+                "GardenPlannerApp", "That soil test is a laboratory record"),
+            "not_lab_record": translate(
+                "GardenPlannerApp", "That soil test is no longer a laboratory record"),
+            "invalid_kit_reading": translate(
+                "GardenPlannerApp",
+                "Enter a pH or a kit level, within its scale, to save this as a kit record"),
         }
 
     def _on_pest_log_requested(self, target_id: str, display_name: str) -> None:

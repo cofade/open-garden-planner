@@ -12,6 +12,12 @@ DE = {
         " [Kit]": " [Testkit]",
     },
     "GardenPlannerApp": {
+        "That soil test is a laboratory record":
+            "Diese Bodenprobe ist eine Laborprobe",
+        "That soil test is no longer a laboratory record":
+            "Diese Bodenprobe ist keine Laborprobe mehr",
+        "Enter a pH or a kit level, within its scale, to save this as a kit record":
+            "Geben Sie einen pH-Wert oder eine Testkit-Stufe innerhalb der Skala ein, um dies als Testkit-Eintrag zu speichern",
         "The active layer is locked; unlock it to add a journal note":
             "Die aktive Ebene ist gesperrt; entsperren Sie sie, um eine Tagebuchnotiz hinzuzufügen",
         "This journal pin is part of a group; ungroup it first":
@@ -29,6 +35,12 @@ ES = {
         " [Kit]": " [Kit]",
     },
     "GardenPlannerApp": {
+        "That soil test is a laboratory record":
+            "Este análisis de suelo es un registro de laboratorio",
+        "That soil test is no longer a laboratory record":
+            "Este análisis de suelo ya no es un registro de laboratorio",
+        "Enter a pH or a kit level, within its scale, to save this as a kit record":
+            "Introduzca un pH o un nivel del kit, dentro de su escala, para guardarlo como registro de kit",
         "The active layer is locked; unlock it to add a journal note":
             "La capa activa está bloqueada; desbloquéala para añadir una nota del diario",
         "This journal pin is part of a group; ungroup it first":
@@ -46,6 +58,12 @@ FR = {
         " [Kit]": " [Kit]",
     },
     "GardenPlannerApp": {
+        "That soil test is a laboratory record":
+            "Cette analyse de sol est un relevé de laboratoire",
+        "That soil test is no longer a laboratory record":
+            "Cette analyse de sol n'est plus un relevé de laboratoire",
+        "Enter a pH or a kit level, within its scale, to save this as a kit record":
+            "Saisissez un pH ou un niveau du kit, dans son échelle, pour l'enregistrer comme relevé de kit",
         "The active layer is locked; unlock it to add a journal note":
             "Le calque actif est verrouillé ; déverrouillez-le pour ajouter une note de journal",
         "This journal pin is part of a group; ungroup it first":
