@@ -263,16 +263,16 @@ class SoilTestDialog(QDialog):
 
     @property
     def explicit_lab_attempt(self) -> bool:
-        """True when a Lab-opening add form was switched away and back to Lab.
+        """True when the form is on Lab after the user visited the other mode.
 
-        A blank form that simply opened on a Lab record is an untouched no-op; one the
-        user deliberately left Lab and returned to is a Lab save attempt, so the caller
-        routes it through the missing-ppm validation (#1190 review).
+        An untouched Lab-opening form is a no-op; a form the user switched from Kit
+        into Lab (or left Lab and returned to it) is a Lab save attempt, so the caller
+        routes it through the missing-ppm validation even when the final fields are
+        blank (#1190 review).
         """
         return (
-            self._initial_mode_index == 1
-            and 0 in self._visited_mode_indexes
-            and self._mode_combo.currentIndex() == 1
+            self._mode_combo.currentIndex() == 1
+            and len(self._visited_mode_indexes) > 1
         )
 
     def _remember_loaded_widgets(self) -> None:

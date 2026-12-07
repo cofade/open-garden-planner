@@ -4923,7 +4923,8 @@ answer is Lab runs `record_lab_soil_test` before the new-report dialog accepts (
 its translated text and keeps the form), while a Kit answer stores no ppm and keeps
 `record_soil_test`'s helper. The History editor's Save runs `edit_lab_soil_test` for a Lab answer
 (a kit record converts when it names a reading and stores no inherited kit levels; an existing
-laboratory record's paired levels survive) or `convert_lab_soil_test_to_kit` for a Kit answer (a
+laboratory record's paired levels survive) or `convert_lab_soil_test_to_kit` when a stored
+laboratory record is saved as Kit (a kit record edited as Kit uses the ordinary edit helper; a
 refusal is shown in the editor and keeps it open). The editor keeps a stored
 pH/ppm reading it did not touch byte for byte, so a notes-only edit cannot turn a measured 0.0
 into blank or round 12.345. Rules a new record tool follows: an

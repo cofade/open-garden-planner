@@ -1500,7 +1500,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             The values are checked as record_soil_test checks them, on the Rapitest KIT
             scale: n_level, p_level, k_level 0-4; ca_level, mg_level, s_level 0-2; ph
             0.0-14.0; soil_texture one of sandy, loamy, clayey, compacted; test_date ISO
-            YYYY-MM-DD and not in the future; at least one reading.
+            YYYY-MM-DD and not in the future; at least one reading. A supplied test_date
+            must also be within the plan's supported range (1971-01-01 to 2999-12-31);
+            omit it to keep the stored date.
 
             Refused, leaving the plan and the undo stack untouched, when the test is not
             found (see list_soil_tests); it is not a laboratory test (use edit_soil_test);
@@ -1520,7 +1522,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 mg_level: Magnesium kit level, 0-2.
                 s_level: Sulfur kit level, 0-2.
                 soil_texture: sandy, loamy, clayey or compacted.
-                test_date: ISO date; omit to keep the test's date (an empty text is refused).
+                test_date: ISO date within the plan's supported range; omit to keep the
+                    test's date (an empty text is refused).
                 notes: Free-text detail.
             """
             result = await anyio.to_thread.run_sync(

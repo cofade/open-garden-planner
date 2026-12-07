@@ -822,3 +822,36 @@ def test_a_sample_deleted_while_the_add_form_is_open_is_still_added(
     assert len(records) == 1
     assert (records[0].date, records[0].ph) == ("2026-04-01", 6.5)
     assert _depth(window) == depth + 2  # the delete and the new sample
+
+
+def test_a_kit_opening_switch_to_lab_is_not_swallowed_by_an_empty_lab_duplicate(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Kit-opening switch to Lab warns even when the live latest is a blank Lab sample."""
+    import datetime
+
+    from open_garden_planner.ui.operations.garden import delete_soil_test
+
+    bed = _add_bed(window)
+    today = datetime.date.today().isoformat()
+    empty_lab = SoilTestRecord(date=today, mode="lab")
+    kit = SoilTestRecord(date=today, ph=6.5, mode="kit")
+    _store(window, bed, empty_lab)
+    _store(window, bed, kit)  # same date, appended last, so the dialog opens on it
+    depth = _depth(window)
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda _p, _t, text, *_a, **_k: warnings.append(text)
+    )
+
+    def delete_kit_switch_lab(dlg: SoilTestDialog) -> None:
+        assert dlg._mode_combo.currentData() == "kit"
+        delete_soil_test(window._agent_host.op_context, record_id=kit.id, bed_id=bed)
+        dlg.set_values(mode="lab")
+        dlg._on_save()
+
+    _run_dialog(window, monkeypatch, bed, delete_kit_switch_lab)
+    assert warnings == ["Enter at least one laboratory reading in ppm"]
+    records = window._soil_service.get_history(bed).records
+    assert len(records) == 1 and records[0].to_dict() == empty_lab.to_dict()
+    assert _depth(window) == depth + 1  # the delete only
