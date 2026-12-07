@@ -208,6 +208,7 @@ def test_a_mixed_selection_drag_commits_the_image_through_the_operation(
     assert QPointF(rect.pos()) - rect_start == delta, "the selection moved together"
     assert view.command_manager.undo_depth == depth + 1, "one undo step for both"
     dragged = item.to_dict()
+    dragged_view = plan_setup._image_view(item)
     view.command_manager.undo()
     assert item.pos() == image_start and rect.pos() == rect_start
     assert item.to_dict() == before
@@ -215,10 +216,13 @@ def test_a_mixed_selection_drag_commits_the_image_through_the_operation(
     assert item.to_dict() == dragged and QPointF(rect.pos()) - rect_start == delta
     view.command_manager.undo()
 
-    plan_setup.move_background_image(
-        view.operation_context, image_id=str(item.image_id), dx=delta.x(), dy=delta.y()
-    )
+    _move_over_mcp(window, qtbot, str(item.image_id), delta.x(), delta.y())
     assert item.to_dict() == dragged, "the mixed drag and the tool save the same position"
+    listed = {
+        i["image_id"]: i
+        for i in plan_setup.list_background_images(view.operation_context)["images"]
+    }[str(item.image_id)]
+    assert (listed["x_cm"], listed["y_cm"]) == (dragged_view["x_cm"], dragged_view["y_cm"])
 
 
 def test_an_image_locked_mid_drag_stays_put_while_the_objects_move(
@@ -237,6 +241,7 @@ def test_an_image_locked_mid_drag_stays_put_while_the_objects_move(
         view.viewport(), Qt.MouseButton.LeftButton, pos=view.mapFromScene(finish)
     )
 
+    assert "locked" in window.statusBar().currentMessage().lower()
     assert item.pos() == image_start, "the refused image is back where the gesture began"
     assert QPointF(rect.pos()) - rect_start == QPointF(40.0, 20.0)
     assert view.command_manager.undo_depth == depth + 1
@@ -245,9 +250,16 @@ def test_an_image_locked_mid_drag_stays_put_while_the_objects_move(
 
 
 def test_two_images_and_a_shape_move_in_one_undo_step(
-    window: GardenPlannerApp, qtbot: Any, png: Path
+    window: GardenPlannerApp, qtbot: Any, png: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     item, rect, view, start = _mixed_setup(window, qtbot, png)
+    builds: list[dict[str, Any]] = []
+    real = plan_setup.background_image_move_command
+    monkeypatch.setattr(
+        plan_setup,
+        "background_image_move_command",
+        lambda ctx, **p: builds.append(p) or real(ctx, **p),
+    )
     second = _import(window, png)
     second.setSelected(True)
     starts = [QPointF(i.pos()) for i in (item, second, rect)]
@@ -255,12 +267,119 @@ def test_two_images_and_a_shape_move_in_one_undo_step(
 
     _drag(qtbot, view, start, start + QPointF(40.0, 20.0))
 
+    assert {c["image_id"] for c in builds} == {str(item.image_id), str(second.image_id)}
     for moved, origin in zip((item, second, rect), starts, strict=True):
         assert QPointF(moved.pos()) - origin == QPointF(40.0, 20.0)
     assert view.command_manager.undo_depth == depth + 1
     view.command_manager.undo()
     for restored, origin in zip((item, second, rect), starts, strict=True):
         assert restored.pos() == origin
+
+
+def test_a_duplicated_image_has_its_own_id_and_moves_alone(
+    window: GardenPlannerApp, qtbot: Any, png: Path
+) -> None:
+    """Edit > Duplicate mints a new image id, so a mixed drag moves the selected copy (#1188)."""
+    from open_garden_planner.ui.operations.editing import duplicate_items
+
+    item, rect, view, _start = _mixed_setup(window, qtbot, png)
+    outcome = duplicate_items(view.operation_context, [item], 0.0, 0.0)
+    copy = next(i for i in outcome.items if isinstance(i, BackgroundImageItem))
+    assert copy.image_id != item.image_id
+    window.canvas_scene.clearSelection()
+    copy.setSelected(True)
+    rect.setSelected(True)
+    original_start, copy_start = QPointF(item.pos()), QPointF(copy.pos())
+    start = copy.mapToScene(copy.boundingRect().center())
+
+    _drag(qtbot, view, start, start + QPointF(40.0, 20.0))
+
+    assert item.pos() == original_start, "the unselected original did not move"
+    assert QPointF(copy.pos()) - copy_start == QPointF(40.0, 20.0)
+
+
+def test_a_plan_with_duplicate_image_ids_loads_with_distinct_ids(
+    window: GardenPlannerApp, png: Path
+) -> None:
+    """A plan saved with two images sharing one id gets a fresh id for the second (#1188)."""
+    from open_garden_planner.core.project import ProjectManager
+
+    item = _import(window, png)
+    record = item.to_dict()
+    first = ProjectManager._deserialize_item(dict(record))
+    second = ProjectManager._deserialize_item(dict(record))
+    assert first.image_id == second.image_id, "the premise: the record repeats the id"
+    from open_garden_planner.core.project import ProjectData
+
+    data = ProjectData(objects=[dict(record), dict(record)])
+    items, *_ = window._project_manager._prepare_scene_data(data)
+    images = [i for i in items if isinstance(i, BackgroundImageItem)]
+    assert len({i.image_id for i in images}) == 2
+
+
+def test_a_pinned_object_still_makes_the_drag_mixed(
+    window: GardenPlannerApp, qtbot: Any, png: Path
+) -> None:
+    """Two images with a FIXED-pinned shape: both commit through the helper, one step,
+    and an image locked mid-gesture is refused (#1188)."""
+    from open_garden_planner.core.constraints import AnchorRef, AnchorType, ConstraintType
+
+    item, rect, view, start = _mixed_setup(window, qtbot, png)
+    second = _import(window, png)
+    second.setSelected(True)
+    ref = AnchorRef(rect.item_id, AnchorType.CENTER)
+    pinned_at = QPointF(rect.pos())
+    window.canvas_scene.constraint_graph.add_constraint(
+        ref, ref, 0.0, constraint_type=ConstraintType.FIXED,
+        target_x=pinned_at.x(), target_y=pinned_at.y(),
+    )
+    starts = [QPointF(item.pos()), QPointF(second.pos()), QPointF(rect.pos())]
+    depth = view.command_manager.undo_depth
+    finish = start + QPointF(40.0, 20.0)
+
+    qtbot.mousePress(view.viewport(), Qt.MouseButton.LeftButton, pos=view.mapFromScene(start))
+    qtbot.mouseMove(view.viewport(), view.mapFromScene(finish))
+    second.locked = True
+    qtbot.mouseRelease(
+        view.viewport(), Qt.MouseButton.LeftButton, pos=view.mapFromScene(finish)
+    )
+
+    assert QPointF(second.pos()) == starts[1], "the image locked mid-drag was refused"
+    assert QPointF(item.pos()) - starts[0] == QPointF(40.0, 20.0)
+    assert rect.pos() == starts[2]
+    assert view.command_manager.undo_depth == depth + 1
+    view.command_manager.undo()
+    assert item.pos() == starts[0]
+
+
+def test_an_image_only_drag_bypasses_the_helper_and_undoes_in_one_step(
+    window: GardenPlannerApp, qtbot: Any, png: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    item = _import(window, png)
+    second = _import(window, png)
+    calls: list[Any] = []
+    monkeypatch.setattr(
+        plan_setup, "background_image_move_command", lambda *_a, **k: calls.append(k)
+    )
+    view = window.canvas_view
+    view.set_zoom(1.0)
+    view.resize(1200, 900)
+    view.show()
+    qtbot.waitExposed(view)
+    view.centerOn(item.sceneBoundingRect().center())
+    window.canvas_scene.clearSelection()
+    item.setSelected(True)
+    second.setSelected(True)
+    starts = [QPointF(item.pos()), QPointF(second.pos())]
+    depth = view.command_manager.undo_depth
+    start = item.mapToScene(item.boundingRect().center())
+
+    _drag(qtbot, view, start, start + QPointF(40.0, 20.0))
+
+    assert calls == []
+    assert view.command_manager.undo_depth == depth + 1
+    view.command_manager.undo()
+    assert [QPointF(item.pos()), QPointF(second.pos())] == starts
 
 
 def test_a_mouse_drag_and_the_tool_save_the_same_position(

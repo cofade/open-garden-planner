@@ -656,6 +656,17 @@ def move_command(
     return command
 
 
+def combine_commands(commands: Sequence[Command]) -> Command:
+    """ONE undo step for several commands: the lone one itself, else a ``CompoundCommand``."""
+    from open_garden_planner.core.commands import CompoundCommand
+
+    if len(commands) == 1:
+        return commands[0]
+    return CompoundCommand(
+        list(commands), commands[0].description, english_description=commands[0].english_description
+    )
+
+
 def reconcile_bed_membership_command(
     ctx: OpContext,
     item: Any,

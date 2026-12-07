@@ -4393,6 +4393,13 @@ class CanvasView(QGraphicsView):
         # builder and its move is the operation's own command, built by the same helper,
         # so it rides in the selection's ONE undo step and saves the tool's position.
         image_commands, item_deltas = self._split_background_image_moves(item_deltas)
+        if image_commands and not item_deltas:
+            # No object moved (a pinned one): the accepted images still commit as ONE step.
+            from open_garden_planner.ui.operations.objects import combine_commands
+
+            self._command_manager.execute(combine_commands(image_commands))
+            self._clear_drag_tracking()
+            return
 
         # Propagate parent (bed/container/trellis) movement to child plants: the
         # same contained plants the nudge and the agent's moves take (#813).
@@ -4506,7 +4513,11 @@ class CanvasView(QGraphicsView):
 
         images = [(i, d) for i, d in item_deltas if isinstance(i, BackgroundImageItem)]
         rest = [(i, d) for i, d in item_deltas if not isinstance(i, BackgroundImageItem)]
-        if not images or not rest:
+        # Mixed is decided by who was in the gesture at press, not by who moved: an
+        # object a FIXED constraint pins has no delta but is still in the selection.
+        tracked = [*self._drag_start_positions, *self._constraint_propagated_starts]
+        selection_is_mixed = any(not isinstance(i, BackgroundImageItem) for i in tracked)
+        if not images or not (rest or selection_is_mixed):
             return [], item_deltas
         commands: list[Command] = []
         for image, delta in images:

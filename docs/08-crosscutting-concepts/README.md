@@ -1567,8 +1567,12 @@ the operation it triggers, or why it changes no data. Build it through
   same `MoveItemsCommand`), then wraps it with the objects' command in ONE
   `CompoundCommand`: one undo step, and the image saves the position the tool saves. An
   image the helper refuses (locked or removed mid-gesture) stays at its start with the
-  reason in the status bar while the objects still move. Two or more images with no
-  object still use the generic builder. Pinned by
+  reason in the status bar while the objects still move. Mixed is decided by who was in
+  the selection at press, so a drag whose only object is pinned by a FIXED constraint is
+  still mixed and commits its images in one step. Edit > Duplicate and Paste mint a fresh
+  `image_id` for an image copy (`_strip_item_ids`), and a plan loaded with a repeated id
+  gets a fresh one for the later image, so the operation always addresses the image you
+  selected. Two or more images with no object still use the generic builder. Pinned by
   `test_a_mixed_selection_drag_commits_the_image_through_the_operation`.
 - **Old sites are counted, not migrated.** The `g7` section of
   `quality/agent-parity-baseline.json` (shared with gates G1-G3) holds the undeclared sites per
