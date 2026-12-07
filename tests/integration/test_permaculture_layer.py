@@ -59,7 +59,8 @@ def test_drop_edit_undo_roundtrip_filter_preset(qtbot, tmp_path):
     dialog = PlantSearchDialog(PlantAPIManager())
     qtbot.addWidget(dialog)
     dialog.trait_filters.function_buttons["nitrogen_fixer"].setChecked(True)
-    assert dialog.results_list.count() == 4
+    # The bundled nitrogen fixers: 4 temperate legumes + 7 Arizona records (#1042, section 8.26).
+    assert dialog.results_list.count() == 11
     dialog.reject()
 
 

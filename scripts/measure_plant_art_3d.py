@@ -335,7 +335,7 @@ def shapes(_args: argparse.Namespace) -> None:
         held.append(t.shape_bytes(recipe, 1, height, spread / 2.0))
     print("largest plant per archetype (every recipe x six sizes x five ids), triangles:")
     print("  " + ", ".join(f"{a} {n:,}" for a, n in sorted(triangles.items(), key=lambda kv: -kv[1])))
-    print(f"a remembered shape (123 recipes at mature size): min {min(held):,} bytes, "
+    print(f"a remembered shape (128 recipes at mature size): min {min(held):,} bytes, "
           f"mean {sum(held) / len(held):,.0f}, max {max(held):,}")
     cap = t.SHAPE_CACHE_BYTES
     print(f"the cache holds {cap / 2**20:.0f} MB: {cap / max(held):,.0f} of the largest shapes, "

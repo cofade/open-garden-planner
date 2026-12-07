@@ -21,6 +21,7 @@ DE = {
     "CanvasView": {"Mulch": "Mulch"},
     "GalleryData": {"Mulch": "Mulch"},
     "ObjectType": {"Mulch": "Mulch"},
+    "PolygonTool": {"A mulch area needs corners that span both directions.": "Eine Mulchfläche braucht Eckpunkte, die in beide Richtungen reichen."},
 }
 
 ES = {
@@ -39,6 +40,7 @@ ES = {
     "CanvasView": {"Mulch": "Mantillo"},
     "GalleryData": {"Mulch": "Mantillo"},
     "ObjectType": {"Mulch": "Mantillo"},
+    "PolygonTool": {"A mulch area needs corners that span both directions.": "Una zona de mantillo necesita esquinas que abarquen ambas direcciones."},
 }
 
 FR = {
@@ -57,6 +59,7 @@ FR = {
     "CanvasView": {"Mulch": "Paillis"},
     "GalleryData": {"Mulch": "Paillis"},
     "ObjectType": {"Mulch": "Paillis"},
+    "PolygonTool": {"A mulch area needs corners that span both directions.": "Une zone de paillis a besoin de coins qui s'étendent dans les deux directions."},
 }
 
 RU = {
@@ -75,4 +78,5 @@ RU = {
     "CanvasView": {"Mulch": "Мульча"},
     "GalleryData": {"Mulch": "Мульча"},
     "ObjectType": {"Mulch": "Мульча"},
+    "PolygonTool": {"A mulch area needs corners that span both directions.": "Участок мульчи должен иметь углы, охватывающие оба направления."},
 }

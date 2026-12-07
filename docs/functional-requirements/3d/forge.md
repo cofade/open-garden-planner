@@ -7,9 +7,9 @@ prefixes: ["FR-3D-FORGE"]
 
 Procedural species models, LODs and phenology (#387, ADR-064).
 
-- **FR-3D-FORGE-01**: All 126 sprite recipes (111 species and 15 categories)
-  have procedural 3D models in 13 archetypes, using shared art traits and no
-  external models. Known heights remain within 3% and crown spread within 10%;
+- **FR-3D-FORGE-01**: All 128 sprite recipes (113 species and 15 categories)
+  have procedural 3D models in 13 recipe archetypes plus the cactus form (#1196),
+  using shared art traits and no external models. Known heights remain within 3% and crown spread within 10%;
   winter structural wood retains ground contact and recorded height. A bulb
   (tulip, daffodil, crocus, iris, lily) reaches its height with its flower: out of
   bloom, inside its leaf window, it stands as its strap leaves, at about 40-60% of

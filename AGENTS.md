@@ -280,12 +280,13 @@ powershell -File smoke.ps1
 
 - The issue tracker is the only work list. Read the issue and the roadmap's
   "Current work" section, then `git status` and `git log --oneline -20`.
-- Current release: **v1.52.0** (2026-12-06). No roadmap phase is active.
+- Current release: **v1.53.0** (2026-12-07). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
 - The plan georeference package (#1041, Part 1, PR #1079) shipped in **v1.52.0**;
   #1041 stays open for the manual edit dialog, coordinate readout and address
-  geocoding. The USDA PLANTS symbol package's #1042 stays open for the Arizona and
-  lower-desert set. Open follow-ups: #1190 (kit/lab ppm leak), #1191 (kit-level
+  geocoding. The USDA PLANTS/Arizona package (#1042, PR #1196) shipped in **v1.53.0**
+  and is closed; #1199 verifies the warning-driving values and #1198 is the owner
+  decision on `regions`. Open follow-ups: #1190 (kit/lab ppm leak), #1191 (kit-level
   scale), #1188 (mixed-selection background-image drag) and #1193 (multi-select
   delete in the custom plant library).
 - Open follow-ups: #1061 (3D backlog smells, `priority: high`), #804 (a year lapse;
@@ -294,6 +295,10 @@ powershell -File smoke.ps1
   serif badge fallback), #1109 (coverage map trial in CI). Owner calls
   wait on #806 (eye-level night), #809, #831 (pane AO) and #1012 (`aoBias` swim).
 - Live decisions that constrain the next change:
+  - Cactus 3D (#1196, ADR-064 addendum 5, §8.29.11): a `barrel=True` recipe is
+    `Traits3D.archetype = "cactus"`; `core/plant_forge/cactus.py` builds it, and the
+    2D caster walk keeps the body shell for a TREE or a cactus only. Read both before
+    touching a plant form or the 2D crown shell.
   - Agent parity (epic #810, ADR-084): P1-P4 and #826 parts 1–2 shipped;
     groups A, B, C of the baseline burnt down (#1160, #1163); next owner decisions (TD-043), Fable review.
     Rules: ADR-084/036 addenda, §8.19, §8.11.8.

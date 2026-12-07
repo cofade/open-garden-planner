@@ -6,7 +6,7 @@ features. Until Phase 17 L1.7 (#385) these tables lived in
 ``scripts/generate_plant_sprites.py`` and the 3D spike kept a copy of the
 palettes. Now there is one home:
 
-- ``scripts/generate_plant_sprites.py`` imports the tables and draws the 126 SVGs
+- ``scripts/generate_plant_sprites.py`` imports the tables and draws the 128 SVGs
   from them (its output is byte-identical to before the move; pinned by
   ``tests/unit/test_plant_sprite_conformance.py``);
 - ``core/scene3d/builders/plants.py`` reads the SAME recipe to build a plant's
@@ -70,6 +70,10 @@ PALETTES: dict[str, dict[str, str]] = {
     "olive": pal("#7d9c4a", "#c3d795", "#46601f", "#6d8a3a", "#2a3c11", "#3e5519"),
     "redleaf": pal("#a04a52", "#d99aa0", "#5c1f28", "#8a3a44", "#3a1016", "#5c1f28"),
     "autumn": pal("#b3703c", "#e8b06a", "#6b3318", "#96562a", "#401c0a", "#6b3318"),
+    # the desert set (#1042): a blue-green cactus and a grey-green succulent,
+    # kept out of the temperate palettes so they read as desert plants
+    "cactus": pal("#5fa87a", "#c8ecc4", "#2f6a48", "#4f9f70", "#164a33", "#2f7050"),
+    "succulent": pal("#7f9f6f", "#d8e8c4", "#42603f", "#6f8f66", "#26381f", "#4a6b48"),
 }
 
 # fruit / berry gradient triads: (highlight, mid, dark)
@@ -115,7 +119,7 @@ FLOWERS: dict[str, tuple[str, str, str]] = {
 
 
 # --------------------------------------------------------------------------- #
-# species table — one compact recipe per species (111)
+# species table — one compact recipe per species (113)
 # --------------------------------------------------------------------------- #
 SPECIES: dict[str, Recipe] = {
     # trees
@@ -327,6 +331,14 @@ SPECIES: dict[str, Recipe] = {
     "bamboo": dict(a="grass", pal="fresh", r=44, n_out=26, leaf_scale=0.85),
     "grape_vine": dict(a="climber", pal="fresh", frilly=True, leaf_scale=1.2,
                        fruit=dict(kind="grape", n=7, size=(1.9, 2.3), per=(8, 12))),
+    # #1042: the desert cacti and succulents (appended for the same reason)
+    # `barrel` selects the cactus form in BOTH views: the plan draws a ribbed disc
+    # seen from above, and traits3d promotes the recipe to the forge's cactus body
+    # (`core/plant_forge/cactus.py`). Every other key here is read by both views.
+    "cactus": dict(a="rosette", pal="cactus", barrel=True, r=33, n_out=11,
+                   leaf_scale=1.0, heart=False),
+    "succulent": dict(a="rosette", pal="succulent", n_out=12, leaf_scale=1.0,
+                      heart=False),
 }
 
 # --------------------------------------------------------------------------- #

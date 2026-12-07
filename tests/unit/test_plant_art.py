@@ -16,7 +16,7 @@ pins the move:
 - the dormant spike's palette copy still equals the shared table (until L1.10).
 
 The sprites themselves are pinned by ``test_plant_sprite_conformance.py``, which
-regenerates all 126 SVGs in memory and compares them with the shipped files.
+regenerates all 128 SVGs in memory and compares them with the shipped files.
 
 **#446 changed the rule** (a plant's name is matched as a whole name, not as a
 substring). The golden was regenerated from the new rule; the rule it replaced
@@ -150,9 +150,9 @@ def test_package_is_stdlib_only(path: Path) -> None:
 
 class TestTables:
     def test_counts(self) -> None:
-        assert len(recipes.SPECIES) == 111
+        assert len(recipes.SPECIES) == 113
         assert len(recipes.CATEGORIES) == 15
-        assert len(recipes.PALETTES) == 9
+        assert len(recipes.PALETTES) == 11
         assert len(recipes.FRUITS) == 19
         assert len(recipes.FLOWERS) == 13
 
@@ -167,7 +167,7 @@ class TestTables:
             assert loaded == packaged and list(loaded) == list(packaged), name
         assert generator.DEFAULT_PALETTE == recipes.DEFAULT_PALETTE == "fresh"
         assert generator.HEDGE_PALETTE == recipes.HEDGE_PALETTE == "dark"
-        assert len(generator.generate_all()) == 126
+        assert len(generator.generate_all()) == 128
 
     @pytest.mark.guard
     def test_the_generator_defines_no_table_of_its_own(self) -> None:
@@ -190,7 +190,7 @@ class TestTables:
     def test_the_generator_needs_nothing_but_the_standard_library(self) -> None:
         """It was a standard-library script before the tables moved out of it, and it
         still is: with PyQt6 and numpy unimportable it loads, imports no app module,
-        and regenerates all 126 sprites without drift. (An ``import
+        and regenerates all 128 sprites without drift. (An ``import
         open_garden_planner.core.plant_art.recipes`` in it looked just as innocent:
         the package's files are stdlib-only — and importing them runs
         ``core/__init__.py``, which loads PyQt6. Review round 1.)"""
@@ -209,7 +209,7 @@ class TestTables:
         result = subprocess.run([sys.executable, "-c", code, str(SCRIPT)], capture_output=True,
                                 text=True, timeout=120, check=False)
         assert result.returncode == 0, result.stderr
-        assert result.stdout.split() == ["126", "0", "0"]
+        assert result.stdout.split() == ["128", "0", "0"]
 
     def test_every_palette_has_the_six_anchors(self) -> None:
         for name, palette in recipes.PALETTES.items():
@@ -271,7 +271,7 @@ def test_the_norway_maple_is_green_and_the_japanese_one_red() -> None:
 class TestResolution:
     def test_the_golden_covers_the_whole_sprite_set(self) -> None:
         answers = {sprite for *_rest, sprite in GOLDEN_ROWS if sprite}
-        assert len(GOLDEN_ROWS) == 1658 and len(answers) == 126
+        assert len(GOLDEN_ROWS) == 1966 and len(answers) == 128
         assert any(sprite is None for *_rest, sprite in GOLDEN_ROWS)
 
     @pytest.mark.parametrize("available", [None, _file_exists, resolve.has_recipe],
@@ -279,7 +279,7 @@ class TestResolution:
     def test_resolve_sprite_answers_the_golden(self, available) -> None:
         """Held to the golden's answers — whichever way availability is asked: the
         2D renderer asks for a file, the 3D builder for a recipe, and the two sets
-        are the same 126 names."""
+        are the same 128 names."""
         wrong = []
         for species, kind, category, expected in GOLDEN_ROWS:
             sprite = resolve_sprite(kind, species, category, available=available)
@@ -295,7 +295,7 @@ class TestResolution:
         exactly the committed rows."""
         script = _load_golden_script()
         assert script.golden_text() == GOLDEN.read_text(encoding="utf-8")
-        assert len(script.cases()) == len(GOLDEN_ROWS) == 1658
+        assert len(script.cases()) == len(GOLDEN_ROWS) == 1966
 
     def test_a_false_friend_of_a_culm_is_not_a_culm(self) -> None:
         """#967: a bare "bamboo" key drew Nandina and Dracaena as culms (rule 2).
@@ -327,6 +327,101 @@ class TestResolution:
         # The rule that made the false friends: a bare key matches any name that
         # contains it. Keeping "bamboo" out of the table is the whole fix.
         assert "bamboo" not in resolve.SPECIES_SPRITES
+
+    def test_the_arizona_false_friends_are_not_their_namesakes(self) -> None:
+        """The same pattern as bamboo: a bare key matches any name that contains it
+        (rule 2), so "pear", "sage", "prunus" and "willow" are kept out of the table.
+        A prickly pear is a cactus, a Texas sage a compact shrub, an apricot no cherry
+        and a desert willow no weeping willow."""
+        for name, kind, was in (
+            ("Prickly Pear", "TREE", "pear_tree"),
+            ("Opuntia ficus-indica", "TREE", "pear_tree"),
+            ("Texas Sage", "SHRUB", "sage"),
+            ("Leucophyllum frutescens", "SHRUB", "sage"),
+            ("Desert Willow", "TREE", "willow"),
+        ):
+            sprite = resolve_sprite(kind, name)
+            assert sprite is not None and sprite.name != was, name
+        # The desert records name a sprite of their own: without one, assigning the
+        # species left the plant with the item's category look (the #1196 manual test).
+        for kind in sorted(PLANT_KINDS):
+            assert resolve_sprite(kind, "Prickly Pear") == SpriteRef("species", "cactus")
+            assert resolve_sprite(kind, "Saguaro") == SpriteRef("species", "cactus")
+            assert resolve_sprite(kind, "Golden Barrel Cactus") == SpriteRef("species", "cactus")
+            assert resolve_sprite(kind, "Agave") == SpriteRef("species", "succulent")
+            assert resolve_sprite(kind, "Aloe Vera") == SpriteRef("species", "succulent")
+            assert resolve_sprite(kind, "Texas Sage") == SpriteRef("categories", "compact_shrub")
+        # The real ones still answer, by whole name or by rule 3.
+        for name, stem in (
+            ("Pear", "pear_tree"), ("Pear Tree", "pear_tree"), ("Pyrus communis", "pear_tree"),
+            ("Sage", "sage"), ("Garden Sage", "sage"), ("Salvia officinalis", "sage"),
+            ("Willow", "willow"), ("Weeping Willow", "willow"), ("Salix babylonica", "willow"),
+        ):
+            assert resolve_sprite("TREE", name) == SpriteRef("species", stem), name
+        for key in ("pear", "sage", "prunus", "willow"):
+            assert key not in resolve.SPECIES_SPRITES
+
+    def test_an_exact_name_wins_before_a_fuzzy_one(self) -> None:
+        """#1196 review: an alternate common name must not defeat the record's
+        exact scientific name. "Indian Fig" contains "fig" and would draw a fig
+        tree; "Texas Silverleaf" has no species sprite but its exact category
+        alias answers."""
+        from open_garden_planner.core.plant_art.resolve import species_name_for_record
+
+        for common, scientific, expected, group, name in (
+            ("Indian Fig", "Opuntia ficus-indica", "Opuntia ficus-indica",
+             "species", "cactus"),
+            ("Barbary Fig", "Opuntia ficus-indica", "Opuntia ficus-indica",
+             "species", "cactus"),
+            ("Texas Silverleaf", "Leucophyllum frutescens", "Texas Silverleaf",
+             "categories", "compact_shrub"),
+        ):
+            record = {"common_name": common, "scientific_name": scientific}
+            chosen = species_name_for_record(record, "TREE")
+            assert chosen == expected
+            assert resolve_sprite("TREE", chosen) == SpriteRef(group, name), common
+
+        # A banyan is a fig: "East Indian Fig Tree" must not become a cactus.
+        banyan = species_name_for_record(
+            {"common_name": "East Indian Fig Tree",
+             "scientific_name": "Ficus benghalensis"}, "TREE")
+        assert banyan == "East Indian Fig Tree"
+        assert resolve_sprite("TREE", banyan) == SpriteRef("species", "fig_tree")
+
+        # No exact answer in either name: the common name stays and the item's
+        # category is the fallback (Water Aloe is not an aloe).
+        water = species_name_for_record(
+            {"common_name": "Water Aloe", "scientific_name": "Stratiotes aloides"}, "TREE")
+        assert water == "Water Aloe"
+        assert resolve_sprite("TREE", water) == SpriteRef("categories", "round_deciduous")
+
+    def test_the_desert_keys_do_not_capture_common_words(self) -> None:
+        """The keys are whole names or genus/species names. A bare "aloe" made the
+        aquatic Water Aloe a succulent, a bare "cactus" made the Euphorbia Pencil
+        Cactus a barrel, and "American aloe" made "American" one by rule 3."""
+        for name in ("Water Aloe", "Pencil Cactus", "American"):
+            sprite = resolve_sprite("TREE", name)
+            assert sprite not in (
+                SpriteRef("species", "cactus"), SpriteRef("species", "succulent")), name
+        # The generic labels still answer by the whole names that contain them.
+        assert resolve_sprite("TREE", "Cactus") == SpriteRef("species", "cactus")
+        assert resolve_sprite("TREE", "Aloe") == SpriteRef("species", "succulent")
+        assert resolve_sprite("TREE", "Agave") == SpriteRef("species", "succulent")
+
+    def test_an_apricot_is_not_a_cherry(self) -> None:
+        for name in ("Apricot Tree", "Apricot", "Prunus armeniaca"):
+            sprite = resolve_sprite("TREE", name)
+            assert sprite == SpriteRef("species", "peach_tree"), name
+        # the stone fruits that have a sprite keep it, and the genus names the rest
+        assert resolve_sprite("TREE", "Prunus avium") == SpriteRef("species", "cherry_tree")
+        assert resolve_sprite("TREE", "Prunus domestica") == SpriteRef("species", "plum_tree")
+        assert resolve_sprite("TREE", "Prunus persica") == SpriteRef("species", "peach_tree")
+
+    def test_both_arizona_palms_are_palms(self) -> None:
+        for name in ("Date Palm", "Phoenix dactylifera", "Mexican Fan Palm",
+                     "Washingtonia robusta"):
+            for kind in sorted(PLANT_KINDS):
+                assert resolve_sprite(kind, name) == SpriteRef("categories", "palm"), (name, kind)
 
     def test_the_2d_renderer_resolves_through_it(self, qtbot, monkeypatch) -> None:
         from open_garden_planner.core import plant_renderer
@@ -643,7 +738,8 @@ class TestTheNameIsMatchedAsAWholeName:
     @pytest.mark.guard
     def test_the_rule_changes_nothing_else_in_the_bundled_data(self) -> None:
         """The blast radius, measured rather than asserted: of the bundled
-        species' 123 names, the new rule changes exactly one name — the melon,
+        species' 164 names, the new rule changes the melon (drawn as an eggplant) and the legacy
+        substring hits of the Arizona set (Prickly Pear and Cowpea drawn as a pea, Roselle as a rose),
         which was drawn as an eggplant — in all three plant kinds; the exact
         category aliases change three more, each drawn with its category's look
         instead of the one its plant kind picks: Lemon Balm (#387), Miscanthus and
@@ -671,20 +767,35 @@ class TestTheNameIsMatchedAsAWholeName:
             ("Windmill Palm", "PERENNIAL", "categories/flowering_perennial", "categories/palm"),
             ("Windmill Palm", "SHRUB", "categories/spreading_shrub", "categories/palm"),
             ("Windmill Palm", "TREE", "categories/round_deciduous", "categories/palm"),
+            ("Date Palm", "PERENNIAL", "categories/flowering_perennial", "categories/palm"),
+            ("Date Palm", "SHRUB", "categories/spreading_shrub", "categories/palm"),
+            ("Date Palm", "TREE", "categories/round_deciduous", "categories/palm"),
+            ("Mexican Fan Palm", "PERENNIAL", "categories/flowering_perennial", "categories/palm"),
+            ("Mexican Fan Palm", "SHRUB", "categories/spreading_shrub", "categories/palm"),
+            ("Mexican Fan Palm", "TREE", "categories/round_deciduous", "categories/palm"),
+            ("Texas Sage", "PERENNIAL", "categories/flowering_perennial", "categories/compact_shrub"),
+            ("Texas Sage", "SHRUB", "categories/spreading_shrub", "categories/compact_shrub"),
+            ("Texas Sage", "TREE", "categories/round_deciduous", "categories/compact_shrub"),
+            ("Cowpea", "PERENNIAL", "species/pea", "categories/flowering_perennial"),
+            ("Cowpea", "SHRUB", "species/pea", "categories/spreading_shrub"),
+            ("Cowpea", "TREE", "species/pea", "categories/round_deciduous"),
+            ("Roselle", "PERENNIAL", "species/rose", "categories/vegetable"),
+            ("Roselle", "SHRUB", "species/rose", "categories/vegetable"),
+            ("Roselle", "TREE", "species/rose", "categories/vegetable"),
         ]
 
     @pytest.mark.guard
     def test_the_change_is_small_and_measured(self) -> None:
-        """92 of the golden's 1,624 answers change, and 52 distinct (name, before,
-        after) triples are involved: 80 / 41 until #940 added its five species —
+        """114 of the golden's 1,966 answers change, and 72 distinct
+        (name, before, after) triples are involved: 80 / 41 until #940 added its five species —
         the two category aliases, the new sprites' own file stems, and "palm",
         which the old substring rule would draw as the Japanese maple (it is
         inside "acer palmatum"). The number is pinned so that a later change to the rule is a
         deliberate act with a visible number attached."""
         script = _load_golden_script()
         rows = script.legacy_diff()
-        assert len(rows) == 92
-        assert len({(name, was, now) for name, _kind, _cat, was, now in rows}) == 52
+        assert len(rows) == 114
+        assert len({(name, was, now) for name, _kind, _cat, was, now in rows}) == 72
 
     def test_recipe_for_and_resolve_recipe(self) -> None:
         assert recipe_for(SpriteRef("species", "tomato")) is recipes.SPECIES["tomato"]
@@ -701,7 +812,7 @@ class TestTheNameIsMatchedAsAWholeName:
         from open_garden_planner.core.object_types import ObjectType
 
         plants = json.loads(BUNDLED.read_text(encoding="utf-8"))["plants"]
-        assert len(plants) == 123
+        assert len(plants) == 164
         species_sprites = 0
         for record in plants:
             name = record["common_name"]
@@ -714,7 +825,7 @@ class TestTheNameIsMatchedAsAWholeName:
                 assert path is not None
                 assert (path.parent.name, path.stem) == (sprite.group, sprite.name), name
             species_sprites += resolved[0].group == "species"
-        assert species_sprites == 107  # the other 16 take a category recipe
+        assert species_sprites == 118  # the other 46 take a category recipe
 
 
 class TestTraits3D:
@@ -766,7 +877,7 @@ class TestTraits3D:
         assert allowed_2d_hexes >= BARK_COLORS
 
         all_traits = [*SPECIES_TRAITS.values(), *CATEGORY_TRAITS.values()]
-        assert len(all_traits) == 126
+        assert len(all_traits) == 128
         for t in all_traits:
             assert t.crown.shape in CROWN_SHAPES, t.sprite
             assert 0.0 <= t.crown.trunk_share <= 0.78, t.sprite
@@ -866,6 +977,3 @@ class TestTraits3D:
             if any(k in raw for k in ("fruit", "fruit2", "pods", "bulb")):
                 assert len(t.fruit_months) >= 1, f"{t.sprite} has fruit/pod/bulb feature but no fruit_months"
         assert set(HARVEST_WINDOWS_WEEKS) <= set(SPECIES_TRAITS)
-
-
-

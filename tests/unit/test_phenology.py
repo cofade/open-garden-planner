@@ -524,7 +524,7 @@ class TestL35Scrubbing300PlantsPerformance:
 
     @pytest.mark.perf
     def test_scrubbing_300_plants_under_16ms(self) -> None:
-        # Build 300 plant records cycling across all 123 recipes
+        # Build 300 plant records cycling across all 128 recipes
         records = [
             _plant_record(
                 ALL_SPRITES[i % len(ALL_SPRITES)],
