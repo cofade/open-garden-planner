@@ -209,6 +209,11 @@
     "state": "CLOSED",
     "title": "Agent parity: record and edit a laboratory (ppm) soil test (Fable P0-2; epic #810)"
   },
+  "1170": {
+    "is_pr": false,
+    "state": "CLOSED",
+    "title": "Agent parity: move a background image (Fable P0-3; epic #810)"
+  },
   "1174": {
     "is_pr": false,
     "state": "CLOSED",
@@ -226,7 +231,7 @@
   },
   "1188": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "2D canvas: a mixed-selection drag with a background image does not commit through move_background_image (follow-up of #1170)"
   },
   "1190": {
@@ -263,6 +268,11 @@
     "is_pr": true,
     "state": "MERGED",
     "title": "feat(US-4.8): Organized sidebar with collapsible tool panels"
+  },
+  "1200": {
+    "is_pr": true,
+    "state": "MERGED",
+    "title": "fix(canvas): commit a mixed-selection drag's background image through the move_background_image helper (#1188)"
   },
   "16": {
     "is_pr": true,
