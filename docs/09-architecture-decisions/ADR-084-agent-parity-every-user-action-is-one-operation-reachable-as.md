@@ -1948,10 +1948,11 @@ autonomous #826 run; the owner may overrule each.
   live preview, resets to the gesture's start and commits through the same operation.
   `binding.py` has no declaration form for a mouse gesture, so G7 does not count it; the
   drag is not a menu entry, a signal connection or a key test.
-- **A mixed selection is not this operation.** A lone image's drag commits through
-  `move_background_image`; a drag that also carries objects keeps the generic
-  `MoveItemsCommand` path, because the operation addresses one image. Section 8.9.23
-  records the limitation, pinned by `test_a_mixed_selection_drag_keeps_the_generic_command`.
+- **A mixed selection shares the operation's command (#1188).** A lone image's drag commits
+  through `move_background_image`; a drag that also carries objects builds the image's move
+  with `background_image_move_command` (the operation's own validation and
+  `MoveItemsCommand`) and runs it in the selection's one `CompoundCommand`. Section 8.9.23
+  records it, pinned by `test_a_mixed_selection_drag_commits_the_image_through_the_operation`.
 - **Delivered in the canvas follow-up package (#1170, #1174).**
 
 ## ADR-084 addendum: a locked layer protects what a bed carries and a paste restores (#1174)

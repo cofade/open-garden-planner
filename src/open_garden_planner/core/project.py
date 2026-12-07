@@ -2336,6 +2336,26 @@ class ProjectManager(QObject):
 
             deserialized_items.append(item)
 
+        # A plan saved by a build whose Duplicate copied ``image_id`` holds two images
+        # with one id; ``resolve_image`` takes the first, so a move addressed to the
+        # second would move the first. The later image gets a fresh id (#1188).
+        from uuid import uuid4
+
+        from open_garden_planner.ui.canvas.items import BackgroundImageItem
+
+        seen_image_ids: set[UUID] = set()
+
+        def _repair_image_ids(items: list[QGraphicsItem]) -> None:
+            for item in items:
+                if isinstance(item, BackgroundImageItem):
+                    if item.image_id in seen_image_ids:
+                        item._image_id = uuid4()
+                    seen_image_ids.add(item.image_id)
+                if hasattr(item, "childItems"):
+                    _repair_image_ids(item.childItems())
+
+        _repair_image_ids(deserialized_items)
+
         # Let Qt compute rotation, image calibration and aggregate group bounds.
         # Check the detached graph before any active-document mutation, rather
         # than maintaining a second implementation of Qt transform arithmetic.

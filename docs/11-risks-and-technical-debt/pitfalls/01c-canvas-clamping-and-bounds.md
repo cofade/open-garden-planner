@@ -19,3 +19,11 @@ The canvas clamp (`CanvasView._clamp_items_to_canvas`, the delta clamps and the 
 - **Source:** #825 (`geometry_apply._resize_geometry` and `CircleItem.set_radius_centered` solved a member's anchor with `mapToScene`; the GUI nudge still moves a grouped constraint partner in the wrong frame, pinned in `test_constrained_gui_matrix.py`)
 - **Status:** standing
 - **Legacy:** none (new entry)
+
+### PF-CAN-82
+
+- **Rule:** A mixed-selection drag that holds a background image builds the image's move with the operation's own helper (`ui/operations/plan_setup.background_image_move_command`), never in the generic drag builder, and rides it in the selection's ONE command through `move_command(links=...)`. Do not construct a `CompoundCommand` in `canvas_view` (gate G1 counts it) and do not let a second move path for an image grow: the tool and the drag must save one position.
+- **Pinned by:** `tests/integration/test_background_image_move.py::test_a_mixed_selection_drag_commits_the_image_through_the_operation`; `tests/integration/test_background_image_move.py::test_an_image_locked_mid_drag_stays_put_while_the_objects_move`
+- **Source:** #1188 (follow-up of #1170)
+- **Status:** standing
+- **Legacy:** none (new entry)

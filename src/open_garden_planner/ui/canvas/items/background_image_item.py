@@ -425,6 +425,7 @@ class BackgroundImageItem(QGraphicsPixmapItem):
         """
         if getattr(self, "_is_placeholder", False) and getattr(self, "_raw_dict", None):
             res = self._raw_dict.copy()
+            res["image_id"] = str(self._image_id)
             res["position"] = {"x": self.pos().x(), "y": self.pos().y()}
             return res
 
