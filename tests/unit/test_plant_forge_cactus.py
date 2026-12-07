@@ -159,6 +159,24 @@ class TestTheCactusForm:
         assert body.size > 20
         assert float(body.max() / body.min()) > 1.12
 
+    def test_a_basal_pup_never_lifts_the_barrel(self) -> None:
+        """The shared fit lifts the plant to its lowest vertex: a pup below z = 0
+        would leave the main barrel standing in the air (review 4, P1)."""
+        def plan_for(seed: int):
+            mixed = ((seed * 2654435761) ^ 0x1196CA27) & 0xFFFFFFFFFFFFFFFF
+            return plan_cactus(100.0, 100.0, np.random.default_rng(mixed))
+
+        seed = next(seed for seed in range(64) if plan_for(seed).arms)
+        for arm in plan_for(seed).arms:
+            # The arm's bottom rim is its lowest point; the rib crest adds 8.5 %.
+            lowest = arm.z_cm - 0.56 * 1.085 * arm.radius_cm * math.sin(arm.tilt)
+            assert lowest >= 1.0 - 1e-6
+        parts = forge_plant(CACTUS, 100.0, 100.0, seed=seed, lod=LOD0, cache=None)
+        z = np.concatenate([part.mesh.positions[:, 2] for part in parts])
+        assert float(z.min()) == pytest.approx(0.0, abs=1e-4)
+        # The body's own bottom ring and cap sit on the ground (44 + 45 at LOD0).
+        assert int(np.count_nonzero(z < 1e-3)) >= 40
+
     def test_a_cactus_makes_no_seasonal_claim(self) -> None:
         traits = traits_for(CACTUS)
         assert traits.deciduous is False

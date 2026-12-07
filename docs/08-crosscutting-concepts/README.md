@@ -9920,7 +9920,8 @@ that is how the 2D generator draws its top-down disc; a flag, `barrel=True`, is 
 only statement that the plant is a cactus. `traits3d` promotes a barrel recipe to
 `Traits3D.archetype = "cactus"`, and `core/plant_forge/cactus.py` builds it: a ribbed
 lathe whose 11 ridges come from the recipe's `n_out`, a barrel when the height is at
-most 2.1 × the spread (Golden Barrel) and a column otherwise (Prickly Pear, Saguaro);
+most 2.1 × the radius, 1.05 × the spread (Golden Barrel), and a column otherwise
+(Prickly Pear, Saguaro);
 side arms are opposite pairs of equal reach, because a lone arm makes the fit's
 bounding box lopsided and the fit's `REACH_MAX` clamp then shrinks the whole plant.
 Pale areole discs and spines sit on every crest; the body is green from the ground up
@@ -9928,8 +9929,8 @@ and carries no seasonal part. The 2D sprite and its archetype letter do not chan
 The 2D sun model reads the same form: `crown_shadow_shell` casts the body's ellipsoid
 (0.85 x the canopy radius, from the ground to the top), not the footprint prism that
 PR #1050 removed from tree crowns; the arms are not separately cast.
-Measured at LOD0/1/2: Prickly Pear (500 × 200 cm) 2552/1386/396 triangles, Golden
-Barrel (100 × 50 cm) 1320/594/220, Saguaro (1500 × 75 cm) 3784/2178/572; the form is
+Measured at LOD0/1/2: Prickly Pear (500 × 200 cm) 2189/1232/396 triangles, Golden
+Barrel (100 × 50 cm) 1155/528/220, Saguaro (1500 × 75 cm) 3223/1936/572; the form is
 in `tests/unit/test_plant_forge_cactus.py`.
 
 `lod.py` caps total triangles at 25,000 / 6,000 / 800. Camera distances up to

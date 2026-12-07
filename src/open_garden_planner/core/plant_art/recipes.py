@@ -332,9 +332,9 @@ SPECIES: dict[str, Recipe] = {
     "grape_vine": dict(a="climber", pal="fresh", frilly=True, leaf_scale=1.2,
                        fruit=dict(kind="grape", n=7, size=(1.9, 2.3), per=(8, 12))),
     # #1042: the desert cacti and succulents (appended for the same reason)
-    # `barrel` is a 2D-only shape: the plan draws a ribbed cactus seen from above,
-    # while the 3D builder keeps the shared rosette form until it has a cactus
-    # builder of its own. Every other key here is read by both views.
+    # `barrel` selects the cactus form in BOTH views: the plan draws a ribbed disc
+    # seen from above, and traits3d promotes the recipe to the forge's cactus body
+    # (`core/plant_forge/cactus.py`). Every other key here is read by both views.
     "cactus": dict(a="rosette", pal="cactus", barrel=True, r=33, n_out=11,
                    leaf_scale=1.0, heart=False),
     "succulent": dict(a="rosette", pal="succulent", n_out=12, leaf_scale=1.0,

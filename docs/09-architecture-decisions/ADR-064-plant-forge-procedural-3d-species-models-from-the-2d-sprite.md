@@ -358,7 +358,7 @@ carry a 3D form.
 the 2D recipe tables. A barrel recipe promotes it to `"cactus"` (the recipe's `a`
 stays `"rosette"` for the sprite generator and the v0 silhouette map). The forge
 builds `core/plant_forge/cactus.py`: a ribbed lathe from the recipe's `n_out`, a
-barrel when height ≤ 2.1 × spread and a column otherwise, side arms in opposite
+barrel when height ≤ 2.1 × radius (1.05 × spread) and a column otherwise, side arms in opposite
 pairs of equal reach (a lone arm makes the fit's bounding box lopsided and its
 `REACH_MAX` clamp shrinks the plant), pale areole discs and spines, and no seasonal
 part. The form is green from the ground up; its body is the foliage part, not wood.

@@ -92,7 +92,8 @@ def plan_cactus(height_cm: float, radius_cm: float, rng: np.random.Generator) ->
 
     The plan's spread is a canopy diameter, not a trunk: a tall cactus' body is a
     share of it and its arms reach toward the circle, so a Saguaro is a slender
-    column rather than a 15 m barrel. A barrel gets at most one basal pup at its foot.
+    column rather than a 15 m barrel. The form splits at height <= 2.1 x radius
+    (1.05 x the spread); a barrel gets at most one basal pup at its foot.
 
     Side arms come in OPPOSITE pairs of equal reach. The forge's fit scales the
     bounding box to the canopy diameter and then holds every foliage vertex inside
@@ -120,9 +121,15 @@ def plan_cactus(height_cm: float, radius_cm: float, rng: np.random.Generator) ->
         if ratio <= 1.4 and int(rng.integers(0, 2)):
             tilt = math.radians(55.0 + 10.0 * float(rng.uniform(0.0, 1.0)))
             length = height_cm * (0.14 + 0.04 * float(rng.uniform(0.0, 1.0)))
+            arm_radius = body_radius * (0.22 + 0.05 * float(rng.uniform(0.0, 1.0)))
+            # The pup's tilted bottom rim is its lowest point. Keep it above the
+            # ground: the shared fit lifts the WHOLE plant to its lowest vertex, so a
+            # pup below z = 0 would leave the main barrel standing in the air.
+            z_cm = height_cm * 0.05
+            lowest = z_cm - 0.56 * (1.0 + _RIB_DEPTH) * arm_radius * math.sin(tilt)
+            z_cm += max(0.0, 1.0 - lowest)
             arms.append(CactusArm(
-                height_cm * 0.05, float(rng.uniform(0.0, 2.0 * math.pi)), tilt, length,
-                body_radius * (0.22 + 0.05 * float(rng.uniform(0.0, 1.0))),
+                z_cm, float(rng.uniform(0.0, 2.0 * math.pi)), tilt, length, arm_radius,
             ))
     else:
         for pair in range(pairs):
@@ -332,11 +339,12 @@ def _spines(
     per_areole: int,
     rng: np.random.Generator,
 ) -> RawGeo:
-    """Splayed, double-sided spine triangles: pale needles on every areole.
+    """Splayed spine triangles: pale needles on every areole.
 
-    A single triangle vanishes from one side (the ``vc`` material culls back faces),
-    so every needle is a pair; three of them splay a third of a turn apart, which
-    reads as a star from any side.
+    The foliage material renders both faces, so one triangle per needle is visible
+    from either side; three of them splay a third of a turn apart, which reads as a
+    star from any side. (The ``vc`` material would cull a lone triangle; this is not
+    that material.)
     """
     if per_areole <= 0 or len(points) == 0:
         return empty_geo()
@@ -376,20 +384,18 @@ def _spines(
         v0[flip], v1[flip] = v1[flip], v0[flip]
         face[flip] *= -1.0
 
+    # ONE triangle per spine: the foliage material renders both faces. A second,
+    # opposite-wound copy would be the same pixels at rest but the wind's flutter runs
+    # along the vertex normal, so the two copies would move apart in animation.
     front = np.stack([v0, v1, v2], axis=1).reshape(-1, 3)
-    back = np.stack([v0, v2, v1], axis=1).reshape(-1, 3)
-    pos = np.concatenate([front, back], axis=0).astype(np.float32)
+    pos = front.astype(np.float32)
     nrm = np.repeat(face.astype(np.float32), 3, axis=0)
-    nrm = np.concatenate([nrm, -nrm], axis=0)
     spine_colour = np.concatenate([
         _SPINE_RGB * rng.uniform(0.82, 1.0, size=(count, 1)),
         np.ones((count, 1)),
     ], axis=1).astype(np.float32)
     col = np.repeat(spine_colour, 3, axis=0)
-    col = np.concatenate([col, col], axis=0)
-
-    tri_index = np.arange(count * 3, dtype=np.uint32).reshape(-1, 3)
-    tri = np.concatenate([tri_index, tri_index + count * 3], axis=0)
+    tri = np.arange(count * 3, dtype=np.uint32).reshape(-1, 3)
     return RawGeo(pos=pos, nrm=nrm.astype(np.float32), col=col,
                   uv=np.zeros((len(pos), 2), dtype=np.float32), tri=tri)
 
@@ -508,6 +514,10 @@ def build_forged_cactus(
     )
     accent_geo = accents if accents is not None else empty_geo()
     foliage = concat_geo([geo, dots, spine_geo])
+    # Never hand the shared fit a vertex below the ground: it lifts the WHOLE plant
+    # to its lowest one, which would leave the barrel's base in the air (review 4).
+    # A pup's or arm's buried sole is clipped here, where it is invisible anyway.
+    foliage.pos[:, 2] = np.maximum(foliage.pos[:, 2], 0.0)
     return fit_forged_parts(empty_geo(), foliage, accent_geo, height_cm, radius_cm)
 
 
