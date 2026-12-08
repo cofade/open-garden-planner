@@ -346,6 +346,30 @@ def rings_intersect(ring_a: Sequence[Point], ring_b: Sequence[Point]) -> bool:
         return False
 
 
+def ring_meets_region(ring: Sequence[Point], outer: Sequence[Point],
+                      holes: Sequence[Sequence[Point]]) -> bool:
+    """Whether ``ring`` covers any ground of the region ``outer`` minus ``holes``.
+
+    ONE even-odd Clipper call: the outer and its holes are the subject, so the
+    region's fill alternates across them, and the ring is the clip. A ring wholly
+    inside a hole meets nothing, while one that starts and ends in two arms of a
+    concave hole (a U-shaped pond) and crosses the painted peninsula between them
+    DOES meet the region — a per-vertex containment test would call it a miss
+    (5th review of #1046).
+    """
+    if len(ring) < 3 or len(outer) < 3:
+        return False
+    clipper = pyclipper.Pyclipper()
+    try:
+        clipper.AddPaths([_to_int(outer), *[_to_int(hole) for hole in holes if len(hole) >= 3]],
+                         pyclipper.PT_SUBJECT, True)
+        clipper.AddPath(_to_int(ring), pyclipper.PT_CLIP, True)
+        return bool(clipper.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_EVENODD,
+                                    pyclipper.PFT_NONZERO))
+    except (pyclipper.ClipperException, ValueError, TypeError):
+        return False
+
+
 def base_offset_cm(base_cm: float | None, elevation_deg: float) -> float:
     """How far along the shadow direction a raised caster's shadow STARTS:
     ``base / tan α``. 0.0 for a caster on the ground — and for a base that is

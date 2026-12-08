@@ -53,7 +53,7 @@ from numpy.typing import NDArray
 from ..shadow_geometry import (
     grown_polygon,
     polyline_round_outline,
-    rings_intersect,
+    ring_meets_region,
     shrunk_polygon,
 )
 from .builders import OBJECT_KINDS, hedges
@@ -77,7 +77,7 @@ from .builders.surfaces import (
 )
 from .builders.surfaces import MAX_BLADES as MAX_LAWN_BLADES
 from .frame import cos_sin, pose_ring
-from .polygon import cw, group_rings, point_in_ring, ring_area
+from .polygon import cw, group_rings, ring_area
 from .record import (
     PARAM_DOOR_WALL,
     PARAM_HEDGE_LEAVES,
@@ -360,18 +360,13 @@ def _ring_meets_regions(points: Sequence[tuple[float, float]],
                         ) -> bool:
     """Whether a closed ring covers any of a target's ground.
 
-    An intersection with an outer is not enough: a ring wholly inside one of the
-    region's holes is off the target's painted area (a courtyard, a pond). Touching
-    an edge encloses no area and is a miss, as is a ring Clipper rejects after
-    quantisation (4th review of #1046).
+    ONE even-odd Clipper call per region: the ring is the clip and the outer plus its
+    holes are the subject, so a ring wholly inside a hole is off the target while a
+    ring that crosses the painted peninsula of a concave hole is on it (5th review of
+    #1046). Touching an edge encloses no area and is a miss, as is a ring Clipper
+    rejects after quantisation.
     """
-    for outer, holes in regions:
-        if not rings_intersect(points, outer):
-            continue
-        if holes and all(any(point_in_ring(x, y, hole) for hole in holes) for x, y in points):
-            continue
-        return True
-    return False
+    return any(ring_meets_region(points, outer, holes) for outer, holes in regions)
 
 
 def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
@@ -471,6 +466,9 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
         if index in mulch_set:
             tlx0, tly0, tlx1, tly1 = tlx0 - grow, tly0 - grow, tlx1 + grow, tly1 + grow
         work = MAX_CUTOUT_FILTER_WORK
+        target_vertices = sum(len(outer) + sum(len(hole) for hole in holes)
+                              for outer, holes in target_regions)
+        exhausted = False
         found: list[tuple[float, tuple[tuple[float, float], ...]]] = []
         for other_index, own, rings, (ox0, oy0, ox1, oy1), cuts_lawn, raised_top in candidates:
             if index in raised_set:   # only a solid standing above its top, in any order
@@ -493,20 +491,30 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
                 if len(ring) > MAX_CUTOUT_VERTICES:
                     continue   # can never be kept: do not even clip it
                 points = [_local(target.transform, float(px), float(py)) for px, py in scene_ring]
-                cost = len(points) + sum(len(outer) + sum(len(hole) for hole in holes)
-                                         for outer, holes in target_regions)
+                cost = len(points) + target_vertices
                 if cost <= work:
                     work -= cost
                     if not _ring_meets_regions(points, target_regions):
                         continue
                 else:
                     # Budget spent: the local box (unrounded, so a touching ring stays).
+                    # This admits rings the exact test would reject, and at the cap that
+                    # could evict a real mask; the block after the loop refuses to rank
+                    # a set the budget could not filter.
+                    exhausted = True
                     lxs = [point[0] for point in points]
                     lys = [point[1] for point in points]
                     if (max(lxs) < tlx0 or min(lxs) > tlx1 or max(lys) < tly0 or min(lys) > tly1):
                         continue
                 local = tuple((round(x, 1) + 0.0, round(y, 1) + 0.0) for x, y in points)
                 found.append((ring_area(ring), local))
+        if found and exhausted and (len(found) > MAX_CUTOUTS
+                                    or sum(len(ring) for _area, ring in found) > MAX_CUTOUT_VERTICES):
+            # The box fallback admitted more masks than the cap can rank, so a truthfully
+            # ranked set is impossible: suppress this target's masks (no optional relief)
+            # rather than let courtyard stones evict the stones painted on the target
+            # (5th review of #1046).
+            found = []
         if found:
             found.sort(key=lambda entry: -entry[0])
             kept: list[tuple[tuple[float, float], ...]] = []

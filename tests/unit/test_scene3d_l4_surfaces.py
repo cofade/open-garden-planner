@@ -342,6 +342,65 @@ def test_a_low_raised_lawn_is_cut_by_a_flat_stone_path_s_stones() -> None:
         "a gap between two stones was cut out")
 
 
+def test_the_box_fallback_never_ranks_a_set_it_could_not_filter(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """5th review of #1046: once the exact filter's budget is spent, the box fallback
+    can admit courtyard stones. If that set is bigger than the cap, ranking it would
+    evict the stones on the lawn, so the target gets no optional relief at all."""
+    monkeypatch.setattr(C, "MAX_CUTOUT_FILTER_WORK", 10)
+    u_shape = ((0.0, 0.0), (300.0, 0.0), (300.0, 8000.0), (200.0, 8000.0),
+               (200.0, 100.0), (100.0, 100.0), (100.0, 8000.0), (0.0, 8000.0))
+    lawn = polygon_record("LAWN", u_shape, None, item_id="lawn")
+    path = dataclasses.replace(
+        line_record("PATH", ((150.0, 7900.0), (150.0, -1000.0)), None, width=20.0,
+                    style="STEPPING_STONES", item_id="steps"),
+        material=Material("PATH", (200, 180, 140, 255), paint=Paint()))
+    records = {"lawn": lawn, "steps": path}
+    with_context(records)
+    assert not records["lawn"].params.get("lawn_cutouts")
+
+
+def test_a_cover_crossing_a_u_shaped_hole_is_still_a_cut_out() -> None:
+    """5th review of #1046: all four corners of a cover can lie in the two arms of a
+    U-shaped pond hole while its body crosses the painted peninsula. The even-odd
+    region clip sees the peninsula; a per-vertex hole test called it a miss."""
+    bed = polygon_record("MULCH", rectangle(400.0, 400.0), None, item_id="bed",
+                         params={"seed": "bed", "surface_pattern": "MULCH"})
+    u_hole = cw(((-50.0, -100.0), (50.0, -100.0), (50.0, 100.0), (30.0, 100.0),
+                 (30.0, -80.0), (-30.0, -80.0), (-30.0, 100.0), (-50.0, 100.0)))
+    bed = dataclasses.replace(bed, holes=((u_hole,),))
+    cover = at(painted(polygon_record("TERRACE_PATIO", rectangle(80.0, 20.0), None,
+                                      item_id="cover")), 0.0, 55.0)
+    records = {"bed": bed, "cover": cover}
+    with_context(records)
+    cuts = records["bed"].params.get("lawn_cutouts", ())
+    assert any(point_in_ring(0.0, 55.0, ring) for ring in cuts), (
+        "the cover over the painted peninsula was dropped")
+
+
+def test_a_cover_in_a_c_shaped_bed_s_courtyard_is_not_its_cut_out() -> None:
+    """5th review of #1046: the target's own grown hole (the courtyard of a C-shaped
+    bed whose entrance closes at 6.4 cm) must be built by the context pass, not just by
+    ``_cutout_rings``."""
+    c_shape = (
+        (0.0, 0.0), (300.0, 0.0), (300.0, 300.0), (0.0, 300.0),
+        (0.0, 155.0), (100.0, 155.0), (100.0, 200.0), (200.0, 200.0),
+        (200.0, 100.0), (100.0, 100.0), (100.0, 145.0), (0.0, 145.0),
+    )
+    bed = polygon_record("MULCH", c_shape, None, item_id="bed",
+                         params={"seed": "bed", "surface_pattern": "MULCH"})
+    court = at(painted(polygon_record("TERRACE_PATIO", rectangle(60.0, 60.0), None,
+                                      item_id="court")), 150.0, 150.0)
+    crossing = at(painted(polygon_record("TERRACE_PATIO", rectangle(100.0, 100.0), None,
+                                         item_id="cross")), 50.0, 50.0)
+    records = {"bed": bed, "court": court, "cross": crossing}
+    with_context(records)
+    cuts = records["bed"].params.get("lawn_cutouts", ())
+    assert cuts
+    assert not any(point_in_ring(150.0, 150.0, ring) for ring in cuts)
+    assert any(point_in_ring(50.0, 50.0, ring) for ring in cuts)
+
+
 def test_a_chip_bed_and_a_raised_lawn_declare_the_cutout_context() -> None:
     """3rd review of #1046: both consume ``lawn_cutouts``, so the sync controller holds
     their rebuild to its throttle instead of rebuilding at every drag step. Whether a
