@@ -1,4 +1,4 @@
-"""Google Geocoding address lookup for the georeference dialog (#1041, ADR-087).
+"""Google Geocoding address lookup for the georeference dialog (#1041, ADR-088).
 
 The ONE module that sends an address to Google Geocoding. It is opt-in twice over: the
 caller must pass ``enabled=True`` (the Preferences tick, off by default) and a key, and

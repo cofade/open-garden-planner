@@ -6643,7 +6643,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "List the soil tests of one bed, or of the plan-wide default (#820).\n\n        Newest first, each with the `record_id` that edit_soil_test and delete_soil_test\n        take, its `mode` and every reading. Omit bed_id for the plan-wide default tests\n        (the target the Garden menu's 'Set default soil test' writes); pass a bed id for\n        that bed's own tests. Beds without tests of their own are rated from the default\n        by get_soil_status; this tool lists only what was recorded on the target you name.\n\n        `mode` is 'kit' (categorical Rapitest levels: n/p 0-4, k 1-4, ca/mg/s 0-2) or\n        'lab' (the `*_ppm` fields hold the readings). `soil_texture` is 'sandy', 'loamy',\n        'clayey', 'compacted' or null. A null reading was not entered.\n\n        Fails if bed_id is not a valid id, is not in the plan, or names an object that\n        holds no soil (a TRELLIS is a plant parent but holds no soil).\n\n        Read-only; no token required.\n\n        Args:\n            bed_id: Soil-capable bed UUID, or omit for the plan-wide default.\n        ",
+          "description": "List the soil tests of one bed, or of the plan-wide default (#820).\n\n        Newest first, each with the `record_id` that edit_soil_test and delete_soil_test\n        take, its `mode` and every reading. Omit bed_id for the plan-wide default tests\n        (the target the Garden menu's 'Set default soil test' writes); pass a bed id for\n        that bed's own tests. Beds without tests of their own are rated from the default\n        by get_soil_status; this tool lists only what was recorded on the target you name.\n\n        `mode` is 'kit' (categorical Rapitest levels: n/p/k 0-4, ca/mg/s 0-2) or\n        'lab' (the `*_ppm` fields hold the readings). `soil_texture` is 'sandy', 'loamy',\n        'clayey', 'compacted' or null. A null reading was not entered.\n\n        Fails if bed_id is not a valid id, is not in the plan, or names an object that\n        holds no soil (a TRELLIS is a plant parent but holds no soil).\n\n        Read-only; no token required.\n\n        Args:\n            bed_id: Soil-capable bed UUID, or omit for the plan-wide default.\n        ",
           "inputSchema": {
             "properties": {
               "bed_id": {
@@ -6709,7 +6709,7 @@
                       }
                     ],
                     "default": null,
-                    "description": "Potassium kit level 1-4, or null.",
+                    "description": "Potassium kit level 0-4, or null.",
                     "title": "K Level"
                   },
                   "k_ppm": {
@@ -9786,6 +9786,7 @@
         "edit_harvest_record",
         "delete_harvest_record",
         "edit_soil_test",
+        "convert_lab_soil_test_to_kit",
         "edit_lab_soil_test",
         "delete_soil_test",
         "add_journal_note",
@@ -13116,6 +13117,214 @@
               "cleared_count"
             ],
             "title": "RecentPlansCleared",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Turn a laboratory soil test into a kit soil test (#1190).\n\n            The one explicit conversion: the test's ppm readings are DISCARDED and the test\n            is REPLACED by exactly the kit readings you pass (a reading you leave out is\n            cleared). The test's id stays, and so does its date unless you pass test_date.\n            ONE call is ONE undo step: a single Ctrl+Z restores the laboratory test with\n            its ppm readings. The Soil Test dialog's History editor runs this same operation\n            when its Save turns a laboratory record into a kit one.\n\n            The values are checked as record_soil_test checks them, on the Rapitest KIT\n            scale: n_level, p_level, k_level 0-4; ca_level, mg_level, s_level 0-2; ph\n            0.0-14.0; soil_texture one of sandy, loamy, clayey, compacted; test_date ISO\n            YYYY-MM-DD and not in the future; at least one reading. A supplied test_date\n            must also be within the plan's supported range (1971-01-01 to 2999-12-31);\n            omit it to keep the stored date.\n\n            Refused, leaving the plan and the undo stack untouched, when the test is not\n            found (see list_soil_tests); it is not a laboratory test (use edit_soil_test);\n            a value is invalid or test_date is empty; bed_id is unknown or names an object\n            that holds no soil. Pass bed_id=None for a plan-wide default test.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                record_id: The test's record_id from list_soil_tests.\n                bed_id: Soil-capable bed UUID, or omit for the plan-wide default.\n                ph: Measured pH, 0.0-14.0.\n                n_level: Nitrogen kit level, 0-4.\n                p_level: Phosphorus kit level, 0-4.\n                k_level: Potassium kit level, 0-4.\n                ca_level: Calcium kit level, 0-2.\n                mg_level: Magnesium kit level, 0-2.\n                s_level: Sulfur kit level, 0-2.\n                soil_texture: sandy, loamy, clayey or compacted.\n                test_date: ISO date within the plan's supported range; omit to keep the\n                    test's date (an empty text is refused).\n                notes: Free-text detail.\n            ",
+          "inputSchema": {
+            "properties": {
+              "bed_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Bed Id"
+              },
+              "ca_level": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Ca Level"
+              },
+              "k_level": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "K Level"
+              },
+              "mg_level": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Mg Level"
+              },
+              "n_level": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "N Level"
+              },
+              "notes": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Notes"
+              },
+              "p_level": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "P Level"
+              },
+              "ph": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Ph"
+              },
+              "record_id": {
+                "title": "Record Id",
+                "type": "string"
+              },
+              "s_level": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "S Level"
+              },
+              "soil_texture": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Soil Texture"
+              },
+              "test_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Test Date"
+              }
+            },
+            "required": [
+              "record_id"
+            ],
+            "title": "convert_lab_soil_test_to_kitArguments",
+            "type": "object"
+          },
+          "name": "convert_lab_soil_test_to_kit",
+          "outputSchema": {
+            "description": "Outcome of a write on a soil, pest, harvest or journal record.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'add_pest_log' or 'delete_soil_test'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "pin_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Journal tools only: the id of the note's pin on the canvas, the id move_object and set_object_position take. Null for every other record.",
+                "title": "Pin Id"
+              },
+              "record_id": {
+                "description": "Id of the record the call added, changed or deleted. For the journal tools it is the note id.",
+                "title": "Record Id",
+                "type": "string"
+              },
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Id of the bed or plant the record belongs to; 'global' for the plan-wide soil test; null for a journal note (a note belongs to no object).",
+                "title": "Target Id"
+              },
+              "undo_description": {
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in English), for example 'Add pest/disease log'.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "record_id"
+            ],
+            "title": "RecordWriteResult",
             "type": "object"
           }
         },
@@ -18565,7 +18774,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Replace the laboratory readings of one recorded soil test (#1169).\n\n            The counterpart of edit_soil_test for a laboratory report. It REPLACES\n            the record's `*_ppm` readings with exactly the keys you pass: a nutrient\n            you leave out is CLEARED, not kept, so read the test with\n            list_soil_tests and send every reading you want to keep. `ph` and\n            `notes` are replaced too (null clears them); `soil_texture` is replaced\n            (null clears it); the date stays unless you pass `date`. A Rapitest kit\n            record is converted to a laboratory record by passing a non-empty `ppm`\n            (its kit levels are kept); the Soil Test dialog's mode switch runs the\n            same conversion. The test's id stays. ONE call is ONE undo step: a single\n            Ctrl+Z restores the test exactly. The soil mismatch borders, the reminder\n            badges, the planting calendar and the Tasks tab refresh.\n\n            Refused, leaving the plan and the undo stack untouched, when the test is\n            not found (see list_soil_tests); a kit record is converted without any\n            ppm reading (`ppm` is empty); `ppm` has an unknown key; a ppm value is\n            not a finite number or is negative or above 100000; `ph` is outside\n            0.0-14.0; `soil_texture` is not one of sandy, loamy, clayey, compacted;\n            `date` is empty, not ISO YYYY-MM-DD or outside the plan's supported\n            range; bed_id is unknown or names an object that holds no soil; or the\n            values equal the stored ones.\n\n            Pass bed_id=None for a plan-wide default test, as in record_soil_test.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                record_id: The test's record_id from list_soil_tests.\n                ppm: The complete new laboratory readings by key: n_ppm, p_ppm,\n                    k_ppm, ca_ppm, mg_ppm, s_ppm. At least one key; a nutrient left\n                    out is cleared.\n                bed_id: Soil-capable bed UUID, or omit for the plan-wide default.\n                ph: Measured pH, 0.0-14.0, or null to clear it.\n                soil_texture: sandy, loamy, clayey or compacted, or null to clear it.\n                date: ISO date; omit to keep the test's date (an empty text is refused).\n                notes: Free-text detail, or null to clear it.\n            ",
+          "description": "Replace the laboratory readings of one recorded soil test (#1169).\n\n            The counterpart of edit_soil_test for a laboratory report. It REPLACES\n            the record's `*_ppm` readings with exactly the keys you pass: a nutrient\n            you leave out is CLEARED, not kept, so read the test with\n            list_soil_tests and send every reading you want to keep. `ph` and\n            `notes` are replaced too (null clears them); `soil_texture` is replaced\n            (null clears it); the date stays unless you pass `date`. A Rapitest kit\n            record is converted to a laboratory record by passing a non-empty `ppm`\n            (a kit record converted to laboratory stores no kit levels; a laboratory\n            record's paired levels are kept); the Soil Test dialog's mode switch runs\n            the same conversion. The test's id stays. ONE call is ONE undo step: a single\n            Ctrl+Z restores the test exactly. The soil mismatch borders, the reminder\n            badges, the planting calendar and the Tasks tab refresh.\n\n            Refused, leaving the plan and the undo stack untouched, when the test is\n            not found (see list_soil_tests); a kit record is converted without any\n            ppm reading (`ppm` is empty); `ppm` has an unknown key; a ppm value is\n            not a finite number or is negative or above 100000; `ph` is outside\n            0.0-14.0; `soil_texture` is not one of sandy, loamy, clayey, compacted;\n            `date` is empty, not ISO YYYY-MM-DD or outside the plan's supported\n            range; bed_id is unknown or names an object that holds no soil; or the\n            values equal the stored ones.\n\n            Pass bed_id=None for a plan-wide default test, as in record_soil_test.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                record_id: The test's record_id from list_soil_tests.\n                ppm: The complete new laboratory readings by key: n_ppm, p_ppm,\n                    k_ppm, ca_ppm, mg_ppm, s_ppm. At least one key; a nutrient left\n                    out is cleared.\n                bed_id: Soil-capable bed UUID, or omit for the plan-wide default.\n                ph: Measured pH, 0.0-14.0, or null to clear it.\n                soil_texture: sandy, loamy, clayey or compacted, or null to clear it.\n                date: ISO date; omit to keep the test's date (an empty text is refused).\n                notes: Free-text detail, or null to clear it.\n            ",
           "inputSchema": {
             "properties": {
               "bed_id": {
@@ -19161,7 +19370,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Replace the kit readings of one recorded soil test (#820).\n\n            This REPLACES the test's readings, texture and notes with exactly the values you\n            pass: a reading you leave out is CLEARED, not kept. To change one value, read\n            the test with list_soil_tests and pass every reading you want to keep. The\n            test's id stays, and so does its date unless you pass test_date. ONE call is\n            ONE undo step: a single Ctrl+Z restores the test exactly. The soil mismatch\n            borders, the reminder badges, the planting calendar and the Tasks tab refresh.\n\n            The values are checked as record_soil_test checks them, on the Rapitest KIT\n            scale: n_level, p_level 0-4; k_level 1-4 (no zero for K); ca_level, mg_level,\n            s_level 0-2; ph 0.0-14.0; soil_texture one of sandy, loamy, clayey, compacted;\n            test_date ISO YYYY-MM-DD and not in the future; at least one reading. Lab ppm\n            values are not accepted.\n\n            Refused, leaving the plan and the undo stack untouched, when the test is not\n            found (see list_soil_tests); its mode is 'lab' or it carries any ppm value (a\n            test entered from a laboratory report: its ppm values are edited in the Soil\n            Test dialog; delete it and record the kit readings instead); a value is\n            invalid or test_date is empty; bed_id is unknown or\n            names an object that holds no soil; or the values equal the stored ones.\n\n            Pass bed_id=None for a plan-wide default test, as in record_soil_test.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                record_id: The test's record_id from list_soil_tests.\n                bed_id: Soil-capable bed UUID, or omit for the plan-wide default.\n                ph: Measured pH, 0.0-14.0.\n                n_level: Nitrogen kit level, 0-4.\n                p_level: Phosphorus kit level, 0-4.\n                k_level: Potassium kit level, 1-4.\n                ca_level: Calcium kit level, 0-2.\n                mg_level: Magnesium kit level, 0-2.\n                s_level: Sulfur kit level, 0-2.\n                soil_texture: sandy, loamy, clayey or compacted.\n                test_date: ISO date; omit to keep the test's date (an empty text is refused).\n                notes: Free-text detail.\n            ",
+          "description": "Replace the kit readings of one recorded soil test (#820).\n\n            This REPLACES the test's readings, texture and notes with exactly the values you\n            pass: a reading you leave out is CLEARED, not kept. To change one value, read\n            the test with list_soil_tests and pass every reading you want to keep. The\n            test's id stays, and so does its date unless you pass test_date. ONE call is\n            ONE undo step: a single Ctrl+Z restores the test exactly. The soil mismatch\n            borders, the reminder badges, the planting calendar and the Tasks tab refresh.\n\n            The values are checked as record_soil_test checks them, on the Rapitest KIT\n            scale: n_level, p_level 0-4; k_level 0-4; ca_level, mg_level,\n            s_level 0-2; ph 0.0-14.0; soil_texture one of sandy, loamy, clayey, compacted;\n            test_date ISO YYYY-MM-DD and not in the future; at least one reading. Lab ppm\n            values are not accepted.\n\n            Refused, leaving the plan and the undo stack untouched, when the test is not\n            found (see list_soil_tests); its mode is 'lab' or it carries any ppm value (a\n            test entered from a laboratory report: its ppm values are edited in the Soil\n            Test dialog; delete it and record the kit readings instead); a value is\n            invalid or test_date is empty; bed_id is unknown or\n            names an object that holds no soil; or the values equal the stored ones.\n\n            Pass bed_id=None for a plan-wide default test, as in record_soil_test.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                record_id: The test's record_id from list_soil_tests.\n                bed_id: Soil-capable bed UUID, or omit for the plan-wide default.\n                ph: Measured pH, 0.0-14.0.\n                n_level: Nitrogen kit level, 0-4.\n                p_level: Phosphorus kit level, 0-4.\n                k_level: Potassium kit level, 0-4.\n                ca_level: Calcium kit level, 0-2.\n                mg_level: Magnesium kit level, 0-2.\n                s_level: Sulfur kit level, 0-2.\n                soil_texture: sandy, loamy, clayey or compacted.\n                test_date: ISO date; omit to keep the test's date (an empty text is refused).\n                notes: Free-text detail.\n            ",
           "inputSchema": {
             "properties": {
               "bed_id": {
@@ -27965,7 +28174,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "List the soil tests of one bed, or of the plan-wide default (#820).\n\n        Newest first, each with the `record_id` that edit_soil_test and delete_soil_test\n        take, its `mode` and every reading. Omit bed_id for the plan-wide default tests\n        (the target the Garden menu's 'Set default soil test' writes); pass a bed id for\n        that bed's own tests. Beds without tests of their own are rated from the default\n        by get_soil_status; this tool lists only what was recorded on the target you name.\n\n        `mode` is 'kit' (categorical Rapitest levels: n/p 0-4, k 1-4, ca/mg/s 0-2) or\n        'lab' (the `*_ppm` fields hold the readings). `soil_texture` is 'sandy', 'loamy',\n        'clayey', 'compacted' or null. A null reading was not entered.\n\n        Fails if bed_id is not a valid id, is not in the plan, or names an object that\n        holds no soil (a TRELLIS is a plant parent but holds no soil).\n\n        Read-only; no token required.\n\n        Args:\n            bed_id: Soil-capable bed UUID, or omit for the plan-wide default.\n        ",
+          "description": "List the soil tests of one bed, or of the plan-wide default (#820).\n\n        Newest first, each with the `record_id` that edit_soil_test and delete_soil_test\n        take, its `mode` and every reading. Omit bed_id for the plan-wide default tests\n        (the target the Garden menu's 'Set default soil test' writes); pass a bed id for\n        that bed's own tests. Beds without tests of their own are rated from the default\n        by get_soil_status; this tool lists only what was recorded on the target you name.\n\n        `mode` is 'kit' (categorical Rapitest levels: n/p/k 0-4, ca/mg/s 0-2) or\n        'lab' (the `*_ppm` fields hold the readings). `soil_texture` is 'sandy', 'loamy',\n        'clayey', 'compacted' or null. A null reading was not entered.\n\n        Fails if bed_id is not a valid id, is not in the plan, or names an object that\n        holds no soil (a TRELLIS is a plant parent but holds no soil).\n\n        Read-only; no token required.\n\n        Args:\n            bed_id: Soil-capable bed UUID, or omit for the plan-wide default.\n        ",
           "inputSchema": {
             "properties": {
               "bed_id": {
@@ -28031,7 +28240,7 @@
                       }
                     ],
                     "default": null,
-                    "description": "Potassium kit level 1-4, or null.",
+                    "description": "Potassium kit level 0-4, or null.",
                     "title": "K Level"
                   },
                   "k_ppm": {
@@ -29429,7 +29638,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Move a background image by a relative offset in scene centimetres (one undoable step).\n\n            The same frame and sign convention as move_objects: the canvas is CAD Y-up,\n            so a positive dx moves the image EAST (right), a negative dx WEST (left), a\n            positive dy NORTH (up on the plan) and a negative dy SOUTH (down). To move an\n            image south, pass a NEGATIVE dy. list_background_images reports the image's\n            SOUTH-WEST corner as x_cm/y_cm; after this call that corner is at\n            (x_cm + dx, y_cm + dy). width_cm/height_cm and scale_factor do not change.\n\n            The image is NOT clamped to the canvas: the app's mouse drag and arrow keys\n            let a background image overhang the plan edge, and this matches them. A GUI\n            drag of a LONE image commits through this operation; a mixed selection that\n            also contains objects keeps the generic drag command, so this tool still moves\n            one image per call. One Ctrl+Z restores the old position exactly.\n\n            Fails, changing nothing, if image_id is unknown, if the image is locked\n            (unlock it first with set_background_image(image_id, locked=false)), if a\n            value is not a finite number, or if dx and dy are both 0.\n\n            Args:\n                image_id: The image's id (from list_background_images).\n                dx: Eastward offset in scene cm (negative = west).\n                dy: Northward offset in scene cm (negative = south).\n            ",
+          "description": "Move a background image by a relative offset in scene centimetres (one undoable step).\n\n            The same frame and sign convention as move_objects: the canvas is CAD Y-up,\n            so a positive dx moves the image EAST (right), a negative dx WEST (left), a\n            positive dy NORTH (up on the plan) and a negative dy SOUTH (down). To move an\n            image south, pass a NEGATIVE dy. list_background_images reports the image's\n            SOUTH-WEST corner as x_cm/y_cm; after this call that corner is at\n            (x_cm + dx, y_cm + dy). width_cm/height_cm and scale_factor do not change.\n\n            The image is NOT clamped to the canvas: the app's mouse drag and arrow keys\n            let a background image overhang the plan edge, and this matches them. A GUI\n            drag of a LONE image commits through this operation; a drag of a mixed selection\n            (an image with objects) builds the image's move with the same code, inside the\n            selection's one undo step, so the image saves the same position. This tool moves\n            one image per call. One Ctrl+Z restores the old position exactly.\n\n            Fails, changing nothing, if image_id is unknown, if the image is locked\n            (unlock it first with set_background_image(image_id, locked=false)), if a\n            value is not a finite number, or if dx and dy are both 0.\n\n            Args:\n                image_id: The image's id (from list_background_images).\n                dx: Eastward offset in scene cm (negative = west).\n                dy: Northward offset in scene cm (negative = south).\n            ",
           "inputSchema": {
             "properties": {
               "dx": {
@@ -31857,7 +32066,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Record a laboratory soil test, in parts per million (#1169).\n\n            This is the Agent API's laboratory mode of the Soil Test dialog: one\n            record with mode 'lab' that keeps the `*_ppm` readings, exactly as the\n            dialog's Lab (ppm) page saves it. The health ratings, amendment\n            recommendations and mismatch checks still read the Rapitest kit levels,\n            so a laboratory report usually carries no kit levels; `get_soil_status`\n            reports such a test as UNKNOWN health until a kit test exists.\n\n            `ppm` is an OBJECT whose keys are the laboratory readings the dialog\n            stores - `n_ppm`, `p_ppm`, `k_ppm`, `ca_ppm`, `mg_ppm`, `s_ppm` - and\n            whose values are parts per million, 0 or more (the dialog's 0 to 100000\n            range). A nutrient you leave out was not measured and stays null; at\n            least one reading is required. The kit-level arguments exist only for\n            the app's own save of a record that also holds hidden kit readings;\n            normally omit them.\n\n            ONE call is ONE undo step, so a single Ctrl+Z removes the record.\n\n            Refused, leaving the soil-test store and the undo stack untouched, when\n            `ppm` is empty or has a key other than the six above; a ppm value is not\n            a finite number or is negative or above 100000; `date` is not an ISO\n            YYYY-MM-DD date or is outside the plan's supported range; `ph` is\n            outside 0.0-14.0 or not finite; a kit level is outside its own range;\n            `soil_texture` is not one of sandy, loamy, clayey, compacted; `bed_id` is\n            unknown or names an object that holds no soil (a TRELLIS holds none); or\n            `notes` is not text.\n\n            Pass bed_id=None to record the plan-wide default, as in\n            record_soil_test. Read the records back with list_soil_tests.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                date: ISO date the sample was taken (YYYY-MM-DD).\n                ppm: Laboratory readings by key: n_ppm, p_ppm, k_ppm, ca_ppm,\n                    mg_ppm, s_ppm. At least one key.\n                bed_id: Soil-capable bed UUID, or omit for the plan-wide default.\n                ph: Measured pH, 0.0-14.0.\n                n_level: Optional Rapitest nitrogen level, 0-4, only if the record\n                    also carries kit readings (normally omit).\n                p_level: Optional Rapitest phosphorus level, 0-4.\n                k_level: Optional Rapitest potassium level, 1-4.\n                ca_level: Optional Rapitest calcium level, 0-2.\n                mg_level: Optional Rapitest magnesium level, 0-2.\n                s_level: Optional Rapitest sulfur level, 0-2.\n                soil_texture: One of sandy, loamy, clayey, compacted.\n                notes: Free-text detail.\n            ",
+          "description": "Record a laboratory soil test, in parts per million (#1169).\n\n            This is the Agent API's laboratory mode of the Soil Test dialog: one\n            record with mode 'lab' that keeps the `*_ppm` readings, exactly as the\n            dialog's Lab (ppm) page saves it. The health ratings, amendment\n            recommendations and mismatch checks still read the Rapitest kit levels,\n            so a laboratory report usually carries no kit levels; `get_soil_status`\n            reports such a test as UNKNOWN health until a kit test exists.\n\n            `ppm` is an OBJECT whose keys are the laboratory readings the dialog\n            stores - `n_ppm`, `p_ppm`, `k_ppm`, `ca_ppm`, `mg_ppm`, `s_ppm` - and\n            whose values are parts per million, 0 or more (the dialog's 0 to 100000\n            range). A nutrient you leave out was not measured and stays null; at\n            least one reading is required. The kit-level arguments are deliberate\n            paired readings (the History editor passes an existing laboratory\n            record's levels); the dialog's new Lab entry sends none. An agent may\n            pass them to pair a kit assessment; normally omit them.\n\n            ONE call is ONE undo step, so a single Ctrl+Z removes the record.\n\n            Refused, leaving the soil-test store and the undo stack untouched, when\n            `ppm` is empty or has a key other than the six above; a ppm value is not\n            a finite number or is negative or above 100000; `date` is not an ISO\n            YYYY-MM-DD date or is outside the plan's supported range; `ph` is\n            outside 0.0-14.0 or not finite; a kit level is outside its own range;\n            `soil_texture` is not one of sandy, loamy, clayey, compacted; `bed_id` is\n            unknown or names an object that holds no soil (a TRELLIS holds none); or\n            `notes` is not text.\n\n            Pass bed_id=None to record the plan-wide default, as in\n            record_soil_test. Read the records back with list_soil_tests.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                date: ISO date the sample was taken (YYYY-MM-DD).\n                ppm: Laboratory readings by key: n_ppm, p_ppm, k_ppm, ca_ppm,\n                    mg_ppm, s_ppm. At least one key.\n                bed_id: Soil-capable bed UUID, or omit for the plan-wide default.\n                ph: Measured pH, 0.0-14.0.\n                n_level: Optional Rapitest nitrogen level, 0-4, only if the record\n                    also carries kit readings (normally omit).\n                p_level: Optional Rapitest phosphorus level, 0-4.\n                k_level: Optional Rapitest potassium level, 0-4.\n                ca_level: Optional Rapitest calcium level, 0-2.\n                mg_level: Optional Rapitest magnesium level, 0-2.\n                s_level: Optional Rapitest sulfur level, 0-2.\n                soil_texture: One of sandy, loamy, clayey, compacted.\n                notes: Free-text detail.\n            ",
           "inputSchema": {
             "properties": {
               "bed_id": {
@@ -32061,7 +32270,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Record a soil test on the Rapitest KIT scale (US-D3.4).\n\n            The nutrient arguments are CATEGORICAL KIT READINGS, not laboratory\n            values. Each nutrient has its own range, and passing a number from\n            the wrong one is refused rather than stored:\n\n                n_level, p_level   integers 0-4\n                k_level            integer 1-4 (the kit has no zero for K)\n                ca_level, mg_level, s_level   integers 0-2\n\n            A lab report in ppm is recorded with record_lab_soil_test.\n\n            ONE call is ONE undo step, so a single Ctrl+Z removes the record.\n\n            Refused, leaving the soil-test store and the undo stack untouched,\n            when any level is outside its own range or is not a whole number; pH\n            is outside 0.0-14.0 or not finite; `bed_id` is unknown or names an\n            object that holds no soil (a TRELLIS is a plant parent but holds no\n            soil, so it is refused); `soil_texture` is not one of sandy, loamy,\n            clayey, compacted; `test_date` is not ISO YYYY-MM-DD or is in the\n            future; or NO reading at all was supplied.\n\n            Pass bed_id=None to record the plan-wide default, the same target the\n            GUI offers. get_soil_status then reports that reading as coming from\n            the plan rather than from any one bed.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                bed_id: Soil-capable bed UUID, or omit for the plan-wide default.\n                ph: Measured pH, 0.0-14.0.\n                n_level: Nitrogen kit level, 0-4.\n                p_level: Phosphorus kit level, 0-4.\n                k_level: Potassium kit level, 1-4.\n                ca_level: Calcium kit level, 0-2.\n                mg_level: Magnesium kit level, 0-2.\n                s_level: Sulfur kit level, 0-2.\n                soil_texture: One of sandy, loamy, clayey, compacted.\n                test_date: ISO date the sample was taken. Defaults to today;\n                    a future date is refused.\n                notes: Free-text detail.\n            ",
+          "description": "Record a soil test on the Rapitest KIT scale (US-D3.4).\n\n            The nutrient arguments are CATEGORICAL KIT READINGS, not laboratory\n            values. Each nutrient has its own range, and passing a number from\n            the wrong one is refused rather than stored:\n\n                n_level, p_level   integers 0-4\n                k_level            integer 0-4\n                ca_level, mg_level, s_level   integers 0-2\n\n            A lab report in ppm is recorded with record_lab_soil_test.\n\n            ONE call is ONE undo step, so a single Ctrl+Z removes the record.\n\n            Refused, leaving the soil-test store and the undo stack untouched,\n            when any level is outside its own range or is not a whole number; pH\n            is outside 0.0-14.0 or not finite; `bed_id` is unknown or names an\n            object that holds no soil (a TRELLIS is a plant parent but holds no\n            soil, so it is refused); `soil_texture` is not one of sandy, loamy,\n            clayey, compacted; `test_date` is not ISO YYYY-MM-DD or is in the\n            future; or NO reading at all was supplied.\n\n            Pass bed_id=None to record the plan-wide default, the same target the\n            GUI offers. get_soil_status then reports that reading as coming from\n            the plan rather than from any one bed.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                bed_id: Soil-capable bed UUID, or omit for the plan-wide default.\n                ph: Measured pH, 0.0-14.0.\n                n_level: Nitrogen kit level, 0-4.\n                p_level: Phosphorus kit level, 0-4.\n                k_level: Potassium kit level, 0-4.\n                ca_level: Calcium kit level, 0-2.\n                mg_level: Magnesium kit level, 0-2.\n                s_level: Sulfur kit level, 0-2.\n                soil_texture: One of sandy, loamy, clayey, compacted.\n                test_date: ISO date the sample was taken. Defaults to today;\n                    a future date is refused.\n                notes: Free-text detail.\n            ",
           "inputSchema": {
             "properties": {
               "bed_id": {
@@ -53390,7 +53599,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "List the soil tests of one bed, or of the plan-wide default (#820).\n\n        Newest first, each with the `record_id` that edit_soil_test and delete_soil_test\n        take, its `mode` and every reading. Omit bed_id for the plan-wide default tests\n        (the target the Garden menu's 'Set default soil test' writes); pass a bed id for\n        that bed's own tests. Beds without tests of their own are rated from the default\n        by get_soil_status; this tool lists only what was recorded on the target you name.\n\n        `mode` is 'kit' (categorical Rapitest levels: n/p 0-4, k 1-4, ca/mg/s 0-2) or\n        'lab' (the `*_ppm` fields hold the readings). `soil_texture` is 'sandy', 'loamy',\n        'clayey', 'compacted' or null. A null reading was not entered.\n\n        Fails if bed_id is not a valid id, is not in the plan, or names an object that\n        holds no soil (a TRELLIS is a plant parent but holds no soil).\n\n        Read-only; no token required.\n\n        Args:\n            bed_id: Soil-capable bed UUID, or omit for the plan-wide default.\n        ",
+          "description": "List the soil tests of one bed, or of the plan-wide default (#820).\n\n        Newest first, each with the `record_id` that edit_soil_test and delete_soil_test\n        take, its `mode` and every reading. Omit bed_id for the plan-wide default tests\n        (the target the Garden menu's 'Set default soil test' writes); pass a bed id for\n        that bed's own tests. Beds without tests of their own are rated from the default\n        by get_soil_status; this tool lists only what was recorded on the target you name.\n\n        `mode` is 'kit' (categorical Rapitest levels: n/p/k 0-4, ca/mg/s 0-2) or\n        'lab' (the `*_ppm` fields hold the readings). `soil_texture` is 'sandy', 'loamy',\n        'clayey', 'compacted' or null. A null reading was not entered.\n\n        Fails if bed_id is not a valid id, is not in the plan, or names an object that\n        holds no soil (a TRELLIS is a plant parent but holds no soil).\n\n        Read-only; no token required.\n\n        Args:\n            bed_id: Soil-capable bed UUID, or omit for the plan-wide default.\n        ",
           "inputSchema": {
             "properties": {
               "bed_id": {
@@ -53456,7 +53665,7 @@
                       }
                     ],
                     "default": null,
-                    "description": "Potassium kit level 1-4, or null.",
+                    "description": "Potassium kit level 0-4, or null.",
                     "title": "K Level"
                   },
                   "k_ppm": {

@@ -46,3 +46,4 @@
 | PF-UI-42 | A custom spin box validator removes the field prefix for both complete parsing and intermediate input checks, while returning Qt's original text and cursor position. | standing | [04b](../04b-ui-forms.md#pf-ui-42) |  |
 | PF-UI-43 | Keep category popups within the anchor screen and re-pack matching buttons in scrollable results. | standing | [04b](../04b-ui-forms.md#pf-ui-43) |  |
 | PF-UI-44 | Gallery sprite thumbnails are rendered on first use; a theme refresh re-pulls only tiles already shown, and only theme-neutral art may be deferred. | standing | [04b](../04b-ui-forms.md#pf-ui-44) |  |
+| PF-UI-45 | A form's record kind is the stored `mode`, never inferred from which fields hold data: a hidden page's widgets still hold values, so the result and the router read `mode`, and a record kind that stores no field of the other page nulls it. | standing | [04b](../04b-ui-forms.md#pf-ui-45) |  |

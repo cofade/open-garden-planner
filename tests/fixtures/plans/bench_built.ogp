@@ -288,6 +288,44 @@
     },
     {
       "type": "polygon",
+      "item_id": "f52d9323-f35f-4566-85bc-620cb25df65a",
+      "points": [
+        {
+          "x": 870.0,
+          "y": 1080.0
+        },
+        {
+          "x": 1040.0,
+          "y": 1060.0
+        },
+        {
+          "x": 1095.0,
+          "y": 1150.0
+        },
+        {
+          "x": 1050.0,
+          "y": 1225.0
+        },
+        {
+          "x": 930.0,
+          "y": 1240.0
+        },
+        {
+          "x": 860.0,
+          "y": 1160.0
+        }
+      ],
+      "object_type": "MULCH",
+      "name": "Mulch bed",
+      "fill_color": "#ff7a5234",
+      "stroke_color": "#ff4a301e",
+      "stroke_width": 2.0,
+      "fill_pattern": "MULCH",
+      "stroke_style": "SOLID",
+      "stack_order": 66560
+    },
+    {
+      "type": "polygon",
       "item_id": "3579e6dd-3179-4333-be6f-18c6169a88f3",
       "points": [
         {

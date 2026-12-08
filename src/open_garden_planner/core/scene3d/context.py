@@ -15,18 +15,26 @@ the record's own frame, once every record exists (``with_context``):
   ``params["lawn_cutouts"]`` holds the outer outlines of every such record
   (painted on the ground, no height, not a plant, later in paint order; or
   enclosed) whose box meets the lawn's, in the lawn's frame — a pond's grown by its
-  coping (``POND_CLEARANCE_CM``), an open gravel or dirt path's the rounded stroke the
+  coping (``POND_CLEARANCE_CM``), a flat mulch bed's by its border chips
+  (``MULCH_LAWN_CLEARANCE_CM``, its holes shrunk by as much),
+  an open gravel or dirt path's the rounded stroke the
   canvas paints (``ROUND_PATH_STYLES``), a stepping-stone path's each painted stone —
   the path itself is not a continuous surface, so grass grows and a rake runs between
   its stones (#998). At most
   ``MAX_CUTOUTS`` outlines and ``MAX_CUTOUT_VERTICES`` vertices, the largest
-  first: beyond that, the smallest items let blades through.
+  first: beyond that, the smallest items let blades through. A SAND court's rake and
+  a flat MULCH bed's chips take the same param from the same pass — for them a later
+  lawn is a cut-out too (a bed drawn under the lawn is hidden in 2D, 3D review of #1046);
+  a bed's box is grown by its chips' reach and clearance, so an item just past its
+  outline still keeps the border chips off it.
 - **How many blades a lawn grows** is the PLAN's to say: ``params["lawn_blades"]``
   shares ``MAX_PLAN_BLADES`` among the plan's lawns by area (each lawn its own
   density and ``surfaces.MAX_BLADES`` at most; what a capped or small lawn cannot
   use goes to the others), so a plan of many lawns — or of 2,000 stacked ones —
-  grows a bounded meadow. A lawn with a height is a plain solid that grows no blades:
-  it takes neither param.
+  grows a bounded meadow. A lawn with a height takes no share (it grows its own count
+  on its top, #627); its cut-outs are only the raised coverings
+  (``RAISED_COVERING_KINDS``) whose top stands above its own, whatever their paint
+  order — a 2 cm lawn grew blades through a 5 cm mulch solid (2nd review of #1046).
 
 Because these params are GEOMETRY, an edit that changes them rebuilds the house
 whose door turns to another wall and the lawn a flat item crosses — and only
@@ -42,14 +50,26 @@ from typing import Final
 import numpy as np
 from numpy.typing import NDArray
 
-from ..shadow_geometry import grown_polygon, polyline_round_outline
+from ..shadow_geometry import (
+    grown_polygon,
+    polyline_round_outline,
+    ring_meets_region,
+    shrunk_polygon,
+)
 from .builders import OBJECT_KINDS, hedges
 from .builders.common import centre_line
 from .builders.facade import door_wall_index
 from .builders.surfaces import (
     BLADES_PER_M2,
     COPING_OUT_CM,
+    MAX_PATH_ELEMENTS,
+    MIN_RELIEF_WIDTH_CM,
     MOSS_BLADES_PER_M2,
+    MULCH_CUTOUT_CLEARANCE_CM,
+    MULCH_LAWN_CLEARANCE_CM,
+    MULCH_PATTERN,
+    MULCH_REACH_CM,
+    STONE_CM,
     is_moss,
     is_sand,
     pond_regions,
@@ -57,13 +77,14 @@ from .builders.surfaces import (
 )
 from .builders.surfaces import MAX_BLADES as MAX_LAWN_BLADES
 from .frame import cos_sin, pose_ring
-from .polygon import group_rings, ring_area
+from .polygon import cw, group_rings, ring_area
 from .record import (
     PARAM_DOOR_WALL,
     PARAM_HEDGE_LEAVES,
     PARAM_LAWN_BLADES,
     PARAM_LAWN_CUTOUTS,
     PARAM_PATH_STYLE,
+    PARAM_SURFACE_PATTERN,
     Record,
     Transform,
 )
@@ -84,6 +105,9 @@ _NOT_A_CUTOUT: Final = frozenset({"TREE", "SHRUB", "PERENNIAL", "LAWN"})
 #: parasol 6 m²).
 GROUND_COVERING_KINDS: Final = frozenset({
     "COLD_FRAME", "COMPOST_BIN", "FIRE_PIT", "HOT_TUB", "PLANTER_POT", "RAIN_BARREL", "SANDBOX"})
+#: Ground surfaces that, once given a height, are solids a lawn's blades would poke through
+#: (a 5 cm mulch bed under 7 cm blades): they cut the lawn whatever their paint order.
+RAISED_COVERING_KINDS: Final = frozenset({"MULCH", "PATH", "TERRACE_PATIO", "DRIVEWAY"})
 #: Enclosed buildings cut a lawn whatever their place in the paint order: their
 #: inside is seen — through a greenhouse's glass, into a house with its roof off
 #: (Cutaway) — and no grass grows on a floor.
@@ -119,8 +143,18 @@ def context_params_for(record: Record) -> frozenset[str]:
     """The context a record consumes, including an absent value of that context."""
     if record.kind in DOOR_TARGETS:
         return frozenset({PARAM_DOOR_WALL})
-    if record.kind == "LAWN" and record.height_cm is None:
-        return frozenset({PARAM_LAWN_BLADES, PARAM_LAWN_CUTOUTS})
+    if record.kind == "LAWN":
+        # a flat lawn takes the plan's blade share and is cut by the items above it;
+        # a raised lawn grows its own blades on top but is still cut by a raised
+        # covering whose top stands above it (2nd review of #1046)
+        keys = {PARAM_LAWN_CUTOUTS}
+        if record.height_cm is None:
+            keys.add(PARAM_LAWN_BLADES)
+        return frozenset(keys)
+    if _has_chips(record):
+        # a chip-bearing mulch bed is cut by everything painted above it, so a drag
+        # changes its mask too (2nd review of #1046)
+        return frozenset({PARAM_LAWN_CUTOUTS})
     if hedges.is_hedge_record(record):
         return frozenset({PARAM_HEDGE_LEAVES})
     return frozenset()
@@ -229,9 +263,27 @@ def _cutout_rings(record: Record) -> list[tuple[tuple[float, float], ...]]:
     if record.kind == "POND_POOL":  # the outline its coping is built on (a round pond: round)
         return [_keyhole(grown, holes) for outer, holes in pond_regions(record)
                 for grown in grown_polygon(outer, POND_CLEARANCE_CM)]
+    if _has_chips(record):
+        # a flat mulch bed's border chips spill past its outline and into its holes: no
+        # blade grows through a chip (``surfaces.MULCH_LAWN_CLEARANCE_CM``; the builder
+        # leaves out a chip reaching further, ``MULCH_REACH_CM``). The grown outline and
+        # the shrunk holes are ONE region: a concave outline whose entrance closes when
+        # grown comes back as an outer plus a hole, and keyholing each contour on its own
+        # would clear the (unpainted) courtyard too (2nd review of #1046).
+        masks: list[tuple[tuple[float, float], ...]] = []
+        for outer, holes in record.regions:
+            grown = [tuple(ring) for ring in grown_polygon(outer, MULCH_LAWN_CLEARANCE_CM)]
+            shrunk = [cw(tuple(ring)) for hole in holes
+                      for ring in _shrunk_ring(hole, MULCH_LAWN_CLEARANCE_CM)]
+            for grown_outer, grown_holes in group_rings([*grown, *shrunk]):
+                masks.append(_keyhole(grown_outer, grown_holes))
+        return masks
     width = record.path_width_cm
     style = record.params.get(PARAM_PATH_STYLE)
-    if record.kind == "PATH" and style == "STEPPING_STONES" and width:
+    if record.kind == "PATH" and style == "STEPPING_STONES" and width and record.height_cm is None:
+        # A raised stepping-stone path is built as the continuous prism, so its whole
+        # footprint is the cut-out; only a flat one paints separate stones (2nd review
+        # of #1046).
         line, closed = centre_line(record)
         if len(line) >= 2:
             walked = np.asarray(line, dtype=np.float64)
@@ -251,7 +303,10 @@ def _cutout_rings(record: Record) -> list[tuple[tuple[float, float], ...]]:
                     for sx, sy in ((-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0))))
             if rings:
                 return rings
-    if record.kind == "PATH" and style in ROUND_PATH_STYLES and width:
+    if record.kind == "PATH" and style in ROUND_PATH_STYLES and width and record.height_cm is None:
+        # A raised path is the prism with butt ends, so it falls through to its own
+        # footprint; only a flat one is painted with the rounded stroke (3rd review
+        # of #1046).
         line, closed = centre_line(record)
         if not closed and len(line) >= 2:
             rounded = polyline_round_outline([(float(x), float(y)) for x, y in line], width)
@@ -260,6 +315,19 @@ def _cutout_rings(record: Record) -> list[tuple[tuple[float, float], ...]]:
             except ValueError:  # no regions: the outline below
                 pass
     return [_keyhole(outer, holes) for outer, holes in record.regions]
+
+
+def _has_chips(record: Record) -> bool:
+    """A flat mulch bed with the mulch pattern: the one whose chips the builder lays."""
+    return (record.kind == "MULCH" and record.height_cm is None
+            and record.params.get(PARAM_SURFACE_PATTERN, MULCH_PATTERN) == MULCH_PATTERN)
+
+
+def _shrunk_ring(ring: Sequence[tuple[float, float]], distance_cm: float) -> list[list[tuple[float, float]]]:
+    """``ring`` shrunk inwards by ``distance_cm`` (round joins at its reflex corners);
+    nothing when it is narrower than twice that."""
+    return [[(float(x), float(y)) for x, y in path]
+            for path in shrunk_polygon([(float(x), float(y)) for x, y in ring], distance_cm)]
 
 
 def _keyhole(outer: Sequence[tuple[float, float]], holes: Sequence[Sequence[tuple[float, float]]]
@@ -279,23 +347,55 @@ def _keyhole(outer: Sequence[tuple[float, float]], holes: Sequence[Sequence[tupl
     return tuple(ring)
 
 
+#: The most candidate vertices ONE target's exact cut-out filter may clip. Beyond it
+#: the target falls back to the local box: a crafted plan (96 covers of 6,000 vertices)
+#: must not stall the GUI-thread context pass, and MAX_CUTOUTS already bounds what is
+#: kept. The fallback is conservative (a ring it keeps still has to win the cap).
+MAX_CUTOUT_FILTER_WORK: Final = 500_000
+
+
+def _ring_meets_regions(points: Sequence[tuple[float, float]],
+                        regions: Sequence[tuple[Sequence[tuple[float, float]],
+                                                   Sequence[Sequence[tuple[float, float]]]]]
+                        ) -> bool:
+    """Whether a closed ring covers any of a target's ground.
+
+    ONE even-odd Clipper call per region: the ring is the clip and the outer plus its
+    holes are the subject, so a ring wholly inside a hole is off the target while a
+    ring that crosses the painted peninsula of a concave hole is on it (5th review of
+    #1046). Touching an edge encloses no area and is a miss, as is a ring Clipper
+    rejects after quantisation.
+    """
+    return any(ring_meets_region(points, outer, holes) for outer, holes in regions)
+
+
 def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
     order = list(records)
-    lawns = [index for index, item_id in enumerate(order)   # a lawn with a height grows no blades
+    lawns = [index for index, item_id in enumerate(order)   # a lawn with a height takes no share
              if records[item_id].kind == "LAWN" and records[item_id].footprints
              and records[item_id].height_cm is None]
+    # 2nd review of #1046: a raised lawn grows its blades on its top, so a raised covering
+    # whose top stands above it would have them poke through: it cuts them out
+    raised_lawns = [index for index, item_id in enumerate(order)
+                    if records[item_id].kind == "LAWN" and records[item_id].footprints
+                    and records[item_id].height_cm is not None]
     # #960 review: a SAND court's rake stops at a flat item painted above it too (the
     # Japanese garden's moss islands lie on the court), so the same pass serves both.
     sands = [index for index, item_id in enumerate(order)
              if records[item_id].kind != "LAWN" and records[item_id].footprints
              and is_sand(records[item_id])]
-    if not lawns and not sands:
+    # 3D review of #1046: a mulch bed's chips stop where an item painted above it covers
+    # its bark — a later lawn too (a bed drawn under the lawn is hidden in 2D).
+    mulches = [index for index, item_id in enumerate(order)
+               if records[item_id].footprints and _has_chips(records[item_id])]
+    if not lawns and not raised_lawns and not sands and not mulches:
         return
-    lawn_set = set(lawns)
+    lawn_set, raised_set, mulch_set = set(lawns), set(raised_lawns), set(mulches)
     candidates = []  # every record that cuts a ground surface it lies on: collected once
     for index, item_id in enumerate(order):
         other = records[item_id]
-        enclosed = other.kind in ENCLOSED_KINDS or other.kind in GROUND_COVERING_KINDS
+        enclosed = (other.kind in ENCLOSED_KINDS or other.kind in GROUND_COVERING_KINDS
+                    or (other.kind in RAISED_COVERING_KINDS and other.height_cm is not None))
         if not other.footprints:
             continue
         if not enclosed:
@@ -308,15 +408,32 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
         if not own:
             continue
         rings = [np.asarray(pose_ring(other.transform, ring), dtype=np.float64) for ring in own]
+        raised_top = (other.height_cm if other.kind in RAISED_COVERING_KINDS
+                      and other.height_cm is not None else None)
+        if (raised_top is None and other.kind == "PATH" and other.height_cm is None
+                and other.params.get(PARAM_PATH_STYLE) == "STEPPING_STONES"
+                and other.path_width_cm and other.path_width_cm >= MIN_RELIEF_WIDTH_CM):
+            # A flat stone path's stones stand up to 4 cm above the ground (the
+            # builder's bevelled boxes), but only where the builder lays them: it
+            # skips relief below MIN_RELIEF_WIDTH_CM and past MAX_PATH_ELEMENTS, so
+            # a lower raised lawn grows no blades through a stone that exists (4th
+            # review of #1046).
+            line, closed = centre_line(other)
+            if len(line) >= 2:
+                walked = np.asarray(line, dtype=np.float64)
+                if closed:
+                    walked = np.concatenate([walked, walked[:1]])
+                if len(walk_path(walked, other.path_width_cm * 1.8)[0]) <= MAX_PATH_ELEMENTS:
+                    raised_top = min(STONE_CM, 0.08 * other.path_width_cm)
         candidates.append((len(order) if enclosed else index, own, rings, _box(rings),
-                           other.kind not in _NOT_A_CUTOUT))
+                           other.kind not in _NOT_A_CUTOUT, raised_top))
     shares = _blade_shares(
         {index: sum(ring_area(ring) for ring in records[order[index]].footprints)
          for index in lawns},
         {index: MOSS_BLADES_PER_M2 if is_moss(records[order[index]]) else BLADES_PER_M2
          for index in lawns},
     )
-    for index in [*lawns, *sands]:
+    for index in [*lawns, *raised_lawns, *sands, *mulches]:
         item_id = order[index]
         target = records[item_id]
         merged: dict[str, object] = {}
@@ -325,25 +442,95 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
         target_rings = [np.asarray(pose_ring(target.transform, ring), dtype=np.float64)
                         for ring in target.footprints]
         lx0, ly0, lx1, ly1 = _box(target_rings)
+        # The target's own ground, grown by the chip clearance for a bed: the exact
+        # region a ring must meet to matter as a cut-out, in the TARGET's frame. A
+        # rotated bed's scene box is loose, a concave bed's courtyard is inside its
+        # scene box though outside its outline, and a hole is not painted at all;
+        # any of them could otherwise put off-target rings into the MAX_CUTOUTS
+        # ranking (2nd-4th review of #1046).
+        target_regions = list(target.regions)
+        if index in mulch_set:
+            grow = MULCH_REACH_CM + MULCH_CUTOUT_CLEARANCE_CM
+            lx0, ly0, lx1, ly1 = lx0 - grow, ly0 - grow, lx1 + grow, ly1 + grow
+            target_regions = []
+            for outer, holes in target.regions:
+                grown = [tuple(ring) for ring in grown_polygon(outer, grow)]
+                shrunk = [cw(tuple(ring)) for hole in holes
+                          for ring in _shrunk_ring(hole, grow)]
+                target_regions.extend(group_rings([*grown, *shrunk]))
+        # The local box is the cheap fallback once the exact filter's work budget is
+        # spent (a crafted plan must not stall the GUI thread; the kept set is capped
+        # anyway). Local coordinates are unrounded here; rounding happens on the mask.
+        tlx0, tly0, tlx1, tly1 = _box([np.asarray(ring, dtype=np.float64)
+                                       for ring in target.footprints])
+        if index in mulch_set:
+            tlx0, tly0, tlx1, tly1 = tlx0 - grow, tly0 - grow, tlx1 + grow, tly1 + grow
+        work = MAX_CUTOUT_FILTER_WORK
+        target_vertices = sum(len(outer) + sum(len(hole) for hole in holes)
+                              for outer, holes in target_regions)
+        exhausted = False
         found: list[tuple[float, tuple[tuple[float, float], ...]]] = []
-        for other_index, own, rings, (ox0, oy0, ox1, oy1), cuts_lawn in candidates:
-            if other_index <= index:  # painted under the target: the target hides it
+        for other_index, own, rings, (ox0, oy0, ox1, oy1), cuts_lawn, raised_top in candidates:
+            if index in raised_set:   # only a solid standing above its top, in any order
+                if raised_top is None or raised_top <= float(target.height_cm or 0.0):
+                    continue
+            elif other_index <= index:  # painted under the target: the target hides it
                 continue
             if index in lawn_set and not cuts_lawn:  # a second lawn is not a lawn cut-out
                 continue
             if ox1 < lx0 or ox0 > lx1 or oy1 < ly0 or oy0 > ly1:
                 continue
             for ring, scene_ring in zip(own, rings, strict=True):
-                local = tuple((round(x, 1) + 0.0, round(y, 1) + 0.0)
-                              for x, y in (_local(target.transform, float(px), float(py)) for px, py in scene_ring))
+                # Filter per RING, not just by the item's combined box: a stepping-stone
+                # path's box spans its whole walk, so every one of its stones used to be
+                # a candidate and the MAX_CUTOUTS cap could drop the few that lie on this
+                # target (2nd review of #1046).
+                if (float(scene_ring[:, 0].max()) < lx0 or float(scene_ring[:, 0].min()) > lx1
+                        or float(scene_ring[:, 1].max()) < ly0 or float(scene_ring[:, 1].min()) > ly1):
+                    continue
+                if len(ring) > MAX_CUTOUT_VERTICES:
+                    continue   # can never be kept: do not even clip it
+                points = [_local(target.transform, float(px), float(py)) for px, py in scene_ring]
+                # Each region's clip re-adds the candidate, so charge for every region.
+                cost = len(points) * max(1, len(target_regions)) + target_vertices
+                if cost <= work:
+                    work -= cost
+                    if not _ring_meets_regions(points, target_regions):
+                        continue
+                else:
+                    # Budget spent: the local box (unrounded, so a touching ring stays).
+                    # This admits rings the exact test would reject, and at the cap that
+                    # could evict a real mask; the block after the loop refuses to rank
+                    # a set the budget could not filter.
+                    lxs = [point[0] for point in points]
+                    lys = [point[1] for point in points]
+                    if (max(lxs) < tlx0 or min(lxs) > tlx1 or max(lys) < tly0 or min(lys) > tly1):
+                        continue
+                    exhausted = True   # only once a ring is ADMITTED by the fallback
+                local = tuple((round(x, 1) + 0.0, round(y, 1) + 0.0) for x, y in points)
                 found.append((ring_area(ring), local))
+        if found and exhausted and (len(found) > MAX_CUTOUTS
+                                    or sum(len(ring) for _area, ring in found) > MAX_CUTOUT_VERTICES):
+            # The box fallback admitted more masks than the cap can rank, so a truthfully
+            # ranked set is impossible: suppress this target's masks (no optional relief)
+            # rather than let courtyard stones evict the stones painted on the target
+            # (5th review of #1046). A lawn also grows no blades, so none shows through a
+            # cover it could not be masked against.
+            found = []
+            if index in lawn_set:
+                merged[PARAM_LAWN_BLADES] = 0
         if found:
             found.sort(key=lambda entry: -entry[0])
             kept: list[tuple[tuple[float, float], ...]] = []
             vertices = 0
             for _area, ring in found:
-                if len(kept) >= MAX_CUTOUTS or vertices + len(ring) > MAX_CUTOUT_VERTICES:
+                # One oversized ring must not discard every mask after it: skip the rings
+                # that do not fit what is left, and stop only at the outline cap (2nd
+                # review of #1046).
+                if len(kept) >= MAX_CUTOUTS:
                     break
+                if len(ring) > MAX_CUTOUT_VERTICES or vertices + len(ring) > MAX_CUTOUT_VERTICES:
+                    continue
                 kept.append(ring)
                 vertices += len(ring)
             merged[PARAM_LAWN_CUTOUTS] = tuple(kept)
@@ -398,4 +585,5 @@ def with_context(records: MutableMapping[str, Record]) -> None:
 
 
 __all__ = ["CONTEXT_PARAMS", "DOOR_TARGETS", "GROUND_COVERING_KINDS", "MAX_CUTOUTS",
-           "MAX_CUTOUT_VERTICES", "MAX_PLAN_BLADES", "MAX_PLAN_HEDGE_LEAVES", "with_context"]
+           "MAX_CUTOUT_FILTER_WORK", "MAX_CUTOUT_VERTICES", "MAX_PLAN_BLADES",
+           "MAX_PLAN_HEDGE_LEAVES", "with_context"]

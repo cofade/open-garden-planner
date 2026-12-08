@@ -114,7 +114,7 @@ def set_app_setting(ctx: OpContext, *, key: str, value: Any) -> dict[str, Any]:
 @operation(domain="settings", effect="app_data", gate="write_token",
            undo="not_undoable", reason=SETTINGS_REASON)
 def set_address_lookup_allowed(ctx: OpContext, *, allowed: bool) -> dict[str, Any]:  # noqa: ARG001
-    """Store the user's consent to send an address to Google Geocoding (#1041, ADR-087).
+    """Store the user's consent to send an address to Google Geocoding (#1041, ADR-088).
 
     GUI only, and deliberately without an Agent API tool: it is the user's own consent to
     a network request, so it is listed in ``quality/agent-parity-exemptions.json`` under

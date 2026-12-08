@@ -465,6 +465,9 @@ def test_a_soil_test_an_agent_wrote_shows_in_the_dialog_and_survives_save_and_re
         existing_latest=history.latest, existing_history=history,
         project_manager=window._project_manager,
         operation_context=window._agent_host.op_context,
+        # A new Add form starts blank (#1190); the agent's stored readings show
+        # in the History editor, which is what "shows in the dialog" means here.
+        edit_mode=True,
     )
     qtbot.addWidget(dialog)
     assert dialog.result_record().ph == 6.5

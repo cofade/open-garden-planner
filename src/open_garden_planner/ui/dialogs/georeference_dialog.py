@@ -1,4 +1,4 @@
-"""Edit the plan's georeference by hand: GPS anchor, scale and rotation (#1041, ADR-087).
+"""Edit the plan's georeference by hand: GPS anchor, scale and rotation (#1041, ADR-088).
 
 The dialog only collects values. ``File > Set Georeference...`` runs the
 ``set_georeference`` operation with them, the body an agent's ``set_georeference`` runs, so

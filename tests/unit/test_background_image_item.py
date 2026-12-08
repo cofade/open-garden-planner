@@ -505,7 +505,8 @@ class TestEncodedPngCache:
         }
         item = BackgroundImageItem("/missing.png", _placeholder=True, _raw_dict=data)
 
-        assert item.to_dict() == {**data, "position": {"x": 0.0, "y": 0.0}}
+        expected = {**data, "image_id": str(item.image_id), "position": {"x": 0.0, "y": 0.0}}
+        assert item.to_dict() == expected
         assert calls == []
 
     def test_an_unencodable_pixmap_raises_instead_of_writing_nothing(

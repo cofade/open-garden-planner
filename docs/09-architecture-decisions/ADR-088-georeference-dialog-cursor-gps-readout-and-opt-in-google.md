@@ -1,11 +1,11 @@
 ---
-id: ADR-087
+id: ADR-088
 title: "Georeference dialog, cursor GPS readout and opt-in Google address lookup"
 status: "Accepted (Part 2 of #1041)."
 refs: ["#1041"]
 ---
 
-# ADR-087: Georeference dialog, cursor GPS readout and opt-in Google address lookup
+# ADR-088: Georeference dialog, cursor GPS readout and opt-in Google address lookup
 
 **Status**: Accepted (Part 2 of #1041).
 
@@ -24,4 +24,4 @@ refs: ["#1041"]
 - *Search the address inside the existing satellite map picker.* Rejected: the picker is a billed map session for a different job; a plan that has no satellite picture still needs its anchor.
 - *A geocoding agent tool.* Rejected: it would spend the user's Google quota on an assistant's say-so, which PRIVACY.md reserves to explicit user clicks for this feature.
 
-**Consequences**: One new network module (`services/geocoding_service.py`) with a PRIVACY.md row. The `geocoding_enabled` setting write is a new site outside `ui/operations/` in the parity gate's G2 count. Tests: `tests/unit/test_geocoding_service.py`, `tests/integration/test_georeference_dialog.py`, `tests/unit/test_privacy_inventory.py`. FR-GEO-08...10.
+**Consequences**: One new network module (`services/geocoding_service.py`) with a PRIVACY.md row. The `geocoding_enabled` setting is written only through the GUI-only operation `set_address_lookup_allowed`, so the parity baseline is not raised; the exemption is the owner's decision. Tests: `tests/unit/test_geocoding_service.py`, `tests/integration/test_georeference_dialog.py`, `tests/unit/test_privacy_inventory.py`. FR-GEO-08...10.

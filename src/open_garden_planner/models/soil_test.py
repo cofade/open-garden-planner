@@ -3,11 +3,12 @@
 Records per-bed (or project-wide default) soil tests using the Rapitest
 categorical scale, with optional ppm values for lab-mode entries.
 
-NPK / secondary-nutrient scale (matches Rapitest kit):
-    N: 0=Depleted, 1=Deficient, 2=Adequate, 3=Sufficient, 4=Surplus
-    P: 0=Depleted, 1=Deficient, 2=Adequate, 3=Sufficient, 4=Surplus
-    K: 1=Deficient, 2=Adequate, 3=Sufficient, 4=Surplus  (no K0)
-    Ca/Mg/S: 0=Low, 1=Medium, 2=High
+Kit scale: ONE table per nutrient, :data:`KIT_LEVEL_SCALES` (#1191). N, P and K share
+0=Depleted, 1=Deficient, 2=Adequate, 3=Sufficient, 4=Surplus (the printed Rapitest
+chart's last column reads "Surplus / Sufficient"; the app keeps the two steps apart).
+Ca/Mg/S are not on the Rapitest chart; they keep 0=Low, 1=Medium, 2=High. The dialog's
+entry and target combos, the trend sparkline bounds and the Agent API's range check read
+that table; the label names sit in the dialog and are drift-tested against it.
 
 Storage: serialised under top-level ``soil_tests`` key in the .ogp file as
 ``{target_id: SoilTestHistory.to_dict()}`` where ``target_id`` is a bed UUID
@@ -35,7 +36,7 @@ class SoilTestRecord:
     # Rapitest categorical levels
     n_level: int | None = None           # 0–4
     p_level: int | None = None           # 0–4
-    k_level: int | None = None           # 1–4
+    k_level: int | None = None           # 0–4
     ca_level: int | None = None          # 0–2
     mg_level: int | None = None          # 0–2
     s_level: int | None = None           # 0–2
@@ -49,8 +50,9 @@ class SoilTestRecord:
     notes: str = ""
     # Entry mode the dialog was in when the user saved this record. Persisted
     # so the dialog defaults back to the same mode on the next open even when
-    # the user left the ppm fields at zero (US-12.10/F5). Older records lacking
-    # this field fall back to the ppm-presence heuristic.
+    # the user left the ppm fields at zero (US-12.10/F5). ``from_dict`` gives a
+    # record saved before this field existed (no ``mode`` key) "lab" when it holds
+    # ppm and "kit" otherwise, so nothing else infers the mode from ppm (#1190).
     mode: str = "kit"  # "kit" | "lab"
     # Soil texture / structural condition (US-12.11). Drives structural
     # amendment recommendations (sand/perlite/vermiculite/diatomaceous earth).
@@ -73,9 +75,8 @@ class SoilTestRecord:
                 d[key] = value
         if self.notes:
             d["notes"] = self.notes
-        # Only emit non-default mode to keep diffs minimal for legacy records.
-        if self.mode and self.mode != "kit":
-            d["mode"] = self.mode
+        # Always written: the stored mode is the one thing that says kit or lab (#1190).
+        d["mode"] = self.mode or "kit"
         if self.soil_texture is not None:
             d["soil_texture"] = self.soil_texture
         return d
@@ -100,9 +101,21 @@ class SoilTestRecord:
             mg_ppm=data.get("mg_ppm"),
             s_ppm=data.get("s_ppm"),
             notes=data.get("notes", ""),
-            mode=data.get("mode", "kit"),
+            mode=_stored_mode(data),
             soil_texture=data.get("soil_texture"),
         )
+
+
+def _stored_mode(data: dict[str, Any]) -> str:
+    """The entry mode of a stored record; the ppm fallback is for an ABSENT key only.
+
+    A record with a ``mode`` key says what it is, whatever else it carries (#1190); an
+    unreadable value (``null``, an unknown word) is a kit record. A record from before
+    the key existed is a laboratory record exactly when it holds ppm.
+    """
+    if "mode" in data:
+        return "lab" if data["mode"] == "lab" else "kit"
+    return "lab" if any(data.get(key) is not None for key in LAB_PPM_KEYS) else "kit"
 
 
 @dataclass
@@ -170,3 +183,17 @@ LAB_PPM_RANGE: tuple[float, float] = (0.0, 100000.0)
 #: The pH range the dialog's spin box and both soil builders accept, inclusive.
 #: The dialog's 0.0 is its "not entered" sentinel.
 SOIL_PH_RANGE: tuple[float, float] = (0.0, 14.0)
+
+
+#: The kit level scale per nutrient: ``(lowest, highest)`` stored level, inclusive
+#: (#1191). The ONE table the dialog's entry and target combos, the trend sparkline bounds and
+#: the Agent API's range check read (the dialog's label names are drift-tested against it). A stored level is
+#: shown as ``"<level> – <label>"`` so ``N1`` is explainable.
+KIT_LEVEL_SCALES: dict[str, tuple[int, int]] = {
+    "n": (0, 4),
+    "p": (0, 4),
+    "k": (0, 4),
+    "ca": (0, 2),
+    "mg": (0, 2),
+    "s": (0, 2),
+}

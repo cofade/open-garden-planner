@@ -2665,3 +2665,77 @@ def test_pre_package_2_tools_address_curves_over_mcp(
     out = body.out  # type: ignore[attr-defined]
     assert out["move_object"][2] == 1
     assert out["set_object_position"][2] == 1
+
+
+def test_a_mulch_polygon_is_created_recoloured_undone_and_redone_over_mcp(
+    canvas: Any, qtbot: Any
+) -> None:
+    """#1046: create_object makes a MULCH polygon, set_object_properties recolours it,
+    undo and redo walk both steps back and forth, and a flat polygon is refused."""
+    from uuid import UUID
+
+    view = canvas
+    scene = view.scene()
+    server, _ = start_server(_providers(view), write_token=TOKEN, writes_enabled=True)
+    points = [[200.0, 100.0], [500.0, 100.0], [500.0, 400.0], [200.0, 400.0]]
+    seen: dict[str, Any] = {}
+
+    async def body(ctx: Any) -> None:
+        http_client, ClientSession, url = ctx
+        headers = {"Authorization": f"Bearer {TOKEN}"}
+        async with (
+            http_client(url, headers=headers) as (r, w, _),
+            ClientSession(r, w) as session,
+        ):
+            await session.initialize()
+            seen["history_before"] = (await session.call_tool("get_history", {})).structuredContent
+            flat = await session.call_tool(
+                "create_object",
+                {"object_type": "MULCH", "points": [[0.0, 100.0], [50.0, 100.0], [90.0, 100.0]]},
+            )
+            seen["flat"] = (flat.isError, str(flat.content))
+            seen["history_after_flat"] = (await session.call_tool("get_history", {})).structuredContent
+            seen["mulch_after_flat"] = (
+                await session.call_tool("list_objects", {"type": "MULCH"})
+            ).structuredContent["result"]
+            made = await session.call_tool(
+                "create_object", {"object_type": "MULCH", "points": points}
+            )
+            seen["made"] = made.structuredContent
+            item_id = made.structuredContent["item_id"]
+            seen["recolour"] = (await session.call_tool(
+                "set_object_properties",
+                {"item_ids": [item_id], "properties": {"fill_color": "#3a3027"}},
+            )).structuredContent
+            seen["depth_after_recolour"] = (
+                await session.call_tool("get_history", {})
+            ).structuredContent["undo_depth"]
+            seen["undo"] = (await session.call_tool("undo", {})).structuredContent
+            seen["history_after_undo"] = (await session.call_tool("get_history", {})).structuredContent
+            seen["redo"] = (await session.call_tool("redo", {})).structuredContent
+            seen["history_after_redo"] = (await session.call_tool("get_history", {})).structuredContent
+
+    try:
+        _run(server, body, qtbot)
+    finally:
+        server.stop()
+
+    assert seen["flat"][0], "a polygon with no area must be refused"
+    assert "no area" in seen["flat"][1]
+    # the refusal left the document and the history exactly as they were (2nd review)
+    assert seen["history_after_flat"] == seen["history_before"]
+    assert seen["mulch_after_flat"] == []
+    # both history calls really ran, and each moved exactly one step
+    assert seen["undo"]["action"] == "undo" and seen["undo"]["can_redo"] is True
+    assert seen["redo"]["action"] == "redo" and seen["redo"]["can_undo"] is True
+    assert seen["history_after_undo"]["undo_depth"] == seen["depth_after_recolour"] - 1
+    assert seen["history_after_redo"]["undo_depth"] == seen["depth_after_recolour"]
+    item = scene.find_item_by_id(UUID(seen["made"]["item_id"]))
+    assert item is not None and item.object_type is ObjectType.MULCH
+    from PyQt6.QtGui import QColor
+
+    assert QColor(item.fill_color).name() == "#3a3027"  # the redo put the recolour back
+    view.command_manager.undo()
+    assert QColor(item.fill_color).name() == "#7a5234"  # undo of the recolour: the bark default
+    view.command_manager.undo()
+    assert scene.find_item_by_id(UUID(seen["made"]["item_id"])) is None

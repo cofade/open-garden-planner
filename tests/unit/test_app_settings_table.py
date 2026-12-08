@@ -75,7 +75,7 @@ def test_the_token_is_pinned_in_group_b_by_name() -> None:
 
 
 def test_group_b_names_every_secret_and_agent_api_switch() -> None:
-    # geocoding_enabled (#1041, ADR-087) is the user's consent to send an address to Google:
+    # geocoding_enabled (#1041, ADR-088) is the user's consent to send an address to Google:
     # no tool may read or flip it, like the keys.
     assert {
         "agent_api_enabled", "agent_api_port", "agent_api_writes_enabled", "agent_api_token",

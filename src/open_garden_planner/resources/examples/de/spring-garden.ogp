@@ -11309,6 +11309,7 @@
           "p_level": 2,
           "k_level": 3,
           "notes": "Fiktive Probe; keine echte Bodenanalyse.",
+          "mode": "kit",
           "soil_texture": "loamy"
         }
       ]

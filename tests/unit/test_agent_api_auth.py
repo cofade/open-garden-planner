@@ -156,6 +156,7 @@ WRITE_TOOL_NAMES = frozenset(
         "arrange_objects",
         # #820: the garden records (soil, pest, harvest, journal); stored document state.
         "edit_soil_test",
+        "convert_lab_soil_test_to_kit",
         "delete_soil_test",
         "add_pest_log",
         "edit_pest_log",
@@ -354,7 +355,7 @@ def test_write_tool_names_count() -> None:
     # the two reference-point writes (154), create_plant_grid (155). #826 group B:
     # set_objects_layer (156), move_background_image (157), the two #1169
     # laboratory soil-test writes (159) and the #1168 custom-species write (160).
-    assert len(WRITE_TOOL_NAMES) == 163
+    assert len(WRITE_TOOL_NAMES) == 164
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

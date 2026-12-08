@@ -99,15 +99,15 @@
     "state": "OPEN",
     "title": "Plan georeferencing and optional address lookup (geocoding)"
   },
-  "1042": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Add USDA PLANTS symbols and expand arid/desert species in the bundled plant catalog"
-  },
   "1044": {
     "is_pr": false,
     "state": "CLOSED",
     "title": "Plant spacing ring prevents moving plants close to the plan edge"
+  },
+  "1046": {
+    "is_pr": false,
+    "state": "CLOSED",
+    "title": "Add Mulch surface object type and gravel color variants"
   },
   "1049": {
     "is_pr": false,
@@ -164,11 +164,6 @@
     "state": "CLOSED",
     "title": "Senior reviewer reads the requirements itself and reports coverage per requirement"
   },
-  "1079": {
-    "is_pr": true,
-    "state": "MERGED",
-    "title": "feat: plan georeference (#1041)"
-  },
   "1095": {
     "is_pr": false,
     "state": "CLOSED",
@@ -224,19 +219,9 @@
     "state": "MERGED",
     "title": "fix: backlog package (#1117, #1112, #1125, #1146, #1145, #1141, #1131; partial #1029, #1109)"
   },
-  "1188": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "2D canvas: a mixed-selection drag with a background image does not commit through move_background_image (follow-up of #1170)"
-  },
-  "1190": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Soil Test: kit record is saved as Laboratory with prefilled ppm (hidden lab values leak into kit mode)"
-  },
   "1191": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Soil test kit levels: inconsistent categories across nutrients and no numeric scale"
   },
   "1193": {
@@ -254,15 +239,20 @@
     "state": "OPEN",
     "title": "Decide how regions gates records, calendars and the gallery"
   },
-  "1199": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Verify the 41 Arizona lower-desert species records against cited sources"
-  },
   "12": {
     "is_pr": true,
     "state": "MERGED",
     "title": "feat(US-4.8): Organized sidebar with collapsible tool panels"
+  },
+  "1203": {
+    "is_pr": true,
+    "state": "MERGED",
+    "title": "feat: mulch surface with four mulch types, loose chip relief in 3D and a lawn cut-out (#1046)"
+  },
+  "1209": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D: palms do not read as palms; the date palm is a bare trunk with a few leaf cards"
   },
   "16": {
     "is_pr": true,

@@ -170,7 +170,7 @@ src/open_garden_planner/
 │   │   │   ├── utility.py        #     L4: compost bin, cold frame, rain barrel, water tap, wheelbarrow, bird bath
 │   │   │   ├── lights.py         #     L5.4: garden light, string lights, where their bulbs are (ADR-070)
 │   │   │   ├── structures.py     #     L4: pergola (parametric, core/pergola), trellis, greenhouse (glass, core/greenhouse)
-│   │   │   ├── surfaces.py       #     L4: ground-detail relief — path styles, kerbs / decks, pond water + coping, lawn blades, a WILDFLOWER lawn's meadow (#940)
+│   │   │   ├── surfaces.py       #     L4: ground-detail relief — path styles, kerbs / decks, pond water + coping, lawn blades, a WILDFLOWER lawn's meadow (#940), mulch chips (ADR-087)
 │   │   │   ├── roofs.py          #     gable / hip / shed / flat roofs + the walls' top under them (L4.1)
 │   │   │   ├── facade.py         #     L4: windows on the walls that hold them, the door on params["door_wall"]
 │   │   │   ├── buildings.py      #     HOUSE, GARAGE_SHED, TOOL_SHED: roof style, pitch, overhang (core/roof_style)
@@ -560,7 +560,7 @@ bed-reparenting behavior. All constrained geometry writes refuse at the shared
 perimeter; `get_geometry` remains the unauthenticated explanatory read.
 
 D3 adds domain adapters over companion, succession, task and soil services. With
-editing enabled, the registered surface is **229 tools, 7 resources and 6 prompts** (`reorder_layers` joined in #813,
+editing enabled, the registered surface is **230 tools, 7 resources and 6 prompts** (`reorder_layers` joined in #813,
 the five property tools of `agent_api/tools/properties.py` in #816, the ten site-measurement and
 height tools of #1043 on the merge of master, the seven multi-object tools of `agent_api/tools/selection.py` in #817,
 the twelve copy-and-repeat tools of `agent_api/tools/editing.py` in #832, the twelve drawing-board tools of #818,
@@ -1054,4 +1054,4 @@ full suite. It imports no product code.
 - `core/georeference.py` (Qt-free: the standard library and `core/plan_io`'s canvas limit) holds `PlanGeoreference`, `ControlPoint`, the projection and `fit_affine_calibration`. `ProjectManager.georeference` / `set_georeference` / `georeference_changed` hold it; `.ogp` stores it as the top-level key `georeference`, next to `north_angle_deg`. A file that carries it is stamped format 1.5, so an older build refuses it instead of dropping the anchor on save; a plan without one stays 1.4.
 - `core/commands.py`: `SetGeoreferenceCommand`. `core/agent/geo_tools.py` (Qt-free) builds the read view and the calibration report. The four tools (toolset `core`) follow the one-action-one-operation rule (ADR-084): the operations `get_georeference`, `set_georeference`, `clear_georeference` and `calibrate_georeference` are in `ui/operations/plan.py` and the tools in `agent_api/tools/plan.py`, which call them by name. The File menu's Clear Georeference is bound to `clear_georeference`. File > Load Satellite Background binds the picture inside the import's one undo step; the agent's `load_satellite_background` binds only with the additive `bind_georeference=true` and keeps its published four-argument behavior otherwise. `replace_georeference` is the consent to replace an existing anchor, and the command comes from `georeference_command`, the builder `set_georeference` uses. The binding uses the picture's own pixmap rectangle, not Qt's padded item bounds.
 
-- **Dialog, readout and address lookup (#1041 Part 2, ADR-087).** `ui/dialogs/georeference_dialog.py` collects the values; `GardenPlannerApp._on_set_georeference` runs the `set_georeference` operation with them (File > Set Georeference..., bound with `op="set_georeference"`). `GardenPlannerApp._refresh_geo_readout` fills the status bar's `geo_label` through `scene_to_gps` and `core/i18n.format_lat_lon`. `services/geocoding_service.py` is the one module that sends an address to Google Geocoding; it refuses unless the Preferences opt-in (`AppSettings.geocoding_enabled`, off by default) is passed in, and only the dialog's *Look up* button calls it, on a worker thread.
+- **Dialog, readout and address lookup (#1041 Part 2, ADR-088).** `ui/dialogs/georeference_dialog.py` collects the values; `GardenPlannerApp._on_set_georeference` runs the `set_georeference` operation with them (File > Set Georeference..., bound with `op="set_georeference"`). `GardenPlannerApp._refresh_geo_readout` fills the status bar's `geo_label` through `scene_to_gps` and `core/i18n.format_lat_lon`. `services/geocoding_service.py` is the one module that sends an address to Google Geocoding; it refuses unless the Preferences opt-in (`AppSettings.geocoding_enabled`, off by default) is passed in, and only the dialog's *Look up* button calls it, on a worker thread.

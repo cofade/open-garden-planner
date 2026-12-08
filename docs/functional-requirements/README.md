@@ -26,13 +26,13 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [3d/tour.md](3d/tour.md) | Camera tours | FR-3D-TOUR | 5 |
 | [3d/walk.md](3d/walk.md) | Walkthrough | FR-3D-WALK | 3 |
 | [3d/workspace.md](3d/workspace.md) | 3D workspace | FR-3D-WS | 14 |
-| [agent-api.md](agent-api.md) | Agent API | FR-AGENT | 106 |
+| [agent-api.md](agent-api.md) | Agent API | FR-AGENT | 107 |
 | [canvas.md](canvas.md) | Canvas | FR-CANVAS, FR-GRID, FR-IMG | 22 |
 | [distribution.md](distribution.md) | Distribution | FR-STATS | 4 |
 | [editing.md](editing.md) | Drawing and editing | FR-DRAW, FR-EDIT, FR-SPLIT, FR-DRILL, FR-GROUP, FR-TOOL-ESC | 47 |
 | [files-export.md](files-export.md) | Files, export and examples | FR-FILE, FR-EXP, FR-IMP, FR-SAFETY, FR-EXAMPLE | 38 |
 | [garden-records.md](garden-records.md) | Garden records | FR-SOIL, FR-HARVEST, FR-PEST, FR-JOURNAL, FR-SHOP, FR-TASK | 56 |
-| [objects-layers.md](objects-layers.md) | Objects and layers | FR-OBJ, FR-LAYER, FR-STACK, FR-BED, FR-CONTAINER | 43 |
+| [objects-layers.md](objects-layers.md) | Objects and layers | FR-OBJ, FR-LAYER, FR-STACK, FR-BED, FR-CONTAINER, FR-MULCH | 47 |
 | [plants.md](plants.md) | Plants | FR-PLANT, FR-GUILD, FR-LIB, FR-TIMELINE | 42 |
 | [precision.md](precision.md) | Precision | FR-SNAP, FR-INPUT, FR-REF, FR-MEAS, FR-GEO | 43 |
 | [sun-shade.md](sun-shade.md) | Sun and shade | FR-SUN | 17 |
@@ -55,7 +55,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-3D-TOUR | [3d/tour.md](3d/tour.md) | 5 | FR-3D-TOUR-06 |
 | FR-3D-WALK | [3d/walk.md](3d/walk.md) | 3 | FR-3D-WALK-04 |
 | FR-3D-WS | [3d/workspace.md](3d/workspace.md) | 14 | FR-3D-WS-15 |
-| FR-AGENT | [agent-api.md](agent-api.md) | 106 | FR-AGENT-106 |
+| FR-AGENT | [agent-api.md](agent-api.md) | 107 | FR-AGENT-107 |
 | FR-BED | [objects-layers.md](objects-layers.md) | 5 | FR-BED-06 |
 | FR-CANVAS | [canvas.md](canvas.md) | 4 | FR-CANVAS-05 |
 | FR-CONTAINER | [objects-layers.md](objects-layers.md) | 9 | FR-CONTAINER-10 |
@@ -79,6 +79,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-LAYER | [objects-layers.md](objects-layers.md) | 10 | FR-LAYER-11 |
 | FR-LIB | [plants.md](plants.md) | 7 | FR-LIB-08 |
 | FR-MEAS | [precision.md](precision.md) | 10 | FR-MEAS-11 |
+| FR-MULCH | [objects-layers.md](objects-layers.md) | 4 | FR-MULCH-05 |
 | FR-OBJ | [objects-layers.md](objects-layers.md) | 9 | FR-OBJ-10 |
 | FR-OBJ-ART | [ui-look.md](ui-look.md) | 5 | FR-OBJ-ART-06 |
 | FR-PEST | [garden-records.md](garden-records.md) | 8 | FR-PEST-09 |

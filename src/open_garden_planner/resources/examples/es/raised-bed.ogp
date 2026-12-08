@@ -12434,6 +12434,7 @@
           "p_level": 2,
           "k_level": 3,
           "notes": "Muestra did\u00e1ctica ficticia del 20 de mayo de 2026; no es un an\u00e1lisis real.",
+          "mode": "kit",
           "soil_texture": "loamy"
         }
       ]

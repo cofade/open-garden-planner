@@ -1,4 +1,4 @@
-"""German, Spanish, French and Russian targets for the georeference dialog (#1041, ADR-087).
+"""German, Spanish, French and Russian targets for the georeference dialog (#1041, ADR-088).
 
 Each row is (context, English source, DE, ES, FR, RU). German, Spanish and French are
 registered in their fill scripts; Russian has no fill script, so its targets are entered in

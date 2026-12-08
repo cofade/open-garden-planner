@@ -16629,6 +16629,7 @@
           "p_level": 2,
           "k_level": 3,
           "notes": "Muestra ficticia; no es un an\u00e1lisis real.",
+          "mode": "kit",
           "soil_texture": "loamy"
         }
       ]
