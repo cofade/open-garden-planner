@@ -91,12 +91,14 @@ class GeoreferenceDialog(QDialog):
         default_origin_cm: tuple[float, float],
         lookup_api_key: str | None = None,
         parent: QWidget | None = None,
+        op_context: Any | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(self.tr("Set Georeference"))
         self.setMinimumWidth(460)
         self._current = current
         self._lookup_key = lookup_api_key
+        self._op_context = op_context
         self._worker: _GeocodeWorker | None = None
         self._closed = False
         self._setup_ui()
@@ -155,13 +157,7 @@ class GeoreferenceDialog(QDialog):
             bind_signal(
                 self.lookup_button.clicked,
                 self._on_lookup_clicked,
-                view_only=(
-                    "Changes no plan or app data: it fills this dialog's fields (OK writes). "
-                    "It does send the typed address to Google Geocoding and spends quota, "
-                    "only on this click and only with the Preferences consent, and no tool "
-                    "starts it. The same declaration Preferences gives its provider Test "
-                    "buttons."
-                ),
+                op="prepare_address_lookup",
             )
         else:
             self.lookup_status.setText(
@@ -358,9 +354,19 @@ class GeoreferenceDialog(QDialog):
         if not address:
             self.lookup_status.setText(self.tr("Type an address first."))
             return
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.network import prepare_address_lookup
+
+        try:
+            request = prepare_address_lookup(
+                self._op_context, address=address, api_key=self._lookup_key or ""
+            )["request"]
+        except OperationRefused as refused:
+            self.lookup_status.setText(self._failure_text(refused.code))
+            return
         self.lookup_button.setEnabled(False)
         self.lookup_status.setText(self.tr("Looking up the address…"))
-        self._worker = _GeocodeWorker(address, self._lookup_key)
+        self._worker = _GeocodeWorker(request.address, request.api_key)
         self._worker.found.connect(self._on_found)
         self._worker.failed.connect(self._on_failed)
         self._worker.finished.connect(self._on_lookup_finished)

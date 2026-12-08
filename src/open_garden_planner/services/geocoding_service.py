@@ -11,13 +11,15 @@ passed on (it can contain the URL); an error carries a fixed, key-free message.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import math
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import requests
@@ -64,6 +66,18 @@ class GeocodeResult:
     formatted_address: str
 
 
+@dataclass(frozen=True)
+class AddressLookupRequest:
+    """What the GUI-only ``prepare_address_lookup`` operation returns (phase 1).
+
+    The key stays out of ``repr`` and out of any tool result; the dialog hands this
+    object to its worker, which calls :func:`geocode_address`.
+    """
+
+    address: str
+    api_key: str = field(repr=False)
+
+
 class _DropGeocodeRecords(logging.Filter):
     """Keep the request line, which carries the address and the API key, out of any log.
 
@@ -94,26 +108,49 @@ class _NoRedirectBodySession(requests.Session):
     a 3xx is then refused by its status alone.
     """
 
-    def resolve_redirects(self, resp: Any, req: Any, **kwargs: Any) -> Any:
+    def resolve_redirects(self, *args: Any, **kwargs: Any) -> Any:
         if kwargs.get("yield_requests"):
             return iter(())
-        return super().resolve_redirects(resp, req, **kwargs)
+        return super().resolve_redirects(*args, **kwargs)
 
 
 @contextmanager
-def _get(url: str, **kwargs: Any) -> Iterator[requests.Response]:
+def _get(
+    url: str,
+    *,
+    holder: dict[str, Any] | None = None,
+    **kwargs: Any,
+) -> Iterator[requests.Response]:
     """One GET through the no-redirect-body session, closed with the response.
 
-    Kept as a module-level seam so the tests can replace the transport without patching
-    ``requests.get``, which would bypass ``Session.send`` and the redirect behavior under
-    test.
+    ``holder`` publishes the live session and response so the caller can close them
+    when its deadline or the user's Cancel ends the wait; that is what aborts a read
+    that is already in progress. Kept as a module-level seam so the tests can replace
+    the transport without patching ``requests.get``, which would bypass ``Session.send``
+    and the redirect behavior under test.
     """
     session = _NoRedirectBodySession()
+    if holder is not None:
+        holder["session"] = session
     try:
         with session.get(url, **kwargs) as response:
+            if holder is not None:
+                holder["response"] = response
             yield response
     finally:
+        if holder is not None:
+            holder.pop("response", None)
+            holder.pop("session", None)
         session.close()
+
+
+def _abort(out: dict[str, Any]) -> None:
+    """Close the live response and session so a blocked read ends promptly."""
+    for key in ("response", "session"):
+        live = out.get(key)
+        if live is not None:
+            with contextlib.suppress(Exception):
+                live.close()
 
 
 def _number(value: Any) -> float:
@@ -162,6 +199,7 @@ def _fetch(text: str, key: str, cancel: threading.Event, out: dict[str, Any]) ->
     try:
         with _get(
             _GEOCODE_URL,
+            holder=out,
             params={"address": text, "key": key},
             timeout=(CONNECT_TIMEOUT_S, READ_TIMEOUT_S),
             stream=True,
@@ -221,9 +259,14 @@ def geocode_address(
         name="geocoding-request",
     )
     helper.start()
-    helper.join(DEADLINE_S)
+    deadline = time.monotonic() + DEADLINE_S
+    while helper.is_alive() and time.monotonic() < deadline and not cancel.is_set():
+        helper.join(0.05)
     if helper.is_alive():
+        # End the caller's wait and close the live response/session: a read blocked on
+        # headers or on a trickling body then fails instead of outliving the lookup.
         cancel.set()
+        _abort(out)
         raise GeocodingError("Google Geocoding could not be reached.", "unreachable")
     error = out.get("error")
     if error is not None:

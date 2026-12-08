@@ -77,6 +77,40 @@ def test_the_opt_in_setting_is_off_by_default(qtbot: Any) -> None:
     assert AppSettings.KEY_GEOCODING_ENABLED == "online/google_geocoding_enabled"
 
 
+def test_prepare_address_lookup_is_gui_only_and_hides_the_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from open_garden_planner.app.settings import get_settings
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.services import google_maps_service
+    from open_garden_planner.ui.operations.network import prepare_address_lookup
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "geocoding_enabled", False)
+    with pytest.raises(OperationRefused) as off:
+        prepare_address_lookup(None, address="Berlin", api_key="KEY")
+    assert off.value.code == "turned_off"
+
+    monkeypatch.setattr(settings, "geocoding_enabled", True)
+    monkeypatch.setattr(google_maps_service, "resolve_api_key", lambda: "")
+    with pytest.raises(OperationRefused) as no_key:
+        prepare_address_lookup(None, address="Berlin", api_key="")
+    assert no_key.value.code == "no_key"
+
+    result = prepare_address_lookup(None, address=" Berlin ", api_key="KEY")
+    request = result["request"]
+    assert (request.address, request.api_key) == ("Berlin", "KEY")
+    assert "KEY" not in repr(request)
+
+    with pytest.raises(OperationRefused) as blank:
+        prepare_address_lookup(None, address="   ", api_key="KEY")
+    assert blank.value.code == "blank"
+
+    with pytest.raises(OperationRefused) as too_long:
+        prepare_address_lookup(None, address="x" * 201, api_key="KEY")
+    assert too_long.value.code == "too_long"
+
+
 def test_a_good_answer_is_parsed(monkeypatch: pytest.MonkeyPatch) -> None:
     import json
 
@@ -205,26 +239,40 @@ def test_delayed_headers_hit_the_deadline(monkeypatch: pytest.MonkeyPatch) -> No
 def test_a_stalled_body_hits_the_deadline_and_the_helper_stops(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    import threading
     import time
 
     _fast_deadline(monkeypatch)
     pulled: list[int] = []
 
     class _Trickle(_Response):
+        def __init__(self) -> None:
+            super().__init__(b"")
+            self.closed = threading.Event()
+
+        def close(self) -> None:
+            self.closed.set()
+
         def iter_content(self, chunk_size: int = 1) -> Any:
-            while True:
+            while not self.closed.is_set():
                 time.sleep(0.05)  # a byte every 50 ms: never a whole answer
                 pulled.append(1)
                 yield b" "
 
-    monkeypatch.setattr(svc, "_get", lambda *_a, **_k: _Trickle(b""))
+    def fake_get(*_a: Any, holder: dict[str, Any] | None = None, **_k: Any) -> _Trickle:
+        response = _Trickle()
+        if holder is not None:
+            holder["response"] = response
+        return response
+
+    monkeypatch.setattr(svc, "_get", fake_get)
     started = time.monotonic()
     with pytest.raises(svc.GeocodingError) as caught:
         svc.geocode_address("Berlin", api_key=KEY, enabled=True)
     assert caught.value.code == "unreachable"
     assert time.monotonic() - started < 1.0
     count = len(pulled)
-    time.sleep(0.3)  # the helper saw the cancel: it stops pulling
+    time.sleep(0.3)  # the caller closed the response: the helper stops pulling
     assert len(pulled) <= count + 2
 
 
@@ -290,19 +338,33 @@ def test_a_redirect_body_is_never_read_when_redirects_are_off() -> None:
     assert list(session.resolve_redirects(_Redirect(), request, yield_requests=True)) == []
 
 
-def test_a_caller_cancel_ends_the_lookup_early(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_caller_cancel_closes_a_blocked_read(monkeypatch: pytest.MonkeyPatch) -> None:
     import threading
-    import time
 
     cancel = threading.Event()
+    ready = threading.Event()
 
-    class _Trickle(_Response):
+    class _Blocked(_Response):
+        def __init__(self) -> None:
+            super().__init__(b"")
+            self.closed = threading.Event()
+
+        def close(self) -> None:
+            self.closed.set()
+
         def iter_content(self, chunk_size: int = 1) -> Any:
-            while not cancel.is_set():
-                time.sleep(0.005)
-                yield b" "
+            self.closed.wait(10)  # blocked inside one read; only close() wakes it
+            yield b""
 
-    monkeypatch.setattr(svc, "_get", lambda *_a, **_k: _Trickle(b""))
+    response = _Blocked()
+
+    def fake_get(*_a: Any, holder: dict[str, Any] | None = None, **_k: Any) -> _Blocked:
+        if holder is not None:
+            holder["response"] = response
+        ready.set()
+        return response
+
+    monkeypatch.setattr(svc, "_get", fake_get)
     finished = threading.Event()
 
     def run() -> None:
@@ -315,7 +377,53 @@ def test_a_caller_cancel_ends_the_lookup_early(monkeypatch: pytest.MonkeyPatch) 
 
     worker = threading.Thread(target=run, daemon=True)
     worker.start()
-    time.sleep(0.05)
+    assert ready.wait(1.0)
     cancel.set()
     assert finished.wait(1.0)
+    assert response.closed.is_set()  # the caller closed the blocked response
+
+
+def test_a_302_is_refused_through_the_production_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The redirect body stays unread through Session.send, not just the helper."""
+    from requests.adapters import BaseAdapter
+
+    body_reads: list[int] = []
+
+    class _BoomRaw:
+        def read(self, *_a: Any, **_k: Any) -> bytes:
+            body_reads.append(1)
+            raise AssertionError("a redirect body must not be read")
+
+        def close(self) -> None:
+            pass
+
+    class _Adapter(BaseAdapter):
+        calls = 0
+
+        def send(self, request: Any, **_k: Any) -> requests.Response:
+            type(self).calls += 1
+            response = requests.Response()
+            response.status_code = 302
+            response.headers["Location"] = "https://example.invalid/next"
+            response.request = request
+            response.url = request.url
+            response.raw = _BoomRaw()
+            return response
+
+        def close(self) -> None:
+            pass
+
+    class _Session(svc._NoRedirectBodySession):
+        def __init__(self) -> None:
+            super().__init__()
+            self.mount("https://", _Adapter())
+
+    monkeypatch.setattr(svc, "_NoRedirectBodySession", _Session)
+    with pytest.raises(svc.GeocodingError) as caught:
+        svc.geocode_address("Berlin", api_key=KEY, enabled=True)
+    assert caught.value.code == "http"
+    assert _Adapter.calls == 1
+    assert body_reads == []
 

@@ -246,11 +246,13 @@ def test_the_baseline_states_the_truth() -> None:
 
 
 def test_the_exemption_list_is_valid_and_holds_only_the_geocoding_consent() -> None:
-    """One owner-approved exemption (#1041, ADR-088): the user's consent to send an address
-    to Google has a GUI operation and, by design, no Agent API tool."""
+    """Two owner-approved exemptions (#1041, ADR-088): the user's consent to send an
+    address to Google, and the GUI-only lookup click itself. Both have a GUI operation
+    and, by design, no Agent API tool."""
     data = json.loads((REPO / EXEMPTIONS).read_text(encoding="utf-8"))
     assert [(e["operation"], e["category"]) for e in data] == [
-        ("set_address_lookup_allowed", "security")
+        ("set_address_lookup_allowed", "security"),
+        ("prepare_address_lookup", "security"),
     ]
     assert validate_exemptions(data) == []
 

@@ -6402,7 +6402,10 @@ class GardenPlannerApp(QMainWindow):
         # guard, same generation).
         generation = self.canvas_scene.document_generation
         opened_on = self._project_manager.georeference
-        dialog = GeoreferenceDialog(opened_on, centre, lookup_key, self)
+        dialog = GeoreferenceDialog(
+            opened_on, centre, lookup_key, self,
+            op_context=self._agent_host.op_context,
+        )
         values: dict[str, Any] = {}
         unchanged = True
         try:

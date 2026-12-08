@@ -32,6 +32,12 @@ def app(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
     win._stop_agent_api()
 
 
+@pytest.fixture()
+def geocoding_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The consent the GUI-only prepare operation checks; these tests click Look up."""
+    monkeypatch.setattr(get_settings(), "geocoding_enabled", True)
+
+
 def _depth(win: Any) -> int:
     return int(win.canvas_view.command_manager.undo_depth)
 
@@ -200,7 +206,7 @@ def test_the_menu_offers_the_lookup_only_when_enabled_and_keyed(
 
 
 def test_a_lookup_fills_the_fields_and_sends_only_on_click(
-    qtbot: Any, monkeypatch: pytest.MonkeyPatch
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch, geocoding_on: None
 ) -> None:
     sent: list[tuple[str, str, bool]] = []
 
@@ -226,7 +232,7 @@ def test_a_lookup_fills_the_fields_and_sends_only_on_click(
 
 
 def test_a_failed_lookup_is_explained_and_changes_nothing(
-    qtbot: Any, monkeypatch: pytest.MonkeyPatch
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch, geocoding_on: None
 ) -> None:
     def fail(*_a: Any, **_k: Any) -> Any:
         raise svc.GeocodingError("secret text", "no_match")
@@ -243,7 +249,7 @@ def test_a_failed_lookup_is_explained_and_changes_nothing(
 
 
 def test_a_place_near_a_pole_is_refused_by_the_dialog(
-    qtbot: Any, monkeypatch: pytest.MonkeyPatch
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch, geocoding_on: None
 ) -> None:
     monkeypatch.setattr(
         svc, "geocode_address",
@@ -343,7 +349,7 @@ def test_ok_on_an_untouched_non_round_georeference_pushes_no_undo_step(
 
 
 def test_closing_the_dialog_mid_lookup_does_not_block_or_crash(
-    qtbot: Any, monkeypatch: pytest.MonkeyPatch
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch, geocoding_on: None
 ) -> None:
     import threading
 
@@ -423,7 +429,9 @@ def test_ok_is_refused_when_another_plan_was_opened_during_the_dialog(
     assert _depth(app) == before
 
 
-def test_a_result_queued_before_cancel_is_dropped(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_result_queued_before_cancel_is_dropped(
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch, geocoding_on: None
+) -> None:
     monkeypatch.setattr(
         svc, "geocode_address", lambda *_a, **_k: svc.GeocodeResult(40.0, 50.0, "queued")
     )
@@ -440,7 +448,7 @@ def test_a_result_queued_before_cancel_is_dropped(qtbot: Any, monkeypatch: pytes
 
 
 def test_a_running_lookup_is_retained_for_the_app_exit_drain(
-    qtbot: Any, monkeypatch: pytest.MonkeyPatch
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch, geocoding_on: None
 ) -> None:
     import threading
 
@@ -474,7 +482,7 @@ def test_a_stored_rotation_outside_the_field_range_is_kept_when_untouched(qtbot:
 
 
 def test_closing_the_dialog_cancels_the_running_lookup(
-    qtbot: Any, monkeypatch: pytest.MonkeyPatch
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch, geocoding_on: None
 ) -> None:
     import threading
 
@@ -512,7 +520,7 @@ def test_the_dialog_is_disposed_after_each_use(
 
 
 def test_a_cancelled_lookup_is_drained_before_app_exit(
-    qtbot: Any, monkeypatch: pytest.MonkeyPatch
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch, geocoding_on: None
 ) -> None:
     from open_garden_planner.core import worker_lifecycle
 
@@ -589,7 +597,7 @@ def test_the_file_action_opens_the_dialog_and_the_readout_tracks_north_and_a_pla
     assert app._project_manager.georeference is None
     plain_plan = tmp_path / "plain.ogp"
     app._save_to_file(plain_plan)
-    app._open_project_file(str(plain_plan))
-    assert app.geo_label.isHidden()
     app._open_project_file(str(geo_plan))
-    assert not app.geo_label.isHidden()
+    assert not app.geo_label.isHidden()  # a load that adds a georeference shows it
+    app._open_project_file(str(plain_plan))
+    assert app.geo_label.isHidden()  # a load without one hides it
