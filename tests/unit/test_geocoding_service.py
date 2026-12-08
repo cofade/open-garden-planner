@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -12,6 +14,21 @@ from open_garden_planner.core.i18n import format_lat_lon
 from open_garden_planner.services import geocoding_service as svc
 
 KEY = "AIzaSyTESTKEY-not-real"
+
+
+class _FakeSocket:
+    """The socket an abort shuts down; a blocked read waits on ``closed``."""
+
+    def __init__(self) -> None:
+        self.closed = threading.Event()
+
+    def shutdown(self, how: int) -> None:
+        self.closed.set()
+
+
+def _with_socket(response: _Response, sock: _FakeSocket) -> _Response:
+    response.raw = SimpleNamespace(_connection=SimpleNamespace(sock=sock))
+    return response
 OK = {
     "status": "OK",
     "results": [
@@ -27,6 +44,7 @@ class _Response:
     def __init__(self, body: bytes, status: int = 200) -> None:
         self._body = body
         self.status_code = status
+        self.raw: Any = None
 
     def __enter__(self) -> _Response:
         return self
@@ -239,22 +257,19 @@ def test_delayed_headers_hit_the_deadline(monkeypatch: pytest.MonkeyPatch) -> No
 def test_a_stalled_body_hits_the_deadline_and_the_helper_stops(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import threading
     import time
 
     _fast_deadline(monkeypatch)
     pulled: list[int] = []
+    sock = _FakeSocket()
 
     class _Trickle(_Response):
         def __init__(self) -> None:
             super().__init__(b"")
-            self.closed = threading.Event()
-
-        def close(self) -> None:
-            self.closed.set()
+            _with_socket(self, sock)
 
         def iter_content(self, chunk_size: int = 1) -> Any:
-            while not self.closed.is_set():
+            while not sock.closed.is_set():
                 time.sleep(0.05)  # a byte every 50 ms: never a whole answer
                 pulled.append(1)
                 yield b" "
@@ -343,17 +358,15 @@ def test_a_caller_cancel_closes_a_blocked_read(monkeypatch: pytest.MonkeyPatch) 
 
     cancel = threading.Event()
     ready = threading.Event()
+    sock = _FakeSocket()
 
     class _Blocked(_Response):
         def __init__(self) -> None:
             super().__init__(b"")
-            self.closed = threading.Event()
-
-        def close(self) -> None:
-            self.closed.set()
+            _with_socket(self, sock)
 
         def iter_content(self, chunk_size: int = 1) -> Any:
-            self.closed.wait(10)  # blocked inside one read; only close() wakes it
+            sock.closed.wait(10)  # blocked inside one read; only the socket shutdown ends it
             yield b""
 
     response = _Blocked()
@@ -380,7 +393,26 @@ def test_a_caller_cancel_closes_a_blocked_read(monkeypatch: pytest.MonkeyPatch) 
     assert ready.wait(1.0)
     cancel.set()
     assert finished.wait(1.0)
-    assert response.closed.is_set()  # the caller closed the blocked response
+    assert sock.closed.is_set()  # the caller shut the blocked socket down
+
+
+def test_get_publishes_the_live_response_for_the_abort(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Production _get must hand the response to the holder; the abort reads it there."""
+
+    class _Session:
+        def get(self, *_a: Any, **_k: Any) -> _Response:
+            return _Response(b"")
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(svc, "_NoRedirectBodySession", _Session)
+    holder: dict[str, Any] = {}
+    with svc._get("https://example.invalid", holder=holder) as response:
+        assert holder["response"] is response
+    assert "response" not in holder
 
 
 def test_a_302_is_refused_through_the_production_session(

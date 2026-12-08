@@ -15,6 +15,7 @@ import contextlib
 import json
 import logging
 import math
+import socket
 import threading
 import time
 from collections.abc import Iterator
@@ -140,17 +141,50 @@ def _get(
     finally:
         if holder is not None:
             holder.pop("response", None)
+            holder.pop("sock", None)
             holder.pop("session", None)
         session.close()
 
 
+def _socket_of(response: requests.Response) -> Any:
+    """The live socket behind a streaming response, or None before headers arrive."""
+    raw = getattr(response, "raw", None)
+    sock = getattr(getattr(raw, "_connection", None), "sock", None)
+    if sock is None:
+        fp = getattr(raw, "_fp", None)
+        sock = getattr(getattr(getattr(fp, "fp", None), "raw", None), "_sock", None)
+    return sock
+
+
+def _close_quietly(live: Any) -> None:
+    with contextlib.suppress(Exception):
+        live.close()
+
+
 def _abort(out: dict[str, Any]) -> None:
-    """Close the live response and session so a blocked read ends promptly."""
-    for key in ("response", "session"):
-        live = out.get(key)
-        if live is not None:
-            with contextlib.suppress(Exception):
-                live.close()
+    """End a blocked read without waiting behind it.
+
+    A socket ``shutdown`` is non-blocking and wakes a read blocked in headers or body
+    immediately; ``response.close()`` alone can wait for that read and is what made the
+    caller outlast its own deadline. Before headers there is no socket yet: the session
+    is closed in a daemon thread so the caller still returns at once, and the request's
+    own connect/read timeout bounds the helper.
+    """
+    sock = out.get("sock")
+    if sock is not None:
+        with contextlib.suppress(Exception):
+            sock.shutdown(socket.SHUT_RDWR)
+    response = out.get("response")
+    if response is not None:
+        _close_quietly(response)
+    session = out.get("session")
+    if session is not None:
+        if sock is None:
+            threading.Thread(
+                target=_close_quietly, args=(session,), daemon=True, name="geocoding-abort"
+            ).start()
+        else:
+            _close_quietly(session)
 
 
 def _number(value: Any) -> float:
@@ -205,6 +239,7 @@ def _fetch(text: str, key: str, cancel: threading.Event, out: dict[str, Any]) ->
             stream=True,
             allow_redirects=False,  # one HTTPS destination: a redirect is never followed
         ) as response:
+            out["sock"] = _socket_of(response)
             if response.status_code != 200:
                 # Includes every 3xx: its body is never read (see _NoRedirectBodySession).
                 raise GeocodingError(
