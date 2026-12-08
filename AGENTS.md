@@ -280,24 +280,29 @@ powershell -File smoke.ps1
 
 - The issue tracker is the only work list. Read the issue and the roadmap's
   "Current work" section, then `git status` and `git log --oneline -20`.
-- Current release: **v1.53.3** (2026-12-08). No roadmap phase is active.
+- Current release: **v1.54.0** (2026-12-08). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- The Arizona lower-desert verification (#1199, PR #1205) shipped in **v1.53.3**:
-  the 41 records' pH, hardiness, mature size, water, pollination and days to maturity
-  are cited per species or marked uncertain, and the corrected warnings and footprints
-  follow. #1198 remains the owner decision on `regions`. Open follow-up: #1193
-  (multi-select delete in the custom plant library).
-- Open follow-ups: #1061 (3D backlog smells, `priority: high`), #1209 (3D palms do
+- The mulch ground surface (#1046, PR #1203) shipped in **v1.54.0**: `ObjectType.MULCH`
+  is a polygon ground type with four mulch types plus Custom, a bounded 3D bark-chip
+  relief, and lawn cut-outs around the chips. The gravel half of #1046 shipped in v1.44.0.
+- Open follow-ups: #1193 (multi-select delete in the custom plant library), #1061
+  (3D backlog smells, `priority: high`), #1209 (3D palms do
   not read as palms, `priority: high`), #804 (a year lapse; a recorded tour costs
   ~11-17 MB a date), #855 (open-frame path cost at a grazing
   sun), #1029 (remaining SVG polish: oblique/curved clipped strokes, halo metrics,
   serif badge fallback), #1109 (coverage map trial in CI). Owner calls
-  wait on #806 (eye-level night), #809, #831 (pane AO) and #1012 (`aoBias` swim).
+  wait on #806 (eye-level night), #809, #831 (pane AO), #1012 (`aoBias` swim) and
+  #1198 (`regions` gating records, calendars and the gallery).
 - Live decisions that constrain the next change:
   - Cactus 3D (#1196, ADR-064 addendum 5, §8.29.11): a `barrel=True` recipe is
     `Traits3D.archetype = "cactus"`; `core/plant_forge/cactus.py` builds it, and the
     2D caster walk keeps the body shell for a TREE or a cactus only. Read both before
     touching a plant form or the 2D crown shell.
+  - Mulch is a ground surface (#1046, ADR-087, §8.29): `ObjectType.MULCH` is appended
+    to the enum (no `FILE_VERSION` bump) and handled like a driveway; its 3D look is
+    `ground_detail` relief over the baked bark, and the four `RAISED_COVERING_KINDS`
+    cut a raised lawn's blades whatever the paint order, when the covering's top stands
+    above the lawn's.
   - Agent parity (epic #810, ADR-084): P1-P4 and #826 parts 1–2 shipped;
     groups A, B, C of the baseline burnt down (#1160, #1163); next owner decisions (TD-043), Fable review.
     Rules: ADR-084/036 addenda, §8.19, §8.11.8.
