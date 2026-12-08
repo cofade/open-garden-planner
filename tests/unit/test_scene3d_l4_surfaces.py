@@ -358,6 +358,8 @@ def test_the_box_fallback_never_ranks_a_set_it_could_not_filter(
     records = {"lawn": lawn, "steps": path}
     with_context(records)
     assert not records["lawn"].params.get("lawn_cutouts")
+    assert records["lawn"].params.get("lawn_blades") == 0, (
+        "no blades may show through a cover the budget could not mask")
 
 
 def test_a_cover_crossing_a_u_shaped_hole_is_still_a_cut_out() -> None:

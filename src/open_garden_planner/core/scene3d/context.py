@@ -491,7 +491,8 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
                 if len(ring) > MAX_CUTOUT_VERTICES:
                     continue   # can never be kept: do not even clip it
                 points = [_local(target.transform, float(px), float(py)) for px, py in scene_ring]
-                cost = len(points) + target_vertices
+                # Each region's clip re-adds the candidate, so charge for every region.
+                cost = len(points) * max(1, len(target_regions)) + target_vertices
                 if cost <= work:
                     work -= cost
                     if not _ring_meets_regions(points, target_regions):
@@ -501,11 +502,11 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
                     # This admits rings the exact test would reject, and at the cap that
                     # could evict a real mask; the block after the loop refuses to rank
                     # a set the budget could not filter.
-                    exhausted = True
                     lxs = [point[0] for point in points]
                     lys = [point[1] for point in points]
                     if (max(lxs) < tlx0 or min(lxs) > tlx1 or max(lys) < tly0 or min(lys) > tly1):
                         continue
+                    exhausted = True   # only once a ring is ADMITTED by the fallback
                 local = tuple((round(x, 1) + 0.0, round(y, 1) + 0.0) for x, y in points)
                 found.append((ring_area(ring), local))
         if found and exhausted and (len(found) > MAX_CUTOUTS
@@ -513,8 +514,11 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
             # The box fallback admitted more masks than the cap can rank, so a truthfully
             # ranked set is impossible: suppress this target's masks (no optional relief)
             # rather than let courtyard stones evict the stones painted on the target
-            # (5th review of #1046).
+            # (5th review of #1046). A lawn also grows no blades, so none shows through a
+            # cover it could not be masked against.
             found = []
+            if index in lawn_set:
+                merged[PARAM_LAWN_BLADES] = 0
         if found:
             found.sort(key=lambda entry: -entry[0])
             kept: list[tuple[tuple[float, float], ...]] = []
@@ -581,4 +585,5 @@ def with_context(records: MutableMapping[str, Record]) -> None:
 
 
 __all__ = ["CONTEXT_PARAMS", "DOOR_TARGETS", "GROUND_COVERING_KINDS", "MAX_CUTOUTS",
-           "MAX_CUTOUT_VERTICES", "MAX_PLAN_BLADES", "MAX_PLAN_HEDGE_LEAVES", "with_context"]
+           "MAX_CUTOUT_FILTER_WORK", "MAX_CUTOUT_VERTICES", "MAX_PLAN_BLADES",
+           "MAX_PLAN_HEDGE_LEAVES", "with_context"]
