@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import QDialog
 
 from open_garden_planner.app.application import GardenPlannerApp
@@ -205,7 +204,9 @@ def test_a_lookup_fills_the_fields_and_sends_only_on_click(
 ) -> None:
     sent: list[tuple[str, str, bool]] = []
 
-    def fake(address: str, *, api_key: str, enabled: bool) -> svc.GeocodeResult:
+    def fake(
+        address: str, *, api_key: str, enabled: bool, **_: Any
+    ) -> svc.GeocodeResult:
         sent.append((address, api_key, enabled))
         return svc.GeocodeResult(48.8584, 2.2945, "Eiffel Tower, Paris")
 
@@ -472,6 +473,66 @@ def test_a_stored_rotation_outside_the_field_range_is_kept_when_untouched(qtbot:
     assert d.is_unchanged()
 
 
+def test_closing_the_dialog_cancels_the_running_lookup(
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    started = threading.Event()
+    stopped = threading.Event()
+
+    def fake(address: str, *, api_key: str, enabled: bool, cancel: Any) -> Any:
+        started.set()
+        cancel.wait(5)
+        stopped.set()
+        raise svc.GeocodingError("cancelled", "unreachable")
+
+    monkeypatch.setattr(svc, "geocode_address", fake)
+    d = GeoreferenceDialog(None, (0.0, 0.0), "KEY")
+    qtbot.addWidget(d)
+    d.address_edit.setText("Slow")  # type: ignore[union-attr]
+    d.lookup_button.click()  # type: ignore[union-attr]
+    qtbot.waitUntil(started.is_set, timeout=5000)
+    d.reject()
+    qtbot.waitUntil(stopped.is_set, timeout=2000)
+
+
+def test_the_dialog_is_disposed_after_each_use(
+    app: Any, monkeypatch: pytest.MonkeyPatch, qtbot: Any
+) -> None:
+    from PyQt6 import sip
+
+    _run_menu(app, monkeypatch, _fill_berlin)
+    qtbot.waitUntil(
+        lambda: not [
+            d for d in app.findChildren(GeoreferenceDialog) if not sip.isdeleted(d)
+        ],
+        timeout=2000,
+    )
+
+
+def test_a_cancelled_lookup_is_drained_before_app_exit(
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from open_garden_planner.core import worker_lifecycle
+
+    def fake(address: str, *, api_key: str, enabled: bool, cancel: Any) -> Any:
+        cancel.wait(10)
+        raise svc.GeocodingError("cancelled", "unreachable")
+
+    monkeypatch.setattr(svc, "geocode_address", fake)
+    d = GeoreferenceDialog(None, (0.0, 0.0), "KEY")
+    qtbot.addWidget(d)
+    d.address_edit.setText("Pending")  # type: ignore[union-attr]
+    d.lookup_button.click()  # type: ignore[union-attr]
+    qtbot.waitUntil(lambda: d._worker is not None and d._worker.isRunning(), timeout=5000)
+    worker = d._worker
+    assert worker in worker_lifecycle._RETIRING_WORKERS
+    d.reject()  # cancels the lookup through the worker
+    worker_lifecycle.drain_retiring_workers(timeout_ms=5000)
+    assert worker not in worker_lifecycle._RETIRING_WORKERS
+
+
 def test_the_attribution_sits_beside_the_lookup_result(qtbot: Any) -> None:
     with_lookup = GeoreferenceDialog(None, (0.0, 0.0), "KEY")
     qtbot.addWidget(with_lookup)
@@ -482,10 +543,15 @@ def test_the_attribution_sits_beside_the_lookup_result(qtbot: Any) -> None:
 
 
 def _file_menu_action(app: Any) -> Any:
-    """The real File > Set Georeference... QAction, found by its operation binding."""
+    """The real File > Set Georeference... QAction, found through the File menu."""
+    from PyQt6.QtWidgets import QMenu
+
     from open_garden_planner.ui.operations.binding import OP_PROPERTY
 
-    found = [a for a in app.findChildren(QAction) if a.property(OP_PROPERTY) == "set_georeference"]
+    file_menu = next(
+        menu for menu in app.menuBar().findChildren(QMenu) if menu.title() == app.tr("&File")
+    )
+    found = [a for a in file_menu.actions() if a.property(OP_PROPERTY) == "set_georeference"]
     assert len(found) == 1
     return found[0]
 
@@ -516,6 +582,14 @@ def test_the_file_action_opens_the_dialog_and_the_readout_tracks_north_and_a_pla
         500.0, 700.0, georef, north_angle_deg=app._project_manager.north_angle_deg
     )
     assert after_north.endswith(format_lat_lon(lat, lon))
-    # opening another (unreferenced) plan hides the readout
-    app._project_manager.set_georeference(None)
+    # a plan load refreshes the readout: a plain plan hides it, the georeferenced one shows it
+    geo_plan = tmp_path / "georeferenced.ogp"
+    app._save_to_file(geo_plan)
+    app._on_clear_georeference()  # the normal Clear action, to make a plain fixture
+    assert app._project_manager.georeference is None
+    plain_plan = tmp_path / "plain.ogp"
+    app._save_to_file(plain_plan)
+    app._open_project_file(str(plain_plan))
     assert app.geo_label.isHidden()
+    app._open_project_file(str(geo_plan))
+    assert not app.geo_label.isHidden()

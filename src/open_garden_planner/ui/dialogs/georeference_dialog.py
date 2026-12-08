@@ -9,6 +9,7 @@ and a click is the only thing that sends the address anywhere.
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 from PyQt6.QtCore import QThread, pyqtSignal
@@ -43,7 +44,7 @@ from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
 
 
 class _GeocodeWorker(QThread):
-    """Runs one address lookup off the GUI thread."""
+    """Runs one address lookup off the GUI thread, and can stop it on Close."""
 
     found = pyqtSignal(float, float, str)
     failed = pyqtSignal(str)  # a GeocodingError code
@@ -52,13 +53,18 @@ class _GeocodeWorker(QThread):
         super().__init__()
         self._address = address
         self._api_key = api_key
+        self._cancel = threading.Event()
+
+    def cancel(self) -> None:
+        """Ask the service to stop; the read timeout bounds the remaining wait."""
+        self._cancel.set()
 
     def run(self) -> None:
         from open_garden_planner.services import geocoding_service
 
         try:
             hit = geocoding_service.geocode_address(
-                self._address, api_key=self._api_key, enabled=True
+                self._address, api_key=self._api_key, enabled=True, cancel=self._cancel
             )
         except geocoding_service.GeocodingError as exc:
             self.failed.emit(exc.code)
@@ -153,7 +159,8 @@ class GeoreferenceDialog(QDialog):
                     "Changes no plan or app data: it fills this dialog's fields (OK writes). "
                     "It does send the typed address to Google Geocoding and spends quota, "
                     "only on this click and only with the Preferences consent, and no tool "
-                    "starts it."
+                    "starts it. The same declaration Preferences gives its provider Test "
+                    "buttons."
                 ),
             )
         else:
@@ -407,7 +414,10 @@ class GeoreferenceDialog(QDialog):
 
     def done(self, result: int) -> None:
         # Closing mid-lookup must not block the GUI: from here on no answer is delivered
-        # (every slot checks the flag), and the registry keeps the worker alive until it
-        # finishes (the service has its own deadline).
+        # (every slot checks the flag), the worker is asked to stop, and the registry
+        # keeps it alive until it finishes (within one read timeout of the cancel). The
+        # service's 10 s deadline stays below the app's 12 s shutdown drain.
         self._closed = True
+        if self._worker is not None:
+            self._worker.cancel()
         super().done(result)

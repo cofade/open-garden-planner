@@ -6403,8 +6403,18 @@ class GardenPlannerApp(QMainWindow):
         generation = self.canvas_scene.document_generation
         opened_on = self._project_manager.georeference
         dialog = GeoreferenceDialog(opened_on, centre, lookup_key, self)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
+        values: dict[str, Any] = {}
+        unchanged = True
+        try:
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return
+            values = dialog.values()
+            unchanged = dialog.is_unchanged()
+        finally:
+            # #986 review pattern: the dialog is not WA_DeleteOnClose and its unit spin
+            # boxes stay connected to profile_changed. Do not leave a hidden responder
+            # (and the lookup key and address it holds) behind after every visit.
+            dialog.deleteLater()
         if (
             self.canvas_scene.document_generation != generation
             or self._project_manager.georeference != opened_on
@@ -6417,10 +6427,10 @@ class GardenPlannerApp(QMainWindow):
                 8000,
             )
             return
-        if dialog.is_unchanged():
+        if unchanged:
             return  # nothing edited: no re-lock to today's north, no lost calibration
         try:
-            set_georeference(self._agent_host.op_context, **dialog.values())
+            set_georeference(self._agent_host.op_context, **values)
         except OperationRefused as refused:
             if refused.code != "unchanged":
                 self._show_status_message(

@@ -15,6 +15,8 @@ import json
 import logging
 import math
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -30,8 +32,10 @@ READ_TIMEOUT_S = 5.0
 #: The whole lookup, from the request start through the last body byte. ``requests`` only
 #: bounds each socket operation, so the request runs in a helper thread the caller stops
 #: waiting for at this deadline; the helper then sees ``cancel`` between chunks and ends
-#: within one read timeout.
-DEADLINE_S = 15.0
+#: within one read timeout. It stays below the app's 12 s worker drain
+#: (``core/worker_lifecycle.drain_retiring_workers``) so a closed dialog cannot leave a
+#: running QThread at Qt teardown.
+DEADLINE_S = 10.0
 
 
 class GeocodingError(RuntimeError):
@@ -64,7 +68,8 @@ class _DropGeocodeRecords(logging.Filter):
     """Keep the request line, which carries the address and the API key, out of any log.
 
     urllib3 logs ``GET /maps/api/geocode/json?address=...&key=...`` at DEBUG. A debug log
-    level must never write that anywhere.
+    level must never write that anywhere. The filter matches the Geocoding request target
+    only, so unrelated urllib3 records that happen to contain ``key=`` still get through.
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
@@ -72,11 +77,43 @@ class _DropGeocodeRecords(logging.Filter):
             text = record.getMessage()
         except Exception:
             return False
-        return "geocode" not in text.lower() and "key=" not in text.lower()
+        return "maps/api/geocode" not in text.lower()
 
 
 for _name in ("urllib3.connectionpool", "urllib3.util.retry", "urllib3.response"):
     logging.getLogger(_name).addFilter(_DropGeocodeRecords())
+
+
+class _NoRedirectBodySession(requests.Session):
+    """A Session that never resolves a redirect, so a 3xx body is never read.
+
+    ``requests`` builds ``Response.next`` even when ``allow_redirects=False``, and its
+    ``resolve_redirects`` consumes the redirect body before yielding that next request.
+    A redirect with a huge body would therefore be read outside the size cap. This
+    override makes the ``yield_requests`` call return nothing, so the body is untouched;
+    a 3xx is then refused by its status alone.
+    """
+
+    def resolve_redirects(self, resp: Any, req: Any, **kwargs: Any) -> Any:
+        if kwargs.get("yield_requests"):
+            return iter(())
+        return super().resolve_redirects(resp, req, **kwargs)
+
+
+@contextmanager
+def _get(url: str, **kwargs: Any) -> Iterator[requests.Response]:
+    """One GET through the no-redirect-body session, closed with the response.
+
+    Kept as a module-level seam so the tests can replace the transport without patching
+    ``requests.get``, which would bypass ``Session.send`` and the redirect behavior under
+    test.
+    """
+    session = _NoRedirectBodySession()
+    try:
+        with session.get(url, **kwargs) as response:
+            yield response
+    finally:
+        session.close()
 
 
 def _number(value: Any) -> float:
@@ -123,7 +160,7 @@ def parse_response(payload: Any) -> GeocodeResult:
 def _fetch(text: str, key: str, cancel: threading.Event, out: dict[str, Any]) -> None:
     """The request, in a helper thread. Leaves ``body`` or ``error`` in ``out``."""
     try:
-        with requests.get(
+        with _get(
             _GEOCODE_URL,
             params={"address": text, "key": key},
             timeout=(CONNECT_TIMEOUT_S, READ_TIMEOUT_S),
@@ -131,7 +168,7 @@ def _fetch(text: str, key: str, cancel: threading.Event, out: dict[str, Any]) ->
             allow_redirects=False,  # one HTTPS destination: a redirect is never followed
         ) as response:
             if response.status_code != 200:
-                # Includes every 3xx: its body is never read.
+                # Includes every 3xx: its body is never read (see _NoRedirectBodySession).
                 raise GeocodingError(
                     f"Google Geocoding answered HTTP {response.status_code}.", "http"
                 )
@@ -152,12 +189,20 @@ def _fetch(text: str, key: str, cancel: threading.Event, out: dict[str, Any]) ->
         out["error"] = GeocodingError("The geocoding answer was not understood.")
 
 
-def geocode_address(address: str, *, api_key: str, enabled: bool) -> GeocodeResult:
+def geocode_address(
+    address: str,
+    *,
+    api_key: str,
+    enabled: bool,
+    cancel: threading.Event | None = None,
+) -> GeocodeResult:
     """Look an address up with Google Geocoding.
 
     Raises :class:`GeocodingDisabledError` before any connection when ``enabled`` is not
     exactly ``True``, the key is empty, or the address is blank or over
     :data:`MAX_ADDRESS_CHARS`. The whole lookup is over after :data:`DEADLINE_S`.
+    ``cancel`` lets the dialog stop a lookup on Close; the helper checks it between
+    chunks and the read timeout bounds the wait for the next one.
     """
     if enabled is not True:
         raise GeocodingDisabledError("Address lookup is turned off in Preferences.", "turned_off")
@@ -168,7 +213,8 @@ def geocode_address(address: str, *, api_key: str, enabled: bool) -> GeocodeResu
         raise GeocodingDisabledError("Type an address first.", "blank")
     if len(text) > MAX_ADDRESS_CHARS:
         raise GeocodingDisabledError("The address is too long.", "too_long")
-    cancel = threading.Event()
+    if cancel is None:
+        cancel = threading.Event()
     out: dict[str, Any] = {}
     helper = threading.Thread(
         target=_fetch, args=(text, api_key.strip(), cancel, out), daemon=True,

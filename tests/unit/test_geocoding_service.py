@@ -46,7 +46,7 @@ def _forbid_network(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         calls.append("get")
         raise AssertionError("the network must not be contacted")
 
-    monkeypatch.setattr(svc.requests, "get", boom)
+    monkeypatch.setattr(svc, "_get", boom)
     return calls
 
 
@@ -86,7 +86,7 @@ def test_a_good_answer_is_parsed(monkeypatch: pytest.MonkeyPatch) -> None:
         seen.update(url=url, **kwargs)
         return _Response(json.dumps(OK).encode())
 
-    monkeypatch.setattr(svc.requests, "get", fake_get)
+    monkeypatch.setattr(svc, "_get", fake_get)
     hit = svc.geocode_address("  Brandenburg Gate ", api_key=KEY, enabled=True)
     assert (hit.lat, hit.lon) == (52.5163, 13.3777)
     assert hit.formatted_address == "Brandenburg Gate, Berlin"
@@ -122,7 +122,7 @@ def test_a_network_error_does_not_leak_the_key(monkeypatch: pytest.MonkeyPatch) 
     def fail(url: str, **_k: Any) -> Any:
         raise requests.ConnectionError(f"failed for {url}?key={KEY}")
 
-    monkeypatch.setattr(svc.requests, "get", fail)
+    monkeypatch.setattr(svc, "_get", fail)
     with pytest.raises(svc.GeocodingError) as caught:
         svc.geocode_address("Berlin", api_key=KEY, enabled=True)
     assert caught.value.code == "unreachable"
@@ -132,19 +132,19 @@ def test_a_network_error_does_not_leak_the_key(monkeypatch: pytest.MonkeyPatch) 
 
 def test_an_oversized_answer_and_a_non_200_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        svc.requests, "get", lambda *_a, **_k: _Response(b"x" * (svc.MAX_RESPONSE_BYTES + 1))
+        svc, "_get", lambda *_a, **_k: _Response(b"x" * (svc.MAX_RESPONSE_BYTES + 1))
     )
     with pytest.raises(svc.GeocodingError) as big:
         svc.geocode_address("Berlin", api_key=KEY, enabled=True)
     assert big.value.code == "too_large"
-    monkeypatch.setattr(svc.requests, "get", lambda *_a, **_k: _Response(b"{}", status=500))
+    monkeypatch.setattr(svc, "_get", lambda *_a, **_k: _Response(b"{}", status=500))
     with pytest.raises(svc.GeocodingError) as http:
         svc.geocode_address("Berlin", api_key=KEY, enabled=True)
     assert http.value.code == "http"
 
 
 def test_a_non_json_answer_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(svc.requests, "get", lambda *_a, **_k: _Response(b"<html>"))
+    monkeypatch.setattr(svc, "_get", lambda *_a, **_k: _Response(b"<html>"))
     with pytest.raises(svc.GeocodingError) as caught:
         svc.geocode_address("Berlin", api_key=KEY, enabled=True)
     assert caught.value.code == "bad_answer"
@@ -162,7 +162,7 @@ def test_the_refusal_text_never_carries_the_provider_status() -> None:
 
 def test_a_deeply_nested_answer_is_a_bad_answer_not_a_crash(monkeypatch: pytest.MonkeyPatch) -> None:
     nested = b"[" * 20_000 + b"]" * 20_000
-    monkeypatch.setattr(svc.requests, "get", lambda *_a, **_k: _Response(nested))
+    monkeypatch.setattr(svc, "_get", lambda *_a, **_k: _Response(nested))
     with pytest.raises(svc.GeocodingError) as caught:
         svc.geocode_address("Berlin", api_key=KEY, enabled=True)
     assert caught.value.code == "bad_answer"
@@ -170,7 +170,7 @@ def test_a_deeply_nested_answer_is_a_bad_answer_not_a_crash(monkeypatch: pytest.
 
 def test_a_huge_integer_coordinate_is_a_bad_answer_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
     body = b'{"status":"OK","results":[{"geometry":{"location":{"lat":' + b"9" * 400 + b',"lng":1}}}]}'
-    monkeypatch.setattr(svc.requests, "get", lambda *_a, **_k: _Response(body))
+    monkeypatch.setattr(svc, "_get", lambda *_a, **_k: _Response(body))
     with pytest.raises(svc.GeocodingError) as caught:
         svc.geocode_address("Berlin", api_key=KEY, enabled=True)
     assert caught.value.code == "bad_answer"
@@ -193,7 +193,7 @@ def test_delayed_headers_hit_the_deadline(monkeypatch: pytest.MonkeyPatch) -> No
         time.sleep(1.0)  # the server accepts the connection and sends nothing
         return _Response(b"{}")
 
-    monkeypatch.setattr(svc.requests, "get", slow_headers)
+    monkeypatch.setattr(svc, "_get", slow_headers)
     started = time.monotonic()
     with pytest.raises(svc.GeocodingError) as caught:
         svc.geocode_address("Berlin", api_key=KEY, enabled=True)
@@ -217,7 +217,7 @@ def test_a_stalled_body_hits_the_deadline_and_the_helper_stops(
                 pulled.append(1)
                 yield b" "
 
-    monkeypatch.setattr(svc.requests, "get", lambda *_a, **_k: _Trickle(b""))
+    monkeypatch.setattr(svc, "_get", lambda *_a, **_k: _Trickle(b""))
     started = time.monotonic()
     with pytest.raises(svc.GeocodingError) as caught:
         svc.geocode_address("Berlin", api_key=KEY, enabled=True)
@@ -241,7 +241,7 @@ def test_a_redirect_is_never_followed_and_its_body_never_read(
         seen.update(kwargs)
         return _Redirect(b"x" * (svc.MAX_RESPONSE_BYTES * 4), status=302)
 
-    monkeypatch.setattr(svc.requests, "get", fake_get)
+    monkeypatch.setattr(svc, "_get", fake_get)
     with pytest.raises(svc.GeocodingError) as caught:
         svc.geocode_address("Berlin", api_key=KEY, enabled=True)
     assert caught.value.code == "http"
@@ -263,8 +263,59 @@ def test_the_request_line_never_reaches_a_debug_log(
         )
         return _Response(json.dumps(OK).encode())
 
-    monkeypatch.setattr(svc.requests, "get", noisy)
+    monkeypatch.setattr(svc, "_get", noisy)
     with caplog.at_level(logging.DEBUG):
         svc.geocode_address("Secret Street 1", api_key=KEY, enabled=True)
     text = " | ".join(record.getMessage() for record in caplog.records)
     assert KEY not in text and "Secret Street" not in text
+
+
+def test_an_unrelated_urllib3_debug_record_still_passes(caplog: pytest.LogCaptureFixture) -> None:
+    """The filter targets the Geocoding request, not every line that contains key=."""
+    import logging
+
+    with caplog.at_level(logging.DEBUG, logger="urllib3.connectionpool"):
+        logging.getLogger("urllib3.connectionpool").debug("pool cache key=diagnostic")
+    assert "cache key=diagnostic" in caplog.text
+
+
+def test_a_redirect_body_is_never_read_when_redirects_are_off() -> None:
+    class _Redirect:
+        @property
+        def content(self) -> bytes:
+            raise AssertionError("a redirect body must never be read")
+
+    session = svc._NoRedirectBodySession()
+    request = requests.Request("GET", svc._GEOCODE_URL).prepare()
+    assert list(session.resolve_redirects(_Redirect(), request, yield_requests=True)) == []
+
+
+def test_a_caller_cancel_ends_the_lookup_early(monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+    import time
+
+    cancel = threading.Event()
+
+    class _Trickle(_Response):
+        def iter_content(self, chunk_size: int = 1) -> Any:
+            while not cancel.is_set():
+                time.sleep(0.005)
+                yield b" "
+
+    monkeypatch.setattr(svc, "_get", lambda *_a, **_k: _Trickle(b""))
+    finished = threading.Event()
+
+    def run() -> None:
+        try:
+            svc.geocode_address("Berlin", api_key=KEY, enabled=True, cancel=cancel)
+        except svc.GeocodingError:
+            pass
+        finally:
+            finished.set()
+
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    time.sleep(0.05)
+    cancel.set()
+    assert finished.wait(1.0)
+
