@@ -120,7 +120,7 @@ class SoilTestEntry(BaseModel):
     ph: float | None = Field(default=None, description="Measured pH, or null if not entered.")
     n_level: int | None = Field(default=None, description="Nitrogen kit level 0-4, or null.")
     p_level: int | None = Field(default=None, description="Phosphorus kit level 0-4, or null.")
-    k_level: int | None = Field(default=None, description="Potassium kit level 1-4, or null.")
+    k_level: int | None = Field(default=None, description="Potassium kit level 0-4, or null.")
     ca_level: int | None = Field(default=None, description="Calcium kit level 0-2, or null.")
     mg_level: int | None = Field(default=None, description="Magnesium kit level 0-2, or null.")
     s_level: int | None = Field(default=None, description="Sulfur kit level 0-2, or null.")

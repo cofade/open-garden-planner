@@ -318,8 +318,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
             The image is NOT clamped to the canvas: the app's mouse drag and arrow keys
             let a background image overhang the plan edge, and this matches them. A GUI
-            drag of a LONE image commits through this operation; a mixed selection that
-            also contains objects keeps the generic drag command, so this tool still moves
+            drag of a LONE image commits through this operation; a drag of a mixed selection
+            (an image with objects) builds the image's move with the same code, inside the
+            selection's one undo step, so the image saves the same position. This tool moves
             one image per call. One Ctrl+Z restores the old position exactly.
 
             Fails, changing nothing, if image_id is unknown, if the image is locked

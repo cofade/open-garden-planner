@@ -423,6 +423,23 @@ SCENARIOS: dict[str, Scenario] = {
                     "unknown key 'nitrogen'"),
         ),
     ),
+    "convert_lab_soil_test_to_kit": Scenario(
+        setup=_bed_with_lab_soil_test,
+        call=lambda bag: {"bed_id": bag["bed"], "record_id": bag["lab_soil"],
+                          "ph": 6.5, "n_level": 1, "k_level": 0},
+        check=_check_record_result,
+        refusals=(
+            Refusal(lambda bag: {"bed_id": bag["bed"], "record_id": UNKNOWN, "ph": 6.5},
+                    NO_SOIL, setup=_bed_with_lab_soil_test, redo=True),
+            Refusal(lambda bag: {"bed_id": bag["bed"], "record_id": bag["lab_soil"]},
+                    "no readings is noise"),
+            Refusal(lambda bag: {"bed_id": bag["bed"], "record_id": bag["lab_soil"],
+                                 "n_level": 40},
+                    "is outside the Rapitest kit scale (0-4)"),
+            Refusal(lambda bag: {"bed_id": bag["bed"], "record_id": bag["soil"], "ph": 7.0},
+                    "is not a laboratory test", setup=_bed_with_soil_test),
+        ),
+    ),
     "edit_lab_soil_test": Scenario(
         setup=_bed_with_lab_soil_test,
         call=lambda bag: {"bed_id": bag["bed"], "record_id": bag["lab_soil"],

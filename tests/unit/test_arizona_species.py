@@ -193,6 +193,7 @@ def _cited_fields() -> dict[str, set[str]]:
     return cited
 
 
+@pytest.mark.guard
 def test_every_checked_field_is_cited_or_uncertain_and_never_both() -> None:
     cited = _cited_fields()
     assert set(cited) == {r["scientific_name"] for r in _arizona().values()}
@@ -240,6 +241,7 @@ def test_corrected_mature_spread_sets_the_footprint() -> None:
     assert db_spacing_radius_cm(lookup_species("century plant")) == 106.5  # 213 cm, was 400
 
 
+@pytest.mark.guard
 def test_every_cited_source_code_is_in_the_legend() -> None:
     text = _PROVENANCE.read_text(encoding="utf-8")
     legend = text.split("Legend:", 1)[1].split("Cited fields per record", 1)[0]
