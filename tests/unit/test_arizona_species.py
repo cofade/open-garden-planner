@@ -184,12 +184,24 @@ CHECKED_FIELDS = (
 def _cited_fields() -> dict[str, set[str]]:
     """Parse the per-record table of PROVENANCE.md: ``| species | field=CODE, ... |``."""
     text = _PROVENANCE.read_text(encoding="utf-8")
-    section = text.split("Cited fields per record", 1)[1]
+    section = text.split("Cited fields per record", 1)[1].split("**Calendars.**", 1)[0]
     cited: dict[str, set[str]] = {}
     for line in section.splitlines():
+        if not line.startswith("| "):
+            continue
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) == 2 and cells[0] not in ("species", "-------"):
-            cited[cells[0]] = {p.split("=")[0].strip() for p in cells[1].split(",") if "=" in p}
+        if len(cells) != 2 or cells[0] in ("species", "-------"):
+            continue
+        assert cells[0] not in cited, f"duplicate row: {cells[0]}"
+        if cells[1] == "none":
+            cited[cells[0]] = set()
+            continue
+        fields: set[str] = set()
+        for part in cells[1].split(","):
+            token = part.strip()
+            assert "=" in token, f"{cells[0]}: malformed citation {token!r}"
+            fields.add(token.split("=", 1)[0].strip())
+        cited[cells[0]] = fields
     return cited
 
 
@@ -245,9 +257,23 @@ def test_corrected_mature_spread_sets_the_footprint() -> None:
 def test_every_cited_source_code_is_in_the_legend() -> None:
     text = _PROVENANCE.read_text(encoding="utf-8")
     legend = text.split("Legend:", 1)[1].split("Cited fields per record", 1)[0]
-    codes = {c.split("|")[1].strip() for c in legend.splitlines() if c.startswith("| ")}
-    section = text.split("Cited fields per record", 1)[1]
-    used = {p.split("=")[1].strip(" |") for line in section.splitlines()
-            if line.startswith("| ") and "field=source" not in line
-            for p in line.split("|")[2].split(",") if "=" in p}
-    assert used and used <= codes, used - codes
+    codes: set[str] = set()
+    for line in legend.splitlines():
+        if not line.startswith("| "):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) == 2 and cells[0] not in ("code", "----"):
+            codes.add(cells[0])
+    section = text.split("Cited fields per record", 1)[1].split("**Calendars.**", 1)[0]
+    used: set[str] = set()
+    for line in section.splitlines():
+        if not line.startswith("| "):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 2 or cells[0] in ("species", "-------") or cells[1] == "none":
+            continue
+        for part in cells[1].split(","):
+            token = part.strip()
+            assert "=" in token, f"{cells[0]}: malformed citation {token!r}"
+            used.add(token.split("=", 1)[1].strip())
+    assert used and used == codes, f"legend-only: {codes - used}; used-only: {used - codes}"

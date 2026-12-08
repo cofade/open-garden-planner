@@ -64,7 +64,7 @@ follows redirects only to https on the allow-listed hosts.
 | ------ | -------- | ---------------- | --------------------------------- |
 | USDA NRCS PLANTS (plants.usda.gov), official download lists | accepted name and synonyms, family, duration, growth habit, native status per jurisdiction (L48, AK, HI, PR, VI, CAN), presence in a state via a state checklist | edibility, water, sun, pH, size, hardiness, calendar; native status per US state (only presence per state) | data.gov lists the dataset as CC0; USDA's "Conditions of Image and Data Use" calls plant information uncopyrighted and asks for a citation (USDA, NRCS. The PLANTS Database, http://plants.usda.gov). **Images are separate and mostly need permission: none are used.** |
 | ARS GRIN taxonomy (ars-grin.gov, GRIN-Global) | accepted name, synonyms, family, genus, common names, economic-plant flags | per-plant hardiness or edibility fields in the bulk taxonomy export | data.gov lists GRIN-Global as US government public domain; the ARS site carries no separate data-use text; the GBIF copy of GRIN Taxonomy cites Wiersema (2019) |
-| `plantsservices.sc.egov.usda.gov` REST API | what the plants.usda.gov web app calls | n/a | undocumented, no published terms: **not used by any code**; for #1199 about a dozen pH values (and one mature height) were read from it by hand and cited as USDA PLANTS, the same public-domain data the profile pages show. Whether to rely on it is the owner's call (#1198 is the open data-policy issue) |
+| `plantsservices.sc.egov.usda.gov` REST API | what the plants.usda.gov web app calls | n/a | undocumented, no published terms: **not used by any code**; for #1199 15 pH values, one mature height and one water-needs value were read from it by hand and cited as USDA PLANTS, the same public-domain data the profile pages show. Whether to rely on it is the owner's call (#1198 is the open data-policy issue) |
 
 Retrieved 2026-11-20 (polite single requests, 2 s apart, cached outside the repo, never
 committed):
@@ -121,7 +121,7 @@ committed):
   returns the app shell). **Not imported**, so `usda_state_presence` stays unset.
 - **Duration, growth habit, native status** exist only through the site's Search Results
   CSV, which the web app builds from the undocumented `plantsservices` REST API listed above
-  as not used. **Not imported**: needs the owner's decision to use that API.
+  as not used by any code. **Not imported**: needs the owner's decision to use that API.
 - **ARS GRIN**: `npgsweb.ars-grin.gov/gringlobal/taxon/taxonomysearch` answers 200 but the
   taxonomy pages link no bulk export file (the obvious `taxonomydownload` URL is 404).
   **Not imported.**
@@ -167,7 +167,8 @@ What was checked:
 
 What is still not checked: sun, NPK demand (`nutrient_demand`, `n_demand`, `p_demand`,
 `k_demand`), growth rate, edible parts, the minimum height and spread, days to germination,
-and the remaining `notes`; and every field named `uncertain` in the table below.
+and the remaining `notes`; and every field in each record's `uncertain_fields` (the scope
+fields omitted from the table below).
 
 ### Verification pass (#1199, 2026-12-06)
 
@@ -229,8 +230,10 @@ Legend:
 | TTU | Texas Tech Plant Resources (secondary) |
 | AZ1005 | UA Extension AZ1005, Vegetable planting calendar, Maricopa County |
 
-Cited fields per record. A record's other scope fields (ph, zones, mature size, water,
-pollination, days to maturity) are exactly its `uncertain_fields`; a test pins this.
+Cited fields per record. A record's other scope fields (pH, zones, mature size, water,
+pollination, days to maturity) are the scope fields listed in its `uncertain_fields`; a
+record may also carry pre-existing non-scope flags such as `min_height_cm` or
+`nutrient_demand`. A test pins the scope partition.
 
 | species | cited fields (`field=source`) |
 | ------- | ----------------------------- |
