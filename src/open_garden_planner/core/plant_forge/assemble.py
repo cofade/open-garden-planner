@@ -135,8 +135,8 @@ def fit_forged_parts(
     being centred (a leaning recipe, #1040). 0 is the centred fit, byte-identical to a plant
     with no lean; 1 anchors the base and fits the radius from it. In between the centre and
     the scale blend linearly, so the crown's size is continuous in the lean. Whatever the
-    weight, the plan circle (``radius_cm`` about the origin, with the ``REACH_MAX`` allowance)
-    CONTAINS the crown - spread is a bound, not a promise that the crown fills it.
+    weight, every vertex stays within ``REACH_MAX`` (4 %) of ``radius_cm`` from the origin -
+    spread is a bound, not a promise that the crown fills it.
 
     ``accents_name``: the third part's name - ``"flowers"`` when a builder places its own
     flowers inside the fit (a bulb's scapes, a sunflower's heads: #940), so the season
@@ -180,8 +180,8 @@ def fit_forged_parts(
         # A leaning crown (a recipe's lobe bias): the trunk base moves towards (0, 0) and the
         # scale towards "fit the radius from the origin", so the crown is where the lean put
         # it and the trunk does not bend back to a centred crown (#1040). Linear in the
-        # weight, so a tiny lean changes the fit by a tiny amount. The crown stays inside
-        # the plan circle: the cap below is applied in proportion to the weight (a full cap
+        # weight, so a tiny lean changes the fit by a tiny amount. The crown stays within
+        # 4 % of the spread radius (REACH_MAX): the cap below is applied in proportion to the weight (a full cap
         # at weight 1 puts the farthest vertex exactly on the radius; at a small weight the
         # centred fit's own REACH_MAX bound, enforced after the fit, is what holds).
         cx *= 1.0 - anchor

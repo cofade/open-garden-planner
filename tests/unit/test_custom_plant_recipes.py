@@ -407,6 +407,57 @@ def _extent(parts: Any) -> tuple[float, float]:
     return span, float(np.hypot(pos[:, 0], pos[:, 1]).max())
 
 
+def _off_centre_geo(x_offset: float) -> Any:
+    """A tree-like mesh whose raw centre is far from the origin (a crown 300 cm to the east)."""
+    import numpy as np
+
+    from open_garden_planner.core.plant_forge.foliage import RawGeo
+
+    def tri(points: list[list[float]]) -> RawGeo:
+        pos = np.array(points, dtype=np.float32)
+        n = len(pos)
+        return RawGeo(pos, np.tile(np.array([0, 0, 1], np.float32), (n, 1)),
+                      np.ones((n, 4), np.float32), np.zeros((n, 2), np.float32),
+                      np.array([[0, 1, 2]], np.uint32))
+
+    wood = tri([[x_offset - 5, 0, 0], [x_offset + 5, 0, 0], [x_offset, 0, 150]])
+    foliage = tri([[x_offset - 120, -90, 120], [x_offset + 120, 40, 140], [x_offset, 90, 300]])
+    accents = tri([[x_offset, 0, 100], [x_offset + 1, 0, 100], [x_offset, 1, 101]])
+    return wood, foliage, accents
+
+
+def test_the_fit_is_continuous_at_the_first_trace_of_a_lean_on_an_off_centre_crown() -> None:
+    """The fit blends in the lean, it does not switch on (#1040 design A). A crown whose raw
+    centre is far from the origin makes a switch visible: a hard anchor at any lean above 0
+    would move every vertex by hundreds of cm between weight 0 and 1e-6."""
+    import numpy as np
+
+    from open_garden_planner.core.plant_forge.assemble import fit_forged_parts
+
+    def fit(weight: float) -> Any:
+        wood, foliage, accents = _off_centre_geo(300.0)
+        parts = fit_forged_parts(wood, foliage, accents, 400.0, 100.0, anchor_weight=weight)
+        return np.concatenate([p.mesh.positions for p in parts])
+
+    centred, traced, anchored = fit(0.0), fit(1e-6), fit(1.0)
+    assert float(np.abs(centred - traced).max()) < 0.01  # continuous at the first trace
+    assert float(np.abs(centred - anchored).max()) > 50.0  # and the lean really moves the fit
+    for weight in (0.0, 1e-6, 0.3, 0.7, 1.0):
+        reach = float(np.hypot(*fit(weight)[:, :2].T).max())
+        assert reach <= 100.0 * 1.0401, (weight, reach)
+
+
+def test_the_lean_anchor_weight_ramps_to_the_design_value() -> None:
+    from open_garden_planner.core.plant_forge.assemble import LEAN_ANCHOR_FULL, lean_anchor_weight
+
+    assert LEAN_ANCHOR_FULL == 0.1  # design A: fully anchored from a lean of 10 %
+    assert lean_anchor_weight(0.0) == 0.0
+    assert lean_anchor_weight(0.05) == pytest.approx(0.5)
+    assert lean_anchor_weight(0.1) == 1.0
+    assert lean_anchor_weight(5.0) == 1.0
+    assert lean_anchor_weight(-0.3) == 0.0
+
+
 def test_the_crown_size_is_continuous_in_the_lean_and_stays_inside_the_spread_circle() -> None:
     """Design A (#1040): no jump between no lean and a tiny lean, and the plan circle
     contains the crown at every lean (spread is a bound, not "the crown fills it")."""

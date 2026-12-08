@@ -505,6 +505,50 @@ def test_gui_undo_with_a_bad_library_disk_shows_a_status_message(app: Any, tmp_p
     assert "traits3d_override" not in item.metadata["plant_species"]
 
 
+def test_gui_redo_with_a_bad_library_disk_shows_a_status_message(app: Any, tmp_path: Path) -> None:
+    """A redo whose library write fails raises UndoRefused from SetPlantRecipeCommand.execute:
+    the command stays on the redo stack, the plan is untouched and the status bar says so."""
+    item = _tree(app)
+    pid = str(item.item_id)
+    library = plant_library_module.get_plant_library()
+    library.add_plant(PlantSpeciesData.from_dict(item.metadata["plant_species"]))
+    good_path = library._library_path
+    _set_recipe(app, pid, BUSH, "library")
+    manager = app.canvas_view.command_manager
+    manager.undo()
+    assert manager.redo_depth == 1
+
+    library._library_path = tmp_path  # a directory: the write raises OSError
+    app._on_redo()  # must not raise
+    assert "Redo refused" in app.statusBar().currentMessage()
+    assert manager.redo_depth == 1  # still redoable
+    assert "traits3d_override" not in item.metadata["plant_species"]  # plan unchanged
+
+    library._library_path = good_path
+    app._on_redo()
+    assert item.metadata["plant_species"]["traits3d_override"] == BUSH
+    assert manager.redo_depth == 0
+
+
+def test_a_trusted_library_save_refuses_an_invalid_recipe(app: Any) -> None:
+    """The GUI's trusted save re-runs the strict recipe check (``invalid_recipe``), so a
+    bad recipe cannot reach the library even though the save is otherwise unvalidated."""
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.ui.operations.context import library_context
+    from open_garden_planner.ui.operations.libraries import save_custom_plant
+
+    fields = _tree(app).metadata["plant_species"] | {"traits3d_override": {"archetype": "nope"}}
+    context = library_context(app)
+    with pytest.raises(OperationRefused) as refused:
+        save_custom_plant(context, fields=fields, trusted=True)
+    assert refused.value.code == "invalid_recipe"
+    assert not plant_library_module.get_plant_library().get_all_plants()  # nothing saved
+
+    fields["traits3d_override"] = BUSH  # the same save with a valid recipe goes through
+    plant_id = save_custom_plant(context, fields=fields, trusted=True)["plant_id"]
+    assert plant_library_module.get_plant_library().get_plant(plant_id).traits3d_override == BUSH
+
+
 def test_set_plant_recipe_schema_offers_every_target_the_host_accepts(
     app: Any, qtbot: Any
 ) -> None:

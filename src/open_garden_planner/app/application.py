@@ -4090,7 +4090,7 @@ class GardenPlannerApp(QMainWindow):
             desc = cmd_mgr.undo_description
             try:
                 undo(self._agent_host.op_context)
-            except (UndoRefused, OSError):
+            except UndoRefused:
                 # A refused undo (e.g. the custom plant library cannot be written) leaves
                 # the command on the stack; tell the user instead of crashing. Any other
                 # error is a bug and must surface, not read as "nothing changed".
@@ -4114,7 +4114,7 @@ class GardenPlannerApp(QMainWindow):
             desc = cmd_mgr.redo_description
             try:
                 redo(self._agent_host.op_context)
-            except (UndoRefused, OSError):
+            except UndoRefused:
                 # The step stays redoable (see _on_undo); say so instead of crashing.
                 self.statusBar().showMessage(
                     self.tr("Redo refused: {desc} could not be applied. Nothing changed.").format(

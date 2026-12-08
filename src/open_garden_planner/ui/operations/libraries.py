@@ -1002,6 +1002,9 @@ def _plant_changes(
     nulled: list[str] = []
     for name, value in fields.items():
         if name in _PLANT_MANAGED:
+            # A stored recipe that fell out of bounds never reaches here: loading a species
+            # reads it tolerantly (``_tolerant_override`` drops it, with a log), so the record
+            # the GUI saves carries no invalid recipe and cannot get stuck on it.
             if name == "traits3d_override" and value is not None:
                 from open_garden_planner.core.plant_art.traits3d import (
                     validate_traits3d_override,
