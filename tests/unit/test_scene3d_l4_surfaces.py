@@ -260,23 +260,66 @@ def test_a_concave_mulch_entrance_that_closes_when_grown_keeps_its_courtyard() -
     assert any(point_in_ring(50.0, 50.0, mask) for mask in masks)
 
 
-def test_a_chip_bed_and_a_raised_lawn_declare_the_cutout_context_once_they_have_one() -> None:
+def test_stones_in_a_u_bed_s_courtyard_do_not_take_the_arm_s_mask_slots() -> None:
+    """4th review of #1046: a concave bed's courtyard is inside its scene box but
+    outside its outline. 200 stones run down the courtyard before crossing the bottom
+    arm; without the exact outline test the first 96 (all in the courtyard) took the
+    cap and the stones on the arm were dropped."""
+    u_shape = ((0.0, 0.0), (300.0, 0.0), (300.0, 8000.0), (200.0, 8000.0),
+               (200.0, 100.0), (100.0, 100.0), (100.0, 8000.0), (0.0, 8000.0))
+    bed = polygon_record("MULCH", u_shape, None, item_id="bed",
+                         params={"seed": "bed", "surface_pattern": "MULCH"})
+    path = dataclasses.replace(
+        line_record("PATH", ((150.0, 7900.0), (150.0, -1000.0)), None, width=20.0,
+                    style="STEPPING_STONES", item_id="steps"),
+        material=Material("PATH", (200, 180, 140, 255), paint=Paint()))
+    records = {"bed": bed, "steps": path}
+    with_context(records)
+    rings = records["bed"].params.get("lawn_cutouts", ())
+    assert any(point_in_ring(150.0, 50.0, ring) for ring in rings), (
+        "the stones on the bed's bottom arm fell outside MAX_CUTOUTS")
+
+
+def test_a_raised_gravel_path_ends_where_its_prism_ends() -> None:
+    """4th review of #1046: a raised gravel path is the butt-ended prism, so its
+    cut-out must not use the flat painter's round end caps (40 cm past each end at
+    an 80 cm width)."""
+    flat = line_record("PATH", ((0.0, 0.0), (1000.0, 0.0)), None, width=80.0,
+                       style="GRAVEL_PATH", item_id="steps")
+    raised = dataclasses.replace(flat, height_cm=5.0)
+    assert any(min(x for x, _y in ring) < -0.5 for ring in C._cutout_rings(flat))
+    assert all(min(x for x, _y in ring) >= -0.5 for ring in C._cutout_rings(raised))
+
+
+def test_a_low_raised_lawn_is_cut_by_a_flat_stone_path_s_stones() -> None:
+    """4th review of #1046: a flat stepping stone stands up to 4 cm above the ground,
+    so a 2 cm raised lawn grows no blades through it - the stones are masks, not a
+    corridor."""
+    lawn = polygon_record("LAWN", rectangle(3000.0, 400.0), 2.0, item_id="lawn")
+    path = dataclasses.replace(
+        line_record("PATH", ((0.0, 0.0), (2000.0, 0.0)), None, width=50.0,
+                    style="STEPPING_STONES", item_id="steps"),
+        material=Material("PATH", (200, 180, 140, 255), paint=Paint()))
+    records = {"lawn": lawn, "steps": path}
+    with_context(records)
+    cuts = records["lawn"].params.get("lawn_cutouts", ())
+    assert len(cuts) > 1, "the stones were replaced by one corridor"
+    assert any(point_in_ring(990.0, 0.0, ring) for ring in cuts)
+    assert not any(point_in_ring(1035.0, 0.0, ring) for ring in cuts), (
+        "a gap between two stones was cut out")
+
+
+def test_a_chip_bed_and_a_raised_lawn_declare_the_cutout_context() -> None:
     """3rd review of #1046: both consume ``lawn_cutouts``, so the sync controller holds
-    their rebuild to its throttle instead of rebuilding at every drag step. A record
-    that has no mask yet has nothing to hold (a raised lawn lowered onto a terrace must
-    get its first cut-out at once)."""
-    mask = ((0.0, 0.0), (100.0, 0.0), (100.0, 100.0))
+    their rebuild to its throttle instead of rebuilding at every drag step. Whether a
+    key may actually be held is ``sync_controller.holdable_context``'s decision."""
     bed = polygon_record("MULCH", rectangle(400.0, 400.0), None,
                          params={"seed": "bed", "surface_pattern": "MULCH"})
-    assert C.context_params_for(bed) == frozenset()
-    bed_with = dataclasses.replace(bed, params=bed.params.merged({C.PARAM_LAWN_CUTOUTS: mask}))
-    assert C.PARAM_LAWN_CUTOUTS in C.context_params_for(bed_with)
-    assert C.PARAM_LAWN_BLADES not in C.context_params_for(bed_with)
+    assert C.PARAM_LAWN_CUTOUTS in C.context_params_for(bed)
+    assert C.PARAM_LAWN_BLADES not in C.context_params_for(bed)
     raised = polygon_record("LAWN", rectangle(400.0, 400.0), 2.0)
-    assert C.context_params_for(raised) == frozenset()
-    raised_with = dataclasses.replace(raised, params=raised.params.merged({C.PARAM_LAWN_CUTOUTS: mask}))
-    assert C.PARAM_LAWN_CUTOUTS in C.context_params_for(raised_with)
-    assert C.PARAM_LAWN_BLADES not in C.context_params_for(raised_with)
+    assert C.PARAM_LAWN_CUTOUTS in C.context_params_for(raised)
+    assert C.PARAM_LAWN_BLADES not in C.context_params_for(raised)
     flat = polygon_record("LAWN", rectangle(400.0, 400.0), None)
     assert {C.PARAM_LAWN_CUTOUTS, C.PARAM_LAWN_BLADES} <= C.context_params_for(flat)
 

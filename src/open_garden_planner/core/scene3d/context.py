@@ -53,6 +53,7 @@ from numpy.typing import NDArray
 from ..shadow_geometry import (
     grown_polygon,
     polyline_round_outline,
+    rings_intersect,
     shrunk_polygon,
 )
 from .builders import OBJECT_KINDS, hedges
@@ -66,6 +67,7 @@ from .builders.surfaces import (
     MULCH_LAWN_CLEARANCE_CM,
     MULCH_PATTERN,
     MULCH_REACH_CM,
+    STONE_CM,
     is_moss,
     is_sand,
     pond_regions,
@@ -142,18 +144,15 @@ def context_params_for(record: Record) -> frozenset[str]:
     if record.kind == "LAWN":
         # a flat lawn takes the plan's blade share and is cut by the items above it;
         # a raised lawn grows its own blades on top but is still cut by a raised
-        # covering whose top stands above it (2nd review of #1046). Declared only when
-        # the mask is actually present: a raised lawn gaining its first cut-out has
-        # nothing old to hold, and must not wait an interval for it.
-        keys = {PARAM_LAWN_CUTOUTS} if PARAM_LAWN_CUTOUTS in record.params else set()
+        # covering whose top stands above it (2nd review of #1046)
+        keys = {PARAM_LAWN_CUTOUTS}
         if record.height_cm is None:
-            keys.update({PARAM_LAWN_BLADES, PARAM_LAWN_CUTOUTS})
+            keys.add(PARAM_LAWN_BLADES)
         return frozenset(keys)
     if _has_chips(record):
         # a chip-bearing mulch bed is cut by everything painted above it, so a drag
-        # changes its mask too (2nd review of #1046) — once it has one
-        return (frozenset({PARAM_LAWN_CUTOUTS}) if PARAM_LAWN_CUTOUTS in record.params
-                else frozenset())
+        # changes its mask too (2nd review of #1046)
+        return frozenset({PARAM_LAWN_CUTOUTS})
     if hedges.is_hedge_record(record):
         return frozenset({PARAM_HEDGE_LEAVES})
     return frozenset()
@@ -302,7 +301,10 @@ def _cutout_rings(record: Record) -> list[tuple[tuple[float, float], ...]]:
                     for sx, sy in ((-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0))))
             if rings:
                 return rings
-    if record.kind == "PATH" and style in ROUND_PATH_STYLES and width:
+    if record.kind == "PATH" and style in ROUND_PATH_STYLES and width and record.height_cm is None:
+        # A raised path is the prism with butt ends, so it falls through to its own
+        # footprint; only a flat one is painted with the rounded stroke (3rd review
+        # of #1046).
         line, closed = centre_line(record)
         if not closed and len(line) >= 2:
             rounded = polyline_round_outline([(float(x), float(y)) for x, y in line], width)
@@ -384,6 +386,13 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
         rings = [np.asarray(pose_ring(other.transform, ring), dtype=np.float64) for ring in own]
         raised_top = (other.height_cm if other.kind in RAISED_COVERING_KINDS
                       and other.height_cm is not None else None)
+        if (raised_top is None and other.kind == "PATH" and other.height_cm is None
+                and other.params.get(PARAM_PATH_STYLE) == "STEPPING_STONES"
+                and other.path_width_cm):
+            # A flat stone path's stones stand up to 4 cm above the ground (the
+            # builder's bevelled boxes): a lower raised lawn grows no blades through
+            # them (3rd review of #1046).
+            raised_top = min(STONE_CM, 0.08 * other.path_width_cm)
         candidates.append((len(order) if enclosed else index, own, rings, _box(rings),
                            other.kind not in _NOT_A_CUTOUT, raised_top))
     shares = _blade_shares(
@@ -401,16 +410,19 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
         target_rings = [np.asarray(pose_ring(target.transform, ring), dtype=np.float64)
                         for ring in target.footprints]
         lx0, ly0, lx1, ly1 = _box(target_rings)
-        if index in mulch_set:   # its border chips reach past its outline: so does its box
+        # The target's own outline, grown by the chip clearance for a bed: the exact
+        # region a ring must meet to matter as a cut-out, in the TARGET's frame. A
+        # rotated bed's scene box is loose, and a concave bed's courtyard is inside
+        # its scene box though outside its outline; either could otherwise put
+        # off-target rings into the MAX_CUTOUTS ranking (2nd/3rd review of #1046).
+        target_outers = [np.asarray(ring, dtype=np.float64) for ring in target.footprints]
+        if index in mulch_set:
             grow = MULCH_REACH_CM + MULCH_CUTOUT_CLEARANCE_CM
             lx0, ly0, lx1, ly1 = lx0 - grow, ly0 - grow, lx1 + grow, ly1 + grow
-        # The same box in the target's OWN frame: a rotated bed's scene box is loose,
-        # and a stepping-stone path crossing it diagonally used to put stones that miss
-        # the bed into the MAX_CUTOUTS ranking (2nd review of #1046).
-        tlx0, tly0, tlx1, tly1 = _box([np.asarray(ring, dtype=np.float64)
-                                       for ring in target.footprints])
-        if index in mulch_set:
-            tlx0, tly0, tlx1, tly1 = tlx0 - grow, tly0 - grow, tlx1 + grow, tly1 + grow
+            target_outers = [np.asarray(grown, dtype=np.float64)
+                             for ring in target_outers
+                             for grown in grown_polygon(ring, grow)
+                             if ring_area(tuple(grown)) > 0]
         found: list[tuple[float, tuple[tuple[float, float], ...]]] = []
         for other_index, own, rings, (ox0, oy0, ox1, oy1), cuts_lawn, raised_top in candidates:
             if index in raised_set:   # only a solid standing above its top, in any order
@@ -430,12 +442,10 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
                 if (float(scene_ring[:, 0].max()) < lx0 or float(scene_ring[:, 0].min()) > lx1
                         or float(scene_ring[:, 1].max()) < ly0 or float(scene_ring[:, 1].min()) > ly1):
                     continue
-                local = tuple((round(x, 1) + 0.0, round(y, 1) + 0.0)
-                              for x, y in (_local(target.transform, float(px), float(py)) for px, py in scene_ring))
-                lxs = [point[0] for point in local]
-                lys = [point[1] for point in local]
-                if (max(lxs) < tlx0 or min(lxs) > tlx1 or max(lys) < tly0 or min(lys) > tly1):
+                points = [_local(target.transform, float(px), float(py)) for px, py in scene_ring]
+                if not any(rings_intersect(points, outer) for outer in target_outers):
                     continue
+                local = tuple((round(x, 1) + 0.0, round(y, 1) + 0.0) for x, y in points)
                 found.append((ring_area(ring), local))
         if found:
             found.sort(key=lambda entry: -entry[0])

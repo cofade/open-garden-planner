@@ -323,6 +323,23 @@ def shrunk_polygon(ring: Sequence[Point], distance_cm: float) -> list[Polygon]:
     return [_from_int(path) for path in result if len(path) >= 3]
 
 
+def rings_intersect(ring_a: Sequence[Point], ring_b: Sequence[Point]) -> bool:
+    """Whether two closed rings enclose any common area (a bare touch is not one).
+
+    Used by the 3D context pass to keep only the cut-out rings that really meet a
+    target's footprint, instead of every ring inside a loose bounding box: a
+    concave bed's empty courtyard is outside its outline and must not take the
+    ``MAX_CUTOUTS`` slots of the masks painted on its arms.
+    """
+    if len(ring_a) < 3 or len(ring_b) < 3:
+        return False
+    clipper = pyclipper.Pyclipper()
+    clipper.AddPath(_to_int(ring_a), pyclipper.PT_SUBJECT, True)
+    clipper.AddPath(_to_int(ring_b), pyclipper.PT_CLIP, True)
+    return bool(clipper.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_NONZERO,
+                                pyclipper.PFT_NONZERO))
+
+
 def base_offset_cm(base_cm: float | None, elevation_deg: float) -> float:
     """How far along the shadow direction a raised caster's shadow STARTS:
     ``base / tan α``. 0.0 for a caster on the ground — and for a base that is
