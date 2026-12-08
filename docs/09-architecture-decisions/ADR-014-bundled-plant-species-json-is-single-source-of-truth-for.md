@@ -61,6 +61,6 @@ whole record, so a plant placed by that path carries them in its plan snapshot;
   is a reviewer's aid, not a confidence model; no UI or computation reads it.
 - `notes`: free text about the species (a toxicity warning, why a calendar is missing). It
   is not the plant instance's `notes`, which the user writes in Plant Details.
-Records without these keys are unchanged. Their provenance (hand-compiled, uncited) is
+Records without these keys are unchanged. Their provenance (hand-compiled; the warning-driving fields are cited per species or marked uncertain, the rest uncited, #1199) is
 stated in `resources/data/PROVENANCE.md` and in the file's top-level `sources` and
 `attribution`.
