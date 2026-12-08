@@ -29,6 +29,15 @@ PART_ACCENTS: Final[str] = "accents"
 
 REACH_MAX: Final[float] = 1.04
 
+#: The recipe lean strength at which the trunk base is fully anchored at the origin (#1040).
+LEAN_ANCHOR_FULL: Final[float] = 0.1
+
+
+def lean_anchor_weight(lean_strength: float) -> float:
+    """``fit_forged_parts``'s ``anchor_weight`` for a recipe's canopy lean: 0 (no lean) rising
+    linearly to 1 at ``LEAN_ANCHOR_FULL``, so the crown's size is continuous in the lean."""
+    return min(max(float(lean_strength) / LEAN_ANCHOR_FULL, 0.0), 1.0)
+
 
 def _fix_vc_flat_normals(pos: np.ndarray, nrm: np.ndarray, tri: np.ndarray) -> np.ndarray:
     """Ensure every flat-shaded triangle in a ``vc`` mesh stores its exact winding normal."""
@@ -117,13 +126,17 @@ def fit_forged_parts(
     *,
     structural_height: bool = False,
     preserve_horizontal_frame: bool = False,
-    anchor_base: bool = False,
+    anchor_weight: float = 0.0,
     accents_name: str = PART_ACCENTS,
 ) -> tuple[MeshPart, ...]:
     """Fit ``(wood, foliage, accents)`` to ``height_cm`` and ``radius_cm`` and wrap as ``MeshPart``s.
 
-    ``anchor_base``: keep the trunk base at (0, 0) and fit the radius from it, instead of
-    centring the crown (a leaning recipe, #1040).
+    ``anchor_weight`` (0..1): how far the trunk base stays at (0, 0) instead of the crown
+    being centred (a leaning recipe, #1040). 0 is the centred fit, byte-identical to a plant
+    with no lean; 1 anchors the base and fits the radius from it. In between the centre and
+    the scale blend linearly, so the crown's size is continuous in the lean. Whatever the
+    weight, the plan circle (``radius_cm`` about the origin, with the ``REACH_MAX`` allowance)
+    CONTAINS the crown - spread is a bound, not a promise that the crown fills it.
 
     ``accents_name``: the third part's name - ``"flowers"`` when a builder places its own
     flowers inside the fit (a bulb's scapes, a sunflower's heads: #940), so the season
@@ -162,13 +175,23 @@ def fit_forged_parts(
     xy_span = max(span_x, span_y, 1e-4)
     target_diameter = 2.0 * float(radius_cm)
     sxy = target_diameter / xy_span
-    if anchor_base:
-        # A leaning crown (a recipe's lobe bias): the trunk base stays at (0, 0) and the
-        # whole plant is scaled to fit the radius measured from it, so the crown is where
-        # the lean put it and the trunk does not bend back to a centred crown (#1040).
-        cx = cy = 0.0
-        reach = float(np.hypot(all_pos[:, 0], all_pos[:, 1]).max())
-        sxy = float(radius_cm) / max(reach, 1e-4)
+    anchor = min(max(float(anchor_weight), 0.0), 1.0)
+    if anchor > 0.0:
+        # A leaning crown (a recipe's lobe bias): the trunk base moves towards (0, 0) and the
+        # scale towards "fit the radius from the origin", so the crown is where the lean put
+        # it and the trunk does not bend back to a centred crown (#1040). Linear in the
+        # weight, so a tiny lean changes the fit by a tiny amount. The crown stays inside
+        # the plan circle: the cap below is applied in proportion to the weight (a full cap
+        # at weight 1 puts the farthest vertex exactly on the radius; at a small weight the
+        # centred fit's own REACH_MAX bound, enforced after the fit, is what holds).
+        cx *= 1.0 - anchor
+        cy *= 1.0 - anchor
+        reach = float(np.hypot(all_pos[:, 0] - cx, all_pos[:, 1] - cy).max())
+        sxy_anchored = float(radius_cm) / max(reach, 1e-4)
+        sxy = (1.0 - anchor) * sxy + anchor * sxy_anchored
+        fitted = reach * sxy
+        if fitted > float(radius_cm):
+            sxy *= (float(radius_cm) / fitted) ** anchor
     if preserve_horizontal_frame:
         # A trained climber already occupies a measured support plane relative
         # to its anchor. Recentering or uniformly scaling it loses that plane.
@@ -303,8 +326,10 @@ __all__ = [
     "PART_ACCENTS",
     "PART_FOLIAGE",
     "PART_WOOD",
+    "LEAN_ANCHOR_FULL",
     "REACH_MAX",
     "fit_forged_parts",
+    "lean_anchor_weight",
     "pin_foliage_spread",
     "silhouette_iou",
 ]

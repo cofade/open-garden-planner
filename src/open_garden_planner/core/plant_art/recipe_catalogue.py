@@ -62,7 +62,10 @@ def plant_archetype_catalogue() -> dict[str, Any]:
                 **_bounds_schema(CROWN_BOUNDS, CrownTraits()),
                 "_notes": "trunk_share = clear-trunk fraction of the height; "
                 "lobe_bias_az_deg = scene azimuth (0 = plan-up, clockwise) the heavier "
-                "side of the canopy faces, lobe_bias_strength how strongly (0 = symmetric)",
+                "side of the canopy faces, lobe_bias_strength how strongly (0 = symmetric). "
+                "Spread is a bound, not a fill: the plan circle always CONTAINS the "
+                "crown, and a leaning crown sits off-centre inside it (its trunk stays "
+                "on the plant's base), so it may not reach the circle on the far side",
             },
             "branching": {
                 "bark_color": "one of bark_colors or a #rrggbb hex",

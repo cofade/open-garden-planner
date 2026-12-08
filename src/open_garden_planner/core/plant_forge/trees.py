@@ -16,7 +16,7 @@ from ..plant_art import recipe_for
 from ..plant_art.traits3d import BranchingTraits, Traits3D
 from ..scene3d.color import srgb_to_linear
 from ..scene3d.mesh import MeshPart
-from .assemble import fit_forged_parts, pin_foliage_spread
+from .assemble import fit_forged_parts, lean_anchor_weight, pin_foliage_spread
 from .foliage import (
     RawGeo,
     crown_leaf_budget,
@@ -168,7 +168,7 @@ def build_forged_tree(
     )
     parts = fit_forged_parts(wood, foliage, accent_geo, height_cm, radius_cm,
                              structural_height=traits.deciduous,
-                             anchor_base=traits.crown.lobe_bias_strength > 0.0)
+                             anchor_weight=lean_anchor_weight(traits.crown.lobe_bias_strength))
     # #970: a sparse far crown's box sits on diagonals; four leaves on the axes hold
     # its spread. Only LOD2 (beyond 45 m) is sparse enough to lose it, and at that
     # distance a leaf turned about the trunk is not seen.

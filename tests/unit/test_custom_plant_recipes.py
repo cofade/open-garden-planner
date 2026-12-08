@@ -398,6 +398,37 @@ def test_the_bundled_catalogue_names_every_valid_key() -> None:
     json.dumps(cat)  # serialisable for MCP
 
 
+def _extent(parts: Any) -> tuple[float, float]:
+    """(widest horizontal span of the crown, farthest vertex from the origin)."""
+    import numpy as np
+
+    pos = np.concatenate([p.mesh.positions for p in parts if len(p.mesh.positions)])
+    span = max(float(np.ptp(pos[:, 0])), float(np.ptp(pos[:, 1])))
+    return span, float(np.hypot(pos[:, 0], pos[:, 1]).max())
+
+
+def test_the_crown_size_is_continuous_in_the_lean_and_stays_inside_the_spread_circle() -> None:
+    """Design A (#1040): no jump between no lean and a tiny lean, and the plan circle
+    contains the crown at every lean (spread is a bound, not "the crown fills it")."""
+    radius = 250.0
+    spans = {}
+    for strength in (0.0, 0.002, 0.02, 0.05, 0.1, 0.3, 0.55):
+        recipe = json.dumps({"crown": {"lobe_bias_az_deg": 90.0, "lobe_bias_strength": strength}},
+                            sort_keys=True, separators=(",", ":"))
+        for seed in range(3):
+            parts = forge_plant(OAK, 600, radius, seed=seed, cache=None, traits_override_json=recipe)
+            span, reach = _extent(parts)
+            assert reach <= radius * 1.0401, (strength, seed, reach)  # inside the circle
+            spans[(strength, seed)] = span
+    for seed in range(3):
+        base = spans[(0.0, seed)]
+        assert abs(spans[(0.002, seed)] - base) / base < 0.03, (seed, spans[(0.002, seed)], base)
+        previous = base
+        for strength in (0.02, 0.05, 0.1):  # the blend ramps, it does not jump
+            assert abs(spans[(strength, seed)] - previous) / previous < 0.25, (seed, strength)
+            previous = spans[(strength, seed)]
+
+
 def test_a_leaning_recipe_leans_the_forged_crown_and_keeps_the_trunk_on_its_base() -> None:
     """The lean survives ``fit_forged_parts``: the crown sits east and the trunk does not
     bend west to re-centre it (#1040 3D review)."""
