@@ -73,7 +73,7 @@ from .builders.surfaces import (
 )
 from .builders.surfaces import MAX_BLADES as MAX_LAWN_BLADES
 from .frame import cos_sin, pose_ring
-from .polygon import group_rings, ring_area
+from .polygon import cw, group_rings, ring_area
 from .record import (
     PARAM_DOOR_WALL,
     PARAM_HEDGE_LEAVES,
@@ -139,8 +139,21 @@ def context_params_for(record: Record) -> frozenset[str]:
     """The context a record consumes, including an absent value of that context."""
     if record.kind in DOOR_TARGETS:
         return frozenset({PARAM_DOOR_WALL})
-    if record.kind == "LAWN" and record.height_cm is None:
-        return frozenset({PARAM_LAWN_BLADES, PARAM_LAWN_CUTOUTS})
+    if record.kind == "LAWN":
+        # a flat lawn takes the plan's blade share and is cut by the items above it;
+        # a raised lawn grows its own blades on top but is still cut by a raised
+        # covering whose top stands above it (2nd review of #1046). Declared only when
+        # the mask is actually present: a raised lawn gaining its first cut-out has
+        # nothing old to hold, and must not wait an interval for it.
+        keys = {PARAM_LAWN_CUTOUTS} if PARAM_LAWN_CUTOUTS in record.params else set()
+        if record.height_cm is None:
+            keys.update({PARAM_LAWN_BLADES, PARAM_LAWN_CUTOUTS})
+        return frozenset(keys)
+    if _has_chips(record):
+        # a chip-bearing mulch bed is cut by everything painted above it, so a drag
+        # changes its mask too (2nd review of #1046) — once it has one
+        return (frozenset({PARAM_LAWN_CUTOUTS}) if PARAM_LAWN_CUTOUTS in record.params
+                else frozenset())
     if hedges.is_hedge_record(record):
         return frozenset({PARAM_HEDGE_LEAVES})
     return frozenset()
@@ -252,14 +265,24 @@ def _cutout_rings(record: Record) -> list[tuple[tuple[float, float], ...]]:
     if _has_chips(record):
         # a flat mulch bed's border chips spill past its outline and into its holes: no
         # blade grows through a chip (``surfaces.MULCH_LAWN_CLEARANCE_CM``; the builder
-        # leaves out a chip reaching further, ``MULCH_REACH_CM``)
-        return [_keyhole(grown, [inner for hole in holes
-                                 for inner in _shrunk_ring(hole, MULCH_LAWN_CLEARANCE_CM)])
-                for outer, holes in record.regions
-                for grown in grown_polygon(outer, MULCH_LAWN_CLEARANCE_CM)]
+        # leaves out a chip reaching further, ``MULCH_REACH_CM``). The grown outline and
+        # the shrunk holes are ONE region: a concave outline whose entrance closes when
+        # grown comes back as an outer plus a hole, and keyholing each contour on its own
+        # would clear the (unpainted) courtyard too (2nd review of #1046).
+        masks: list[tuple[tuple[float, float], ...]] = []
+        for outer, holes in record.regions:
+            grown = [tuple(ring) for ring in grown_polygon(outer, MULCH_LAWN_CLEARANCE_CM)]
+            shrunk = [cw(tuple(ring)) for hole in holes
+                      for ring in _shrunk_ring(hole, MULCH_LAWN_CLEARANCE_CM)]
+            for grown_outer, grown_holes in group_rings([*grown, *shrunk]):
+                masks.append(_keyhole(grown_outer, grown_holes))
+        return masks
     width = record.path_width_cm
     style = record.params.get(PARAM_PATH_STYLE)
-    if record.kind == "PATH" and style == "STEPPING_STONES" and width:
+    if record.kind == "PATH" and style == "STEPPING_STONES" and width and record.height_cm is None:
+        # A raised stepping-stone path is built as the continuous prism, so its whole
+        # footprint is the cut-out; only a flat one paints separate stones (2nd review
+        # of #1046).
         line, closed = centre_line(record)
         if len(line) >= 2:
             walked = np.asarray(line, dtype=np.float64)
@@ -381,6 +404,13 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
         if index in mulch_set:   # its border chips reach past its outline: so does its box
             grow = MULCH_REACH_CM + MULCH_CUTOUT_CLEARANCE_CM
             lx0, ly0, lx1, ly1 = lx0 - grow, ly0 - grow, lx1 + grow, ly1 + grow
+        # The same box in the target's OWN frame: a rotated bed's scene box is loose,
+        # and a stepping-stone path crossing it diagonally used to put stones that miss
+        # the bed into the MAX_CUTOUTS ranking (2nd review of #1046).
+        tlx0, tly0, tlx1, tly1 = _box([np.asarray(ring, dtype=np.float64)
+                                       for ring in target.footprints])
+        if index in mulch_set:
+            tlx0, tly0, tlx1, tly1 = tlx0 - grow, tly0 - grow, tlx1 + grow, tly1 + grow
         found: list[tuple[float, tuple[tuple[float, float], ...]]] = []
         for other_index, own, rings, (ox0, oy0, ox1, oy1), cuts_lawn, raised_top in candidates:
             if index in raised_set:   # only a solid standing above its top, in any order
@@ -402,14 +432,23 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
                     continue
                 local = tuple((round(x, 1) + 0.0, round(y, 1) + 0.0)
                               for x, y in (_local(target.transform, float(px), float(py)) for px, py in scene_ring))
+                lxs = [point[0] for point in local]
+                lys = [point[1] for point in local]
+                if (max(lxs) < tlx0 or min(lxs) > tlx1 or max(lys) < tly0 or min(lys) > tly1):
+                    continue
                 found.append((ring_area(ring), local))
         if found:
             found.sort(key=lambda entry: -entry[0])
             kept: list[tuple[tuple[float, float], ...]] = []
             vertices = 0
             for _area, ring in found:
-                if len(kept) >= MAX_CUTOUTS or vertices + len(ring) > MAX_CUTOUT_VERTICES:
+                # One oversized ring must not discard every mask after it: skip the rings
+                # that do not fit what is left, and stop only at the outline cap (2nd
+                # review of #1046).
+                if len(kept) >= MAX_CUTOUTS:
                     break
+                if len(ring) > MAX_CUTOUT_VERTICES or vertices + len(ring) > MAX_CUTOUT_VERTICES:
+                    continue
                 kept.append(ring)
                 vertices += len(ring)
             merged[PARAM_LAWN_CUTOUTS] = tuple(kept)

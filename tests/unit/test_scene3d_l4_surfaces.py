@@ -30,6 +30,9 @@ from open_garden_planner.core.scene3d import (
     default_builder,
     verify_builder,
 )
+from open_garden_planner.core.scene3d import (
+    context as C,
+)
 from open_garden_planner.core.scene3d.build import BuilderRegistry
 from open_garden_planner.core.scene3d.builders import (
     OBJECT_KINDS,
@@ -190,6 +193,93 @@ def test_a_long_stepping_stone_path_still_cuts_the_stones_on_a_small_bed() -> No
     # painted over the centre must be one of the kept cut-outs
     assert any(min(x for x, _y in ring) <= 0.0 <= max(x for x, _y in ring) for ring in rings), (
         "the stones painted on the bed fell outside MAX_CUTOUTS")
+
+
+def test_a_stone_path_crossing_a_rotated_strip_keeps_the_stones_on_it() -> None:
+    """3rd review of #1046: the per-ring filter runs in the TARGET's frame. A rotated
+    strip's scene box is loose, so a path across its upper end admitted every stone
+    inside that box and the cap kept the first 96, missing the 162nd at the crossing."""
+    bed = at(polygon_record("MULCH", rectangle(200.0, 8000.0), None, item_id="bed",
+                            params={"seed": "bed", "surface_pattern": "MULCH"}),
+             2000.0, 2000.0, rotation=45.0)
+    path = dataclasses.replace(
+        line_record("PATH", ((5000.0, 4828.0), (-5000.0, 4828.0)), None, width=20.0,
+                    style="STEPPING_STONES", item_id="steps"),
+        material=Material("PATH", (200, 180, 140, 255), paint=Paint()))
+    records = {"bed": bed, "steps": path}
+    with_context(records)
+    rings = records["bed"].params.get("lawn_cutouts", ())
+    # the strip's upper end is local (0, 4000) and scene (-828, 4828)
+    assert any(point_in_ring(0.0, 4000.0, ring) for ring in rings), (
+        "the stone at the strip's upper end fell outside MAX_CUTOUTS")
+
+
+def test_one_oversized_ring_does_not_discard_the_masks_after_it() -> None:
+    """3rd review of #1046: a ring larger than the whole vertex budget used to break the
+    keep loop, so a four-vertex lawn painted over a mulch bed kept nothing."""
+    count = C.MAX_CUTOUT_VERTICES + 1
+    huge = tuple((2000.0 * np.cos(2 * np.pi * k / count), 2000.0 * np.sin(2 * np.pi * k / count))
+                 for k in range(count))
+    bed = polygon_record("MULCH", rectangle(400.0, 400.0), None, item_id="bed",
+                         params={"seed": "bed", "surface_pattern": "MULCH"})
+    big = painted(polygon_record("TERRACE_PATIO", huge, None, item_id="big"))
+    small = painted(polygon_record("LAWN", rectangle(100.0, 100.0), None, item_id="small"))
+    records = {"bed": bed, "big": big, "small": small}
+    with_context(records)
+    cuts = records["bed"].params.get("lawn_cutouts", ())
+    assert any(len(ring) == 4 for ring in cuts), "the small mask was discarded"
+    assert all(len(ring) <= C.MAX_CUTOUT_VERTICES for ring in cuts)
+
+
+def test_a_raised_stepping_stone_path_cuts_its_footprint_not_its_stones() -> None:
+    """3rd review of #1046: a raised stepping-stone path is built as the continuous
+    prism, so a lawn under it must be cut by the whole footprint, not by stone masks."""
+    flat = line_record("PATH", ((0.0, 0.0), (1000.0, 0.0)), None, width=20.0,
+                       style="STEPPING_STONES", item_id="steps")
+    raised = dataclasses.replace(flat, height_cm=5.0)
+    assert len(C._cutout_rings(flat)) > 20
+    (corridor,) = C._cutout_rings(raised)
+    assert point_in_ring(500.0, 0.0, corridor)
+
+
+def test_a_concave_mulch_entrance_that_closes_when_grown_keeps_its_courtyard() -> None:
+    """3rd review of #1046: growing a C-shaped bed by 6.4 cm closes a 10 cm entrance and
+    returns an outer PLUS a hole; keyholing each contour on its own cleared the whole
+    (unpainted) courtyard. The grown outlines and holes are one region."""
+    c_shape = (
+        (0.0, 0.0), (300.0, 0.0), (300.0, 300.0), (0.0, 300.0),
+        (0.0, 155.0), (100.0, 155.0), (100.0, 200.0), (200.0, 200.0),
+        (200.0, 100.0), (100.0, 100.0), (100.0, 145.0), (0.0, 145.0),
+    )
+    bed = polygon_record("MULCH", c_shape, None, item_id="bed",
+                         params={"seed": "bed", "surface_pattern": "MULCH"})
+    masks = C._cutout_rings(bed)
+    assert masks
+    assert not any(point_in_ring(150.0, 150.0, mask) for mask in masks), (
+        "the courtyard is masked although no mulch lies there")
+    assert any(point_in_ring(50.0, 50.0, mask) for mask in masks)
+
+
+def test_a_chip_bed_and_a_raised_lawn_declare_the_cutout_context_once_they_have_one() -> None:
+    """3rd review of #1046: both consume ``lawn_cutouts``, so the sync controller holds
+    their rebuild to its throttle instead of rebuilding at every drag step. A record
+    that has no mask yet has nothing to hold (a raised lawn lowered onto a terrace must
+    get its first cut-out at once)."""
+    mask = ((0.0, 0.0), (100.0, 0.0), (100.0, 100.0))
+    bed = polygon_record("MULCH", rectangle(400.0, 400.0), None,
+                         params={"seed": "bed", "surface_pattern": "MULCH"})
+    assert C.context_params_for(bed) == frozenset()
+    bed_with = dataclasses.replace(bed, params=bed.params.merged({C.PARAM_LAWN_CUTOUTS: mask}))
+    assert C.PARAM_LAWN_CUTOUTS in C.context_params_for(bed_with)
+    assert C.PARAM_LAWN_BLADES not in C.context_params_for(bed_with)
+    raised = polygon_record("LAWN", rectangle(400.0, 400.0), 2.0)
+    assert C.context_params_for(raised) == frozenset()
+    raised_with = dataclasses.replace(raised, params=raised.params.merged({C.PARAM_LAWN_CUTOUTS: mask}))
+    assert C.PARAM_LAWN_CUTOUTS in C.context_params_for(raised_with)
+    assert C.PARAM_LAWN_BLADES not in C.context_params_for(raised_with)
+    flat = polygon_record("LAWN", rectangle(400.0, 400.0), None)
+    assert {C.PARAM_LAWN_CUTOUTS, C.PARAM_LAWN_BLADES} <= C.context_params_for(flat)
+
 
 
 def test_a_closed_stepping_stone_loop_cuts_its_stones_not_its_ring() -> None:
@@ -775,8 +865,9 @@ def test_the_mulch_clearances_are_the_documented_numbers() -> None:
 def test_a_narrow_ring_slicing_a_chip_is_met_with_its_vertices_outside_the_chip() -> None:
     """2nd review of #1046: the edge-crossing half of ``_chips_meet_rings`` must see a
     thin surface that passes through a chip even when none of the ring's vertices is
-    inside the chip (its own mesh test could miss that)."""
-    bar = np.array([(-20.0, -5.0), (20.0, -5.0), (20.0, 5.0), (-20.0, 5.0)])
+    inside the chip and the chip's centre is outside the ring (the containment test
+    alone must not pass this)."""
+    bar = np.array([(-20.0, 0.5), (20.0, 0.5), (20.0, 0.75), (-20.0, 0.75)])
     met = surfaces._chips_meet_rings(
         np.array([[0.0, 0.0]]), np.array([[4.0, 2.0]]), np.array([0.0]), [bar], 0.0)
     assert met[0]

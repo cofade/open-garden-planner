@@ -796,7 +796,10 @@ def _wall_edges(ring: F64) -> NDArray[np.bool_]:
     rows = np.concatenate([forward, backward])
     _unique, inverse = np.unique(rows, axis=0, return_inverse=True)
     counts = np.bincount(inverse, minlength=len(_unique))
-    return counts[inverse[: len(forward)]] == 1
+    # ODD multiplicity only: a doubled bridge (2) is not a wall, while a real edge
+    # that a quantised hole vertex makes coincide with both bridge traversals (3)
+    # still is one (2nd review of #1046).
+    return counts[inverse[: len(forward)]] % 2 == 1
 
 
 def _chips_meet_rings(centres: F64, sizes: F64, angles: F64, rings: list[F64], margin: float) -> np.ndarray:
