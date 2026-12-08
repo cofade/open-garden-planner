@@ -2442,6 +2442,32 @@ def test_a_lawn_resized_inside_a_hold_leaves_the_other_lawns_alone(
     rig.assert_equals_a_from_scratch_apply()
 
 
+def test_holdable_context_never_holds_a_gained_key_or_a_mask_while_the_solid_changes() -> None:
+    """4th review of #1046: a record that gains a context key has nothing old to hold,
+    and a held mask would let blades through a covering that became relevant when the
+    lawn's own height changed. Both apply at once; a mask change on the same solid is
+    still held."""
+    import dataclasses
+
+    from open_garden_planner.core.scene3d.record import PARAM_LAWN_CUTOUTS
+    from open_garden_planner.ui.view3d.sync_controller import holdable_context
+    from tests.unit.scene3d_builder_cases import polygon_record, rectangle
+
+    mask_a = ((0.0, 0.0), (10.0, 0.0), (10.0, 10.0))
+    mask_b = ((0.0, 0.0), (20.0, 0.0), (20.0, 20.0))
+    flat = polygon_record("LAWN", rectangle(400.0, 400.0), None)
+    raised = dataclasses.replace(flat, height_cm=2.0)
+    raised_a = dataclasses.replace(raised, params=raised.params.merged({PARAM_LAWN_CUTOUTS: mask_a}))
+    raised_b = dataclasses.replace(raised, params=raised.params.merged({PARAM_LAWN_CUTOUTS: mask_b}))
+    flat_a = dataclasses.replace(flat, params=flat.params.merged({PARAM_LAWN_CUTOUTS: mask_a}))
+    assert PARAM_LAWN_CUTOUTS in holdable_context(raised_a, raised_b)
+    assert PARAM_LAWN_CUTOUTS not in holdable_context(raised_a, flat_a)
+    assert PARAM_LAWN_CUTOUTS not in holdable_context(flat, raised_a)
+    # a key that appears or disappears on the same solid is still held (the edge wiggle)
+    assert PARAM_LAWN_CUTOUTS in holdable_context(flat, flat_a)
+    assert PARAM_LAWN_CUTOUTS in holdable_context(flat_a, flat)
+
+
 def test_a_raised_lawn_lowered_inside_a_hold_keeps_the_blade_budget(
         canvas: CanvasView, qtbot, monkeypatch: pytest.MonkeyPatch) -> None:
     """A lawn with a height is a plain solid and takes no blade share. Lowered inside a

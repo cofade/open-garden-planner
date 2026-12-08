@@ -150,8 +150,8 @@ PARAM_DOOR_WALL: Final = "door_wall"
 #: Present ONLY when the item asks for it (absent: dark glass), so a plan that never
 #: used the switch keeps its records and digests.
 PARAM_WINDOWS_LIT: Final = "windows_lit"
-#: str — a TERRACE_PATIO's or DRIVEWAY's fill-pattern name (L4.2): its relief
-#: (boards for a deck, pavers, a kerb) depends on it, so here it is geometry. A LAWN
+#: str — a TERRACE_PATIO's, DRIVEWAY's or MULCH's fill-pattern name (L4.2): its relief
+#: (boards for a deck, pavers, a kerb, a mulch bed's bark layer) depends on it, so here it is geometry. A LAWN
 #: carries it only when it is WILDFLOWER (#940: a flower meadow's taller blades and
 #: flowers), so every other lawn's record stays as it was.
 PARAM_SURFACE_PATTERN: Final = "surface_pattern"

@@ -173,7 +173,11 @@ from open_garden_planner.core.scene3d.context import (
     without_lawn_blades,
 )
 from open_garden_planner.core.scene3d.mesh import MeshPart
-from open_garden_planner.core.scene3d.record import PARAM_LAWN_BLADES, lawn_blade_share
+from open_garden_planner.core.scene3d.record import (
+    PARAM_LAWN_BLADES,
+    PARAM_LAWN_CUTOUTS,
+    lawn_blade_share,
+)
 from open_garden_planner.core.scene3d.scene_diff import diff
 from open_garden_planner.core.sim_clock import SimChange, SimClock
 from open_garden_planner.core.solar import plan_place
@@ -290,6 +294,21 @@ def _kinds(changes: SceneDiff) -> str:
     if changes.reordered:
         parts.append("reordered")
     return ", ".join(parts)
+
+
+def holdable_context(before: Record, record: Record) -> set[str]:
+    """The context keys to hold from ``before``.
+
+    Both directions are held (a key that appears or disappears is throttled too — the
+    existing wiggle-at-the-edge test pins that), except a mask when the record's own
+    solid changed: a raised lawn lowered onto a terrace would otherwise keep its old
+    mask for an interval and grow blades through the newly relevant covering (4th
+    review of #1046).
+    """
+    common = set(context_params_for(before) & context_params_for(record))
+    if before.height_cm != record.height_cm:
+        common.discard(PARAM_LAWN_CUTOUTS)
+    return common
 
 
 def _context_of(record: Record) -> dict[str, ParamValue]:
@@ -1121,7 +1140,7 @@ class Scene3DController(QObject):
             if before is None:
                 continue
             old, new = _context_of(before), _context_of(record)
-            common = context_params_for(before) & context_params_for(record)
+            common = holdable_context(before, record)
             if any(old.get(key) != new.get(key) for key in common):
                 changed.append(item_id)
         if not changed:
@@ -1136,7 +1155,7 @@ class Scene3DController(QObject):
                 self._context_timer.start(max(1, math.ceil(CONTEXT_REBUILD_MIN_MS - waited_ms)))
         kept: dict[str, dict[str, ParamValue]] = {}
         for item_id in changed:
-            common = context_params_for(applied[item_id]) & context_params_for(records[item_id])
+            common = holdable_context(applied[item_id], records[item_id])
             params = {key: value for key, value in records[item_id].params.items() if key not in common}
             params.update({key: value for key, value in _context_of(applied[item_id]).items() if key in common})
             kept[item_id] = params

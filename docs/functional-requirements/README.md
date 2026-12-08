@@ -32,7 +32,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [editing.md](editing.md) | Drawing and editing | FR-DRAW, FR-EDIT, FR-SPLIT, FR-DRILL, FR-GROUP, FR-TOOL-ESC | 47 |
 | [files-export.md](files-export.md) | Files, export and examples | FR-FILE, FR-EXP, FR-IMP, FR-SAFETY, FR-EXAMPLE | 38 |
 | [garden-records.md](garden-records.md) | Garden records | FR-SOIL, FR-HARVEST, FR-PEST, FR-JOURNAL, FR-SHOP, FR-TASK | 56 |
-| [objects-layers.md](objects-layers.md) | Objects and layers | FR-OBJ, FR-LAYER, FR-STACK, FR-BED, FR-CONTAINER | 43 |
+| [objects-layers.md](objects-layers.md) | Objects and layers | FR-OBJ, FR-LAYER, FR-STACK, FR-BED, FR-CONTAINER, FR-MULCH | 47 |
 | [plants.md](plants.md) | Plants | FR-PLANT, FR-GUILD, FR-LIB, FR-TIMELINE | 42 |
 | [precision.md](precision.md) | Precision | FR-SNAP, FR-INPUT, FR-REF, FR-MEAS, FR-GEO | 40 |
 | [sun-shade.md](sun-shade.md) | Sun and shade | FR-SUN | 17 |
@@ -79,6 +79,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-LAYER | [objects-layers.md](objects-layers.md) | 10 | FR-LAYER-11 |
 | FR-LIB | [plants.md](plants.md) | 7 | FR-LIB-08 |
 | FR-MEAS | [precision.md](precision.md) | 10 | FR-MEAS-11 |
+| FR-MULCH | [objects-layers.md](objects-layers.md) | 4 | FR-MULCH-05 |
 | FR-OBJ | [objects-layers.md](objects-layers.md) | 9 | FR-OBJ-10 |
 | FR-OBJ-ART | [ui-look.md](ui-look.md) | 5 | FR-OBJ-ART-06 |
 | FR-PEST | [garden-records.md](garden-records.md) | 8 | FR-PEST-09 |

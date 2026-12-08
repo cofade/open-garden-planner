@@ -312,6 +312,64 @@ def grown_polygon(ring: Sequence[Point], distance_cm: float) -> list[Polygon]:
     return [_from_int(path) for path in result]
 
 
+def shrunk_polygon(ring: Sequence[Point], distance_cm: float) -> list[Polygon]:
+    """``ring`` shrunk inwards by ``distance_cm`` (round joins at its reflex corners):
+    nothing when it is narrower than twice that."""
+    if len(ring) < 3 or distance_cm <= 0:
+        return [list(ring)] if len(ring) >= 3 else []
+    pco = pyclipper.PyclipperOffset(arc_tolerance=ROUND_ARC_TOLERANCE_CM * CLIPPER_SCALE)
+    pco.AddPath(_to_int(ring), pyclipper.JT_ROUND, pyclipper.ET_CLOSEDPOLYGON)
+    result = pco.Execute(-round(distance_cm * CLIPPER_SCALE))
+    return [_from_int(path) for path in result if len(path) >= 3]
+
+
+def rings_intersect(ring_a: Sequence[Point], ring_b: Sequence[Point]) -> bool:
+    """Whether two closed rings enclose any common area (a bare touch is not one).
+
+    Used by the 3D context pass to keep only the cut-out rings that really meet a
+    target's footprint, instead of every ring inside a loose bounding box: a
+    concave bed's empty courtyard is outside its outline and must not take the
+    ``MAX_CUTOUTS`` slots of the masks painted on its arms.
+    """
+    if len(ring_a) < 3 or len(ring_b) < 3:
+        return False
+    clipper = pyclipper.Pyclipper()
+    try:
+        clipper.AddPath(_to_int(ring_a), pyclipper.PT_SUBJECT, True)
+        clipper.AddPath(_to_int(ring_b), pyclipper.PT_CLIP, True)
+        return bool(clipper.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_NONZERO,
+                                    pyclipper.PFT_NONZERO))
+    except (pyclipper.ClipperException, ValueError, TypeError):
+        # A valid outline can collapse to a line on the 0.001 cm grid (a 0.0004 cm
+        # wide terrace). Clipper refuses such a path; it encloses no grid area, so
+        # it meets nothing (4th review of #1046).
+        return False
+
+
+def ring_meets_region(ring: Sequence[Point], outer: Sequence[Point],
+                      holes: Sequence[Sequence[Point]]) -> bool:
+    """Whether ``ring`` covers any ground of the region ``outer`` minus ``holes``.
+
+    ONE even-odd Clipper call: the outer and its holes are the subject, so the
+    region's fill alternates across them, and the ring is the clip. A ring wholly
+    inside a hole meets nothing, while one that starts and ends in two arms of a
+    concave hole (a U-shaped pond) and crosses the painted peninsula between them
+    DOES meet the region — a per-vertex containment test would call it a miss
+    (5th review of #1046).
+    """
+    if len(ring) < 3 or len(outer) < 3:
+        return False
+    clipper = pyclipper.Pyclipper()
+    try:
+        clipper.AddPaths([_to_int(outer), *[_to_int(hole) for hole in holes if len(hole) >= 3]],
+                         pyclipper.PT_SUBJECT, True)
+        clipper.AddPath(_to_int(ring), pyclipper.PT_CLIP, True)
+        return bool(clipper.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_EVENODD,
+                                    pyclipper.PFT_NONZERO))
+    except (pyclipper.ClipperException, ValueError, TypeError):
+        return False
+
+
 def base_offset_cm(base_cm: float | None, elevation_deg: float) -> float:
     """How far along the shadow direction a raised caster's shadow STARTS:
     ``base / tan α``. 0.0 for a caster on the ground — and for a base that is

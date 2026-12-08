@@ -36,10 +36,12 @@ from open_garden_planner.core.commands import (
 )
 from open_garden_planner.core.fill_patterns import (
     GRAVEL_COLORS,
+    MULCH_COLORS,
     FillPattern,
     FillTransform,
     gravel_color_display_name,
     gravel_color_key,
+    mulch_color_key,
 )
 from open_garden_planner.core.furniture_renderer import get_furniture_svg_path
 from open_garden_planner.core.item_geometry import scene_frame_rect, scene_frame_tuple
@@ -110,6 +112,7 @@ _TOOL_ICONS: dict[ObjectType, str] = {
     ObjectType.POND_POOL: "pond",
     ObjectType.GARDEN_BED: "garden_bed",
     ObjectType.LAWN: "lawn",
+    ObjectType.MULCH: "mulch",
     ObjectType.FENCE: "fence",
     ObjectType.WALL: "wall",
     ObjectType.PATH: "path",
@@ -2410,6 +2413,7 @@ class PropertiesPanel(QWidget):
             )
             self._form_layout.addRow(self.tr("Fill Pattern:"), pattern_combo)
             self._add_gravel_color_row(item, fill_btn, pattern_combo)
+            self._add_mulch_color_row(item, fill_btn, pattern_combo)
             self._register_refresh(
                 pattern_combo,
                 lambda c=pattern_combo, it=item: c.setCurrentIndex(
@@ -3151,6 +3155,59 @@ class PropertiesPanel(QWidget):
         bind_signal(combo.currentIndexChanged, lambda _i: chosen(), op="set_object_properties")
         bind_signal(trigger_combo.currentIndexChanged, lambda _i: read_state(),
                     view_only="shows or hides the gravel colour row")
+        self._register_refresh(combo, read_state)
+        read_state()
+
+    def _add_mulch_color_row(self, item: QGraphicsItem, fill_btn: ColorButton,
+                             pattern_combo: QComboBox) -> None:
+        """The gravel colour row's twin for mulch: a combo of the mulch types under the
+        fill colour, shown while the fill pattern is mulch. Choosing one sets the fill
+        colour (one undo step); a fill that is none of them reads "Custom"."""
+        combo = QComboBox()
+        _style_combo(combo)
+        names = {"bark": self.tr("Bark"), "cedar": self.tr("Cedar"),
+                 "pine": self.tr("Pine"), "black": self.tr("Black")}
+        combo.addItem(self.tr("Custom"), None)
+        for key, _name, _hex_rgb in MULCH_COLORS:
+            combo.addItem(names[key], key)
+        combo.setObjectName("mulch_color_combo")
+        label = QLabel(self.tr("Mulch Type:"))
+        self._form_layout.addRow(label, combo)
+
+        def read_state() -> None:
+            mulch = getattr(item, 'fill_pattern', FillPattern.SOLID) == FillPattern.MULCH
+            key = mulch_color_key(fill_btn.color)
+            combo.blockSignals(True)
+            combo.setCurrentIndex(max(combo.findData(key), 0))
+            combo.blockSignals(False)
+            combo.setToolTip(combo.currentText())
+            combo.setVisible(mulch)
+            label.setVisible(mulch)
+
+        def chosen() -> None:
+            if self._updating:
+                return
+            key = combo.currentData()
+            if key is None:
+                # Custom opens the colour picker; an accepted colour is a fill edit and a
+                # cancelled one puts the combo back on what the plan still holds
+                before = QColor(fill_btn.color)
+                fill_btn._pick_color()
+                if fill_btn.color.rgba() != before.rgba():
+                    self._on_color_changed(item, 'fill_color', fill_btn)
+                read_state()
+                return
+            hex_rgb = next(h for k, _n, h in MULCH_COLORS if k == key)
+            fill_btn.set_color(QColor(hex_rgb))
+            self._on_color_changed(item, 'fill_color', fill_btn)
+
+        # a type is a fill colour edit: the property table's fill_color. `activated`
+        # rather than `currentIndexChanged`: re-choosing Custom on a plan that already
+        # holds a custom colour leaves the index unchanged but must still open the
+        # picker (2nd review of #1046).
+        bind_signal(combo.activated, lambda _i: chosen(), op="set_object_properties")
+        bind_signal(pattern_combo.currentIndexChanged, lambda _i: read_state(),
+                    view_only="shows or hides the mulch type row")
         self._register_refresh(combo, read_state)
         read_state()
 

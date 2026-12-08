@@ -37,6 +37,7 @@ from open_garden_planner.core.shadow_geometry import (
     compute_scene_shadows,
     compute_weighted_shadows,
     polyline_footprint,
+    rings_intersect,
     shadow_direction_scene,
     shadow_length_cm,
     shadow_polygon,
@@ -461,5 +462,17 @@ class TestWeightedShadowsOverlapAndRules:
         # Wherever the opaque wall casts a shadow, transmittance must be 0.0 (occlusion 1.0)
         opaque_regs = [r for r in res.weighted_regions if r.occlusion == pytest.approx(1.0, abs=1e-4)]
         assert len(opaque_regs) >= 1
+
+
+def test_rings_intersect_answers_a_collapsed_ring_as_a_miss() -> None:
+    """4th review of #1046: a 0.0004 cm wide terrace passes the plan's outline checks
+    but collapses to a line on Clipper's 0.001 cm grid. The cut-out filter must answer
+    "miss" instead of aborting the whole 3D snapshot."""
+    target = [(0.0, -10.0), (100.0, -10.0), (100.0, 10.0), (0.0, 10.0)]
+    thin = [(0.0, 0.0), (20.0, 0.0), (20.0, 0.0004), (0.0, 0.0004)]
+    assert rings_intersect(thin, target) is False
+    assert rings_intersect([(10.0, -5.0), (30.0, -5.0), (30.0, 5.0), (10.0, 5.0)], target) is True
+    far = [(200.0, 200.0), (220.0, 200.0), (220.0, 220.0), (200.0, 220.0)]
+    assert rings_intersect(far, target) is False
 
 

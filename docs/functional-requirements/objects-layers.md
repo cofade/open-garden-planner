@@ -1,6 +1,6 @@
 ---
 title: "Objects and layers"
-prefixes: ["FR-OBJ", "FR-LAYER", "FR-STACK", "FR-BED", "FR-CONTAINER"]
+prefixes: ["FR-OBJ", "FR-LAYER", "FR-STACK", "FR-BED", "FR-CONTAINER", "FR-MULCH"]
 ---
 
 # Objects and layers
@@ -77,3 +77,10 @@ Acceptance: `tests/unit/test_stacking.py` (the Qt-free arrange algorithm — nor
 - **FR-CONTAINER-07**: All object names, the category, and container UI strings are localized; the watering-hint matrix is registered under the `ContainerModel` i18n context.
 - **FR-CONTAINER-08** (US-C3b): Right-clicking a **trellis** shows a context menu with **Log Pest/Disease**, **Log Harvest**, and **Plan Succession** (climbers get pests, are harvested, and can be succession-planted) but **no** Grid toggle or Soil test. Implemented via a `supports_soil=False` flag on `build_bed_context_menu`, with the shape-item menu guard on `is_plant_parent_type`.
 - **FR-CONTAINER-09** (US-C3b): The plant **spacing-overlap** warning for children of a **trellis** is measured in 1-D — only along the trellis's long (rotation-aware) axis; the perpendicular/canvas-Y offset is ignored (real vertical height is metadata, not canvas geometry). Two climbers close along the bar overlap regardless of their canvas-Y offset; climbers far apart along the bar do not. Bed children remain 2-D Euclidean.
+
+## The mulch surface (ADR-087)
+
+- **FR-MULCH-01**: Mulch is a polygon ground-surface object type (`ObjectType.MULCH`), drawn with the Mulch tool from the Beds & Surfaces gallery. It starts with the bark-chip fill pattern and a bark-brown fill, lies on the ground (FR-STACK-09, FR-SUN-02: no height until the user gives one), is placed on a layer, moves, copies and undoes like any polygon, and has a gallery entry (no shortcut) and saves as the object type name `MULCH` (no new file key, no `FILE_VERSION` change; an older build reads it as a generic polygon with its fill).
+- **FR-MULCH-02**: The Properties panel shows a **Mulch Type** combo (Bark, Cedar, Pine, Black, or Custom) under the Fill Pattern while the pattern is mulch; choosing one sets the fill colour as one undo step, like the gravel colours. A fill that is none of the four reads Custom.
+- **FR-MULCH-03**: It is drawn with the tinted bark-chip texture. PNG, SVG and PDF exports follow its fill. The Agent API creates it as `MULCH` (`list_creatable_types`, `create_object` with `points`).
+- **FR-MULCH-04**: In 3D a flat mulch bed with the mulch pattern is the painted bark on the ground plus a bounded scatter of loose chips (about 40 a m², at most 1,500; 0.4-1 cm high; a ragged row along every outline, chip centres at most 2 cm outside it and no part of a chip more than 5.9 cm past it or into a hole, inside the 10 cm gate). The chips are relief: they cast no shadow and are never picked. The surface material is `mulch` (roughness 0.92). No chip comes within 1 cm of anything painted above the bed (a later lawn, path or bed), measured from the chip's outline. A lawn grows no blades under a flat mulch bed or within 6.4 cm of it (the 2 cm spill plus the widest chip; inside a hole of the bed, none within 6.4 cm of the hole's edge), and none under a raised one whatever its paint order; a raised lawn grows none under a raised mulch bed whose top stands above its own. A mulch bed given a height is a solid with its fill on top and casts a shadow. A mulch item with another fill pattern gets no chips.

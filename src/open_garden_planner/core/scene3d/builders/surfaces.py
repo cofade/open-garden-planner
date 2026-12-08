@@ -31,6 +31,16 @@ it casts no shadow (the plan gives a surface no height).
   for that pattern only) is a flower MEADOW (#940): taller, looser blades, and on
   one in ``MEADOW_FLOWER_EVERY`` a flower head (``MEADOW_FLOWERS``) — a second,
   untinted part under the same name, so the same presets show it.
+- **MULCH**: on its painted bark loose chips — low bevelled slabs, never
+  upright — in the item's colour, and a ragged row of them along its border,
+  chip centres up to ``MULCH_SPILL_CM`` (2 cm) past it; a chip any corner of which
+  would reach more than ``MULCH_REACH_CM`` past the outline (or into a hole) is left
+  out. None whose outline comes within ``MULCH_CUTOUT_CLEARANCE_CM`` of an item
+  painted above the bed (``params["lawn_cutouts"]``, a later lawn's, path's or bed's
+  outline: the snapshot's). Only while its fill
+  is the MULCH pattern (``params["surface_pattern"]``): another pattern is painted
+  flat, as drawn. A mulch bed the user gave a height is the raised solid
+  (``raised_surface``).
 
 Relief stays inside the footprint plus 10 cm (issue #388's truth gate) and low —
 the tallest is a deck's boards, 6 cm — except a meadow's: grass up to
@@ -50,7 +60,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ...plant_art import FLOWERS
-from ...shadow_geometry import _offset_line, polyline_round_outline
+from ...shadow_geometry import ROUND_ARC_TOLERANCE_CM, _offset_line, polyline_round_outline
 from ..build import (
     BuilderRegistry,
     default_builder,
@@ -82,7 +92,8 @@ from .primitives import F64, bevelled_boxes, ccw_ring, flat_mesh, signed_area, s
 
 #: The kinds this module builds.
 KINDS: Final[tuple[str, ...]] = (
-    "PATH", "TERRACE_PATIO", "DRIVEWAY", "POND_POOL", "LAWN", "GENERIC_POLYGON")
+    "PATH", "TERRACE_PATIO", "DRIVEWAY", "POND_POOL", "LAWN", "GENERIC_POLYGON",
+    "MULCH")
 #: The part name of a lawn's blades — the engine shows it at the presets whose look
 #: says ``lawn_blades`` (High, Ultra).
 LAWN_BLADES: Final = "lawn_blades"
@@ -163,6 +174,40 @@ MAX_DECK_ROWS: Final = 1_000
 MAX_RELIEF_VERTICES: Final = 4_096
 #: A blade's height (cm), before its ±30 % variation.
 BLADE_CM: Final = 7.0
+#: How far a mulch bed's border chips are centred past its outline (cm), and how often
+#: one lies along it (before 0.45 of a step's slide and one in five left out). A chip is
+#: at most ``EDGE_CHIP_LENGTH_CM`` x ``EDGE_CHIP_WIDTH_CM`` (11 x 4.4) and turned up to
+#: 60 degrees off the outline, so unchecked one would reach 2 + 5.5 sin 60 + 2.2 cos 60 =
+#: 7.9 cm past a straight edge and 9.3 cm past a corner (2nd review of #1046).
+MULCH_SPILL_CM: Final = 2.0
+EDGE_CHIP_EVERY_CM: Final = 6.0
+EDGE_CHIP_LENGTH_CM: Final = (6.0, 11.0)
+EDGE_CHIP_WIDTH_CM: Final = (2.6, 4.4)
+#: How far past a mulch bed's outline a lawn grows no blade (the bed's cut-out in the
+#: lawn, its holes shrunk by as much): the spill plus a border chip's widest width.
+MULCH_LAWN_CLEARANCE_CM: Final = MULCH_SPILL_CM + EDGE_CHIP_WIDTH_CM[1]
+#: How far any corner of a chip may reach past the bed's outline or into one of its
+#: holes: a chip reaching further is left out. The lawn's clearance less the arc
+#: tolerance of its grown ring (whose round corners are chords, up to 0.5 cm inside the
+#: true offset), so no blade roots under a chip anywhere — 5.9 cm, inside the truth gate.
+MULCH_REACH_CM: Final = MULCH_LAWN_CLEARANCE_CM - ROUND_ARC_TOLERANCE_CM
+#: How far a chip's outline keeps from an item painted above the bed (its cut-out): a
+#: chip whose rectangle, grown by this, meets the cut-out is left out — not a chip
+#: centre's distance, which let a 14 cm chip lie across a later path (2nd review of #1046).
+MULCH_CUTOUT_CLEARANCE_CM: Final = 1.0
+#: The fill pattern a mulch bed's relief belongs to; any other gets none.
+MULCH_PATTERN: Final = "MULCH"
+#: Loose chips on a mulch bed, low enough that a plant or a bench in the bed still
+#: stands on the plan's ground (z 0): per square metre, at most this many per bed (38
+#: triangles a chip, border chips included), this low to this high with this bevel, and
+#: their shading weights round the item's colour (the painted picture's own chips are
+#: lighter and darker than its mean).
+CHIPS_PER_M2: Final = 40.0
+MAX_MULCH_CHIPS: Final = 1_500
+CHIP_MIN_CM: Final = 0.4
+CHIP_LIFT_CM: Final = 1.0
+CHIP_BEVEL_CM: Final = 0.35
+CHIP_SHADE: Final = (0.85, 1.35)
 
 #: #960: a moss lawn is a tight LOW cushion, not bright lawn blades: many more, much
 #: shorter blades, and the fill's own dark moss colour.
@@ -238,7 +283,8 @@ def _shade(weight: float) -> Color:
 #: What a tinted relief part is made of (#803), by its name; an untinted one (a pond's
 #: coping) takes its palette entries' surfaces.
 RELIEF_SURFACES: Final = {"stones": "stone", "boardwalk": "wood", "kerb": "concrete",
-                          "gravel": "stone", "deck": "wood", "raked_sand": "stone"}
+                          "gravel": "stone", "deck": "wood", "raked_sand": "stone",
+                          "mulch_layer": "mulch"}
 
 #: #960: a raked sand court's ridges: a narrow raised line every ``SPACING`` cm.
 RAKED_SAND_SPACING_CM: Final = 13.0
@@ -614,6 +660,265 @@ def _surface(record: Record) -> tuple[MeshPart, ...]:
     if pattern == SAND_PATTERN:
         return _relief(_raked_sand(record), "raked_sand")
     return _relief(_kerbs(record, KERB_CM, 8.0, _shade(0.72)), "kerb")
+
+
+# ── mulch ────────────────────────────────────────────────────────────────────
+
+
+def _region_triangles(record: Record) -> F64 | None:
+    """The record's ground (holes cut out) as plan triangles (t, 3, 2), or None."""
+    triangles: list[F64] = []
+    for outer, holes in record.regions:
+        try:
+            vertices, faces = cut_region(tuple(outer), tuple(holes))
+        except ValueError:
+            continue
+        if faces:
+            triangles.append(np.asarray(vertices, dtype=np.float64)[np.asarray(faces, dtype=np.int64)])
+    return np.concatenate(triangles) if triangles else None
+
+
+def _edge_chips(record: Record, rng: np.random.Generator) -> tuple[F64, F64, F64]:
+    """Chips along every ring of the bed, every ``EDGE_CHIP_EVERY_CM``: centred from
+    ``MULCH_SPILL_CM`` outside the outline to 3 cm inside it, turned roughly along it —
+    a ragged border of bark, not the polygon's ruled line (and not a kerb: round 2's
+    heap read as a picture frame). ``(centres, sizes, angles)``; none beyond
+    ``MAX_MULCH_CHIPS``."""
+    rings = [np.asarray(ring, dtype=np.float64) for outer, holes in record.regions
+             for ring in (outer, *holes) if len(ring) >= 3]
+    perimeter = sum(float(np.linalg.norm(np.roll(ring, -1, axis=0) - ring, axis=1).sum()) for ring in rings)
+    if perimeter / EDGE_CHIP_EVERY_CM > MAX_MULCH_CHIPS:   # bounded BEFORE the walk allocates
+        return np.zeros((0, 2)), np.zeros((0, 2)), np.zeros(0)
+    centres, angles = [], []
+    for points in rings:
+        walked, along = walk_path(np.concatenate([points, points[:1]]), EDGE_CHIP_EVERY_CM)
+        inward = np.stack([-along[:, 1], along[:, 0]], axis=1)   # left of travel: the region
+        # off the ruled spacing: slid along the ring, turned well off it, some left out —
+        # round 3's even row read as a course of bricks
+        slide = rng.uniform(-0.45, 0.45, len(walked)) * EDGE_CHIP_EVERY_CM
+        kept = rng.random(len(walked)) < 0.8
+        placed = walked + inward * rng.uniform(-MULCH_SPILL_CM, 3.0, len(walked))[:, None] + along * slide[:, None]
+        centres.append(placed[kept])
+        turned = np.degrees(np.arctan2(along[:, 1], along[:, 0])) + rng.uniform(-60.0, 60.0, len(walked))
+        angles.append(turned[kept])
+    count = sum(len(c) for c in centres)
+    if not count or count > MAX_MULCH_CHIPS:
+        return np.zeros((0, 2)), np.zeros((0, 2)), np.zeros(0)
+    sizes = np.stack([rng.uniform(*EDGE_CHIP_LENGTH_CM, count), rng.uniform(*EDGE_CHIP_WIDTH_CM, count)], axis=1)
+    return np.concatenate(centres), sizes, np.concatenate(angles)
+
+
+def _on_regions(points: F64, record: Record) -> np.ndarray:
+    """Which ``points`` lie inside a region of the record (and in none of its holes)."""
+    on = np.zeros(len(points), dtype=bool)
+    for outer, holes in record.regions:
+        inside = _inside(points, np.asarray(outer, dtype=np.float64))
+        for hole in holes:
+            inside &= ~_inside(points, np.asarray(hole, dtype=np.float64))
+        on |= inside
+    return on
+
+
+def _within_edges(points: F64, rings: list[F64], limit: float) -> np.ndarray:
+    """Which ``points`` lie within ``limit`` of an edge of ``rings``. Points in chunks of
+    256, each against only the edges whose box comes within ``limit`` of the chunk's: the
+    border chips' points come in walk order, so a chunk is a short stretch of border."""
+    starts = np.concatenate(rings)
+    edges = np.concatenate([np.roll(ring, -1, axis=0) - ring for ring in rings])
+    ends = starts + edges
+    low, high = np.minimum(starts, ends), np.maximum(starts, ends)
+    length2 = np.maximum((edges * edges).sum(axis=1), 1e-12)
+    hit = np.zeros(len(points), dtype=bool)
+    for chunk in range(0, len(points), 256):
+        p = points[chunk:chunk + 256]
+        box_low, box_high = p.min(axis=0) - limit, p.max(axis=0) + limit
+        near = np.flatnonzero((high[:, 0] >= box_low[0]) & (low[:, 0] <= box_high[0])
+                              & (high[:, 1] >= box_low[1]) & (low[:, 1] <= box_high[1]))
+        if not len(near):
+            continue
+        a, e = starts[near], edges[near]
+        t = np.clip(((p[:, None, :] - a) * e).sum(axis=2) / length2[near], 0.0, 1.0)
+        gap = p[:, None, :] - (a + t[..., None] * e)
+        hit[chunk:chunk + 256] = ((gap * gap).sum(axis=2) <= limit * limit).any(axis=1)
+    return hit
+
+
+#: How far apart ``_within_reach`` samples a chip's outline (cm). The distance off the
+#: bed changes by at most the distance moved, so a sample this close to every outline
+#: point bounds the whole outline: the samples must lie half of it inside the reach.
+CHIP_OUTLINE_STEP_CM: Final = 1.0
+
+
+def _chip_outline(centres: F64, sizes: F64, angles: F64) -> F64:
+    """Points round each chip's rectangle (``bevelled_boxes``' outline), its corners
+    among them, none further than ``CHIP_OUTLINE_STEP_CM`` / 2 from any outline point
+    (a long side cut into ``ceil(length / step)`` pieces): (n, k, 2)."""
+    turn = np.radians(angles)
+    along = np.stack([np.cos(turn), np.sin(turn)], axis=1)[:, None, :]
+    across = np.stack([-np.sin(turn), np.cos(turn)], axis=1)[:, None, :]
+    pieces = max(1, math.ceil(float(sizes.max(initial=0.0)) / CHIP_OUTLINE_STEP_CM))
+    t = np.arange(pieces) / pieces - 0.5                  # -0.5 .. 0.5, one end each side
+    unit = np.concatenate([np.stack([t, np.full(pieces, -0.5)], axis=1),
+                           np.stack([np.full(pieces, 0.5), t], axis=1),
+                           np.stack([-t, np.full(pieces, 0.5)], axis=1),
+                           np.stack([np.full(pieces, -0.5), -t], axis=1)])
+    return (centres[:, None, :] + along * (unit[None, :, :1] * sizes[:, None, :1])
+            + across * (unit[None, :, 1:] * sizes[:, None, 1:]))
+
+
+def _within_reach(centres: F64, sizes: F64, angles: F64, record: Record) -> np.ndarray:
+    """Which chips keep their whole outline on the bed or within ``MULCH_REACH_CM`` of
+    its outline — out past the outer ring and into a hole alike."""
+    outline = _chip_outline(centres, sizes, angles)
+    points = outline.reshape(-1, 2)
+    fits = _on_regions(points, record)
+    off = np.flatnonzero(~fits)
+    if len(off):
+        rings = [np.asarray(ring, dtype=np.float64) for outer, holes in record.regions
+                 for ring in (outer, *holes) if len(ring) >= 3]
+        fits[off] = _within_edges(points[off], rings, MULCH_REACH_CM - CHIP_OUTLINE_STEP_CM / 2.0)
+    return np.asarray(fits.reshape(outline.shape[:2]).all(axis=1), dtype=bool)
+
+
+def _wall_edges(ring: F64) -> NDArray[np.bool_]:
+    """Which edges of ``ring`` are real walls.
+
+    ``context._keyhole`` joins a hole to the outline with a segment walked out and
+    back, so a cut-out ring can contain two edges that are exact reverses of each
+    other. A chip may cross that doubled segment freely: it is not painted. Every
+    other edge is a wall; a ring that retraces itself outside a keyhole encloses no
+    area there either, so skipping its reversed pair changes nothing (2nd review
+    of #1046).
+    """
+    start, end = ring, np.roll(ring, -1, axis=0)
+    forward = np.rint(np.concatenate([start, end], axis=1) * 10.0).astype(np.int64)
+    backward = np.rint(np.concatenate([end, start], axis=1) * 10.0).astype(np.int64)
+    rows = np.concatenate([forward, backward])
+    _unique, inverse = np.unique(rows, axis=0, return_inverse=True)
+    counts = np.bincount(inverse, minlength=len(_unique))
+    # ODD multiplicity only: a doubled bridge (2) is not a wall, while a real edge
+    # that a quantised hole vertex makes coincide with both bridge traversals (3)
+    # still is one (2nd review of #1046).
+    return np.asarray(counts[inverse[: len(forward)]] % 2 == 1, dtype=np.bool_)
+
+
+def _chips_meet_rings(centres: F64, sizes: F64, angles: F64, rings: list[F64], margin: float) -> np.ndarray:
+    """Which chips' rectangles, grown by ``margin`` on every side, meet one of ``rings``
+    (even-odd: a keyholed cut-out): an edge of the ring crosses or lies in the rectangle
+    (Liang-Barsky in the chip's own frame), or the chip's centre lies inside the ring."""
+    hit = np.zeros(len(centres), dtype=bool)
+    if not len(centres):
+        return hit
+    turn = np.radians(angles)
+    cos_a, sin_a = np.cos(turn), np.sin(turn)
+    half = sizes / 2.0 + margin
+    reach = np.hypot(half[:, 0], half[:, 1])
+    for ring in rings:
+        if len(ring) < 2:
+            continue
+        low, high = ring.min(axis=0), ring.max(axis=0)
+        near = ~hit & (centres[:, 0] >= low[0] - reach) & (centres[:, 0] <= high[0] + reach) \
+            & (centres[:, 1] >= low[1] - reach) & (centres[:, 1] <= high[1] + reach)
+        if not near.any():
+            continue
+        index = np.flatnonzero(near)
+        met = _inside(centres[index], ring)
+        walls = _wall_edges(ring)
+        start, end = ring[walls], np.roll(ring, -1, axis=0)[walls]
+        for chunk in range(0, len(index), 64):   # bounded: 64 chips x the ring's edges
+            at = index[chunk:chunk + 64]
+            c, s = cos_a[at, None], sin_a[at, None]
+            ends = []
+            for point in (start, end):
+                dx = point[None, :, 0] - centres[at, 0, None]
+                dy = point[None, :, 1] - centres[at, 1, None]
+                ends.append((dx * c + dy * s, -dx * s + dy * c))
+            (u0, v0), (u1, v1) = ends
+            enter = np.zeros(u0.shape)
+            leave = np.ones(u0.shape)
+            for a0, a1, h in ((u0, u1, half[at, 0, None]), (v0, v1, half[at, 1, None])):
+                step = a1 - a0
+                flat = np.abs(step) < 1e-12
+                safe = np.where(flat, 1.0, step)
+                t0, t1 = (-h - a0) / safe, (h - a0) / safe
+                within = np.abs(a0) <= h
+                enter = np.maximum(enter, np.where(flat, np.where(within, -np.inf, np.inf), np.minimum(t0, t1)))
+                leave = np.minimum(leave, np.where(flat, np.where(within, np.inf, -np.inf), np.maximum(t0, t1)))
+            met[chunk:chunk + 64] |= (enter <= leave).any(axis=1)
+        hit[index[met]] = True
+    return hit
+
+
+def _mulch_chips(record: Record, plan: F64) -> Mesh:
+    """Loose bark chips on the painted bed: a ragged row along its border
+    (``_edge_chips``) and some drawn area-weighted from its triangles (each whose corners
+    do not all lie on the bed left out). Low bevelled slabs at the painted chips' scale,
+    each turned its own way, ``CHIP_MIN_CM`` to ``CHIP_LIFT_CM`` high — pieces lying on a
+    bed, never upright (L4's lesson: pebbles standing on a lawn read as tents)."""
+    rng = np.random.Generator(np.random.PCG64(item_seed(str(record.params.get(PARAM_SEED, "")), "mulch chips")))
+    centres, sizes, angles = _edge_chips(record, rng)
+    if len(centres):   # no corner past the reach the lawn's cut-out clears (MULCH_REACH_CM)
+        fits = _within_reach(centres, sizes, angles, record)
+        centres, sizes, angles = centres[fits], sizes[fits], angles[fits]
+    areas = 0.5 * np.abs((plan[:, 1, 0] - plan[:, 0, 0]) * (plan[:, 2, 1] - plan[:, 0, 1])
+                         - (plan[:, 2, 0] - plan[:, 0, 0]) * (plan[:, 1, 1] - plan[:, 0, 1]))
+    total = float(areas.sum())
+    count = int(min(MAX_MULCH_CHIPS - len(centres), CHIPS_PER_M2 * total / 10_000.0))
+    if count >= 1:
+        which = rng.choice(len(plan), size=count, p=areas / total)
+        a, b = rng.random(count), rng.random(count)
+        flip = a + b > 1.0
+        a[flip], b[flip] = 1.0 - a[flip], 1.0 - b[flip]
+        corners = plan[which]
+        inner = (corners[:, 0] + a[:, None] * (corners[:, 1] - corners[:, 0])
+                 + b[:, None] * (corners[:, 2] - corners[:, 0]))
+        inner_sizes = np.stack([rng.uniform(7.0, 14.0, count), rng.uniform(3.0, 5.5, count)], axis=1)
+        inner_angles = rng.uniform(0.0, 360.0, count)
+        turn = np.radians(inner_angles)
+        along = np.stack([np.cos(turn), np.sin(turn)], axis=1)
+        across = np.stack([-along[:, 1], along[:, 0]], axis=1)
+        keep = np.ones(count, dtype=bool)
+        for sx in (-0.5, 0.5):
+            for sy in (-0.5, 0.5):
+                keep &= _on_regions(inner + along * (sx * inner_sizes[:, :1])
+                                    + across * (sy * inner_sizes[:, 1:]), record)
+        centres = np.concatenate([centres, inner[keep]])
+        sizes = np.concatenate([sizes, inner_sizes[keep]])
+        angles = np.concatenate([angles, inner_angles[keep]])
+    rings = _cutouts(record)
+    if rings and len(centres):   # an item painted above the bed hides its bark: no chip on it
+        off = ~_chips_meet_rings(centres, sizes, angles, rings, MULCH_CUTOUT_CLEARANCE_CM)
+        centres, sizes, angles = centres[off], sizes[off], angles[off]
+    n = len(centres)
+    if not n:
+        return Mesh.empty()
+    lift = rng.uniform(CHIP_MIN_CM, CHIP_LIFT_CM, n)
+    weight = rng.uniform(CHIP_SHADE[0], CHIP_SHADE[1], n)
+    colors = np.stack([weight, weight, weight, np.ones(n)], axis=1)
+    return bevelled_boxes(centres, sizes, 0.0, lift, CHIP_BEVEL_CM, angles, colors)
+
+
+@surfaced
+def _mulch(record: Record) -> tuple[MeshPart, ...]:
+    """A MULCH bed: the ground bake paints its bark (the canvas's own MULCH picture, which
+    the ground shader also lights by its detail normals); on top of it loose chips in its
+    colour, a ragged row of them along its border. Relief like every surface here
+    (``ground_detail``: painted under it, never picked, no shadow). A fill pattern other
+    than MULCH (the user chose gravel, a plain colour …) gets no relief: the ground bake
+    shows the 2D picture as it is, and no bark is invented on top of it. A bed the user
+    gave a HEIGHT is a raised layer — the solid, its top showing the item's fill,
+    casting a shadow, as a raised driveway does."""
+    if record.height_cm is not None:
+        return raised_surface(record, record.height_cm, name="mulch")
+    pattern = record.params.get(PARAM_SURFACE_PATTERN)
+    if pattern is not None and pattern != MULCH_PATTERN:
+        return ()
+    if _outline_vertices(record.regions) > MAX_RELIEF_VERTICES:
+        return ()
+    plan = _region_triangles(record)
+    if plan is None:
+        return ()
+    return _relief([_mulch_chips(record, plan)], "mulch_layer")
 
 
 # ── ponds ────────────────────────────────────────────────────────────────────
@@ -1341,6 +1646,7 @@ BUILDERS: Final = {
     "POND_POOL": _pond,
     "LAWN": _lawn,
     "GENERIC_POLYGON": _generic_polygon,
+    "MULCH": _mulch,
 }
 
 

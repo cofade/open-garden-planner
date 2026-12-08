@@ -23,7 +23,16 @@ import tests.conftest  # noqa: E402, F401 -- isolate all stores before app impor
 keep_windows_behind()
 
 import numpy as np  # noqa: E402
-from PyQt6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QPointF, QRect, QRectF, Qt  # noqa: E402
+from PyQt6.QtCore import (  # noqa: E402
+    QCoreApplication,
+    QEvent,
+    QObject,
+    QPoint,
+    QPointF,
+    QRect,
+    QRectF,
+    Qt,
+)
 from PyQt6.QtGui import QFont, QFontInfo, QImage, QPainter, QRegion  # noqa: E402
 from PyQt6.QtTest import QTest  # noqa: E402
 from PyQt6.QtWidgets import QApplication, QGraphicsScene  # noqa: E402
