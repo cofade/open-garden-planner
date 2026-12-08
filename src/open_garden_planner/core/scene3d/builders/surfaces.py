@@ -799,7 +799,7 @@ def _wall_edges(ring: F64) -> NDArray[np.bool_]:
     # ODD multiplicity only: a doubled bridge (2) is not a wall, while a real edge
     # that a quantised hole vertex makes coincide with both bridge traversals (3)
     # still is one (2nd review of #1046).
-    return counts[inverse[: len(forward)]] % 2 == 1
+    return np.asarray(counts[inverse[: len(forward)]] % 2 == 1, dtype=np.bool_)
 
 
 def _chips_meet_rings(centres: F64, sizes: F64, angles: F64, rings: list[F64], margin: float) -> np.ndarray:
