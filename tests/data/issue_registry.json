@@ -104,6 +104,11 @@
     "state": "CLOSED",
     "title": "Plant spacing ring prevents moving plants close to the plan edge"
   },
+  "1046": {
+    "is_pr": false,
+    "state": "CLOSED",
+    "title": "Add Mulch surface object type and gravel color variants"
+  },
   "1049": {
     "is_pr": false,
     "state": "CLOSED",
@@ -234,20 +239,15 @@
     "state": "OPEN",
     "title": "Decide how regions gates records, calendars and the gallery"
   },
-  "1199": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Verify the 41 Arizona lower-desert species records against cited sources"
-  },
   "12": {
     "is_pr": true,
     "state": "MERGED",
     "title": "feat(US-4.8): Organized sidebar with collapsible tool panels"
   },
-  "1205": {
+  "1203": {
     "is_pr": true,
     "state": "MERGED",
-    "title": "Verify the Arizona lower-desert species records against cited sources (#1199)"
+    "title": "feat: mulch surface with four mulch types, loose chip relief in 3D and a lawn cut-out (#1046)"
   },
   "1209": {
     "is_pr": false,

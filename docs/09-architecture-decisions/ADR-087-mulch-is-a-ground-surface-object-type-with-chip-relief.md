@@ -1,13 +1,13 @@
 ---
 id: ADR-087
 title: "Mulch is a ground-surface object type with chip relief"
-status: "Proposed (2026-12-06)"
+status: "Shipped in [v1.54.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.54.0) after owner acceptance (2026-12-08; [PR #1203](https://github.com/cofade/open-garden-planner/pull/1203))."
 refs: ["#1046"]
 ---
 
 # ADR-087: Mulch is a ground-surface object type with chip relief
 
-**Status**: Proposed (2026-12-06)
+**Status**: Shipped in [v1.54.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.54.0) after owner acceptance (2026-12-08; [PR #1203](https://github.com/cofade/open-garden-planner/pull/1203)).
 
 **Context**: Mulch (extends ADR-065) existed only as a fill pattern. A user could not place it as a surface with its own tool or 3D look.
 
