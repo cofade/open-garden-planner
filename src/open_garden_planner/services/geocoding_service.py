@@ -136,6 +136,11 @@ def _get(
     try:
         with session.get(url, **kwargs) as response:
             if holder is not None:
+                # Publish the abort handle before the response: a cancel that sees the
+                # response must also see the socket, or it would close a live read.
+                sock = _socket_of(response)
+                if sock is not None:
+                    holder["sock"] = sock
                 holder["response"] = response
             yield response
     finally:
@@ -174,17 +179,21 @@ def _abort(out: dict[str, Any]) -> None:
     if sock is not None:
         with contextlib.suppress(Exception):
             sock.shutdown(socket.SHUT_RDWR)
-    response = out.get("response")
-    if response is not None:
-        _close_quietly(response)
-    session = out.get("session")
-    if session is not None:
-        if sock is None:
-            threading.Thread(
-                target=_close_quietly, args=(session,), daemon=True, name="geocoding-abort"
-            ).start()
-        else:
+        response = out.get("response")
+        if response is not None:
+            _close_quietly(response)
+        session = out.get("session")
+        if session is not None:
             _close_quietly(session)
+        return
+    # No socket yet: a synchronous close could wait behind the read. Close what exists
+    # in a daemon, so the caller returns at once; the request's own timeout is the bound.
+    for key in ("response", "session"):
+        live = out.get(key)
+        if live is not None:
+            threading.Thread(
+                target=_close_quietly, args=(live,), daemon=True, name="geocoding-abort"
+            ).start()
 
 
 def _number(value: Any) -> float:
@@ -239,7 +248,6 @@ def _fetch(text: str, key: str, cancel: threading.Event, out: dict[str, Any]) ->
             stream=True,
             allow_redirects=False,  # one HTTPS destination: a redirect is never followed
         ) as response:
-            out["sock"] = _socket_of(response)
             if response.status_code != 200:
                 # Includes every 3xx: its body is never read (see _NoRedirectBodySession).
                 raise GeocodingError(

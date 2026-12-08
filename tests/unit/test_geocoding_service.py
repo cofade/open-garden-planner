@@ -277,6 +277,7 @@ def test_a_stalled_body_hits_the_deadline_and_the_helper_stops(
     def fake_get(*_a: Any, holder: dict[str, Any] | None = None, **_k: Any) -> _Trickle:
         response = _Trickle()
         if holder is not None:
+            holder["sock"] = sock
             holder["response"] = response
         return response
 
@@ -373,6 +374,7 @@ def test_a_caller_cancel_closes_a_blocked_read(monkeypatch: pytest.MonkeyPatch) 
 
     def fake_get(*_a: Any, holder: dict[str, Any] | None = None, **_k: Any) -> _Blocked:
         if holder is not None:
+            holder["sock"] = sock
             holder["response"] = response
         ready.set()
         return response
@@ -399,11 +401,12 @@ def test_a_caller_cancel_closes_a_blocked_read(monkeypatch: pytest.MonkeyPatch) 
 def test_get_publishes_the_live_response_for_the_abort(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Production _get must hand the response to the holder; the abort reads it there."""
+    """Production _get must hand the response and its socket to the holder together."""
+    sock = _FakeSocket()
 
     class _Session:
         def get(self, *_a: Any, **_k: Any) -> _Response:
-            return _Response(b"")
+            return _with_socket(_Response(b""), sock)
 
         def close(self) -> None:
             pass
@@ -412,7 +415,8 @@ def test_get_publishes_the_live_response_for_the_abort(
     holder: dict[str, Any] = {}
     with svc._get("https://example.invalid", holder=holder) as response:
         assert holder["response"] is response
-    assert "response" not in holder
+        assert holder["sock"] is sock
+    assert "response" not in holder and "sock" not in holder
 
 
 def test_a_302_is_refused_through_the_production_session(
