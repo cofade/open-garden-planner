@@ -1,13 +1,13 @@
 ---
 id: ADR-084
 title: "Agent parity: every user action is one operation, reachable as an MCP tool"
-status: "Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out is in progress: the scaffolding is removed, the G1/G2/G7 baselines are not yet zero (see the close-out addendum)."
+status: "Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out is in progress: the scaffolding is removed, the G1/G2/G7 baselines are not yet zero (see the close-out addendum); the mixed-selection background-image follow-up (#1188) shipped in [v1.53.1](https://github.com/cofade/open-garden-planner/releases/tag/v1.53.1) (PR #1200)."
 refs: ["#810", "#811"]
 ---
 
 # ADR-084: Agent parity: every user action is one operation, reachable as an MCP tool
 
-**Status**: Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out is in progress: the scaffolding is removed, the G1/G2/G7 baselines are not yet zero (see the close-out addendum).
+**Status**: Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out is in progress: the scaffolding is removed, the G1/G2/G7 baselines are not yet zero (see the close-out addendum); the mixed-selection background-image follow-up (#1188) shipped in [v1.53.1](https://github.com/cofade/open-garden-planner/releases/tag/v1.53.1) (PR #1200).
 
 **Context**: The Agent API (ADR-033, ADR-034, ADR-036) is a local MCP server through which an
 AI assistant ("agent") reads and edits the plan open in the app. On 2026-11-09 it had 58 tools
@@ -1887,14 +1887,22 @@ autonomous #826 run; the owner may overrule each.
   `core.sim_clock.MIN_PLAN_DATE`/`MAX_PLAN_DATE` plan date range; the dialog shows a stored
   date unchanged (an older out-of-range date survives an unrelated History edit, which sends
   the date only when the user changed it).
-- **The dialog's lab-mode writes run the operations.** `GardenPlannerApp._open_soil_test_dialog`
-  writes every answer that carries ppm - whatever page the dialog shows, so a Lab-to-Kit switch
-  cannot save hidden readings unchecked - through `record_lab_soil_test`; the Save validates
+- **The dialog's lab-mode writes run the operations.** (**Superseded in part, #1190:** the
+  rule that a record carrying ppm is written as laboratory "whatever page the dialog shows" is
+  gone. The stored `mode` decides: a kit save stores no ppm, a lab save carries no hidden Kit
+  value, a kit record converted to Lab stores no inherited kit levels while a laboratory
+  record's paired levels survive an edit, and a History edit that turns a laboratory record
+  into a kit one runs the explicit `convert_lab_soil_test_to_kit` operation, which the agent
+  calls too and which reuses the kit reading checks; `edit_soil_test` keeps refusing a
+  laboratory record or any record carrying ppm.)
+  `GardenPlannerApp._open_soil_test_dialog`
+  writes every answer whose mode is lab through `record_lab_soil_test`; the Save validates
   BEFORE the dialog accepts, so an empty ppm or an out-of-range date is refused with translated
   feedback and the entered values stay in the open dialog. The History tab's editor does the
   same through `edit_lab_soil_test` (a kit record switched to Lab converts when it names a
-  reading, carrying the kit levels the dialog's form holds through the GUI-only ``kit_levels``
-  keyword; a refusal is shown in the editor's own translated text and the editor stays open).
+  reading and clears its kit levels; editing an existing laboratory record preserves or edits
+  its paired levels through the GUI-only ``kit_levels`` keyword; a refusal is shown in the
+  editor's own translated text and the editor stays open).
   The Save is declared `op=` in `ui/operations/binding.py`; kit mode with no readings keeps the
   shared record helper. Untouched stored pH/ppm readings keep their exact stored value (a
   measured 0.0 is not the blank sentinel, and 12.345 is not rounded by a one-decimal widget),
@@ -1948,10 +1956,11 @@ autonomous #826 run; the owner may overrule each.
   live preview, resets to the gesture's start and commits through the same operation.
   `binding.py` has no declaration form for a mouse gesture, so G7 does not count it; the
   drag is not a menu entry, a signal connection or a key test.
-- **A mixed selection is not this operation.** A lone image's drag commits through
-  `move_background_image`; a drag that also carries objects keeps the generic
-  `MoveItemsCommand` path, because the operation addresses one image. Section 8.9.23
-  records the limitation, pinned by `test_a_mixed_selection_drag_keeps_the_generic_command`.
+- **A mixed selection shares the operation's command (#1188).** A lone image's drag commits
+  through `move_background_image`; a drag that also carries objects builds the image's move
+  with `background_image_move_command` (the operation's own validation and
+  `MoveItemsCommand`) and runs it in the selection's one `CompoundCommand`. Section 8.9.23
+  records it, pinned by `test_a_mixed_selection_drag_commits_the_image_through_the_operation`.
 - **Delivered in the canvas follow-up package (#1170, #1174).**
 
 ## ADR-084 addendum: a locked layer protects what a bed carries and a paste restores (#1174)

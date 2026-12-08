@@ -98,6 +98,9 @@ def _strip_item_ids(
     """
     copy_d = data.copy()
     old_id = copy_d.pop("item_id", None)
+    # A background image's own id (#833) is an identity too: a copy keeps the loader's
+    # fresh one, or ``resolve_image`` finds the original first (#1188).
+    copy_d.pop("image_id", None)
     if new_ids and old_id in new_ids:
         copy_d["item_id"] = new_ids[old_id]
     metadata = copy_d.get("metadata")

@@ -268,8 +268,7 @@ labels):
 
 | Nutrient | Scale |
 |---|---|
-| N, P | 0=Depleted, 1=Deficient, 2=Adequate, 3=Sufficient, 4=Surplus |
-| K | 1–4 (**no K0** — the kit has no "Depleted" for potassium) |
+| N, P, K | 0=Depleted, 1=Deficient, 2=Adequate, 3=Sufficient, 4=Surplus (one table, `KIT_LEVEL_SCALES`, #1191) |
 | Ca, Mg, S | 0=Low, 1=Medium, 2=High |
 
 Plus `ph`, optional `*_ppm` lab-mode readings (mode `"kit"|"lab"` persisted),

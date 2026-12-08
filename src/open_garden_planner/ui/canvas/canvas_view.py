@@ -4382,9 +4382,13 @@ class CanvasView(QGraphicsView):
         # A lone background image drag commits through the agent's own operation
         # (#1170): the live preview stays, the image goes back to where the gesture
         # started, and the operation makes the one MoveItemsCommand. A drag that
-        # carries other items keeps the shared builder below (only the image is not
-        # addressable as an object, so no tool can move more than one at a time).
-        if len(item_deltas) == 1 and not self._constraint_propagated_starts:
+        # carries other items builds the image's command with the operation's helper
+        # and rides it in the selection's one step (#1188, split below).
+        if (
+            len(item_deltas) == 1
+            and len(self._drag_start_positions) == 1
+            and not self._constraint_propagated_starts
+        ):
             from open_garden_planner.ui.canvas.items import BackgroundImageItem
 
             dragged, delta = item_deltas[0]
@@ -4393,6 +4397,30 @@ class CanvasView(QGraphicsView):
                 self._commit_background_image_drag(dragged, delta)
                 self._clear_drag_tracking()
                 return
+
+        # A MIXED selection (an image with objects, #1188): the image leaves the generic
+        # builder and its move is the operation's own command, built by the same helper,
+        # so it rides in the selection's ONE undo step and saves the tool's position.
+        image_commands, item_deltas = self._split_background_image_moves(item_deltas)
+        if image_commands and not item_deltas:
+            # No object moved (a pinned one): the accepted images still commit as ONE step.
+            from open_garden_planner.ui.operations.objects import execute_combined
+
+            count = len(image_commands)
+            execute_combined(
+                self.operation_context,
+                image_commands,
+                description=(
+                    QCoreApplication.translate("Commands", "Move {count} items").format(
+                        count=count
+                    )
+                    if count > 1
+                    else None
+                ),
+                english_description=f"Move {count} items" if count > 1 else None,
+            )
+            self._clear_drag_tracking()
+            return
 
         # Propagate parent (bed/container/trellis) movement to child plants: the
         # same contained plants the nudge and the agent's moves take (#813).
@@ -4476,7 +4504,7 @@ class CanvasView(QGraphicsView):
                 english_description=(
                     "Move items (constrained)" if has_propagated else "Move item"
                 ),
-                links=links,
+                links=[*links, *image_commands],
             )
             self._command_manager.execute(command)
         # A click (not a drag) used to re-evaluate the selection's links here.
@@ -4484,6 +4512,63 @@ class CanvasView(QGraphicsView):
         # links, so doing it on a bare click would overrule an explicit Link
         # action the user made on purpose (ADR-037 addendum decision 5).
         self._clear_drag_tracking()
+
+    def _split_background_image_moves(
+        self, item_deltas: list[tuple[QGraphicsItem, QPointF]]
+    ) -> tuple[list[Command], list[tuple[QGraphicsItem, QPointF]]]:
+        """Validate background image deltas and split mixed-selection moves (#1188).
+
+        Any image locked or removed mid-gesture is put back at its drag start with the
+        operation's refusal text and dropped from the deltas, whether the selection is
+        image-only or mixed. For a mixed selection, kept images become
+        ``MoveItemsCommand``s built by ``background_image_move_command``; for an
+        image-only selection, the kept image deltas return to the generic builder.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.canvas.items import BackgroundImageItem
+        from open_garden_planner.ui.operations.plan_setup import (
+            background_image_move_command,
+            refusal_messages,
+        )
+
+        images = [(i, d) for i, d in item_deltas if isinstance(i, BackgroundImageItem)]
+        rest = [(i, d) for i, d in item_deltas if not isinstance(i, BackgroundImageItem)]
+        if not images:
+            return [], item_deltas
+        messages = refusal_messages()
+        kept_images: list[tuple[BackgroundImageItem, QPointF]] = []
+        for image, delta in images:
+            if image.scene() is not self._canvas_scene:
+                self._set_position_exact(image, self._drag_start_positions[image])
+                self.set_status_message(messages["unknown_image"])
+                continue
+            if image.locked:
+                self._set_position_exact(image, self._drag_start_positions[image])
+                self.set_status_message(messages["locked"])
+                continue
+            kept_images.append((image, delta))
+        # Mixed is decided by who was in the gesture at press, not by who moved: an
+        # object a FIXED constraint pins has no delta but is still in the selection.
+        tracked = [*self._drag_start_positions, *self._constraint_propagated_starts]
+        selection_is_mixed = any(not isinstance(i, BackgroundImageItem) for i in tracked)
+        if not (rest or selection_is_mixed):
+            return [], [(i, d) for i, d in kept_images]
+        commands: list[Command] = []
+        for image, delta in kept_images:
+            self._set_position_exact(image, self._drag_start_positions[image])
+            try:
+                _item, command = background_image_move_command(
+                    self.operation_context,
+                    image_id=str(image.image_id),
+                    dx=delta.x(),
+                    dy=delta.y(),
+                )
+            except OperationRefused as refused:
+                self.set_status_message(message_for(messages, refused))
+                continue
+            commands.append(command)
+        return commands, rest
 
     def _revert_drag_to_starts(self) -> None:
         """Put every item a refused drag moved back where the gesture started (#1174)."""

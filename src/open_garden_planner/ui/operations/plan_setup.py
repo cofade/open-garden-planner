@@ -381,6 +381,36 @@ def set_background_image(
     return _done("set_background_image", command, {"image": _image_view(item)})
 
 
+def background_image_move_command(
+    ctx: OpContext, *, image_id: str, dx: float, dy: float
+) -> tuple[Any, Any]:
+    """Validate a background image move and build its ``MoveItemsCommand`` - NOT run.
+
+    The one place the move's refusals and its command live: ``move_background_image`` runs
+    the command alone, and a mouse drag of a MIXED selection (an image with objects, #1188)
+    runs it inside the selection's one ``CompoundCommand``, so the image saves the same
+    position by either route. Returns ``(image, command)``.
+    """
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.core.commands import MoveItemsCommand
+
+    dx = check_number(dx, "dx")
+    dy = check_number(dy, "dy")
+    item = resolve_image(ctx, image_id)
+    if item.locked:
+        raise OperationRefused(
+            "locked",
+            f"The background image {image_id} is locked, so it cannot be moved. Unlock it "
+            "first with set_background_image(image_id, locked=False).",
+        )
+    if dx == 0.0 and dy == 0.0:
+        raise OperationRefused(
+            "unchanged", "dx and dy are both 0; pass a non-zero offset in centimetres."
+        )
+    return item, MoveItemsCommand([item], QPointF(dx, dy), delta_frame="scene")
+
+
 @operation(domain="plan_setup", effect="plan_write", gate="write_token")
 def move_background_image(
     ctx: OpContext, *, image_id: str, dx: float, dy: float
@@ -400,24 +430,7 @@ def move_background_image(
     ``set_background_image(image_id, locked=False)``), a value that is not a finite
     number, and an offset of zero in both directions.
     """
-    from PyQt6.QtCore import QPointF
-
-    from open_garden_planner.core.commands import MoveItemsCommand
-
-    dx = check_number(dx, "dx")
-    dy = check_number(dy, "dy")
-    item = resolve_image(ctx, image_id)
-    if item.locked:
-        raise OperationRefused(
-            "locked",
-            f"The background image {image_id} is locked, so it cannot be moved. Unlock it "
-            "first with set_background_image(image_id, locked=False).",
-        )
-    if dx == 0.0 and dy == 0.0:
-        raise OperationRefused(
-            "unchanged", "dx and dy are both 0; pass a non-zero offset in centimetres."
-        )
-    command = MoveItemsCommand([item], QPointF(dx, dy), delta_frame="scene")
+    item, command = background_image_move_command(ctx, image_id=image_id, dx=dx, dy=dy)
     ctx.command_manager.execute(command)
     return _done("move_background_image", command, {"image": _image_view(item)})
 

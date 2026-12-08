@@ -16629,6 +16629,7 @@
           "p_level": 2,
           "k_level": 3,
           "notes": "Fictional sample; not a real soil analysis.",
+          "mode": "kit",
           "soil_texture": "loamy"
         }
       ]

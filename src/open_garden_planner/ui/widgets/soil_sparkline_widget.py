@@ -13,7 +13,7 @@ from PyQt6.QtGui import QFont, QPainter, QPaintEvent, QPen
 from PyQt6.QtWidgets import QSizePolicy, QWidget
 
 from open_garden_planner.core.i18n import format_decimal
-from open_garden_planner.models.soil_test import SoilTestRecord
+from open_garden_planner.models.soil_test import KIT_LEVEL_SCALES, SoilTestRecord
 from open_garden_planner.ui.theme import theme_qcolor
 
 _PARAM_ATTR: dict[str, str] = {
@@ -23,18 +23,20 @@ _PARAM_ATTR: dict[str, str] = {
     "k": "k_level",
 }
 
+# The N/P/K axes are the kit scale from ``KIT_LEVEL_SCALES`` (#1191).
+_KIT_AXIS: dict[str, tuple[float, float]] = {
+    nutrient: (float(KIT_LEVEL_SCALES[nutrient][0]), float(KIT_LEVEL_SCALES[nutrient][1]))
+    for nutrient in ("n", "p", "k")
+}
+
 _PARAM_FIXED_RANGE: dict[str, tuple[float, float]] = {
     "ph": (4.0, 9.0),    # plot range; clamps to 0–14 only when data exceeds this
-    "n": (0.0, 4.0),
-    "p": (0.0, 4.0),
-    "k": (0.0, 4.0),
+    **_KIT_AXIS,
 }
 
 _PARAM_HARD_BOUNDS: dict[str, tuple[float, float]] = {
     "ph": (0.0, 14.0),
-    "n": (0.0, 4.0),
-    "p": (0.0, 4.0),
-    "k": (0.0, 4.0),
+    **_KIT_AXIS,
 }
 
 # Colours are theme tokens read while painting (#791): the chart was a white

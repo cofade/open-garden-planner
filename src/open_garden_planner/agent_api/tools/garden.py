@@ -631,7 +631,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         that bed's own tests. Beds without tests of their own are rated from the default
         by get_soil_status; this tool lists only what was recorded on the target you name.
 
-        `mode` is 'kit' (categorical Rapitest levels: n/p 0-4, k 1-4, ca/mg/s 0-2) or
+        `mode` is 'kit' (categorical Rapitest levels: n/p/k 0-4, ca/mg/s 0-2) or
         'lab' (the `*_ppm` fields hold the readings). `soil_texture` is 'sandy', 'loamy',
         'clayey', 'compacted' or null. A null reading was not entered.
 
@@ -840,7 +840,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             the wrong one is refused rather than stored:
 
                 n_level, p_level   integers 0-4
-                k_level            integer 1-4 (the kit has no zero for K)
+                k_level            integer 0-4
                 ca_level, mg_level, s_level   integers 0-2
 
             A lab report in ppm is recorded with record_lab_soil_test.
@@ -866,7 +866,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 ph: Measured pH, 0.0-14.0.
                 n_level: Nitrogen kit level, 0-4.
                 p_level: Phosphorus kit level, 0-4.
-                k_level: Potassium kit level, 1-4.
+                k_level: Potassium kit level, 0-4.
                 ca_level: Calcium kit level, 0-2.
                 mg_level: Magnesium kit level, 0-2.
                 s_level: Sulfur kit level, 0-2.
@@ -922,9 +922,10 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             stores - `n_ppm`, `p_ppm`, `k_ppm`, `ca_ppm`, `mg_ppm`, `s_ppm` - and
             whose values are parts per million, 0 or more (the dialog's 0 to 100000
             range). A nutrient you leave out was not measured and stays null; at
-            least one reading is required. The kit-level arguments exist only for
-            the app's own save of a record that also holds hidden kit readings;
-            normally omit them.
+            least one reading is required. The kit-level arguments are deliberate
+            paired readings (the History editor passes an existing laboratory
+            record's levels); the dialog's new Lab entry sends none. An agent may
+            pass them to pair a kit assessment; normally omit them.
 
             ONE call is ONE undo step, so a single Ctrl+Z removes the record.
 
@@ -951,7 +952,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 n_level: Optional Rapitest nitrogen level, 0-4, only if the record
                     also carries kit readings (normally omit).
                 p_level: Optional Rapitest phosphorus level, 0-4.
-                k_level: Optional Rapitest potassium level, 1-4.
+                k_level: Optional Rapitest potassium level, 0-4.
                 ca_level: Optional Rapitest calcium level, 0-2.
                 mg_level: Optional Rapitest magnesium level, 0-2.
                 s_level: Optional Rapitest sulfur level, 0-2.
@@ -1422,7 +1423,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             borders, the reminder badges, the planting calendar and the Tasks tab refresh.
 
             The values are checked as record_soil_test checks them, on the Rapitest KIT
-            scale: n_level, p_level 0-4; k_level 1-4 (no zero for K); ca_level, mg_level,
+            scale: n_level, p_level 0-4; k_level 0-4; ca_level, mg_level,
             s_level 0-2; ph 0.0-14.0; soil_texture one of sandy, loamy, clayey, compacted;
             test_date ISO YYYY-MM-DD and not in the future; at least one reading. Lab ppm
             values are not accepted.
@@ -1444,7 +1445,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 ph: Measured pH, 0.0-14.0.
                 n_level: Nitrogen kit level, 0-4.
                 p_level: Phosphorus kit level, 0-4.
-                k_level: Potassium kit level, 1-4.
+                k_level: Potassium kit level, 0-4.
                 ca_level: Calcium kit level, 0-2.
                 mg_level: Magnesium kit level, 0-2.
                 s_level: Sulfur kit level, 0-2.
@@ -1455,6 +1456,79 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call(
                     "edit_soil_test",
+                    record_id=record_id,
+                    bed_id=bed_id,
+                    ph=ph,
+                    n_level=n_level,
+                    p_level=p_level,
+                    k_level=k_level,
+                    ca_level=ca_level,
+                    mg_level=mg_level,
+                    s_level=s_level,
+                    soil_texture=soil_texture,
+                    test_date=test_date,
+                    notes=notes,
+                )
+            )
+            return RecordWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def convert_lab_soil_test_to_kit(
+            record_id: str,
+            bed_id: str | None = None,
+            ph: StrictFloat | None = None,
+            n_level: StrictInt | None = None,
+            p_level: StrictInt | None = None,
+            k_level: StrictInt | None = None,
+            ca_level: StrictInt | None = None,
+            mg_level: StrictInt | None = None,
+            s_level: StrictInt | None = None,
+            soil_texture: str | None = None,
+            test_date: str | None = None,
+            notes: str | None = None,
+        ) -> RecordWriteResult:
+            """Turn a laboratory soil test into a kit soil test (#1190).
+
+            The one explicit conversion: the test's ppm readings are DISCARDED and the test
+            is REPLACED by exactly the kit readings you pass (a reading you leave out is
+            cleared). The test's id stays, and so does its date unless you pass test_date.
+            ONE call is ONE undo step: a single Ctrl+Z restores the laboratory test with
+            its ppm readings. The Soil Test dialog's History editor runs this same operation
+            when its Save turns a laboratory record into a kit one.
+
+            The values are checked as record_soil_test checks them, on the Rapitest KIT
+            scale: n_level, p_level, k_level 0-4; ca_level, mg_level, s_level 0-2; ph
+            0.0-14.0; soil_texture one of sandy, loamy, clayey, compacted; test_date ISO
+            YYYY-MM-DD and not in the future; at least one reading. A supplied test_date
+            must also be within the plan's supported range (1971-01-01 to 2999-12-31);
+            omit it to keep the stored date.
+
+            Refused, leaving the plan and the undo stack untouched, when the test is not
+            found (see list_soil_tests); it is not a laboratory test (use edit_soil_test);
+            a value is invalid or test_date is empty; bed_id is unknown or names an object
+            that holds no soil. Pass bed_id=None for a plan-wide default test.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                record_id: The test's record_id from list_soil_tests.
+                bed_id: Soil-capable bed UUID, or omit for the plan-wide default.
+                ph: Measured pH, 0.0-14.0.
+                n_level: Nitrogen kit level, 0-4.
+                p_level: Phosphorus kit level, 0-4.
+                k_level: Potassium kit level, 0-4.
+                ca_level: Calcium kit level, 0-2.
+                mg_level: Magnesium kit level, 0-2.
+                s_level: Sulfur kit level, 0-2.
+                soil_texture: sandy, loamy, clayey or compacted.
+                test_date: ISO date within the plan's supported range; omit to keep the
+                    test's date (an empty text is refused).
+                notes: Free-text detail.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "convert_lab_soil_test_to_kit",
                     record_id=record_id,
                     bed_id=bed_id,
                     ph=ph,
@@ -1491,8 +1565,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             `notes` are replaced too (null clears them); `soil_texture` is replaced
             (null clears it); the date stays unless you pass `date`. A Rapitest kit
             record is converted to a laboratory record by passing a non-empty `ppm`
-            (its kit levels are kept); the Soil Test dialog's mode switch runs the
-            same conversion. The test's id stays. ONE call is ONE undo step: a single
+            (a kit record converted to laboratory stores no kit levels; a laboratory
+            record's paired levels are kept); the Soil Test dialog's mode switch runs
+            the same conversion. The test's id stays. ONE call is ONE undo step: a single
             Ctrl+Z restores the test exactly. The soil mismatch borders, the reminder
             badges, the planting calendar and the Tasks tab refresh.
 

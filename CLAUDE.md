@@ -280,17 +280,16 @@ powershell -File smoke.ps1
 
 - The issue tracker is the only work list. Read the issue and the roadmap's
   "Current work" section, then `git status` and `git log --oneline -20`.
-- Current release: **v1.53.0** (2026-12-07). No roadmap phase is active.
+- Current release: **v1.53.3** (2026-12-08). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- The plan georeference package (#1041, Part 1, PR #1079) shipped in **v1.52.0**;
-  #1041 stays open for the manual edit dialog, coordinate readout and address
-  geocoding. The USDA PLANTS/Arizona package (#1042, PR #1196) shipped in **v1.53.0**
-  and is closed; #1199 verifies the warning-driving values and #1198 is the owner
-  decision on `regions`. Open follow-ups: #1190 (kit/lab ppm leak), #1191 (kit-level
-  scale), #1188 (mixed-selection background-image drag) and #1193 (multi-select
-  delete in the custom plant library).
-- Open follow-ups: #1061 (3D backlog smells, `priority: high`), #804 (a year lapse;
-  a recorded tour costs ~11-17 MB a date), #855 (open-frame path cost at a grazing
+- The Arizona lower-desert verification (#1199, PR #1205) shipped in **v1.53.3**:
+  the 41 records' pH, hardiness, mature size, water, pollination and days to maturity
+  are cited per species or marked uncertain, and the corrected warnings and footprints
+  follow. #1198 remains the owner decision on `regions`. Open follow-up: #1193
+  (multi-select delete in the custom plant library).
+- Open follow-ups: #1061 (3D backlog smells, `priority: high`), #1209 (3D palms do
+  not read as palms, `priority: high`), #804 (a year lapse; a recorded tour costs
+  ~11-17 MB a date), #855 (open-frame path cost at a grazing
   sun), #1029 (remaining SVG polish: oblique/curved clipped strokes, halo metrics,
   serif badge fallback), #1109 (coverage map trial in CI). Owner calls
   wait on #806 (eye-level night), #809, #831 (pane AO) and #1012 (`aoBias` swim).

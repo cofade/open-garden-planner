@@ -47,6 +47,7 @@ from open_garden_planner.core.i18n import LocalizedNumber, format_decimal
 from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.models.amendment import AmendmentRecommendation
 from open_garden_planner.models.soil_test import (
+    KIT_LEVEL_SCALES,
     LAB_PPM_KEYS,
     LAB_PPM_RANGE,
     SOIL_PH_RANGE,
@@ -58,12 +59,22 @@ from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.widgets import SoilSparklineWidget
 
-# Categorical labels for Rapitest scale. Index = stored level value.
-# N/P share the 0–4 scale (Depleted/Deficient/Adequate/Sufficient/Surplus).
-# K shares the same labels but no K0 — represented by skipping index 0 in the combo.
-# Ca/Mg/S use Low/Medium/High (0–2).
+# Categorical labels for the kit scale. Index = stored level value. N, P and K share
+# the 0-4 scale (Depleted/Deficient/Adequate/Sufficient/Surplus); Ca/Mg/S use
+# Low/Medium/High (0-2). ``KIT_LEVEL_LABELS_KEY`` is the one per-nutrient table the entry
+# combos, the target combos, the History row and the trend legends read; its lengths are
+# ``high + 1`` (indexed by the stored ordinal) and drift-tested against
+# ``models.soil_test.KIT_LEVEL_SCALES`` (#1191).
 _NPK_LABELS_KEY = ("Depleted", "Deficient", "Adequate", "Sufficient", "Surplus")
 _SECONDARY_LABELS_KEY = ("Low", "Medium", "High")
+KIT_LEVEL_LABELS_KEY: dict[str, tuple[str, ...]] = {
+    "n": _NPK_LABELS_KEY,
+    "p": _NPK_LABELS_KEY,
+    "k": _NPK_LABELS_KEY,
+    "ca": _SECONDARY_LABELS_KEY,
+    "mg": _SECONDARY_LABELS_KEY,
+    "s": _SECONDARY_LABELS_KEY,
+}
 
 
 class SoilTestDialog(QDialog):
@@ -123,6 +134,15 @@ class SoilTestDialog(QDialog):
         self._bed_area_m2 = bed_area_m2
         self._edit_mode = edit_mode
         self._edit_record_id = existing_latest.id if (edit_mode and existing_latest) else None
+        self._edit_original_mode = existing_latest.mode if (edit_mode and existing_latest) else None
+        # Whether the record being edited STORES any ppm reading (a measured 0.0 or a
+        # 0.01 that the one-decimal spin shows as 0.0 included): saving it as Kit drops
+        # them, so the prompt asks from the stored record, never from what the spins show.
+        self._edit_original_has_ppm = bool(
+            edit_mode
+            and existing_latest is not None
+            and any(getattr(existing_latest, key) is not None for key in LAB_PPM_KEYS)
+        )
         self._project_manager = project_manager
         self._operation_context = operation_context
         self._save_handler = save_handler
@@ -140,6 +160,11 @@ class SoilTestDialog(QDialog):
         self._loaded_ph_widget = 0.0
         self._loaded_ppm_values: dict[str, float | None] = dict.fromkeys(LAB_PPM_KEYS)
         self._loaded_ppm_widgets: dict[str, float] = dict.fromkeys(LAB_PPM_KEYS, 0.0)
+        # The mode the form opened in and every mode the user visited. An add form that
+        # opens on Lab and is explicitly switched away and back is a Lab attempt, not an
+        # untouched no-op, even when the final fields are blank (#1190 review).
+        self._initial_mode_index = 0
+        self._visited_mode_indexes: set[int] = {0}
 
         if edit_mode:
             self.setWindowTitle(self.tr("Edit Soil Test"))
@@ -153,6 +178,8 @@ class SoilTestDialog(QDialog):
         self._setup_ui(existing_history)
         if existing_latest is not None:
             self._populate(existing_latest)
+        self._initial_mode_index = self._mode_combo.currentIndex()
+        self._visited_mode_indexes = {self._initial_mode_index}
         self._remember_loaded_widgets()
         self._refresh_amendments()
 
@@ -200,6 +227,24 @@ class SoilTestDialog(QDialog):
         The History editor's handler runs the operation; a refusal keeps the editor
         open and shows the translated text (never the agent's English sentence).
         """
+        if (
+            self._edit_mode
+            and self._edit_original_has_ppm
+            and self._mode_combo.currentData() == "kit"
+        ):
+            # Saving a laboratory record on the Kit page drops its ppm readings.
+            answer = QMessageBox.question(
+                self,
+                self.tr("Replace laboratory readings?"),
+                self.tr(
+                    "Saving on the Kit page removes the ppm readings of this "
+                    "laboratory record. Continue?"
+                ),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
         if self._save_handler is not None:
             from open_garden_planner.core.tools.refusal_messages import message_for
 
@@ -215,6 +260,20 @@ class SoilTestDialog(QDialog):
     def last_save_result(self) -> bool | None:
         """Whether the last Save wrote a record (``False``: nothing changed)."""
         return self._last_save_result
+
+    @property
+    def explicit_lab_attempt(self) -> bool:
+        """True when the form is on Lab after the user visited the other mode.
+
+        An untouched Lab-opening form is a no-op; a form the user switched from Kit
+        into Lab (or left Lab and returned to it) is a Lab save attempt, so the caller
+        routes it through the missing-ppm validation even when the final fields are
+        blank (#1190 review).
+        """
+        return (
+            self._mode_combo.currentIndex() == 1
+            and len(self._visited_mode_indexes) > 1
+        )
 
     def _remember_loaded_widgets(self) -> None:
         """Snapshot what the one-decimal pH/ppm widgets display after loading."""
@@ -342,6 +401,8 @@ class SoilTestDialog(QDialog):
             label_widget = QLabel(label)
             sparkline_grid.addWidget(label_widget, grid_row, 0)
             widget = SoilSparklineWidget(param)
+            if param != "ph":  # the axis shows the stored number; the tooltip names it
+                widget.setToolTip(self._scale_legend(param))
             self._sparklines[param] = widget
             sparkline_grid.addWidget(widget, grid_row, 1)
         layout.addLayout(sparkline_grid)
@@ -428,10 +489,7 @@ class SoilTestDialog(QDialog):
         ):
             edit_btn = QPushButton(self.tr("Edit"))
             edit_btn.setFixedWidth(60)
-            is_lab = rec.mode == "lab" or any(
-                getattr(rec, key) is not None for key in LAB_PPM_KEYS
-            )
-            if is_lab:
+            if rec.mode == "lab":
                 # The editor's Save runs edit_lab_soil_test for a lab record.
                 bind_signal(
                     edit_btn.clicked,
@@ -483,15 +541,24 @@ class SoilTestDialog(QDialog):
         self, rec: SoilTestRecord, new_record: SoilTestRecord
     ) -> None:
         """Write one History edit; a refusal propagates to the editor's Save dialog."""
-        from open_garden_planner.ui.operations.garden import edit_lab_soil_test
-        from open_garden_planner.ui.operations.records import edit_soil_record
+        from open_garden_planner.ui.operations import records
+        from open_garden_planner.ui.operations.garden import (
+            convert_lab_soil_test_to_kit,
+            edit_lab_soil_test,
+        )
 
         operation_context = self._operation_context
         if operation_context is None:  # the History buttons are only built with it
             return
-        if new_record.mode == "lab" or any(
-            getattr(new_record, key) is not None for key in LAB_PPM_KEYS
-        ):
+        live = records.find_record(
+            operation_context.soil_service.get_history(self._target_id).records, rec.id
+        )
+        if live is None or live.to_dict() != rec.to_dict():
+            raise OperationRefused(
+                "stale_record",
+                "This soil test changed while the editor was open. Close it and open the test again.",
+            )
+        if new_record.mode == "lab":
             ppm: dict[str, float] = {
                 key: getattr(new_record, key)
                 for key in LAB_PPM_KEYS
@@ -514,8 +581,32 @@ class SoilTestDialog(QDialog):
                 notes=new_record.notes,
                 kit_levels=kit_levels,
             )
+        elif rec.mode == "lab":
+            # The ONE conversion the agent's convert_lab_soil_test_to_kit tool runs too:
+            # it reuses the kit reading checks, so a conversion with no reading is
+            # refused here as it is there.
+            try:
+                convert_lab_soil_test_to_kit(
+                    operation_context,
+                    record_id=rec.id,
+                    bed_id=None if self._target_id == "global" else self._target_id,
+                    ph=new_record.ph,
+                    n_level=new_record.n_level,
+                    p_level=new_record.p_level,
+                    k_level=new_record.k_level,
+                    ca_level=new_record.ca_level,
+                    mg_level=new_record.mg_level,
+                    s_level=new_record.s_level,
+                    soil_texture=new_record.soil_texture,
+                    test_date=new_record.date if new_record.date != rec.date else None,
+                    notes=new_record.notes,
+                )
+            except OperationRefused:
+                raise
+            except ValueError as invalid:  # a date outside the plan's range
+                raise OperationRefused("date_out_of_range", str(invalid)) from invalid
         else:
-            edit_soil_record(operation_context, self._target_id, new_record)
+            records.edit_soil_record(operation_context, self._target_id, new_record)
 
     def _on_delete_record(self, rec: SoilTestRecord) -> None:
         """Delete ``rec`` after a confirmation prompt (issue #171)."""
@@ -557,36 +648,59 @@ class SoilTestDialog(QDialog):
 
     def _format_history_row(self, rec: SoilTestRecord) -> str:
         ph = format_decimal(rec.ph, 1) if rec.ph is not None else self.tr("(no pH)")
-        n = str(rec.n_level) if rec.n_level is not None else "—"
-        p = str(rec.p_level) if rec.p_level is not None else "—"
-        k = str(rec.k_level) if rec.k_level is not None else "—"
+        n = self._level_text("n", rec.n_level, compact=True)
+        p = self._level_text("p", rec.p_level, compact=True)
+        k = self._level_text("k", rec.k_level, compact=True)
         text = self.tr("{date} — pH {ph}, N{n} P{p} K{k}").format(
             date=rec.date or "?", ph=ph, n=n, p=p, k=k
         )
-        # F2.10a: badge Lab-mode records so users can tell them apart from
-        # Kit rows that share the same date — the row formatter above shows
-        # only categorical fields, hiding the ppm values that distinguish them.
+        # The badge follows the STORED mode, never the presence of ppm (#1190).
         if rec.mode == "lab":
-            text = text + self.tr(" [Lab]")
-        return text
+            return text + self.tr(" [Lab]")
+        return text + self.tr(" [Kit]")
+
+    def _level_text(self, nutrient: str, level: int | None, *, compact: bool = False) -> str:
+        """``"1 – Deficient"`` for a stored level (``"1 (Deficient)"`` when ``compact``).
+
+        The number is the stored ordinal the amendment engine reads, so ``N1`` is
+        explainable (#1191). An unset level, or one outside the nutrient's scale (a
+        hand-edited file), shows as the dash / the bare number.
+        """
+        if level is None:
+            return "—"
+        if isinstance(level, float) and level.is_integer():
+            level = int(level)  # a saved ``1.0`` is level 1, not a tuple index
+        if isinstance(level, bool) or not isinstance(level, int):
+            return str(level)
+        labels = KIT_LEVEL_LABELS_KEY[nutrient]
+        low, high = KIT_LEVEL_SCALES[nutrient]
+        if not low <= level <= high:
+            return str(level)
+        label = self.tr(labels[level])
+        return f"{level} ({label})" if compact else f"{level} – {label}"
+
+    def _scale_legend(self, nutrient: str) -> str:
+        """The whole scale of one nutrient, for a trend tooltip."""
+        low, high = KIT_LEVEL_SCALES[nutrient]
+        return " · ".join(self._level_text(nutrient, v) for v in range(low, high + 1))
 
     def _build_kit_panel(self) -> QWidget:
         """Build the Kit-mode panel: categorical comboboxes for N/P/K and Ca/Mg/S."""
         panel = QGroupBox(self.tr("Kit (categorical)"))
         form = QFormLayout(panel)
 
-        # NPK: 0–4 (K starts at 1 — represented by selecting "Deficient" minimum)
-        self._n_combo = self._make_level_combo(_NPK_LABELS_KEY, allow_none=True)
-        self._p_combo = self._make_level_combo(_NPK_LABELS_KEY, allow_none=True)
-        self._k_combo = self._make_level_combo(_NPK_LABELS_KEY, allow_none=True, skip_first=True)
+        # N, P and K share one 0-4 scale; every combo reads KIT_LEVEL_SCALES (#1191).
+        self._n_combo = self._make_level_combo("n")
+        self._p_combo = self._make_level_combo("p")
+        self._k_combo = self._make_level_combo("k")
         form.addRow(self.tr("Nitrogen (N)"), self._n_combo)
         form.addRow(self.tr("Phosphorus (P)"), self._p_combo)
         form.addRow(self.tr("Potassium (K)"), self._k_combo)
 
         # Secondary nutrients (Ca/Mg/S): 0–2 Low/Medium/High
-        self._ca_combo = self._make_level_combo(_SECONDARY_LABELS_KEY, allow_none=True)
-        self._mg_combo = self._make_level_combo(_SECONDARY_LABELS_KEY, allow_none=True)
-        self._s_combo = self._make_level_combo(_SECONDARY_LABELS_KEY, allow_none=True)
+        self._ca_combo = self._make_level_combo("ca")
+        self._mg_combo = self._make_level_combo("mg")
+        self._s_combo = self._make_level_combo("s")
         form.addRow(self.tr("Calcium (Ca)"), self._ca_combo)
         form.addRow(self.tr("Magnesium (Mg)"), self._mg_combo)
         form.addRow(self.tr("Sulfur (S)"), self._s_combo)
@@ -619,20 +733,17 @@ class SoilTestDialog(QDialog):
 
         return panel
 
-    def _make_level_combo(
-        self, labels: tuple[str, ...], *, allow_none: bool, skip_first: bool = False
-    ) -> QComboBox:
+    def _make_level_combo(self, nutrient: str) -> QComboBox:
         """Build a combobox whose ``userData`` is the integer level (or None).
 
-        When ``skip_first`` is true the first label is omitted (used for K which
-        has no K0 entry on the Rapitest kit).
+        The entries are the nutrient's whole scale from ``KIT_LEVEL_SCALES``, each
+        shown with its number (``"1 – Deficient"``).
         """
         combo = QComboBox()
-        if allow_none:
-            combo.addItem(self.tr("—"), userData=None)
-        start = 1 if skip_first else 0
-        for idx in range(start, len(labels)):
-            combo.addItem(self.tr(labels[idx]), userData=idx)
+        combo.addItem(self.tr("—"), userData=None)
+        low, high = KIT_LEVEL_SCALES[nutrient]
+        for level in range(low, high + 1):
+            combo.addItem(self._level_text(nutrient, level), userData=level)
         return combo
 
     def _build_amendments_panel(self) -> QGroupBox:
@@ -657,9 +768,9 @@ class SoilTestDialog(QDialog):
         )
         targets_form.addRow(self.tr("Target pH"), self._target_ph_spin)
 
-        self._target_n_combo = self._make_target_level_combo()
-        self._target_p_combo = self._make_target_level_combo()
-        self._target_k_combo = self._make_target_level_combo()
+        self._target_n_combo = self._make_target_level_combo("n")
+        self._target_p_combo = self._make_target_level_combo("p")
+        self._target_k_combo = self._make_target_level_combo("k")
         targets_form.addRow(self.tr("Target N"), self._target_n_combo)
         targets_form.addRow(self.tr("Target P"), self._target_p_combo)
         targets_form.addRow(self.tr("Target K"), self._target_k_combo)
@@ -670,17 +781,17 @@ class SoilTestDialog(QDialog):
         layout.addWidget(self._amendments_list)
         return panel
 
-    def _make_target_level_combo(self) -> QComboBox:
-        """Build a Rapitest-labelled target combo defaulted to "Sufficient" (level 3).
+    def _make_target_level_combo(self, nutrient: str) -> QComboBox:
+        """Build a target combo for ``nutrient``, defaulted to "Sufficient" (level 3).
 
-        Uses the same five labels as the entry-tab Kit combos so the user
-        sees consistent terminology between "current state" and "target".
+        It reads the same ``KIT_LEVEL_SCALES`` entry as the nutrient's entry combo, so
+        "current state" and "target" cannot disagree on the scale (#1191).
         """
         combo = QComboBox()
-        for idx, label in enumerate(_NPK_LABELS_KEY):
-            combo.addItem(self.tr(label), userData=idx)
-        # Default to "Sufficient" (index 3).
-        combo.setCurrentIndex(3)
+        low, high = KIT_LEVEL_SCALES[nutrient]
+        for level in range(low, high + 1):
+            combo.addItem(self._level_text(nutrient, level), userData=level)
+        combo.setCurrentIndex(combo.findData(3))
         bind_signal(
             combo.currentIndexChanged,
             self._refresh_amendments,
@@ -703,13 +814,15 @@ class SoilTestDialog(QDialog):
     # ── Behaviour ────────────────────────────────────────────────────────────
 
     def _on_mode_changed(self, index: int) -> None:
+        self._visited_mode_indexes.add(index)
         self._stack.setCurrentIndex(index)
+        self._refresh_amendments()
 
     def _refresh_amendments(self) -> None:
         """Recompute and re-render the inline amendments list."""
         if self._bed_area_m2 <= 0.0:
             return
-        record = self.result_record()
+        record = self._form_record()
         recs = SoilService.calculate_amendments(
             record,
             target_ph=self._target_ph_spin.value(),
@@ -730,9 +843,22 @@ class SoilTestDialog(QDialog):
             )
 
     def _populate(self, record: SoilTestRecord) -> None:
-        """Pre-populate fields from an existing record."""
+        """Populate the form from ``record``.
+
+        In add mode (``not self._edit_mode``), only the opening entry mode is taken
+        from ``record.mode`` so a new sample starts blank (today's date, empty pH,
+        empty levels/ppm, empty notes, no texture). Stored sample values are loaded
+        only in edit mode.
+        """
+        if not self._edit_mode:
+            if record.mode == "lab":
+                self._mode_combo.setCurrentIndex(1)
+            return
         self._loaded_ph_value = record.ph
-        self._loaded_ppm_values = {key: getattr(record, key) for key in LAB_PPM_KEYS}
+        load_ppm = record.mode == "lab"
+        self._loaded_ppm_values = {
+            key: (getattr(record, key) if load_ppm else None) for key in LAB_PPM_KEYS
+        }
         if record.date:
             try:
                 yyyy, mm, dd = (int(p) for p in record.date.split("-"))
@@ -747,19 +873,16 @@ class SoilTestDialog(QDialog):
         self._set_combo_value(self._ca_combo, record.ca_level)
         self._set_combo_value(self._mg_combo, record.mg_level)
         self._set_combo_value(self._s_combo, record.s_level)
-        for field in LAB_PPM_KEYS:
-            value = getattr(record, field)
-            if value is not None:
-                self._ppm_spins[field].setValue(value)
+        if load_ppm:
+            for field in LAB_PPM_KEYS:
+                value = getattr(record, field)
+                if value is not None:
+                    self._ppm_spins[field].setValue(value)
         if record.notes:
             self._notes_edit.setPlainText(record.notes)
-        # F5: mode is now persisted on the record. Older records default to
-        # "kit" via the dataclass default, so we still honour the legacy
-        # ppm-presence heuristic as a fallback when mode == "kit" but ppm
-        # values are present (i.e. records saved before F5 shipped).
-        if record.mode == "lab" or any(
-            getattr(record, k) is not None for k in LAB_PPM_KEYS
-        ):
+        # The dialog opens in the STORED mode of the record; ``SoilTestRecord.from_dict``
+        # already gave a pre-``mode`` record its mode (#1190).
+        if record.mode == "lab":
             self._mode_combo.setCurrentIndex(1)
         # US-12.11: restore soil-texture selection (None → index 0).
         for idx in range(self._soil_texture_combo.count()):
@@ -781,7 +904,19 @@ class SoilTestDialog(QDialog):
         """Return a ``SoilTestRecord`` populated from the dialog fields.
 
         In edit mode the existing record id is preserved so EditSoilTestCommand
-        can update the record in place rather than appending a new one.
+        can update the record in place rather than appending a new one. A new Lab
+        record or a kit record converted to Lab carries no Kit-page levels; an edit
+        of an existing Lab record keeps the visible Kit combos so paired levels can
+        be edited.
+        """
+        return self._form_record()
+
+    def _form_record(self) -> SoilTestRecord:
+        """Build the ``SoilTestRecord`` Save stores (also used for the amendment preview).
+
+        In Kit mode every ``*_ppm`` field is cleared. In Lab mode, kit levels are
+        all ``None`` for a new record or a kit-to-Lab conversion; only an edit of an
+        existing Lab record reads the visible Kit combos so paired levels can be edited.
         """
         qd = self._date_edit.date()
         date_iso = f"{qd.year():04d}-{qd.month():02d}-{qd.day():02d}"
@@ -797,19 +932,33 @@ class SoilTestDialog(QDialog):
         ppm_values: dict[str, float | None] = {}
         for field in LAB_PPM_KEYS:
             spin = self._ppm_spins[field]
-            if spin.value() == self._loaded_ppm_widgets[field]:
+            if mode == "kit":
+                # A kit record stores no ppm: the hidden Lab page's values must not
+                # leak into it (#1190).
+                ppm_values[field] = None
+            elif spin.value() == self._loaded_ppm_widgets[field]:
                 ppm_values[field] = self._loaded_ppm_values[field]
             else:
                 ppm_values[field] = self._ppm_value(spin)
-        kwargs: dict[str, Any] = {
-            "date": date_iso,
-            "ph": ph_value,
+        level_fields = (
+            "n_level", "p_level", "k_level", "ca_level", "mg_level", "s_level",
+        )
+        combos: dict[str, int | None] = {
             "n_level": self._n_combo.currentData(),
             "p_level": self._p_combo.currentData(),
             "k_level": self._k_combo.currentData(),
             "ca_level": self._ca_combo.currentData(),
             "mg_level": self._mg_combo.currentData(),
             "s_level": self._s_combo.currentData(),
+        }
+        if mode == "lab" and not (self._edit_mode and self._edit_original_mode == "lab"):
+            levels: dict[str, int | None] = dict.fromkeys(level_fields)
+        else:
+            levels = combos
+        kwargs: dict[str, Any] = {
+            "date": date_iso,
+            "ph": ph_value,
+            **levels,
             **ppm_values,
             "notes": self._notes_edit.toPlainText().strip(),
             "mode": mode,

@@ -323,7 +323,7 @@ def test_valid_secondary_levels_are_accepted(level):
     [
         ("n_level", 5), ("n_level", -1), ("n_level", 40),
         ("p_level", 5), ("p_level", -1),
-        ("k_level", 0), ("k_level", 5), ("k_level", -1),   # K has NO zero
+        ("k_level", 5), ("k_level", -1),   # K shares the 0-4 N/P scale (#1191)
         ("ca_level", 3), ("mg_level", 3), ("s_level", -1),
     ],
 )
@@ -456,8 +456,8 @@ def test_rapitest_ranges_match_the_record_model():
 
     source = inspect.getsource(soil_module)  # forces the import to be real
     assert source  # the engine must be importable for this guard to mean anything
-    # K is the one asymmetry, and the reason it is easy to get wrong.
-    assert RAPITEST_LEVEL_RANGES["k"] == (1, 4)
+    # N, P and K share one scale, and the reason it is easy to get wrong.
+    assert RAPITEST_LEVEL_RANGES["k"] == (0, 4)
     assert RAPITEST_LEVEL_RANGES["n"] == (0, 4)
     assert RAPITEST_LEVEL_RANGES["p"] == (0, 4)
     for kind in ("ca", "mg", "s"):
