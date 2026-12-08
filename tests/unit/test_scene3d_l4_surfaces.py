@@ -53,6 +53,7 @@ from open_garden_planner.core.scene3d.materials import SURFACES
 from open_garden_planner.core.scene3d.pick_oracle import pick_scene
 from open_garden_planner.core.scene3d.polygon import (
     RegionTooLargeError,
+    cw,
     group_rings,
     point_in_ring,
 )
@@ -283,12 +284,44 @@ def test_stones_in_a_u_bed_s_courtyard_do_not_take_the_arm_s_mask_slots() -> Non
 def test_a_raised_gravel_path_ends_where_its_prism_ends() -> None:
     """4th review of #1046: a raised gravel path is the butt-ended prism, so its
     cut-out must not use the flat painter's round end caps (40 cm past each end at
-    an 80 cm width)."""
+    an 80 cm width) — and it must still cut the prism's own ground."""
     flat = line_record("PATH", ((0.0, 0.0), (1000.0, 0.0)), None, width=80.0,
                        style="GRAVEL_PATH", item_id="steps")
     raised = dataclasses.replace(flat, height_cm=5.0)
     assert any(min(x for x, _y in ring) < -0.5 for ring in C._cutout_rings(flat))
-    assert all(min(x for x, _y in ring) >= -0.5 for ring in C._cutout_rings(raised))
+    raised_rings = C._cutout_rings(raised)
+    assert raised_rings
+    assert all(min(x for x, _y in ring) >= -0.5 for ring in raised_rings)
+    assert any(point_in_ring(500.0, 0.0, ring) for ring in raised_rings)
+
+
+def test_a_ring_inside_a_target_hole_does_not_meet_its_ground() -> None:
+    """4th review of #1046: a hole is not painted, so a ring wholly inside it is not a
+    cut-out — otherwise 96 stones in a pond hole could take the cap from the stones on
+    the bed itself."""
+    outer = ((0.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 100.0))
+    hole = cw(((20.0, 20.0), (80.0, 20.0), (80.0, 80.0), (20.0, 80.0)))
+    region = [(outer, (hole,))]
+    inside_hole = [(50.0, 50.0), (55.0, 50.0), (55.0, 55.0), (50.0, 55.0)]
+    on_the_bed = [(10.0, 50.0), (15.0, 50.0), (15.0, 55.0), (10.0, 55.0)]
+    containing = [(0.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 100.0)]
+    assert not C._ring_meets_regions(inside_hole, region)
+    assert C._ring_meets_regions(on_the_bed, region)
+    assert C._ring_meets_regions(containing, region)
+
+
+def test_a_stone_path_below_the_relief_width_cuts_nothing_of_a_low_lawn() -> None:
+    """4th review of #1046: the builder lays no stones on a path narrower than
+    ``MIN_RELIEF_WIDTH_CM``, so a low raised lawn must not be cut by a stone that
+    does not exist (the 2D pattern only)."""
+    lawn = polygon_record("LAWN", rectangle(3000.0, 400.0), 1.0, item_id="lawn")
+    path = dataclasses.replace(
+        line_record("PATH", ((0.0, 0.0), (2000.0, 0.0)), None, width=19.0,
+                    style="STEPPING_STONES", item_id="steps"),
+        material=Material("PATH", (200, 180, 140, 255), paint=Paint()))
+    records = {"lawn": lawn, "steps": path}
+    with_context(records)
+    assert not records["lawn"].params.get("lawn_cutouts")
 
 
 def test_a_low_raised_lawn_is_cut_by_a_flat_stone_path_s_stones() -> None:

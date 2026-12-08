@@ -334,10 +334,16 @@ def rings_intersect(ring_a: Sequence[Point], ring_b: Sequence[Point]) -> bool:
     if len(ring_a) < 3 or len(ring_b) < 3:
         return False
     clipper = pyclipper.Pyclipper()
-    clipper.AddPath(_to_int(ring_a), pyclipper.PT_SUBJECT, True)
-    clipper.AddPath(_to_int(ring_b), pyclipper.PT_CLIP, True)
-    return bool(clipper.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_NONZERO,
-                                pyclipper.PFT_NONZERO))
+    try:
+        clipper.AddPath(_to_int(ring_a), pyclipper.PT_SUBJECT, True)
+        clipper.AddPath(_to_int(ring_b), pyclipper.PT_CLIP, True)
+        return bool(clipper.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_NONZERO,
+                                    pyclipper.PFT_NONZERO))
+    except (pyclipper.ClipperException, ValueError, TypeError):
+        # A valid outline can collapse to a line on the 0.001 cm grid (a 0.0004 cm
+        # wide terrace). Clipper refuses such a path; it encloses no grid area, so
+        # it meets nothing (4th review of #1046).
+        return False
 
 
 def base_offset_cm(base_cm: float | None, elevation_deg: float) -> float:

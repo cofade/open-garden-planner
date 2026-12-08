@@ -62,6 +62,8 @@ from .builders.facade import door_wall_index
 from .builders.surfaces import (
     BLADES_PER_M2,
     COPING_OUT_CM,
+    MAX_PATH_ELEMENTS,
+    MIN_RELIEF_WIDTH_CM,
     MOSS_BLADES_PER_M2,
     MULCH_CUTOUT_CLEARANCE_CM,
     MULCH_LAWN_CLEARANCE_CM,
@@ -75,7 +77,7 @@ from .builders.surfaces import (
 )
 from .builders.surfaces import MAX_BLADES as MAX_LAWN_BLADES
 from .frame import cos_sin, pose_ring
-from .polygon import cw, group_rings, ring_area
+from .polygon import cw, group_rings, point_in_ring, ring_area
 from .record import (
     PARAM_DOOR_WALL,
     PARAM_HEDGE_LEAVES,
@@ -345,6 +347,33 @@ def _keyhole(outer: Sequence[tuple[float, float]], holes: Sequence[Sequence[tupl
     return tuple(ring)
 
 
+#: The most candidate vertices ONE target's exact cut-out filter may clip. Beyond it
+#: the target falls back to the local box: a crafted plan (96 covers of 6,000 vertices)
+#: must not stall the GUI-thread context pass, and MAX_CUTOUTS already bounds what is
+#: kept. The fallback is conservative (a ring it keeps still has to win the cap).
+MAX_CUTOUT_FILTER_WORK: Final = 500_000
+
+
+def _ring_meets_regions(points: Sequence[tuple[float, float]],
+                        regions: Sequence[tuple[Sequence[tuple[float, float]],
+                                                   Sequence[Sequence[tuple[float, float]]]]]
+                        ) -> bool:
+    """Whether a closed ring covers any of a target's ground.
+
+    An intersection with an outer is not enough: a ring wholly inside one of the
+    region's holes is off the target's painted area (a courtyard, a pond). Touching
+    an edge encloses no area and is a miss, as is a ring Clipper rejects after
+    quantisation (4th review of #1046).
+    """
+    for outer, holes in regions:
+        if not rings_intersect(points, outer):
+            continue
+        if holes and all(any(point_in_ring(x, y, hole) for hole in holes) for x, y in points):
+            continue
+        return True
+    return False
+
+
 def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
     order = list(records)
     lawns = [index for index, item_id in enumerate(order)   # a lawn with a height takes no share
@@ -388,11 +417,19 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
                       and other.height_cm is not None else None)
         if (raised_top is None and other.kind == "PATH" and other.height_cm is None
                 and other.params.get(PARAM_PATH_STYLE) == "STEPPING_STONES"
-                and other.path_width_cm):
+                and other.path_width_cm and other.path_width_cm >= MIN_RELIEF_WIDTH_CM):
             # A flat stone path's stones stand up to 4 cm above the ground (the
-            # builder's bevelled boxes): a lower raised lawn grows no blades through
-            # them (3rd review of #1046).
-            raised_top = min(STONE_CM, 0.08 * other.path_width_cm)
+            # builder's bevelled boxes), but only where the builder lays them: it
+            # skips relief below MIN_RELIEF_WIDTH_CM and past MAX_PATH_ELEMENTS, so
+            # a lower raised lawn grows no blades through a stone that exists (4th
+            # review of #1046).
+            line, closed = centre_line(other)
+            if len(line) >= 2:
+                walked = np.asarray(line, dtype=np.float64)
+                if closed:
+                    walked = np.concatenate([walked, walked[:1]])
+                if len(walk_path(walked, other.path_width_cm * 1.8)[0]) <= MAX_PATH_ELEMENTS:
+                    raised_top = min(STONE_CM, 0.08 * other.path_width_cm)
         candidates.append((len(order) if enclosed else index, own, rings, _box(rings),
                            other.kind not in _NOT_A_CUTOUT, raised_top))
     shares = _blade_shares(
@@ -410,19 +447,30 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
         target_rings = [np.asarray(pose_ring(target.transform, ring), dtype=np.float64)
                         for ring in target.footprints]
         lx0, ly0, lx1, ly1 = _box(target_rings)
-        # The target's own outline, grown by the chip clearance for a bed: the exact
+        # The target's own ground, grown by the chip clearance for a bed: the exact
         # region a ring must meet to matter as a cut-out, in the TARGET's frame. A
-        # rotated bed's scene box is loose, and a concave bed's courtyard is inside
-        # its scene box though outside its outline; either could otherwise put
-        # off-target rings into the MAX_CUTOUTS ranking (2nd/3rd review of #1046).
-        target_outers = [np.asarray(ring, dtype=np.float64) for ring in target.footprints]
+        # rotated bed's scene box is loose, a concave bed's courtyard is inside its
+        # scene box though outside its outline, and a hole is not painted at all;
+        # any of them could otherwise put off-target rings into the MAX_CUTOUTS
+        # ranking (2nd-4th review of #1046).
+        target_regions = list(target.regions)
         if index in mulch_set:
             grow = MULCH_REACH_CM + MULCH_CUTOUT_CLEARANCE_CM
             lx0, ly0, lx1, ly1 = lx0 - grow, ly0 - grow, lx1 + grow, ly1 + grow
-            target_outers = [np.asarray(grown, dtype=np.float64)
-                             for ring in target_outers
-                             for grown in grown_polygon(ring, grow)
-                             if ring_area(tuple(grown)) > 0]
+            target_regions = []
+            for outer, holes in target.regions:
+                grown = [tuple(ring) for ring in grown_polygon(outer, grow)]
+                shrunk = [cw(tuple(ring)) for hole in holes
+                          for ring in _shrunk_ring(hole, grow)]
+                target_regions.extend(group_rings([*grown, *shrunk]))
+        # The local box is the cheap fallback once the exact filter's work budget is
+        # spent (a crafted plan must not stall the GUI thread; the kept set is capped
+        # anyway). Local coordinates are unrounded here; rounding happens on the mask.
+        tlx0, tly0, tlx1, tly1 = _box([np.asarray(ring, dtype=np.float64)
+                                       for ring in target.footprints])
+        if index in mulch_set:
+            tlx0, tly0, tlx1, tly1 = tlx0 - grow, tly0 - grow, tlx1 + grow, tly1 + grow
+        work = MAX_CUTOUT_FILTER_WORK
         found: list[tuple[float, tuple[tuple[float, float], ...]]] = []
         for other_index, own, rings, (ox0, oy0, ox1, oy1), cuts_lawn, raised_top in candidates:
             if index in raised_set:   # only a solid standing above its top, in any order
@@ -442,9 +490,21 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
                 if (float(scene_ring[:, 0].max()) < lx0 or float(scene_ring[:, 0].min()) > lx1
                         or float(scene_ring[:, 1].max()) < ly0 or float(scene_ring[:, 1].min()) > ly1):
                     continue
+                if len(ring) > MAX_CUTOUT_VERTICES:
+                    continue   # can never be kept: do not even clip it
                 points = [_local(target.transform, float(px), float(py)) for px, py in scene_ring]
-                if not any(rings_intersect(points, outer) for outer in target_outers):
-                    continue
+                cost = len(points) + sum(len(outer) + sum(len(hole) for hole in holes)
+                                         for outer, holes in target_regions)
+                if cost <= work:
+                    work -= cost
+                    if not _ring_meets_regions(points, target_regions):
+                        continue
+                else:
+                    # Budget spent: the local box (unrounded, so a touching ring stays).
+                    lxs = [point[0] for point in points]
+                    lys = [point[1] for point in points]
+                    if (max(lxs) < tlx0 or min(lxs) > tlx1 or max(lys) < tly0 or min(lys) > tly1):
+                        continue
                 local = tuple((round(x, 1) + 0.0, round(y, 1) + 0.0) for x, y in points)
                 found.append((ring_area(ring), local))
         if found:
