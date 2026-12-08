@@ -171,6 +171,27 @@ def test_a_stepping_stone_paths_painted_stone_is_cut_out_of_the_rake() -> None:
         for beam in beams)), "the whole stepping-stone corridor is cut out"
 
 
+def test_a_long_stepping_stone_path_still_cuts_the_stones_on_a_small_bed() -> None:
+    """2nd review of #1046: a candidate's rings are filtered against the target BEFORE
+    the MAX_CUTOUTS cap. A 40.4 m stepping-stone path contributes 113 stones, and the
+    three that lie on a small mulch bed used to be dropped as the 97th-113th largest,
+    so chips were laid where the stones are painted."""
+    bed = at(polygon_record("MULCH", rectangle(200.0, 200.0), None, item_id="bed",
+                            params={"seed": "bed", "surface_pattern": "MULCH"}), 4040.0, 0.0)
+    path = dataclasses.replace(
+        line_record("PATH", ((0.0, 0.0), (4040.0, 0.0)), None, width=20.0,
+                    style="STEPPING_STONES", item_id="steps"),
+        material=Material("PATH", (200, 180, 140, 255), paint=Paint()))
+    records = {"bed": bed, "steps": path}
+    with_context(records)
+    rings = records["bed"].params.get("lawn_cutouts", ())
+    assert rings
+    # the params are in the bed's own frame; its centre is local (0, 0), so the stone
+    # painted over the centre must be one of the kept cut-outs
+    assert any(min(x for x, _y in ring) <= 0.0 <= max(x for x, _y in ring) for ring in rings), (
+        "the stones painted on the bed fell outside MAX_CUTOUTS")
+
+
 def test_a_closed_stepping_stone_loop_cuts_its_stones_not_its_ring() -> None:
     """#998: a closed stepping-stone loop is not a continuous surface either. Each
     painted stone is cut out; the ground between stones stays raked and grassed."""
@@ -739,6 +760,48 @@ def test_no_lawn_blade_grows_out_of_a_border_chip(holed: bool) -> None:
 def _flat_mulch(item_id: str = "bed") -> object:
     return at(painted(polygon_record("MULCH", rectangle(200.0, 200.0), None, item_id=item_id,
                                      params={"seed": item_id, "surface_pattern": "MULCH"})), 0.0, 0.0)
+
+
+def test_the_mulch_clearances_are_the_documented_numbers() -> None:
+    """Pin the two numbers the FRs and ADR-087 state, independently of each other:
+    the lawn clears 6.4 cm (2 cm spill + the widest 4.4 cm edge chip) and no chip
+    reaches more than 5.9 cm past the outline (the 0.5 cm arc tolerance inside it)."""
+    assert surfaces.MULCH_SPILL_CM == 2.0
+    assert surfaces.EDGE_CHIP_WIDTH_CM[1] == 4.4
+    assert pytest.approx(6.4) == surfaces.MULCH_LAWN_CLEARANCE_CM
+    assert pytest.approx(5.9) == surfaces.MULCH_REACH_CM
+
+
+def test_a_narrow_ring_slicing_a_chip_is_met_with_its_vertices_outside_the_chip() -> None:
+    """2nd review of #1046: the edge-crossing half of ``_chips_meet_rings`` must see a
+    thin surface that passes through a chip even when none of the ring's vertices is
+    inside the chip (its own mesh test could miss that)."""
+    bar = np.array([(-20.0, -5.0), (20.0, -5.0), (20.0, 5.0), (-20.0, 5.0)])
+    met = surfaces._chips_meet_rings(
+        np.array([[0.0, 0.0]]), np.array([[4.0, 2.0]]), np.array([0.0]), [bar], 0.0)
+    assert met[0]
+    clear = surfaces._chips_meet_rings(
+        np.array([[0.0, 0.0]]), np.array([[4.0, 2.0]]), np.array([0.0]),
+        [bar + np.array([0.0, 30.0])], 0.0)
+    assert not clear[0]
+
+
+def test_a_keyholed_cutout_does_not_treat_its_join_as_a_wall() -> None:
+    """2nd review of #1046: ``context._keyhole`` joins a hole to the outline by a
+    segment walked out and back. That doubled segment is not painted, so a chip wholly
+    inside the opening may cross it; only the ring's real edges are walls."""
+    ring = np.array([
+        (0.0, 0.0), (80.0, 80.0),                       # bridge out to the hole
+        (20.0, 80.0), (20.0, 20.0), (80.0, 20.0), (80.0, 80.0),
+        (0.0, 0.0),                                     # bridge back
+        (100.0, 0.0), (100.0, 100.0), (0.0, 100.0),
+    ])
+    walls = surfaces._wall_edges(ring)
+    assert int((~walls).sum()) == 2                     # only the doubled bridge
+    chip = surfaces._chips_meet_rings(
+        np.array([[50.0, 50.0]]), np.array([[10.0, 10.0]]), np.array([0.0]), [ring], 0.0)
+    assert not chip[0], "a chip inside the opening was rejected by the artificial join"
+
 
 
 def _chip_centres(parts) -> np.ndarray:  # noqa: ANN001 - the built parts

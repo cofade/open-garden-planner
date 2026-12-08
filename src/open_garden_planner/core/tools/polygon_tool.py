@@ -239,7 +239,11 @@ class PolygonTool(BaseTool):
         """Finalize the polygon."""
         self._cleanup_preview()
 
-        if len(self._vertices) >= 3 and self._object_type is ObjectType.MULCH and not self._spans_both_axes():
+        if len(self._vertices) >= 3 and self.active_layer_is_locked():
+            # the write refusal create_object applies before it builds a command
+            self._view.set_status_message(QCoreApplication.translate(
+                "PolygonTool", "The active layer is locked; unlock it before drawing."))
+        elif len(self._vertices) >= 3 and self._object_type is ObjectType.MULCH and not self._spans_both_axes():
             # the Agent API's create_object refuses the same vertices ("enclose no area")
             self._view.set_status_message(QCoreApplication.translate(
                 "PolygonTool", "A mulch area needs corners that span both directions."))

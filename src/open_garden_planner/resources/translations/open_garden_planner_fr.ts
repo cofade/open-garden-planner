@@ -12593,7 +12593,7 @@ pour leur associer les données d’une espèce.</translation>
     <context>
         <name>PolygonTool</name>
         <message>
-            <location filename="../../core/tools/polygon_tool.py" line="244" />
+            <location filename="../../core/tools/polygon_tool.py" line="248" />
             <source>A mulch area needs corners that span both directions.</source>
             <translation>Une zone de paillis a besoin de coins qui s'étendent dans les deux directions.</translation>
         </message>
@@ -12602,6 +12602,11 @@ pour leur associer les données d’une espèce.</translation>
             <location filename="../../core/tools/polygon_tool.py" line="38" />
             <source>Polygon</source>
             <translation>Polygone</translation>
+        </message>
+        <message>
+            <location filename="../../core/tools/polygon_tool.py" line="244" />
+            <source>The active layer is locked; unlock it before drawing.</source>
+            <translation>Le calque actif est verrouillé ; déverrouillez-le avant de dessiner.</translation>
         </message>
     </context>
     <context>

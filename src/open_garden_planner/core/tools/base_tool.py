@@ -205,6 +205,19 @@ class BaseTool(ABC):
         """Whether this tool is currently active."""
         return self._active
 
+    def active_layer_is_locked(self) -> bool:
+        """Whether the scene's active layer is locked (a drawing tool must refuse).
+
+        Layer locking is the user's protection against edits, and the Agent API's
+        ``create_object`` refuses a locked active layer before it builds a command.
+        The arc and bezier tools run operations and inherit the same refusal; a tool
+        that commits through ``CanvasView.add_item`` has to ask this itself, or it
+        writes an item the user cannot then select, move or delete (#1046 review).
+        """
+        scene = self._view.scene()
+        layer = getattr(scene, "active_layer", None) if scene is not None else None
+        return bool(layer is not None and getattr(layer, "locked", False))
+
     def activate(self) -> None:
         """Called when this tool becomes the active tool."""
         self._active = True

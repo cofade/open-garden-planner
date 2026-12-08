@@ -13238,7 +13238,7 @@ Platzieren Sie Pflanzen auf der Zeichenfläche und verwenden Sie
     <context>
         <name>PolygonTool</name>
         <message>
-            <location filename="../../core/tools/polygon_tool.py" line="244" />
+            <location filename="../../core/tools/polygon_tool.py" line="248" />
             <source>A mulch area needs corners that span both directions.</source>
             <translation>Eine Mulchfläche braucht Eckpunkte, die in beide Richtungen reichen.</translation>
         </message>
@@ -13247,6 +13247,11 @@ Platzieren Sie Pflanzen auf der Zeichenfläche und verwenden Sie
             <location filename="../../core/tools/polygon_tool.py" line="38" />
             <source>Polygon</source>
             <translation>Polygon</translation>
+        </message>
+        <message>
+            <location filename="../../core/tools/polygon_tool.py" line="244" />
+            <source>The active layer is locked; unlock it before drawing.</source>
+            <translation>Die aktive Ebene ist gesperrt; entsperren Sie sie vor dem Zeichnen.</translation>
         </message>
     </context>
     <context>

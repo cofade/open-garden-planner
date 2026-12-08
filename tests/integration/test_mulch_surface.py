@@ -80,6 +80,7 @@ def test_the_panel_offers_mulch_types_and_recolours_in_one_undo_step(qtbot: obje
     assert combo.isVisibleTo(panel) and combo.currentData() == "bark"
     index = combo.findData("black")
     combo.setCurrentIndex(index)
+    combo.activated.emit(index)  # a user choice, not a programmatic refresh
     assert QColor(item.fill_color).name() == QColor("#3a3027").name()
     commands.undo()
     panel.set_selected_items([item])  # the main window re-presents the selection after an undo
@@ -150,6 +151,7 @@ def test_custom_opens_the_picker_commits_an_accepted_colour_and_survives_reopeni
     monkeypatch.setattr(pp.QColorDialog, "exec", lambda _self: 0)
     depth = commands.undo_depth
     combo.setCurrentIndex(combo.findData(None))
+    combo.activated.emit(combo.findData(None))
     assert commands.undo_depth == depth
     assert QColor(item.fill_color).name() == "#7a5234" and combo.currentData() == "bark"
 
@@ -158,6 +160,7 @@ def test_custom_opens_the_picker_commits_an_accepted_colour_and_survives_reopeni
     monkeypatch.setattr(pp.QColorDialog, "exec", lambda _self: 1)
     monkeypatch.setattr(pp.QColorDialog, "selectedColor", lambda _self: chosen)
     combo.setCurrentIndex(combo.findData(None))
+    combo.activated.emit(combo.findData(None))
     assert commands.undo_depth == depth + 1
     assert QColor(item.fill_color).name() == "#7b5234"
     panel.set_selected_items([item])
@@ -174,7 +177,16 @@ def test_custom_opens_the_picker_commits_an_accepted_colour_and_survives_reopeni
     reopened = PropertiesPanel(command_manager=loaded.get_command_manager())
     qtbot.addWidget(reopened)
     reopened.set_selected_items([back])
-    assert reopened.findChild(QComboBox, "mulch_color_combo").currentData() is None
+    reopened_combo = reopened.findChild(QComboBox, "mulch_color_combo")
+    assert reopened_combo.currentData() is None
+
+    # a saved custom colour is still reachable: choosing the CURRENT Custom entry
+    # (the index does not change) must open the picker (2nd review of #1046)
+    opened: list[int] = []
+    monkeypatch.setattr(pp.QColorDialog, "exec", lambda _self: opened.append(1) or 0)
+    reopened_combo.activated.emit(reopened_combo.currentIndex())
+    assert opened == [1]
+    assert reopened_combo.currentData() is None and QColor(back.fill_color).name() == "#7b5234"
 
 
 def test_a_mulch_area_with_corners_on_one_line_is_refused_with_a_message(
@@ -188,3 +200,21 @@ def test_a_mulch_area_with_corners_on_one_line_is_refused_with_a_message(
     tool.mouse_double_click(_click(), QPointF(500, 100))
     assert not [i for i in canvas.scene().items() if isinstance(i, PolygonItem)]
     assert any("span both directions" in m for m in messages), messages
+
+
+def test_the_mulch_tool_refuses_a_locked_active_layer(
+        canvas: CanvasView, qtbot: object) -> None:
+    """2nd review of #1046: the GUI used to draw onto a locked layer that
+    create_object refuses before it builds a command. No item, no undo step."""
+    messages: list[str] = []
+    canvas.status_message.connect(messages.append)
+    canvas.scene().active_layer.locked = True
+    depth = canvas.command_manager.undo_depth
+    canvas.set_active_tool(ToolType.MULCH)
+    tool = canvas.tool_manager.active_tool
+    for point in (QPointF(200, 100), QPointF(500, 100), QPointF(500, 400), QPointF(200, 400)):
+        tool.mouse_press(_click(), point)
+    tool.mouse_double_click(_click(), QPointF(200, 400))
+    assert not [i for i in canvas.scene().items() if isinstance(i, PolygonItem)]
+    assert canvas.command_manager.undo_depth == depth
+    assert any("locked" in m for m in messages), messages

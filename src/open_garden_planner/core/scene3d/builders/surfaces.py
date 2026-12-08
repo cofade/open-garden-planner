@@ -780,6 +780,25 @@ def _within_reach(centres: F64, sizes: F64, angles: F64, record: Record) -> np.n
     return np.asarray(fits.reshape(outline.shape[:2]).all(axis=1), dtype=bool)
 
 
+def _wall_edges(ring: F64) -> NDArray[np.bool_]:
+    """Which edges of ``ring`` are real walls.
+
+    ``context._keyhole`` joins a hole to the outline with a segment walked out and
+    back, so a cut-out ring can contain two edges that are exact reverses of each
+    other. A chip may cross that doubled segment freely: it is not painted. Every
+    other edge is a wall; a ring that retraces itself outside a keyhole encloses no
+    area there either, so skipping its reversed pair changes nothing (2nd review
+    of #1046).
+    """
+    start, end = ring, np.roll(ring, -1, axis=0)
+    forward = np.rint(np.concatenate([start, end], axis=1) * 10.0).astype(np.int64)
+    backward = np.rint(np.concatenate([end, start], axis=1) * 10.0).astype(np.int64)
+    rows = np.concatenate([forward, backward])
+    _unique, inverse = np.unique(rows, axis=0, return_inverse=True)
+    counts = np.bincount(inverse, minlength=len(_unique))
+    return counts[inverse[: len(forward)]] == 1
+
+
 def _chips_meet_rings(centres: F64, sizes: F64, angles: F64, rings: list[F64], margin: float) -> np.ndarray:
     """Which chips' rectangles, grown by ``margin`` on every side, meet one of ``rings``
     (even-odd: a keyholed cut-out): an edge of the ring crosses or lies in the rectangle
@@ -792,6 +811,8 @@ def _chips_meet_rings(centres: F64, sizes: F64, angles: F64, rings: list[F64], m
     half = sizes / 2.0 + margin
     reach = np.hypot(half[:, 0], half[:, 1])
     for ring in rings:
+        if len(ring) < 2:
+            continue
         low, high = ring.min(axis=0), ring.max(axis=0)
         near = ~hit & (centres[:, 0] >= low[0] - reach) & (centres[:, 0] <= high[0] + reach) \
             & (centres[:, 1] >= low[1] - reach) & (centres[:, 1] <= high[1] + reach)
@@ -799,7 +820,8 @@ def _chips_meet_rings(centres: F64, sizes: F64, angles: F64, rings: list[F64], m
             continue
         index = np.flatnonzero(near)
         met = _inside(centres[index], ring)
-        start, end = ring, np.roll(ring, -1, axis=0)
+        walls = _wall_edges(ring)
+        start, end = ring[walls], np.roll(ring, -1, axis=0)[walls]
         for chunk in range(0, len(index), 64):   # bounded: 64 chips x the ring's edges
             at = index[chunk:chunk + 64]
             c, s = cos_a[at, None], sin_a[at, None]

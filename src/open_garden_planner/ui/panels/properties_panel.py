@@ -3201,8 +3201,11 @@ class PropertiesPanel(QWidget):
             fill_btn.set_color(QColor(hex_rgb))
             self._on_color_changed(item, 'fill_color', fill_btn)
 
-        # a type is a fill colour edit: the property table's fill_color
-        bind_signal(combo.currentIndexChanged, lambda _i: chosen(), op="set_object_properties")
+        # a type is a fill colour edit: the property table's fill_color. `activated`
+        # rather than `currentIndexChanged`: re-choosing Custom on a plan that already
+        # holds a custom colour leaves the index unchanged but must still open the
+        # picker (2nd review of #1046).
+        bind_signal(combo.activated, lambda _i: chosen(), op="set_object_properties")
         bind_signal(pattern_combo.currentIndexChanged, lambda _i: read_state(),
                     view_only="shows or hides the mulch type row")
         self._register_refresh(combo, read_state)

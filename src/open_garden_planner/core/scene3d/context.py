@@ -393,6 +393,13 @@ def _lawn_cutouts(records: MutableMapping[str, Record]) -> None:
             if ox1 < lx0 or ox0 > lx1 or oy1 < ly0 or oy0 > ly1:
                 continue
             for ring, scene_ring in zip(own, rings, strict=True):
+                # Filter per RING, not just by the item's combined box: a stepping-stone
+                # path's box spans its whole walk, so every one of its stones used to be
+                # a candidate and the MAX_CUTOUTS cap could drop the few that lie on this
+                # target (2nd review of #1046).
+                if (float(scene_ring[:, 0].max()) < lx0 or float(scene_ring[:, 0].min()) > lx1
+                        or float(scene_ring[:, 1].max()) < ly0 or float(scene_ring[:, 1].min()) > ly1):
+                    continue
                 local = tuple((round(x, 1) + 0.0, round(y, 1) + 0.0)
                               for x, y in (_local(target.transform, float(px), float(py)) for px, py in scene_ring))
                 found.append((ring_area(ring), local))

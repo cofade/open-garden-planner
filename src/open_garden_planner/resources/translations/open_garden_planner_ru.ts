@@ -12992,7 +12992,7 @@ to assign species data.</source>
     <context>
         <name>PolygonTool</name>
         <message>
-            <location filename="../../core/tools/polygon_tool.py" line="244" />
+            <location filename="../../core/tools/polygon_tool.py" line="248" />
             <source>A mulch area needs corners that span both directions.</source>
             <translation>Участок мульчи должен иметь углы, охватывающие оба направления.</translation>
         </message>
@@ -13001,6 +13001,11 @@ to assign species data.</source>
             <location filename="../../core/tools/polygon_tool.py" line="38" />
             <source>Polygon</source>
             <translation>Многоугольник</translation>
+        </message>
+        <message>
+            <location filename="../../core/tools/polygon_tool.py" line="244" />
+            <source>The active layer is locked; unlock it before drawing.</source>
+            <translation>Активный слой заблокирован; разблокируйте его перед рисованием.</translation>
         </message>
     </context>
     <context>
