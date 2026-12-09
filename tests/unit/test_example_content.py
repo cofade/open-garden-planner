@@ -448,6 +448,62 @@ def test_the_sidecar_names_a_daytime_moment_on_the_reference_date(slug):
         assert meta[f"attribution_{language}"]
 
 
+def _provenance_rows(spec) -> list[str]:
+    """The PROVENANCE table rows for a plan, found by its audited coordinates (#1218).
+
+    Berlin serves two plans, so one place can name more than one row.
+    """
+    latitude, longitude = spec.place
+    lat = f"{abs(latitude):.4f}° {'N' if latitude >= 0 else 'S'}"
+    lon = f"{abs(longitude):.4f}° {'E' if longitude >= 0 else 'W'}"
+    text = (EXAMPLES / "PROVENANCE.md").read_text(encoding="utf-8")
+    rows = [
+        line for line in text.splitlines()
+        if line.startswith("| ") and lat in line and lon in line
+    ]
+    assert rows, spec.place
+    return rows
+
+
+def _month_day(value: str) -> str:
+    """``04-17`` → ``17 April``, the table's own wording."""
+    month = (
+        "January", "February", "March", "April", "May", "June", "July",
+        "August", "September", "October", "November", "December",
+    )[int(value[0:2]) - 1]
+    return f"{int(value[3:5])} {month}"
+
+
+@pytest.mark.parametrize("slug", EVERY)
+def test_provenance_lists_the_audited_frost_dates_and_never_calls_them_fictional(slug):
+    """#1218: the shipped table must agree with the ERA5 snapshot the plans carry.
+
+    The sidecars and PROVENANCE.md were the last places that still told users the
+    frost dates were invented; the plans themselves already carried the audited
+    ERA5 values (`scripts/example_plans/sites.py`, `tests/example_specs.py`).
+    """
+    spec = SPECS[slug]
+    rows = _provenance_rows(spec)
+    for row in rows:
+        if spec.last_spring_frost is None:
+            assert "frost-free" in row
+        else:
+            assert _month_day(spec.last_spring_frost) in row
+            assert _month_day(spec.first_fall_frost) in row
+    provenance = (EXAMPLES / "PROVENANCE.md").read_text(encoding="utf-8").lower()
+    assert "fictional example dates" not in provenance
+    assert "fictional frost" not in provenance
+    for language in ("en", "de", "es", "ru", "fr"):
+        meta = json.loads((EXAMPLES / f"{slug}.meta.json").read_text(encoding="utf-8"))
+        description = meta[f"description_{language}"].lower()
+        assert "fictional frost" not in description, language
+        assert "fiktive frost" not in description, language
+        assert "heladas y cosechas ficticias" not in description, language
+        assert "heladas ficticias" not in description, language
+        assert "условные даты заморозков" not in description, language
+        assert "dates de gel et journal de récolte fictifs" not in description, language
+
+
 @pytest.mark.parametrize("slug", EVERY)
 @pytest.mark.parametrize("language", ("", "de", "es"))
 def test_the_harvest_history_is_fictional_and_fits_its_plants_and_the_reference_date(slug, language):
