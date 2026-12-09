@@ -685,6 +685,8 @@ def _draw_clipped_centerline(
         return False
     if not (state.pen.isCosmetic() or _is_uniform_transform(state.transform)):
         return False
+    if half_w <= _EPSILON:
+        return False
     if state.pen.brush().style() != Qt.BrushStyle.SolidPattern:
         # The brush would lose its own frame when the world transform is reset.
         return False
@@ -718,6 +720,16 @@ def _draw_clipped_centerline(
     pieces: list[tuple[list[QPointF], float]] = []
     for polygon in path.toSubpathPolygons():
         mapped_points = [state.transform.map(polygon[index]) for index in range(len(polygon))]
+        closed = (
+            len(mapped_points) > 2
+            and abs(mapped_points[0].x() - mapped_points[-1].x()) <= _EPSILON
+            and abs(mapped_points[0].y() - mapped_points[-1].y()) <= _EPSILON
+        )
+        if closed and inner.contains(mapped_points[0]):
+            # Clipping splits the loop at its start vertex, so the flat caps of
+            # the two pieces notch that corner join (measured 6.2% lost). The
+            # exact outline keeps the join.
+            return False
         inside_outer = _clip_polyline_with_distances(mapped_points, outer)
         if not inside_outer:
             continue
@@ -745,11 +757,15 @@ def _draw_clipped_centerline(
             _rect_piece, rect_start, rect_end = rect_matches[0]
             inner_piece, inner_start, inner_end = inner_matches[0]
             if (
-                inner_start - rect_start > reach_limit + _EPSILON
+                rect_start - outer_start > reach_limit + _EPSILON
+                or inner_start - rect_start > reach_limit + _EPSILON
                 or rect_end - inner_end > reach_limit + _EPSILON
+                or outer_end - rect_end > reach_limit + _EPSILON
             ):
-                # A shallow cut spends far too long in the border band; the
-                # missing wedge is no longer a small endpoint error.
+                # A shallow cut spends far too long in either half of the border
+                # band; the missing wedge is no longer a small endpoint error.
+                # All four distances are checked so a leg running along the outer
+                # band (a connected L-polyline or rectangle edge) cannot pass.
                 return False
             pieces.append((inner_piece, inner_start))
     if not pieces:

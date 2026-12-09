@@ -368,6 +368,37 @@ def _outer_grazing_bars():
     return path
 
 
+def _outer_edge_rect():
+    from PyQt6.QtGui import QPainterPath
+
+    # One edge's centre line runs in the outer band; its stroke paints a strip
+    # inside the clip. A connected loop must not be kept by a count-only guard.
+    path = QPainterPath()
+    path.addRect(18.0, 30.0, 40.0, 40.0)
+    return path
+
+
+def _outer_leg_polyline():
+    from PyQt6.QtGui import QPainterPath
+
+    path = QPainterPath()
+    path.moveTo(0.0, 50.0)
+    path.lineTo(50.0, 50.0)
+    path.lineTo(50.0, 18.0)
+    path.lineTo(100.0, 18.0)
+    return path
+
+
+def _closed_inside_start():
+    from PyQt6.QtGui import QPainterPath
+
+    # A closed loop whose start vertex lies inside the shrunk clip; clipping
+    # would split the loop there and notch the corner join.
+    path = QPainterPath()
+    path.addRect(30.0, 30.0, 60.0, 60.0)
+    return path
+
+
 def _shallow_oblique():
     # Crosses the clip's top edge at ~3°; the shrunk clip would not start until
     # x≈70, dropping 82% of the visible stroke (measured, #1029).
@@ -415,6 +446,12 @@ def _dilated(mask: np.ndarray) -> np.ndarray:
          4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, False),
         ("outer_grazing_wide", _outer_grazing_bars,
          10.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, False),
+        ("outer_edge_rect", _outer_edge_rect,
+         10.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, False),
+        ("outer_leg_polyline", _outer_leg_polyline,
+         10.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, False),
+        ("closed_inside_start", _closed_inside_start,
+         10.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap, False),
         ("shallow", _shallow_oblique,
          4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, False),
     ],
@@ -483,6 +520,42 @@ def test_clipped_centerline_matches_the_painter(
     assert extra.sum() <= 0.02 * max(int(rendered_mask.sum()), 1), (
         kind, int(extra.sum()), int(rendered_mask.sum())
     )
+
+
+def test_a_zero_scale_transform_falls_back_instead_of_dividing_by_zero(
+    qtbot, tmp_path: Path
+) -> None:
+    """#1029: a singular transform must not reach the dash-offset division.
+
+    ``_is_uniform_transform`` accepts a zero scale, so ``half_w`` is 0 and the
+    dashed phase's ``start / width`` would raise. The guard falls back to the
+    exact outline, which is empty here.
+    """
+    from PyQt6.QtCore import QPointF
+    from PyQt6.QtGui import QBrush, QColor, QPainterPath, QPen
+
+    from open_garden_planner.services.svg_export import _Clip, _ShapeOp
+
+    bounds = QRectF(20.0, 20.0, 60.0, 60.0)
+    clip_path = QPainterPath()
+    clip_path.addRect(bounds)
+    pen = QPen(QColor("#204080"), 4.0)
+    pen.setStyle(Qt.PenStyle.DashLine)
+    pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+    state = _State(
+        transform=QTransform.fromScale(0.0, 0.0),
+        pen=pen,
+        brush=QBrush(Qt.BrushStyle.NoBrush),
+        brush_origin=QPointF(),
+        opacity=1.0,
+        clip=_Clip(clip_path, bounds),
+    )
+    out = tmp_path / "zero-scale.svg"
+    write_svg(
+        [_ShapeOp(state, _line_path((0.0, 50.0), (100.0, 50.0)), fillable=False)],
+        out, 100.0, 100.0,
+    )
+    assert "<svg" in out.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("alpha", [127, 255])
