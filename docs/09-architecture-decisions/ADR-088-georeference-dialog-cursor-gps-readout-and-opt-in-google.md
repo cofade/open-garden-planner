@@ -1,13 +1,13 @@
 ---
 id: ADR-088
 title: "Georeference dialog, cursor GPS readout and opt-in Google address lookup"
-status: "Accepted (Part 2 of #1041)."
+status: "Shipped in v1.54.1 after owner acceptance (2026-12-09; PR #1197)."
 refs: ["#1041"]
 ---
 
 # ADR-088: Georeference dialog, cursor GPS readout and opt-in Google address lookup
 
-**Status**: Accepted (Part 2 of #1041).
+**Status**: Shipped in v1.54.1 after owner acceptance (2026-12-09; PR #1197).
 
 **Context**: ADR-086 stores one georeference per plan and lets an agent or a satellite import set it, but a user could only see it through an agent and only clear it from the menu. #1041 also asks for a manual edit dialog, a coordinate readout, and an optional address lookup through Google Geocoding that never contacts Google unless the user turned it on.
 
