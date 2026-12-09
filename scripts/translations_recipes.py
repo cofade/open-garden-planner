@@ -37,6 +37,8 @@ _KEYS = (
     ("PropertiesPanel", "Bush (mound)"),
     ("PropertiesPanel", "Palm"),
     ("PropertiesPanel", "Rosette"),
+    ("GardenPlannerApp", "Redo refused: {desc} could not be applied. Nothing changed."),
+    ("PropertiesPanel", "Only the Tree (canopy) form uses this setting."),
 )
 
 
@@ -80,6 +82,8 @@ DE = _table(
     "Strauch (Polster)",
     "Palme",
     "Rosette",
+    "Wiederholen abgelehnt: {desc} konnte nicht angewendet werden. Nichts wurde geändert.",
+    "Nur die Wuchsform „Baum (Krone)“ verwendet diese Einstellung.",
 )
 ES = _table(
     "Establecer la receta 3D de la planta",
@@ -113,6 +117,8 @@ ES = _table(
     "Arbusto (mata)",
     "Palmera",
     "Roseta",
+    "Rehacer rechazado: no se pudo aplicar {desc}. No se cambió nada.",
+    "Solo la forma «Árbol (copa)» usa este ajuste.",
 )
 FR = _table(
     "Définir la recette 3D de la plante",
@@ -146,6 +152,8 @@ FR = _table(
     "Arbuste (touffe)",
     "Palmier",
     "Rosette",
+    "Rétablissement refusé : {desc} n’a pas pu être appliqué. Rien n’a changé.",
+    "Seul le port « Arbre (couronne) » utilise ce réglage.",
 )
 RU = _table(
     "Задать 3D-рецепт растения",
@@ -179,4 +187,6 @@ RU = _table(
     "Куст (шаровидный)",
     "Пальма",
     "Розетка",
+    "Повтор отклонён: не удалось применить «{desc}». Ничего не изменилось.",
+    "Этот параметр используется только формой «Дерево (крона)».",
 )

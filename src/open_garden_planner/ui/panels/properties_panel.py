@@ -2065,23 +2065,9 @@ class PropertiesPanel(QWidget):
     def _recipe_inputs(item: QGraphicsItem) -> tuple[str, str, str | None, object, object] | None:
         """``(kind, species, category, species_override, instance_override)`` of a plant
         item that can carry a recipe, else ``None``."""
-        from open_garden_planner.core.plant_art.recipe_edit import RECIPE_KINDS
+        from open_garden_planner.core.plant_art.recipe_edit import recipe_inputs
 
-        object_type = getattr(item, "object_type", None)
-        kind = getattr(object_type, "name", "")
-        metadata = getattr(item, "metadata", None)
-        if kind not in RECIPE_KINDS or not isinstance(metadata, dict):
-            return None
-        species = metadata.get("plant_species")
-        instance = metadata.get("plant_instance")
-        category = getattr(item, "plant_category", None)
-        return (
-            kind,
-            str(getattr(item, "plant_species", "") or ""),
-            category.name if category is not None else None,
-            species.get("traits3d_override") if isinstance(species, dict) else None,
-            instance.get("traits3d_override") if isinstance(instance, dict) else None,
-        )
+        return recipe_inputs(item)
 
     def _add_plant_recipe_properties(self, item: QGraphicsItem) -> None:
         """Show and edit the plant's effective 3D recipe (specimen over species).
@@ -2202,10 +2188,24 @@ class PropertiesPanel(QWidget):
         bind_signal(reset.clicked, lambda _checked=False, it=item: self._on_recipe_reset(it), op="set_plant_recipe")
         self._form_layout.addRow(reset)
 
+        structure_rows = (stems, fork, lean_az, lean_strength)
+        structure_tip = self.tr("Only the Tree (canopy) form uses this setting.")
+        own_tips = {id(widget): widget.toolTip() for widget in structure_rows}
+
+        def sync_structure(v: re_.RecipeView) -> None:
+            # Stems, fork and lean are read by the tree builder alone: for any other
+            # growth form they would change nothing in 3D, so they are not offered.
+            for widget in structure_rows:
+                widget.setEnabled(v.reads_structure)
+                widget.setToolTip(own_tips[id(widget)] if v.reads_structure else structure_tip)
+
+        sync_structure(initial)
+
         def refresh_all() -> None:
             v = view()
             status.setText(status_text(v))
             reset.setEnabled(v.specimen_overridden)
+            sync_structure(v)
 
         self._register_refresh(
             archetype, lambda: archetype.setCurrentIndex(max(0, archetype.findData(view().archetype)))

@@ -30,6 +30,12 @@ from .traits3d import (
 #: The plant kinds a recipe can be set on (the kinds the 3D plant builder forges).
 RECIPE_KINDS: Final[tuple[str, ...]] = ("TREE", "SHRUB", "PERENNIAL")
 
+#: The archetypes whose builder reads the stem count, the fork and the canopy lean. Only the
+#: skeleton-grown tree (``build_forged_tree``) does; every other builder (bush, conifer, palm,
+#: hedge, herbaceous forms) draws its own fixed structure, so for them those fields change
+#: nothing in the 3D view and the panel disables them (#1040 review).
+STRUCTURE_ARCHETYPES: Final[frozenset[str]] = frozenset({"canopy"})
+
 #: ``(section, key)`` of every field the panel edits.
 FIELD_ARCHETYPE: Final[tuple[str | None, str]] = (None, "archetype")
 FIELD_BASAL_STEMS: Final[tuple[str | None, str]] = ("branching", "basal_stems")
@@ -55,6 +61,8 @@ class RecipeView:
     lean_azimuth_deg: float
     lean_strength: float
     palette: str
+    #: Whether the archetype's builder reads basal stems, fork height and canopy lean.
+    reads_structure: bool
     #: True when a specimen override sits on top (so "reset" has something to do).
     specimen_overridden: bool
     #: True when the species layer (library species or item snapshot) overrides the bundle.
@@ -98,6 +106,7 @@ def effective_recipe(
         lean_azimuth_deg=traits.crown.lobe_bias_az_deg,
         lean_strength=traits.crown.lobe_bias_strength,
         palette=traits.palette,
+        reads_structure=traits.archetype in STRUCTURE_ARCHETYPES,
         specimen_overridden=instance_layer is not None,
         species_overridden=species_layer is not None,
     )
@@ -134,6 +143,53 @@ def recipe_tint_hex(
     """
     recipe = layered_recipe_json(species_override, instance_override)
     return _tint_for(kind, species or "", category, recipe)
+
+
+def recipe_inputs(item: Any) -> tuple[str, str, str | None, object, object] | None:
+    """``(kind, species, category, species_override, instance_override)`` of a plant item
+    that can carry a recipe, else ``None``. The one reader the panel and the agent share."""
+    kind = getattr(getattr(item, "object_type", None), "name", "")
+    metadata = getattr(item, "metadata", None)
+    if kind not in RECIPE_KINDS or not isinstance(metadata, dict):
+        return None
+    species = metadata.get("plant_species")
+    instance = metadata.get("plant_instance")
+    category = getattr(item, "plant_category", None)
+    return (
+        kind,
+        str(getattr(item, "plant_species", "") or ""),
+        category.name if category is not None else None,
+        species.get("traits3d_override") if isinstance(species, dict) else None,
+        instance.get("traits3d_override") if isinstance(instance, dict) else None,
+    )
+
+
+def read_plant_recipe(item: Any) -> dict[str, Any] | None:
+    """What the panel's 3D Recipe section shows, for an agent read (``get_plant_details``).
+
+    ``specimen`` and ``species`` are the stored overrides (``None`` = none); ``effective``
+    is the recipe the 3D view builds (specimen over species over the bundled one), in the
+    panel's fields. ``None`` for a plant kind that has no recipe.
+    """
+    inputs = recipe_inputs(item)
+    if inputs is None:
+        return None
+    view = effective_recipe(*inputs)
+    if view is None:
+        return None
+    return {
+        "specimen": _valid(inputs[4]),
+        "species": _valid(inputs[3]),
+        "effective": {
+            "archetype": view.archetype,
+            "palette": view.palette,
+            "basal_stems": view.basal_stems,
+            "fork_height_share": view.fork_height_share,
+            "lean_azimuth_deg": view.lean_azimuth_deg,
+            "lean_strength": view.lean_strength,
+            "structure_fields_used": view.reads_structure,
+        },
+    }
 
 
 def archetype_choices() -> list[str]:
@@ -187,6 +243,9 @@ __all__ = [
     "FIELD_LEAN_AZIMUTH",
     "FIELD_LEAN_STRENGTH",
     "RECIPE_KINDS",
+    "STRUCTURE_ARCHETYPES",
+    "read_plant_recipe",
+    "recipe_inputs",
     "RecipeView",
     "archetype_choices",
     "effective_recipe",

@@ -4082,6 +4082,7 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_undo(self) -> None:
         """Handle Undo action: the undo operation the agent's undo tool runs (#826)."""
+        from open_garden_planner.core.commands import UndoRefused
         from open_garden_planner.ui.operations.history import undo
 
         cmd_mgr = self.canvas_view.command_manager
@@ -4089,9 +4090,10 @@ class GardenPlannerApp(QMainWindow):
             desc = cmd_mgr.undo_description
             try:
                 undo(self._agent_host.op_context)
-            except (ValueError, OSError):
+            except (UndoRefused, OSError):
                 # A refused undo (e.g. the custom plant library cannot be written) leaves
-                # the command on the stack; tell the user instead of crashing.
+                # the command on the stack; tell the user instead of crashing. Any other
+                # error is a bug and must surface, not read as "nothing changed".
                 self.statusBar().showMessage(
                     self.tr("Undo refused: {desc} could not be reverted. Nothing changed.").format(
                         desc=desc
@@ -4104,12 +4106,22 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_redo(self) -> None:
         """Handle Redo action: the redo operation the agent's redo tool runs (#826)."""
+        from open_garden_planner.core.commands import UndoRefused
         from open_garden_planner.ui.operations.history import redo
 
         cmd_mgr = self.canvas_view.command_manager
         if cmd_mgr.can_redo:
             desc = cmd_mgr.redo_description
-            redo(self._agent_host.op_context)
+            try:
+                redo(self._agent_host.op_context)
+            except (UndoRefused, OSError):
+                # The step stays redoable (see _on_undo); say so instead of crashing.
+                self.statusBar().showMessage(
+                    self.tr("Redo refused: {desc} could not be applied. Nothing changed.").format(
+                        desc=desc
+                    )
+                )
+                return
             self.statusBar().showMessage(self.tr("Redo: {desc}").format(desc=desc))
         else:
             self.statusBar().showMessage(self.tr("Nothing to redo"))

@@ -896,12 +896,10 @@ _PLANT_CHOICES: dict[str, tuple[str, ...]] = {
     "p_demand": ("high", "medium", "low", "fixer"),
     "k_demand": ("high", "medium", "low", "fixer"),
 }
-#: The fields only the app sets (the provider a plant came from, its picture, the raw
-#: provider payload): an agent cannot, and a GUI save that carries them passes
-#: ``trusted=True``.
-#: Species fields only the app sets: provider identity and the USDA symbol the importer
-#: owns, plus the 3D recipe (an agent sets it through ``set_plant_recipe``, which validates
-#: it). A ``trusted=True`` GUI save preserves them; an agent save refuses them.
+#: Species fields only the app sets: provider identity, picture, the raw provider payload,
+#: the USDA symbol the importer owns, and the 3D recipe (an agent sets that through
+#: ``set_plant_recipe``, which validates it). A ``trusted=True`` GUI save preserves them;
+#: an agent save refuses them.
 _PLANT_MANAGED = (
     "data_source", "source_id", "slug", "image_url", "thumbnail_url", "raw_data",
     "usda_symbol", "traits3d_override",
@@ -1004,6 +1002,15 @@ def _plant_changes(
     nulled: list[str] = []
     for name, value in fields.items():
         if name in _PLANT_MANAGED:
+            if name == "traits3d_override" and value is not None:
+                from open_garden_planner.core.plant_art.traits3d import (
+                    validate_traits3d_override,
+                )
+
+                try:  # the strict check every other writer of a recipe runs
+                    value = validate_traits3d_override(value)
+                except ValueError as exc:
+                    raise OperationRefused("invalid_recipe", str(exc)) from None
             values[name] = value
         elif value is None and name in PLANT_NULLABLE:
             nulled.append(name)

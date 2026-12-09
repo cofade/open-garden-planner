@@ -343,6 +343,8 @@ class PlantSpeciesData:
         }
         if self.usda_symbol:
             result["usda_symbol"] = self.usda_symbol
+        # Every dataclass field is in to_dict (test_every_dataclass_field_appears_in_to_dict);
+        # an unset recipe is an explicit null, and a plant instance omits it when unset.
         result["traits3d_override"] = deepcopy(self.traits3d_override) or None
         return result
 

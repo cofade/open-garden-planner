@@ -137,6 +137,8 @@ def read_plant_details(item: Any) -> dict[str, Any]:
     instance = plant_instance(item.metadata)
     species = item.metadata.get("plant_species")
     species = species if isinstance(species, dict) else {}
+    from open_garden_planner.core.plant_art.recipe_edit import read_plant_recipe
+
     return {
         "instance": {key: instance.get(key) for key in INSTANCE_FIELDS},
         "dates": {key: instance.get(key) for key in DATE_FIELDS},
@@ -145,6 +147,8 @@ def read_plant_details(item: Any) -> dict[str, Any]:
             "functions": list(species.get("functions", [])),
         },
         "species": dict(species),
+        # the 3D recipe the panel's section shows: stored overrides + the effective one
+        "recipe": read_plant_recipe(item),
     }
 
 

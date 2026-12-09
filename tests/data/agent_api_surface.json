@@ -2812,7 +2812,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "One plant's details, as the app's Plant Details panel shows them.\n\n        'instance' holds this plant's own fields (variety, measured current\n        height and spread in cm, notes, custom fields, seed packet id),\n        'dates' its planting and removal dates, 'traits' its permaculture layer\n        and functions, and 'species' this plant's copy of its species data\n        (read only here). Change the first three with set_plant_details; choose\n        a different species with set_species.\n\n        Fails if the object is not a plant (a TREE, SHRUB or PERENNIAL).\n\n        Args:\n            item_id: The plant's stable UUID (from list_objects/get_object).\n        ",
+          "description": "One plant's details, as the app's Plant Details panel shows them.\n\n        'instance' holds this plant's own fields (variety, measured current\n        height and spread in cm, notes, custom fields, seed packet id),\n        'dates' its planting and removal dates, 'traits' its permaculture layer\n        and functions, 'species' this plant's copy of its species data (read\n        only here) and 'recipe' its custom 3D recipe layers plus the recipe the 3D\n        view builds. Change the first three with set_plant_details, the recipe\n        with set_plant_recipe; choose a different species with set_species.\n\n        Fails if the object is not a plant (a TREE, SHRUB or PERENNIAL).\n\n        Args:\n            item_id: The plant's stable UUID (from list_objects/get_object).\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -2855,6 +2855,20 @@
                 "description": "The plant's stable UUID.",
                 "title": "Item Id",
                 "type": "string"
+              },
+              "recipe": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The 3D recipe, as the Properties panel's 3D Recipe section shows it: 'specimen' (this plant's own override, null = none), 'species' (the species layer's override, null = none) and 'effective' (what the 3D view builds: archetype, palette, basal_stems, fork_height_share, lean_azimuth_deg, lean_strength, and structure_fields_used - false when the archetype ignores the stem, fork and lean fields). Write it with set_plant_recipe. null for a plant kind with no recipe.",
+                "title": "Recipe"
               },
               "species": {
                 "additionalProperties": true,
@@ -23157,7 +23171,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "One plant's details, as the app's Plant Details panel shows them.\n\n        'instance' holds this plant's own fields (variety, measured current\n        height and spread in cm, notes, custom fields, seed packet id),\n        'dates' its planting and removal dates, 'traits' its permaculture layer\n        and functions, and 'species' this plant's copy of its species data\n        (read only here). Change the first three with set_plant_details; choose\n        a different species with set_species.\n\n        Fails if the object is not a plant (a TREE, SHRUB or PERENNIAL).\n\n        Args:\n            item_id: The plant's stable UUID (from list_objects/get_object).\n        ",
+          "description": "One plant's details, as the app's Plant Details panel shows them.\n\n        'instance' holds this plant's own fields (variety, measured current\n        height and spread in cm, notes, custom fields, seed packet id),\n        'dates' its planting and removal dates, 'traits' its permaculture layer\n        and functions, 'species' this plant's copy of its species data (read\n        only here) and 'recipe' its custom 3D recipe layers plus the recipe the 3D\n        view builds. Change the first three with set_plant_details, the recipe\n        with set_plant_recipe; choose a different species with set_species.\n\n        Fails if the object is not a plant (a TREE, SHRUB or PERENNIAL).\n\n        Args:\n            item_id: The plant's stable UUID (from list_objects/get_object).\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -23200,6 +23214,20 @@
                 "description": "The plant's stable UUID.",
                 "title": "Item Id",
                 "type": "string"
+              },
+              "recipe": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The 3D recipe, as the Properties panel's 3D Recipe section shows it: 'specimen' (this plant's own override, null = none), 'species' (the species layer's override, null = none) and 'effective' (what the 3D view builds: archetype, palette, basal_stems, fork_height_share, lean_azimuth_deg, lean_strength, and structure_fields_used - false when the archetype ignores the stem, fork and lean fields). Write it with set_plant_recipe. null for a plant kind with no recipe.",
+                "title": "Recipe"
               },
               "species": {
                 "additionalProperties": true,
@@ -50166,7 +50194,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "One plant's details, as the app's Plant Details panel shows them.\n\n        'instance' holds this plant's own fields (variety, measured current\n        height and spread in cm, notes, custom fields, seed packet id),\n        'dates' its planting and removal dates, 'traits' its permaculture layer\n        and functions, and 'species' this plant's copy of its species data\n        (read only here). Change the first three with set_plant_details; choose\n        a different species with set_species.\n\n        Fails if the object is not a plant (a TREE, SHRUB or PERENNIAL).\n\n        Args:\n            item_id: The plant's stable UUID (from list_objects/get_object).\n        ",
+          "description": "One plant's details, as the app's Plant Details panel shows them.\n\n        'instance' holds this plant's own fields (variety, measured current\n        height and spread in cm, notes, custom fields, seed packet id),\n        'dates' its planting and removal dates, 'traits' its permaculture layer\n        and functions, 'species' this plant's copy of its species data (read\n        only here) and 'recipe' its custom 3D recipe layers plus the recipe the 3D\n        view builds. Change the first three with set_plant_details, the recipe\n        with set_plant_recipe; choose a different species with set_species.\n\n        Fails if the object is not a plant (a TREE, SHRUB or PERENNIAL).\n\n        Args:\n            item_id: The plant's stable UUID (from list_objects/get_object).\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -50209,6 +50237,20 @@
                 "description": "The plant's stable UUID.",
                 "title": "Item Id",
                 "type": "string"
+              },
+              "recipe": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The 3D recipe, as the Properties panel's 3D Recipe section shows it: 'specimen' (this plant's own override, null = none), 'species' (the species layer's override, null = none) and 'effective' (what the 3D view builds: archetype, palette, basal_stems, fork_height_share, lean_azimuth_deg, lean_strength, and structure_fields_used - false when the archetype ignores the stem, fork and lean fields). Write it with set_plant_recipe. null for a plant kind with no recipe.",
+                "title": "Recipe"
               },
               "species": {
                 "additionalProperties": true,

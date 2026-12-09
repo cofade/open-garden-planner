@@ -66,9 +66,13 @@ def plant_archetype_catalogue() -> dict[str, Any]:
             },
             "branching": {
                 "bark_color": "one of bark_colors or a #rrggbb hex",
+                "_structure": "basal_stems, fork_height_share, fork_spread_deg and the "
+                "crown lobe_bias_* fields are read ONLY by archetype 'canopy'; the other "
+                "archetypes (mound, conifer, palm, hedge, ...) draw a fixed structure and "
+                "ignore them",
                 **_bounds_schema(BRANCHING_BOUNDS, BranchingTraits()),
                 "_notes": "basal_stems 1 = single trunk, 2 = V-fork, 3..5 = multi-stem "
-                "bush; fork_height_share = where the split starts as a fraction of the "
+                "tree (archetype canopy only); fork_height_share = where the split starts as a fraction of the "
                 "height (0 = at the soil); fork_spread_deg = each stem's outward lean",
             },
             "leaf": {
@@ -100,8 +104,6 @@ def plant_archetype_catalogue() -> dict[str, Any]:
             "bush_form_instead_of_standard": {
                 "archetype": "mound",
                 "crown": {"shape": "mound", "trunk_share": 0.06, "droop": 0.22},
-                "branching": {"basal_stems": 3, "fork_height_share": 0.0,
-                              "fork_spread_deg": 38.0},
             },
         },
     }

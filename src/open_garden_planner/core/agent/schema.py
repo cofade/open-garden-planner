@@ -1535,6 +1535,16 @@ class PlantDetails(BaseModel):
         description="This plant's copy of its species data, read only here; change "
         "the species itself with set_species."
     )
+    recipe: dict[str, Any] | None = Field(
+        default=None,
+        description="The 3D recipe, as the Properties panel's 3D Recipe section shows it: "
+        "'specimen' (this plant's own override, null = none), 'species' (the species "
+        "layer's override, null = none) and 'effective' (what the 3D view builds: "
+        "archetype, palette, basal_stems, fork_height_share, lean_azimuth_deg, "
+        "lean_strength, and structure_fields_used - false when the archetype ignores "
+        "the stem, fork and lean fields). Write it with set_plant_recipe. null for a "
+        "plant kind with no recipe.",
+    )
 
 
 class ManualTaskResult(BaseModel):

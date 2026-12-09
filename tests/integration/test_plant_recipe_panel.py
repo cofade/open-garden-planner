@@ -261,3 +261,53 @@ def test_the_recipe_handlers_refuse_a_locked_layer_or_group_member(canvas, panel
     before = manager.undo_depth
     panel._on_recipe_field_changed(member, ("branching", "basal_stems"), 3)
     assert manager.undo_depth == before
+
+
+def test_stem_fork_and_lean_controls_are_offered_only_where_the_build_reads_them(
+    canvas, panel
+) -> None:
+    """Only the canopy builder reads stems, fork and lean; for a bush they would change
+    nothing in 3D, so the panel disables them (and enables them again for a tree)."""
+    item = _tree(canvas)
+    labels = ("Basal stems", "Fork height", "Canopy lean direction", "Canopy lean:")
+    panel.set_selected_items([item])
+    assert all(_field(panel, text).isEnabled() for text in labels)  # a tree: all used
+
+    item.metadata["plant_instance"] = {"traits3d_override": {"archetype": "mound"}}
+    panel.set_selected_items([item])
+    assert not any(_field(panel, text).isEnabled() for text in labels)
+    assert "Tree (canopy)" in _field(panel, "Basal stems").toolTip()
+
+    item.metadata["plant_instance"] = {"traits3d_override": {"archetype": "canopy"}}
+    panel.set_selected_items([item])
+    assert all(_field(panel, text).isEnabled() for text in labels)
+    assert "Tree (canopy)" not in _field(panel, "Basal stems").toolTip()
+
+
+def test_the_agent_read_returns_what_the_panel_shows(canvas, panel) -> None:
+    """``get_plant_details`` carries the recipe: the stored layers and the effective
+    recipe, the same numbers the panel's spin boxes hold."""
+    from open_garden_planner.ui.plant_details_apply import read_plant_details
+
+    item = _tree(canvas)
+    item.metadata["plant_species"] = {"common_name": "Oak"}
+    item.metadata["plant_instance"] = {
+        "traits3d_override": {"branching": {"basal_stems": 3, "fork_height_share": 0.2}}
+    }
+    panel.set_selected_items([item])
+    recipe = read_plant_details(item)["recipe"]
+    assert recipe["specimen"] == {"branching": {"basal_stems": 3, "fork_height_share": 0.2}}
+    assert recipe["species"] is None
+    effective = recipe["effective"]
+    assert effective["basal_stems"] == _field(panel, "Basal stems").value() == 3
+    assert effective["fork_height_share"] * 100 == _field(panel, "Fork height").value()
+    assert effective["structure_fields_used"] is True
+
+    item.metadata["plant_instance"] = {"traits3d_override": {"archetype": "mound"}}
+    assert read_plant_details(item)["recipe"]["effective"]["structure_fields_used"] is False
+
+    rect = RectangleItem(0, 0, 100, 100, object_type=ObjectType.GENERIC_RECTANGLE)
+    canvas.scene().addItem(rect)
+    from open_garden_planner.core.plant_art.recipe_edit import read_plant_recipe
+
+    assert read_plant_recipe(rect) is None

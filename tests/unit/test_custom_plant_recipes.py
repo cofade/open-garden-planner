@@ -334,7 +334,7 @@ def test_species_and_instance_round_trip_the_recipe() -> None:
     assert back.species_data is not None and back.species_data.traits3d_override == BUSH
 
 
-def test_without_a_recipe_nothing_new_is_serialised() -> None:
+def test_an_unset_recipe_serialises_as_null_on_a_species_and_is_absent_on_an_instance() -> None:
     assert _species().to_dict()["traits3d_override"] is None
     assert "traits3d_override" not in PlantInstance().to_dict()
     assert _species().traits3d_override is None
@@ -412,6 +412,9 @@ def test_a_leaning_recipe_leans_the_forged_crown_and_keeps_the_trunk_on_its_base
         foliage_x = float(parts["foliage"][:, 0].mean())
         wood = parts["wood"]
         low = wood[wood[:, 2] < 0.15 * 600]
+        plain = forge_plant(OAK, 600, 250, seed=seed, cache=None)
+        plain_x = float({p.name: p.mesh.positions for p in plain}["foliage"][:, 0].mean())
+        assert foliage_x > plain_x + 0.05 * 250, (seed, foliage_x, plain_x)  # moved by the lean
         assert foliage_x > 0.05 * 250, (seed, foliage_x)
         assert float(low[:, 0].mean()) > -0.05 * 250, seed
         assert float(np.hypot(parts["foliage"][:, 0], parts["foliage"][:, 1]).max()) <= 250 * 1.05
