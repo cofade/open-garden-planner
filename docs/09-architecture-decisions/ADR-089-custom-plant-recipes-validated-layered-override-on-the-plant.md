@@ -1,13 +1,13 @@
 ---
 id: ADR-089
 title: "Custom plant recipes: a validated, layered override on the plant"
-status: "Implemented on `upstream/feat-1040-recipes-v2`; draft until the owner confirms manual testing."
+status: "Shipped in v1.54.2 after owner acceptance (2026-12-09; PR #1201)."
 refs: ["#1040"]
 ---
 
 # ADR-089: Custom plant recipes: a validated, layered override on the plant
 
-**Status**: Implemented on `upstream/feat-1040-recipes-v2`; draft until the owner confirms manual testing.
+**Status**: Shipped in v1.54.2 after owner acceptance (2026-12-09; PR #1201).
 
 **Context**: Plant Forge (ADR-064) grows every plant from the bundled recipe of its species or category, so two apple trees, or a V-forked mesquite and a lollipop citrus, cannot differ, and an agent that has looked at a photo has no way to say what it saw (#1040).
 

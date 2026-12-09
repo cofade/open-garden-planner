@@ -280,7 +280,7 @@ powershell -File smoke.ps1
 
 - The issue tracker is the only work list. Read the issue and the roadmap's
   "Current work" section, then `git status` and `git log --oneline -20`.
-- Current release: **v1.54.1** (2026-12-09). No roadmap phase is active.
+- Current release: **v1.54.2** (2026-12-09). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
 - The mulch ground surface (#1046, PR #1203) shipped in **v1.54.0**: `ObjectType.MULCH`
   is a polygon ground type with four mulch types plus Custom, a bounded 3D bark-chip
