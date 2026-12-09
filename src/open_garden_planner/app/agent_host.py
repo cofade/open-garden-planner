@@ -13,6 +13,7 @@ embedded server.
 """
 from __future__ import annotations
 
+import importlib
 import logging
 import time
 from collections.abc import Mapping
@@ -22,33 +23,37 @@ from PyQt6.QtCore import QCoreApplication, QThread
 
 from open_garden_planner.agent_api.providers import CAPABILITIES, OperationDispatcher
 from open_garden_planner.core.operations import AGENT_CALL, OPERATIONS
-
-# Every operation module is imported here, so its operations register (and
-# PyInstaller bundles them); the dispatcher finds them by name in OPERATIONS.
-from open_garden_planner.ui.operations import constraints as _constraint_operations  # noqa: F401
-from open_garden_planner.ui.operations import editing as _editing_operations  # noqa: F401
-from open_garden_planner.ui.operations import files as _file_operations  # noqa: F401
-from open_garden_planner.ui.operations import garden as _garden_operations  # noqa: F401
-from open_garden_planner.ui.operations import geometry as _geometry_operations  # noqa: F401
-from open_garden_planner.ui.operations import guilds as _guild_operations  # noqa: F401
-from open_garden_planner.ui.operations import history as _history_operations  # noqa: F401
-from open_garden_planner.ui.operations import layers as _layer_operations  # noqa: F401
-from open_garden_planner.ui.operations import libraries as _library_operations  # noqa: F401
-from open_garden_planner.ui.operations import network as _network_operations  # noqa: F401
-from open_garden_planner.ui.operations import objects as _object_operations  # noqa: F401
-from open_garden_planner.ui.operations import plan as _plan_operations  # noqa: F401
-from open_garden_planner.ui.operations import plan_data as _plan_data_operations  # noqa: F401
-from open_garden_planner.ui.operations import plan_setup as _plan_setup_operations  # noqa: F401
-from open_garden_planner.ui.operations import properties as _property_operations  # noqa: F401
-from open_garden_planner.ui.operations import recipes as _recipe_operations  # noqa: F401
-from open_garden_planner.ui.operations import render as _render_operations  # noqa: F401
-from open_garden_planner.ui.operations import resolve as _resolve_operations  # noqa: F401
-from open_garden_planner.ui.operations import selection as _selection_operations  # noqa: F401
-from open_garden_planner.ui.operations import settings as _settings_operations  # noqa: F401
-from open_garden_planner.ui.operations import sun_clock as _sun_clock_operations  # noqa: F401
-from open_garden_planner.ui.operations import view3d as _view3d_operations  # noqa: F401
-from open_garden_planner.ui.operations import view_state as _view_state_operations  # noqa: F401
 from open_garden_planner.ui.operations.context import OpContext
+
+# Every operation module is imported here, so its operations register;
+# the dispatcher finds them by name in OPERATIONS (installer/ogp.spec bundles them).
+_OPERATION_MODULES: tuple[str, ...] = (
+    "constraints",
+    "editing",
+    "files",
+    "garden",
+    "geometry",
+    "guilds",
+    "history",
+    "layers",
+    "libraries",
+    "network",
+    "objects",
+    "plan",
+    "plan_data",
+    "plan_setup",
+    "properties",
+    "recipes",
+    "render",
+    "resolve",
+    "selection",
+    "settings",
+    "sun_clock",
+    "view3d",
+    "view_state",
+)
+for _op_mod in _OPERATION_MODULES:
+    importlib.import_module(f"open_garden_planner.ui.operations.{_op_mod}")
 
 if TYPE_CHECKING:
     from open_garden_planner.app.application import GardenPlannerApp

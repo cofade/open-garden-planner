@@ -354,4 +354,17 @@ SCENARIOS: dict[str, Scenario] = {
         check=_check_heights,
         refusals=(Refusal({"limit": 0}, "limit must be an integer from 1 to 200"),),
     ),
+    "place_plant": Scenario(
+        call={"x": 400.0, "y": 400.0, "object_type": "PERENNIAL", "species": "Tomato"},
+        check=lambda _h, _bag, result: assert_place_plant(result),
+        refusals=(
+            Refusal({"x": -50.0, "y": 400.0}, "outside the plan bounds"),
+            Refusal({"x": 400.0, "y": 400.0, "diameter_cm": -10.0}, "positive finite number"),
+        ),
+    ),
 }
+
+
+def assert_place_plant(result: Result) -> None:
+    value = result.value()
+    assert value["action"] == "create" and value["item_id"]

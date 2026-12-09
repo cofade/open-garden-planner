@@ -175,7 +175,7 @@ def edit_item_properties(
             return False
         return True
     context = item_context(widget, item, command_manager)
-    if context is None:  # pragma: no cover - an item with a scene has a context
+    if context is None:
         return False
     try:
         set_object_properties(context, item_ids=[str(item_uuid(item))], properties=dict(values))
@@ -200,7 +200,7 @@ def edit_plant_details(widget: Any, item: Any, details: Mapping[str, Any]) -> bo
     if not in_plan_scene(item):
         return False
     context = item_context(widget, item)
-    if context is None:  # pragma: no cover - an item in a plan's scene has a context
+    if context is None:
         return False
     try:
         set_plant_details(context, item_id=str(item_uuid(item)), details=dict(details))
@@ -364,7 +364,7 @@ def set_object_height(
         ctx.command_manager.execute(command)
     snapshot = ctx.project_manager.snapshot_dict(ctx.scene, as_of_date=ctx.plan_date())
     info = site_queries.get_object_height(snapshot, item_id)
-    if info is None:  # pragma: no cover - the item was just resolved
+    if info is None:
         raise OperationRefused("unknown_id", f"No object with id {item_id}")
     return {
         "item_id": item_id,

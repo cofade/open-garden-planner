@@ -32,7 +32,7 @@ from collections.abc import Callable, Iterable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 from functools import partial
-from typing import Any
+from typing import Any, Literal
 
 from PyQt6.QtCore import QCoreApplication
 from PyQt6.QtGui import QColor, QPen
@@ -798,8 +798,13 @@ def apply_object_properties(items: Iterable[QGraphicsItem], values: Mapping[str,
 # ── Type change ───────────────────────────────────────────────────────────
 
 #: The kinds whose type can be changed, and the shape name of each.
-_TYPE_SHAPES = {"rectangle": "rectangle", "ellipse": "ellipse", "circle": "circle",
-                "polygon": "polygon", "polyline": "polyline"}
+_TYPE_SHAPES: dict[str, Literal["rectangle", "ellipse", "circle", "polygon", "polyline"]] = {
+    "rectangle": "rectangle",
+    "ellipse": "ellipse",
+    "circle": "circle",
+    "polygon": "polygon",
+    "polyline": "polyline",
+}
 
 #: What a type change replaces on a shape: the type and the new type's default
 #: look. The fill and the stroke are RESET to the new type's style (``get_style``).
@@ -810,7 +815,7 @@ _TYPE_STATE_KEYS = ("object_type", "fill_color", "fill_pattern", "stroke_color",
 def valid_object_types(item: Any) -> list[ObjectType]:
     """The types ``item`` may become (``get_valid_types_for_shape``); none for other kinds."""
     shape = _TYPE_SHAPES.get(item_facts(item).kind)
-    return get_valid_types_for_shape(shape) if shape else []  # type: ignore[arg-type]
+    return get_valid_types_for_shape(shape) if shape else []
 
 
 def _apply_type_state(itm: Any, state: dict[str, Any]) -> None:

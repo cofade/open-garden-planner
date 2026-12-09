@@ -113,6 +113,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
               (a rectangle's CORNER pairs 0-1, 1-3, 2-3, 0-2; a polygon's CORNER
               i and i+1; a polyline's ENDPOINT i and i+1); no value.
             * POINT_ON_CIRCLE: a, b = a circle's CENTER; no value (its radius).
+            * TANGENT: a = contact vertex (ENDPOINT or CORNER) on a polyline/polygon,
+              b = a circle's CENTER, c = the segment's other vertex on the same
+              polyline/polygon; no value (its radius).
             * ANGLE: a, b = the corner, c; value = degrees, 1 to 179.
             * SYMMETRY_HORIZONTAL / SYMMETRY_VERTICAL: a, b; no value (the axis is
               their midpoint now).
@@ -126,8 +129,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             * FIXED: a = the object (CENTER); no value. Same as
               lock_object_position.
 
-            Lengths are 1 to 99999 cm. TANGENT cannot be created (only drawing
-            a polyline onto a circle makes one). Fails if an anchor does not
+            Lengths are 1 to 99999 cm. Fails if an anchor does not
             exist, its object is on a hidden or locked layer, the type needs
             other anchors, a value is missing or not needed, the relation is
             infeasible even without the constraints in its way, the check for

@@ -24,6 +24,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.connection import HTTPConnection, HTTPSConnection
+from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
+from urllib3.util.timeout import Timeout as Urllib3Timeout
 
 _GEOCODE_URL = "https://maps.googleapis.com/maps/api/geocode/json"
 #: A geocoding answer is a few KB; anything near this is not one.
@@ -111,10 +115,125 @@ class _NoRedirectBodySession(requests.Session):
     a 3xx is then refused by its status alone.
     """
 
+    def __init__(
+        self,
+        *,
+        holder: dict[str, Any] | None = None,
+        cancel: threading.Event | None = None,
+        deadline: float | None = None,
+    ) -> None:
+        super().__init__()
+        if holder is not None or cancel is not None or deadline is not None:
+            adapter = _AbortableGeocodingAdapter(
+                holder=holder, cancel=cancel, deadline=deadline
+            )
+            self.mount("https://", adapter)
+            self.mount("http://", adapter)
+
     def resolve_redirects(self, *args: Any, **kwargs: Any) -> Any:
         if kwargs.get("yield_requests"):
             return iter(())
         return super().resolve_redirects(*args, **kwargs)
+
+
+def _make_tracked_pool_classes(
+    holder: dict[str, Any] | None,
+    cancel: threading.Event | None,
+    deadline: float | None,
+) -> dict[str, type[HTTPConnectionPool]]:
+    """Build per-request urllib3 pool/connection classes with early socket publication
+    and a total-deadline timeout (#1213)."""
+
+    def _publish_and_check(sock: socket.socket) -> socket.socket:
+        if holder is not None:
+            holder["sock"] = sock
+        if cancel is not None and cancel.is_set():
+            with contextlib.suppress(Exception):
+                sock.shutdown(socket.SHUT_RDWR)
+            with contextlib.suppress(Exception):
+                sock.close()
+            raise OSError("geocoding request cancelled")
+        if deadline is not None and time.monotonic() >= deadline:
+            with contextlib.suppress(Exception):
+                sock.shutdown(socket.SHUT_RDWR)
+            with contextlib.suppress(Exception):
+                sock.close()
+            raise TimeoutError("geocoding deadline exceeded")
+        return sock
+
+    class _TrackedHTTPConnection(HTTPConnection):
+        def _new_conn(self) -> socket.socket:
+            if cancel is not None and cancel.is_set():
+                raise OSError("geocoding request cancelled")
+            return _publish_and_check(super()._new_conn())
+
+    class _TrackedHTTPSConnection(HTTPSConnection):
+        def _new_conn(self) -> socket.socket:
+            if cancel is not None and cancel.is_set():
+                raise OSError("geocoding request cancelled")
+            return _publish_and_check(super()._new_conn())
+
+    def _bound_timeout(timeout: Any) -> Any:
+        if deadline is None:
+            return timeout
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("geocoding deadline exceeded")
+        connect = min(CONNECT_TIMEOUT_S, remaining)
+        read = min(READ_TIMEOUT_S, remaining)
+        if isinstance(timeout, Urllib3Timeout):
+            if isinstance(timeout.connect_timeout, (int, float)):
+                connect = min(float(timeout.connect_timeout), remaining)
+            if isinstance(timeout.read_timeout, (int, float)):
+                read = min(float(timeout.read_timeout), remaining)
+        return Urllib3Timeout(connect=connect, read=read, total=remaining)
+
+    class _TrackedHTTPPool(HTTPConnectionPool):
+        ConnectionCls = _TrackedHTTPConnection
+
+        def urlopen(self, method: str, url: str, *args: Any, **kwargs: Any) -> Any:
+            kwargs["timeout"] = _bound_timeout(kwargs.get("timeout"))
+            return super().urlopen(method, url, *args, **kwargs)
+
+    class _TrackedHTTPSPool(HTTPSConnectionPool):
+        ConnectionCls = _TrackedHTTPSConnection
+
+        def urlopen(self, method: str, url: str, *args: Any, **kwargs: Any) -> Any:
+            kwargs["timeout"] = _bound_timeout(kwargs.get("timeout"))
+            return super().urlopen(method, url, *args, **kwargs)
+
+    return {"http": _TrackedHTTPPool, "https": _TrackedHTTPSPool}
+
+
+class _AbortableGeocodingAdapter(HTTPAdapter):
+    """HTTPAdapter that publishes the raw TCP socket on connect and enforces one total
+    deadline across connect, header reads and body reads (#1213)."""
+
+    def __init__(
+        self,
+        *,
+        holder: dict[str, Any] | None,
+        cancel: threading.Event | None,
+        deadline: float | None,
+    ) -> None:
+        self._pool_classes = _make_tracked_pool_classes(holder, cancel, deadline)
+        super().__init__(pool_connections=1, pool_maxsize=1, max_retries=0)
+
+    def init_poolmanager(
+        self,
+        connections: int,
+        maxsize: int,
+        block: bool = False,
+        **pool_kwargs: Any,
+    ) -> None:
+        super().init_poolmanager(connections, maxsize, block=block, **pool_kwargs)
+        self.poolmanager.pool_classes_by_scheme = dict(self._pool_classes)
+
+    def proxy_manager_for(self, proxy: str, **proxy_kwargs: Any) -> Any:
+        manager = super().proxy_manager_for(proxy, **proxy_kwargs)
+        if not proxy.lower().startswith("socks"):
+            manager.pool_classes_by_scheme = dict(self._pool_classes)
+        return manager
 
 
 @contextmanager
@@ -122,17 +241,22 @@ def _get(
     url: str,
     *,
     holder: dict[str, Any] | None = None,
+    cancel: threading.Event | None = None,
+    deadline: float | None = None,
     **kwargs: Any,
 ) -> Iterator[requests.Response]:
     """One GET through the no-redirect-body session, closed with the response.
 
-    ``holder`` publishes the live session and response so the caller can close them
-    when its deadline or the user's Cancel ends the wait; that is what aborts a read
-    that is already in progress. Kept as a module-level seam so the tests can replace
-    the transport without patching ``requests.get``, which would bypass ``Session.send``
-    and the redirect behavior under test.
+    ``holder`` publishes the live socket as soon as TCP connects (before headers arrive),
+    then the live response, so the caller can shut the socket down immediately on Cancel
+    or deadline (#1213). Kept as a module-level seam so unit tests can replace the
+    transport without patching ``requests.get``.
     """
-    session = _NoRedirectBodySession()
+    try:
+        session = _NoRedirectBodySession(holder=holder, cancel=cancel, deadline=deadline)
+    except TypeError:
+        # Unit tests that monkeypatch _NoRedirectBodySession with a zero-arg fake.
+        session = _NoRedirectBodySession()
     if holder is not None:
         holder["session"] = session
     try:
@@ -241,7 +365,13 @@ def parse_response(payload: Any) -> GeocodeResult:
     )
 
 
-def _fetch(text: str, key: str, cancel: threading.Event, out: dict[str, Any]) -> None:
+def _fetch(
+    text: str,
+    key: str,
+    cancel: threading.Event,
+    out: dict[str, Any],
+    deadline: float | None = None,
+) -> None:
     """The request, in a helper thread. Leaves ``body`` or ``error`` in ``out``."""
     try:
         if cancel.is_set():
@@ -249,6 +379,8 @@ def _fetch(text: str, key: str, cancel: threading.Event, out: dict[str, Any]) ->
         with _get(
             _GEOCODE_URL,
             holder=out,
+            cancel=cancel,
+            deadline=deadline,
             params={"address": text, "key": key},
             timeout=(CONNECT_TIMEOUT_S, READ_TIMEOUT_S),
             stream=True,
@@ -268,13 +400,15 @@ def _fetch(text: str, key: str, cancel: threading.Event, out: dict[str, Any]) ->
             for chunk in response.iter_content(chunk_size=_CHUNK_BYTES):
                 if cancel.is_set():
                     return
+                if deadline is not None and time.monotonic() >= deadline:
+                    raise TimeoutError("geocoding deadline exceeded")
                 content.extend(chunk)
                 if len(content) > MAX_RESPONSE_BYTES:
                     raise GeocodingError("The geocoding answer was too large.", "too_large")
             out["body"] = bytes(content)
     except GeocodingError as exc:
         out["error"] = exc
-    except requests.RequestException:
+    except (requests.RequestException, TimeoutError, OSError):
         # Not the exception text: it can contain the request URL, and so the key.
         out["error"] = GeocodingError("Google Geocoding could not be reached.", "unreachable")
     except Exception:
@@ -311,12 +445,12 @@ def geocode_address(
     if cancel is None:
         cancel = threading.Event()
     out: dict[str, Any] = {}
+    deadline = time.monotonic() + DEADLINE_S
     helper = threading.Thread(
-        target=_fetch, args=(text, api_key.strip(), cancel, out), daemon=True,
+        target=_fetch, args=(text, api_key.strip(), cancel, out, deadline), daemon=True,
         name="geocoding-request",
     )
     helper.start()
-    deadline = time.monotonic() + DEADLINE_S
     while helper.is_alive() and not cancel.is_set():
         remaining = deadline - time.monotonic()
         if remaining <= 0:

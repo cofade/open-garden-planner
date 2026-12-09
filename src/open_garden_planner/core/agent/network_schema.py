@@ -128,3 +128,23 @@ class SatelliteBackgroundResult(BaseModel):
         description="The plan's georeference after the call (get_georeference's "
         "'georeference'), whether or not this call bound it."
     )
+
+
+class LocationClimateResult(BaseModel):
+    """Result of ``lookup_location_climate`` (#1172)."""
+
+    last_spring_frost: str | None = Field(
+        description="Typical last spring frost date (MM-DD), or null for frost-free areas."
+    )
+    first_fall_frost: str | None = Field(
+        description="Typical first fall frost date (MM-DD), or null for frost-free areas."
+    )
+    hardiness_zone: str | None = Field(
+        description="Estimated USDA hardiness zone (e.g. '7b'), or null if unavailable."
+    )
+    timezone: str | None = Field(
+        description="IANA time zone name for the coordinates (e.g. 'Europe/Berlin'), or null."
+    )
+    source: str = Field(
+        description="Where the answer came from ('open_meteo_era5' or 'cached')."
+    )

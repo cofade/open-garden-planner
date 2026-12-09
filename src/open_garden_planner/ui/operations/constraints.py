@@ -40,7 +40,7 @@ from open_garden_planner.core.measure_snapper import (
     is_vertex_deformable,
 )
 from open_garden_planner.core.operations import OperationRefused, operation
-from open_garden_planner.ui.operations.resolve import item_is_locked
+from open_garden_planner.ui.operations.resolve import item_is_locked, item_uuid
 
 if TYPE_CHECKING:
     from open_garden_planner.core.commands import AddConstraintCommand, Command
@@ -73,19 +73,15 @@ EDIT_EPSILON_CM = 0.01
 
 #: Every type no GUI tool creates, with the reason. ``add_constraint`` creates
 #: exactly the others (``tests/unit/test_constraint_operations.py`` partitions them).
-EXCLUDED_TYPES: dict[ConstraintType, str] = {
-    _CT.TANGENT: (
-        "TANGENT is only emitted by drawing a polyline that snaps to a circle or arc "
-        "(core/auto_constraint.py, ADR-024); no constraint tool creates it."
-    ),
-}
+EXCLUDED_TYPES: dict[ConstraintType, str] = {}
 CREATABLE_TYPES: frozenset[ConstraintType] = frozenset(set(ConstraintType) - set(EXCLUDED_TYPES))
 
 #: Which anchors each creatable type takes (``a``, ``b``, ``c``), for the refusals.
 _ANCHOR_ROLES: dict[ConstraintType, str] = {
     _CT.DISTANCE: "ab", _CT.HORIZONTAL: "ab", _CT.VERTICAL: "ab",
     _CT.HORIZONTAL_DISTANCE: "ab", _CT.VERTICAL_DISTANCE: "ab", _CT.COINCIDENT: "ab",
-    _CT.POINT_ON_EDGE: "abc", _CT.POINT_ON_CIRCLE: "ab", _CT.ANGLE: "abc",
+    _CT.POINT_ON_EDGE: "abc", _CT.POINT_ON_CIRCLE: "ab", _CT.TANGENT: "abc",
+    _CT.ANGLE: "abc",
     _CT.SYMMETRY_HORIZONTAL: "ab", _CT.SYMMETRY_VERTICAL: "ab", _CT.EDGE_LENGTH: "a",
     _CT.EQUAL: "ab", _CT.PARALLEL: "ab", _CT.PERPENDICULAR: "ab", _CT.FIXED: "a",
 }
@@ -144,7 +140,7 @@ class ConstraintPlan:
 
 def _ref(point: AnchorPoint) -> AnchorRef:
     return AnchorRef(
-        item_id=point.item.item_id,  # type: ignore[attr-defined]
+        item_id=item_uuid(point.item),
         anchor_type=point.anchor_type,
         anchor_index=point.anchor_index,
     )
@@ -283,6 +279,8 @@ def plan_constraint(
         return _plan_point_on_edge(a, b, c, value)
     if t == _CT.POINT_ON_CIRCLE:
         return _plan_point_on_circle(a, b, value)
+    if t == _CT.TANGENT:
+        return _plan_tangent(a, b, c, value)
     if t == _CT.ANGLE:
         assert b is not None and c is not None
         if _same_anchor(a, b) or _same_anchor(b, c) or _same_anchor(a, c):
@@ -336,7 +334,7 @@ def _plan_point_on_edge(
             "polyline (ENDPOINT i and i+1).",
         )
     start, end = edge
-    item_id = b.item.item_id  # type: ignore[attr-defined]
+    item_id = item_uuid(b.item)
     return ConstraintPlan(
         _CT.POINT_ON_EDGE, _ref(a),
         AnchorRef(item_id, b.anchor_type, start), 0.0,
@@ -358,6 +356,41 @@ def _plan_point_on_circle(a: AnchorPoint, b: AnchorPoint | None, value: float | 
     radius = b.item.rect().width() / 2.0
     return ConstraintPlan(
         _CT.POINT_ON_CIRCLE, _ref(a), _ref(b), radius, check_feasible=True
+    )
+
+
+def _plan_tangent(
+    a: AnchorPoint, b: AnchorPoint | None, c: AnchorPoint | None, value: float | None
+) -> ConstraintPlan:
+    """TANGENT: edge (c -> a) of a polyline/polygon is perpendicular to the radius of circle b (#1171)."""
+    from open_garden_planner.ui.canvas.items import CircleItem, PolygonItem, PolylineItem
+
+    assert b is not None and c is not None
+    _no_value(value, _CT.TANGENT, "the radius is the circle's own")
+    if not isinstance(b.item, CircleItem) or b.anchor_type != AnchorType.CENTER:
+        raise OperationRefused(
+            "not_a_circle",
+            "Anchor b of TANGENT must be the CENTER anchor of a circle object.",
+        )
+    if not isinstance(a.item, (PolylineItem, PolygonItem)) or a.item is not c.item:
+        raise OperationRefused(
+            "not_an_edge",
+            "Anchors a and c of TANGENT must be two vertices of the same polyline or polygon.",
+        )
+    vertex_types = (AnchorType.ENDPOINT, AnchorType.CORNER)
+    if a.anchor_type not in vertex_types or c.anchor_type not in vertex_types:
+        raise OperationRefused(
+            "not_an_edge",
+            "Anchors a and c of TANGENT must be ENDPOINT or CORNER anchors of the segment.",
+        )
+    if _same_anchor(a, c):
+        raise OperationRefused(
+            "same_anchor",
+            "Anchors a and c of TANGENT must be two distinct vertices of the segment.",
+        )
+    radius = b.item.rect().width() / 2.0
+    return ConstraintPlan(
+        _CT.TANGENT, _ref(a), _ref(b), radius, anchor_c=_ref(c), check_feasible=True
     )
 
 
@@ -563,7 +596,7 @@ def _plan_intraobject_angle(a: AnchorPoint, b: AnchorPoint, target_deg: float) -
             "Two edges of the same polygon can be made perpendicular only when they are "
             "adjacent (share a vertex).",
         )
-    uid = item.item_id  # type: ignore[attr-defined]
+    uid = item_uuid(item)
     return ConstraintPlan(
         _CT.ANGLE, AnchorRef(uid, kind, p1), AnchorRef(uid, kind, v), target_deg,
         anchor_c=AnchorRef(uid, kind, p2),
@@ -693,7 +726,7 @@ def find_conflicts(
         is_construction = isinstance(item, (ConstructionLineItem, ConstructionCircleItem))
         if not (is_garden or is_construction):
             continue
-        uid = item.item_id  # type: ignore[attr-defined]
+        uid = item_uuid(item)
         item_map[uid] = item
         pos = item.pos()
         item_positions[uid] = (pos.x(), pos.y())

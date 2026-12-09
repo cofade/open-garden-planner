@@ -127,6 +127,52 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             return EditWriteResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=False, idempotent=True)
+        async def scale_polygon(
+            item_id: str,
+            new_width_cm: float | None = None,
+            new_height_cm: float | None = None,
+            anchor: Literal[
+                "center",
+                "top_left",
+                "top_center",
+                "top_right",
+                "middle_left",
+                "middle_right",
+                "bottom_left",
+                "bottom_center",
+                "bottom_right",
+            ] = "center",
+        ) -> EditWriteResult:
+            """Scale a polygon's bounding box in ONE undo step (same as dragging a resize handle).
+
+            Scales all polygon vertices proportionally to ``new_width_cm`` and/or
+            ``new_height_cm`` while keeping the named ``anchor`` fixed. If the polygon
+            is a garden bed or container, plant bed-membership links are reconciled in
+            the same undo step; if it is a HOUSE/GREENHOUSE, its linked roof ridge stays
+            projected on the boundary.
+
+            Fails (nothing changed) for non-polygon items, locked layers, constrained
+            polygons, invalid/out-of-range dimensions, or when the size is unchanged.
+
+            Args:
+                item_id: Stable UUID of a polygon item (from list_objects/get_object).
+                new_width_cm: Target bounding-box width in cm (omit to keep current width).
+                new_height_cm: Target bounding-box height in cm (omit to keep current height).
+                anchor: Fixed reference point on the bounding box (default 'center').
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "scale_polygon",
+                    item_id=item_id,
+                    new_width_cm=new_width_cm,
+                    new_height_cm=new_height_cm,
+                    anchor=anchor,
+                )
+            )
+            return EditWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
                 additive=False, idempotent=False)
         async def rotate_object(
             item_id: str, angle: float, relative: bool = False

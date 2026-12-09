@@ -575,7 +575,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             restores the object and all of the above together. A helper
             (construction) line or circle, an arc or a bezier curve is deleted the same way.
 
-            Fails if the object is a journal pin — not supported yet.
+            Fails if the object is a journal pin — use delete_journal_note instead.
 
             Args:
                 item_id: The object's stable UUID (from list_objects/get_object).
@@ -633,5 +633,46 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call("arrange_object", item_id=item_id, action=action)
+            )
+            return WriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=True, idempotent=False)
+        async def place_plant(
+            x: float,
+            y: float,
+            object_type: Literal["TREE", "SHRUB", "PERENNIAL"] = "PERENNIAL",
+            species: str | None = None,
+            diameter_cm: float | None = None,
+            plant_category: str | None = None,
+        ) -> WriteResult:
+            """Place one plant at (x, y) as one undoable step (same path as a gallery/list drop).
+
+            Looks up a bundled species by name when ``species`` is given and sizes the
+            crown to its mature spread unless ``diameter_cm`` is provided. Auto-links
+            the plant to any enclosing bed/container in the same undo step.
+
+            Fails (nothing changed) when (x, y) is outside the plan, ``object_type`` or
+            ``plant_category`` is invalid, ``diameter_cm`` is out of range, or the
+            active layer is locked.
+
+            Args:
+                x: Centre X in scene cm.
+                y: Centre Y in scene cm; larger is further north.
+                object_type: One of 'TREE', 'SHRUB', 'PERENNIAL'.
+                species: Optional bundled species common or scientific name.
+                diameter_cm: Optional crown diameter in cm (overrides species spread).
+                plant_category: Optional PlantCategory enum name (e.g. 'ROUND_DECIDUOUS').
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "place_plant",
+                    x=x,
+                    y=y,
+                    object_type=object_type,
+                    species=species,
+                    diameter_cm=diameter_cm,
+                    plant_category=plant_category,
+                )
             )
             return WriteResult(**result)

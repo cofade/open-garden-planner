@@ -33,6 +33,7 @@ from open_garden_planner.services.agent.exports import (
     export_dxf_file,
     export_pdf_file,
     export_png_file,
+    export_shopping_list_pdf_file,
     export_svg_file,
     resolve_export_path,
     resolve_input_path,
@@ -275,6 +276,19 @@ def export_csv(
     ))
 
 
+@operation(domain="files", effect="file", gate="write_token",
+           undo="not_undoable", reason=FILE_REASON)
+def export_shopping_list_pdf(
+    ctx: OpContext,
+    *,
+    file_path: str | None = None,
+) -> dict[str, Any]:
+    """Export the shopping list (excluding 'Have' rows) as a formatted PDF (#1172)."""
+    return _writing(lambda: export_shopping_list_pdf_file(
+        ctx.scene, ctx.project_manager, ctx.soil_service, file_path
+    ))
+
+
 # ---------------------------------------------------------------------------
 # Pictures of the plan (#823): File > Export as PNG / SVG
 # ---------------------------------------------------------------------------
@@ -478,8 +492,9 @@ def open_printer(printer_name: str | None) -> QPrinter:
 
 
 @operation(domain="files", effect="read", gate="write_token")
-def list_printers(ctx: OpContext) -> dict[str, Any]:  # noqa: ARG001  (system query)
+def list_printers(ctx: OpContext) -> dict[str, Any]:
     """The printers the system offers and which one is the default."""
+    del ctx
     default = QPrinterInfo.defaultPrinterName() or None
     printers = [
         {
@@ -571,8 +586,9 @@ def print_plan(
 
 
 @operation(domain="files", effect="read", gate="write_token")
-def list_plan_templates(ctx: OpContext) -> dict[str, Any]:  # noqa: ARG001  (app-wide library)
+def list_plan_templates(ctx: OpContext) -> dict[str, Any]:
     """The bundled examples and the owner's own templates (``new_plan_from_template`` opens one)."""
+    del ctx
     from open_garden_planner.config.settings import active_language
     from open_garden_planner.services.example_library import (
         bundled_examples,
@@ -736,8 +752,9 @@ def new_plan_from_template(ctx: OpContext, *, file_path: str, force: bool = Fals
 
 
 @operation(domain="files", effect="read", gate="write_token")
-def list_recent_plans(ctx: OpContext) -> dict[str, Any]:  # noqa: ARG001  (app-wide setting)
+def list_recent_plans(ctx: OpContext) -> dict[str, Any]:
     """The plans File > Open Recent lists, most recent first, and whether each file is still there."""
+    del ctx
     from open_garden_planner.config.settings import get_settings
 
     return {
@@ -750,8 +767,9 @@ def list_recent_plans(ctx: OpContext) -> dict[str, Any]:  # noqa: ARG001  (app-w
 
 @operation(domain="files", effect="app_data", gate="write_token",
            undo="not_undoable", reason=RECENT_REASON)
-def clear_recent_plans(ctx: OpContext) -> dict[str, Any]:  # noqa: ARG001  (app-wide setting)
+def clear_recent_plans(ctx: OpContext) -> dict[str, Any]:
     """Empty File > Open Recent (a settings change; the plan files stay where they are)."""
+    del ctx
     from open_garden_planner.config.settings import get_settings
 
     settings = get_settings()

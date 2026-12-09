@@ -1245,7 +1245,7 @@ def plan_boolean(ctx: OpContext, items: list[Any], operation: str) -> BooleanPla
                 f"{who} holds plants or other linked children; combining it would orphan "
                 "them. Leave it out of item_ids.",
             )
-        if item.parentItem() is not None:  # type: ignore[attr-defined]
+        if getattr(item, "parentItem", lambda: None)() is not None:
             raise BooleanRefused(
                 "group_member",
                 f"{who} is a member of a group; combine the shapes outside the group.",

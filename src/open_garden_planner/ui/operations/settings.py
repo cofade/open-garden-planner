@@ -64,11 +64,12 @@ def _row(spec: SettingSpec) -> dict[str, Any]:
 
 
 @operation(domain="settings", effect="read", gate="open")
-def get_app_settings(ctx: OpContext) -> dict[str, Any]:  # noqa: ARG001  (app-wide settings)
+def get_app_settings(ctx: OpContext) -> dict[str, Any]:
     """Every setting an agent may change, each with its current value.
 
     Reads only the rows of ``core/app_settings.ADJUSTABLE``; nothing outside that table is
     ever read (reading the Agent API token would create one)."""
+    del ctx
     return {"settings": [_row(spec) for spec in ADJUSTABLE]}
 
 
@@ -113,7 +114,7 @@ def set_app_setting(ctx: OpContext, *, key: str, value: Any) -> dict[str, Any]:
 
 @operation(domain="settings", effect="app_data", gate="write_token",
            undo="not_undoable", reason=SETTINGS_REASON)
-def set_address_lookup_allowed(ctx: OpContext, *, allowed: bool) -> dict[str, Any]:  # noqa: ARG001
+def set_address_lookup_allowed(ctx: OpContext, *, allowed: bool) -> dict[str, Any]:
     """Store the user's consent to send an address to Google Geocoding (#1041, ADR-088).
 
     GUI only, and deliberately without an Agent API tool: it is the user's own consent to
@@ -121,6 +122,7 @@ def set_address_lookup_allowed(ctx: OpContext, *, allowed: bool) -> dict[str, An
     ``security``, like the API keys, and ``geocoding_enabled`` is a Group B setting no tool
     may read or change (``core/app_settings.py``). The Preferences dialog's Save runs it.
     """
+    del ctx
     from open_garden_planner.config.settings import get_settings
 
     if not isinstance(allowed, bool):

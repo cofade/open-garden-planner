@@ -202,7 +202,7 @@ def test_the_scan_actually_covers_the_package() -> None:
     # is lowered deliberately (here, with the count) as later packages move sites into
     # operations; it is never lowered to make a red scan pass. #826 group B measured 34.
     g1_sites = sum(sections["G1_constructions"].values())
-    assert g1_sites >= 33, f"only {g1_sites} G1 construction sites outside ui/operations/"
+    assert g1_sites >= 32, f"only {g1_sites} G1 construction sites outside ui/operations/"
     assert sections["G1_stack_calls"].keys() == {
         "execute", "register_applied", "register_applied_with_membership",
     }

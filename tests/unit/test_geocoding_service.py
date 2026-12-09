@@ -554,7 +554,7 @@ def test_a_cancelled_lookup_reports_unreachable_not_bad_answer(
     cancel = threading.Event()
     cancel.set()
 
-    def fetch(_text: str, _key: str, _cancel: Any, out: dict[str, Any]) -> None:
+    def fetch(_text: str, _key: str, _cancel: Any, out: dict[str, Any], *_rest: Any) -> None:
         out["body"] = b"{}"  # a body with no status must not become the reported reason
 
     _inline_thread(monkeypatch)
@@ -570,7 +570,7 @@ def test_a_result_finished_after_the_deadline_is_dropped(
     """A helper that stops inside the final join, after the deadline, is still late."""
     _inline_thread(monkeypatch)
 
-    def fetch(_text: str, _key: str, _cancel: Any, out: dict[str, Any]) -> None:
+    def fetch(_text: str, _key: str, _cancel: Any, out: dict[str, Any], *_rest: Any) -> None:
         out["body"] = b'{"status": "ZERO_RESULTS", "results": []}'
 
     class _Clock:
@@ -631,4 +631,184 @@ def test_a_302_is_refused_through_the_production_session(
     assert caught.value.code == "http"
     assert _Adapter.calls == 1
     assert body_reads == []
+
+
+# --- #1213: loopback partial-header and trickling-body total-deadline / cancel tests ---
+
+
+def _start_loopback_server(
+    handler: Any,
+) -> tuple[str, threading.Event, threading.Thread]:
+    """Start a minimal loopback TCP server on an ephemeral port."""
+    import socket as stdlib_socket
+
+    srv = stdlib_socket.socket(stdlib_socket.AF_INET, stdlib_socket.SOCK_STREAM)
+    srv.setsockopt(stdlib_socket.SOL_SOCKET, stdlib_socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(4)
+    srv.settimeout(0.1)
+    port = srv.getsockname()[1]
+    stop = threading.Event()
+
+    def serve() -> None:
+        try:
+            while not stop.is_set():
+                try:
+                    conn, _ = srv.accept()
+                except TimeoutError:
+                    continue
+                except OSError:
+                    break
+                threading.Thread(
+                    target=handler, args=(conn, stop), daemon=True
+                ).start()
+        finally:
+            srv.close()
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    return f"http://127.0.0.1:{port}/maps/api/geocode/json", stop, thread
+
+
+def _capture_helper_thread(monkeypatch: pytest.MonkeyPatch) -> list[threading.Thread]:
+    """Record every geocoding-request helper thread spawned by geocode_address."""
+    real_thread = threading.Thread
+    created: list[threading.Thread] = []
+
+    def tracking_thread(*args: Any, **kwargs: Any) -> threading.Thread:
+        t = real_thread(*args, **kwargs)
+        if kwargs.get("name") == "geocoding-request":
+            created.append(t)
+        return t
+
+    monkeypatch.setattr(svc.threading, "Thread", tracking_thread)
+    return created
+
+
+@pytest.mark.perf
+@pytest.mark.parametrize("mode", ["deadline", "cancel"])
+def test_loopback_partial_headers_exits_caller_and_helper(
+    monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    """#1213: partial/trickling headers must stop BOTH caller and helper on deadline/cancel."""
+    import time
+
+    connected = threading.Event()
+
+    def partial_header_handler(conn: Any, stop: threading.Event) -> None:
+        try:
+            conn.settimeout(1.0)
+            with pytest.MonkeyPatch.context():
+                try:
+                    conn.recv(4096)
+                except OSError:
+                    return
+            conn.sendall(b"HTTP/1.1 200 OK\r\n")
+            connected.set()
+            # Trickle header lines well past the deadline if not shut down
+            i = 0
+            while not stop.is_set() and i < 60:
+                try:
+                    conn.sendall(f"X-Slow-{i}: value\r\n".encode())
+                except OSError:
+                    break
+                i += 1
+                stop.wait(0.05)
+        finally:
+            conn.close()
+
+    url, stop, srv_thread = _start_loopback_server(partial_header_handler)
+    helpers = _capture_helper_thread(monkeypatch)
+    monkeypatch.setattr(svc, "_GEOCODE_URL", url)
+    monkeypatch.setattr(svc, "READ_TIMEOUT_S", 5.0)
+    monkeypatch.setattr(svc, "CONNECT_TIMEOUT_S", 5.0)
+    monkeypatch.setattr(svc, "DEADLINE_S", 0.35 if mode == "deadline" else 5.0)
+
+    cancel = threading.Event()
+    if mode == "cancel":
+        def trigger_cancel() -> None:
+            connected.wait(2.0)
+            time.sleep(0.05)
+            cancel.set()
+
+        threading.Thread(target=trigger_cancel, daemon=True).start()
+
+    try:
+        started = time.monotonic()
+        with pytest.raises(svc.GeocodingError) as caught:
+            svc.geocode_address("Berlin", api_key=KEY, enabled=True, cancel=cancel)
+        elapsed = time.monotonic() - started
+        assert caught.value.code == "unreachable"
+        assert elapsed < 1.5
+        assert len(helpers) == 1
+        helpers[0].join(timeout=1.5)
+        assert not helpers[0].is_alive(), "helper thread outlived partial-header abort"
+    finally:
+        stop.set()
+        srv_thread.join(timeout=1.0)
+
+
+@pytest.mark.perf
+@pytest.mark.parametrize("mode", ["deadline", "cancel"])
+def test_loopback_trickling_body_exits_caller_and_helper(
+    monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    """#1213: a trickling response body must stop BOTH caller and helper on deadline/cancel."""
+    import time
+
+    body_started = threading.Event()
+
+    def trickling_body_handler(conn: Any, stop: threading.Event) -> None:
+        try:
+            conn.settimeout(1.0)
+            try:
+                conn.recv(4096)
+            except OSError:
+                return
+            conn.sendall(
+                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                b"Content-Length: 4096\r\n\r\n{\"status\":"
+            )
+            body_started.set()
+            i = 0
+            while not stop.is_set() and i < 60:
+                try:
+                    conn.sendall(b" ")
+                except OSError:
+                    break
+                i += 1
+                stop.wait(0.05)
+        finally:
+            conn.close()
+
+    url, stop, srv_thread = _start_loopback_server(trickling_body_handler)
+    helpers = _capture_helper_thread(monkeypatch)
+    monkeypatch.setattr(svc, "_GEOCODE_URL", url)
+    monkeypatch.setattr(svc, "READ_TIMEOUT_S", 5.0)
+    monkeypatch.setattr(svc, "CONNECT_TIMEOUT_S", 5.0)
+    monkeypatch.setattr(svc, "DEADLINE_S", 0.35 if mode == "deadline" else 5.0)
+
+    cancel = threading.Event()
+    if mode == "cancel":
+        def trigger_cancel() -> None:
+            body_started.wait(2.0)
+            time.sleep(0.05)
+            cancel.set()
+
+        threading.Thread(target=trigger_cancel, daemon=True).start()
+
+    try:
+        started = time.monotonic()
+        with pytest.raises(svc.GeocodingError) as caught:
+            svc.geocode_address("Berlin", api_key=KEY, enabled=True, cancel=cancel)
+        elapsed = time.monotonic() - started
+        assert caught.value.code == "unreachable"
+        assert elapsed < 1.5
+        assert len(helpers) == 1
+        helpers[0].join(timeout=1.5)
+        assert not helpers[0].is_alive(), "helper thread outlived trickling-body abort"
+    finally:
+        stop.set()
+        srv_thread.join(timeout=1.0)
+
 

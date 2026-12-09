@@ -186,7 +186,7 @@ SCENARIOS: dict[str, Scenario] = {
                     setup=_conflicting, check=_check_replaced),
         ),
         refusals=(
-            Refusal(_pair_args("TANGENT"), "is only emitted by drawing a polyline", redo=True),
+            Refusal(_pair_args("TANGENT"), "TANGENT takes anchors a and b and c", redo=True),
             Refusal(_pair_args("DISTANCE"), "DISTANCE needs a value in centimetres"),
             Refusal(_pair_args("HORIZONTAL", value=5.0), "HORIZONTAL takes no value"),
             Refusal(_pair_args("DISTANCE", value=250.0, b_anchor_type="CORNER",

@@ -325,6 +325,25 @@ def test_zoom_in_and_out_from_the_menu_zoom_as_the_canvas_always_did(
     assert _visible(window) == canvas_did
 
 
+def test_explicit_zoom_cancels_deferred_initial_fit(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An explicit zoom before the 100 ms startup fit cancels the timer (#1206)."""
+    get_settings().show_welcome_on_startup = False
+    monkeypatch.setattr(QMessageBox, "question",
+                        lambda *_a, **_k: QMessageBox.StandardButton.Discard)
+    monkeypatch.setattr(QMessageBox, "information", lambda *_a, **_k: None)
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    win.show()
+    qtbot.waitExposed(win)
+    try:
+        win.canvas_view.set_zoom(0.5)
+        assert not win._initial_fit_timer.isActive()
+        qtbot.wait(150)
+        assert win.canvas_view.zoom_factor == pytest.approx(0.5)
+    finally:
+        win._stop_agent_api()
+
+
 
 def test_a_switch_takes_true_or_false_only(window: GardenPlannerApp, qtbot: Any) -> None:
     """set_app_setting refuses "true" for a switch; the other P4 tools now do too (#824

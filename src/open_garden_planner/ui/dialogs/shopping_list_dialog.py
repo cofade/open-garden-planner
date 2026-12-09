@@ -43,7 +43,6 @@ from open_garden_planner.models.shopping_list import (
     ShoppingListCategory,
     ShoppingListItem,
 )
-from open_garden_planner.services.pdf_report_service import PdfReportService
 from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import ThemeColors
 
@@ -159,7 +158,11 @@ class ShoppingListDialog(QDialog):
         button_box.addButton(self._csv_button, QDialogButtonBox.ButtonRole.ActionRole)
 
         self._pdf_button = QPushButton(self.tr("Export PDF…"))
-        self._pdf_button.clicked.connect(self._on_export_pdf)
+        bind_signal(
+            self._pdf_button.clicked,
+            self._on_export_pdf,
+            op="export_shopping_list_pdf",
+        )
         button_box.addButton(self._pdf_button, QDialogButtonBox.ButtonRole.ActionRole)
 
         button_box.rejected.connect(self.reject)
@@ -539,15 +542,27 @@ class ShoppingListDialog(QDialog):
         )
         if not path:
             return
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.files import (
+            export_shopping_list_pdf,
+            refusal_messages,
+        )
+
+        context = self._context()
+        if context is None:
+            return
         try:
-            PdfReportService.export_shopping_list_to_pdf(
-                self._exportable_items(), path
+            written = export_shopping_list_pdf(context, file_path=path)
+        except OperationRefused as refused:
+            QMessageBox.critical(
+                self, self.tr("Export failed"), message_for(refusal_messages(), refused)
             )
-        except (RuntimeError, OSError) as exc:
+            return
+        except (RuntimeError, ValueError, OSError) as exc:
             QMessageBox.critical(self, self.tr("Export failed"), str(exc))
             return
         self._status_label.setText(
-            self.tr("Wrote PDF to {path}").format(path=Path(path).name)
+            self.tr("Wrote PDF to {path}").format(path=Path(written["file_path"]).name)
         )
 
 

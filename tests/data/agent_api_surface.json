@@ -9738,6 +9738,7 @@
         "set_object_position",
         "delete_object",
         "arrange_object",
+        "place_plant",
         "delete_objects",
         "move_objects",
         "group_objects",
@@ -9747,6 +9748,7 @@
         "arrange_objects",
         "get_geometry",
         "resize_object",
+        "scale_polygon",
         "rotate_object",
         "set_vertex",
         "add_vertex",
@@ -9864,6 +9866,7 @@
         "remove_from_guild",
         "save_guild_template",
         "save_plan",
+        "export_shopping_list_pdf",
         "export_pdf",
         "export_dxf",
         "export_csv",
@@ -9918,6 +9921,7 @@
         "apply_online_species",
         "fetch_companion_data",
         "load_satellite_background",
+        "lookup_location_climate",
         "get_app_settings",
         "set_app_setting",
         "get_view_state",
@@ -9931,6 +9935,7 @@
         "list_camera_tours",
         "set_workspace_mode",
         "reset_3d_view",
+        "set_3d_camera",
         "set_3d_walk",
         "set_3d_analysis",
         "set_3d_years_ahead",
@@ -9951,7 +9956,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Create one geometric constraint, as the app's constraint tools do (one undoable step).\n\n            The solver then moves objects to satisfy it: \"a is constrained to b\",\n            so a's object moves and b's stays. Anchors are named by object id,\n            anchor type and anchor index (list_anchors); an edge anchor is one\n            of EDGE_TOP, EDGE_BOTTOM, EDGE_LEFT and EDGE_RIGHT. Positions are\n            scene centimetres, CAD Y-up: a positive y is NORTH.\n\n            Anchors and value per constraint_type:\n\n            * DISTANCE: a, b; value = centimetres between them.\n            * HORIZONTAL_DISTANCE / VERTICAL_DISTANCE: a, b; value = the east-west\n              / north-south distance in centimetres.\n            * HORIZONTAL / VERTICAL: a, b; no value (same y / same x).\n            * COINCIDENT: a, b; no value (a moves onto b).\n            * POINT_ON_EDGE: a, then b and c = the two ends of one straight edge\n              (a rectangle's CORNER pairs 0-1, 1-3, 2-3, 0-2; a polygon's CORNER\n              i and i+1; a polyline's ENDPOINT i and i+1); no value.\n            * POINT_ON_CIRCLE: a, b = a circle's CENTER; no value (its radius).\n            * ANGLE: a, b = the corner, c; value = degrees, 1 to 179.\n            * SYMMETRY_HORIZONTAL / SYMMETRY_VERTICAL: a, b; no value (the axis is\n              their midpoint now).\n            * EDGE_LENGTH: a = an edge anchor of a rectangle, polygon or\n              polyline; value = centimetres. A rectangle is resized.\n            * EQUAL: a, b = edge anchors; no value (b's object takes a's size:\n              a circle's radius, a rectangle's width or height, a segment).\n            * PARALLEL / PERPENDICULAR: a, b = edge anchors; no value (b's object\n              turns; two edges of one polygon deform it, and two adjacent edges\n              made PERPENDICULAR become an ANGLE of 90 degrees).\n            * FIXED: a = the object (CENTER); no value. Same as\n              lock_object_position.\n\n            Lengths are 1 to 99999 cm. TANGENT cannot be created (only drawing\n            a polyline onto a circle makes one). Fails if an anchor does not\n            exist, its object is on a hidden or locked layer, the type needs\n            other anchors, a value is missing or not needed, the relation is\n            infeasible even without the constraints in its way, the check for\n            conflicts itself fails, or it conflicts with existing constraints: the\n            error names their ids (also when the conflict is a FIXED lock); pass\n            replace_conflicting=true to remove them in the same step, or\n            remove/edit them first. A refused call changes nothing.\n\n            One Ctrl+Z (or undo) removes the constraint, the moves it made and\n            restores any constraints it replaced.\n\n            Args:\n                constraint_type: One of the type names above.\n                a_item_id: Object of anchor a.\n                a_anchor_type: Anchor type of a (default CENTER).\n                a_anchor_index: Anchor index of a (default 0). For a polygon or\n                    polyline edge the index alone names the edge.\n                b_item_id: Object of anchor b, for types that take b.\n                b_anchor_type: Anchor type of b.\n                b_anchor_index: Anchor index of b.\n                c_item_id: Object of anchor c, for ANGLE and POINT_ON_EDGE.\n                c_anchor_type: Anchor type of c.\n                c_anchor_index: Anchor index of c.\n                value: Centimetres or degrees, for the types listed with a value.\n                replace_conflicting: Remove the constraints this one conflicts\n                    with, in the same undo step.\n            ",
+          "description": "Create one geometric constraint, as the app's constraint tools do (one undoable step).\n\n            The solver then moves objects to satisfy it: \"a is constrained to b\",\n            so a's object moves and b's stays. Anchors are named by object id,\n            anchor type and anchor index (list_anchors); an edge anchor is one\n            of EDGE_TOP, EDGE_BOTTOM, EDGE_LEFT and EDGE_RIGHT. Positions are\n            scene centimetres, CAD Y-up: a positive y is NORTH.\n\n            Anchors and value per constraint_type:\n\n            * DISTANCE: a, b; value = centimetres between them.\n            * HORIZONTAL_DISTANCE / VERTICAL_DISTANCE: a, b; value = the east-west\n              / north-south distance in centimetres.\n            * HORIZONTAL / VERTICAL: a, b; no value (same y / same x).\n            * COINCIDENT: a, b; no value (a moves onto b).\n            * POINT_ON_EDGE: a, then b and c = the two ends of one straight edge\n              (a rectangle's CORNER pairs 0-1, 1-3, 2-3, 0-2; a polygon's CORNER\n              i and i+1; a polyline's ENDPOINT i and i+1); no value.\n            * POINT_ON_CIRCLE: a, b = a circle's CENTER; no value (its radius).\n            * TANGENT: a = contact vertex (ENDPOINT or CORNER) on a polyline/polygon,\n              b = a circle's CENTER, c = the segment's other vertex on the same\n              polyline/polygon; no value (its radius).\n            * ANGLE: a, b = the corner, c; value = degrees, 1 to 179.\n            * SYMMETRY_HORIZONTAL / SYMMETRY_VERTICAL: a, b; no value (the axis is\n              their midpoint now).\n            * EDGE_LENGTH: a = an edge anchor of a rectangle, polygon or\n              polyline; value = centimetres. A rectangle is resized.\n            * EQUAL: a, b = edge anchors; no value (b's object takes a's size:\n              a circle's radius, a rectangle's width or height, a segment).\n            * PARALLEL / PERPENDICULAR: a, b = edge anchors; no value (b's object\n              turns; two edges of one polygon deform it, and two adjacent edges\n              made PERPENDICULAR become an ANGLE of 90 degrees).\n            * FIXED: a = the object (CENTER); no value. Same as\n              lock_object_position.\n\n            Lengths are 1 to 99999 cm. Fails if an anchor does not\n            exist, its object is on a hidden or locked layer, the type needs\n            other anchors, a value is missing or not needed, the relation is\n            infeasible even without the constraints in its way, the check for\n            conflicts itself fails, or it conflicts with existing constraints: the\n            error names their ids (also when the conflict is a FIXED lock); pass\n            replace_conflicting=true to remove them in the same step, or\n            remove/edit them first. A refused call changes nothing.\n\n            One Ctrl+Z (or undo) removes the constraint, the moves it made and\n            restores any constraints it replaced.\n\n            Args:\n                constraint_type: One of the type names above.\n                a_item_id: Object of anchor a.\n                a_anchor_type: Anchor type of a (default CENTER).\n                a_anchor_index: Anchor index of a (default 0). For a polygon or\n                    polyline edge the index alone names the edge.\n                b_item_id: Object of anchor b, for types that take b.\n                b_anchor_type: Anchor type of b.\n                b_anchor_index: Anchor index of b.\n                c_item_id: Object of anchor c, for ANGLE and POINT_ON_EDGE.\n                c_anchor_type: Anchor type of c.\n                c_anchor_index: Anchor index of c.\n                value: Centimetres or degrees, for the types listed with a value.\n                replace_conflicting: Remove the constraints this one conflicts\n                    with, in the same undo step.\n            ",
           "inputSchema": {
             "properties": {
               "a_anchor_index": {
@@ -17064,7 +17069,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Delete one object from the plan (one undoable step).\n\n            Deleting a bed/container detaches its contained plants (kept, not\n            deleted); a HOUSE's linked roof ridge is deleted along with it; any\n            geometric constraint referencing the object is removed. Undo\n            restores the object and all of the above together. A helper\n            (construction) line or circle, an arc or a bezier curve is deleted the same way.\n\n            Fails if the object is a journal pin — not supported yet.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n            ",
+          "description": "Delete one object from the plan (one undoable step).\n\n            Deleting a bed/container detaches its contained plants (kept, not\n            deleted); a HOUSE's linked roof ridge is deleted along with it; any\n            geometric constraint referencing the object is removed. Undo\n            restores the object and all of the above together. A helper\n            (construction) line or circle, an arc or a bezier curve is deleted the same way.\n\n            Fails if the object is a journal pin — use delete_journal_note instead.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n            ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -20076,6 +20081,87 @@
               "output_width_cm"
             ],
             "title": "ImageExportResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Export the shopping list as a formatted PDF file.\n\n        Includes the same rows as the Shopping List dialog's Export PDF button\n        (rows ticked \"Have\" are excluded, and stored prices are applied).\n\n        Args:\n            file_path: Optional destination path (must end in ``.pdf``). Omit to\n                write ``<plan>_shopping_list.pdf`` beside the open plan. The path may start with ~ (your home folder); a relative path is taken from the open plan's folder. The file gets the .pdf suffix (a different suffix is replaced). An existing file is overwritten. Paths on other computers and names containing ':' are refused.\n        ",
+          "inputSchema": {
+            "properties": {
+              "file_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "File Path"
+              }
+            },
+            "title": "export_shopping_list_pdfArguments",
+            "type": "object"
+          },
+          "name": "export_shopping_list_pdf",
+          "outputSchema": {
+            "description": "Result of a file-producing Agent API tool (export_pdf/export_dxf/export_csv/save_plan).",
+            "properties": {
+              "file_path": {
+                "description": "Absolute path of the file written.",
+                "title": "File Path",
+                "type": "string"
+              },
+              "format": {
+                "description": "File format written.",
+                "enum": [
+                  "pdf",
+                  "dxf",
+                  "csv",
+                  "ogp"
+                ],
+                "title": "Format",
+                "type": "string"
+              },
+              "previous_file_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The project's prior current_file (save_plan only), if this call changed it — e.g. a save-as to a new path. Null if unchanged or not applicable.",
+                "title": "Previous File Path"
+              },
+              "row_count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Rows written, for export_csv only; null otherwise.",
+                "title": "Row Count"
+              }
+            },
+            "required": [
+              "file_path",
+              "format"
+            ],
+            "title": "ExportResult",
             "type": "object"
           }
         },
@@ -28725,6 +28811,101 @@
           "annotations": {
             "destructiveHint": false,
             "idempotentHint": true,
+            "openWorldHint": true,
+            "readOnlyHint": false
+          },
+          "description": "Look up frost dates, USDA hardiness zone and time zone for GPS coordinates.\n\n            Queries Open-Meteo ERA5 (or the local climate cache) using the same lookup\n            as the Location dialog's 'Lookup from Coordinates' button. Changes nothing\n            in the plan; pass the returned values to ``set_garden_location`` to apply them.\n\n            Fails if latitude is outside [-90, 90], longitude is outside [-180, 180],\n            or the climate service cannot be reached.\n\n            Args:\n                latitude: Latitude in decimal degrees (-90 to 90).\n                longitude: Longitude in decimal degrees (-180 to 180).\n            ",
+          "inputSchema": {
+            "properties": {
+              "latitude": {
+                "title": "Latitude",
+                "type": "number"
+              },
+              "longitude": {
+                "title": "Longitude",
+                "type": "number"
+              }
+            },
+            "required": [
+              "latitude",
+              "longitude"
+            ],
+            "title": "lookup_location_climateArguments",
+            "type": "object"
+          },
+          "name": "lookup_location_climate",
+          "outputSchema": {
+            "description": "Result of ``lookup_location_climate`` (#1172).",
+            "properties": {
+              "first_fall_frost": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Typical first fall frost date (MM-DD), or null for frost-free areas.",
+                "title": "First Fall Frost"
+              },
+              "hardiness_zone": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Estimated USDA hardiness zone (e.g. '7b'), or null if unavailable.",
+                "title": "Hardiness Zone"
+              },
+              "last_spring_frost": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Typical last spring frost date (MM-DD), or null for frost-free areas.",
+                "title": "Last Spring Frost"
+              },
+              "source": {
+                "description": "Where the answer came from ('open_meteo_era5' or 'cached').",
+                "title": "Source",
+                "type": "string"
+              },
+              "timezone": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "IANA time zone name for the coordinates (e.g. 'Europe/Berlin'), or null.",
+                "title": "Timezone"
+              }
+            },
+            "required": [
+              "last_spring_frost",
+              "first_fall_frost",
+              "hardiness_zone",
+              "timezone",
+              "source"
+            ],
+            "title": "LocationClimateResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": true
           },
@@ -31458,6 +31639,367 @@
         {
           "annotations": {
             "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Place one plant at (x, y) as one undoable step (same path as a gallery/list drop).\n\n            Looks up a bundled species by name when ``species`` is given and sizes the\n            crown to its mature spread unless ``diameter_cm`` is provided. Auto-links\n            the plant to any enclosing bed/container in the same undo step.\n\n            Fails (nothing changed) when (x, y) is outside the plan, ``object_type`` or\n            ``plant_category`` is invalid, ``diameter_cm`` is out of range, or the\n            active layer is locked.\n\n            Args:\n                x: Centre X in scene cm.\n                y: Centre Y in scene cm; larger is further north.\n                object_type: One of 'TREE', 'SHRUB', 'PERENNIAL'.\n                species: Optional bundled species common or scientific name.\n                diameter_cm: Optional crown diameter in cm (overrides species spread).\n                plant_category: Optional PlantCategory enum name (e.g. 'ROUND_DECIDUOUS').\n            ",
+          "inputSchema": {
+            "properties": {
+              "diameter_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Diameter Cm"
+              },
+              "object_type": {
+                "default": "PERENNIAL",
+                "enum": [
+                  "TREE",
+                  "SHRUB",
+                  "PERENNIAL"
+                ],
+                "title": "Object Type",
+                "type": "string"
+              },
+              "plant_category": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Plant Category"
+              },
+              "species": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Species"
+              },
+              "x": {
+                "title": "X",
+                "type": "number"
+              },
+              "y": {
+                "title": "Y",
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "title": "place_plantArguments",
+            "type": "object"
+          },
+          "name": "place_plant",
+          "outputSchema": {
+            "description": "Result of a scene-mutating Agent API write tool.\n\nShared by every write tool; fields that don't apply to a given action carry\ntheir documented null/zero default.",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "create",
+                  "move",
+                  "delete",
+                  "resize",
+                  "rotate",
+                  "set_species",
+                  "set_parent_bed",
+                  "set_position",
+                  "set_vertex",
+                  "add_vertex",
+                  "delete_vertex",
+                  "arrange",
+                  "set_object_layer",
+                  "create_layer",
+                  "rename_layer",
+                  "delete_layer",
+                  "set_active_layer",
+                  "set_layer_property",
+                  "set_succession_plan",
+                  "record_soil_test"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "bed_membership_changed": {
+                "default": false,
+                "description": "True if this call changed which bed the addressed PLANT belongs to. For move/set_position, that reparenting happened inside the SAME undo step as the move (the move command reconciles membership). For set_parent_bed it is always true and is the whole point of the call — still ONE undo step, since changing the link is the operation rather than a side effect of it. Always false for create (a new plant's link is established inside the single create step — see new_parent_bed_id), for resize/rotate of a plant, and for set_species. A resize or rotate of a BED can unlink or relink that bed's plants (issue #443) — that is reported by those plants' own state, never as this field on the bed's response.",
+                "title": "Bed Membership Changed",
+                "type": "boolean"
+              },
+              "children_moved": {
+                "default": 0,
+                "description": "Contained plants moved along with this object, e.g. moving or absolutely positioning a bed carries its plants. Move/set_position only — always 0 for every other action. Note resize does NOT move a bed's plants: they stay where they are, but the bed's new geometry re-decides which plants it holds (a plant the bed no longer contains is unlinked in the same undo step, and its sun/3D base follows).",
+                "title": "Children Moved",
+                "type": "integer"
+              },
+              "constraints_removed": {
+                "default": 0,
+                "description": "Geometric constraints removed because they referenced this object (delete only). Every geometry write except delete refuses a constrained object instead; get_geometry exposes the blocking records.",
+                "title": "Constraints Removed",
+                "type": "integer"
+              },
+              "height": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting height in cm (resize only; null for a round object and for every other action).",
+                "title": "Height"
+              },
+              "item_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Stable UUID of the object that was modified — for 'create', the newly assigned id of the object just created. Null for the layer-level actions (create_layer/rename_layer/delete_layer/set_active_layer/set_layer_property), which address a layer, not an object — see layer_id.",
+                "title": "Item Id"
+              },
+              "layer_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The layer this action addressed or moved things to: for set_object_layer, the object's new layer; for the layer-level actions (create_layer/rename_layer/delete_layer/set_active_layer/set_layer_property), the layer acted on (for create_layer, its newly assigned id). Null for every other action.",
+                "title": "Layer Id"
+              },
+              "link_is_geometric": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "For set_parent_bed: whether the plant is also physically inside the bed it was linked to. False means the link is valid but the plant sits outside the bed's outline — deliberately allowed (the app's own Link action does the same), but worth telling the user about. It is the app's own link test, and since issue #443 it asks the SAME standing point the sun study and the 3D view use: the plant's stable geometric centre, which no warning badge, selection or spacing ring can move, so this answer and the containment half of the lift always agree. True does NOT by itself mean the plant is lifted: the parent must also be a visible soil container with a resolved height (a trellis, an in-ground bed, a hidden parent or a container without a height stands the plant on the ground even when this is true). Null for a detach and for every other action.",
+                "title": "Link Is Geometric"
+              },
+              "linked_items_created": {
+                "default": 0,
+                "description": "Extra items created alongside the requested object because they are structurally linked to it — currently a HOUSE's auto-created roof ridge (create only, always 0 for every other action). The whole group is still exactly ONE undo step.",
+                "title": "Linked Items Created",
+                "type": "integer"
+              },
+              "linked_items_deleted": {
+                "default": 0,
+                "description": "Other items deleted alongside this one because they were structurally linked to it — currently a HOUSE's roof ridge (delete only, always 0 for move/set_position).",
+                "title": "Linked Items Deleted",
+                "type": "integer"
+              },
+              "new_parent_bed_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The bed the plant now belongs to: for create, the bed it was placed inside (null if it landed outside every bed); for move/set_position, its new parent when bed_membership_changed is true; for set_parent_bed, the bed just linked. Null if it left a bed (including a set_parent_bed detach), is unchanged, or is not a plant.",
+                "title": "New Parent Bed Id"
+              },
+              "objects_moved": {
+                "default": 0,
+                "description": "Objects that were moved to the replacement layer because their layer was deleted (delete_layer only, always 0 for every other action). Deleting a layer never deletes its objects — they survive on a sibling layer, inside the same single undo step.",
+                "title": "Objects Moved",
+                "type": "integer"
+              },
+              "radius": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting radius in cm (resize of a round object only; null for rectangular objects and every other action).",
+                "title": "Radius"
+              },
+              "rotation_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting rotation in degrees, normalised to [0, 360) (rotate only; null for every other action). Positive angles turn the object COUNTER-CLOCKWISE on screen — e.g. an object pointing east points north after +90.",
+                "title": "Rotation Deg"
+              },
+              "species_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The plant's resulting species (its scientific name, the canonical key used throughout the plan) after set_species; null when the species was cleared and for every other action.",
+                "title": "Species Key"
+              },
+              "stack_index": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting position after arrange (0-based, bottom→top, within the object's layer — same meaning as ObjectRef.stack_index); null for every other action.",
+                "title": "Stack Index"
+              },
+              "undo_description": {
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "vertex_count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Vertex count after a polygon/polyline vertex write; null for every other action.",
+                "title": "Vertex Count"
+              },
+              "vertex_index": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Affected or inserted vertex index for set_vertex/add_vertex; the removed index for delete_vertex. Null for every other action.",
+                "title": "Vertex Index"
+              },
+              "vertex_x_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Actual resulting scene-frame X coordinate of the affected vertex. A ROOF_RIDGE request may be projected onto its owning HOUSE boundary, so this is the applied result rather than the request echo.",
+                "title": "Vertex X Cm"
+              },
+              "vertex_y_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Actual resulting scene-frame Y coordinate of the affected vertex.",
+                "title": "Vertex Y Cm"
+              },
+              "width": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting width in cm (resize only; null for a round object, which reports 'radius' instead, and for every other action).",
+                "title": "Width"
+              },
+              "x": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting object centre X in scene cm. Reported by every action that leaves the object in place (create, move, set_position, resize, rotate, vertex writes, set_species, set_parent_bed); null for delete and layer-level actions.",
+                "title": "X"
+              },
+              "y": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting object centre Y in scene cm (Y-up: a larger y is further north). Same actions as x; null for delete and layer-level actions.",
+                "title": "Y"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description"
+            ],
+            "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
             "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": true
@@ -31918,7 +32460,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Start recording a camera tour of the 3D view to a video or PNG frames.\n\n            RETURNS AT ONCE with 'started': the recording runs in the background, from\n            seconds to many minutes. Poll get_3d_state: frames_done / frames_total show the\n            progress, and recording false with last_recording says how it ended\n            (cancel_3d_recording stops it). While it runs the plan's date and the camera\n            are driven by the recording and every other 3D tool is refused.\n\n            motion 'orbit' circles a point on the ground: give ONE key whose eye is where\n            the camera starts and whose target is the point circled (its height 0); turns\n            and clockwise shape it. With no keys it orbits what the owner's view looks at.\n            motion 'path' flies a smooth path through two or more keys in order (closed\n            returns to the first). motion 'held' keeps one camera still (one key, or the\n            owner's view). Positions are scene centimetres: east, north (+y), height.\n\n            An mp4 file_path is a file; for 'png' it is a FOLDER (created, and refused\n            when it already holds another tour's frames), so the suffix and overwrite\n            clauses below do not apply to it. The path may start with ~ (your home folder); a relative path is taken from the open plan's folder. The file gets the .mp4 suffix (a different suffix is replaced). An existing file is overwritten. Paths on other computers and names containing ':' are refused. Not an undo step. The video is\n            rendered at the plan's date, time and weather as they are.\n\n            Fails with the blocker's sentence (not_open, warming_up, unavailable, memory)\n            when the 3D view cannot render now, if a recording already runs, if a value is\n            outside its limits (duration_s 1 to 600, turns 0.25 to 4, fps and size as\n            listed), if the keys do not fit the motion, if an orbit's target is not on the\n            ground, if file_path is empty, if no file can be written in the folder\n            (protected or read-only: checked before it starts), if the MP4 encoder cannot\n            start (use 'png'), or\n            while the fullscreen preview is on (it hides the recording's notice and Cancel\n            from the user; leave it with set_view_state(fullscreen_preview=false) first).\n\n            Args:\n                file_path: Optional output path or folder; omit for a default name next to\n                    the plan.\n                format: 'mp4' (video) or 'png' (a numbered frame per picture).\n                motion: 'orbit', 'path' or 'held'.\n                keys: Camera keys, each {eye: [e, n, h], target: [e, n, h], fov_deg}.\n                duration_s: Length in seconds, 1 to 600. Default: 30 s per turn for an\n                    orbit, 12 s otherwise.\n                fps: Frames per second.\n                size: Picture size in pixels.\n                turns: Orbit turns, 0.25 to 4 (orbit only).\n                clockwise: Orbit direction (orbit only).\n                closed: A path returns to its first key (path only).\n            ",
+          "description": "Start recording a camera tour of the 3D view to a video or PNG frames.\n\n            RETURNS AT ONCE with 'started': the recording runs in the background, from\n            seconds to many minutes. Poll get_3d_state: frames_done / frames_total show the\n            progress, and recording false with last_recording says how it ended\n            (cancel_3d_recording stops it). While it runs the plan's date and the camera\n            are driven by the recording and every other 3D tool is refused.\n\n            Pass ``tour_name`` (from list_camera_tours) to record a saved camera tour\n            exactly as the Camera Tour dialog does, including its motion, duration, fps,\n            size and time-lapse date/time range (mutually exclusive with ``keys``).\n            Otherwise, motion 'orbit' circles a point on the ground (one key or the\n            owner's view; turns and clockwise shape it); motion 'path' flies through two\n            or more keys in order (closed returns to the first); motion 'hold' (or\n            legacy 'held') keeps one camera still (one key, or the owner's view).\n            Positions are scene centimetres: east, north (+y), height.\n\n            An mp4 file_path is a file; for 'png' it is a FOLDER (created, and refused\n            when it already holds another tour's frames), so the suffix and overwrite\n            clauses below do not apply to it. The path may start with ~ (your home folder); a relative path is taken from the open plan's folder. The file gets the .mp4 suffix (a different suffix is replaced). An existing file is overwritten. Paths on other computers and names containing ':' are refused. Not an undo step. Unless a\n            saved tour specifies a time-lapse range, the video is rendered at the plan's\n            date, time and weather as they are.\n\n            Fails with the blocker's sentence (not_open, warming_up, unavailable, memory)\n            when the 3D view cannot render now, if a recording already runs, if tour_name\n            is unknown or combined with keys, if a value is outside its limits\n            (duration_s 1 to 600, turns 0.25 to 4, fps and size as listed), if the keys\n            do not fit the motion, if an orbit's target is not on the ground, if\n            file_path is empty, if no file can be written in the folder (protected or\n            read-only: checked before it starts), if the MP4 encoder cannot start (use\n            'png'), or while the fullscreen preview is on (it hides the recording's\n            notice and Cancel from the user; leave it with\n            set_view_state(fullscreen_preview=false) first).\n\n            Args:\n                file_path: Optional output path or folder; omit for a default name next to\n                    the plan.\n                format: 'mp4' (video) or 'png' (a numbered frame per picture).\n                motion: 'orbit', 'path', 'hold' (or 'held'). Ignored when tour_name is set.\n                keys: Camera keys, each {eye: [e, n, h], target: [e, n, h], fov_deg}.\n                duration_s: Length in seconds, 1 to 600. Default: 30 s per turn for an\n                    orbit, 12 s otherwise.\n                fps: Frames per second.\n                size: Picture size in pixels.\n                turns: Orbit turns, 0.25 to 4 (orbit only).\n                clockwise: Orbit direction (orbit only).\n                closed: A path returns to its first key (path only).\n                tour_name: Optional saved camera tour name (from list_camera_tours);\n                    mutually exclusive with keys.\n            ",
           "inputSchema": {
             "$defs": {
               "TourCameraKey": {
@@ -32035,6 +32577,7 @@
                 "enum": [
                   "orbit",
                   "path",
+                  "hold",
                   "held"
                 ],
                 "title": "Motion",
@@ -32050,6 +32593,18 @@
                 ],
                 "title": "Size",
                 "type": "string"
+              },
+              "tour_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tour Name"
               },
               "turns": {
                 "default": 1.0,
@@ -37587,6 +38142,405 @@
         },
         {
           "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Scale a polygon's bounding box in ONE undo step (same as dragging a resize handle).\n\n            Scales all polygon vertices proportionally to ``new_width_cm`` and/or\n            ``new_height_cm`` while keeping the named ``anchor`` fixed. If the polygon\n            is a garden bed or container, plant bed-membership links are reconciled in\n            the same undo step; if it is a HOUSE/GREENHOUSE, its linked roof ridge stays\n            projected on the boundary.\n\n            Fails (nothing changed) for non-polygon items, locked layers, constrained\n            polygons, invalid/out-of-range dimensions, or when the size is unchanged.\n\n            Args:\n                item_id: Stable UUID of a polygon item (from list_objects/get_object).\n                new_width_cm: Target bounding-box width in cm (omit to keep current width).\n                new_height_cm: Target bounding-box height in cm (omit to keep current height).\n                anchor: Fixed reference point on the bounding box (default 'center').\n            ",
+          "inputSchema": {
+            "properties": {
+              "anchor": {
+                "default": "center",
+                "enum": [
+                  "center",
+                  "top_left",
+                  "top_center",
+                  "top_right",
+                  "middle_left",
+                  "middle_right",
+                  "bottom_left",
+                  "bottom_center",
+                  "bottom_right"
+                ],
+                "title": "Anchor",
+                "type": "string"
+              },
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "new_height_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "New Height Cm"
+              },
+              "new_width_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "New Width Cm"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "scale_polygonArguments",
+            "type": "object"
+          },
+          "name": "scale_polygon",
+          "outputSchema": {
+            "$defs": {
+              "MovedObject": {
+                "description": "One object a geometry write changed, with its centre before and after (#825).",
+                "properties": {
+                  "item_id": {
+                    "description": "Stable UUID of the object.",
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "new_x": {
+                    "description": "Centre X after the call, scene cm.",
+                    "title": "New X",
+                    "type": "number"
+                  },
+                  "new_y": {
+                    "description": "Centre Y after the call, scene cm (Y-up).",
+                    "title": "New Y",
+                    "type": "number"
+                  },
+                  "old_x": {
+                    "description": "Centre X before the call, scene cm.",
+                    "title": "Old X",
+                    "type": "number"
+                  },
+                  "old_y": {
+                    "description": "Centre Y before the call, scene cm (Y-up).",
+                    "title": "Old Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "old_x",
+                  "old_y",
+                  "new_x",
+                  "new_y"
+                ],
+                "title": "MovedObject",
+                "type": "object"
+              }
+            },
+            "description": "``WriteResult`` of a geometry write that can move constraint partners (#825).\n\nReturned by move_object, set_object_position, resize_object, rotate_object,\nset_vertex, add_vertex, delete_vertex and set_species: since #825 they accept a\nconstrained object and move its partners as the app's own edit does, in the same\nundo step, so the result lists every object the call changed. Its own model, so the\nother write tools' published output schemas are unchanged.",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "create",
+                  "move",
+                  "delete",
+                  "resize",
+                  "rotate",
+                  "set_species",
+                  "set_parent_bed",
+                  "set_position",
+                  "set_vertex",
+                  "add_vertex",
+                  "delete_vertex",
+                  "arrange",
+                  "set_object_layer",
+                  "create_layer",
+                  "rename_layer",
+                  "delete_layer",
+                  "set_active_layer",
+                  "set_layer_property",
+                  "set_succession_plan",
+                  "record_soil_test"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "bed_membership_changed": {
+                "default": false,
+                "description": "True if this call changed which bed the addressed PLANT belongs to. For move/set_position, that reparenting happened inside the SAME undo step as the move (the move command reconciles membership). For set_parent_bed it is always true and is the whole point of the call — still ONE undo step, since changing the link is the operation rather than a side effect of it. Always false for create (a new plant's link is established inside the single create step — see new_parent_bed_id), for resize/rotate of a plant, and for set_species. A resize or rotate of a BED can unlink or relink that bed's plants (issue #443) — that is reported by those plants' own state, never as this field on the bed's response.",
+                "title": "Bed Membership Changed",
+                "type": "boolean"
+              },
+              "children_moved": {
+                "default": 0,
+                "description": "Contained plants moved along with this object, e.g. moving or absolutely positioning a bed carries its plants. Move/set_position only — always 0 for every other action. Note resize does NOT move a bed's plants: they stay where they are, but the bed's new geometry re-decides which plants it holds (a plant the bed no longer contains is unlinked in the same undo step, and its sun/3D base follows).",
+                "title": "Children Moved",
+                "type": "integer"
+              },
+              "constraints_removed": {
+                "default": 0,
+                "description": "Geometric constraints removed because they referenced this object (delete only). Every geometry write except delete refuses a constrained object instead; get_geometry exposes the blocking records.",
+                "title": "Constraints Removed",
+                "type": "integer"
+              },
+              "height": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting height in cm (resize only; null for a round object and for every other action).",
+                "title": "Height"
+              },
+              "item_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Stable UUID of the object that was modified — for 'create', the newly assigned id of the object just created. Null for the layer-level actions (create_layer/rename_layer/delete_layer/set_active_layer/set_layer_property), which address a layer, not an object — see layer_id.",
+                "title": "Item Id"
+              },
+              "layer_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The layer this action addressed or moved things to: for set_object_layer, the object's new layer; for the layer-level actions (create_layer/rename_layer/delete_layer/set_active_layer/set_layer_property), the layer acted on (for create_layer, its newly assigned id). Null for every other action.",
+                "title": "Layer Id"
+              },
+              "link_is_geometric": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "For set_parent_bed: whether the plant is also physically inside the bed it was linked to. False means the link is valid but the plant sits outside the bed's outline — deliberately allowed (the app's own Link action does the same), but worth telling the user about. It is the app's own link test, and since issue #443 it asks the SAME standing point the sun study and the 3D view use: the plant's stable geometric centre, which no warning badge, selection or spacing ring can move, so this answer and the containment half of the lift always agree. True does NOT by itself mean the plant is lifted: the parent must also be a visible soil container with a resolved height (a trellis, an in-ground bed, a hidden parent or a container without a height stands the plant on the ground even when this is true). Null for a detach and for every other action.",
+                "title": "Link Is Geometric"
+              },
+              "linked_items_created": {
+                "default": 0,
+                "description": "Extra items created alongside the requested object because they are structurally linked to it — currently a HOUSE's auto-created roof ridge (create only, always 0 for every other action). The whole group is still exactly ONE undo step.",
+                "title": "Linked Items Created",
+                "type": "integer"
+              },
+              "linked_items_deleted": {
+                "default": 0,
+                "description": "Other items deleted alongside this one because they were structurally linked to it — currently a HOUSE's roof ridge (delete only, always 0 for move/set_position).",
+                "title": "Linked Items Deleted",
+                "type": "integer"
+              },
+              "moved_objects": {
+                "description": "Every object the call changed, with its centre before and after: the object addressed, the plants a moved bed carried, and every constraint partner the solver moved or resized (an EQUAL partner of a resize keeps its centre). The whole list is the ONE undo step. Empty when nothing changed.",
+                "items": {
+                  "$ref": "#/$defs/MovedObject"
+                },
+                "title": "Moved Objects",
+                "type": "array"
+              },
+              "new_parent_bed_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The bed the plant now belongs to: for create, the bed it was placed inside (null if it landed outside every bed); for move/set_position, its new parent when bed_membership_changed is true; for set_parent_bed, the bed just linked. Null if it left a bed (including a set_parent_bed detach), is unchanged, or is not a plant.",
+                "title": "New Parent Bed Id"
+              },
+              "objects_moved": {
+                "default": 0,
+                "description": "Objects that were moved to the replacement layer because their layer was deleted (delete_layer only, always 0 for every other action). Deleting a layer never deletes its objects — they survive on a sibling layer, inside the same single undo step.",
+                "title": "Objects Moved",
+                "type": "integer"
+              },
+              "radius": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting radius in cm (resize of a round object only; null for rectangular objects and every other action).",
+                "title": "Radius"
+              },
+              "rotation_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting rotation in degrees, normalised to [0, 360) (rotate only; null for every other action). Positive angles turn the object COUNTER-CLOCKWISE on screen — e.g. an object pointing east points north after +90.",
+                "title": "Rotation Deg"
+              },
+              "species_key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The plant's resulting species (its scientific name, the canonical key used throughout the plan) after set_species; null when the species was cleared and for every other action.",
+                "title": "Species Key"
+              },
+              "stack_index": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting position after arrange (0-based, bottom→top, within the object's layer — same meaning as ObjectRef.stack_index); null for every other action.",
+                "title": "Stack Index"
+              },
+              "undo_description": {
+                "description": "Stable English label of the primary undo step this created (the user can reverse it with Ctrl+Z; a reparent caused by move/set_position rides in that SAME step). set_active_layer is the one action with no undo step — the active layer is session state, not a document change — and says so here.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "vertex_count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Vertex count after a polygon/polyline vertex write; null for every other action.",
+                "title": "Vertex Count"
+              },
+              "vertex_index": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Affected or inserted vertex index for set_vertex/add_vertex; the removed index for delete_vertex. Null for every other action.",
+                "title": "Vertex Index"
+              },
+              "vertex_x_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Actual resulting scene-frame X coordinate of the affected vertex. A ROOF_RIDGE request may be projected onto its owning HOUSE boundary, so this is the applied result rather than the request echo.",
+                "title": "Vertex X Cm"
+              },
+              "vertex_y_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Actual resulting scene-frame Y coordinate of the affected vertex.",
+                "title": "Vertex Y Cm"
+              },
+              "width": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting width in cm (resize only; null for a round object, which reports 'radius' instead, and for every other action).",
+                "title": "Width"
+              },
+              "x": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting object centre X in scene cm. Reported by every action that leaves the object in place (create, move, set_position, resize, rotate, vertex writes, set_species, set_parent_bed); null for delete and layer-level actions.",
+                "title": "X"
+              },
+              "y": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Resulting object centre Y in scene cm (Y-up: a larger y is further north). Same actions as x; null for delete and layer-level actions.",
+                "title": "Y"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description"
+            ],
+            "title": "EditWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
             "destructiveHint": false,
             "idempotentHint": true,
             "openWorldHint": false,
@@ -38263,6 +39217,213 @@
               "action"
             ],
             "title": "ThreeDChange",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Move the live 3D camera (orbit pose or walk-mode position/heading).\n\n            Pass any subset of orbit parameters (target_x_cm, target_y_cm, distance_cm,\n            azimuth_deg, elevation_deg) while in orbit mode, OR walk parameters\n            (eye_x_cm, eye_y_cm, heading_deg) while in walk mode; omitted fields stay\n            unchanged. Returns the clamped pose now shown so a following save_3d_photo\n            frames that exact view. Not an undo step.\n\n            Fails if the 3D view is not running and showing, while a recording runs,\n            when nothing is given, when orbit and walk parameters are mixed or do not\n            match the active mode, or when a value is out of range or not finite.\n\n            Args:\n                target_x_cm: Orbit look-at east coordinate in scene cm.\n                target_y_cm: Orbit look-at north coordinate in scene cm.\n                distance_cm: Orbit camera distance in cm (50 to 60000).\n                azimuth_deg: Orbit compass yaw in degrees (0 = north, 90 = east).\n                elevation_deg: Orbit downward tilt in degrees (5 to 89).\n                eye_x_cm: Walk-mode eye east coordinate in scene cm.\n                eye_y_cm: Walk-mode eye north coordinate in scene cm.\n                heading_deg: Walk-mode compass heading in degrees (0 = north, 90 = east).\n            ",
+          "inputSchema": {
+            "properties": {
+              "azimuth_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Azimuth Deg"
+              },
+              "distance_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Distance Cm"
+              },
+              "elevation_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Elevation Deg"
+              },
+              "eye_x_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Eye X Cm"
+              },
+              "eye_y_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Eye Y Cm"
+              },
+              "heading_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Heading Deg"
+              },
+              "target_x_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Target X Cm"
+              },
+              "target_y_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Target Y Cm"
+              }
+            },
+            "title": "set_3d_cameraArguments",
+            "type": "object"
+          },
+          "name": "set_3d_camera",
+          "outputSchema": {
+            "description": "Result of ``set_3d_camera`` (#1173): the clamped pose now shown.",
+            "properties": {
+              "action": {
+                "const": "set_3d_camera",
+                "description": "The tool that ran.",
+                "title": "Action",
+                "type": "string"
+              },
+              "azimuth_deg": {
+                "description": "Orbit compass yaw in degrees (0 = north, 90 = east).",
+                "title": "Azimuth Deg",
+                "type": "number"
+              },
+              "distance_cm": {
+                "description": "Orbit camera distance from target in cm.",
+                "title": "Distance Cm",
+                "type": "number"
+              },
+              "elevation_deg": {
+                "description": "Orbit downward pitch angle in degrees (5 to 89).",
+                "title": "Elevation Deg",
+                "type": "number"
+              },
+              "eye_x_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walk-mode eye east coordinate in scene cm (walk mode only).",
+                "title": "Eye X Cm"
+              },
+              "eye_y_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walk-mode eye north coordinate in scene cm (walk mode only).",
+                "title": "Eye Y Cm"
+              },
+              "heading_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walk-mode compass heading in degrees (walk mode only).",
+                "title": "Heading Deg"
+              },
+              "mode": {
+                "description": "Active camera mode ('orbit' or 'walk').",
+                "enum": [
+                  "orbit",
+                  "walk"
+                ],
+                "title": "Mode",
+                "type": "string"
+              },
+              "target_x_cm": {
+                "description": "Orbit look-at east coordinate in scene cm.",
+                "title": "Target X Cm",
+                "type": "number"
+              },
+              "target_y_cm": {
+                "description": "Orbit look-at north coordinate in scene cm.",
+                "title": "Target Y Cm",
+                "type": "number"
+              }
+            },
+            "required": [
+              "action",
+              "mode",
+              "target_x_cm",
+              "target_y_cm",
+              "distance_cm",
+              "azimuth_deg",
+              "elevation_deg"
+            ],
+            "title": "CameraPoseChanged",
             "type": "object"
           }
         },

@@ -1,0 +1,156 @@
+"""Integration tests for multi-select and bulk delete in CustomPlantsDialog (#1193)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from PyQt6.QtCore import QItemSelectionModel, Qt
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QMessageBox, QTableWidget
+
+from open_garden_planner.models.plant_data import PlantSpeciesData
+from open_garden_planner.services.plant_library import PlantLibrary
+from open_garden_planner.ui.dialogs.custom_plants_dialog import CustomPlantsDialog
+
+
+@pytest.fixture
+def isolated_library(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> PlantLibrary:
+    """Provide an isolated PlantLibrary backed by a temp directory."""
+    monkeypatch.setattr(
+        "open_garden_planner.services.plant_library.get_app_data_dir",
+        lambda: tmp_path,
+    )
+    lib = PlantLibrary()
+    monkeypatch.setattr(
+        "open_garden_planner.ui.dialogs.custom_plants_dialog.get_plant_library",
+        lambda: lib,
+    )
+    return lib
+
+
+def _seed_plants(lib: PlantLibrary, names: list[str]) -> list[str]:
+    ids: list[str] = []
+    for name in names:
+        pid = lib.add_plant(
+            PlantSpeciesData(scientific_name=f"Species {name}", common_name=name)
+        )
+        ids.append(pid)
+    return ids
+
+
+def test_custom_plants_dialog_allows_multi_select_and_bulk_delete(
+    qtbot: Any,
+    isolated_library: PlantLibrary,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Selecting multiple rows and clicking Delete asks once with count and removes them."""
+    _seed_plants(isolated_library, ["Alpha", "Beta", "Gamma", "Delta"])
+    dialog = CustomPlantsDialog()
+    qtbot.addWidget(dialog)
+    dialog.show()
+
+    assert dialog.table.selectionMode() == QTableWidget.SelectionMode.ExtendedSelection
+    assert dialog.table.rowCount() == 4
+    assert not dialog.delete_btn.isEnabled()
+
+    # Select rows 0 and 2 (simulating Ctrl+click multi-selection)
+    sel_model = dialog.table.selectionModel()
+    assert sel_model is not None
+    flags = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
+    sel_model.select(dialog.table.model().index(0, 0), flags)
+    sel_model.select(dialog.table.model().index(2, 0), flags)
+    assert dialog.delete_btn.isEnabled()
+
+    prompts: list[tuple[str, str]] = []
+
+    def fake_question(_parent: Any, title: str, text: str, *_args: Any) -> QMessageBox.StandardButton:
+        prompts.append((title, text))
+        return QMessageBox.StandardButton.Yes
+
+    monkeypatch.setattr(QMessageBox, "question", fake_question)
+
+    dialog.delete_btn.click()
+
+    assert len(prompts) == 1
+    assert "2" in prompts[0][1]
+    assert dialog.table.rowCount() == 2
+    remaining = {p.common_name for _, p in isolated_library.get_all_plants()}
+    assert remaining == {"Beta", "Delta"}
+    assert not dialog.delete_btn.isEnabled()
+
+
+def test_custom_plants_dialog_single_delete_keeps_original_wording(
+    qtbot: Any,
+    isolated_library: PlantLibrary,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Deleting exactly one plant keeps the single-plant confirmation wording."""
+    _seed_plants(isolated_library, ["Lavender", "Rosemary"])
+    dialog = CustomPlantsDialog()
+    qtbot.addWidget(dialog)
+    dialog.table.selectRow(0)
+
+    prompts: list[tuple[str, str]] = []
+
+    def fake_question(_parent: Any, title: str, text: str, *_args: Any) -> QMessageBox.StandardButton:
+        prompts.append((title, text))
+        return QMessageBox.StandardButton.Yes
+
+    monkeypatch.setattr(QMessageBox, "question", fake_question)
+
+    dialog.delete_btn.click()
+
+    assert len(prompts) == 1
+    assert "'Lavender'" in prompts[0][1]
+    assert dialog.table.rowCount() == 1
+    remaining = [p.common_name for _, p in isolated_library.get_all_plants()]
+    assert remaining == ["Rosemary"]
+
+
+def test_custom_plants_dialog_select_all_and_delete_key(
+    qtbot: Any,
+    isolated_library: PlantLibrary,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ctrl+A / selectAll + Delete key removes all selected plants in one prompt."""
+    _seed_plants(isolated_library, ["Mint", "Basil", "Thyme"])
+    dialog = CustomPlantsDialog()
+    qtbot.addWidget(dialog)
+    dialog.show()
+
+    dialog.table.selectAll()
+    prompts: list[str] = []
+
+    def fake_question(_parent: Any, _title: str, text: str, *_args: Any) -> QMessageBox.StandardButton:
+        prompts.append(text)
+        return QMessageBox.StandardButton.Yes
+
+    monkeypatch.setattr(QMessageBox, "question", fake_question)
+
+    QTest.keyClick(dialog.table, Qt.Key.Key_Delete)
+
+    assert len(prompts) == 1
+    assert "3" in prompts[0]
+    assert dialog.table.rowCount() == 0
+    assert isolated_library.get_all_plants() == []
+
+
+def test_custom_plants_dialog_cancel_bulk_delete_keeps_all(
+    qtbot: Any,
+    isolated_library: PlantLibrary,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Cancelling the confirmation leaves every selected plant intact."""
+    _seed_plants(isolated_library, ["Sage", "Oregano"])
+    dialog = CustomPlantsDialog()
+    qtbot.addWidget(dialog)
+    dialog.table.selectAll()
+
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *_a, **_k: QMessageBox.StandardButton.No
+    )
+    dialog.delete_btn.click()
+
+    assert dialog.table.rowCount() == 2
+    assert len(isolated_library.get_all_plants()) == 2

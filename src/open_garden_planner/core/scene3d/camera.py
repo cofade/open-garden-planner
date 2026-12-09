@@ -400,6 +400,39 @@ class OrbitCamera:
         self._velocity = [0.0, 0.0, 0.0, 0.0, 0.0]
         self._moving = False
 
+    def set_pose(
+        self,
+        *,
+        target: tuple[float, float] | None = None,
+        distance_cm: float | None = None,
+        yaw_deg: float | None = None,
+        pitch_deg: float | None = None,
+        snap: bool = True,
+    ) -> CameraPose:
+        """Set one or more orbit-camera components, clamped to the camera's limits (#1173)."""
+        cur = self._goal
+        east = cur.target[0] if target is None else float(target[0])
+        north = cur.target[1] if target is None else float(target[1])
+        bounds = self._bounds
+        if bounds is not None:
+            east = _clamp(east, bounds.min_east - PAN_MARGIN_CM, bounds.max_east + PAN_MARGIN_CM)
+            north = _clamp(north, bounds.min_north - PAN_MARGIN_CM, bounds.max_north + PAN_MARGIN_CM)
+        dist = (
+            cur.distance_cm
+            if distance_cm is None
+            else _clamp(float(distance_cm), MIN_DISTANCE_CM, MAX_DISTANCE_CM)
+        )
+        yaw = cur.yaw_deg if yaw_deg is None else (float(yaw_deg) % 360.0)
+        pitch = (
+            cur.pitch_deg
+            if pitch_deg is None
+            else _clamp(float(pitch_deg), MIN_PITCH_DEG, MAX_PITCH_DEG)
+        )
+        self._aim(CameraPose((east, north), dist, yaw, pitch))
+        if snap:
+            self.snap()
+        return self._pose
+
     # ── time ─────────────────────────────────────────────────────────────────
 
     def step(self, dt_s: float) -> bool:

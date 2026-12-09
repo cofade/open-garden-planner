@@ -4,7 +4,8 @@ import contextlib
 import logging
 import weakref
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QItemSelectionModel, Qt
+from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -24,7 +25,7 @@ from open_garden_planner.core.plant_cycle_label import plant_cycle_label
 from open_garden_planner.models.plant_data import PlantSpeciesData
 from open_garden_planner.services import get_plant_library
 from open_garden_planner.ui.operations import libraries as library_operations
-from open_garden_planner.ui.operations.binding import bind_signal
+from open_garden_planner.ui.operations.binding import bind_signal, declare_key
 from open_garden_planner.ui.operations.context import OpContext, library_context
 from open_garden_planner.ui.theme import set_text_role
 
@@ -55,6 +56,7 @@ class CustomPlantsDialog(QDialog):
         self._library = get_plant_library()
         self._selected_plant: PlantSpeciesData | None = None
         self._selected_plant_id: str | None = None
+        self._selected_plant_ids_cache: list[str] = []
 
         self._setup_ui()
         self._load_plants()
@@ -68,14 +70,21 @@ class CustomPlantsDialog(QDialog):
                 dialog.refresh()
 
     def refresh(self) -> None:
-        """Reload the table from the library, keeping the selected plant if it is still there."""
-        keep = self._selected_plant_id
+        """Reload the table from the library, keeping any still-present selected plants."""
+        keep_ids = set(self._selected_plant_ids_cache)
+        if not keep_ids and self._selected_plant_id is not None:
+            keep_ids = {self._selected_plant_id}
         self._load_plants()
-        for row in range(self.table.rowCount()):
-            cell = self.table.item(row, 4)
-            if keep is not None and cell is not None and cell.text() == keep:
-                self.table.selectRow(row)
-                return
+        sel_model = self.table.selectionModel()
+        if keep_ids and sel_model is not None:
+            flags = (
+                QItemSelectionModel.SelectionFlag.Select
+                | QItemSelectionModel.SelectionFlag.Rows
+            )
+            for row in range(self.table.rowCount()):
+                cell = self.table.item(row, 4)
+                if cell is not None and cell.text() in keep_ids:
+                    sel_model.select(self.table.model().index(row, 0), flags)
         self._on_selection_changed()
 
     def done(self, result: int) -> None:
@@ -113,7 +122,7 @@ class CustomPlantsDialog(QDialog):
             self.tr("Common Name"), self.tr("Scientific Name"), self.tr("Family"), self.tr("Cycle"), "ID"
         ])
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.table.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
 
@@ -147,7 +156,7 @@ class CustomPlantsDialog(QDialog):
 
         # Delete button
         self.delete_btn = QPushButton(self.tr("Delete"))
-        self.delete_btn.setToolTip(self.tr("Delete the selected plant"))
+        self.delete_btn.setToolTip(self.tr("Delete the selected plant(s)"))
         self.delete_btn.setEnabled(False)
         bind_signal(self.delete_btn.clicked, self._on_delete, op="delete_custom_plant")
         button_layout.addWidget(self.delete_btn)
@@ -209,19 +218,50 @@ class CustomPlantsDialog(QDialog):
         else:
             self.info_label.setText(self.tr("{count} custom plant(s) in library").format(count=count))
 
+    def _selected_plant_ids(self) -> list[str]:
+        """Return the IDs of all currently selected rows in row order."""
+        sel_model = self.table.selectionModel()
+        if sel_model is None:
+            return []
+        rows = sorted({idx.row() for idx in sel_model.selectedRows()})
+        ids: list[str] = []
+        for row in rows:
+            cell = self.table.item(row, 4)
+            if cell is not None and cell.text():
+                ids.append(cell.text())
+        return ids
+
     def _on_selection_changed(self) -> None:
         """Handle selection change in the table."""
-        selected_rows = self.table.selectedItems()
-        if selected_rows:
-            row = self.table.currentRow()
-            plant_id = self.table.item(row, 4).text()
-            self._selected_plant_id = plant_id
-            self._selected_plant = self._library.get_plant(plant_id)
+        ids = self._selected_plant_ids()
+        self._selected_plant_ids_cache = ids
+        if ids:
+            current_row = self.table.currentRow()
+            current_cell = self.table.item(current_row, 4) if current_row >= 0 else None
+            primary_id = (
+                current_cell.text()
+                if current_cell is not None and current_cell.text() in ids
+                else ids[0]
+            )
+            self._selected_plant_id = primary_id
+            self._selected_plant = self._library.get_plant(primary_id)
             self.delete_btn.setEnabled(True)
         else:
             self._selected_plant = None
             self._selected_plant_id = None
             self.delete_btn.setEnabled(False)
+
+    def keyPressEvent(self, event: QKeyEvent | None) -> None:
+        """Delete selected custom plant(s) on the Delete key (#1193)."""
+        if event is not None and event.key() == declare_key(
+            "CustomPlantsDialog.keyPressEvent",
+            Qt.Key.Key_Delete,
+            op="delete_custom_plant",
+        ):
+            self._on_delete()
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     def _on_create_new(self) -> None:
         """Create a new custom plant."""
@@ -250,32 +290,49 @@ class CustomPlantsDialog(QDialog):
         self.info_label.setText(self.tr("New plant created. Edit it in the Plant Details panel."))
 
     def _on_delete(self) -> None:
-        """Delete the selected plant."""
-        if not self._selected_plant_id or not self._selected_plant:
+        """Delete the selected plant(s) after a single confirmation (#1193)."""
+        ids = self._selected_plant_ids()
+        if not ids:
             return
 
-        # Confirm deletion
+        # Confirm deletion once for the whole selection
+        if len(ids) == 1:
+            plant = self._library.get_plant(ids[0])
+            name = plant.common_name if plant is not None else ""
+            title = self.tr("Delete Plant")
+            message = self.tr(
+                "Are you sure you want to delete '{name}'?\n\n"
+                "This will remove it from your custom library. "
+                "Plants already placed in projects will keep their data."
+            ).format(name=name)
+        else:
+            title = self.tr("Delete Plants")
+            message = self.tr(
+                "Are you sure you want to delete {count} selected plants?\n\n"
+                "This will remove them from your custom library. "
+                "Plants already placed in projects will keep their data."
+            ).format(count=len(ids))
+
         result = QMessageBox.question(
             self,
-            self.tr("Delete Plant"),
-            self.tr("Are you sure you want to delete '{name}'?\n\n"
-            "This will remove it from your custom library. "
-            "Plants already placed in projects will keep their data.").format(name=self._selected_plant.common_name),
+            title,
+            message,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
 
         if result == QMessageBox.StandardButton.Yes:
-            try:
-                library_operations.delete_custom_plant(
-                    self._context(), plant_id=self._selected_plant_id
-                )
-            except OperationRefused as refused:
-                logger.warning("Custom plant not deleted: %s", refused)
-                return
+            ctx = self._context()
+            for plant_id in ids:
+                try:
+                    library_operations.delete_custom_plant(ctx, plant_id=plant_id)
+                except OperationRefused as refused:
+                    logger.warning("Custom plant %s not deleted: %s", plant_id, refused)
             self._selected_plant = None
             self._selected_plant_id = None
+            self._selected_plant_ids_cache = []
             self._load_plants()
+            self._on_selection_changed()
 
     @property
     def selected_plant(self) -> PlantSpeciesData | None:

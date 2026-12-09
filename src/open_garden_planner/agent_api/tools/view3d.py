@@ -17,6 +17,7 @@ from pydantic import StrictBool
 
 from open_garden_planner.agent_api.registry import doc_values
 from open_garden_planner.core.agent.schema_view3d import (
+    CameraPoseChanged,
     CameraTourChange,
     CameraTourList,
     PhotoSaved,
@@ -110,6 +111,55 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             """
             result = await anyio.to_thread.run_sync(lambda: providers.call("reset_3d_view"))
             return ThreeDChange(**result)
+
+        @r.tool(effect="view", gate="write_token", toolset="view",
+                additive=False, idempotent=True)
+        async def set_3d_camera(
+            target_x_cm: float | None = None,
+            target_y_cm: float | None = None,
+            distance_cm: float | None = None,
+            azimuth_deg: float | None = None,
+            elevation_deg: float | None = None,
+            eye_x_cm: float | None = None,
+            eye_y_cm: float | None = None,
+            heading_deg: float | None = None,
+        ) -> CameraPoseChanged:
+            """Move the live 3D camera (orbit pose or walk-mode position/heading).
+
+            Pass any subset of orbit parameters (target_x_cm, target_y_cm, distance_cm,
+            azimuth_deg, elevation_deg) while in orbit mode, OR walk parameters
+            (eye_x_cm, eye_y_cm, heading_deg) while in walk mode; omitted fields stay
+            unchanged. Returns the clamped pose now shown so a following save_3d_photo
+            frames that exact view. Not an undo step.
+
+            Fails if the 3D view is not running and showing, while a recording runs,
+            when nothing is given, when orbit and walk parameters are mixed or do not
+            match the active mode, or when a value is out of range or not finite.
+
+            Args:
+                target_x_cm: Orbit look-at east coordinate in scene cm.
+                target_y_cm: Orbit look-at north coordinate in scene cm.
+                distance_cm: Orbit camera distance in cm (50 to 60000).
+                azimuth_deg: Orbit compass yaw in degrees (0 = north, 90 = east).
+                elevation_deg: Orbit downward tilt in degrees (5 to 89).
+                eye_x_cm: Walk-mode eye east coordinate in scene cm.
+                eye_y_cm: Walk-mode eye north coordinate in scene cm.
+                heading_deg: Walk-mode compass heading in degrees (0 = north, 90 = east).
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "set_3d_camera",
+                    target_x_cm=target_x_cm,
+                    target_y_cm=target_y_cm,
+                    distance_cm=distance_cm,
+                    azimuth_deg=azimuth_deg,
+                    elevation_deg=elevation_deg,
+                    eye_x_cm=eye_x_cm,
+                    eye_y_cm=eye_y_cm,
+                    heading_deg=heading_deg,
+                )
+            )
+            return CameraPoseChanged(**result)
 
         @r.tool(effect="view", gate="write_token", toolset="view",
                 additive=False, idempotent=True)
@@ -304,7 +354,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         async def record_3d_tour(
             file_path: str | None = None,
             format: Literal["mp4", "png"] = "mp4",
-            motion: Literal["orbit", "path", "held"] = "orbit",
+            motion: Literal["orbit", "path", "hold", "held"] = "orbit",
             keys: list[TourCameraKey] | None = None,
             duration_s: float | None = None,
             fps: Literal[24, 25, 30, 50, 60] = 30,
@@ -312,6 +362,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             turns: float = 1.0,
             clockwise: StrictBool = True,
             closed: StrictBool = False,
+            tour_name: str | None = None,
         ) -> TourStarted:
             """Start recording a camera tour of the 3D view to a video or PNG frames.
 
@@ -321,33 +372,37 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             (cancel_3d_recording stops it). While it runs the plan's date and the camera
             are driven by the recording and every other 3D tool is refused.
 
-            motion 'orbit' circles a point on the ground: give ONE key whose eye is where
-            the camera starts and whose target is the point circled (its height 0); turns
-            and clockwise shape it. With no keys it orbits what the owner's view looks at.
-            motion 'path' flies a smooth path through two or more keys in order (closed
-            returns to the first). motion 'held' keeps one camera still (one key, or the
-            owner's view). Positions are scene centimetres: east, north (+y), height.
+            Pass ``tour_name`` (from list_camera_tours) to record a saved camera tour
+            exactly as the Camera Tour dialog does, including its motion, duration, fps,
+            size and time-lapse date/time range (mutually exclusive with ``keys``).
+            Otherwise, motion 'orbit' circles a point on the ground (one key or the
+            owner's view; turns and clockwise shape it); motion 'path' flies through two
+            or more keys in order (closed returns to the first); motion 'hold' (or
+            legacy 'held') keeps one camera still (one key, or the owner's view).
+            Positions are scene centimetres: east, north (+y), height.
 
             An mp4 file_path is a file; for 'png' it is a FOLDER (created, and refused
             when it already holds another tour's frames), so the suffix and overwrite
-            clauses below do not apply to it. {path_rule} Not an undo step. The video is
-            rendered at the plan's date, time and weather as they are.
+            clauses below do not apply to it. {path_rule} Not an undo step. Unless a
+            saved tour specifies a time-lapse range, the video is rendered at the plan's
+            date, time and weather as they are.
 
             Fails with the blocker's sentence (not_open, warming_up, unavailable, memory)
-            when the 3D view cannot render now, if a recording already runs, if a value is
-            outside its limits (duration_s 1 to 600, turns 0.25 to 4, fps and size as
-            listed), if the keys do not fit the motion, if an orbit's target is not on the
-            ground, if file_path is empty, if no file can be written in the folder
-            (protected or read-only: checked before it starts), if the MP4 encoder cannot
-            start (use 'png'), or
-            while the fullscreen preview is on (it hides the recording's notice and Cancel
-            from the user; leave it with set_view_state(fullscreen_preview=false) first).
+            when the 3D view cannot render now, if a recording already runs, if tour_name
+            is unknown or combined with keys, if a value is outside its limits
+            (duration_s 1 to 600, turns 0.25 to 4, fps and size as listed), if the keys
+            do not fit the motion, if an orbit's target is not on the ground, if
+            file_path is empty, if no file can be written in the folder (protected or
+            read-only: checked before it starts), if the MP4 encoder cannot start (use
+            'png'), or while the fullscreen preview is on (it hides the recording's
+            notice and Cancel from the user; leave it with
+            set_view_state(fullscreen_preview=false) first).
 
             Args:
                 file_path: Optional output path or folder; omit for a default name next to
                     the plan.
                 format: 'mp4' (video) or 'png' (a numbered frame per picture).
-                motion: 'orbit', 'path' or 'held'.
+                motion: 'orbit', 'path', 'hold' (or 'held'). Ignored when tour_name is set.
                 keys: Camera keys, each {eye: [e, n, h], target: [e, n, h], fov_deg}.
                 duration_s: Length in seconds, 1 to 600. Default: 30 s per turn for an
                     orbit, 12 s otherwise.
@@ -356,13 +411,15 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 turns: Orbit turns, 0.25 to 4 (orbit only).
                 clockwise: Orbit direction (orbit only).
                 closed: A path returns to its first key (path only).
+                tour_name: Optional saved camera tour name (from list_camera_tours);
+                    mutually exclusive with keys.
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call(
                     "record_3d_tour", file_path=file_path, format=format, motion=motion,
                     keys=None if keys is None else [key.model_dump() for key in keys],
                     duration_s=duration_s, fps=fps, size=size, turns=turns,
-                    clockwise=clockwise, closed=closed)
+                    clockwise=clockwise, closed=closed, tour_name=tour_name)
             )
             return TourStarted(**result)
 

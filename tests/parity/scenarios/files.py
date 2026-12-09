@@ -415,4 +415,22 @@ SCENARIOS: dict[str, Scenario] = {
             ),
         ),
     ),
+    "export_shopping_list_pdf": Scenario(
+        setup=_garden,
+        call=lambda bag: {"file_path": str(Path(bag["files"]) / "shopping_list.pdf")},
+        check=lambda _h, bag, result: _check_shopping_pdf(bag, result),
+        refusals=(
+            Refusal(
+                lambda bag: {"file_path": str(Path(bag["files"]) / "no_such_dir" / "list.pdf")},
+                "does not exist",
+            ),
+        ),
+    ),
 }
+
+
+def _check_shopping_pdf(bag: Bag, result: Result) -> None:
+    value = result.value()
+    out = Path(value["file_path"])
+    assert out.exists() and out.stat().st_size > 0
+    assert value["format"] == "pdf"

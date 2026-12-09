@@ -453,4 +453,22 @@ SCENARIOS: dict[str, Scenario] = {
                     "is not a reference point"),
         ),
     ),
+    "scale_polygon": Scenario(
+        setup=polygon,
+        call=lambda bag: {"item_id": bag["poly"], "new_width_cm": 300.0,
+                          "new_height_cm": 225.0, "anchor": "center"},
+        check=lambda _h, _bag, result: _check_scaled_polygon(result),
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["rect"], "new_width_cm": 300.0},
+                    "not a polygon", setup=_rect),
+            Refusal(lambda bag: {"item_id": bag["poly"]},
+                    "at least one of new_width_cm or new_height_cm"),
+        ),
+    ),
 }
+
+
+def _check_scaled_polygon(result: Result) -> None:
+    value = result.value()
+    assert value["action"] == "resize"
+    assert value["width"] == 300.0 and value["height"] == 225.0

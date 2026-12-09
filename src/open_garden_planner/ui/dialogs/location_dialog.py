@@ -45,11 +45,11 @@ class _FrostLookupWorker(QThread):
 
     def run(self) -> None:
         try:
-            from open_garden_planner.services.climate_service import (
-                get_climate_service,
+            from open_garden_planner.services.network_fetch import (
+                lookup_climate_frost_data,
             )
 
-            data = get_climate_service().lookup_frost_dates(self._lat, self._lon)
+            data = lookup_climate_frost_data(self._lat, self._lon)
             self.success.emit(data)
         except Exception as exc:
             self.error.emit(str(exc))

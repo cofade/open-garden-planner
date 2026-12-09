@@ -263,7 +263,12 @@ class GardenPlannerApp(QMainWindow):
             self._sun_toolbar.reflow()
             if (layout := self.layout()) is not None:
                 layout.activate()
-        QTimer.singleShot(100, self.canvas_view.fit_in_view)
+        # Deferred initial fit; member timer so closeEvent or an explicit zoom
+        # cancels it before it can overwrite the viewport (#1206, PF-TST-14/41).
+        self._initial_fit_timer = QTimer(self)
+        self._initial_fit_timer.setSingleShot(True)
+        self._initial_fit_timer.timeout.connect(self.canvas_view.fit_in_view)
+        self._initial_fit_timer.start(100)
 
         # Check for recovery files after UI is fully loaded
         # Then show welcome dialog if enabled
@@ -3969,9 +3974,10 @@ class GardenPlannerApp(QMainWindow):
             event.ignore()
             return
         if self._confirm_discard_changes():
-            timer = getattr(self, "_preview_fit_timer", None)
-            if timer is not None:
-                timer.stop()
+            for timer_name in ("_initial_fit_timer", "_preview_fit_timer"):
+                timer = getattr(self, timer_name, None)
+                if timer is not None:
+                    timer.stop()
             # Stop the Agent API server first, while the scene/bridge still exist.
             self._stop_agent_api()
             # Join a running heatmap worker — a QThread destroyed while
@@ -6141,6 +6147,9 @@ class GardenPlannerApp(QMainWindow):
         Args:
             zoom_percent: Zoom level as percentage (100 = 100%)
         """
+        initial_fit = getattr(self, "_initial_fit_timer", None)
+        if initial_fit is not None and initial_fit.isActive():
+            initial_fit.stop()
         self.zoom_label.setText(f"{zoom_percent:.0f}%")
 
     def update_selection(self, count: int, selected_items: list | None = None) -> None:

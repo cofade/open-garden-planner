@@ -181,6 +181,27 @@ class TourStarted(BaseModel):
     size: str = Field(description="Picture size in pixels, like '1920x1080'.")
 
 
+class CameraPoseChanged(BaseModel):
+    """Result of ``set_3d_camera`` (#1173): the clamped pose now shown."""
+
+    action: Literal["set_3d_camera"] = Field(description="The tool that ran.")
+    mode: Literal["orbit", "walk"] = Field(description="Active camera mode ('orbit' or 'walk').")
+    target_x_cm: float = Field(description="Orbit look-at east coordinate in scene cm.")
+    target_y_cm: float = Field(description="Orbit look-at north coordinate in scene cm.")
+    distance_cm: float = Field(description="Orbit camera distance from target in cm.")
+    azimuth_deg: float = Field(description="Orbit compass yaw in degrees (0 = north, 90 = east).")
+    elevation_deg: float = Field(description="Orbit downward pitch angle in degrees (5 to 89).")
+    eye_x_cm: float | None = Field(
+        default=None, description="Walk-mode eye east coordinate in scene cm (walk mode only)."
+    )
+    eye_y_cm: float | None = Field(
+        default=None, description="Walk-mode eye north coordinate in scene cm (walk mode only)."
+    )
+    heading_deg: float | None = Field(
+        default=None, description="Walk-mode compass heading in degrees (walk mode only)."
+    )
+
+
 class TourCameraKey(BaseModel):
     """One camera placement of a tour (``record_3d_tour``'s ``keys``)."""
 

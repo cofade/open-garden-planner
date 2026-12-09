@@ -200,4 +200,37 @@ SCENARIOS: dict[str, Scenario] = {
             Refusal({**SMALL_AREA, "north": 52.4}, "north must be north of south"),
         ),
     ),
+    "lookup_location_climate": Scenario(
+        setup=lambda h, bag: _stub_climate(h, bag),
+        call={"latitude": 52.52, "longitude": 13.405},
+        check=lambda h, bag, result: _check_climate(h, bag, result),
+        refusals=(
+            Refusal({"latitude": 95.0, "longitude": 13.4}, "latitude must be a finite number"),
+            Refusal({"latitude": 52.5, "longitude": 200.0}, "longitude must be a finite number"),
+        ),
+    ),
 }
+
+
+def _stub_climate(h: Harness, bag: Bag) -> None:
+    from open_garden_planner.services import network_fetch
+    from open_garden_planner.services.climate_service import FrostData
+
+    h.monkeypatch.setattr(
+        network_fetch,
+        "lookup_climate_frost_data",
+        lambda lat, lon: FrostData(
+            last_spring_frost="04-20",
+            first_fall_frost="10-25",
+            hardiness_zone="7b",
+            data_source="cached",
+            latitude=lat,
+            longitude=lon,
+            timezone="Europe/Berlin",
+        ),
+    )
+
+
+def _check_climate(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert value["hardiness_zone"] == "7b" and value["timezone"] == "Europe/Berlin"
