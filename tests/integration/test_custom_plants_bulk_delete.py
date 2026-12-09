@@ -170,6 +170,53 @@ def test_custom_plants_dialog_cancel_bulk_delete_keeps_all(
     assert len(isolated_library.get_all_plants()) == 2
 
 
+def test_ok_keeps_a_plant_an_agent_added_while_the_dialog_was_open(
+    qtbot: Any,
+    isolated_library: PlantLibrary,
+) -> None:
+    """The commit is the USER's diff, never the agent's write (#1219)."""
+    _seed_plants(isolated_library, ["Sage"])
+    dialog = CustomPlantsDialog()
+    qtbot.addWidget(dialog)
+    isolated_library.add_plant(
+        PlantSpeciesData(scientific_name="Thymus citriodorus", common_name="Agent thyme")
+    )
+    dialog.refresh()
+    assert dialog.table.rowCount() == 2
+
+    dialog.accept()
+    remaining = {p.common_name for _, p in isolated_library.get_all_plants()}
+    assert remaining == {"Sage", "Agent thyme"}
+
+
+def test_deleting_a_staged_plant_does_not_delete_an_agents_new_plant(
+    qtbot: Any,
+    isolated_library: PlantLibrary,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A baseline-only delete cannot take the agent's new plant with it (#1219)."""
+    _seed_plants(isolated_library, ["Sage"])
+    dialog = CustomPlantsDialog()
+    qtbot.addWidget(dialog)
+    isolated_library.add_plant(
+        PlantSpeciesData(scientific_name="Thymus citriodorus", common_name="Agent thyme")
+    )
+    dialog.refresh()
+    row = next(
+        row for row in range(dialog.table.rowCount())
+        if dialog.table.item(row, 0).text() == "Sage"
+    )
+    dialog.table.selectRow(row)
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *_a, **_k: QMessageBox.StandardButton.Yes
+    )
+    dialog.delete_btn.click()
+    dialog.accept()
+
+    remaining = {p.common_name for _, p in isolated_library.get_all_plants()}
+    assert remaining == {"Agent thyme"}
+
+
 def test_custom_plants_dialog_staged_delete_is_discarded_on_cancel(
     qtbot: Any,
     isolated_library: PlantLibrary,

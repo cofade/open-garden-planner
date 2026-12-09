@@ -127,12 +127,20 @@ class CustomPlantsDialog(QDialog):
         real = self._real_library
         staged = dict(self._library.get_all_plants())
         current = dict(real.get_all_plants())
-        created = [(pid, plant) for pid, plant in staged.items() if pid not in current]
+        # The difference the USER staged, against what the dialog opened with. This
+        # deliberately ignores a write an agent made while the dialog was open: the
+        # dialog must not delete an agent's new plant or overwrite its edited record.
+        created = [
+            (pid, plant) for pid, plant in staged.items()
+            if pid not in self._baseline and pid not in current
+        ]
         changed = [
             (pid, plant) for pid, plant in staged.items()
-            if pid in current and plant.to_dict() != current[pid].to_dict()
+            if pid in self._baseline and plant.to_dict() != self._baseline[pid]
         ]
-        deleted = [pid for pid in current if pid not in staged]
+        deleted = [
+            pid for pid in self._baseline if pid not in staged and pid in current
+        ]
         if not (created or changed or deleted):
             self._selected_plant = (
                 real.get_plant(self._selected_plant_id) if self._selected_plant_id else None
@@ -192,6 +200,16 @@ class CustomPlantsDialog(QDialog):
             selected = id_map[selected]
         if selected in deleted:
             selected = None
+        # A failed commit may leave part of the difference written; the next OK must
+        # not write it again. (The dialog closes on a full success.)
+        for staged_id, real_id in id_map.items():
+            created_plant = staged.get(staged_id)
+            if created_plant is not None:
+                self._baseline[real_id] = created_plant.to_dict()
+        for plant_id, plant in changed:
+            self._baseline[plant_id] = plant.to_dict()
+        for plant_id in deleted:
+            self._baseline.pop(plant_id, None)
         self._selected_plant_id = selected
         self._selected_plant = real.get_plant(selected) if selected else None
         return True
