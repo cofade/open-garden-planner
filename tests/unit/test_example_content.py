@@ -474,6 +474,7 @@ def _month_day(value: str) -> str:
     return f"{int(value[3:5])} {month}"
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("slug", EVERY)
 def test_provenance_lists_the_audited_frost_dates_and_never_calls_them_fictional(slug):
     """#1218: the shipped table must agree with the ERA5 snapshot the plans carry.
