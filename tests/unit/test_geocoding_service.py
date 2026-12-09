@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import threading
 from types import SimpleNamespace
 from typing import Any
@@ -363,8 +364,6 @@ def test_a_redirect_body_is_never_read_when_redirects_are_off() -> None:
 
 
 def test_a_caller_cancel_closes_a_blocked_read(monkeypatch: pytest.MonkeyPatch) -> None:
-    import threading
-
     cancel = threading.Event()
     started_read = threading.Event()
     sock = _FakeSocket()
@@ -567,25 +566,42 @@ def test_a_cancelled_lookup_reports_unreachable_not_bad_answer(
 def test_a_result_finished_after_the_deadline_is_dropped(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A helper that stops inside the final join, after the deadline, is still late."""
-    _inline_thread(monkeypatch)
+    """A helper that stops inside the final sub-50 ms join, after the deadline, is still late (#1213)."""
+    join_timeouts: list[float | None] = []
+    clock_values = iter([100.0, 109.98, 110.01])  # deadline = 110.0; remaining = 0.02 (< 0.05)
+    current_time = [100.0]
 
-    def fetch(_text: str, _key: str, _cancel: Any, out: dict[str, Any], *_rest: Any) -> None:
-        out["body"] = b'{"status": "ZERO_RESULTS", "results": []}'
+    def fake_monotonic() -> float:
+        with contextlib.suppress(StopIteration):
+            current_time[0] = next(clock_values)
+        return current_time[0]
 
-    class _Clock:
-        def __init__(self) -> None:
-            self.calls = 0
+    class _LateHelper:
+        def __init__(self, *, target: Any, args: Any, daemon: bool, name: str) -> None:
+            self._args = args
+            self._alive = False
 
-        def monotonic(self) -> float:
-            self.calls += 1
-            return 100.0 if self.calls == 1 else 110.0  # deadline is 100 + 10
+        def start(self) -> None:
+            self._alive = True
 
-    monkeypatch.setattr(svc, "_fetch", fetch)
-    monkeypatch.setattr(svc, "time", SimpleNamespace(monotonic=_Clock().monotonic))
+        def is_alive(self) -> bool:
+            return self._alive
+
+        def join(self, timeout: float | None = None) -> None:
+            join_timeouts.append(timeout)
+            # Helper finishes during join, right as the clock crosses the deadline.
+            self._args[3]["body"] = b'{"status": "ZERO_RESULTS", "results": []}'
+            self._alive = False
+
+    monkeypatch.setattr(
+        svc, "threading", SimpleNamespace(Thread=_LateHelper, Event=threading.Event)
+    )
+    monkeypatch.setattr(svc, "time", SimpleNamespace(monotonic=fake_monotonic))
     with pytest.raises(svc.GeocodingError) as caught:
         svc.geocode_address("Berlin", api_key=KEY, enabled=True)
     assert caught.value.code == "unreachable"
+    assert len(join_timeouts) == 1
+    assert join_timeouts[0] == pytest.approx(0.02, abs=1e-6)
 
 
 def test_a_302_is_refused_through_the_production_session(
@@ -698,11 +714,10 @@ def test_loopback_partial_headers_exits_caller_and_helper(
     def partial_header_handler(conn: Any, stop: threading.Event) -> None:
         try:
             conn.settimeout(1.0)
-            with pytest.MonkeyPatch.context():
-                try:
-                    conn.recv(4096)
-                except OSError:
-                    return
+            try:
+                conn.recv(4096)
+            except OSError:
+                return
             conn.sendall(b"HTTP/1.1 200 OK\r\n")
             connected.set()
             # Trickle header lines well past the deadline if not shut down

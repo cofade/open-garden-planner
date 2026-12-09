@@ -36,14 +36,12 @@ MAX_ADDRESS_CHARS = 200
 _CHUNK_BYTES = 1_024
 CONNECT_TIMEOUT_S = 5.0
 READ_TIMEOUT_S = 5.0
-#: The whole lookup, from the request start through the last body byte. ``requests`` only
-#: bounds each socket operation, so the request runs in a helper thread the caller stops
-#: waiting for at this deadline. Once the headers publish the socket, a cancel shuts it
-#: down. Before that the abort handle is unavailable, and a peer that trickles headers
-#: can keep the helper alive across repeated reads, beyond any single operation timeout
-#: (DNS is not covered). It stays below the app's 12 s worker drain
-#: (``core/worker_lifecycle.drain_retiring_workers``) so a closed dialog cannot leave a
-#: running QThread at Qt teardown.
+#: The whole lookup, from the request start through the last body byte. The custom
+#: urllib3 adapter publishes the raw TCP socket on connect (before TLS and before
+#: headers arrive) and enforces one ``urllib3.util.Timeout(total=remaining)`` across
+#: connect, header reads and body reads (#1213); DNS resolution remains OS-bounded.
+#: Stays below the app's 12 s worker drain (``core/worker_lifecycle.drain_retiring_workers``)
+#: so a closed dialog cannot leave a running QThread at Qt teardown.
 DEADLINE_S = 10.0
 
 
@@ -307,11 +305,10 @@ def _close_all_quietly(live: list[Any]) -> None:
 def _abort(out: dict[str, Any]) -> None:
     """End a blocked read without waiting behind it.
 
-    A socket ``shutdown`` is non-blocking and wakes a read blocked in the body or in a
-    later header read immediately. A ``close()`` on the response can wait behind the
-    read it is ending (and there is no socket to shut down before the first headers), so
-    every close runs in one daemon thread: the caller returns at once, and the request's
-    own connect/read timeout bounds the helper.
+    A socket ``shutdown`` is non-blocking and wakes a read blocked in TLS handshake,
+    headers, or body immediately because ``_AbortableGeocodingAdapter`` publishes the
+    raw TCP socket on connect (#1213). Any ``close()`` on the response/session runs in
+    one daemon thread so the caller returns at once.
     """
     sock = out.get("sock")
     if sock is not None:
@@ -426,12 +423,9 @@ def geocode_address(
 
     Raises :class:`GeocodingDisabledError` before any connection when ``enabled`` is not
     exactly ``True``, the key is empty, or the address is blank or over
-    :data:`MAX_ADDRESS_CHARS`. The caller gives up after :data:`DEADLINE_S`; a request
-    still waiting for headers can outlive it as a daemon, and a trickling header peer can
-    stretch that across repeated reads (known limit, #1213).
-    ``cancel`` lets the dialog stop a lookup on Close; once headers arrive the helper
-    sees it before the first body read and between chunks, and the socket shutdown ends
-    a blocked read.
+    :data:`MAX_ADDRESS_CHARS`. The whole lookup (connect, headers and body) is bounded by
+    :data:`DEADLINE_S` (DNS remains OS-bounded), and ``cancel`` shuts the live TCP socket
+    down immediately on Close even before headers arrive (#1213).
     """
     if enabled is not True:
         raise GeocodingDisabledError("Address lookup is turned off in Preferences.", "turned_off")

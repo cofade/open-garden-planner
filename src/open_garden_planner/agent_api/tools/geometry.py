@@ -152,8 +152,15 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             the same undo step; if it is a HOUSE/GREENHOUSE, its linked roof ridge stays
             projected on the boundary.
 
-            Fails (nothing changed) for non-polygon items, locked layers, constrained
-            polygons, invalid/out-of-range dimensions, or when the size is unchanged.
+            A constrained polygon is scaled as the app's resize handle scales it:
+            only HORIZONTAL, VERTICAL, PARALLEL, PERPENDICULAR and EQUAL constraints
+            allow it, and constraint partners follow in the same undo step (listed in
+            ``moved_objects``).
+
+            Fails (nothing changed) for non-polygon items, locked layers, objects
+            locked in place or carrying blocking constraints (DISTANCE, ANGLE,
+            COINCIDENT, ...), invalid/out-of-range dimensions, or when the size is
+            unchanged.
 
             Args:
                 item_id: Stable UUID of a polygon item (from list_objects/get_object).

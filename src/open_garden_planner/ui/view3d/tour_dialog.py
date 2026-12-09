@@ -102,7 +102,6 @@ from .video_writer import (
     FrameSink,
     Mp4Writer,
     NullWriter,
-    PngSequenceWriter,
     VideoError,
 )
 from .workspace_capture import CaptureRefused
@@ -491,13 +490,13 @@ class TourDialog(QDialog):
         row.addWidget(self.preview_button)
         row.addStretch(1)
         self.video_button = QPushButton(self.tr("Save Video..."), self)
-        self.video_button.clicked.connect(self._ask_video)
+        bind_signal(self.video_button.clicked, self._ask_video, op="record_3d_tour")
         row.addWidget(self.video_button)
         self.png_button = QPushButton(self.tr("Save PNG Sequence..."), self)
-        self.png_button.clicked.connect(self._ask_png)
+        bind_signal(self.png_button.clicked, self._ask_png, op="record_3d_tour")
         row.addWidget(self.png_button)
         self.cancel_button = QPushButton(self.tr("Cancel"), self)
-        self.cancel_button.clicked.connect(self._cancel)
+        bind_signal(self.cancel_button.clicked, self._cancel, op="cancel_3d_recording")
         self.cancel_button.hide()
         row.addWidget(self.cancel_button)
         self.close_button = QPushButton(self.tr("Close"), self)
@@ -988,16 +987,43 @@ class TourDialog(QDialog):
     def _size(self) -> tuple[int, int]:
         return TOUR_SIZES[self.size_combo.currentIndex()]
 
-    def record_video(self, path: Path) -> None:
+    def _record_via_operation(self, path: Path, fmt: str, quality: str = DEFAULT_VIDEO_QUALITY) -> None:
+        """Start recording through ``ui.operations.view3d.record_3d_tour`` (#1158 P1-8)."""
+        from types import SimpleNamespace
+
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.context import OpContext
+        from open_garden_planner.ui.operations.view3d import record_3d_tour
+
         spec = self.spec()
-        if spec is not None:
-            self._output = path
-            self._run(Mp4Writer(path, self._size(), spec.fps, self,
-                                quality=str(self.quality_combo.currentData())), self._size())
+        if spec is None or self._recorder is not None:
+            return
+        self._output = path
+        w, h = self._size()
+        ctx = OpContext(
+            SimpleNamespace(
+                _workspace=SimpleNamespace(capture=self._capture),
+                _view_controls=None,
+            )
+        )
+        try:
+            record_3d_tour(
+                ctx,
+                file_path=str(path),
+                format=fmt,
+                size=f"{w}x{h}",
+                quality=quality,
+                tour_spec=spec,
+                on_started=lambda rec, wr: self._attach_recorder(rec, wr, spec, realtime=False),
+            )
+        except OperationRefused as refused:
+            self._status.setText(self._refusal(refused.code))
+
+    def record_video(self, path: Path) -> None:
+        self._record_via_operation(path, "mp4", quality=str(self.quality_combo.currentData()))
 
     def record_png(self, folder: Path) -> None:
-        self._output = folder
-        self._run(PngSequenceWriter(folder, self), self._size())
+        self._record_via_operation(folder, "png")
 
     def _run(self, writer: FrameSink, size: tuple[int, int], *, realtime: bool = False) -> None:
         spec = self.spec()
@@ -1011,6 +1037,11 @@ class TourDialog(QDialog):
         except VideoError as error:
             self._status.setText(str(error))
             return
+        self._attach_recorder(recorder, writer, spec, realtime=realtime)
+
+    def _attach_recorder(
+        self, recorder: TourRecorder, writer: FrameSink, spec: TourSpec, *, realtime: bool
+    ) -> None:
         self._recorder = recorder
         self._recording = not realtime
         self._finishing = False

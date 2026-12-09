@@ -32460,7 +32460,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Start recording a camera tour of the 3D view to a video or PNG frames.\n\n            RETURNS AT ONCE with 'started': the recording runs in the background, from\n            seconds to many minutes. Poll get_3d_state: frames_done / frames_total show the\n            progress, and recording false with last_recording says how it ended\n            (cancel_3d_recording stops it). While it runs the plan's date and the camera\n            are driven by the recording and every other 3D tool is refused.\n\n            Pass ``tour_name`` (from list_camera_tours) to record a saved camera tour\n            exactly as the Camera Tour dialog does, including its motion, duration, fps,\n            size and time-lapse date/time range (mutually exclusive with ``keys``).\n            Otherwise, motion 'orbit' circles a point on the ground (one key or the\n            owner's view; turns and clockwise shape it); motion 'path' flies through two\n            or more keys in order (closed returns to the first); motion 'hold' (or\n            legacy 'held') keeps one camera still (one key, or the owner's view).\n            Positions are scene centimetres: east, north (+y), height.\n\n            An mp4 file_path is a file; for 'png' it is a FOLDER (created, and refused\n            when it already holds another tour's frames), so the suffix and overwrite\n            clauses below do not apply to it. The path may start with ~ (your home folder); a relative path is taken from the open plan's folder. The file gets the .mp4 suffix (a different suffix is replaced). An existing file is overwritten. Paths on other computers and names containing ':' are refused. Not an undo step. Unless a\n            saved tour specifies a time-lapse range, the video is rendered at the plan's\n            date, time and weather as they are.\n\n            Fails with the blocker's sentence (not_open, warming_up, unavailable, memory)\n            when the 3D view cannot render now, if a recording already runs, if tour_name\n            is unknown or combined with keys, if a value is outside its limits\n            (duration_s 1 to 600, turns 0.25 to 4, fps and size as listed), if the keys\n            do not fit the motion, if an orbit's target is not on the ground, if\n            file_path is empty, if no file can be written in the folder (protected or\n            read-only: checked before it starts), if the MP4 encoder cannot start (use\n            'png'), or while the fullscreen preview is on (it hides the recording's\n            notice and Cancel from the user; leave it with\n            set_view_state(fullscreen_preview=false) first).\n\n            Args:\n                file_path: Optional output path or folder; omit for a default name next to\n                    the plan.\n                format: 'mp4' (video) or 'png' (a numbered frame per picture).\n                motion: 'orbit', 'path', 'hold' (or 'held'). Ignored when tour_name is set.\n                keys: Camera keys, each {eye: [e, n, h], target: [e, n, h], fov_deg}.\n                duration_s: Length in seconds, 1 to 600. Default: 30 s per turn for an\n                    orbit, 12 s otherwise.\n                fps: Frames per second.\n                size: Picture size in pixels.\n                turns: Orbit turns, 0.25 to 4 (orbit only).\n                clockwise: Orbit direction (orbit only).\n                closed: A path returns to its first key (path only).\n                tour_name: Optional saved camera tour name (from list_camera_tours);\n                    mutually exclusive with keys.\n            ",
+          "description": "Start recording a camera tour of the 3D view to a video or PNG frames.\n\n            RETURNS AT ONCE with 'started': the recording runs in the background, from\n            seconds to many minutes. Poll get_3d_state: frames_done / frames_total show the\n            progress, and recording false with last_recording says how it ended\n            (cancel_3d_recording stops it). While it runs the plan's date and the camera\n            are driven by the recording and every other 3D tool is refused.\n\n            Pass ``tour_name`` (from list_camera_tours) to record a saved camera tour\n            exactly as the Camera Tour dialog does, including its motion, duration, fps,\n            size and time-lapse date/time range (mutually exclusive with ``keys`` and\n            ``time_lapse_start``/``time_lapse_end``). Otherwise, pass\n            ``time_lapse_start`` and ``time_lapse_end`` (both ISO dates ``YYYY-MM-DD``\n            or both ISO times ``HH:MM``) to record a seasonal or day time-lapse, and\n            ``quality`` ('standard' or 'best') for MP4 encoding quality.\n            motion 'orbit' circles a point on the ground (one key or the owner's view;\n            turns and clockwise shape it); motion 'path' flies through two or more keys\n            in order (closed returns to the first); motion 'hold' (or legacy 'held')\n            keeps one camera still (one key, or the owner's view). Positions are scene\n            centimetres: east, north (+y), height.\n\n            An mp4 file_path is a file; for 'png' it is a FOLDER (created, and refused\n            when it already holds another tour's frames), so the suffix and overwrite\n            clauses below do not apply to it. The path may start with ~ (your home folder); a relative path is taken from the open plan's folder. The file gets the .mp4 suffix (a different suffix is replaced). An existing file is overwritten. Paths on other computers and names containing ':' are refused. Not an undo step. Unless a\n            saved tour or time_lapse_start/end specifies a time-lapse range, the video\n            is rendered at the plan's date, time and weather as they are.\n\n            Fails with the blocker's sentence (not_open, warming_up, unavailable, memory)\n            when the 3D view cannot render now, if a recording already runs, if tour_name\n            is unknown or combined with keys/time-lapse, if time_lapse_start/end is\n            malformed or reversed, if quality is unknown, if a value is outside its\n            limits (duration_s 1 to 600, turns 0.25 to 4, fps and size as listed), if the\n            keys do not fit the motion, if an orbit's target is not on the ground, if\n            file_path is empty, if no file can be written in the folder (protected or\n            read-only: checked before it starts), if the MP4 encoder cannot start (use\n            'png'), or while the fullscreen preview is on (it hides the recording's\n            notice and Cancel from the user; leave it with\n            set_view_state(fullscreen_preview=false) first).\n\n            Args:\n                file_path: Optional output path or folder; omit for a default name next to\n                    the plan.\n                format: 'mp4' (video) or 'png' (a numbered frame per picture).\n                motion: 'orbit', 'path', 'hold' (or 'held'). Ignored when tour_name is set.\n                keys: Camera keys, each {eye: [e, n, h], target: [e, n, h], fov_deg}.\n                duration_s: Length in seconds, 1 to 600. Default: 30 s per turn for an\n                    orbit, 12 s otherwise.\n                fps: Frames per second.\n                size: Picture size in pixels.\n                turns: Orbit turns, 0.25 to 4 (orbit only).\n                clockwise: Orbit direction (orbit only).\n                closed: A path returns to its first key (path only).\n                tour_name: Optional saved camera tour name (from list_camera_tours);\n                    mutually exclusive with keys and time_lapse_start/end.\n                time_lapse_start: Optional ISO start date (YYYY-MM-DD) or time (HH:MM).\n                time_lapse_end: Optional ISO end date (YYYY-MM-DD) or time (HH:MM),\n                    strictly after time_lapse_start.\n                quality: MP4 encoding quality: 'standard' (default) or 'best'.\n            ",
           "inputSchema": {
             "$defs": {
               "TourCameraKey": {
@@ -32583,6 +32583,15 @@
                 "title": "Motion",
                 "type": "string"
               },
+              "quality": {
+                "default": "standard",
+                "enum": [
+                  "standard",
+                  "best"
+                ],
+                "title": "Quality",
+                "type": "string"
+              },
               "size": {
                 "default": "1920x1080",
                 "enum": [
@@ -32593,6 +32602,30 @@
                 ],
                 "title": "Size",
                 "type": "string"
+              },
+              "time_lapse_end": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Time Lapse End"
+              },
+              "time_lapse_start": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Time Lapse Start"
               },
               "tour_name": {
                 "anyOf": [
@@ -38147,7 +38180,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Scale a polygon's bounding box in ONE undo step (same as dragging a resize handle).\n\n            Scales all polygon vertices proportionally to ``new_width_cm`` and/or\n            ``new_height_cm`` while keeping the named ``anchor`` fixed. If the polygon\n            is a garden bed or container, plant bed-membership links are reconciled in\n            the same undo step; if it is a HOUSE/GREENHOUSE, its linked roof ridge stays\n            projected on the boundary.\n\n            Fails (nothing changed) for non-polygon items, locked layers, constrained\n            polygons, invalid/out-of-range dimensions, or when the size is unchanged.\n\n            Args:\n                item_id: Stable UUID of a polygon item (from list_objects/get_object).\n                new_width_cm: Target bounding-box width in cm (omit to keep current width).\n                new_height_cm: Target bounding-box height in cm (omit to keep current height).\n                anchor: Fixed reference point on the bounding box (default 'center').\n            ",
+          "description": "Scale a polygon's bounding box in ONE undo step (same as dragging a resize handle).\n\n            Scales all polygon vertices proportionally to ``new_width_cm`` and/or\n            ``new_height_cm`` while keeping the named ``anchor`` fixed. If the polygon\n            is a garden bed or container, plant bed-membership links are reconciled in\n            the same undo step; if it is a HOUSE/GREENHOUSE, its linked roof ridge stays\n            projected on the boundary.\n\n            A constrained polygon is scaled as the app's resize handle scales it:\n            only HORIZONTAL, VERTICAL, PARALLEL, PERPENDICULAR and EQUAL constraints\n            allow it, and constraint partners follow in the same undo step (listed in\n            ``moved_objects``).\n\n            Fails (nothing changed) for non-polygon items, locked layers, objects\n            locked in place or carrying blocking constraints (DISTANCE, ANGLE,\n            COINCIDENT, ...), invalid/out-of-range dimensions, or when the size is\n            unchanged.\n\n            Args:\n                item_id: Stable UUID of a polygon item (from list_objects/get_object).\n                new_width_cm: Target bounding-box width in cm (omit to keep current width).\n                new_height_cm: Target bounding-box height in cm (omit to keep current height).\n                anchor: Fixed reference point on the bounding box (default 'center').\n            ",
           "inputSchema": {
             "properties": {
               "anchor": {

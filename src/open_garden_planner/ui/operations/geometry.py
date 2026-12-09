@@ -94,6 +94,7 @@ def resize_object(
         unique,
     )
 
+
     item = resolve_item(ctx, item_id, allow_group_member=True, include_curves=True)
     type_name = object_type_name(item)
     from open_garden_planner.ui.canvas.items.construction_item import (
@@ -221,6 +222,11 @@ def scale_polygon(
         polygon_resize_apply,
     )
     from open_garden_planner.ui.canvas.items.resize_handle import MINIMUM_SIZE_CM
+    from open_garden_planner.ui.operations.constrained import (
+        centres,
+        moved_objects,
+        unique,
+    )
 
     item = resolve_item(ctx, item_id, allow_group_member=True, include_curves=True)
     if not isinstance(item, PolygonItem):
@@ -323,7 +329,11 @@ def scale_polygon(
 
     resize_cmd = ResizeItemCommand(item, old_geometry, new_geometry, polygon_resize_apply)
     reconcile = ReconcileBedMembershipCommand(ctx.scene, focus_parents={item.item_id})
-    final_cmd: Command = CompoundCommand([resize_cmd, reconcile])
+    final_cmd: Any = CompoundCommand([resize_cmd, reconcile])
+    followers: list[Any] = []
+    if constrained:
+        final_cmd, followers = solve_constrained_edit(ctx, final_cmd, [item], "scale_polygon")
+    before = centres(ctx, unique([item, *followers]))
     ctx.command_manager.execute(final_cmd)
 
     cx, cy = item_center(ctx, item)
@@ -336,7 +346,7 @@ def scale_polygon(
         "width": w,
         "height": h,
         "radius": None,
-        "moved_objects": [],
+        "moved_objects": moved_objects(ctx, before),
     }
 
 
@@ -475,6 +485,7 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
         moved_objects,
         unique,
     )
+
 
     item = resolve_item(ctx, item_id, allow_group_member=True, include_curves=True)
 

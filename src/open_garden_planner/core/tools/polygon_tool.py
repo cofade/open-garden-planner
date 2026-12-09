@@ -261,7 +261,7 @@ class PolygonTool(BaseTool):
 
                 ridge = build_linked_ridge(item, layer_id)
                 if ridge is not None:
-                    self._view.add_items([item, ridge], "polygon")
+                    self._view.add_item(item, "polygon", linked_items=[ridge])
                 else:
                     self._view.add_item(item, "polygon")
             else:

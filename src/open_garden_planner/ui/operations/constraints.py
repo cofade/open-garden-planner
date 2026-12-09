@@ -362,23 +362,25 @@ def _plan_point_on_circle(a: AnchorPoint, b: AnchorPoint | None, value: float | 
 def _plan_tangent(
     a: AnchorPoint, b: AnchorPoint | None, c: AnchorPoint | None, value: float | None
 ) -> ConstraintPlan:
-    """TANGENT: edge (c -> a) of a polyline/polygon is perpendicular to the radius of circle b (#1171)."""
-    from open_garden_planner.ui.canvas.items import CircleItem, PolygonItem, PolylineItem
+    """TANGENT: edge (c -> a) of a polyline/polygon is perpendicular to the radius of circle/arc b (#1171)."""
+    from open_garden_planner.core.auto_constraint import _circle_center_radius
+    from open_garden_planner.ui.canvas.items import PolygonItem, PolylineItem
 
     assert b is not None and c is not None
     _no_value(value, _CT.TANGENT, "the radius is the circle's own")
-    if not isinstance(b.item, CircleItem) or b.anchor_type != AnchorType.CENTER:
+    center, radius = _circle_center_radius(b.item)
+    if center is None or radius is None or b.anchor_type != AnchorType.CENTER:
         raise OperationRefused(
             "not_a_circle",
-            "Anchor b of TANGENT must be the CENTER anchor of a circle object.",
+            "Anchor b of TANGENT must be the CENTER anchor of a circle or arc object.",
         )
     if not isinstance(a.item, (PolylineItem, PolygonItem)) or a.item is not c.item:
         raise OperationRefused(
             "not_an_edge",
-            "Anchors a and c of TANGENT must be two vertices of the same polyline or polygon.",
+            "Anchors a and c of TANGENT must be the two ends of one edge of a polyline or polygon.",
         )
     vertex_types = (AnchorType.ENDPOINT, AnchorType.CORNER)
-    if a.anchor_type not in vertex_types or c.anchor_type not in vertex_types:
+    if a.anchor_type not in vertex_types or a.anchor_type != c.anchor_type:
         raise OperationRefused(
             "not_an_edge",
             "Anchors a and c of TANGENT must be ENDPOINT or CORNER anchors of the segment.",
@@ -388,9 +390,13 @@ def _plan_tangent(
             "same_anchor",
             "Anchors a and c of TANGENT must be two distinct vertices of the segment.",
         )
-    radius = b.item.rect().width() / 2.0
+    if _ordered_edge(a.item, a.anchor_index, c.anchor_index, a.anchor_type) is None:
+        raise OperationRefused(
+            "not_an_edge",
+            "Anchors a and c of TANGENT must be adjacent vertices of one straight edge.",
+        )
     return ConstraintPlan(
-        _CT.TANGENT, _ref(a), _ref(b), radius, anchor_c=_ref(c), check_feasible=True
+        _CT.TANGENT, _ref(a), _ref(b), float(radius), anchor_c=_ref(c), check_feasible=True
     )
 
 

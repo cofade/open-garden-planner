@@ -1023,27 +1023,17 @@ class CanvasView(QGraphicsView):
         """The command manager for undo/redo."""
         return self._command_manager
 
-    def add_item(self, item: QGraphicsItem, item_type: str = "item") -> CreateItemCommand:
-        """Add an item to the scene with undo support.
-
-        Args:
-            item: The graphics item to add
-            item_type: Description for undo (e.g., "rectangle", "polygon")
-
-        Returns:
-            The executed CreateItemCommand. A tool that may still cancel the
-            placement (the Text tool on an empty annotation, #827) keeps the
-            exact command so it can hand it to ``CommandManager.discard``.
-        """
-        command = CreateItemCommand(self.scene(), item, item_type)
+    def add_item(
+        self,
+        item: QGraphicsItem,
+        item_type: str = "item",
+        *,
+        linked_items: list[QGraphicsItem] | None = None,
+    ) -> CreateItemCommand:
+        """Add an item (and any linked siblings, e.g. a HOUSE roof ridge) with undo support."""
+        command = CreateItemCommand(self.scene(), item, item_type, linked_items=linked_items)
         self._command_manager.execute(command)
         return command
-
-    def add_items(self, items: list[QGraphicsItem], item_type: str = "objects") -> Any:
-        """Add multiple linked items (e.g. a HOUSE + roof ridge) as ONE undo step (#1179)."""
-        from open_garden_planner.ui.operations.objects import commit_drawn_items
-
-        return commit_drawn_items(self.scene(), self._command_manager, items, item_type)
 
     def add_cancellable_item(
         self, item: QGraphicsItem, item_type: str = "item"

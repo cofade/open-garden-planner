@@ -252,11 +252,15 @@ class CustomPlantsDialog(QDialog):
             self.delete_btn.setEnabled(False)
 
     def keyPressEvent(self, event: QKeyEvent | None) -> None:
-        """Delete selected custom plant(s) on the Delete key (#1193)."""
-        if event is not None and event.key() == declare_key(
-            "CustomPlantsDialog.keyPressEvent",
-            Qt.Key.Key_Delete,
-            op="delete_custom_plant",
+        """Delete selected custom plant(s) on the Delete key when the table has focus (#1193)."""
+        if (
+            event is not None
+            and self.table.hasFocus()
+            and event.key() == declare_key(
+                "CustomPlantsDialog.keyPressEvent",
+                Qt.Key.Key_Delete,
+                op="delete_custom_plant",
+            )
         ):
             self._on_delete()
             event.accept()

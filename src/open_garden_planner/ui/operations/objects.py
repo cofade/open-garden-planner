@@ -1007,21 +1007,6 @@ def arrange_object(ctx: OpContext, *, item_id: str, action: str) -> dict[str, An
     }
 
 
-def commit_drawn_items(
-    scene: Any,
-    command_manager: Any,
-    items: list[Any],
-    item_type: str = "objects",
-) -> Any:
-    """Commit a multi-item drawing (e.g. a HOUSE polygon + its linked roof ridge) as
-    ONE undo step (#1179)."""
-    from open_garden_planner.core.commands import CreateItemsCommand
-
-    cmd = CreateItemsCommand(scene, list(items), item_type)
-    command_manager.execute(cmd)
-    return cmd
-
-
 _PLACE_PLANT_TYPES = ("TREE", "SHRUB", "PERENNIAL")
 
 

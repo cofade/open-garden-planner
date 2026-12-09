@@ -363,6 +363,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             clockwise: StrictBool = True,
             closed: StrictBool = False,
             tour_name: str | None = None,
+            time_lapse_start: str | None = None,
+            time_lapse_end: str | None = None,
+            quality: Literal["standard", "best"] = "standard",
         ) -> TourStarted:
             """Start recording a camera tour of the 3D view to a video or PNG frames.
 
@@ -374,24 +377,29 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
             Pass ``tour_name`` (from list_camera_tours) to record a saved camera tour
             exactly as the Camera Tour dialog does, including its motion, duration, fps,
-            size and time-lapse date/time range (mutually exclusive with ``keys``).
-            Otherwise, motion 'orbit' circles a point on the ground (one key or the
-            owner's view; turns and clockwise shape it); motion 'path' flies through two
-            or more keys in order (closed returns to the first); motion 'hold' (or
-            legacy 'held') keeps one camera still (one key, or the owner's view).
-            Positions are scene centimetres: east, north (+y), height.
+            size and time-lapse date/time range (mutually exclusive with ``keys`` and
+            ``time_lapse_start``/``time_lapse_end``). Otherwise, pass
+            ``time_lapse_start`` and ``time_lapse_end`` (both ISO dates ``YYYY-MM-DD``
+            or both ISO times ``HH:MM``) to record a seasonal or day time-lapse, and
+            ``quality`` ('standard' or 'best') for MP4 encoding quality.
+            motion 'orbit' circles a point on the ground (one key or the owner's view;
+            turns and clockwise shape it); motion 'path' flies through two or more keys
+            in order (closed returns to the first); motion 'hold' (or legacy 'held')
+            keeps one camera still (one key, or the owner's view). Positions are scene
+            centimetres: east, north (+y), height.
 
             An mp4 file_path is a file; for 'png' it is a FOLDER (created, and refused
             when it already holds another tour's frames), so the suffix and overwrite
             clauses below do not apply to it. {path_rule} Not an undo step. Unless a
-            saved tour specifies a time-lapse range, the video is rendered at the plan's
-            date, time and weather as they are.
+            saved tour or time_lapse_start/end specifies a time-lapse range, the video
+            is rendered at the plan's date, time and weather as they are.
 
             Fails with the blocker's sentence (not_open, warming_up, unavailable, memory)
             when the 3D view cannot render now, if a recording already runs, if tour_name
-            is unknown or combined with keys, if a value is outside its limits
-            (duration_s 1 to 600, turns 0.25 to 4, fps and size as listed), if the keys
-            do not fit the motion, if an orbit's target is not on the ground, if
+            is unknown or combined with keys/time-lapse, if time_lapse_start/end is
+            malformed or reversed, if quality is unknown, if a value is outside its
+            limits (duration_s 1 to 600, turns 0.25 to 4, fps and size as listed), if the
+            keys do not fit the motion, if an orbit's target is not on the ground, if
             file_path is empty, if no file can be written in the folder (protected or
             read-only: checked before it starts), if the MP4 encoder cannot start (use
             'png'), or while the fullscreen preview is on (it hides the recording's
@@ -412,14 +420,20 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 clockwise: Orbit direction (orbit only).
                 closed: A path returns to its first key (path only).
                 tour_name: Optional saved camera tour name (from list_camera_tours);
-                    mutually exclusive with keys.
+                    mutually exclusive with keys and time_lapse_start/end.
+                time_lapse_start: Optional ISO start date (YYYY-MM-DD) or time (HH:MM).
+                time_lapse_end: Optional ISO end date (YYYY-MM-DD) or time (HH:MM),
+                    strictly after time_lapse_start.
+                quality: MP4 encoding quality: 'standard' (default) or 'best'.
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call(
                     "record_3d_tour", file_path=file_path, format=format, motion=motion,
                     keys=None if keys is None else [key.model_dump() for key in keys],
                     duration_s=duration_s, fps=fps, size=size, turns=turns,
-                    clockwise=clockwise, closed=closed, tour_name=tour_name)
+                    clockwise=clockwise, closed=closed, tour_name=tour_name,
+                    time_lapse_start=time_lapse_start, time_lapse_end=time_lapse_end,
+                    quality=quality)
             )
             return TourStarted(**result)
 

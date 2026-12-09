@@ -1034,6 +1034,7 @@ class CreateItemCommand(Command):
         item_type: str = "item",
         *,
         english_item_type: str | None = None,
+        linked_items: list[QGraphicsItem] | None = None,
     ) -> None:
         """Initialize the create command.
 
@@ -1042,9 +1043,12 @@ class CreateItemCommand(Command):
             item: The item to add
             item_type: Description of item type (e.g., "rectangle", "polygon")
             english_item_type: Optional untranslated English item type for Agent API results (#1112).
+            linked_items: Optional linked sibling items (e.g. a HOUSE's roof ridge, #1179)
+                added and undone atomically in this same command.
         """
         self._scene = scene
         self._item = item
+        self._linked_items: list[QGraphicsItem] = list(linked_items) if linked_items else []
         self._item_type = item_type
         self._english_item_type = english_item_type
         # Link bookkeeping for #443: a newly drawn BED can change the link of
@@ -1086,6 +1090,9 @@ class CreateItemCommand(Command):
             if self._membership is None:
                 self._membership = self._membership_change()
             self._scene.addItem(self._item)
+        for linked in self._linked_items:
+            if linked.scene() is None:
+                self._scene.addItem(linked)
         if self._membership is not None:
             self._membership.reconcile()
         else:
@@ -1094,6 +1101,9 @@ class CreateItemCommand(Command):
     def undo(self) -> None:
         """Remove the item from the scene and restore the links it displaced."""
         _detach_from_parent(self._scene, self._item)
+        for linked in reversed(self._linked_items):
+            if linked.scene() is not None:
+                self._scene.removeItem(linked)
         if self._item.scene() is not None:
             self._scene.removeItem(self._item)
         if self._membership is not None:
