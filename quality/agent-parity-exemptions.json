@@ -1,1 +1,12 @@
-[]
+[
+  {
+    "operation": "set_address_lookup_allowed",
+    "category": "security",
+    "reason": "The user's own consent, in Preferences, to send a typed address to Google Geocoding (#1041, ADR-088). It is off by default and no tool may read or change it, like the API keys: an assistant must not be able to switch a network request on. The lookup itself has no tool either; only a click on Look up in the Set Georeference dialog starts it."
+  },
+  {
+    "operation": "prepare_address_lookup",
+    "category": "security",
+    "reason": "The user's own click sends a typed address to Google Geocoding and spends the user's quota (#1041, ADR-088). It is GUI-only: no MCP tool exposes it, and an assistant must not transmit a street address or spend that quota. It changes no plan or app data; OK runs set_georeference. The worker does the HTTP request, and only the dialog's Look up button calls this operation."
+  }
+]

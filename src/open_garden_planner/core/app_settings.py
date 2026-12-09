@@ -186,6 +186,7 @@ NEVER_EXPOSED: frozenset[str] = frozenset({
     "agent_api_writes_enabled",
     "agent_api_token",
     "google_maps_api_key",
+    "geocoding_enabled",
     "trefle_api_token",
     "perenual_api_key",
     "permapeople_key_id",

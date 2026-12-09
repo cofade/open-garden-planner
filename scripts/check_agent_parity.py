@@ -98,7 +98,7 @@ EXEMPTIONS = "quality/agent-parity-exemptions.json"
 OBSERVED = "tests/parity/observed_commands.json"
 LABEL = "agent-parity-exemption"
 EXEMPTION_CATEGORIES: dict[str, str] = {
-    "security": "a setting no tool may read or change (Agent API switches, port, token, API keys)",
+    "security": "a user-only setting, consent or network action no tool may read or change (Agent API switches, port, token, API keys, address lookup)",
     "os_dialog": "an action that only opens an operating-system window; a parameter replaces it",
     "help": "About, About Qt, Keyboard Shortcuts",
     "process": "Exit",

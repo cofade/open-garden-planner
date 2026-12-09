@@ -451,6 +451,42 @@ def prepare_satellite_background(
     }
 
 
+@operation(
+    domain="network", effect="network", gate="write_token",
+    undo="not_undoable", reason=PREPARE_REASON,
+)
+def prepare_address_lookup(
+    ctx: OpContext | None, *, address: str, api_key: str = ""  # noqa: ARG001  (GUI-only)
+) -> dict[str, Any]:
+    """Phase 1 of the Set Georeference address lookup (#1041, ADR-088).
+
+    GUI only, with no MCP tool: it checks the user's consent, validates the address and
+    resolves the Google key into a ``repr=False`` request for the dialog's worker. No
+    HTTP request runs here; the worker calls ``geocoding_service.geocode_address``. An
+    assistant must not be able to send a street address or spend Geocoding quota.
+    """
+    from open_garden_planner.config.settings import get_settings
+    from open_garden_planner.services.geocoding_service import (
+        MAX_ADDRESS_CHARS,
+        AddressLookupRequest,
+    )
+    from open_garden_planner.services.google_maps_service import resolve_api_key
+
+    text = _text(address, "address", "blank")
+    if len(text) > MAX_ADDRESS_CHARS:
+        raise OperationRefused("too_long", "The address is too long.")
+    if not get_settings().geocoding_enabled:
+        raise OperationRefused("turned_off", "Address lookup is turned off in Preferences.")
+    key = api_key.strip() or resolve_api_key()
+    if not key:
+        raise OperationRefused(
+            "no_key",
+            f"No Google Maps API key is set. Ask the user to add one in {SETTINGS_PAGE} "
+            "(or OGP_GOOGLE_MAPS_KEY in the .env file).",
+        )
+    return {"request": AddressLookupRequest(address=text, api_key=key)}
+
+
 def _satellite_georeference(ctx: OpContext, item: Any) -> Any:
     """The georeference command binding a new satellite picture, or None when the plan
     already has exactly that georeference.

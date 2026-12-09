@@ -114,6 +114,17 @@ def format_decimal(value: float, decimals: int = 1) -> str:
     return locale.toString(float(value), "f", int(decimals))
 
 
+def format_lat_lon(lat: float, lon: float) -> str:
+    """``lat, lon`` as signed decimal degrees, six decimals (about 0.1 m), locale digits.
+
+    Signed values rather than N/S/E/W letters, so the text needs no translation and
+    pastes into a map search box. The separator is a semicolon where the locale's
+    decimal mark is a comma, so the pair stays readable ("52,5;13,4").
+    """
+    separator = "; " if current_locale().decimalPoint() == "," else ", "
+    return f"{format_decimal(lat, 6)}{separator}{format_decimal(lon, 6)}"
+
+
 def format_trimmed(value: float, max_decimals: int = 3) -> str:
     """Like :func:`format_decimal`, without trailing zeros ("2.5", "3")."""
     text = format_decimal(value, max_decimals)

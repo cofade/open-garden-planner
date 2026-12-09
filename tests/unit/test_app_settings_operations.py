@@ -33,6 +33,7 @@ FAKES = {
     "perenual_api_key": "FAKE-PERENUAL-3e8",
     "permapeople_key_id": "FAKE-PEOPLE-ID-12c",
     "permapeople_key_secret": "FAKE-PEOPLE-SECRET-77d",
+    "geocoding_enabled": True,  # off by default, so True is a value a leak could show
 }
 KEYS = {
     "agent_api_enabled": AppSettings.KEY_AGENT_API_ENABLED,
@@ -44,6 +45,7 @@ KEYS = {
     "perenual_api_key": AppSettings.KEY_PERENUAL_API_KEY,
     "permapeople_key_id": AppSettings.KEY_PERMAPEOPLE_KEY_ID,
     "permapeople_key_secret": AppSettings.KEY_PERMAPEOPLE_KEY_SECRET,
+    "geocoding_enabled": AppSettings.KEY_GEOCODING_ENABLED,
 }
 
 

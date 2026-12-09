@@ -49,6 +49,12 @@ def _write(root: Path, rel: str, data: Any) -> None:
     (root / rel).write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
+def _plant_exemptions(root: Path, *planted: dict[str, str]) -> None:
+    """Write the planted entries BESIDE the real ones, so a test sees only its own violation."""
+    real = json.loads((root / EXEMPTIONS).read_text(encoding="utf-8"))
+    _write(root, EXEMPTIONS, [*real, *planted])
+
+
 # --------------------------------------------------------- the real repository
 
 
@@ -124,7 +130,7 @@ def test_an_exempted_operation_without_a_tool_passes(copy: Path) -> None:
         "def show_about(ctx) -> dict:\n"
         "    return {}\n"
     ))
-    _write(copy, EXEMPTIONS, [{"operation": "show_about", "category": "help", "reason": "About"}])
+    _plant_exemptions(copy, {"operation": "show_about", "category": "help", "reason": "About"})
     assert check(copy) == []
 
 
@@ -212,7 +218,7 @@ def test_a_misspelt_optional_parameter_fails(copy: Path) -> None:
 
 
 def test_a_dead_exemption_fails(copy: Path) -> None:
-    _write(copy, EXEMPTIONS, [{"operation": "rename_layer", "category": "help", "reason": "x"}])
+    _plant_exemptions(copy, {"operation": "rename_layer", "category": "help", "reason": "x"})
     assert check(copy) == [
         "quality/agent-parity-exemptions.json: rename_layer is exempted but rename_layer "
         "reaches it; drop the dead exemption"
@@ -220,7 +226,7 @@ def test_a_dead_exemption_fails(copy: Path) -> None:
 
 
 def test_an_exemption_for_no_operation_fails(copy: Path) -> None:
-    _write(copy, EXEMPTIONS, [{"operation": "no_such_op", "category": "help", "reason": "x"}])
+    _plant_exemptions(copy, {"operation": "no_such_op", "category": "help", "reason": "x"})
     assert check(copy) == [
         "quality/agent-parity-exemptions.json: no_such_op is exempted but is not an "
         "operation; drop the entry"

@@ -109,3 +109,24 @@ def set_app_setting(ctx: OpContext, *, key: str, value: Any) -> dict[str, Any]:
     if spec.restart_required:
         result["note"] = _RESTART_NOTE
     return result
+
+
+@operation(domain="settings", effect="app_data", gate="write_token",
+           undo="not_undoable", reason=SETTINGS_REASON)
+def set_address_lookup_allowed(ctx: OpContext, *, allowed: bool) -> dict[str, Any]:  # noqa: ARG001
+    """Store the user's consent to send an address to Google Geocoding (#1041, ADR-088).
+
+    GUI only, and deliberately without an Agent API tool: it is the user's own consent to
+    a network request, so it is listed in ``quality/agent-parity-exemptions.json`` under
+    ``security``, like the API keys, and ``geocoding_enabled`` is a Group B setting no tool
+    may read or change (``core/app_settings.py``). The Preferences dialog's Save runs it.
+    """
+    from open_garden_planner.config.settings import get_settings
+
+    if not isinstance(allowed, bool):
+        raise OperationRefused("invalid_value", "allowed must be true or false")
+    settings = get_settings()
+    if settings.geocoding_enabled == allowed:
+        raise OperationRefused("unchanged", "the setting already has this value")
+    settings.geocoding_enabled = allowed
+    return {"action": "set_address_lookup_allowed"}

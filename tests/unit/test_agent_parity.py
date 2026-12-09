@@ -245,9 +245,15 @@ def test_the_baseline_states_the_truth() -> None:
     assert data["_comment"].startswith("Shrink-only")
 
 
-def test_the_exemption_list_is_valid_and_empty() -> None:
+def test_the_exemption_list_is_valid_and_holds_only_the_geocoding_consent() -> None:
+    """Two owner-approved exemptions (#1041, ADR-088): the user's consent to send an
+    address to Google, and the GUI-only lookup click itself. Both have a GUI operation
+    and, by design, no Agent API tool."""
     data = json.loads((REPO / EXEMPTIONS).read_text(encoding="utf-8"))
-    assert data == []
+    assert [(e["operation"], e["category"]) for e in data] == [
+        ("set_address_lookup_allowed", "security"),
+        ("prepare_address_lookup", "security"),
+    ]
     assert validate_exemptions(data) == []
 
 
@@ -1100,8 +1106,11 @@ def test_a_dead_live_preview_exception_fails(copy: Path) -> None:
 
 
 def test_an_exemption_with_a_bad_category_fails(copy: Path) -> None:
+    existing = json.loads((copy / EXEMPTIONS).read_text(encoding="utf-8"))
     (copy / EXEMPTIONS).write_text(
-        json.dumps([{"operation": "zoom_in", "category": "convenience", "reason": "view only"}]),
+        json.dumps(
+            [{"operation": "zoom_in", "category": "convenience", "reason": "view only"}, *existing]
+        ),
         encoding="utf-8",
     )
     assert check(copy) == [
