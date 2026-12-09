@@ -235,6 +235,25 @@ def test_the_tour_dialog_has_a_text_for_every_tour_code(qtbot: Any) -> None:
     assert all(isinstance(text, str) and text for text in messages.values())
 
 
+def test_the_tour_dialog_refusal_maps_every_record_code(qtbot: Any) -> None:
+    """#1158: record_3d_tour refusal codes reachable from TourDialog map to distinct messages."""
+    from open_garden_planner.ui.view3d.tour_dialog import TourDialog
+
+    fallback = TourDialog._refusal(cast(Any, _Translator()), "__unknown__")
+    for code in (
+        "not_open",
+        "recording",
+        "unavailable",
+        "memory",
+        "bad_path",
+        "not_writable",
+        "video_failed",
+        "fullscreen_preview",
+    ):
+        text = TourDialog._refusal(cast(Any, _Translator()), code)
+        assert isinstance(text, str) and text and text != fallback, code
+
+
 def test_the_reference_point_tool_has_a_text_for_every_code(qtbot: Any) -> None:
     """#826: placing and editing a reference point run the two operations; every code they
     raise is declared, and each maps to a text (the three the GUI meets to their own)."""

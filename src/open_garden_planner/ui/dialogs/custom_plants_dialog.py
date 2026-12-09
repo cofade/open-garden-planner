@@ -4,7 +4,7 @@ import contextlib
 import logging
 import weakref
 
-from PyQt6.QtCore import QItemSelectionModel, Qt
+from PyQt6.QtCore import QEvent, QItemSelectionModel, QObject, Qt
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import (
     QDialog,
@@ -125,6 +125,7 @@ class CustomPlantsDialog(QDialog):
         self.table.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
+        self.table.installEventFilter(self)
 
         # Make columns resize properly
         header = self.table.horizontalHeader()
@@ -251,21 +252,23 @@ class CustomPlantsDialog(QDialog):
             self._selected_plant_id = None
             self.delete_btn.setEnabled(False)
 
-    def keyPressEvent(self, event: QKeyEvent | None) -> None:
-        """Delete selected custom plant(s) on the Delete key when the table has focus (#1193)."""
+    def eventFilter(self, watched: QObject | None, event: QEvent | None) -> bool:
+        """Delete selected custom plant(s) on the Delete key sent to the table (#1193)."""
         if (
-            event is not None
-            and self.table.hasFocus()
+            watched is self.table
+            and event is not None
+            and event.type() == QEvent.Type.KeyPress
+            and isinstance(event, QKeyEvent)
             and event.key() == declare_key(
-                "CustomPlantsDialog.keyPressEvent",
+                "CustomPlantsDialog.eventFilter",
                 Qt.Key.Key_Delete,
                 op="delete_custom_plant",
             )
         ):
             self._on_delete()
             event.accept()
-            return
-        super().keyPressEvent(event)
+            return True
+        return super().eventFilter(watched, event)
 
     def _on_create_new(self) -> None:
         """Create a new custom plant."""

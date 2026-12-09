@@ -4233,7 +4233,7 @@ lint, type, security and coverage suppressions (`# noqa`, `# type: ignore`, `# n
 `quality/inline-suppressions-baseline.json`. Any file whose count exceeds the baseline — and any
 new file carrying a suppression at all — fails the gate (`--check` / default). Lowering a file's
 count is allowed; `--update-baseline` rewrites the JSON with current counts (never raise an
-existing count). The gate runs in CI (`lint` job) and is pinned by the guard test
+existing count). The gate runs in CI (`types` job) and is pinned by the guard test
 `tests/unit/test_inline_suppressions_gate.py`.
 
 ## 8.12 Constraint Solver Architecture

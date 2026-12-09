@@ -1101,7 +1101,7 @@ class TourDialog(QDialog):
         self.resize(self.width(), self.sizeHint().height())
 
     def _refusal(self, code: str) -> str:
-        """Why no tour can start, in the user's language (``workspace_capture.BLOCKERS``)."""
+        """Why no tour can start, in the user's language (``workspace_capture.BLOCKERS`` + ``record_3d_tour``)."""
         return {
             "not_open": self.tr("Open the 3D view first: switch to 3D or Split."),
             "recording": self.tr("A recording is already running."),
@@ -1109,6 +1109,15 @@ class TourDialog(QDialog):
             "memory": self.tr("There is not enough graphics memory for a video of this size "
                               "right now. Choose a smaller size, or close other programs that "
                               "use the graphics card."),
+            "bad_path": self.tr("The chosen file or folder path is not valid."),
+            "not_writable": self.tr("The chosen folder is not writable. Choose another location."),
+            "video_failed": self.tr(
+                "The recording could not start: no MP4 encoder is available or the destination "
+                "cannot be written. Try PNG sequence or another folder."
+            ),
+            "fullscreen_preview": self.tr(
+                "Leave fullscreen preview before starting a recording."
+            ),
         }.get(code, self.tr("The 3D view is still building. Try again in a moment."))
 
     def _on_finishing(self) -> None:
