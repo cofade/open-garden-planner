@@ -1092,12 +1092,14 @@ def place_plant(
     resolved_species_dict: dict[str, Any] | None = (
         dict(species_record) if isinstance(species_record, dict) else None
     )
-    resolved_species_name = species.strip() if isinstance(species, str) else ""
-    if resolved_species_dict is None and resolved_species_name:
-        found = lookup_species(resolved_species_name)
+    raw_species_name = species if isinstance(species, str) else ""
+    lookup_name = raw_species_name.strip()
+    if resolved_species_dict is None and lookup_name:
+        found = lookup_species(lookup_name)
         if found is not None:
             resolved_species_dict = dict(found)
-    if not resolved_species_name and resolved_species_dict is not None:
+    resolved_species_name = raw_species_name
+    if not raw_species_name and resolved_species_dict is not None:
         resolved_species_name = str(
             resolved_species_dict.get("common_name")
             or resolved_species_dict.get("scientific_name")

@@ -121,7 +121,7 @@ def test_the_agent_constrains_edits_locks_and_removes(window: GardenPlannerApp, 
     (listed,) = seen["listed"]["constraints"]
     assert listed["constraint_id"] == added["constraint_id"] and listed["satisfied"] is True
     refused = seen["refused"]
-    assert refused.isError and "only emitted by drawing a polyline" in refused.content[0].text
+    assert refused.isError and "TANGENT takes anchors a and b and c" in refused.content[0].text
     assert seen["edited"]["value"] == 300.0
     assert seen["locked"]["action"] == "lock_object_position"
     assert seen["relock"].isError and "already locked" in seen["relock"].content[0].text

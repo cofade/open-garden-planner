@@ -314,6 +314,9 @@ ADDITIVE = frozenset({
     # #826: a plant grid only adds its plants (and their group); a plant's bed link is
     # decided inside the one create, as create_object's is
     "create_plant_grid",
+    # #1179 & #1172: single-plant placement and coordinate climate lookup
+    "place_plant",
+    "lookup_location_climate",
 })
 
 #: The changing tools whose repeat with the same arguments changes nothing more
@@ -452,6 +455,10 @@ IDEMPOTENT_WRITES = frozenset(
         "delete_camera_tour",
         # #826: a reference point (create only adds one; an edit repeated is refused as unchanged)
         "edit_reference_point",
+        # #1171, #1172, #1173: polygon scale, shopping list PDF export, and 3D camera positioning
+        "scale_polygon",
+        "export_shopping_list_pdf",
+        "set_3d_camera",
     }
 )
 
@@ -463,7 +470,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 232  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, two #1169 lab-soil tools, the #1190 lab-to-kit conversion, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools, two #826 north tools, four #826 camera-tour tools, two #826 reference-point tools, one #826 plant-grid tool, one #826 group-B set_objects_layer tool, two #1141 read tools, move_background_image (#1170), one #1168 custom-species tool, and the four georeference tools of #1041 (get, set, clear, calibrate), and the two plant-recipe tools of #1040 (list_plant_archetypes, set_plant_recipe)
+    assert len(tools) == 237  # +5 backlog package tools (#1171 scale_polygon, #1172 export_shopping_list_pdf & lookup_location_climate, #1173 set_3d_camera, #1179 place_plant)
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

@@ -56,6 +56,7 @@ PATH_PARAMETERS = frozenset({"file_path", "photo_file"})
 WRITE_SUFFIXES: dict[str, str] = {
     "save_plan": ".ogp",
     "export_pdf": ".pdf",
+    "export_shopping_list_pdf": ".pdf",
     "export_dxf": ".dxf",
     "export_csv": ".csv",
     "export_png": ".png",
@@ -213,7 +214,7 @@ def _resolved(requested: str, manager: ProjectManager, suffix: str | None) -> Pa
 
 
 def test_the_surface_lists_twenty_one_path_taking_tools() -> None:
-    assert len(PATH_TOOLS) == 21, [name for name, _ in PATH_TOOLS]
+    assert len(PATH_TOOLS) == 22, [name for name, _ in PATH_TOOLS]
     assert {name for name, _ in PATH_TOOLS} == set(WRITE_SUFFIXES) | READ_TOOLS
 
 

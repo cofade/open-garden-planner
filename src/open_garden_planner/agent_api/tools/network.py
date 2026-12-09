@@ -290,7 +290,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             return SatelliteBackgroundResult(**result)
 
         @r.tool(effect="network", gate="write_token", toolset="garden",
-                additive=True, idempotent=True)
+                additive=True, idempotent=False)
         async def lookup_location_climate(
             latitude: float,
             longitude: float,

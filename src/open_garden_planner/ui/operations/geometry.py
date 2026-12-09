@@ -121,8 +121,9 @@ def resize_object(
                 "a group is resized by addressing its members individually."
             )
         raise ValueError(
-            f"{item_id} is {indefinite_article(type_name)} {type_name}, which has no "
-            f"width/height box, so resize_object cannot resize it. {hint}"
+            f"{item_id} is {indefinite_article(type_name)} {type_name} (vertex-backed or "
+            f"non-box geometry), which has no width/height box, so resize_object cannot "
+            f"resize it. {hint}"
         )
 
     constrained = require_constrained_edit(ctx, item, item_id, "resize_object")

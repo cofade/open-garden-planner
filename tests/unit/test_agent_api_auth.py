@@ -86,6 +86,7 @@ WRITE_TOOL_NAMES = frozenset(
         "set_workspace_mode",
         "reset_3d_view",
         "set_3d_walk",
+        "set_3d_camera",  # #1173
         "set_3d_analysis",
         "set_3d_years_ahead",
         "set_3d_weather",
@@ -94,6 +95,10 @@ WRITE_TOOL_NAMES = frozenset(
         "record_3d_tour",
         "cancel_3d_recording",
         "create_object",
+        "place_plant",  # #1179
+        "scale_polygon",  # #1171
+        "export_shopping_list_pdf",  # #1172
+        "lookup_location_climate",  # #1172
         "duplicate_objects",
         "copy_objects",
         "cut_objects",
@@ -357,8 +362,9 @@ def test_write_tool_names_count() -> None:
     # the two reference-point writes (154), create_plant_grid (155). #826 group B:
     # set_objects_layer (156), move_background_image (157), the two #1169
     # laboratory soil-test writes (159), the #1168 custom-species write (160),
-    # the #1190 lab-to-kit conversion (164) and the #1040 set_plant_recipe write.
-    assert len(WRITE_TOOL_NAMES) == 165
+    # the #1190 lab-to-kit conversion (164), the #1040 set_plant_recipe write (165),
+    # and the 5 backlog package tools (#1171, #1172, #1173, #1179 -> 170).
+    assert len(WRITE_TOOL_NAMES) == 170
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

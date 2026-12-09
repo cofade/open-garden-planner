@@ -28810,7 +28810,7 @@
         {
           "annotations": {
             "destructiveHint": false,
-            "idempotentHint": true,
+            "idempotentHint": false,
             "openWorldHint": true,
             "readOnlyHint": false
           },
@@ -31643,7 +31643,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Place one plant at (x, y) as one undoable step (same path as a gallery/list drop).\n\n            Looks up a bundled species by name when ``species`` is given and sizes the\n            crown to its mature spread unless ``diameter_cm`` is provided. Auto-links\n            the plant to any enclosing bed/container in the same undo step.\n\n            Fails (nothing changed) when (x, y) is outside the plan, ``object_type`` or\n            ``plant_category`` is invalid, ``diameter_cm`` is out of range, or the\n            active layer is locked.\n\n            Args:\n                x: Centre X in scene cm.\n                y: Centre Y in scene cm; larger is further north.\n                object_type: One of 'TREE', 'SHRUB', 'PERENNIAL'.\n                species: Optional bundled species common or scientific name.\n                diameter_cm: Optional crown diameter in cm (overrides species spread).\n                plant_category: Optional PlantCategory enum name (e.g. 'ROUND_DECIDUOUS').\n            ",
+          "description": "Place one plant at (x, y) as one undoable step (same path as a gallery/list drop).\n\n            Looks up a bundled species by name when ``species`` is given and sizes the\n            crown to its mature spread unless ``diameter_cm`` is provided. Auto-links\n            the plant to any enclosing bed/container in the same undo step.\n\n            Fails (nothing changed) when (x, y) is outside the plan, ``object_type`` or\n            ``plant_category`` is invalid, ``diameter_cm`` is out of range, or the\n            active layer is locked.\n\n            Args:\n                x: Centre X in scene cm.\n                y: Centre Y in scene cm; larger is further north.\n                object_type: One of 'TREE', 'SHRUB', 'PERENNIAL'.\n                species: Optional bundled species common or scientific name.\n                diameter_cm: Optional crown diameter in cm (overrides species spread).\n                plant_category: Optional PlantCategory value (e.g. 'round_deciduous').\n            ",
           "inputSchema": {
             "properties": {
               "diameter_cm": {

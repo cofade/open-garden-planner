@@ -662,7 +662,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 object_type: One of 'TREE', 'SHRUB', 'PERENNIAL'.
                 species: Optional bundled species common or scientific name.
                 diameter_cm: Optional crown diameter in cm (overrides species spread).
-                plant_category: Optional PlantCategory enum name (e.g. 'ROUND_DECIDUOUS').
+                plant_category: Optional PlantCategory value (e.g. 'round_deciduous').
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call(

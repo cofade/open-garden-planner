@@ -967,8 +967,10 @@ _OWN_TESTS: set[str] = {
     "set_app_setting", "set_view_state", "set_selection", "set_active_tool",
     # #835: the 3D view's setters change no plan state; their repeats are run (and compared
     # against get_3d_state and the files) in tests/integration/test_agent_3d_control.py.
-    "set_workspace_mode", "reset_3d_view", "set_3d_walk", "set_3d_analysis", "set_3d_weather",
-    "set_3d_photo_mode", "save_3d_photo", "cancel_3d_recording",
+    "set_workspace_mode", "reset_3d_view", "set_3d_walk", "set_3d_camera", "set_3d_analysis",
+    "set_3d_weather", "set_3d_photo_mode", "save_3d_photo", "cancel_3d_recording",
+    # #1171, #1172: covered in tests/integration/test_backlog_package_workflows.py
+    "scale_polygon", "export_shopping_list_pdf",
 }
 
 
