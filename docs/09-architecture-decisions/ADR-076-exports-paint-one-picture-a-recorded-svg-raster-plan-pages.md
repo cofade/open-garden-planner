@@ -188,7 +188,7 @@ FR-EXP-08, FR-VIS-07, FR-VIS-09; debug-verbose case study 225.
       parallel clip edge or with an untouched non-flat cap, the shared halo and glyph metrics,
       and the serif badge fallback remain open in #1029.
 
-22. **The rest of #1029 ships with the backlog package** (#1029, #1215):
+22. **The rest of #1029 ships with the backlog package** (#1029):
     - `_draw_clipped_centerline` (`services/svg_export.py`) keeps oblique, curved and
       non-solid clipped strokes editable for a rectangular clip: the centre line is
       intersected with the clip shrunk by half the stroke width and stroked in device
@@ -198,7 +198,10 @@ FR-EXP-08, FR-VIS-07, FR-VIS-09; debug-verbose case study 225.
       pen keeps its pattern.
     - Every exported `<text>` gets `textLength` and `lengthAdjust` from the recorded
       `_TextOp.bounds.width()` (`_pin_text_lengths`), so a label's halo (a stroked Qt glyph
-      outline) and the viewer's glyph run share one metric source.
+      outline) and the viewer's glyph run share one metric source. SVG 1.1 viewers
+      (browsers, Inkscape) honour it; `QSvgRenderer` ignores both attributes (measured on
+      Qt 6.12), so the fidelity test pins the written value, not Qt's rendering of it. The
+      rewrite is skipped if the `<text>` count does not pair with the recorded text ops.
     - `generic_font_family` is the one serif/monospace/sans-serif rule for the export's
       `font-family` fallback and for `SuccessionBadgeItem._fallback_fonts`; the badge now
       measures the same generic family a viewer will substitute, including serif and

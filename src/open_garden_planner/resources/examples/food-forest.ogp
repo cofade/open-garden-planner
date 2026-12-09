@@ -9462,7 +9462,7 @@
       "item_id": "508dfd00-c7ae-55a0-9db6-b846b20c2132",
       "x": 70.0,
       "y": 95.0,
-      "content": "21 Sep 2026 \u00b7 1  Apple guild: select apple \u2192 Guilds; inspect grouped plants and the unfilled fixer role.\n2  Plan & Sun: scrub 2014\u20132026; inspect the established trees (planted 2014 / 2016).\n3  Hours of Sun: compare the south edge with the tree shade. Bonn reference; frost dates are fictional.  4  Orchard meadow: select the walnut \u2192 Guilds; asters stand at its canopy edge.",
+      "content": "21 Sep 2026 \u00b7 1  Apple guild: select apple \u2192 Guilds; inspect grouped plants and the unfilled fixer role.\n2  Plan & Sun: scrub 2014\u20132026; inspect the established trees (planted 2014 / 2016).\n3  Hours of Sun: compare the south edge with the tree shade. Bonn reference; frost dates are ERA5 site values.  4  Orchard meadow: select the walnut \u2192 Guilds; asters stand at its canopy edge.",
       "font_family": "Arial",
       "font_size": 0.65,
       "bold": true,

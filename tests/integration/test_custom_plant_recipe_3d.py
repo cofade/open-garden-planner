@@ -95,6 +95,22 @@ def _bytes(parts: Any) -> bytes:
     return b"".join(np.ascontiguousarray(p.mesh.positions).tobytes() for p in parts)
 
 
+def test_camera_scoring_does_not_reparse_the_recipe_for_flowers_on_wood(
+    app: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1215 item 3: ``flowers_on_wood`` is not an override field."""
+    from open_garden_planner.ui.view3d import forge_worker as worker_module
+
+    item = _tree(app)
+    record = _record(app, item)
+
+    def refuse(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("camera scoring re-parsed the recipe")
+
+    monkeypatch.setattr(worker_module, "recipe_traits", refuse)
+    assert isinstance(worker_module.ForgeWorker._blossoms_on_wood(record), bool)
+
+
 # --- the command ---------------------------------------------------------------------
 
 

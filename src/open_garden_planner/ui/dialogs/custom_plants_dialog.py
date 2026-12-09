@@ -66,6 +66,7 @@ class CustomPlantsDialog(QDialog):
         #: have changed while the dialog was open).
         self._baseline = self._library.to_dict()
         self._commit_in_progress = False
+        self._staging_operation = False
         self._selected_plant: PlantSpeciesData | None = None
         self._selected_plant_id: str | None = None
         self._selected_plant_ids_cache: list[str] = []
@@ -89,7 +90,7 @@ class CustomPlantsDialog(QDialog):
         with edits staged, the dialog keeps showing its own staged state — the real
         library is written only when the user leaves via OK (#1219).
         """
-        if self._commit_in_progress:
+        if self._commit_in_progress or self._staging_operation:
             return
         if not self._has_staged_changes():
             self._library = self._real_library.copy_for_staging(
@@ -122,7 +123,8 @@ class CustomPlantsDialog(QDialog):
         Returns True when everything was written (or there was nothing to write) and
         the dialog may close. A refusal keeps the dialog open and leaves the real
         library holding whatever it had already accepted, so a retry is safe: the
-        difference is recomputed from the real library every time.
+        difference is recomputed from the dialog's opening baseline every time, and a
+        write an agent made while the dialog was open is left alone.
         """
         real = self._real_library
         staged = dict(self._library.get_all_plants())
@@ -150,6 +152,7 @@ class CustomPlantsDialog(QDialog):
         ctx = library_context(self, plant_library=real)
         id_map: dict[str, str] = {}
         failed = False
+        committed = False
         self._commit_in_progress = True
         try:
             for staged_id, plant in created:
@@ -162,6 +165,7 @@ class CustomPlantsDialog(QDialog):
                     failed = True
                     break
                 id_map[staged_id] = str(result["plant_id"])
+                committed = True
             if not failed:
                 for plant_id, plant in changed:
                     try:
@@ -172,6 +176,7 @@ class CustomPlantsDialog(QDialog):
                         logger.warning("Custom plant commit refused: %s", refused)
                         failed = True
                         break
+                    committed = True
             if not failed:
                 for plant_id in deleted:
                     try:
@@ -180,6 +185,7 @@ class CustomPlantsDialog(QDialog):
                         logger.warning("Custom plant commit refused: %s", refused)
                         failed = True
                         break
+                    committed = True
         finally:
             self._commit_in_progress = False
 
@@ -188,6 +194,8 @@ class CustomPlantsDialog(QDialog):
                 self,
                 self.tr("Could not save custom plants"),
                 self.tr(
+                    "Some changes were saved, but the rest could not be saved."
+                ) if committed else self.tr(
                     "The custom plant library could not be changed. Nothing was saved."
                 ),
             )
@@ -409,6 +417,7 @@ class CustomPlantsDialog(QDialog):
     def _on_create_new(self) -> None:
         """Create a new custom plant."""
         # Create a new plant with default values
+        self._staging_operation = True
         try:
             plant_id = library_operations.save_custom_plant(
                 self._context(),
@@ -420,6 +429,8 @@ class CustomPlantsDialog(QDialog):
         except OperationRefused as refused:
             logger.warning("Custom plant not created: %s", refused)
             return
+        finally:
+            self._staging_operation = False
 
         # Reload table and select the new plant
         self._load_plants()
@@ -466,11 +477,15 @@ class CustomPlantsDialog(QDialog):
 
         if result == QMessageBox.StandardButton.Yes:
             ctx = self._context()
-            for plant_id in ids:
-                try:
-                    library_operations.delete_custom_plant(ctx, plant_id=plant_id)
-                except OperationRefused as refused:
-                    logger.warning("Custom plant %s not deleted: %s", plant_id, refused)
+            self._staging_operation = True
+            try:
+                for plant_id in ids:
+                    try:
+                        library_operations.delete_custom_plant(ctx, plant_id=plant_id)
+                    except OperationRefused as refused:
+                        logger.warning("Custom plant %s not deleted: %s", plant_id, refused)
+            finally:
+                self._staging_operation = False
             self._selected_plant = None
             self._selected_plant_id = None
             self._selected_plant_ids_cache = []

@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from PyQt6.QtCore import QDate, QLocale, Qt, QThread, pyqtSignal
+from PyQt6.QtCore import QDate, Qt, QThread, pyqtSignal
 from PyQt6.QtWidgets import (
     QComboBox,
     QCompleter,
@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.core.frost_dates import is_valid_frost_date
+from open_garden_planner.core.i18n import format_day_month
 from open_garden_planner.core.plan_time import (
     LOCATION_TIMEZONE_KEY,
     plan_timezone,
@@ -246,7 +247,7 @@ class LocationDialog(QDialog):
 
         format_hint = QLabel(
             self.tr(
-                "Dates are month-day (MM-DD): 04-15 is 15 April, not 4 December. "
+                "Dates are month-day (MM-DD): 10-12 is 12 October, not 10 December. "
                 "The preview beside each field states the date in your language."
             )
         )
@@ -386,10 +387,9 @@ class LocationDialog(QDialog):
         date = QDate(2000, month, day)
         if not date.isValid():
             return ""
-        locale = self.locale()
-        short = locale.dateFormat(QLocale.FormatType.ShortFormat).lower()
-        pattern = "d. MMM" if short.startswith("d") else "MMM d"
-        return locale.toString(date, pattern)
+        # The one day-month formatter: its pattern is translated with the UI
+        # language, so no locale gets another language's punctuation ("12. Oct").
+        return format_day_month(date.toPyDate())
 
     def _validate_frost_date(self, value: str) -> bool:
         """Return True if value is empty or names a real MM-DD date.

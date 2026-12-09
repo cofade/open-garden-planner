@@ -231,6 +231,10 @@ def test_choosing_the_type_default_fill_is_explicit_and_survives_undo_and_reload
     canvas.command_manager.undo()
     assert item.metadata["fill_color_explicit"] is True  # the different colour is explicit too
     assert item._plant_tint().name() == different.name()
+    canvas.command_manager.undo()  # back to the untouched default: no marker
+    assert "fill_color_explicit" not in item.metadata
+    assert item._plant_tint().name() != default.name()  # the recipe tint is back
+    canvas.command_manager.redo()
     canvas.command_manager.redo()
 
     path = tmp_path / "explicit-fill.ogp"

@@ -262,6 +262,21 @@ class TestFindNearestAnchor:
         result = find_nearest_anchor(QPointF(200, 150), list(scene.items()))
         assert result is None
 
+    def test_skips_arcs_and_bezier_curves(self, qtbot, scene: CanvasScene) -> None:
+        """#1134: the GUI picker skips curves, as the agent refuses their anchors."""
+        from open_garden_planner.ui.canvas.items import ArcItem, BezierItem
+
+        arc = ArcItem(QPointF(300, 300), 50, 0, 180)
+        bezier = BezierItem(
+            [QPointF(500, 500), QPointF(600, 500)],
+            [QPointF(525, 500), QPointF(575, 500)],
+            [QPointF(525, 500), QPointF(575, 500)],
+        )
+        scene.addItem(arc)
+        scene.addItem(bezier)
+        assert find_nearest_anchor(QPointF(300, 300), list(scene.items()), threshold=100) is None
+        assert find_nearest_anchor(QPointF(500, 500), list(scene.items()), threshold=100) is None
+
     def test_skips_non_selectable_items(self, qtbot, scene: CanvasScene) -> None:
         """Should skip items that aren't selectable (locked/hidden layers)."""
         item = RectangleItem(100, 100, 200, 100)

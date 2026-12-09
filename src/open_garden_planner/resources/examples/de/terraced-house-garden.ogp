@@ -2263,7 +2263,7 @@
       "item_id": "fe4ad1be-5ef4-5ff7-8494-00783357e4de",
       "x": 50.0,
       "y": 985.0,
-      "content": "21.06.2026 \u00b7 1  Norden ist um 35\u00b0 gedreht (Kompass in Plan & Sonne).\n2  Sonnenstunden: Abendsonne im Ostbeet, im Westbeet kaum.\n3  3D-Ansicht \u2192 Kamerafahrt: \u201eSchatten \u00fcber den Tag\u201c abspielen.\nK\u00f6ln; Frostdaten und Ernten sind fiktiv.",
+      "content": "21.06.2026 \u00b7 1  Norden ist um 35\u00b0 gedreht (Kompass in Plan & Sonne).\n2  Sonnenstunden: Abendsonne im Ostbeet, im Westbeet kaum.\n3  3D-Ansicht \u2192 Kamerafahrt: \u201eSchatten \u00fcber den Tag\u201c abspielen.\nK\u00f6ln; Ernten sind fiktiv, die Frostdaten sind ERA5-Standortwerte.",
       "font_family": "Arial",
       "font_size": 0.37,
       "bold": true,

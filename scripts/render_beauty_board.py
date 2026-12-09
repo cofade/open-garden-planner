@@ -944,36 +944,48 @@ class Board:
 
     # ── the shots ────────────────────────────────────────────────────────────
 
-    def shoot(
-        self, shots: list[BoardShot], presets: list[str], *, metrics_key: str = "shots"
+    def _shoot_one(
+        self,
+        rows: list[dict[str, Any]],
+        shot: BoardShot,
+        records: dict[str, Record],
+        preset: str,
+        *,
+        extra: dict[str, Any] | None = None,
     ) -> None:
+        """Render one shot from an already-snapshotted ``records`` into ``rows``."""
         from open_garden_planner.core.scene3d.builders import production_registry
         from open_garden_planner.ui.view3d.quick3d.shots import PerspectiveShot
 
-        registry = production_registry()
+        sun = self.sun_at(shot.when_utc)
+        look = look_for(sun, preset)
+        rgb, _frame, info = self.frame(
+            f"{shot.name}_{preset}", records, sun=sun, look=look, ground=self.plan_ground(),
+            registry=production_registry(),
+            shot=PerspectiveShot(shot.eye, shot.target, shot.fov_deg), baked=True)
+        row = {"shot": shot.name, "preset": preset, "sun_elev": round(sun.elevation_deg, 2),
+               "sun_az": round(sun.azimuth_deg, 2),
+               "sun_date": plan_day(shot.when_utc).isoformat(),
+               "build_date": self.snapshot_day(records).isoformat(), "night": look.night,
+               "exposure": round(look.mood.exposure, 3), "sun_color": look.mood.sun_color,
+               **info, **probes.frame_stats(rgb)}
+        if extra:
+            row.update(extra)
+        rows.append(row)
+        self.log("shot", name=shot.name, preset=preset, ms=row["open_ms"],
+                 luma=row["mean_luma"], dark_px=row["isolated_dark_px"],
+                 clipped_pct=row["clipped_pct"], failures=len(row["build_failures"]))
+        self.write()
+
+    def shoot(
+        self, shots: list[BoardShot], presets: list[str], *, metrics_key: str = "shots"
+    ) -> None:
         rows: list[dict[str, Any]] = []
         self.metrics[metrics_key] = rows
         for preset in presets:
             for shot in shots:
                 at = plan_day(shot.when_utc)         # the plan's LOCAL day (ADR-053)
-                records = self.records_for(at)
-                sun = self.sun_at(shot.when_utc)
-                look = look_for(sun, preset)
-                rgb, _frame, info = self.frame(
-                    f"{shot.name}_{preset}", records, sun=sun, look=look, ground=self.plan_ground(),
-                    registry=registry, shot=PerspectiveShot(shot.eye, shot.target, shot.fov_deg),
-                    baked=True)
-                row = {"shot": shot.name, "preset": preset, "sun_elev": round(sun.elevation_deg, 2),
-                       "sun_az": round(sun.azimuth_deg, 2),
-                       "sun_date": plan_day(shot.when_utc).isoformat(),
-                       "build_date": self.snapshot_day(records).isoformat(), "night": look.night,
-                       "exposure": round(look.mood.exposure, 3), "sun_color": look.mood.sun_color,
-                       **info, **probes.frame_stats(rgb)}
-                rows.append(row)
-                self.log("shot", name=shot.name, preset=preset, ms=row["open_ms"],
-                         luma=row["mean_luma"], dark_px=row["isolated_dark_px"],
-                         clipped_pct=row["clipped_pct"], failures=len(row["build_failures"]))
-                self.write()
+                self._shoot_one(rows, shot, self.records_for(at), preset)
 
     def recipe(self, presets: list[str]) -> None:
         """One close-up of a tree carrying a custom recipe (#1215 item 5).
@@ -1003,6 +1015,8 @@ class Board:
         prior = instance.get("traits3d_override", _MISSING)
         instance["traits3d_override"] = dict(recipe)
         try:
+            from open_garden_planner.ui.view3d.snapshot import snapshot_records
+
             centre = tree.sceneBoundingRect().center()
             height = float(
                 tree.metadata["plant_species"].get("max_height_cm") or 400.0
@@ -1012,8 +1026,19 @@ class Board:
             shot = BoardShot(
                 "recipe", datetime(2026, 6, 21, 17, 30, tzinfo=UTC), eye, target, 38.0
             )
-            self.shoot([shot], presets, metrics_key="recipe_shots")
-            self.metrics["recipe_shots"][0]["recipe"] = "redleaf"
+            # A FRESH snapshot: ``records_for`` is date-keyed and a real board run
+            # already cached June 21 (so the recipe would be missed), while using
+            # that cache here would poison every later June 21 phase.
+            at = plan_day(shot.when_utc)
+            records = snapshot_records(
+                self.scene, at,
+                latitude_deg=float((self.location or {}).get("latitude", 52.0)),
+            )
+            self._snapshot_day[id(records)] = at
+            rows: list[dict[str, Any]] = []
+            self.metrics["recipe_shots"] = rows
+            for preset in presets:
+                self._shoot_one(rows, shot, records, preset, extra={"recipe": "redleaf"})
         finally:
             if prior is _MISSING:
                 instance.pop("traits3d_override", None)

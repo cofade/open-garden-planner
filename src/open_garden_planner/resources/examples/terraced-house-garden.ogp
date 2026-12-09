@@ -2263,7 +2263,7 @@
       "item_id": "fe4ad1be-5ef4-5ff7-8494-00783357e4de",
       "x": 50.0,
       "y": 985.0,
-      "content": "21 Jun 2026 \u00b7 1  North is turned 35\u00b0: Plan & Sun shows the compass.\n2  Hours of Sun: the east border gets the evening sun, the west one little.\n3  3D view \u2192 Camera Tour: play \u201cShadows over the day\u201d.\nCologne; frost dates and harvests are fictional.",
+      "content": "21 Jun 2026 \u00b7 1  North is turned 35\u00b0: Plan & Sun shows the compass.\n2  Hours of Sun: the east border gets the evening sun, the west one little.\n3  3D view \u2192 Camera Tour: play \u201cShadows over the day\u201d.\nCologne; harvests are fictional, the frost dates are ERA5 site values.",
       "font_family": "Arial",
       "font_size": 0.37,
       "bold": true,

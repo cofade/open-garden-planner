@@ -19,7 +19,9 @@ as things it can:
 
 * a clipped fill is written as the fill's outline intersected with the clip —
   plain geometry, no clip needed;
-* a clipped stroke is written as the stroke's outline intersected with the clip;
+* a clipped stroke inside a rectangular clip is written as its centre line cut
+  to the clip and stroked; a stroke that grazes the clip edge, has an untouched
+  non-flat cap or a non-uniform transform keeps the exact filled outline;
 * a brush transform is moved into the world transform, which the generator
   does write.
 
@@ -31,6 +33,7 @@ is being exported.
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 from dataclasses import dataclass
@@ -55,6 +58,8 @@ from PyQt6.QtGui import (
     QTransform,
 )
 from PyQt6.QtSvg import QSvgGenerator
+
+_LOG = logging.getLogger(__name__)
 
 #: User units per inch of an exported SVG. A drawing is written at print
 #: resolution, so a picture rasterised for the painter's scale (a plant sprite,
@@ -555,6 +560,75 @@ def _draw_clipped_outline(
     painter.drawPath(outline)
 
 
+def _clip_segment_to_rect(
+    p0: QPointF, p1: QPointF, rect: QRectF
+) -> tuple[QPointF, QPointF] | None:
+    """The part of the segment ``p0``→``p1`` inside ``rect`` (Liang-Barsky), or None."""
+    dx, dy = p1.x() - p0.x(), p1.y() - p0.y()
+    t0, t1 = 0.0, 1.0
+    for p, q in (
+        (-dx, p0.x() - rect.left()),
+        (dx, rect.right() - p0.x()),
+        (-dy, p0.y() - rect.top()),
+        (dy, rect.bottom() - p0.y()),
+    ):
+        if abs(p) <= _EPSILON:
+            if q < 0.0:
+                return None
+            continue
+        r = q / p
+        if p < 0.0:
+            t0 = max(t0, r)
+        else:
+            t1 = min(t1, r)
+        if t0 > t1:
+            return None
+    if t1 - t0 <= _EPSILON:
+        return None
+    a = QPointF(p0.x() + t0 * dx, p0.y() + t0 * dy)
+    b = QPointF(p0.x() + t1 * dx, p0.y() + t1 * dy)
+    return a, b
+
+
+def _clip_polyline_to_rect(
+    points: list[QPointF], rect: QRectF
+) -> list[list[QPointF]]:
+    """One open polyline's parts inside ``rect``; no closing chord, no clip-border edge."""
+    pieces: list[list[QPointF]] = []
+    current: list[QPointF] = []
+
+    def flush() -> None:
+        nonlocal current
+        if len(current) >= 2:
+            pieces.append(current)
+        current = []
+
+    for p0, p1 in zip(points, points[1:], strict=False):
+        clipped = _clip_segment_to_rect(p0, p1, rect)
+        if clipped is None:
+            flush()
+            continue
+        a, b = clipped
+        if current and abs(current[-1].x() - a.x()) <= _EPSILON and (
+            abs(current[-1].y() - a.y()) <= _EPSILON
+        ):
+            current.append(b)
+        else:
+            flush()
+            current = [a, b]
+    flush()
+    return pieces
+
+
+def _is_uniform_transform(transform: QTransform) -> bool:
+    """Whether the transform scales both axes alike (a rotation/shear too)."""
+    a, b, c, d = transform.m11(), transform.m12(), transform.m21(), transform.m22()
+    return (
+        abs((a * a + b * b) - (c * c + d * d)) <= _EPSILON
+        and abs(a * c + b * d) <= _EPSILON
+    )
+
+
 def _draw_clipped_centerline(
     painter: QPainter,
     state: _State,
@@ -564,43 +638,52 @@ def _draw_clipped_centerline(
 ) -> bool:
     """Stroke ``path`` clipped to a rectangular clip, keeping it an editable stroke.
 
-    The centre line is intersected with the clip shrunk by half the stroke width, so
-    the stroke painted round it stays inside the original clip. An oblique or curved
-    cut ends in a flat cap rather than the outline's exact angled edge — the issue's
-    accepted "small endpoint error" — but the result is still a stroke a user can
-    edit, not a filled outline. A non-solid pen keeps its dash pattern. Returns False
-    when no rectangle is available (the caller then falls back to the exact outline).
+    The centre line is clipped as a 1-D path against the clip shrunk by half the
+    stroke width: each line segment is cut by Liang–Barsky and each curve is
+    flattened to the same polyline before that. Only original pieces inside the
+    rectangle are emitted — no closing chord and no stroke along the clip's border,
+    which ``QPainterPath.intersected`` would add because it treats both paths as
+    filled regions. An oblique or curved cut ends in a flat cap rather than the
+    outline's exact angled edge: the issue's accepted "small endpoint error". A
+    non-solid pen keeps its dash pattern. Returns False when no rectangle or no
+    uniform scale is available (the caller then falls back to the exact outline).
     """
     rect = clip.rect
     if rect is None:
+        return False
+    if not (state.pen.isCosmetic() or _is_uniform_transform(state.transform)):
         return False
     inner = rect.adjusted(half_w, half_w, -half_w, -half_w)
     if inner.width() <= _EPSILON or inner.height() <= _EPSILON:
         return False
     if state.pen.capStyle() != Qt.PenCapStyle.FlatCap:
         # A round or square cap on an endpoint the clip does not touch would be
-        # lost by stroking the intersected centre line; the exact outline keeps it.
-        for sub in _split_subpaths(path):
-            mapped = state.transform.map(sub)
-            if mapped.elementCount() == 0:
+        # lost by stroking the clipped centre line; the exact outline keeps it.
+        for subpath in _split_subpaths(path):
+            mapped_sub = state.transform.map(subpath)
+            if mapped_sub.elementCount() == 0:
                 continue
-            for point in (mapped.elementAt(0), mapped.elementAt(mapped.elementCount() - 1)):
-                if inner.contains(QPointF(point.x, point.y)):
+            for endpoint in (mapped_sub.elementAt(0),
+                             mapped_sub.elementAt(mapped_sub.elementCount() - 1)):
+                if inner.contains(QPointF(endpoint.x, endpoint.y)):
                     return False
-    device_path = state.transform.map(path)
-    inner_path = QPainterPath()
-    inner_path.addRect(inner)
-    clipped = device_path.intersected(inner_path)
+    clipped = QPainterPath()
+    for polygon in path.toSubpathPolygons():
+        mapped_points = [state.transform.map(polygon[index]) for index in range(len(polygon))]
+        for piece in _clip_polyline_to_rect(mapped_points, inner):
+            clipped.moveTo(piece[0])
+            for point in piece[1:]:
+                clipped.lineTo(point)
     if clipped.isEmpty():
         # The centre line lies within half a stroke of the clip edge (the grazing
         # case the axis-aligned path also refuses): the exact outline keeps the
-        # inside half of the stroke, which stroking the empty centre line would lose.
+        # inside half of the stroke, which stroking an empty centre line would lose.
         return False
     device_pen = QPen(state.pen)
     device_pen.setCosmetic(False)
     device_pen.setWidthF(2.0 * half_w)
     # The cut ends are flat; a round/square cap belongs to an untouched endpoint
-    # inside the clip, and those rare paths fall back to the exact outline below.
+    # inside the clip, and those rare paths fall back to the exact outline.
     device_pen.setCapStyle(Qt.PenCapStyle.FlatCap)
     painter.setWorldTransform(QTransform())
     painter.setPen(device_pen)
@@ -873,6 +956,12 @@ def _pin_text_lengths(text: str, text_ops: list[_TextOp]) -> str:
     """
     remaining = iter(text_ops)
     pattern = re.compile(r"<text\b([^>]*)>")
+    if len(pattern.findall(text)) != len(text_ops):
+        # The generator did not write one <text> per drawn run (a future Qt may
+        # turn some into paths): leave the file alone rather than shifting every
+        # later run's width onto the wrong element.
+        _LOG.warning("SVG text runs do not pair with text ops; textLength left unset")
+        return text
 
     def annotate(match: re.Match[str]) -> str:
         op = next(remaining, None)

@@ -217,6 +217,52 @@ def test_deleting_a_staged_plant_does_not_delete_an_agents_new_plant(
     assert remaining == {"Agent thyme"}
 
 
+def test_a_partial_commit_says_so_and_the_retry_finishes_the_job(
+    qtbot: Any,
+    isolated_library: PlantLibrary,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A create that landed before a failed delete is not reported as 'nothing saved' (#1219)."""
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.ui.dialogs import custom_plants_dialog
+
+    _seed_plants(isolated_library, ["Sage"])
+    dialog = CustomPlantsDialog()
+    qtbot.addWidget(dialog)
+    dialog.new_btn.click()
+    row = next(
+        row for row in range(dialog.table.rowCount())
+        if dialog.table.item(row, 0).text() == "Sage"
+    )
+    dialog.table.selectRow(row)
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *_a, **_k: QMessageBox.StandardButton.Yes
+    )
+    dialog.delete_btn.click()
+    shown: list[str] = []
+    monkeypatch.setattr(QMessageBox, "warning",
+                        lambda _p, _t, text, *_a, **_k: shown.append(text))
+
+    real_delete = custom_plants_dialog.library_operations.delete_custom_plant
+
+    def refused(*_a, **_k):
+        raise OperationRefused("save_failed", "disk full")
+
+    monkeypatch.setattr(custom_plants_dialog.library_operations,
+                        "delete_custom_plant", refused)
+    dialog.accept()  # creates the new plant, then the delete fails
+
+    assert shown and "Some changes were saved" in shown[0]
+    names = {p.common_name for _, p in isolated_library.get_all_plants()}
+    assert names == {"Sage", "New Plant"}  # the creation landed, the delete did not
+
+    monkeypatch.setattr(custom_plants_dialog.library_operations,
+                        "delete_custom_plant", real_delete)
+    dialog.accept()
+    names = {p.common_name for _, p in isolated_library.get_all_plants()}
+    assert names == {"New Plant"}
+
+
 def test_custom_plants_dialog_staged_delete_is_discarded_on_cancel(
     qtbot: Any,
     isolated_library: PlantLibrary,

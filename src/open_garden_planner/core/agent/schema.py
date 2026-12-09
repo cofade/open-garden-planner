@@ -1901,8 +1901,8 @@ class AnchorListResult(BaseModel):
     anchors: list[ObjectAnchor] = Field(
         description="Every anchor of the object, in the order the app computes them. "
         "Empty for an object constraints cannot address (only FIXED takes it). An "
-        "arc's anchors can be measured and locked, but a constraint cannot attach "
-        "to a curve; add_constraint refuses one with that reason."
+        "arc can be locked, but its anchors are for measuring only: a constraint "
+        "cannot attach to a curve, and add_constraint refuses one with that reason."
     )
 
 

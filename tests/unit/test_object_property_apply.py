@@ -269,6 +269,31 @@ def test_a_type_change_resets_the_look_and_is_one_step(scene: CanvasScene) -> No
     assert {r.object_type for r in rects} == {ObjectType.GENERIC_RECTANGLE}
 
 
+def test_a_type_change_clears_the_explicit_fill_marker_and_undo_restores_it(
+    scene: CanvasScene,
+) -> None:
+    """#1215: a new type's default fill is not an explicit choice."""
+    from open_garden_planner.ui.object_property_apply import (
+        FILL_COLOR_EXPLICIT_KEY,
+        object_type_command,
+    )
+
+    item = _add(scene, CircleItem(300, 300, 100, object_type=ObjectType.TREE))
+    item.fill_color = QColor("#3366cc")
+    item.metadata[FILL_COLOR_EXPLICIT_KEY] = True
+    before = color_to_text(item.fill_color)
+
+    manager = CommandManager()
+    manager.execute(object_type_command([item], ObjectType.SHRUB))
+    assert item.object_type is ObjectType.SHRUB
+    assert FILL_COLOR_EXPLICIT_KEY not in item.metadata
+
+    manager.undo()
+    assert item.object_type is ObjectType.TREE
+    assert item.metadata[FILL_COLOR_EXPLICIT_KEY] is True
+    assert color_to_text(item.fill_color) == before
+
+
 def test_several_lines_change_type_in_one_step(scene: CanvasScene) -> None:
     from open_garden_planner.ui.object_property_apply import object_type_command
 

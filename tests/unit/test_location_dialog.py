@@ -191,16 +191,20 @@ class TestTypedZone:
 class TestFrostDateClarity:
     """#1218: a bare MM-DD value must be unmistakable in every locale."""
 
-    def test_the_preview_reads_a_month_day_in_the_dialogs_locale(self, qtbot) -> None:
-        from PyQt6.QtCore import QLocale
+    def test_the_preview_uses_the_shared_day_month_formatter(self, qtbot, monkeypatch) -> None:
+        from open_garden_planner.ui.dialogs import location_dialog
 
         dialog = _dialog(qtbot)
-        dialog.setLocale(QLocale(QLocale.Language.German, QLocale.Country.Germany))
-        germany = dialog._frost_date_display("10-12")
-        assert "12" in germany and "Okt" in germany
-        dialog.setLocale(QLocale(QLocale.Language.English, QLocale.Country.UnitedStates))
-        english = dialog._frost_date_display("10-12")
-        assert "12" in english and "Oct" in english
+        monkeypatch.setattr(location_dialog, "format_day_month",
+                            lambda day: f"month-day {day.day}")
+        assert dialog._frost_date_display("10-12") == "month-day 12"
+        assert dialog._frost_date_display("02-29") == "month-day 29"
+
+    def test_the_default_preview_is_a_month_name_not_the_old_dotted_day(self, qtbot) -> None:
+        dialog = _dialog(qtbot)
+        preview = dialog._frost_date_display("10-12")
+        assert "12" in preview and "Oct" in preview
+        assert "12. Oct" not in preview  # the old hardcoded German punctuation
 
     def test_the_preview_is_empty_for_an_invalid_or_empty_value(self, qtbot) -> None:
         dialog = _dialog(qtbot)

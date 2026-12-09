@@ -113,15 +113,15 @@ def build():
         "21 Jun 2026 · 1  North is turned 35°: Plan & Sun shows the compass.\n"
         "2  Hours of Sun: the east border gets the evening sun, the west one little.\n"
         "3  3D view → Camera Tour: play “Shadows over the day”.\n"
-        "Cologne; frost dates and harvests are fictional.",
+        "Cologne; harvests are fictional, the frost dates are ERA5 site values.",
         "21.06.2026 · 1  Norden ist um 35° gedreht (Kompass in Plan & Sonne).\n"
         "2  Sonnenstunden: Abendsonne im Ostbeet, im Westbeet kaum.\n"
         "3  3D-Ansicht → Kamerafahrt: „Schatten über den Tag“ abspielen.\n"
-        "Köln; Frostdaten und Ernten sind fiktiv.",
+        "Köln; Ernten sind fiktiv, die Frostdaten sind ERA5-Standortwerte.",
         "21 jun 2026 · 1  El norte está girado 35°: Plano y sol muestra la brújula.\n"
         "2  Horas de sol: el arriate este recibe el sol de la tarde, el oeste poco.\n"
         "3  Vista 3D → Recorrido de cámara: «Sombras a lo largo del día».\n"
-        "Colonia; heladas y cosechas ficticias."),
+        "Colonia; las cosechas son ficticias, las heladas son valores ERA5 del sitio."),
         size=0.37, ink=a.NOTE_ON_LAWN, bold=True)
 
     for key, entries in (

@@ -14,6 +14,7 @@ import base64
 import re
 from pathlib import Path
 
+import numpy as np
 import pytest
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QBrush, QColor, QPen, QPixmap, QTransform
@@ -263,79 +264,6 @@ def test_clipped_axis_aligned_stroke_stays_editable_and_boundary_grazing_keeps_c
     assert img3.pixelColor(10, 50).name() == "#ffffff"
 
 
-@pytest.mark.parametrize(
-    "path_builder",
-    [
-        pytest.param(
-            lambda: _line_path((0.0, 0.0), (100.0, 100.0)), id="oblique"
-        ),
-        pytest.param(
-            lambda: _curve_path(), id="curved"
-        ),
-    ],
-)
-def test_oblique_and_curved_clipped_strokes_stay_editable(
-    qtbot, tmp_path: Path, path_builder
-) -> None:
-    """#1029: the remaining clipped shapes are strokes, not filled outlines."""
-    from PyQt6.QtCore import QPointF, QRectF, Qt
-    from PyQt6.QtGui import QBrush, QColor, QImage, QPainter, QPainterPath, QPen, QTransform
-    from PyQt6.QtSvg import QSvgRenderer
-
-    from open_garden_planner.services.svg_export import _Clip, _ShapeOp, _State
-
-    bounds = QRectF(20.0, 20.0, 60.0, 60.0)
-    clip_path = QPainterPath()
-    clip_path.addRect(bounds)
-    state = _State(
-        transform=QTransform(),
-        pen=QPen(QColor("#204080"), 4.0),
-        brush=QBrush(Qt.BrushStyle.NoBrush),
-        brush_origin=QPointF(),
-        opacity=1.0,
-        clip=_Clip(clip_path, bounds),
-    )
-    out = tmp_path / "clipped.svg"
-    write_svg([_ShapeOp(state, path_builder(), fillable=False)], out, 100.0, 100.0)
-    svg = out.read_text(encoding="utf-8")
-    assert 'stroke="#204080"' in svg and 'fill="none"' in svg
-
-    image = QImage(100, 100, QImage.Format.Format_ARGB32)
-    image.fill(QColor("white"))
-    painter = QPainter(image)
-    QSvgRenderer(str(out)).render(painter, QRectF(0, 0, 100, 100))
-    painter.end()
-    assert image.pixelColor(50, 50).name() == "#204080"
-    assert image.pixelColor(10, 10).name() == "#ffffff"
-
-
-def test_a_dashed_clipped_stroke_stays_a_dashed_stroke(qtbot, tmp_path: Path) -> None:
-    """#1029: a non-solid pen keeps its dash pattern instead of becoming an outline."""
-    from PyQt6.QtCore import QPointF, QRectF, Qt
-    from PyQt6.QtGui import QBrush, QColor, QPainterPath, QPen, QTransform
-
-    from open_garden_planner.services.svg_export import _Clip, _ShapeOp, _State
-
-    bounds = QRectF(20.0, 20.0, 60.0, 60.0)
-    clip_path = QPainterPath()
-    clip_path.addRect(bounds)
-    pen = QPen(QColor("#204080"), 4.0, Qt.PenStyle.DashLine)
-    state = _State(
-        transform=QTransform(),
-        pen=pen,
-        brush=QBrush(Qt.BrushStyle.NoBrush),
-        brush_origin=QPointF(),
-        opacity=1.0,
-        clip=_Clip(clip_path, bounds),
-    )
-    out = tmp_path / "dashed.svg"
-    write_svg([_ShapeOp(state, _line_path((0.0, 0.0), (100.0, 100.0)), fillable=False)],
-              out, 100.0, 100.0)
-    svg = out.read_text(encoding="utf-8")
-    assert 'stroke="#204080"' in svg and 'fill="none"' in svg
-    assert "stroke-dasharray" in svg
-
-
 def _line_path(start: tuple[float, float], end: tuple[float, float]):
     from PyQt6.QtGui import QPainterPath
 
@@ -352,6 +280,116 @@ def _curve_path():
     path.moveTo(0.0, 50.0)
     path.cubicTo(25.0, 0.0, 75.0, 100.0, 100.0, 50.0)
     return path
+
+
+def _l_polyline():
+    from PyQt6.QtGui import QPainterPath
+
+    path = QPainterPath()
+    path.moveTo(0.0, 50.0)
+    path.lineTo(50.0, 50.0)
+    path.lineTo(50.0, 100.0)
+    return path
+
+
+def _closed_rect():
+    from PyQt6.QtGui import QPainterPath
+
+    path = QPainterPath()
+    path.addRect(10.0, 10.0, 60.0, 60.0)
+    return path
+
+
+def _render_with_qpainter(state, path, size: int):
+    from PyQt6.QtGui import QImage, QPainter
+
+    image = QImage(size, size, QImage.Format.Format_ARGB32)
+    image.fill(0)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setTransform(state.transform)
+    painter.setPen(state.pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)  # these cases are strokes, not fills
+    painter.setOpacity(state.opacity)
+    if state.clip is not None:
+        painter.setClipPath(state.clip.path, Qt.ClipOperation.ReplaceClip)
+    painter.drawPath(path)
+    painter.end()
+    return image
+
+
+def _render_svg(path: Path, size: int):
+    from PyQt6.QtGui import QImage, QPainter
+    from PyQt6.QtSvg import QSvgRenderer
+
+    image = QImage(size, size, QImage.Format.Format_ARGB32)
+    image.fill(0)
+    painter = QPainter(image)
+    QSvgRenderer(str(path)).render(painter, QRectF(0, 0, size, size))
+    painter.end()
+    return image
+
+
+def _pixels(image) -> np.ndarray:
+    pointer = image.bits()
+    assert pointer is not None
+    pointer.setsize(image.sizeInBytes())
+    return np.frombuffer(pointer, np.uint8).reshape(image.height(), image.width(), 4)
+
+
+@pytest.mark.parametrize(
+    ("kind", "path_builder", "dashed"),
+    [
+        ("oblique", lambda: _line_path((0.0, 0.0), (100.0, 100.0)), False),
+        ("curve", _curve_path, False),
+        ("polyline", _l_polyline, False),
+        ("closed", _closed_rect, False),
+        ("dashed", lambda: _line_path((0.0, 0.0), (100.0, 100.0)), True),
+    ],
+)
+def test_clipped_centerline_matches_the_painter(
+    qtbot, tmp_path: Path, kind: str, path_builder, dashed: bool
+) -> None:
+    """#1029: the clipped stroke is the painter's stroke, with no phantom edges.
+
+    A two-spot check missed ``QPainterPath.intersected``'s closing chords and
+    clip-border strokes. The reference here is the same path painted by
+    ``QPainter`` under the same pen and clip; the whole image is compared.
+    """
+    from PyQt6.QtCore import QPointF, QRectF, Qt
+    from PyQt6.QtGui import QBrush, QColor, QPainterPath, QPen, QTransform
+
+    from open_garden_planner.services.svg_export import _Clip, _ShapeOp, _State
+
+    bounds = QRectF(20.0, 20.0, 60.0, 60.0)
+    clip_path = QPainterPath()
+    clip_path.addRect(bounds)
+    pen = QPen(QColor("#204080"), 4.0)
+    if dashed:
+        pen.setStyle(Qt.PenStyle.DashLine)
+    state = _State(
+        transform=QTransform(),
+        pen=pen,
+        brush=QBrush(Qt.BrushStyle.NoBrush),
+        brush_origin=QPointF(),
+        opacity=1.0,
+        clip=_Clip(clip_path, bounds),
+    )
+    path = path_builder()
+    out = tmp_path / f"{kind}.svg"
+    write_svg([_ShapeOp(state, path, fillable=False)], out, 100.0, 100.0)
+    svg = out.read_text(encoding="utf-8")
+    assert 'stroke="#204080"' in svg and 'fill="none"' in svg
+
+    reference = _pixels(_render_with_qpainter(state, path, 100)).astype(np.int16)
+    rendered = _pixels(_render_svg(out, 100)).astype(np.int16)
+    difference = np.abs(reference - rendered)
+    mean = float(difference.mean())
+    off = float((difference.max(axis=2) > 32).mean())
+    # The dashed/antialiased edge differs a little; a phantom chord or a clip-border
+    # stroke is a completely different picture and trips both bounds.
+    assert mean < 12.0, (kind, mean)
+    assert off < 0.06, (kind, off)
 
 
 @pytest.mark.parametrize("alpha", [127, 255])

@@ -1944,7 +1944,7 @@
             <translation>Изменить принадлежность к гильдии растений</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="850" />
+            <location filename="../../ui/object_property_apply.py" line="852" />
             <source>Change properties</source>
             <translation>Изменить свойства</translation>
         </message>
@@ -2226,7 +2226,7 @@
             <translation>Повторно привязать растения к грядкам</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="1119" />
+            <location filename="../../ui/object_property_apply.py" line="1121" />
             <source>Reference point</source>
             <translation>Реперная точка</translation>
         </message>
@@ -2526,7 +2526,7 @@
             <translation>Ярус пермакультуры</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="978" />
+            <location filename="../../ui/object_property_apply.py" line="980" />
             <source>planting date</source>
             <translation>дата посадки</translation>
         </message>
@@ -2536,7 +2536,7 @@
             <translation>реперная точка</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="978" />
+            <location filename="../../ui/object_property_apply.py" line="980" />
             <source>removal date</source>
             <translation>дата удаления</translation>
         </message>
@@ -2596,7 +2596,7 @@
             <translation>Текст подписи</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="937" />
+            <location filename="../../ui/object_property_apply.py" line="939" />
             <source>type</source>
             <translation>Тип</translation>
         </message>
@@ -3827,7 +3827,7 @@ Use the Constraint tool (K) to add one.</source>
             <translation type="vanished">Однолетнее</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="428" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="457" />
             <source>Are you sure you want to delete '{name}'?
 
 This will remove it from your custom library. Plants already placed in projects will keep their data.</source>
@@ -3836,7 +3836,7 @@ This will remove it from your custom library. Plants already placed in projects 
 Оно будет удалено из вашей пользовательской библиотеки. У растений, уже размещённых в проектах, данные сохранятся.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="435" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="464" />
             <source>Are you sure you want to delete {count} selected plants?
 
 This will remove them from your custom library. Plants already placed in projects will keep their data.</source>
@@ -3853,47 +3853,47 @@ This will remove them from your custom library. Plants already placed in project
             <translation type="vanished">Закрыть</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="240" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="266" />
             <source>Common Name</source>
             <translation>Народное название</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="181" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="195" />
             <source>Could not save custom plants</source>
             <translation>Не удалось сохранить пользовательские растения</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="269" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="295" />
             <source>Create New</source>
             <translation>Создать новое</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="270" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="296" />
             <source>Create a new custom plant species</source>
             <translation>Создать новый вид пользовательского растения</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="223" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="249" />
             <source>Custom Plant Library</source>
             <translation>Библиотека пользовательских растений</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="240" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="266" />
             <source>Cycle</source>
             <translation>Тип жизненного цикла</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="277" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="303" />
             <source>Delete</source>
             <translation>Удалить</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="427" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="456" />
             <source>Delete Plant</source>
             <translation>Удаление растения</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="434" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="463" />
             <source>Delete Plants</source>
             <translation>Удалить растения</translation>
         </message>
@@ -3902,12 +3902,12 @@ This will remove them from your custom library. Plants already placed in project
             <translation type="vanished">Удалить выбранное растение</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="278" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="304" />
             <source>Delete the selected plant(s)</source>
             <translation>Удалить выбранные растения</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="240" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="266" />
             <source>Family</source>
             <translation>Семейство</translation>
         </message>
@@ -3917,22 +3917,22 @@ This will remove them from your custom library. Plants already placed in project
             <translation>Управление пользовательскими растениями</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="399" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="426" />
             <source>New Plant</source>
             <translation>Новое растение</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="398" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="425" />
             <source>New Species</source>
             <translation>Новый вид</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="415" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="444" />
             <source>New plant created. Edit it in the Plant Details panel.</source>
             <translation>Новое растение создано. Отредактируйте его на панели «Сведения о растении».</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="336" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="362" />
             <source>No custom plants yet. Click 'Create New' to add one.</source>
             <translation>Пользовательских растений пока нет. Нажмите «Создать новое», чтобы добавить.</translation>
         </message>
@@ -3941,17 +3941,22 @@ This will remove them from your custom library. Plants already placed in project
             <translation type="vanished">Многолетнее</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="229" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="255" />
             <source>Plants you've created or customized are stored here. These are available across all your projects.</source>
             <translation>Здесь хранятся созданные или настроенные вами растения. Они доступны во всех ваших проектах.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="240" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="266" />
             <source>Scientific Name</source>
             <translation>Научное название</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="182" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="196" />
+            <source>Some changes were saved, but the rest could not be saved.</source>
+            <translation>Некоторые изменения сохранены, остальные сохранить не удалось.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="198" />
             <source>The custom plant library could not be changed. Nothing was saved.</source>
             <translation>Не удалось изменить библиотеку пользовательских растений. Ничего не сохранено.</translation>
         </message>
@@ -3960,7 +3965,7 @@ This will remove them from your custom library. Plants already placed in project
             <translation type="vanished">Не удалось изменить библиотеку пользовательских растений: {reason}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="338" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="364" />
             <source>{count} custom plant(s) in library</source>
             <translation>{count} пользовательское(их) растение(я) в библиотеке</translation>
         </message>
@@ -9893,12 +9898,12 @@ Please save your project to a permanent location.</source>
     <context>
         <name>LocationDialog</name>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="149" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="150" />
             <source>(−180 to 180, E positive)</source>
             <translation>(от −180 до 180, восток — положительное значение)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="134" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="135" />
             <source>(−90 to 90, N positive)</source>
             <translation>(от −90 до 90, север — положительное значение)</translation>
         </message>
@@ -9912,7 +9917,7 @@ Please save your project to a permanent location.</source>
             <translation type="vanished">Дата первого ожидаемого осеннего заморозка (формат ММ-ДД)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="233" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="234" />
             <source>Date of first expected fall frost, month-day (MM-DD)</source>
             <translation>Дата первых ожидаемых осенних заморозков, месяц-день (ММ-ДД)</translation>
         </message>
@@ -9921,29 +9926,33 @@ Please save your project to a permanent location.</source>
             <translation type="vanished">Дата последнего ожидаемого весеннего заморозка (формат ММ-ДД)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="213" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="214" />
             <source>Date of last expected spring frost, month-day (MM-DD)</source>
             <translation>Дата последних ожидаемых весенних заморозков, месяц-день (ММ-ДД)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="248" />
             <source>Dates are month-day (MM-DD): 04-15 is 15 April, not 4 December. The preview beside each field states the date in your language.</source>
-            <translation>Даты указываются как месяц-день (ММ-ДД): 04-15 — это 15 апреля, а не 4 декабря. Предпросмотр рядом с каждым полем показывает дату на вашем языке.</translation>
+            <translation type="vanished">Даты указываются как месяц-день (ММ-ДД): 04-15 — это 15 апреля, а не 4 декабря. Предпросмотр рядом с каждым полем показывает дату на вашем языке.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="167" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="249" />
+            <source>Dates are month-day (MM-DD): 10-12 is 12 October, not 10 December. The preview beside each field states the date in your language.</source>
+            <translation>Даты указываются как месяц-день (ММ-ДД): 10-12 — это 12 октября, а не 10 декабря. Предпросмотр рядом с каждым полем показывает дату на вашем языке.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/location_dialog.py" line="168" />
             <source>Elevation (optional):</source>
             <translation>Высота над уровнем моря (необязательно):</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="285" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="286" />
             <source>Fetch frost dates automatically from the Open-Meteo ERA5 climate archive using the coordinates entered above.
 Results are cached locally for one year.</source>
             <translation>Автоматически получить даты заморозков из климатического архива Open‑Meteo ERA5, используя указанные выше координаты.
 Результаты кэшируются локально на один год.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="245" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="246" />
             <source>First fall frost (month-day):</source>
             <translation>Первые осенние заморозки (месяц-день):</translation>
         </message>
@@ -9952,22 +9961,22 @@ Results are cached locally for one year.</source>
             <translation type="vanished">Первый осенний заморозок:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="198" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="199" />
             <source>Frost Dates &amp; Hardiness Zone</source>
             <translation>Даты заморозков и зона зимостойкости</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="120" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="121" />
             <source>GPS Coordinates</source>
             <translation>GPS-координаты</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="279" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="280" />
             <source>Hardiness zone:</source>
             <translation>Зона зимостойкости:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="225" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="226" />
             <source>Last spring frost (month-day):</source>
             <translation>Последние весенние заморозки (месяц-день):</translation>
         </message>
@@ -9976,12 +9985,12 @@ Results are cached locally for one year.</source>
             <translation type="vanished">Последний весенний заморозок:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="136" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="137" />
             <source>Latitude:</source>
             <translation>Широта:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="151" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="152" />
             <source>Longitude:</source>
             <translation>Долгота:</translation>
         </message>
@@ -9996,7 +10005,7 @@ Results are cached locally for one year.</source>
             <translation>Не удалось определить данные: {error}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="283" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="284" />
             <source>Lookup from Coordinates</source>
             <translation>Определить по координатам</translation>
         </message>
@@ -10014,7 +10023,7 @@ Results are cached locally for one year.</source>
             <translation>Данные о заморозках не найдены — возможно, этот район относится к зоне без заморозков.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="163" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="164" />
             <source>Not set</source>
             <translation>Не задано</translation>
         </message>
@@ -10029,7 +10038,7 @@ Results are cached locally for one year.</source>
             <translation>Open-Meteo ERA5 (cached)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="263" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="264" />
             <source>Plant hardiness zone — indicates the coldest winter temperatures your garden experiences. Used to determine which perennial plants can survive your winters.
 
 Common formats:
@@ -10054,27 +10063,27 @@ Look up your zone for any country at:
 (прокрутите вниз, чтобы выбрать страну, затем найдите свой район на карте)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="182" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="183" />
             <source>Same as this computer</source>
             <translation>Как на этом компьютере</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="80" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="81" />
             <source>Set Garden Location</source>
             <translation>Задать местоположение сада</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="176" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="177" />
             <source>The garden's time zone. The plan's clock, its sun and a camera tour's time range use it. Leave it on the computer's zone when the garden is where this computer is.</source>
             <translation>Часовой пояс сада. Часы плана, солнце и временной диапазон облёта камеры используют его. Оставьте пояс этого компьютера, если сад находится там же, где компьютер.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="200" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="201" />
             <source>These are used for planting calendar calculations. Leave blank if unknown — use the Lookup button to auto-detect.</source>
             <translation>Эти данные используются для расчётов в календаре посадок. Оставьте поле пустым, если данные неизвестны, — нажмите кнопку «Определить», чтобы выполнить автоматическое определение..</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="193" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="194" />
             <source>Time zone:</source>
             <translation>Часовой пояс:</translation>
         </message>
@@ -10084,17 +10093,17 @@ Look up your zone for any country at:
             <translation>Неизвестный часовой пояс</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="260" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="261" />
             <source>e.g. 7b or H3</source>
             <translation>например, 7b или H3</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="210" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="211" />
             <source>month-day, e.g. 04-15</source>
             <translation>месяц-день, например 04-15</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="230" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="231" />
             <source>month-day, e.g. 10-20</source>
             <translation>месяц-день, например 10-20</translation>
         </message>

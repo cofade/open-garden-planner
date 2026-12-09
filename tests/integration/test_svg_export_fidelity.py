@@ -415,11 +415,13 @@ def test_a_haloed_label_pins_its_glyph_run_to_qt_width(qtbot, tmp_path: Path) ->
     """#1029: the halo and the exported glyph run share one width.
 
     The halo is a stroked glyph outline measured by Qt; ``QSvgGenerator`` writes the
-    run in the viewer's font metrics. ``textLength`` makes the viewer fit the run to
-    the halo's own width, so a substituted family cannot leave the halo early.
+    run in the viewer's font metrics. ``textLength`` makes a browser/Inkscape fit the
+    run to the halo's own width; ``QSvgRenderer`` ignores it (measured on Qt 6.12), so
+    this test pins the written VALUE against Qt's own layout width.
     """
     from PyQt6.QtGui import QFont
 
+    from open_garden_planner.services.svg_export import _TextOp, write_svg
     from open_garden_planner.ui.canvas.items.halo_text import HaloTextItem
 
     scene = CanvasScene(width_cm=1200, height_cm=800)
@@ -430,13 +432,20 @@ def test_a_haloed_label_pins_its_glyph_run_to_qt_width(qtbot, tmp_path: Path) ->
     label.setPos(200, 400)
     scene.addItem(label)
 
+    width, height = 1200, 800
+    ops = record_scene(scene, scene.canvas_rect, width, height)
+    text_ops = [op for op in ops if isinstance(op, _TextOp)]
+    assert len(text_ops) == 1
     target = tmp_path / "halo.svg"
-    ExportService.export_to_svg(scene, target, output_width_cm=12.0)
+    write_svg(ops, target, width, height)
     svg = target.read_text(encoding="utf-8")
     tags = re.findall(r"<text\b[^>]*>", svg)
-    assert tags
-    assert all('textLength="' in tag and 'lengthAdjust="spacingAndGlyphs"' in tag
-               for tag in tags)
+    assert len(tags) == len(text_ops)
+    for tag, op in zip(tags, text_ops, strict=True):
+        assert 'lengthAdjust="spacingAndGlyphs"' in tag
+        value = re.search(r'textLength="([0-9.]+)"', tag)
+        assert value is not None
+        assert float(value.group(1)) == pytest.approx(op.bounds.width())
 
 
 def test_cosmetic_one_pixel_pen_scales_to_svg_units_without_non_scaling_stroke(
