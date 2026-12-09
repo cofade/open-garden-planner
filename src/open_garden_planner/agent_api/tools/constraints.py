@@ -53,7 +53,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
     @r.tool(effect="read", gate="open", toolset="cad")
     async def list_anchors(item_id: str) -> AnchorListResult:
-        """List every anchor of one object: the points constraints attach to.
+        """List every anchor of one object: the points constraints and snaps address.
 
         Each anchor has an anchor_type, an anchor_index, its current scene
         position (centimetres, CAD Y-up: a positive y is NORTH) and a compass
@@ -68,9 +68,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         CENTER and ENDPOINT 0/1; a reference point has CENTER only. Other
         objects have none (only a FIXED lock can address them).
 
-        An arc can be locked with FIXED, but its anchors are for measuring only:
-        a constraint cannot attach to a curve (arc or Bezier), because the app's
-        constraint tools skip curves and its solver does not move one;
+        An arc can be locked with FIXED, but a constraint cannot attach to its
+        anchors: the app's constraint tools skip curves and its solver does not
+        move one, so an arc's anchors serve snapping and coordinate reads.
         ``add_constraint`` refuses a curve anchor with that reason. A Bezier curve
         has no anchors.
 

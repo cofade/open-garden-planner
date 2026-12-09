@@ -118,6 +118,7 @@ def test_the_recipe_phase_renders_one_recipe_close_up_and_restores_the_tree(
     assert len(instance._snapshot_day) == 1  # only the primed plain snapshot
     # The evidence change is the board's, not the plan's.
     assert "traits3d_override" not in (tree.metadata.get("plant_instance") or {})
+    assert "plant_instance" not in tree.metadata  # no empty dict left behind
 
 
 @pytest.mark.parametrize("size", [(2400.0, 1600.0), (5000.0, 4000.0), (800.0, 3000.0)])

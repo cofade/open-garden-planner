@@ -1011,7 +1011,11 @@ class Board:
             self.log("recipe", skipped="no species tree in the plan")
             return
         recipe = {"palette": "redleaf"}
-        instance = tree.metadata.setdefault("plant_instance", {})
+        instance = tree.metadata.get("plant_instance")
+        made_instance = not isinstance(instance, dict)
+        if made_instance:
+            instance = {}
+            tree.metadata["plant_instance"] = instance
         prior = instance.get("traits3d_override", _MISSING)
         instance["traits3d_override"] = dict(recipe)
         records: dict[str, Record] | None = None
@@ -1048,6 +1052,8 @@ class Board:
                 instance.pop("traits3d_override", None)
             else:
                 instance["traits3d_override"] = prior
+            if made_instance and not instance:
+                tree.metadata.pop("plant_instance", None)
 
     def living(self, presets: list[str]) -> None:
         """The living garden (L5, #389, ADR-070): ``living_shots`` — the weather, the
