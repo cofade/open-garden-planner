@@ -943,6 +943,7 @@ def _outside_ground(points: np.ndarray, record) -> np.ndarray:  # noqa: ANN001 -
     return np.where(on, 0.0, gap)
 
 
+@pytest.mark.slow_ok(reason="40 seeded chip builds prove the worst-case reach bound")
 @pytest.mark.parametrize("shape", ["box", "L", "holed"])
 def test_no_chip_reaches_further_than_the_proven_reach(shape: str) -> None:
     """2nd review of #1046: a border chip turned up to 60 degrees off a straight edge
@@ -1666,7 +1667,8 @@ def test_too_many_cutouts_keep_the_largest() -> None:
 def test_the_context_params_are_build_only() -> None:
     assert {"door_wall", "hedge_leaves", "lawn_cutouts", "lawn_blades", "roof_style",
             "roof_pitch_deg", "roof_overhang_cm", "surface_pattern",
-            "windows_lit"} == BUILD_ONLY_PARAMS   # #806: lit windows are geometry, not paint
+            "windows_lit", "traits3d_override",
+            } == BUILD_ONLY_PARAMS   # #806: lit windows are geometry, not paint
     lawn_record = polygon_record("LAWN", rectangle(800.0, 600.0), None)
     cut = dataclasses.replace(lawn_record, params=lawn_record.params.merged({"lawn_cutouts": ()}))
     assert not lawn_record.same_geometry(cut) and lawn_record.same_ground_geometry(cut)

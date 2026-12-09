@@ -28,6 +28,20 @@ PART_FOLIAGE: Final[str] = "foliage"
 PART_ACCENTS: Final[str] = "accents"
 
 REACH_MAX: Final[float] = 1.04
+#: The radial envelope FR-3D-PLANT-02 allows a plant (10 % beyond the canopy radius).
+#: A leaning crown is fitted to its full planned diameter, so its shifted far side needs
+#: this envelope instead of the tighter 4 % every centred fit holds (#1040 review).
+LEAN_REACH_MAX: Final[float] = 1.10
+
+#: The recipe lean strength at which the trunk base is fully anchored at the origin (#1040).
+LEAN_ANCHOR_FULL: Final[float] = 0.1
+
+
+def lean_anchor_weight(lean_strength: float) -> float:
+    """``fit_forged_parts``'s ``anchor_weight`` for a recipe's canopy lean: 0 (no lean) rising
+    linearly to 1 at ``LEAN_ANCHOR_FULL``, so the trunk base's offset is continuous in the
+    lean while the crown keeps its diameter."""
+    return min(max(float(lean_strength) / LEAN_ANCHOR_FULL, 0.0), 1.0)
 
 
 def _fix_vc_flat_normals(pos: np.ndarray, nrm: np.ndarray, tri: np.ndarray) -> np.ndarray:
@@ -117,9 +131,19 @@ def fit_forged_parts(
     *,
     structural_height: bool = False,
     preserve_horizontal_frame: bool = False,
+    anchor_weight: float = 0.0,
+    reach_max: float = REACH_MAX,
     accents_name: str = PART_ACCENTS,
 ) -> tuple[MeshPart, ...]:
     """Fit ``(wood, foliage, accents)`` to ``height_cm`` and ``radius_cm`` and wrap as ``MeshPart``s.
+
+    ``anchor_weight`` (0..1): how far the bounding-box centre moves to (0, 0) instead of
+    centring the crown (a leaning recipe, #1040). 0 is the centred fit, byte-identical to
+    a plant with no lean; 1 keeps the trunk base at the origin. The horizontal scale is
+    always the span fit, so the crown keeps its planned diameter; only the offset changes.
+    Whatever the weight, every vertex stays within ``reach_max`` of ``radius_cm`` from the
+    origin (``REACH_MAX`` 4 % for a centred plant; a leaning recipe passes
+    ``LEAN_REACH_MAX`` 10 %, FR-3D-PLANT-02's envelope).
 
     ``accents_name``: the third part's name - ``"flowers"`` when a builder places its own
     flowers inside the fit (a bulb's scapes, a sunflower's heads: #940), so the season
@@ -158,6 +182,16 @@ def fit_forged_parts(
     xy_span = max(span_x, span_y, 1e-4)
     target_diameter = 2.0 * float(radius_cm)
     sxy = target_diameter / xy_span
+    anchor = min(max(float(anchor_weight), 0.0), 1.0)
+    if anchor > 0.0:
+        # A leaning crown (a recipe's lobe bias): the horizontal scale stays the span fit,
+        # so the crown keeps its planned diameter (FR-3D-PLANT-02), and the bounding-box
+        # centre moves towards (0, 0) so the trunk base stays at the origin. The source
+        # shift is bounded (``skeleton.LEAN_OFFSET_SHARE``) so the far side stays inside
+        # the FR's 10 % envelope. Linear in the weight, so a tiny lean changes the fit by
+        # a tiny amount.
+        cx *= 1.0 - anchor
+        cy *= 1.0 - anchor
     if preserve_horizontal_frame:
         # A trained climber already occupies a measured support plane relative
         # to its anchor. Recentering or uniformly scaling it loses that plane.
@@ -165,7 +199,7 @@ def fit_forged_parts(
         sxy = 1.0
     inv_scale = np.array([1.0 / max(sxy, 1e-5), 1.0 / max(sxy, 1e-5), 1.0 / max(sz, 1e-5)], dtype=np.float32)
 
-    limit_r = float(radius_cm) * REACH_MAX
+    limit_r = float(radius_cm) * float(reach_max)
     parts: list[MeshPart] = []
 
     for name, mat, geo in non_empty:
@@ -292,8 +326,11 @@ __all__ = [
     "PART_ACCENTS",
     "PART_FOLIAGE",
     "PART_WOOD",
+    "LEAN_ANCHOR_FULL",
+    "LEAN_REACH_MAX",
     "REACH_MAX",
     "fit_forged_parts",
+    "lean_anchor_weight",
     "pin_foliage_spread",
     "silhouette_iou",
 ]

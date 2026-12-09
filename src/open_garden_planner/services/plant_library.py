@@ -1,9 +1,11 @@
 """Custom plant library for storing user-defined plant species."""
 
+import contextlib
 import json
 import uuid
 from typing import Any
 
+from open_garden_planner.models.atomic_io import atomic_write_text
 from open_garden_planner.models.plant_data import PlantSpeciesData
 from open_garden_planner.models.storage_paths import get_app_data_dir as get_app_data_dir
 
@@ -44,21 +46,31 @@ class PlantLibrary:
             # If file is corrupted, start with empty library
             self._plants = {}
 
-    def _save(self) -> None:
-        """Save custom plants to the library file."""
+    def save_checked(self) -> None:
+        """Write the library file and RAISE ``OSError`` when that fails.
+
+        ``_save`` (used by every UI caller) deliberately swallows a write error; a caller
+        that must not report success without persistence (the agent's
+        ``set_plant_recipe`` ``library`` target) uses this instead.
+
+        The file is replaced atomically (issue #1040 senior review): the previous bytes
+        stay intact if serialising or writing fails, so a full disk can never leave a
+        truncated library that the tolerant loader would read as empty.
+        """
         data = {
             "version": "1.0",
             "plants": {
                 plant_id: plant.to_dict() for plant_id, plant in self._plants.items()
             },
         }
+        text = json.dumps(data, indent=2)
+        atomic_write_text(self._library_path, text, fsync=True)
 
-        try:
-            with open(self._library_path, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2)
-        except OSError:
-            # Silently fail if we can't write
-            pass
+    def _save(self) -> None:
+        """Save custom plants to the library file (a write failure is ignored)."""
+        # Silently fail if we can't write
+        with contextlib.suppress(OSError):
+            self.save_checked()
 
     def add_plant(self, plant: PlantSpeciesData) -> str:
         """Add a custom plant to the library.
@@ -96,6 +108,27 @@ class PlantLibrary:
         plant.source_id = plant_id
         self._plants[plant_id] = plant
         self._save()
+        return True
+
+    def update_plant_checked(self, plant_id: str, plant: PlantSpeciesData) -> bool:
+        """``update_plant`` that treats the write as part of the operation.
+
+        Returns False when the plant is unknown. When the file cannot be written the
+        in-memory entry is put back and ``OSError`` is raised, so the library never holds
+        a value the disk does not (the agent's ``set_plant_recipe`` ``library`` target,
+        including its undo, uses this instead of the swallowing ``update_plant``).
+        """
+        previous = self._plants.get(plant_id)
+        if previous is None:
+            return False
+        plant.data_source = "custom"
+        plant.source_id = plant_id
+        self._plants[plant_id] = plant
+        try:
+            self.save_checked()
+        except OSError:
+            self._plants[plant_id] = previous
+            raise
         return True
 
     def remove_plant(self, plant_id: str) -> bool:

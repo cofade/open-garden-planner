@@ -126,7 +126,8 @@ def test_a_sprite_gets_no_pattern_transform_rows(qtbot) -> None:
     panel.set_selected_items([tree])
 
     assert not [
-        spin for spin in panel.findChildren(QDoubleSpinBox) if spin.suffix() == "°"
+        spin for spin in panel.findChildren(QDoubleSpinBox)
+        if spin.suffix() == "°" and spin.objectName() != "recipe_lean_azimuth"
     ], "a sprite must not offer an inert Pattern Angle"
 
 

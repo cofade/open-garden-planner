@@ -132,6 +132,7 @@
         "get_plant_details",
         "list_layers",
         "get_history",
+        "list_plant_archetypes",
         "suggest_companions",
         "find_compatible_sets",
         "find_sets_for_bed",
@@ -2811,7 +2812,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "One plant's details, as the app's Plant Details panel shows them.\n\n        'instance' holds this plant's own fields (variety, measured current\n        height and spread in cm, notes, custom fields, seed packet id),\n        'dates' its planting and removal dates, 'traits' its permaculture layer\n        and functions, and 'species' this plant's copy of its species data\n        (read only here). Change the first three with set_plant_details; choose\n        a different species with set_species.\n\n        Fails if the object is not a plant (a TREE, SHRUB or PERENNIAL).\n\n        Args:\n            item_id: The plant's stable UUID (from list_objects/get_object).\n        ",
+          "description": "One plant's details, as the app's Plant Details panel shows them.\n\n        'instance' holds this plant's own fields (variety, measured current\n        height and spread in cm, notes, custom fields, seed packet id),\n        'dates' its planting and removal dates, 'traits' its permaculture layer\n        and functions, 'species' this plant's copy of its species data (read\n        only here) and 'recipe' its custom 3D recipe layers plus the recipe the 3D\n        view builds. Change the first three with set_plant_details, the recipe\n        with set_plant_recipe; choose a different species with set_species.\n\n        Fails if the object is not a plant (a TREE, SHRUB or PERENNIAL).\n\n        Args:\n            item_id: The plant's stable UUID (from list_objects/get_object).\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -2854,6 +2855,20 @@
                 "description": "The plant's stable UUID.",
                 "title": "Item Id",
                 "type": "string"
+              },
+              "recipe": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The 3D recipe, as the Properties panel's 3D Recipe section shows it: 'specimen' (this plant's own override, null = none), 'species' (the species layer's override, null = none) and 'effective' (what the 3D view builds: archetype, palette, basal_stems, fork_height_share, lean_azimuth_deg, lean_strength, and structure_fields_used - false when the archetype ignores the stem, fork and lean fields). Write it with set_plant_recipe. null for a plant kind with no recipe.",
+                "title": "Recipe"
               },
               "species": {
                 "additionalProperties": true,
@@ -6141,6 +6156,26 @@
               "records"
             ],
             "title": "PestLogListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List what a custom 3D plant recipe may contain (read-only).\n\n        Returns the plant archetypes (canopy tree, mound bush, conifer, palm, ...),\n        the valid palette / blossom / bark / crown-shape / leaf-shape keys, and the\n        field schema with min, max and default for every numeric recipe field\n        (crown, branching including multi-stem and fork settings, leaf), plus worked\n        examples (a V-forked leaning tree; a bush-form citrus). Use it to write a valid\n        ``recipe`` for set_plant_recipe after studying a photo or botanical description.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_plant_archetypesArguments",
+            "type": "object"
+          },
+          "name": "list_plant_archetypes",
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "list_plant_archetypesDictOutput",
             "type": "object"
           }
         },
@@ -9755,6 +9790,7 @@
         "get_history",
         "undo",
         "redo",
+        "list_plant_archetypes",
         "suggest_companions",
         "find_compatible_sets",
         "find_sets_for_bed",
@@ -9778,6 +9814,7 @@
         "record_soil_test",
         "record_lab_soil_test",
         "set_species",
+        "set_plant_recipe",
         "set_parent_bed",
         "add_pest_log",
         "edit_pest_log",
@@ -23127,7 +23164,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "One plant's details, as the app's Plant Details panel shows them.\n\n        'instance' holds this plant's own fields (variety, measured current\n        height and spread in cm, notes, custom fields, seed packet id),\n        'dates' its planting and removal dates, 'traits' its permaculture layer\n        and functions, and 'species' this plant's copy of its species data\n        (read only here). Change the first three with set_plant_details; choose\n        a different species with set_species.\n\n        Fails if the object is not a plant (a TREE, SHRUB or PERENNIAL).\n\n        Args:\n            item_id: The plant's stable UUID (from list_objects/get_object).\n        ",
+          "description": "One plant's details, as the app's Plant Details panel shows them.\n\n        'instance' holds this plant's own fields (variety, measured current\n        height and spread in cm, notes, custom fields, seed packet id),\n        'dates' its planting and removal dates, 'traits' its permaculture layer\n        and functions, 'species' this plant's copy of its species data (read\n        only here) and 'recipe' its custom 3D recipe layers plus the recipe the 3D\n        view builds. Change the first three with set_plant_details, the recipe\n        with set_plant_recipe; choose a different species with set_species.\n\n        Fails if the object is not a plant (a TREE, SHRUB or PERENNIAL).\n\n        Args:\n            item_id: The plant's stable UUID (from list_objects/get_object).\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -23170,6 +23207,20 @@
                 "description": "The plant's stable UUID.",
                 "title": "Item Id",
                 "type": "string"
+              },
+              "recipe": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The 3D recipe, as the Properties panel's 3D Recipe section shows it: 'specimen' (this plant's own override, null = none), 'species' (the species layer's override, null = none) and 'effective' (what the 3D view builds: archetype, palette, basal_stems, fork_height_share, lean_azimuth_deg, lean_strength, and structure_fields_used - false when the archetype ignores the stem, fork and lean fields). Write it with set_plant_recipe. null for a plant kind with no recipe.",
+                "title": "Recipe"
               },
               "species": {
                 "additionalProperties": true,
@@ -27421,6 +27472,26 @@
               "templates"
             ],
             "title": "PlanTemplateList",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List what a custom 3D plant recipe may contain (read-only).\n\n        Returns the plant archetypes (canopy tree, mound bush, conifer, palm, ...),\n        the valid palette / blossom / bark / crown-shape / leaf-shape keys, and the\n        field schema with min, max and default for every numeric recipe field\n        (crown, branching including multi-stem and fork settings, leaf), plus worked\n        examples (a V-forked leaning tree; a bush-form citrus). Use it to write a valid\n        ``recipe`` for set_plant_recipe after studying a photo or botanical description.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_plant_archetypesArguments",
+            "type": "object"
+          },
+          "name": "list_plant_archetypes",
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "list_plant_archetypesDictOutput",
             "type": "object"
           }
         },
@@ -43083,6 +43154,93 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Set (or clear) the custom 3D model recipe of one plant.\n\n            Lets you describe a specimen from a photo or a botanical description -- a\n            V-forked mesquite, a bush-form citrus instead of a lollipop standard, a\n            canopy leaning away from a wall -- and have the 3D view grow it. Call\n            list_plant_archetypes first for the valid values and bounds. Send only the\n            fields that differ from the species default; crown / branching / leaf merge\n            field by field. The recipe is validated strictly (unknown fields, out-of-range\n            numbers, NaN/Inf and booleans-as-numbers are rejected) before anything changes.\n\n            target: 'instance' = this plant only; 'species' = THIS plant's own species\n            snapshot only (other plants of the species are untouched); 'plan_species' =\n            every plant of that species on the plan; 'library' = this plant's species\n            snapshot, and also the matching species in the local custom plant library.\n            recipe=null clears the target's recipe.\n\n            One undoable step (Ctrl+Z reverses it). Fails if the object is not a plant,\n            is on a locked layer, is a group member or journal pin, or if the recipe is\n            invalid, or if it changes nothing.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects/get_object).\n                recipe: The recipe object, or null to clear.\n                target: Where to store it, as described above.\n            ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "recipe": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Recipe"
+              },
+              "target": {
+                "default": "instance",
+                "enum": [
+                  "instance",
+                  "species",
+                  "plan_species",
+                  "library"
+                ],
+                "title": "Target",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id",
+              "recipe"
+            ],
+            "title": "set_plant_recipeArguments",
+            "type": "object"
+          },
+          "name": "set_plant_recipe",
+          "outputSchema": {
+            "description": "Result of ``set_plant_recipe`` - its own model (ADR-084).\n\nA dedicated result keeps the action out of the published output schema of every\nunrelated write tool that returns ``WriteResult`` (#1040 senior review).",
+            "properties": {
+              "action": {
+                "const": "set_plant_recipe",
+                "description": "The mutation performed.",
+                "title": "Action",
+                "type": "string"
+              },
+              "item_id": {
+                "description": "Stable UUID of the plant whose recipe changed.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "undo_description": {
+                "description": "Stable English label of the ONE undo step the call pushed; the user reverses it with Ctrl+Z. When the custom-library mirror cannot be written the step is refused and nothing changes.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "x": {
+                "description": "Resulting plant centre X in scene cm.",
+                "title": "X",
+                "type": "number"
+              },
+              "y": {
+                "description": "Resulting plant centre Y in scene cm (Y-up: a larger y is further north).",
+                "title": "Y",
+                "type": "number"
+              }
+            },
+            "required": [
+              "item_id",
+              "action",
+              "undo_description",
+              "x",
+              "y"
+            ],
+            "title": "PlantRecipeResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Replace ALL crop-rotation records of one bed.\n\n            This REPLACES the bed's whole record list, the way the Crop Rotation\n            panel's Add, Edit and Delete do; it is not an append. Read the bed's\n            records first (list_planting_records) and send every record you want to\n            keep, with the new or changed ones. An empty list removes them all. The\n            records of other beds are not touched. These are the history the rotation\n            rules read (a family should not return to a bed within three years); a\n            succession plan is separate (set_succession_plan).\n\n            Fails, leaving the plan and the undo stack untouched, when bed_id is not a\n            valid id, names no object, or names an object without crop rotation (only\n            a GARDEN_BED, RAISED_BED, GREENHOUSE or COLD_FRAME has it); a record has\n            neither species_name nor common_name; year is not a whole year 1900-2200;\n            season is not spring, summer, fall or winter; nutrient_demand is not heavy,\n            medium, light or fixer (or empty); or the bed already has exactly those\n            records.\n\n            ONE call is ONE undo step: a single Ctrl+Z restores the previous records.\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                bed_id: The bed's stable UUID (from list_objects).\n                records: The bed's complete record list, each {year, season,\n                    species_name, common_name, family, nutrient_demand}: year a\n                    whole number; season spring, summer, fall or winter (default\n                    spring); species_name the scientific name and common_name the\n                    everyday name (at least one); family the botanical family such as\n                    'Solanaceae', which the rotation rules compare; nutrient_demand\n                    heavy, medium, light or fixer. A record's bed is always bed_id.\n            ",
           "inputSchema": {
             "properties": {
@@ -47088,6 +47246,7 @@
         "get_plant_details",
         "list_layers",
         "get_history",
+        "list_plant_archetypes",
         "suggest_companions",
         "find_compatible_sets",
         "find_sets_for_bed",
@@ -49767,7 +49926,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "One plant's details, as the app's Plant Details panel shows them.\n\n        'instance' holds this plant's own fields (variety, measured current\n        height and spread in cm, notes, custom fields, seed packet id),\n        'dates' its planting and removal dates, 'traits' its permaculture layer\n        and functions, and 'species' this plant's copy of its species data\n        (read only here). Change the first three with set_plant_details; choose\n        a different species with set_species.\n\n        Fails if the object is not a plant (a TREE, SHRUB or PERENNIAL).\n\n        Args:\n            item_id: The plant's stable UUID (from list_objects/get_object).\n        ",
+          "description": "One plant's details, as the app's Plant Details panel shows them.\n\n        'instance' holds this plant's own fields (variety, measured current\n        height and spread in cm, notes, custom fields, seed packet id),\n        'dates' its planting and removal dates, 'traits' its permaculture layer\n        and functions, 'species' this plant's copy of its species data (read\n        only here) and 'recipe' its custom 3D recipe layers plus the recipe the 3D\n        view builds. Change the first three with set_plant_details, the recipe\n        with set_plant_recipe; choose a different species with set_species.\n\n        Fails if the object is not a plant (a TREE, SHRUB or PERENNIAL).\n\n        Args:\n            item_id: The plant's stable UUID (from list_objects/get_object).\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -49810,6 +49969,20 @@
                 "description": "The plant's stable UUID.",
                 "title": "Item Id",
                 "type": "string"
+              },
+              "recipe": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The 3D recipe, as the Properties panel's 3D Recipe section shows it: 'specimen' (this plant's own override, null = none), 'species' (the species layer's override, null = none) and 'effective' (what the 3D view builds: archetype, palette, basal_stems, fork_height_share, lean_azimuth_deg, lean_strength, and structure_fields_used - false when the archetype ignores the stem, fork and lean fields). Write it with set_plant_recipe. null for a plant kind with no recipe.",
+                "title": "Recipe"
               },
               "species": {
                 "additionalProperties": true,
@@ -53097,6 +53270,26 @@
               "records"
             ],
             "title": "PestLogListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List what a custom 3D plant recipe may contain (read-only).\n\n        Returns the plant archetypes (canopy tree, mound bush, conifer, palm, ...),\n        the valid palette / blossom / bark / crown-shape / leaf-shape keys, and the\n        field schema with min, max and default for every numeric recipe field\n        (crown, branching including multi-stem and fork settings, leaf), plus worked\n        examples (a V-forked leaning tree; a bush-form citrus). Use it to write a valid\n        ``recipe`` for set_plant_recipe after studying a photo or botanical description.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_plant_archetypesArguments",
+            "type": "object"
+          },
+          "name": "list_plant_archetypes",
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "list_plant_archetypesDictOutput",
             "type": "object"
           }
         },

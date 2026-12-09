@@ -494,6 +494,12 @@ async def _case_set_plant_details(session: Any, _tmp: Path, _gui: Gui) -> Case:
     return "set_plant_details", args, [tree], []
 
 
+async def _case_set_plant_recipe(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    tree = await _create(session, object_type="TREE", x=800.0, y=600.0, radius=45.0)
+    args = {"item_id": tree, "recipe": {"crown": {"shape": "vase", "lobe_bias_strength": 0.25}}}
+    return "set_plant_recipe", args, [tree], []
+
+
 async def _case_set_object_height(session: Any, _tmp: Path, _gui: Gui) -> Case:
     house = await _create(session, object_type="HOUSE", x=1500.0, y=1500.0,
                           width=800.0, height=600.0)
@@ -749,6 +755,7 @@ _REST: dict[str, Setup] = {
     "rename_camera_tour": _case_rename_camera_tour,
     "delete_camera_tour": _case_delete_camera_tour,
     "edit_reference_point": _case_edit_reference_point,
+    "set_plant_recipe": _case_set_plant_recipe,
 }
 #: The property tools refuse a repeat as ``unchanged`` (ADR-084 addendum, #816).
 _REFUSES_REPEAT = {
@@ -766,6 +773,8 @@ _REFUSES_REPEAT = {
     "set_north_orientation", "save_camera_tour", "edit_reference_point",
     # #1169: a repeat of a laboratory edit is refused ("already has those values")
     "edit_lab_soil_test",
+    # #1040: the same recipe again is refused ("already has this recipe")
+    "set_plant_recipe",
 }
 
 

@@ -30,10 +30,15 @@ Standard library only (no Qt, no numpy — pinned by ``tests/unit/test_plant_art
 from __future__ import annotations
 
 import datetime
+import json
+import logging
+import math
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from typing import Final
+from typing import Any, Final
 
-from .recipes import CATEGORIES, FLOWERS, PALETTES, SPECIES, Recipe, palette_key
+from .recipes import ARCHETYPES, CATEGORIES, FLOWERS, PALETTES, SPECIES, Recipe, palette_key
 from .resolve import GROUP_CATEGORIES, GROUP_SPECIES, SpriteRef, resolve_sprite
 
 #: Linear-light multiplier for birch white bark (``FLOWERS["white"][0] == "#e8e4d8"``)
@@ -110,6 +115,11 @@ class CrownTraits:
     taper: float = 0.0
     droop: float = 0.15
     aspect_xy: float = 1.0
+    #: Directional lean of the canopy (a tree growing away from a wall): the scene
+    #: azimuth the heavier side faces (0 = +y/plan-up, clockwise, degrees) and how
+    #: strongly (0 = symmetric, the bundled default).
+    lobe_bias_az_deg: float = 0.0
+    lobe_bias_strength: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +133,13 @@ class BranchingTraits:
     gnarl: float = 0.08
     bark_color: str = BARK_WALNUT
     bark_shade: float = 1.0
+    #: Multi-stem / forked form: 1 = a single trunk (the bundled default), 2 = a V-fork,
+    #: 3..5 = a multi-stem bush. ``fork_height_share`` is where the split starts as a
+    #: fraction of the plant's height (0 = at the soil line); ``fork_spread_deg`` is
+    #: each stem's outward lean from vertical.
+    basal_stems: int = 1
+    fork_height_share: float = 0.0
+    fork_spread_deg: float = 28.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -1089,18 +1106,274 @@ def traits_for(sprite: SpriteRef) -> Traits3D:
     raise KeyError(sprite)
 
 
+# --- Custom recipes (per species / per specimen) --------------------------------------
+
+_LOG = logging.getLogger(__name__)
+
+_HEX_COLOR_RE: Final[re.Pattern[str]] = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+#: Longest override JSON accepted (a hostile file must not park megabytes in a record).
+MAX_OVERRIDE_JSON_CHARS: Final[int] = 4096
+
+#: Top-level keys of a ``traits3d_override``.
+OVERRIDE_TOP_KEYS: Final[frozenset[str]] = frozenset({
+    "archetype", "palette", "autumn_palette", "deciduous", "blossom_spec",
+    "bloom_months", "fruit_months", "crown", "branching", "leaf",
+})
+#: ``(lo, hi)`` per numeric field of each sub-recipe: THE bounds, also served to agents.
+CROWN_BOUNDS: Final[dict[str, tuple[float, float]]] = {
+    "trunk_share": (0.0, 0.85),
+    "taper": (-1.0, 1.0),
+    "droop": (-0.5, 1.0),
+    "aspect_xy": (0.4, 2.5),
+    "lobe_bias_az_deg": (0.0, 360.0),
+    "lobe_bias_strength": (0.0, 0.55),
+}
+BRANCHING_BOUNDS: Final[dict[str, tuple[float, float]]] = {
+    "attractors": (0, 1200),
+    "pipe_exponent": (1.5, 3.5),
+    "trunk_base_ratio": (0.005, 0.08),
+    "apical_bias": (-0.5, 0.8),
+    "gnarl": (0.0, 0.5),
+    "bark_shade": (0.2, 1.0),
+    "basal_stems": (1, 5),
+    "fork_height_share": (0.0, 0.65),
+    "fork_spread_deg": (5.0, 55.0),
+}
+LEAF_BOUNDS: Final[dict[str, tuple[float, float]]] = {
+    "length_cm": (1.0, 120.0),
+    "width_ratio": (0.05, 1.5),
+    "leaf_scale": (0.2, 3.0),
+}
+_INT_FIELDS: Final[frozenset[str]] = frozenset({"attractors", "basal_stems"})
+_BOOL_LEAF_FIELDS: Final[frozenset[str]] = frozenset({"frilly", "narrow"})
+
+
+def _num(value: Any, name: str, lo: float, hi: float, *, integer: bool = False) -> float | int:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a number")
+    if integer and not isinstance(value, int) and not float(value).is_integer():
+        raise ValueError(f"{name} must be a whole number")
+    try:
+        number = float(value)
+    except OverflowError as error:
+        raise ValueError(f"{name} must be finite") from error
+    if not math.isfinite(number) or not lo <= number <= hi:
+        raise ValueError(f"{name} must be within [{lo}, {hi}], got {value!r}")
+    return int(number) if integer else number
+
+
+def _months(value: Any, name: str) -> tuple[int, ...]:
+    if isinstance(value, (str, bytes)) or not isinstance(value, (list, tuple)):
+        raise ValueError(f"{name} must be a list of months 1..12")
+    return tuple(sorted({int(_num(m, f"{name}[]", 1, 12, integer=True)) for m in value}))
+
+
+def _check_section(
+    raw: Any,
+    name: str,
+    bounds: Mapping[str, tuple[float, float]],
+    extra: frozenset[str],
+) -> dict[str, Any]:
+    if not isinstance(raw, Mapping):
+        raise ValueError(f"{name} must be an object")
+    allowed = set(bounds) | set(extra)
+    clean: dict[str, Any] = {}
+    for key, value in raw.items():
+        if key not in allowed:
+            raise ValueError(f"unknown {name} field {key!r}")
+        if value is None:
+            continue  # null = "keep the base value"
+        if key in bounds:
+            lo, hi = bounds[key]
+            clean[key] = _num(value, f"{name}.{key}", lo, hi, integer=key in _INT_FIELDS)
+        elif key in _BOOL_LEAF_FIELDS:
+            if not isinstance(value, bool):
+                raise ValueError(f"{name}.{key} must be a bool")
+            clean[key] = value
+        elif key == "shape":
+            shapes = CROWN_SHAPES if name == "crown" else LEAF_SHAPES
+            if not isinstance(value, str) or value not in shapes:
+                raise ValueError(f"{name}.shape must be one of {sorted(shapes)}")
+            clean[key] = value
+        elif key == "bark_color":
+            if not isinstance(value, str) or not (
+                value in BARK_COLORS or _HEX_COLOR_RE.fullmatch(value)
+            ):
+                raise ValueError("branching.bark_color must be a known bark colour or #rrggbb")
+            clean[key] = value.lower()
+    return clean
+
+
+def validate_traits3d_override(raw: Any) -> dict[str, Any] | None:
+    """Validate a per-species / per-specimen recipe override and return a clean copy.
+
+    ``None`` (or ``{}``) means "no override". Anything else must be an object whose
+    every field is known and in bounds: ``archetype`` one of ``ARCHETYPES``, palettes
+    keys of ``PALETTES``, ``blossom_spec`` a key of ``FLOWERS``, months 1..12, every
+    number finite (no booleans) and within the bounds above. Raises ``ValueError``
+    otherwise: the write path (agent tool, command) fails closed; the reader
+    (:func:`traits_with_override_json`) logs and ignores a bad stored override.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, Mapping):
+        raise ValueError("traits3d_override must be an object or null")
+    unknown = set(raw) - OVERRIDE_TOP_KEYS
+    if unknown:
+        raise ValueError(f"unknown traits3d_override field(s): {sorted(unknown)}")
+    clean: dict[str, Any] = {}
+    for key in ("archetype", "palette", "autumn_palette", "blossom_spec"):
+        if raw.get(key) is not None and not isinstance(raw[key], str):
+            raise ValueError(f"{key} must be a string")  # never an unhashable TypeError
+    if raw.get("archetype") is not None:
+        if raw["archetype"] not in ARCHETYPES:
+            raise ValueError(f"archetype must be one of {sorted(ARCHETYPES)}")
+        clean["archetype"] = raw["archetype"]
+    for key in ("palette", "autumn_palette"):
+        if raw.get(key) is not None:
+            if raw[key] not in PALETTES:
+                raise ValueError(f"{key} must be one of {sorted(PALETTES)}")
+            clean[key] = raw[key]
+    if raw.get("deciduous") is not None:
+        if not isinstance(raw["deciduous"], bool):
+            raise ValueError("deciduous must be a bool")
+        clean["deciduous"] = raw["deciduous"]
+    if raw.get("blossom_spec") is not None:
+        if raw["blossom_spec"] not in FLOWERS:
+            raise ValueError(f"blossom_spec must be one of {sorted(FLOWERS)}")
+        clean["blossom_spec"] = raw["blossom_spec"]
+    for key in ("bloom_months", "fruit_months"):
+        if raw.get(key) is not None:
+            clean[key] = list(_months(raw[key], key))
+    for key, bounds, extra in (
+        ("crown", CROWN_BOUNDS, frozenset({"shape"})),
+        ("branching", BRANCHING_BOUNDS, frozenset({"bark_color"})),
+        ("leaf", LEAF_BOUNDS, frozenset({"shape", "frilly", "narrow"})),
+    ):
+        if raw.get(key) is not None:
+            section = _check_section(raw[key], key, bounds, extra)
+            if section:
+                clean[key] = section
+    if len(override_signature(clean)) > MAX_OVERRIDE_JSON_CHARS:
+        raise ValueError("traits3d_override is too large")
+    return clean or None
+
+
+def merge_overrides(
+    species: Mapping[str, Any] | None,
+    instance: Mapping[str, Any] | None,
+) -> dict[str, Any] | None:
+    """Layer a specimen override over a species override (instance wins, key by key).
+
+    The whole recipe resolves as: instance override -> species override -> bundled
+    ``SPECIES`` match -> ``CATEGORIES`` fallback. Sub-recipes (``crown``,
+    ``branching``, ``leaf``) merge field by field, so a vision model describing one
+    tree need only state what differs from its species.
+    """
+    merged: dict[str, Any] = {}
+    for layer in (species, instance):
+        if not isinstance(layer, Mapping):
+            continue
+        for key, value in layer.items():
+            if isinstance(value, Mapping):
+                previous = merged.get(key)
+                merged[key] = {**(previous if isinstance(previous, dict) else {}), **value}
+            else:
+                merged[key] = value
+    return merged or None
+
+
+def override_signature(override: Mapping[str, Any] | None) -> str:
+    """Canonical JSON of an override: the cache / record-signature string ("" = none)."""
+    if not override:
+        return ""
+    return json.dumps(override, sort_keys=True, separators=(",", ":"))
+
+
+def layered_recipe_json(species_raw: object, instance_raw: object) -> str:
+    """The canonical JSON of the recipe a plant item carries ("" = none): THE one reader.
+
+    ``species_raw`` / ``instance_raw`` are the stored ``traits3d_override`` values of the
+    item's ``plant_species`` and ``plant_instance`` metadata. Each layer is validated on
+    its own - a bad one is logged and dropped, never the other - then the specimen is
+    layered over the species. Used by the 3D snapshot so ``Record.params`` (and with it
+    ``geometry_sig`` and the Plant Forge cache key) change exactly when a recipe does.
+    """
+    layers: list[Mapping[str, Any] | None] = []
+    for raw in (species_raw, instance_raw):
+        try:
+            layers.append(validate_traits3d_override(raw))
+        except (ValueError, TypeError):
+            _LOG.warning("plant recipe: ignoring an invalid stored traits3d_override")
+            layers.append(None)
+    return override_signature(merge_overrides(layers[0], layers[1]))
+
+
+def apply_traits_override(base: Traits3D, override: Mapping[str, Any] | None) -> Traits3D:
+    """Return ``base`` with a validated ``override`` applied (``ValueError`` if invalid)."""
+    clean = validate_traits3d_override(override)
+    if clean is None:
+        return base
+    fields: dict[str, Any] = {
+        key: clean[key]
+        for key in ("archetype", "palette", "autumn_palette", "deciduous", "blossom_spec")
+        if key in clean
+    }
+    for key in ("bloom_months", "fruit_months"):
+        if key in clean:
+            fields[key] = tuple(clean[key])
+    deciduous = bool(clean.get("deciduous", base.deciduous))
+    if "palette" in clean and "autumn_palette" not in clean and not deciduous:
+        fields["autumn_palette"] = clean["palette"]  # an evergreen keeps its one colour
+    return replace(
+        base,
+        crown=replace(base.crown, **clean.get("crown", {})),
+        branching=replace(base.branching, **clean.get("branching", {})),
+        leaf=replace(base.leaf, **clean.get("leaf", {})),
+        **fields,
+    )
+
+
+def traits_with_override_json(base: Traits3D, raw: object) -> Traits3D:
+    """``base`` with the override carried as JSON text (a record param), tolerantly.
+
+    The 3D view must never crash on a hand-edited file: a missing, malformed or
+    out-of-bounds override is logged and ignored, leaving the bundled recipe.
+    """
+    if not isinstance(raw, str) or not raw:
+        return base
+    try:
+        return apply_traits_override(base, json.loads(raw))
+    except (ValueError, TypeError, RecursionError):
+        _LOG.warning("plant recipe: ignoring an invalid traits3d_override")
+        return base
+
+
 def resolve_traits(
     kind: str,
     species: str | None = None,
     category: str | None = None,
+    *,
+    override: Mapping[str, Any] | None = None,
 ) -> Traits3D | None:
-    """Resolve ``(kind, species, category)`` through ``resolve_sprite`` to its ``Traits3D``."""
+    """Resolve ``(kind, species, category)`` through ``resolve_sprite`` to its ``Traits3D``.
+
+    ``override`` (already layered by :func:`merge_overrides`) is applied on top.
+    """
     sprite = resolve_sprite(kind, species or "", category)
-    return None if sprite is None else traits_for(sprite)
+    if sprite is None:
+        return None
+    return apply_traits_override(traits_for(sprite), override)
 
 
 __all__ = [
     "BARK_BIRCH",
+    "BRANCHING_BOUNDS",
+    "CROWN_BOUNDS",
+    "LEAF_BOUNDS",
+    "MAX_OVERRIDE_JSON_CHARS",
+    "OVERRIDE_TOP_KEYS",
     "BARK_COLORS",
     "BARK_GREY",
     "BARK_OAK",
@@ -1126,7 +1399,13 @@ __all__ = [
     "CrownTraits",
     "LeafTraits",
     "Traits3D",
+    "apply_traits_override",
     "fruit_months_from_harvest_window",
+    "layered_recipe_json",
+    "merge_overrides",
+    "override_signature",
     "resolve_traits",
     "traits_for",
+    "traits_with_override_json",
+    "validate_traits3d_override",
 ]

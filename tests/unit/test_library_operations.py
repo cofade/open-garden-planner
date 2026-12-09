@@ -624,14 +624,13 @@ def test_a_lost_library_write_is_refused_and_the_memory_is_put_back(
 ) -> None:
     """``PlantLibrary._save`` swallows an OSError; the operation reads the file back."""
     plant_id = ops.save_custom_plant(ctx, fields={"common_name": "Keep", "max_height_cm": 50})["plant_id"]
-    real_open = open
 
-    def refusing_open(file: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
-        if "w" in mode and str(file).endswith("custom_plants.json"):
-            raise OSError("read-only file system")
-        return real_open(file, mode, *args, **kwargs)
+    def refusing_write(*_args: Any, **_kwargs: Any) -> None:
+        raise OSError("read-only file system")
 
-    monkeypatch.setattr("builtins.open", refusing_open)
+    monkeypatch.setattr(
+        "open_garden_planner.services.plant_library.atomic_write_text", refusing_write
+    )
     before = libs.state()
     for call in (
         lambda: ops.save_custom_plant(ctx, plant_id=plant_id, fields={"max_height_cm": 99}),
@@ -687,14 +686,13 @@ def test_a_trusted_save_over_an_existing_provider_id_restores_it_when_the_write_
 ) -> None:
     made = ops.save_custom_plant(ctx, fields={"common_name": "First"})["plant_id"]
     before = libs.state()
-    real_open = open
 
-    def refusing_open(file: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
-        if "w" in mode and str(file).endswith("custom_plants.json"):
-            raise OSError("read-only file system")
-        return real_open(file, mode, *args, **kwargs)
+    def refusing_write(*_args: Any, **_kwargs: Any) -> None:
+        raise OSError("read-only file system")
 
-    monkeypatch.setattr("builtins.open", refusing_open)
+    monkeypatch.setattr(
+        "open_garden_planner.services.plant_library.atomic_write_text", refusing_write
+    )
     with pytest.raises(OperationRefused):
         ops.save_custom_plant(
             ctx, fields={"common_name": "Second", "source_id": made}, trusted=True)

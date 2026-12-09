@@ -136,6 +136,8 @@ WRITE_TOOL_NAMES = frozenset(
         "record_soil_test",
         "record_lab_soil_test",
         "edit_lab_soil_test",
+        # #1040: the custom 3D recipe (a plan write; the species targets write the library).
+        "set_plant_recipe",
         # US-D2.4: layer write tools.
         "set_object_layer",
         "set_objects_layer",  # #826 group B
@@ -354,8 +356,9 @@ def test_write_tool_names_count() -> None:
     # clock; 148). #826 group A: set_north_orientation (149), the three tour writes (152),
     # the two reference-point writes (154), create_plant_grid (155). #826 group B:
     # set_objects_layer (156), move_background_image (157), the two #1169
-    # laboratory soil-test writes (159) and the #1168 custom-species write (160).
-    assert len(WRITE_TOOL_NAMES) == 164
+    # laboratory soil-test writes (159), the #1168 custom-species write (160),
+    # the #1190 lab-to-kit conversion (164) and the #1040 set_plant_recipe write.
+    assert len(WRITE_TOOL_NAMES) == 165
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

@@ -25,6 +25,7 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QSpinBox,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -969,6 +970,9 @@ class PropertiesPanel(QWidget):
 
         # Spacing radius section (for plant types only)
         self._add_spacing_properties(item)
+
+        # Custom 3D recipe (trees, shrubs, perennials) - ADR-089, FR-RECIPE-06
+        self._add_plant_recipe_properties(item)
 
         # Styling section
         self._add_styling_properties(item)
@@ -2054,6 +2058,215 @@ class PropertiesPanel(QWidget):
                 sm.get(getattr(it, "frost_protection_needed", None), Qt.CheckState.PartiallyChecked)
             ),
         )
+
+    # ── Custom 3D plant recipe (ADR-089, FR-RECIPE-06) ────────────────────────
+
+    @staticmethod
+    def _recipe_inputs(item: QGraphicsItem) -> tuple[str, str, str | None, object, object] | None:
+        """``(kind, species, category, species_override, instance_override)`` of a plant
+        item that can carry a recipe, else ``None``."""
+        from open_garden_planner.core.plant_art.recipe_edit import recipe_inputs
+
+        return recipe_inputs(item)
+
+    def _add_plant_recipe_properties(self, item: QGraphicsItem) -> None:
+        """Show and edit the plant's effective 3D recipe (specimen over species).
+
+        Every edit becomes ONE ``SetPlantRecipeCommand`` writing the specimen override
+        (``plant_instance``); "Reset to species default" clears it, leaving the species
+        recipe (or the bundled one). The values are validated by
+        ``plant_art.recipe_edit`` - the same bounds the agent tool enforces.
+        """
+        from open_garden_planner.core.plant_art import recipe_edit as re_
+
+        inputs = self._recipe_inputs(item)
+        if inputs is None or re_.effective_recipe(*inputs) is None:
+            return
+
+        def view() -> re_.RecipeView:
+            fresh = self._recipe_inputs(item)
+            current = re_.effective_recipe(*fresh) if fresh is not None else None
+            assert current is not None
+            return current
+
+        header = QLabel(self.tr("3D Recipe"))
+        set_text_role(header, "h2")
+        header.setStyleSheet("margin-top: 6px;")
+        self._form_layout.addRow(header)
+
+        status = QLabel()
+        self._form_layout.addRow(status)
+
+        def status_text(v: re_.RecipeView) -> str:
+            if v.specimen_overridden:
+                return self.tr("Custom recipe for this plant")
+            if v.species_overridden:
+                return self.tr("Species recipe")
+            return self.tr("Species default")
+
+        initial = view()
+        status.setText(status_text(initial))
+
+        archetype = QComboBox()
+        labels = {
+            "allium": self.tr("Allium (round flower head)"),
+            "canopy": self.tr("Tree (canopy)"),
+            "climber": self.tr("Climber"),
+            "conifer": self.tr("Conifer"),
+            "feathery": self.tr("Feathery plant"),
+            "flower": self.tr("Flower"),
+            "grass": self.tr("Grass"),
+            "ground": self.tr("Ground cover"),
+            "head": self.tr("Flower head"),
+            "hedge": self.tr("Hedge"),
+            "mound": self.tr("Bush (mound)"),
+            "palm": self.tr("Palm"),
+            "rosette": self.tr("Rosette"),
+        }
+        for key in re_.archetype_choices():
+            archetype.addItem(labels.get(key, key), key)
+        archetype.setToolTip(self.tr("Overall growth form of the plant in the 3D view"))
+        archetype.setCurrentIndex(max(0, archetype.findData(initial.archetype)))
+        bind_signal(archetype.currentIndexChanged, lambda _i, it=item, c=archetype: self._on_recipe_field_changed(
+                it, re_.FIELD_ARCHETYPE, c.currentData()
+            ), op="set_plant_recipe")
+        self._form_layout.addRow(self.tr("Growth form:"), archetype)
+
+        stems = QSpinBox()
+        lo, hi = re_.field_bounds(re_.FIELD_BASAL_STEMS)
+        stems.setRange(int(lo), int(hi))
+        stems.setValue(initial.basal_stems)
+        stems.setKeyboardTracking(False)
+        stems.setToolTip(self.tr("Number of main stems from the base (1 = single trunk)"))
+        _style_numeric_field(stems)
+        bind_signal(stems.valueChanged, lambda val, it=item: self._on_recipe_field_changed(it, re_.FIELD_BASAL_STEMS, int(val)), op="set_plant_recipe")
+        self._form_layout.addRow(self.tr("Basal stems:"), stems)
+
+        def percent_spin(field: tuple[str | None, str], value: float, tip: str) -> QDoubleSpinBox:
+            flo, fhi = re_.field_bounds(field)
+            spin = QDoubleSpinBox()
+            spin.setRange(flo * 100.0, fhi * 100.0)
+            spin.setDecimals(0)
+            spin.setSuffix(" %")
+            spin.setValue(round(value * 100.0))
+            spin.setKeyboardTracking(False)
+            spin.setToolTip(tip)
+            _style_numeric_field(spin)
+            bind_signal(spin.valueChanged, lambda val, it=item, f=field: self._on_recipe_field_changed(it, f, val / 100.0), op="set_plant_recipe")
+            return spin
+
+        fork = percent_spin(
+            re_.FIELD_FORK_HEIGHT, initial.fork_height_share,
+            self.tr("Height of the first fork, as a share of the plant height (0 = at the soil)"),
+        )
+        self._form_layout.addRow(self.tr("Fork height:"), fork)
+
+        lean_az = QDoubleSpinBox()
+        azlo, azhi = re_.field_bounds(re_.FIELD_LEAN_AZIMUTH)
+        lean_az.setRange(azlo, azhi)
+        lean_az.setDecimals(0)
+        lean_az.setSuffix("°")
+        lean_az.setObjectName("recipe_lean_azimuth")
+        lean_az.setValue(round(initial.lean_azimuth_deg))
+        lean_az.setKeyboardTracking(False)
+        lean_az.setToolTip(
+            self.tr("Direction the canopy leans towards (0° = plan up, clockwise)")
+        )
+        _style_numeric_field(lean_az)
+        bind_signal(lean_az.valueChanged, lambda val, it=item: self._on_recipe_field_changed(it, re_.FIELD_LEAN_AZIMUTH, float(val)), op="set_plant_recipe")
+        self._form_layout.addRow(self.tr("Canopy lean direction:"), lean_az)
+
+        lean_strength = percent_spin(
+            re_.FIELD_LEAN_STRENGTH, initial.lean_strength,
+            self.tr("How strongly the canopy leans (0 = symmetric)"),
+        )
+        self._form_layout.addRow(self.tr("Canopy lean:"), lean_strength)
+
+        reset = QPushButton(self.tr("Reset to species default"))
+        reset.setEnabled(initial.specimen_overridden)
+        reset.setToolTip(self.tr("Remove this plant's own recipe and use the species recipe"))
+        bind_signal(reset.clicked, lambda _checked=False, it=item: self._on_recipe_reset(it), op="set_plant_recipe")
+        self._form_layout.addRow(reset)
+
+        structure_rows = (stems, fork, lean_az, lean_strength)
+        structure_tip = self.tr("Only the Tree (canopy) form uses this setting.")
+        own_tips = {id(widget): widget.toolTip() for widget in structure_rows}
+
+        def sync_structure(v: re_.RecipeView) -> None:
+            # Stems, fork and lean are read by the tree builder alone: for any other
+            # growth form they would change nothing in 3D, so they are not offered.
+            for widget in structure_rows:
+                widget.setEnabled(v.reads_structure)
+                widget.setToolTip(own_tips[id(widget)] if v.reads_structure else structure_tip)
+
+        sync_structure(initial)
+
+        def refresh_all() -> None:
+            v = view()
+            status.setText(status_text(v))
+            reset.setEnabled(v.specimen_overridden)
+            sync_structure(v)
+
+        self._register_refresh(
+            archetype, lambda: archetype.setCurrentIndex(max(0, archetype.findData(view().archetype)))
+        )
+        self._register_refresh(stems, lambda: stems.setValue(view().basal_stems))
+        self._register_refresh(fork, lambda: fork.setValue(round(view().fork_height_share * 100.0)))
+        self._register_refresh(lean_az, lambda: lean_az.setValue(round(view().lean_azimuth_deg)))
+        self._register_refresh(
+            lean_strength, lambda: lean_strength.setValue(round(view().lean_strength * 100.0))
+        )
+        self._register_refresh(status, refresh_all)
+
+    def _write_recipe(self, item: QGraphicsItem, override: dict[str, Any] | None) -> None:
+        """Set the specimen's recipe through the agent's ``set_plant_recipe`` operation.
+
+        One body for the panel and the tool (ADR-084): it validates, refuses a group
+        member, a locked layer and a no-op, and pushes ONE undo step.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.context import item_context
+        from open_garden_planner.ui.operations.recipes import set_plant_recipe
+
+        context = item_context(self, item, self._command_manager)
+        if context is None:
+            return
+        try:
+            set_plant_recipe(
+                context, item_id=str(getattr(item, "item_id", "")), recipe=override, target="instance"
+            )
+        except OperationRefused as refused:
+            _logger.info("Recipe edit refused: %s", refused)  # nothing changed
+        self._refresh_field_values()
+
+    def _on_recipe_field_changed(
+        self, item: QGraphicsItem, field: tuple[str | None, str], value: Any
+    ) -> None:
+        """One panel edit -> the specimen's new override -> the operation."""
+        if self._updating:
+            return
+        from open_garden_planner.core.plant_art import recipe_edit as re_
+
+        inputs = self._recipe_inputs(item)
+        if inputs is None:
+            return
+        current = inputs[4]
+        try:
+            new = re_.override_with_field(current, field, value)
+        except ValueError:
+            return  # out of bounds: leave the stored recipe alone
+        if re_.same_recipe(new, current if isinstance(current, dict) else None):
+            return
+        self._write_recipe(item, new)
+
+    def _on_recipe_reset(self, item: QGraphicsItem) -> None:
+        """Clear the specimen override (back to the species recipe) as one undo step."""
+        if self._updating:
+            return
+        inputs = self._recipe_inputs(item)
+        if inputs is None or not inputs[4]:
+            return
+        self._write_recipe(item, None)
 
     def _on_frost_protection_changed(self, item: QGraphicsItem, state: Qt.CheckState) -> None:
         """Handle frost protection tristate change with undo support."""

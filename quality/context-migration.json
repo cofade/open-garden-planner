@@ -203,7 +203,7 @@
         {
           "path": ".agents/skills/debug-verbose/references/039-case-study-us-12-10d-plant-soil-mismatch-border-never-appears-fixed-2026-05-03.md",
           "sha256": "ed9785ec8ced7fe7eccb3d8a67f104e3c750ff03f855cec865b9f0f0b4ad1c16",
-          "current_sha256": "ed9785ec8ced7fe7eccb3d8a67f104e3c750ff03f855cec865b9f0f0b4ad1c16"
+          "current_sha256": "989cd77858824402947b6dc4a9318e71764d06c6cdab0ea372ed75a3cf355c4d"
         },
         {
           "path": ".agents/skills/debug-verbose/references/040-case-study-data-fields-exist-on-the-model-but-no-ui-to-set-them-us-12-10d-fixed-2026-.md",
@@ -1058,7 +1058,7 @@
         {
           "path": ".agents/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
           "sha256": "e465ebd6f8c9ad9470cff566901ec5795418fac90aeac5373e7d72d6034c8944",
-          "current_sha256": "66110f0d5c8e36795b6d13bf7aeea66cdb3f6cb1bc82dac58fd41cf845c40869"
+          "current_sha256": "b39aae6bdd70969000413b348ec9c3dac7928a61809ebc6303ca1df1aa7928bc"
         },
         {
           "path": ".agents/skills/ogp-architecture-contract/references/004-2-module-map-and-dependency-rules.md",
@@ -1603,7 +1603,7 @@
         {
           "path": ".claude/skills/debug-verbose/references/039-case-study-us-12-10d-plant-soil-mismatch-border-never-appears-fixed-2026-05-03.md",
           "sha256": "ed9785ec8ced7fe7eccb3d8a67f104e3c750ff03f855cec865b9f0f0b4ad1c16",
-          "current_sha256": "ed9785ec8ced7fe7eccb3d8a67f104e3c750ff03f855cec865b9f0f0b4ad1c16"
+          "current_sha256": "989cd77858824402947b6dc4a9318e71764d06c6cdab0ea372ed75a3cf355c4d"
         },
         {
           "path": ".claude/skills/debug-verbose/references/040-case-study-data-fields-exist-on-the-model-but-no-ui-to-set-them-us-12-10d-fixed-2026-.md",
@@ -2458,7 +2458,7 @@
         {
           "path": ".claude/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
           "sha256": "e465ebd6f8c9ad9470cff566901ec5795418fac90aeac5373e7d72d6034c8944",
-          "current_sha256": "66110f0d5c8e36795b6d13bf7aeea66cdb3f6cb1bc82dac58fd41cf845c40869"
+          "current_sha256": "b39aae6bdd70969000413b348ec9c3dac7928a61809ebc6303ca1df1aa7928bc"
         },
         {
           "path": ".claude/skills/ogp-architecture-contract/references/004-2-module-map-and-dependency-rules.md",

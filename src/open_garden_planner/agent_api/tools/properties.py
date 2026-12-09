@@ -57,9 +57,10 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         'instance' holds this plant's own fields (variety, measured current
         height and spread in cm, notes, custom fields, seed packet id),
         'dates' its planting and removal dates, 'traits' its permaculture layer
-        and functions, and 'species' this plant's copy of its species data
-        (read only here). Change the first three with set_plant_details; choose
-        a different species with set_species.
+        and functions, 'species' this plant's copy of its species data (read
+        only here) and 'recipe' its custom 3D recipe layers plus the recipe the 3D
+        view builds. Change the first three with set_plant_details, the recipe
+        with set_plant_recipe; choose a different species with set_species.
 
         Fails if the object is not a plant (a TREE, SHRUB or PERENNIAL).
 

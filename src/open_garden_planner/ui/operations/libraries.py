@@ -22,6 +22,7 @@ Nothing here opens a window or reads the selection.
 from __future__ import annotations
 
 import contextlib
+import copy
 import dataclasses
 import datetime
 import json
@@ -896,14 +897,13 @@ _PLANT_CHOICES: dict[str, tuple[str, ...]] = {
     "p_demand": ("high", "medium", "low", "fixer"),
     "k_demand": ("high", "medium", "low", "fixer"),
 }
-#: The fields only the app sets (the provider a plant came from, its picture, the raw
-#: provider payload): an agent cannot, and a GUI save that carries them passes
-#: ``trusted=True``.
-#: Species fields only the app sets: provider identity and the USDA symbol the importer
-#: owns. A ``trusted=True`` GUI save preserves them; an agent save refuses them.
+#: Species fields only the app sets: provider identity, picture, the raw provider payload,
+#: the USDA symbol the importer owns, and the 3D recipe (an agent sets that through
+#: ``set_plant_recipe``, which validates it). A ``trusted=True`` GUI save preserves them -
+#: for the recipe it keeps the library's current value; an agent save refuses them.
 _PLANT_MANAGED = (
     "data_source", "source_id", "slug", "image_url", "thumbnail_url", "raw_data",
-    "usda_symbol",
+    "usda_symbol", "traits3d_override",
 )
 #: Every editable species field (what ``save_custom_plant`` takes).
 PLANT_FIELDS = (
@@ -1003,6 +1003,19 @@ def _plant_changes(
     nulled: list[str] = []
     for name, value in fields.items():
         if name in _PLANT_MANAGED:
+            # Defensive: save_custom_plant strips the recipe from a trusted save (the
+            # recipe editor owns it), so this branch is for a direct trusted caller;
+            # a stored recipe that fell out of bounds never reaches here (loading reads it
+            # tolerantly and drops it), but the strict check keeps that invariant.
+            if name == "traits3d_override" and value is not None:
+                from open_garden_planner.core.plant_art.traits3d import (
+                    validate_traits3d_override,
+                )
+
+                try:  # the strict check every other writer of a recipe runs
+                    value = validate_traits3d_override(value)
+                except ValueError as exc:
+                    raise OperationRefused("invalid_recipe", str(exc)) from None
             values[name] = value
         elif value is None and name in PLANT_NULLABLE:
             nulled.append(name)
@@ -1072,6 +1085,13 @@ def save_custom_plant(
     tool that passes one.
     """
     library = ctx.plant_library
+    # The 3D recipe is owned by ``set_plant_recipe``, not by this field edit (#1040
+    # senior review): a trusted Plant Details save carries the panel's species snapshot,
+    # which may predate a library recipe. Keeping the library's current value means an
+    # unrelated height edit can never erase it. An untrusted (agent) save must NOT be
+    # silently ignored either: it is refused as an unknown field by ``_plant_changes``.
+    if trusted and isinstance(fields, dict):
+        fields = {key: value for key, value in fields.items() if key != "traits3d_override"}
     values, nulled = _plant_changes(fields, clear_fields, trusted=trusted)
     existing = library.get_plant(plant_id) if plant_id is not None else None
     if plant_id is not None and existing is None:
@@ -1153,6 +1173,24 @@ def _item_radius(item: Any) -> float | None:
     return float(fallback) if isinstance(fallback, (int, float)) else None
 
 
+def _plant_names(record: dict[str, Any]) -> tuple[str, str]:
+    """(scientific, common) names, lower-cased, of a species record."""
+    return (
+        str(record.get("scientific_name") or "").strip().lower(),
+        str(record.get("common_name") or "").strip().lower(),
+    )
+
+
+def _same_plant_identity(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Whether two species records are the same plant (custom id, else names)."""
+    a_id = str(a.get("source_id") or "")
+    b_id = str(b.get("source_id") or "")
+    if a_id and b_id:
+        return a_id == b_id
+    names = _plant_names(a)
+    return bool(names[0] or names[1]) and names == _plant_names(b)
+
+
 def species_edit_values(
     item: Any, record: dict[str, Any]
 ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
@@ -1162,6 +1200,10 @@ def species_edit_values(
     ``nutrient_demand`` kept: the bundled calendar overlay must not silently discard what
     was just edited (#559). This is the Plant Details panel's own rule, now shared with
     ``apply_custom_species``.
+
+    A recipe the plant already carries on its species layer survives an ordinary field
+    edit when the library record is the same plant and has no recipe of its own (#1040
+    senior review); loading a DIFFERENT custom species does not inherit the old one.
     """
     from open_garden_planner.services.bundled_species_db import merge_calendar_data
 
@@ -1170,6 +1212,13 @@ def species_edit_values(
     new = merge_calendar_data(dict(record))
     for key in ("family", "nutrient_demand"):
         new[key] = record.get(key)
+    old_override = (old or {}).get("traits3d_override")
+    if (
+        old_override
+        and record.get("traits3d_override") is None
+        and _same_plant_identity(old or {}, record)
+    ):
+        new["traits3d_override"] = copy.deepcopy(old_override)
     return old, new
 
 

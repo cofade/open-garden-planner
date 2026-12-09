@@ -291,6 +291,8 @@
 | **Rapitest scale** | The categorical soil-test scale: nitrogen, phosphorus and potassium `0–4` (one table, `KIT_LEVEL_SCALES`, #1191), and the Ca/Mg/S secondaries `0–2`. Distinct from the optional lab `*_ppm` floats, which nothing in `services/` reads and for which no conversion exists (US-12.10c) — which is why the agent's `record_soil_test` takes the kit scale only. See ADR-036 addendum |
 | **Effective soil record** | The test that applies to a bed, resolved by a documented hierarchy: the bed's own latest, else the plan-wide default's latest, else none. `SoilService.get_effective_record` returns the record alone, so the Agent API also reports **`record_source`** (`bed` / `global` / `none`) - without it a plan-wide assumption reads as a measurement of that bed. See §8.19 |
 | **Reference point** | A named survey stake, fence post or measurement datum (`metadata.reference_point`) stored as a `GENERIC_CIRCLE` record. Its exact centre is the only snap/measure anchor; it is independent or bound to a parent's outline, follows the parent's translation in the same undo step, and has no 3D form. See ADR-080, FR-REF-01..06, §8.9.20 |
+- **Plant recipe override:** `traits3d_override`, an optional bounded JSON object on a species or a specimen that changes the plant's `Traits3D` (archetype, crown, branching, leaf, phenology); layered specimen over species over the bundled recipe (`core/plant_art/traits3d.py`, ADR-089).
+- **Basal stems / fork:** The multi-stem form of a recipe: 1 = single trunk, 2 = V-fork, 3..5 = bush, with the split's height share and spread angle (`BranchingTraits`).
 
 ## 12.2 Keyboard Shortcuts
 

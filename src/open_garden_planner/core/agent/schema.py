@@ -893,6 +893,27 @@ class WriteResult(BaseModel):
     )
 
 
+class PlantRecipeResult(BaseModel):
+    """Result of ``set_plant_recipe`` - its own model (ADR-084).
+
+    A dedicated result keeps the action out of the published output schema of every
+    unrelated write tool that returns ``WriteResult`` (#1040 senior review).
+    """
+
+    item_id: str = Field(description="Stable UUID of the plant whose recipe changed.")
+    action: Literal["set_plant_recipe"] = Field(description="The mutation performed.")
+    undo_description: str = Field(
+        description="Stable English label of the ONE undo step the call pushed; the user "
+        "reverses it with Ctrl+Z. When the custom-library mirror cannot be written the "
+        "step is refused and nothing changes."
+    )
+    x: float = Field(description="Resulting plant centre X in scene cm.")
+    y: float = Field(
+        description="Resulting plant centre Y in scene cm (Y-up: a larger y is further "
+        "north)."
+    )
+
+
 class MovedObject(BaseModel):
     """One object a geometry write changed, with its centre before and after (#825)."""
 
@@ -1533,6 +1554,16 @@ class PlantDetails(BaseModel):
     species: dict[str, Any] = Field(
         description="This plant's copy of its species data, read only here; change "
         "the species itself with set_species."
+    )
+    recipe: dict[str, Any] | None = Field(
+        default=None,
+        description="The 3D recipe, as the Properties panel's 3D Recipe section shows it: "
+        "'specimen' (this plant's own override, null = none), 'species' (the species "
+        "layer's override, null = none) and 'effective' (what the 3D view builds: "
+        "archetype, palette, basal_stems, fork_height_share, lean_azimuth_deg, "
+        "lean_strength, and structure_fields_used - false when the archetype ignores "
+        "the stem, fork and lean fields). Write it with set_plant_recipe. null for a "
+        "plant kind with no recipe.",
     )
 
 

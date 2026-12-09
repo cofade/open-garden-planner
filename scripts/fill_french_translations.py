@@ -31,6 +31,7 @@ from scripts.translations_gravel import FR as T_GRAVEL
 from scripts.translations_network import FR as T_NETWORK
 from scripts.translations_p3_review import FR as T_P3_REVIEW
 from scripts.translations_plan_setup import FR as T_PLAN_SETUP
+from scripts.translations_recipes import FR as T_RECIPES
 from scripts.translations_records import FR as T_RECORDS
 from scripts.translations_showcase import FR as T_SHOWCASE
 from scripts.translations_units_prefs import FR as T_UNITS_PREFS
@@ -53,7 +54,7 @@ TS_FILE = (
 def get_french_translations() -> dict[str, dict[str, str]]:
     """Assemble the modular French translations into one dictionary."""
     assembled: dict[str, dict[str, str]] = {}
-    for module_trans in (T_WORKSPACE, T_APP, T_CANVAS, T_REFERENCE, T_UNITS_PREFS, T_SHOWCASE, T_BACKLOG_3D, T_GRAVEL, T_USDA_SYMBOLS, T_ARIZONA, T_RECORDS, T_PLAN_SETUP, T_NETWORK, T_P3_REVIEW, T_GROUP_A, T_GROUP_B1, T_GEOREFERENCE, T_GEOREFERENCE_DIALOG):
+    for module_trans in (T_WORKSPACE, T_APP, T_CANVAS, T_REFERENCE, T_UNITS_PREFS, T_SHOWCASE, T_BACKLOG_3D, T_GRAVEL, T_USDA_SYMBOLS, T_ARIZONA, T_RECORDS, T_PLAN_SETUP, T_NETWORK, T_P3_REVIEW, T_GROUP_A, T_GROUP_B1, T_GEOREFERENCE, T_GEOREFERENCE_DIALOG, T_RECIPES):
         for context, mapping in module_trans.items():
             assembled.setdefault(context, {}).update(mapping)
     return assembled

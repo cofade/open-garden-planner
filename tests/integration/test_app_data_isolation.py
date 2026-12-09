@@ -368,7 +368,8 @@ class TestNothingReachesTheRealDirectory:
     ) -> None:
         """Positive control for the test above, on a directory that stands in for
         the real one: with the variable pointing THERE, the very save that made
-        the 207 Walnuts is seen — a directory created, a file opened for writing."""
+        the 207 Walnuts is seen — a directory created, a temporary file opened for
+        writing and replaced atomically by custom_plants.json."""
         pretend = tmp_path / "pretend-real"
         monkeypatch.setenv("APPDATA", str(pretend))
         monkeypatch.setenv("XDG_DATA_HOME", str(pretend))
@@ -378,7 +379,12 @@ class TestNothingReachesTheRealDirectory:
         seen = [(event, Path(path).name) for event, path in file_access
                 if under(path, pretend / "OpenGardenPlanner")]
         assert ("os.mkdir", "OpenGardenPlanner") in seen
-        assert ("open", "custom_plants.json") in seen
+        # The atomic writer opens a sibling temp file, then replaces the target (#1040).
+        assert any(
+            event == "open" and name.startswith(".custom_plants.json.")
+            for event, name in seen
+        )
+        assert ("os.rename", "custom_plants.json") in seen
         assert (pretend / "OpenGardenPlanner" / "custom_plants.json").is_file()
 
     def test_the_watch_sees_a_write_into_a_directory(

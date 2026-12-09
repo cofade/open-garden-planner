@@ -21,11 +21,23 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Final
 
 import numpy as np
 
-from ..plant_art.traits3d import BranchingTraits, CrownTraits
+from ..plant_art.traits3d import CROWN_BOUNDS, BranchingTraits, CrownTraits
 from .foliage import normalize_vec
+
+#: Farthest a recipe's canopy lean moves the crown, as a share of the crown radius
+#: (#1040). The fit keeps the planned diameter (span fit) and uses FR-3D-PLANT-02's 10 %
+#: radial envelope for a leaning crown, so a shift of this size leaves the far side at
+#: 1.10 r and the diameter intact. A larger shift would put the far side outside the
+#: envelope; it would not make the crown wider.
+LEAN_OFFSET_SHARE: Final[float] = 0.10
+#: The recipe strength (``CROWN_BOUNDS['lobe_bias_strength']``'s upper bound) at which
+#: the lean reaches ``LEAN_OFFSET_SHARE``. Kept next to the bound so a validator change
+#: is caught by the drift test.
+LEAN_STRENGTH_FULL: Final[float] = CROWN_BOUNDS["lobe_bias_strength"][1]
 
 
 @dataclass(frozen=True)
@@ -116,8 +128,122 @@ def _sample_crown_attractors(
         pts[:, 0] *= envelope
         pts[:, 1] *= envelope
 
+    if crown.lobe_bias_strength > 0.0:
+        # A canopy that leans to one side (growing away from a wall): shift the whole
+        # attractor cloud towards the compass-free scene azimuth (0 = +y, clockwise).
+        # The shift is capped at LEAN_OFFSET_SHARE of the radius, whatever the strength,
+        # so the crown can keep its full diameter inside the plan circle (#1040).
+        # No rng is drawn, so a symmetric crown keeps its exact seed-driven outline.
+        share = min(crown.lobe_bias_strength, LEAN_STRENGTH_FULL) / LEAN_STRENGTH_FULL
+        shift = LEAN_OFFSET_SHARE * share
+        bias = math.radians(crown.lobe_bias_az_deg)
+        pts[:, 0] += math.sin(bias) * rx * shift
+        pts[:, 1] += math.cos(bias) * ry * shift
+
     pts[:, 2] = np.clip(pts[:, 2], max(z0 * 0.65, height_cm * 0.14), height_cm)
     return pts
+
+
+def _seed_forked_base(
+    pos: np.ndarray,
+    parent: np.ndarray,
+    order: np.ndarray,
+    dirs: np.ndarray,
+    cap: int,
+    rng: np.random.Generator,
+    height_cm: float,
+    crown: CrownTraits,
+    branching: BranchingTraits,
+    step: float,
+    trunk_base_xy: tuple[float, float],
+) -> int:
+    """Seed a multi-stem / forked base: one shared column, then ``basal_stems`` stems.
+
+    ``fork_height_share`` is where the split starts (0 = at the soil line, a bush);
+    each stem leans out ``fork_spread_deg`` from vertical and carries its own primary
+    scaffold limbs. Returns the node count. Only used when ``basal_stems > 1`` - the
+    single-trunk path is untouched so the bundled recipes stay byte-identical.
+    """
+    stems = max(2, min(int(branching.basal_stems), 5))
+    trunk_top_z = height_cm * max(crown.trunk_share, 0.18)
+    split_z = min(height_cm * float(branching.fork_height_share), trunk_top_z * 0.95)
+
+    pos[0] = [trunk_base_xy[0], trunk_base_xy[1], 0.0]
+    dirs[0] = [0.0, 0.0, 1.0]
+    n = 1
+    if split_z > step * 0.5:
+        col_steps = max(2, min(8, int(round(split_z / step))))
+        dz = split_z / col_steps
+        for _i in range(col_steps):
+            if n >= cap:
+                break
+            wobble = rng.normal(0.0, step * 0.05, size=2)
+            nxt = pos[n - 1] + np.array([wobble[0], wobble[1], dz])
+            nxt[2] = max(nxt[2], pos[n - 1, 2] + dz * 0.5)
+            pos[n] = nxt
+            parent[n] = n - 1
+            order[n] = 0
+            dirs[n] = normalize_vec((pos[n] - pos[n - 1])[None, :])[0]
+            n += 1
+    split_node = n - 1
+
+    per_stem = max(2, int(rng.integers(2, 4)))
+    remain_z = max(trunk_top_z - float(pos[split_node, 2]), step)
+    requested_steps = max(2, min(8, int(round(remain_z / step))))
+    # Reserve at least one node for EVERY arm and the scaffold nodes before spending the
+    # budget: at LOD2 (32 slots) a 5-stem ground-level fork must not let the first arms
+    # eat the budget and leave the fifth with no node (#1040 review).
+    available = max(cap - n, 0)
+    arm_steps = max(0, min(requested_steps, (available - per_stem * stems) // stems))
+    if arm_steps < 1:
+        arm_steps = 1 if available >= stems else 0
+        per_stem = max(0, (available - arm_steps * stems) // max(stems, 1))
+    dz_arm = remain_z / max(arm_steps, 1)
+    radial = dz_arm * math.tan(math.radians(float(branching.fork_spread_deg)))
+    az0 = float(rng.uniform(0.0, 2.0 * math.pi))
+    stem_az = az0 + np.linspace(0.0, 2.0 * math.pi, stems, endpoint=False) + rng.uniform(
+        -0.25, 0.25, size=stems
+    )
+    collars: list[int] = []
+    for s_az in stem_az:
+        prev = split_node
+        for _k in range(arm_steps):
+            if n >= cap:
+                break
+            wobble = rng.normal(0.0, step * 0.06, size=2)
+            nxt = pos[prev] + np.array([
+                math.cos(float(s_az)) * radial + wobble[0],
+                math.sin(float(s_az)) * radial + wobble[1],
+                dz_arm,
+            ])
+            nxt[2] = max(nxt[2], pos[prev, 2] + dz_arm * 0.5)
+            pos[n] = nxt
+            parent[n] = prev
+            order[n] = 0
+            dirs[n] = normalize_vec((pos[n] - pos[prev])[None, :])[0]
+            prev = n
+            n += 1
+        collars.append(prev)
+
+    for collar in collars:
+        scaf_az = np.linspace(0.0, 2.0 * math.pi, per_stem, endpoint=False) + rng.uniform(
+            -0.42, 0.42, size=per_stem
+        )
+        for k in range(per_stem):
+            if n >= cap:
+                break
+            elev = float(rng.uniform(0.32, 0.72))
+            d = normalize_vec(np.array([[
+                math.cos(scaf_az[k]) * math.cos(elev),
+                math.sin(scaf_az[k]) * math.cos(elev),
+                math.sin(elev),
+            ]]))[0]
+            pos[n] = pos[collar] + d * step
+            parent[n] = collar
+            order[n] = 1
+            dirs[n] = d
+            n += 1
+    return n
 
 
 def grow_skeleton(
@@ -146,51 +272,57 @@ def grow_skeleton(
     order = np.zeros(cap, dtype=np.int32)
     dirs = np.zeros((cap, 3), dtype=np.float64)
 
-    # 1. Grow trunk from base to crown base with subtle seed-dependent lean
-    trunk_top_z = height_cm * max(crown.trunk_share, 0.18)
-    trunk_steps = max(3, min(14, int(round(trunk_top_z / step))))
-    lean_angle = float(rng.uniform(0.0, 2.0 * math.pi))
-    lean_mag = float(rng.uniform(0.03, 0.14)) * min(radius_cm, height_cm * 0.22)
-    lean_dx = math.cos(lean_angle) * lean_mag / trunk_steps
-    lean_dy = math.sin(lean_angle) * lean_mag / trunk_steps
-    dz = trunk_top_z / trunk_steps
+    stems = max(1, min(int(branching.basal_stems), 5))
+    if stems > 1:
+        n = _seed_forked_base(
+            pos, parent, order, dirs, cap, rng, height_cm, crown, branching, step, trunk_base_xy,
+        )
+    else:
+        # 1. Grow trunk from base to crown base with subtle seed-dependent lean
+        trunk_top_z = height_cm * max(crown.trunk_share, 0.18)
+        trunk_steps = max(3, min(14, int(round(trunk_top_z / step))))
+        lean_angle = float(rng.uniform(0.0, 2.0 * math.pi))
+        lean_mag = float(rng.uniform(0.03, 0.14)) * min(radius_cm, height_cm * 0.22)
+        lean_dx = math.cos(lean_angle) * lean_mag / trunk_steps
+        lean_dy = math.sin(lean_angle) * lean_mag / trunk_steps
+        dz = trunk_top_z / trunk_steps
 
-    pos[0] = [trunk_base_xy[0], trunk_base_xy[1], 0.0]
-    dirs[0] = [0.0, 0.0, 1.0]
-    n = 1
-    for _i in range(1, trunk_steps + 1):
-        if n >= cap:
-            break
-        wobble = rng.normal(0.0, step * 0.05, size=2)
-        nxt = pos[n - 1] + np.array([lean_dx + wobble[0], lean_dy + wobble[1], dz])
-        nxt[2] = max(nxt[2], pos[n - 1, 2] + dz * 0.5)
-        pos[n] = nxt
-        parent[n] = n - 1
-        order[n] = 0
-        dirs[n] = normalize_vec((pos[n] - pos[n - 1])[None, :])[0]
-        n += 1
+        pos[0] = [trunk_base_xy[0], trunk_base_xy[1], 0.0]
+        dirs[0] = [0.0, 0.0, 1.0]
+        n = 1
+        for _i in range(1, trunk_steps + 1):
+            if n >= cap:
+                break
+            wobble = rng.normal(0.0, step * 0.05, size=2)
+            nxt = pos[n - 1] + np.array([lean_dx + wobble[0], lean_dy + wobble[1], dz])
+            nxt[2] = max(nxt[2], pos[n - 1, 2] + dz * 0.5)
+            pos[n] = nxt
+            parent[n] = n - 1
+            order[n] = 0
+            dirs[n] = normalize_vec((pos[n] - pos[n - 1])[None, :])[0]
+            n += 1
 
-    # 2. Seed primary scaffold limbs at the crown collar so branches reach all lobes
-    collar_idx = n - 1
-    n_scaffold = int(rng.integers(3, 6))
-    scaf_az = np.linspace(0.0, 2.0 * math.pi, n_scaffold, endpoint=False) + rng.uniform(
-        -0.42, 0.42, size=n_scaffold
-    )
-    for k in range(n_scaffold):
-        if n >= cap:
-            break
-        elev = float(rng.uniform(0.32, 0.72))
-        d = normalize_vec(
-            np.array(
-                [[math.cos(scaf_az[k]) * math.cos(elev), math.sin(scaf_az[k]) * math.cos(elev), math.sin(elev)]]
-            )
-        )[0]
-        spawn_parent = max(1, collar_idx - int(rng.integers(0, min(2, collar_idx))))
-        pos[n] = pos[spawn_parent] + d * step
-        parent[n] = spawn_parent
-        order[n] = 1
-        dirs[n] = d
-        n += 1
+        # 2. Seed primary scaffold limbs at the crown collar so branches reach all lobes
+        collar_idx = n - 1
+        n_scaffold = int(rng.integers(3, 6))
+        scaf_az = np.linspace(0.0, 2.0 * math.pi, n_scaffold, endpoint=False) + rng.uniform(
+            -0.42, 0.42, size=n_scaffold
+        )
+        for k in range(n_scaffold):
+            if n >= cap:
+                break
+            elev = float(rng.uniform(0.32, 0.72))
+            d = normalize_vec(
+                np.array(
+                    [[math.cos(scaf_az[k]) * math.cos(elev), math.sin(scaf_az[k]) * math.cos(elev), math.sin(elev)]]
+                )
+            )[0]
+            spawn_parent = max(1, collar_idx - int(rng.integers(0, min(2, collar_idx))))
+            pos[n] = pos[spawn_parent] + d * step
+            parent[n] = spawn_parent
+            order[n] = 1
+            dirs[n] = d
+            n += 1
 
     # Incremental nearest-node tables for active attractors
     diff0 = attr[:, None, :] - pos[None, :n, :]

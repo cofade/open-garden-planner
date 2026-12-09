@@ -560,7 +560,7 @@ bed-reparenting behavior. All constrained geometry writes refuse at the shared
 perimeter; `get_geometry` remains the unauthenticated explanatory read.
 
 D3 adds domain adapters over companion, succession, task and soil services. With
-editing enabled, the registered surface is **230 tools, 7 resources and 6 prompts** (`reorder_layers` joined in #813,
+editing enabled, the registered surface is **232 tools, 7 resources and 6 prompts** (`reorder_layers` joined in #813,
 the five property tools of `agent_api/tools/properties.py` in #816, the ten site-measurement and
 height tools of #1043 on the merge of master, the seven multi-object tools of `agent_api/tools/selection.py` in #817,
 the twelve copy-and-repeat tools of `agent_api/tools/editing.py` in #832, the twelve drawing-board tools of #818,
@@ -577,7 +577,7 @@ the eleven 3D workspace tools of `agent_api/tools/view3d.py` in #835, and the ni
 #826's group A: north orientation, the plan's saved camera tours, reference points and the
 plant grid, and `set_objects_layer` of #826's group B, plus `get_propagation_dates` and `get_permaculture_auto_assign` in #1141,
 `move_background_image` in #1170, and `apply_custom_species` in #1168)
-(66 tools with the write gate off since #812, which moved saving and exporting behind it; the write tools disappear then). The committed
+(67 tools with the write gate off since #812, which moved saving and exporting behind it; the write tools disappear then). The committed
 snapshot `tests/data/agent_api_surface.json` is the exact record (#811, ADR-084). `services/agent/domain.py`
 curates task lists/month buckets and soil records/recommendations/mismatches;
 `schema.py` owns the per-bed models and explicit soil aggregate envelopes.
@@ -1055,3 +1055,9 @@ full suite. It imports no product code.
 - `core/commands.py`: `SetGeoreferenceCommand`. `core/agent/geo_tools.py` (Qt-free) builds the read view and the calibration report. The four tools (toolset `core`) follow the one-action-one-operation rule (ADR-084): the operations `get_georeference`, `set_georeference`, `clear_georeference` and `calibrate_georeference` are in `ui/operations/plan.py` and the tools in `agent_api/tools/plan.py`, which call them by name. The File menu's Clear Georeference is bound to `clear_georeference`. File > Load Satellite Background binds the picture inside the import's one undo step; the agent's `load_satellite_background` binds only with the additive `bind_georeference=true` and keeps its published four-argument behavior otherwise. `replace_georeference` is the consent to replace an existing anchor, and the command comes from `georeference_command`, the builder `set_georeference` uses. The binding uses the picture's own pixmap rectangle, not Qt's padded item bounds.
 
 - **Dialog, readout and address lookup (#1041 Part 2, ADR-088).** `ui/dialogs/georeference_dialog.py` collects the values; `GardenPlannerApp._on_set_georeference` runs the `set_georeference` operation with them (File > Set Georeference..., bound with `op="set_georeference"`). `GardenPlannerApp._refresh_geo_readout` fills the status bar's `geo_label` through `scene_to_gps` and `core/i18n.format_lat_lon`. `services/geocoding_service.py` is the one module that sends an address to Google Geocoding; it refuses unless the Preferences opt-in (`AppSettings.geocoding_enabled`, off by default) is passed in, and only the dialog's *Look up* button calls it, on a worker thread.
+
+## Custom plant recipes (ADR-089, #1040)
+
+- `core/plant_art/traits3d.py` owns the override: `validate_traits3d_override`, `merge_overrides` (specimen over species), `layered_recipe_json` (the one reader the 3D snapshot calls), `apply_traits_override` and the tolerant `traits_with_override_json`. `core/plant_art/recipe_edit.py` is the Qt-free view the Properties panel and the 2D tint read (`effective_recipe`, `override_with_field`, `recipe_tint_hex`). `models/plant_data.py` checks structure only.
+- The snapshot writes `PARAM_TRAITS3D_OVERRIDE` (canonical JSON, build-only); `plant_forge.forge_plant(traits_override_json=...)` and `record_forge_spec` key their cache on it; `phenology`, `scene3d/particles` and the climber logic read the same param (`plant_forge.recipe_traits`). `skeleton._seed_forked_base` and the `lobe_bias_*` shift are the only new geometry, and neither runs for a bundled recipe.
+- `core/commands.py`: `SetPlantRecipeCommand`. `ui/operations/recipes.py` holds the operation `set_plant_recipe`; `core/plant_art/recipe_catalogue.py` (Qt-free) builds the catalogue the operation `list_plant_archetypes` serves; `services/plant_library.update_plant_checked` is the checked library write behind the `library` target.

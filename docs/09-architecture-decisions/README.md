@@ -101,3 +101,4 @@ a link to `README.md#adr-069-…` lands on ADR-069's row.
 | [ADR-086](ADR-086-one-georeference-per-plan-wgs84-anchor-calibration-and.md) | One georeference per plan: WGS84 anchor, calibration and satellite binding | Shipped in v1.52.0 after owner acceptance (2026-12-06; PR #1079) |
 | [ADR-087](ADR-087-mulch-is-a-ground-surface-object-type-with-chip-relief.md) | Mulch is a ground-surface object type with chip relief | Shipped in v1.54.0 after owner acceptance (2026-12-08; PR #1203) |
 | [ADR-088](ADR-088-georeference-dialog-cursor-gps-readout-and-opt-in-google.md) | Georeference dialog, cursor GPS readout and opt-in Google address lookup | Shipped in v1.54.1 after owner acceptance (2026-12-09; PR #1197) |
+| [ADR-089](ADR-089-custom-plant-recipes-validated-layered-override-on-the-plant.md) | Custom plant recipes: a validated, layered override on the plant | Implemented on `upstream/feat-1040-recipes-v2`; draft until the owner confirms manual … |
