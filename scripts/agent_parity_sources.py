@@ -241,13 +241,16 @@ PERSISTENCE_NAMES = frozenset(
 #: Calls that write to disk or to a settings store, by trailing name. ``open`` is
 #: a write only with a mode containing w, a, x or +. ``write`` is a file object's;
 #: ``atomic_write``/``_atomic_write`` are the helpers this code base writes a store
-#: through (``PlantListStore._atomic_write``). A helper of another name imported from
-#: another module is NOT seen: that limit is listed in §8.38.
+#: through (``PlantListStore._atomic_write``), and ``atomic_write_text``/
+#: ``atomic_write_bytes`` are the bounded replacement in ``models/atomic_io.py``
+#: (``PlantLibrary.save_checked``). A helper of another name imported from another
+#: module is NOT seen: that limit is listed in §8.38.
 WRITE_CALLS = frozenset(
     {
         "dump", "write_text", "write_bytes", "replace", "rename", "setValue",
         "NamedTemporaryFile", "mkstemp", "copy", "copy2", "copyfile", "move", "unlink",
-        "rmtree", "write", "atomic_write", "_atomic_write",
+        "rmtree", "write", "atomic_write", "_atomic_write", "atomic_write_text",
+        "atomic_write_bytes",
     }
 )
 

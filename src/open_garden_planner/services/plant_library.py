@@ -5,6 +5,7 @@ import json
 import uuid
 from typing import Any
 
+from open_garden_planner.models.atomic_io import atomic_write_text
 from open_garden_planner.models.plant_data import PlantSpeciesData
 from open_garden_planner.models.storage_paths import get_app_data_dir as get_app_data_dir
 
@@ -51,6 +52,10 @@ class PlantLibrary:
         ``_save`` (used by every UI caller) deliberately swallows a write error; a caller
         that must not report success without persistence (the agent's
         ``set_plant_recipe`` ``library`` target) uses this instead.
+
+        The file is replaced atomically (issue #1040 senior review): the previous bytes
+        stay intact if serialising or writing fails, so a full disk can never leave a
+        truncated library that the tolerant loader would read as empty.
         """
         data = {
             "version": "1.0",
@@ -58,8 +63,8 @@ class PlantLibrary:
                 plant_id: plant.to_dict() for plant_id, plant in self._plants.items()
             },
         }
-        with open(self._library_path, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
+        text = json.dumps(data, indent=2)
+        atomic_write_text(self._library_path, text, fsync=True)
 
     def _save(self) -> None:
         """Save custom plants to the library file (a write failure is ignored)."""

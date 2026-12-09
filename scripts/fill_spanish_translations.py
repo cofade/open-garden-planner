@@ -38,7 +38,6 @@ from scripts.translations_exports import ES as T_EXPORTS
 from scripts.translations_f4 import ES as T_F4
 from scripts.translations_georeference import ES as T_GEOREFERENCE
 from scripts.translations_georeference_dialog import ES as T_GEOREFERENCE_DIALOG
-from scripts.translations_recipes import ES as T_RECIPES
 from scripts.translations_gravel import ES as T_GRAVEL
 from scripts.translations_l2 import ES as T_L2
 from scripts.translations_l4 import ES as T_L4
@@ -48,6 +47,7 @@ from scripts.translations_l7 import ES as T_L7
 from scripts.translations_network import ES as T_NETWORK
 from scripts.translations_p3_review import ES as T_P3_REVIEW
 from scripts.translations_plan_setup import ES as T_PLAN_SETUP
+from scripts.translations_recipes import ES as T_RECIPES
 from scripts.translations_records import ES as T_RECORDS
 from scripts.translations_showcase import ES as T_SHOWCASE
 from scripts.translations_sun_map import ES as T_SUN_MAP

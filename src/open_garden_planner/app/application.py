@@ -4094,15 +4094,15 @@ class GardenPlannerApp(QMainWindow):
                 # A refused undo (e.g. the custom plant library cannot be written) leaves
                 # the command on the stack; tell the user instead of crashing. Any other
                 # error is a bug and must surface, not read as "nothing changed".
-                self.statusBar().showMessage(
+                self._show_status_message(
                     self.tr("Undo refused: {desc} could not be reverted. Nothing changed.").format(
                         desc=desc
                     )
                 )
                 return
-            self.statusBar().showMessage(self.tr("Undo: {desc}").format(desc=desc))
+            self._show_status_message(self.tr("Undo: {desc}").format(desc=desc))
         else:
-            self.statusBar().showMessage(self.tr("Nothing to undo"))
+            self._show_status_message(self.tr("Nothing to undo"))
 
     def _on_redo(self) -> None:
         """Handle Redo action: the redo operation the agent's redo tool runs (#826)."""
@@ -4116,15 +4116,15 @@ class GardenPlannerApp(QMainWindow):
                 redo(self._agent_host.op_context)
             except UndoRefused:
                 # The step stays redoable (see _on_undo); say so instead of crashing.
-                self.statusBar().showMessage(
+                self._show_status_message(
                     self.tr("Redo refused: {desc} could not be applied. Nothing changed.").format(
                         desc=desc
                     )
                 )
                 return
-            self.statusBar().showMessage(self.tr("Redo: {desc}").format(desc=desc))
+            self._show_status_message(self.tr("Redo: {desc}").format(desc=desc))
         else:
-            self.statusBar().showMessage(self.tr("Nothing to redo"))
+            self._show_status_message(self.tr("Nothing to redo"))
 
     def _on_copy(self) -> None:
         """Handle Copy action."""

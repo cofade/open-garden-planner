@@ -111,8 +111,6 @@ def resolve_item(
     from uuid import UUID
 
     from open_garden_planner.core.operations import OperationRefused
-    from open_garden_planner.ui.canvas.items.group_item import GroupItem
-    from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem
 
     try:
         uuid = UUID(item_id)
@@ -123,6 +121,30 @@ def resolve_item(
         item = find_curve_or_construction(ctx, uuid)
     if item is None:
         raise OperationRefused("unknown_object", f"No object with id {item_id}")
+    return ensure_item_editable(
+        ctx, item, item_id, allow_journal_pin=allow_journal_pin,
+        allow_group_member=allow_group_member,
+    )
+
+
+def ensure_item_editable(
+    ctx: OpContext,
+    item: Any,
+    item_id: str,
+    *,
+    allow_journal_pin: bool = False,
+    allow_group_member: bool = False,
+) -> Any:
+    """The write checks every resolved item shares, for an item already found.
+
+    Factored out of :func:`resolve_item` so a compound operation that walks the scene
+    (``set_plant_recipe`` on ``plan_species``) can preflight the objects it already
+    holds instead of looking each one up again (#1040 senior review).
+    """
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.ui.canvas.items.group_item import GroupItem
+    from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem
+
     if isinstance(item.parentItem(), GroupItem) and not allow_group_member:
         # A group member isn't a top-level object (list_objects skips it; only a
         # raw snapshot exposes its id nested in the group). The GUI edits one only
@@ -457,9 +479,28 @@ def resolve_plant(
     on a bed or a shed, and the D2.1 precedent is to say so by name rather
     than no-op.
     """
+    item = resolve_item(ctx, item_id, allow_group_member=allow_group_member)
+    return resolve_plant_item(
+        ctx, item, item_id, tool_name, allow_group_member=allow_group_member
+    )
+
+
+def resolve_plant_item(
+    ctx: OpContext,
+    item: Any,
+    item_id: str,
+    tool_name: str,
+    *,
+    allow_group_member: bool = False,
+) -> Any:
+    """:func:`resolve_plant`'s checks for a plant object already in hand.
+
+    A scene-walking compound operation validates the objects it found without a
+    second lookup; the refusal is the same one ``resolve_plant`` raises.
+    """
     from open_garden_planner.ui.canvas.items import GardenItemMixin
 
-    item = resolve_item(ctx, item_id, allow_group_member=allow_group_member)
+    ensure_item_editable(ctx, item, item_id, allow_group_member=allow_group_member)
     if not isinstance(item, GardenItemMixin) or not is_plant_type(
         item.object_type
     ):

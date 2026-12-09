@@ -1,4 +1,4 @@
-"""Qt-free catalogue of what a custom 3D plant recipe may contain (#1040, ADR-087).
+"""Qt-free catalogue of what a custom 3D plant recipe may contain (#1040, ADR-089).
 
 The operations ``list_plant_archetypes`` and ``set_plant_recipe`` (``ui/operations/recipes``)
 serve it to agents; it lives in ``core`` so the operation body and the unit tests share it.
@@ -54,8 +54,11 @@ def plant_archetype_catalogue() -> dict[str, Any]:
             "palette": "one of palettes (leaf colour family)",
             "autumn_palette": "one of palettes (colour in autumn; deciduous only)",
             "deciduous": "bool: sheds its leaves in winter",
-            "blossom_spec": "one of blossom_specs, or null for none",
-            "bloom_months": "list of months 1..12 (Northern-Hemisphere calendar)",
+            "blossom_spec": "one of blossom_specs. null means INHERIT (an absent field and "
+            "null are the same), not 'no blossom'; to suppress the species' seasonal bloom "
+            "set bloom_months to [].",
+            "bloom_months": "list of months 1..12 (Northern-Hemisphere calendar); [] = no "
+            "seasonal bloom",
             "fruit_months": "list of months 1..12",
             "crown": {
                 "shape": "one of crown_shapes",
@@ -63,9 +66,10 @@ def plant_archetype_catalogue() -> dict[str, Any]:
                 "_notes": "trunk_share = clear-trunk fraction of the height; "
                 "lobe_bias_az_deg = scene azimuth (0 = plan-up, clockwise) the heavier "
                 "side of the canopy faces, lobe_bias_strength how strongly (0 = symmetric). "
-                "Spread is a bound, not a fill: the crown stays within 4 % of the spread "
-                "radius, and a leaning crown sits off-centre inside it (its trunk stays "
-                "on the plant's base), so it may not reach the radius on the far side",
+                "The crown is fitted to the planned canopy diameter (FR-3D-PLANT-02, "
+                "+/-10 %); a leaning crown keeps that diameter and shifts off-centre by at "
+                "most 10 % of the radius, and no part lies more than 10 % outside the circle "
+                "(a centred plant stays within 4 %)",
             },
             "branching": {
                 "bark_color": "one of bark_colors or a #rrggbb hex",

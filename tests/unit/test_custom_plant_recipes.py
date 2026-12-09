@@ -25,8 +25,12 @@ from open_garden_planner.core.plant_art.traits3d import (
     validate_traits3d_override,
 )
 from open_garden_planner.core.plant_forge import ForgeCache, forge_plant, recipe_traits
+from open_garden_planner.core.plant_forge.lod import LOD2, lod_skeleton_budget
 from open_garden_planner.core.plant_forge.skeleton import grow_skeleton
 from open_garden_planner.models.plant_data import PlantInstance, PlantSpeciesData
+from open_garden_planner.models.plant_data import (
+    validate_traits3d_override as validate_stored_override,
+)
 
 OAK = SpriteRef("species", "oak")
 V_FORK: dict[str, Any] = {
@@ -253,8 +257,8 @@ def test_canopy_lean_shifts_the_crown_towards_its_azimuth() -> None:
     east = _skeleton(CrownTraits("round", lobe_bias_az_deg=90.0, lobe_bias_strength=0.5), base)
     north = _skeleton(CrownTraits("round", lobe_bias_az_deg=0.0, lobe_bias_strength=0.5), base)
     tips = lambda s: s.positions[s.tip_indices]  # noqa: E731
-    assert tips(east)[:, 0].mean() > tips(level)[:, 0].mean() + 10.0
-    assert tips(north)[:, 1].mean() > tips(level)[:, 1].mean() + 10.0
+    assert tips(east)[:, 0].mean() > tips(level)[:, 0].mean() + 5.0
+    assert tips(north)[:, 1].mean() > tips(level)[:, 1].mean() + 5.0
 
 
 # --- forging and the cache ---------------------------------------------------------
@@ -459,8 +463,8 @@ def test_the_lean_anchor_weight_ramps_to_the_design_value() -> None:
 
 
 def test_the_crown_size_is_continuous_in_the_lean_and_stays_inside_the_spread_circle() -> None:
-    """Design A (#1040): no jump between no lean and a tiny lean, and the plan circle
-    contains the crown at every lean (spread is a bound, not "the crown fills it")."""
+    """Design A (#1040): no jump between no lean and a tiny lean, the crown keeps the
+    planned diameter (FR-3D-PLANT-02, 10 %) and stays inside the 10 % radial envelope."""
     radius = 250.0
     spans = {}
     for strength in (0.0, 0.002, 0.02, 0.05, 0.1, 0.3, 0.55):
@@ -469,7 +473,9 @@ def test_the_crown_size_is_continuous_in_the_lean_and_stays_inside_the_spread_ci
         for seed in range(3):
             parts = forge_plant(OAK, 600, radius, seed=seed, cache=None, traits_override_json=recipe)
             span, reach = _extent(parts)
-            assert reach <= radius * 1.0401, (strength, seed, reach)  # inside the circle
+            limit = radius * (1.1001 if strength > 0.0 else 1.0401)
+            assert reach <= limit, (strength, seed, reach)  # inside the FR's envelope
+            assert abs(span - 2.0 * radius) <= 0.10 * 2.0 * radius, (strength, seed, span)
             spans[(strength, seed)] = span
     for seed in range(3):
         base = spans[(0.0, seed)]
@@ -482,11 +488,13 @@ def test_the_crown_size_is_continuous_in_the_lean_and_stays_inside_the_spread_ci
 
 def test_a_leaning_recipe_leans_the_forged_crown_and_keeps_the_trunk_on_its_base() -> None:
     """The lean survives ``fit_forged_parts``: the crown sits east and the trunk does not
-    bend west to re-centre it (#1040 3D review)."""
+    bend west to re-centre it (#1040 3D review). The shift is bounded (FR-3D-PLANT-02),
+    so the mean across seeds is the visual lean; each seed must move at all."""
     import numpy as np
 
     lean = json.dumps({"crown": {"lobe_bias_az_deg": 90.0, "lobe_bias_strength": 0.3}},
                       sort_keys=True, separators=(",", ":"))
+    shifts = []
     for seed in range(4):
         parts = {p.name: p.mesh.positions
                  for p in forge_plant(OAK, 600, 250, seed=seed, cache=None,
@@ -496,7 +504,76 @@ def test_a_leaning_recipe_leans_the_forged_crown_and_keeps_the_trunk_on_its_base
         low = wood[wood[:, 2] < 0.15 * 600]
         plain = forge_plant(OAK, 600, 250, seed=seed, cache=None)
         plain_x = float({p.name: p.mesh.positions for p in plain}["foliage"][:, 0].mean())
-        assert foliage_x > plain_x + 0.05 * 250, (seed, foliage_x, plain_x)  # moved by the lean
-        assert foliage_x > 0.05 * 250, (seed, foliage_x)
+        shift = foliage_x - plain_x
+        shifts.append(shift)
+        assert shift > 0.5, (seed, shift)  # every seed moves east
         assert float(low[:, 0].mean()) > -0.05 * 250, seed
-        assert float(np.hypot(parts["foliage"][:, 0], parts["foliage"][:, 1]).max()) <= 250 * 1.05
+        assert float(np.hypot(parts["foliage"][:, 0], parts["foliage"][:, 1]).max()) <= 250 * 1.10
+    assert sum(shifts) / len(shifts) > 0.03 * 250  # a visible mean lean
+
+
+def test_a_five_stem_lod2_skeleton_gives_every_stem_a_root_child() -> None:
+    """Every requested arm gets a node at the far LOD (#1040 review): with 32 slots and
+    a 5-stem ground-level fork the first arms must not eat the budget."""
+    crown = CrownTraits("vase", trunk_share=0.85)
+    branching = BranchingTraits(basal_stems=5, fork_height_share=0.0, fork_spread_deg=55.0)
+    max_nodes, attractors, _sides = lod_skeleton_budget(LOD2, branching.attractors)
+    for seed in (5, 7, 11):
+        sk = grow_skeleton(
+            600.0, 250.0, crown, branching, np.random.default_rng(seed),
+            max_nodes=max_nodes, attractors=attractors,
+        )
+        assert int(np.sum(sk.parents == 0)) == 5, seed
+
+
+def test_a_five_stem_lod2_skeleton_after_a_shared_column_still_fives() -> None:
+    crown = CrownTraits("vase", trunk_share=0.85)
+    branching = BranchingTraits(basal_stems=5, fork_height_share=0.30, fork_spread_deg=55.0)
+    max_nodes, attractors, _sides = lod_skeleton_budget(LOD2, branching.attractors)
+    sk = grow_skeleton(
+        600.0, 250.0, crown, branching, np.random.default_rng(9),
+        max_nodes=max_nodes, attractors=attractors,
+    )
+    split_z = 600.0 * 0.30
+    split_node = int(np.argmax(sk.positions[:, 2] >= split_z))
+    assert int(np.sum(sk.parents == split_node)) == 5
+
+
+def test_a_deeply_nested_stored_recipe_is_rejected_without_a_recursion_error() -> None:
+    """The structural check stops at depth 5 before it (or a deepcopy) can recurse
+    through a hostile 5,000-level object (#1040 review)."""
+    deep: dict[str, Any] = {}
+    node = deep
+    for _ in range(5_000):
+        child: dict[str, Any] = {}
+        node["x"] = child
+        node = child
+    with pytest.raises(ValueError, match="nested too deeply"):
+        validate_stored_override(deep)
+
+
+def test_a_library_write_failure_preserves_the_previous_file(tmp_path: Any) -> None:
+    """A failed replacement never truncates the library: serialise first, swap atomically
+    (#1040 review P0)."""
+    from open_garden_planner.models import atomic_io
+    from open_garden_planner.services.plant_library import PlantLibrary
+
+    library = PlantLibrary.__new__(PlantLibrary)
+    library._plants = {}
+    library._library_path = tmp_path / "custom_plants.json"
+    library.add_plant(PlantSpeciesData(scientific_name="Quercus robur", common_name="Oak"))
+    before = library._library_path.read_bytes()
+    library._plants["second"] = PlantSpeciesData(scientific_name="Malus domestica", common_name="Apple")
+
+    def refuse(*_args: Any, **_kwargs: Any) -> None:
+        raise OSError("disk full")
+
+    original = atomic_io.os.replace
+    atomic_io.os.replace = refuse
+    try:
+        with pytest.raises(OSError):
+            library.save_checked()
+    finally:
+        atomic_io.os.replace = original
+    assert library._library_path.read_bytes() == before
+    assert not list(tmp_path.glob("*.tmp"))

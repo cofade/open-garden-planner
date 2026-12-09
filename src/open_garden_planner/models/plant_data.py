@@ -53,7 +53,10 @@ def validate_traits3d_override(raw: Any) -> dict[str, Any] | None:
         return None
     if not isinstance(raw, dict):
         raise ValueError("traits3d_override must be an object or null")
-    clean = _check_override_node(deepcopy(raw), "traits3d_override", 0)
+    # ``_check_override_node`` walks and copies in one pass; it stops at depth 5, so a
+    # hostile 10,000-level object is rejected before Python's recursion limit (and
+    # without a ``deepcopy`` of the whole tree, which could recurse first).
+    clean = _check_override_node(raw, "traits3d_override", 0)
     if len(json.dumps(clean, sort_keys=True, separators=(",", ":"))) > MAX_TRAITS3D_OVERRIDE_CHARS:
         raise ValueError("traits3d_override is too large")
     return clean or None

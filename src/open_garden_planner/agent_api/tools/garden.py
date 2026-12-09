@@ -27,6 +27,7 @@ from open_garden_planner.core.agent.schema import (
     ManualTaskResult,
     PlacementCheck,
     PlantGridResult,
+    PlantRecipeResult,
     SoilMismatchBedsView,
     SoilStatusListView,
     SuccessionGap,
@@ -1060,7 +1061,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             item_id: str,
             recipe: dict[str, Any] | None,
             target: Literal["instance", "species", "plan_species", "library"] = "instance",
-        ) -> WriteResult:
+        ) -> PlantRecipeResult:
             """Set (or clear) the custom 3D model recipe of one plant.
 
             Lets you describe a specimen from a photo or a botanical description -- a
@@ -1091,7 +1092,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                     "set_plant_recipe", item_id=item_id, recipe=recipe, target=target
                 )
             )
-            return WriteResult(**result)
+            return PlantRecipeResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="garden",
                 additive=False, idempotent=True)

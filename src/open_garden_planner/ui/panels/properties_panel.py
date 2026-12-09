@@ -971,7 +971,7 @@ class PropertiesPanel(QWidget):
         # Spacing radius section (for plant types only)
         self._add_spacing_properties(item)
 
-        # Custom 3D recipe (trees, shrubs, perennials) - ADR-087, FR-RECIPE-06
+        # Custom 3D recipe (trees, shrubs, perennials) - ADR-089, FR-RECIPE-06
         self._add_plant_recipe_properties(item)
 
         # Styling section
@@ -2059,7 +2059,7 @@ class PropertiesPanel(QWidget):
             ),
         )
 
-    # ── Custom 3D plant recipe (ADR-087, FR-RECIPE-06) ────────────────────────
+    # ── Custom 3D plant recipe (ADR-089, FR-RECIPE-06) ────────────────────────
 
     @staticmethod
     def _recipe_inputs(item: QGraphicsItem) -> tuple[str, str, str | None, object, object] | None:

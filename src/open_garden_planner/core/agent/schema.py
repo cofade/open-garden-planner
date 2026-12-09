@@ -711,7 +711,6 @@ class WriteResult(BaseModel):
         "resize",
         "rotate",
         "set_species",
-        "set_plant_recipe",
         "set_parent_bed",
         "set_position",
         "set_vertex",
@@ -891,6 +890,27 @@ class WriteResult(BaseModel):
         "they are structurally linked to it — currently a HOUSE's auto-created "
         "roof ridge (create only, always 0 for every other action). The whole "
         "group is still exactly ONE undo step.",
+    )
+
+
+class PlantRecipeResult(BaseModel):
+    """Result of ``set_plant_recipe`` - its own model (ADR-084).
+
+    A dedicated result keeps the action out of the published output schema of every
+    unrelated write tool that returns ``WriteResult`` (#1040 senior review).
+    """
+
+    item_id: str = Field(description="Stable UUID of the plant whose recipe changed.")
+    action: Literal["set_plant_recipe"] = Field(description="The mutation performed.")
+    undo_description: str = Field(
+        description="Stable English label of the ONE undo step the call pushed; the user "
+        "reverses it with Ctrl+Z. When the custom-library mirror cannot be written the "
+        "step is refused and nothing changes."
+    )
+    x: float = Field(description="Resulting plant centre X in scene cm.")
+    y: float = Field(
+        description="Resulting plant centre Y in scene cm (Y-up: a larger y is further "
+        "north)."
     )
 
 

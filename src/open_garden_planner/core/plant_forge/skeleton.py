@@ -21,11 +21,23 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Final
 
 import numpy as np
 
-from ..plant_art.traits3d import BranchingTraits, CrownTraits
+from ..plant_art.traits3d import CROWN_BOUNDS, BranchingTraits, CrownTraits
 from .foliage import normalize_vec
+
+#: Farthest a recipe's canopy lean moves the crown, as a share of the crown radius
+#: (#1040). The fit keeps the planned diameter (span fit) and uses FR-3D-PLANT-02's 10 %
+#: radial envelope for a leaning crown, so a shift of this size leaves the far side at
+#: 1.10 r and the diameter intact. A larger shift would put the far side outside the
+#: envelope; it would not make the crown wider.
+LEAN_OFFSET_SHARE: Final[float] = 0.10
+#: The recipe strength (``CROWN_BOUNDS['lobe_bias_strength']``'s upper bound) at which
+#: the lean reaches ``LEAN_OFFSET_SHARE``. Kept next to the bound so a validator change
+#: is caught by the drift test.
+LEAN_STRENGTH_FULL: Final[float] = CROWN_BOUNDS["lobe_bias_strength"][1]
 
 
 @dataclass(frozen=True)
@@ -119,10 +131,14 @@ def _sample_crown_attractors(
     if crown.lobe_bias_strength > 0.0:
         # A canopy that leans to one side (growing away from a wall): shift the whole
         # attractor cloud towards the compass-free scene azimuth (0 = +y, clockwise).
+        # The shift is capped at LEAN_OFFSET_SHARE of the radius, whatever the strength,
+        # so the crown can keep its full diameter inside the plan circle (#1040).
         # No rng is drawn, so a symmetric crown keeps its exact seed-driven outline.
+        share = min(crown.lobe_bias_strength, LEAN_STRENGTH_FULL) / LEAN_STRENGTH_FULL
+        shift = LEAN_OFFSET_SHARE * share
         bias = math.radians(crown.lobe_bias_az_deg)
-        pts[:, 0] += math.sin(bias) * rx * crown.lobe_bias_strength
-        pts[:, 1] += math.cos(bias) * ry * crown.lobe_bias_strength
+        pts[:, 0] += math.sin(bias) * rx * shift
+        pts[:, 1] += math.cos(bias) * ry * shift
 
     pts[:, 2] = np.clip(pts[:, 2], max(z0 * 0.65, height_cm * 0.14), height_cm)
     return pts
@@ -171,9 +187,18 @@ def _seed_forked_base(
             n += 1
     split_node = n - 1
 
+    per_stem = max(2, int(rng.integers(2, 4)))
     remain_z = max(trunk_top_z - float(pos[split_node, 2]), step)
-    arm_steps = max(2, min(8, int(round(remain_z / step))))
-    dz_arm = remain_z / arm_steps
+    requested_steps = max(2, min(8, int(round(remain_z / step))))
+    # Reserve at least one node for EVERY arm and the scaffold nodes before spending the
+    # budget: at LOD2 (32 slots) a 5-stem ground-level fork must not let the first arms
+    # eat the budget and leave the fifth with no node (#1040 review).
+    available = max(cap - n, 0)
+    arm_steps = max(0, min(requested_steps, (available - per_stem * stems) // stems))
+    if arm_steps < 1:
+        arm_steps = 1 if available >= stems else 0
+        per_stem = max(0, (available - arm_steps * stems) // max(stems, 1))
+    dz_arm = remain_z / max(arm_steps, 1)
     radial = dz_arm * math.tan(math.radians(float(branching.fork_spread_deg)))
     az0 = float(rng.uniform(0.0, 2.0 * math.pi))
     stem_az = az0 + np.linspace(0.0, 2.0 * math.pi, stems, endpoint=False) + rng.uniform(
@@ -200,7 +225,6 @@ def _seed_forked_base(
             n += 1
         collars.append(prev)
 
-    per_stem = max(2, int(rng.integers(2, 4)))
     for collar in collars:
         scaf_az = np.linspace(0.0, 2.0 * math.pi, per_stem, endpoint=False) + rng.uniform(
             -0.42, 0.42, size=per_stem

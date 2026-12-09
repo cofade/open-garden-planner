@@ -1021,8 +1021,14 @@ class PlantDatabasePanel(QWidget):
         applied = False
         if not in_plan_scene(item):
             # A plant in no plan (a loose item a test builds): no plan to write, so the
-            # same builder is applied to it directly, as the panel always did.
-            old, new = species_edit_values(item, self._current_plant_data.to_dict())
+            # same builder is applied to it directly, as the panel always did. Read the
+            # saved library record, not the panel's older snapshot, so a recipe the
+            # library kept is not lost (#1040 senior review).
+            record = custom_context.plant_library.get_plant(plant_id)
+            old, new = species_edit_values(
+                item,
+                record.to_dict() if record is not None else self._current_plant_data.to_dict(),
+            )
             if old is None or old != new:
                 custom_species_edit_command(item, old, new).execute()
             applied = True

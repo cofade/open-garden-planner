@@ -97,7 +97,7 @@ def test_no_parameter_lists_every_tool(served: Any, qtbot: Any) -> None:
     server, _calls = served
     out = _run(f"{server.url}?token={_TOKEN}", _list, qtbot)
     assert out["names"] == set(_toolset_of())
-    assert len(out["names"]) == 230  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, two #1169 lab-soil tools, the #1190 lab-to-kit conversion, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools, two #826 north tools, four #826 camera-tour tools, two #826 reference-point tools, one #826 plant-grid tool, one #826 group-B set_objects_layer tool, two #1141 read tools, move_background_image (#1170), one #1168 custom-species tool, and the four georeference tools of #1041 (get, set, clear, calibrate)
+    assert len(out["names"]) == 232  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, two #1169 lab-soil tools, the #1190 lab-to-kit conversion, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools, two #826 north tools, four #826 camera-tour tools, two #826 reference-point tools, one #826 plant-grid tool, one #826 group-B set_objects_layer tool, two #1141 read tools, move_background_image (#1170), one #1168 custom-species tool, and the four georeference tools of #1041 (get, set, clear, calibrate), and the two plant-recipe tools of #1040 (list_plant_archetypes, set_plant_recipe)
 
 
 def test_core_lists_only_core_tools(served: Any, qtbot: Any) -> None:

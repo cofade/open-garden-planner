@@ -27,11 +27,11 @@ from scripts.translations_fr.reference_points import TRANSLATIONS as T_REFERENCE
 from scripts.translations_fr.workspace import TRANSLATIONS as T_WORKSPACE
 from scripts.translations_georeference import FR as T_GEOREFERENCE
 from scripts.translations_georeference_dialog import FR as T_GEOREFERENCE_DIALOG
-from scripts.translations_recipes import FR as T_RECIPES
 from scripts.translations_gravel import FR as T_GRAVEL
 from scripts.translations_network import FR as T_NETWORK
 from scripts.translations_p3_review import FR as T_P3_REVIEW
 from scripts.translations_plan_setup import FR as T_PLAN_SETUP
+from scripts.translations_recipes import FR as T_RECIPES
 from scripts.translations_records import FR as T_RECORDS
 from scripts.translations_showcase import FR as T_SHOWCASE
 from scripts.translations_units_prefs import FR as T_UNITS_PREFS

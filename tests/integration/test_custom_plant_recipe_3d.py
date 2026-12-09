@@ -530,23 +530,41 @@ def test_gui_redo_with_a_bad_library_disk_shows_a_status_message(app: Any, tmp_p
     assert manager.redo_depth == 0
 
 
-def test_a_trusted_library_save_refuses_an_invalid_recipe(app: Any) -> None:
-    """The GUI's trusted save re-runs the strict recipe check (``invalid_recipe``), so a
-    bad recipe cannot reach the library even though the save is otherwise unvalidated."""
+def test_a_trusted_library_save_never_writes_the_recipe(app: Any) -> None:
+    """The GUI's trusted save owns every field except the 3D recipe (#1040 review P0).
+
+    A stale snapshot carrying an invalid or older recipe is ignored rather than applied;
+    the library keeps the recipe the recipe editor wrote. ``set_plant_recipe`` is the one
+    writer of ``traits3d_override``, so a bad recipe cannot reach the library this way."""
+    from open_garden_planner.ui.operations.context import library_context
+    from open_garden_planner.ui.operations.libraries import save_custom_plant
+
+    item = _tree(app)
+    library = plant_library_module.get_plant_library()
+    stored = PlantSpeciesData.from_dict(item.metadata["plant_species"])
+    stored.traits3d_override = BUSH
+    plant_id = library.add_plant(stored)
+
+    fields = dict(item.metadata["plant_species"])
+    fields["traits3d_override"] = {"archetype": "nope"}  # stale or invalid: not ours to write
+    save_custom_plant(library_context(app), plant_id=plant_id, fields=fields, trusted=True)
+    assert library.get_plant(plant_id).traits3d_override == BUSH  # type: ignore[union-attr]
+
+
+def test_an_agent_save_cannot_write_the_recipe(app: Any) -> None:
+    """An untrusted save must refuse the recipe, not silently ignore it (#1040 review P1)."""
     from open_garden_planner.core.operations import OperationRefused
     from open_garden_planner.ui.operations.context import library_context
     from open_garden_planner.ui.operations.libraries import save_custom_plant
 
-    fields = _tree(app).metadata["plant_species"] | {"traits3d_override": {"archetype": "nope"}}
-    context = library_context(app)
     with pytest.raises(OperationRefused) as refused:
-        save_custom_plant(context, fields=fields, trusted=True)
-    assert refused.value.code == "invalid_recipe"
-    assert not plant_library_module.get_plant_library().get_all_plants()  # nothing saved
-
-    fields["traits3d_override"] = BUSH  # the same save with a valid recipe goes through
-    plant_id = save_custom_plant(context, fields=fields, trusted=True)["plant_id"]
-    assert plant_library_module.get_plant_library().get_plant(plant_id).traits3d_override == BUSH
+        save_custom_plant(
+            library_context(app),
+            fields={"common_name": "Olive", "traits3d_override": BUSH},
+            trusted=False,
+        )
+    assert refused.value.code == "unknown_field"
+    assert not plant_library_module.get_plant_library().get_all_plants()
 
 
 def test_set_plant_recipe_schema_offers_every_target_the_host_accepts(
@@ -658,3 +676,136 @@ def test_plan_species_target_reaches_every_plant_of_the_species_in_one_undo_step
     app.canvas_view.command_manager.undo()  # the whole plan-wide step at once
     for item in (a, b, c, d):
         assert "traits3d_override" not in item.metadata["plant_species"]
+
+
+# --- the 1040 senior-review regressions ---------------------------------------------
+
+
+def test_a_plant_details_save_preserves_the_library_recipe(app: Any) -> None:
+    """An unrelated field edit must not erase the library recipe (#1040 review P0)."""
+    from open_garden_planner.ui.operations.context import library_context
+    from open_garden_planner.ui.operations.libraries import save_custom_plant, species_edit_values
+
+    item = _tree(app)
+    library = plant_library_module.get_plant_library()
+    stored = PlantSpeciesData.from_dict(item.metadata["plant_species"])
+    stored.traits3d_override = BUSH
+    plant_id = library.add_plant(stored)
+
+    # the second plant's older snapshot: no recipe, one field changed in Plant Details
+    stale = dict(item.metadata["plant_species"])
+    stale["traits3d_override"] = None
+    stale["max_height_cm"] = 321
+    save_custom_plant(library_context(app), plant_id=plant_id, fields=stale, trusted=True)
+    kept = library.get_plant(plant_id)
+    assert kept is not None and kept.traits3d_override == BUSH  # the library recipe survived
+    assert kept.max_height_cm == 321  # the edit itself was saved
+
+    # applying that record back to the item's own snapshot keeps the recipe too
+    item.metadata["plant_species"]["traits3d_override"] = BUSH
+    _old, new = species_edit_values(item, kept.to_dict())
+    assert new["traits3d_override"] == BUSH
+
+
+def test_the_library_target_follows_the_custom_source_id_after_a_rename(app: Any) -> None:
+    """A renamed custom entry is still the same entry; its old name on another entry must
+    not capture the write (#1040 review P1)."""
+    item = _tree(app)
+    library = plant_library_module.get_plant_library()
+    plant_id = library.add_plant(PlantSpeciesData.from_dict(item.metadata["plant_species"]))
+    snapshot = item.metadata["plant_species"]
+    snapshot["data_source"] = "custom"
+    snapshot["source_id"] = plant_id
+    old_common = snapshot["common_name"]
+
+    renamed = library.get_plant(plant_id)
+    renamed.common_name = "Renamed oak"  # type: ignore[union-attr]
+    library.update_plant(plant_id, renamed)  # type: ignore[arg-type]
+    decoy = PlantSpeciesData.from_dict(item.metadata["plant_species"])
+    decoy.common_name = old_common
+    decoy.source_id = ""
+    decoy_id = library.add_plant(decoy)
+
+    _set_recipe(app, str(item.item_id), BUSH, "library")
+    assert library.get_plant(plant_id).traits3d_override == BUSH  # type: ignore[union-attr]
+    assert library.get_plant(decoy_id).traits3d_override is None  # type: ignore[union-attr]
+
+
+def test_a_repeated_library_recipe_is_refused_before_touching_anything(app: Any) -> None:
+    """An identical library request changes neither record and pushes no step."""
+    item = _tree(app)
+    pid = str(item.item_id)
+    library = plant_library_module.get_plant_library()
+    plant_id = library.add_plant(PlantSpeciesData.from_dict(item.metadata["plant_species"]))
+    _set_recipe(app, pid, BUSH, "library")
+    depth = _depth(app)
+    with pytest.raises(ValueError, match="already have this recipe"):
+        _set_recipe(app, pid, BUSH, "library")
+    assert _depth(app) == depth
+    assert library.get_plant(plant_id).traits3d_override == BUSH  # type: ignore[union-attr]
+
+
+def test_a_library_redo_refuses_when_the_entry_was_deleted_after_undo(app: Any) -> None:
+    """A redo must not silently change only the plan (#1040 review P1)."""
+    item = _tree(app)
+    pid = str(item.item_id)
+    library = plant_library_module.get_plant_library()
+    plant_id = library.add_plant(PlantSpeciesData.from_dict(item.metadata["plant_species"]))
+    _set_recipe(app, pid, BUSH, "library")
+    manager = app.canvas_view.command_manager
+    manager.undo()
+    assert "traits3d_override" not in item.metadata["plant_species"]
+
+    library.remove_plant(plant_id)
+    redo_depth = manager.redo_depth
+    with pytest.raises(ValueError, match="no longer exists"):
+        manager.redo()
+    assert manager.redo_depth == redo_depth  # still redoable
+    assert "traits3d_override" not in item.metadata["plant_species"]  # plan untouched
+
+
+def test_plan_species_refuses_when_a_matching_plant_is_locked(app: Any) -> None:
+    """Every matching plant is preflighted: one locked peer refuses the compound edit
+    instead of being silently skipped (#1040 review P1)."""
+    from open_garden_planner.models.layer import Layer
+
+    a, b = _tree(app), _tree(app)
+    locked = Layer(name="Locked", locked=True)
+    app.canvas_scene.add_layer(locked)
+    b.layer_id = locked.id
+    depth = _depth(app)
+    with pytest.raises(ValueError, match="locked layer"):
+        _set_recipe(app, str(a.item_id), BUSH, "plan_species")
+    assert _depth(app) == depth
+    for item in (a, b):
+        assert "traits3d_override" not in item.metadata["plant_species"]
+
+
+def test_a_library_entry_with_a_deep_recipe_still_loads(tmp_path: Path) -> None:
+    """A stored recipe nested past the validator's depth drops that recipe; the library
+    entry around it still loads (#1040 review P1)."""
+    node: dict[str, Any] = {}
+    root: dict[str, Any] = node
+    for _ in range(600):
+        child: dict[str, Any] = {}
+        node["x"] = child
+        node = child
+    data = {
+        "version": "1.0",
+        "plants": {
+            "deep": {
+                "scientific_name": "Quercus robur",
+                "common_name": "Oak",
+                "traits3d_override": root,
+            }
+        },
+    }
+    path = tmp_path / "custom_plants.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    library = plant_library_module.PlantLibrary.__new__(plant_library_module.PlantLibrary)
+    library._plants = {}
+    library._library_path = path
+    library._load()
+    loaded = library.get_plant("deep")
+    assert loaded is not None and loaded.scientific_name == "Quercus robur"
+    assert loaded.traits3d_override is None
