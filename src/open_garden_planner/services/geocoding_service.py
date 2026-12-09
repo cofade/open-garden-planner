@@ -34,8 +34,9 @@ CONNECT_TIMEOUT_S = 5.0
 READ_TIMEOUT_S = 5.0
 #: The whole lookup, from the request start through the last body byte. ``requests`` only
 #: bounds each socket operation, so the request runs in a helper thread the caller stops
-#: waiting for at this deadline; the helper then sees ``cancel`` before the first body
-#: read and between chunks and ends within one read timeout. It stays below the app's 12 s worker drain
+#: waiting for at this deadline. Once the headers publish the socket, a cancel shuts it
+#: down; before that the helper can outlive the deadline by one connect/read operation
+#: (DNS is not covered). It stays below the app's 12 s worker drain
 #: (``core/worker_lifecycle.drain_retiring_workers``) so a closed dialog cannot leave a
 #: running QThread at Qt teardown.
 DEADLINE_S = 10.0
@@ -290,9 +291,11 @@ def geocode_address(
 
     Raises :class:`GeocodingDisabledError` before any connection when ``enabled`` is not
     exactly ``True``, the key is empty, or the address is blank or over
-    :data:`MAX_ADDRESS_CHARS`. The whole lookup is over after :data:`DEADLINE_S`.
-    ``cancel`` lets the dialog stop a lookup on Close; the helper checks it before the
-    first body read and between chunks, and the read timeout bounds the wait for the next one.
+    :data:`MAX_ADDRESS_CHARS`. The caller gives up after :data:`DEADLINE_S`; a request
+    still waiting for headers can outlive it as a daemon (known limit, #1213).
+    ``cancel`` lets the dialog stop a lookup on Close; once headers arrive the helper
+    sees it before the first body read and between chunks, and the socket shutdown ends
+    a blocked read.
     """
     if enabled is not True:
         raise GeocodingDisabledError("Address lookup is turned off in Preferences.", "turned_off")
@@ -319,6 +322,10 @@ def geocode_address(
         # headers or on a trickling body then fails instead of outliving the lookup.
         cancel.set()
         _abort(out)
+        raise GeocodingError("Google Geocoding could not be reached.", "unreachable")
+    if cancel.is_set():
+        # A cancel just as the helper stopped is still a cancelled lookup, not an empty
+        # answer; the live-request path above already aborted.
         raise GeocodingError("Google Geocoding could not be reached.", "unreachable")
     error = out.get("error")
     if error is not None:

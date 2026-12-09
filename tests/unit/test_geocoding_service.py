@@ -254,42 +254,42 @@ def test_delayed_headers_hit_the_deadline(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 @pytest.mark.perf
-def test_a_stalled_body_hits_the_deadline_and_the_helper_stops(
+def test_a_stalled_body_hits_the_deadline_and_the_socket_ends_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import time
 
     _fast_deadline(monkeypatch)
-    pulled: list[int] = []
     sock = _FakeSocket()
+    started_read = threading.Event()
 
-    class _Trickle(_Response):
+    class _Stalled(_Response):
         def __init__(self) -> None:
             super().__init__(b"")
             _with_socket(self, sock)
 
         def iter_content(self, chunk_size: int = 1) -> Any:
-            while not sock.closed.is_set():
-                time.sleep(0.05)  # a byte every 50 ms: never a whole answer
-                pulled.append(1)
-                yield b" "
+            started_read.set()
+            sock.closed.wait(10)  # only the caller's shutdown ends this read
+            yield b""
 
-    def fake_get(*_a: Any, holder: dict[str, Any] | None = None, **_k: Any) -> _Trickle:
-        response = _Trickle()
-        if holder is not None:
-            holder["sock"] = sock
-            holder["response"] = response
-        return response
+    response = _Stalled()
 
-    monkeypatch.setattr(svc, "_get", fake_get)
+    class _Session:
+        def get(self, *_a: Any, **_k: Any) -> _Stalled:
+            return response
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(svc, "_NoRedirectBodySession", _Session)
     started = time.monotonic()
     with pytest.raises(svc.GeocodingError) as caught:
         svc.geocode_address("Berlin", api_key=KEY, enabled=True)
     assert caught.value.code == "unreachable"
     assert time.monotonic() - started < 1.0
-    count = len(pulled)
-    time.sleep(0.3)  # the caller closed the response: the helper stops pulling
-    assert len(pulled) <= count + 2
+    assert started_read.is_set()
+    assert sock.closed.is_set()
 
 
 def test_a_redirect_is_never_followed_and_its_body_never_read(
@@ -358,7 +358,7 @@ def test_a_caller_cancel_closes_a_blocked_read(monkeypatch: pytest.MonkeyPatch) 
     import threading
 
     cancel = threading.Event()
-    ready = threading.Event()
+    started_read = threading.Event()
     sock = _FakeSocket()
 
     class _Blocked(_Response):
@@ -367,19 +367,20 @@ def test_a_caller_cancel_closes_a_blocked_read(monkeypatch: pytest.MonkeyPatch) 
             _with_socket(self, sock)
 
         def iter_content(self, chunk_size: int = 1) -> Any:
-            sock.closed.wait(10)  # blocked inside one read; only the socket shutdown ends it
+            started_read.set()  # headers have arrived and the socket is published
+            sock.closed.wait(10)  # only the caller's shutdown ends this read
             yield b""
 
     response = _Blocked()
 
-    def fake_get(*_a: Any, holder: dict[str, Any] | None = None, **_k: Any) -> _Blocked:
-        if holder is not None:
-            holder["sock"] = sock
-            holder["response"] = response
-        ready.set()
-        return response
+    class _Session:
+        def get(self, *_a: Any, **_k: Any) -> _Blocked:
+            return response
 
-    monkeypatch.setattr(svc, "_get", fake_get)
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(svc, "_NoRedirectBodySession", _Session)
     finished = threading.Event()
 
     def run() -> None:
@@ -392,9 +393,9 @@ def test_a_caller_cancel_closes_a_blocked_read(monkeypatch: pytest.MonkeyPatch) 
 
     worker = threading.Thread(target=run, daemon=True)
     worker.start()
-    assert ready.wait(1.0)
+    assert started_read.wait(2.0)
     cancel.set()
-    assert finished.wait(1.0)
+    assert finished.wait(2.0)
     assert sock.closed.is_set()  # the caller shut the blocked socket down
 
 
@@ -438,39 +439,42 @@ def test_socket_of_unwraps_the_proxy_tls_transport() -> None:
 def test_abort_closes_the_response_and_session_off_the_caller_thread() -> None:
     sock = _FakeSocket()
     caller = threading.get_ident()
-    seen: list[int] = []
+    seen: list[threading.Thread] = []
     done = threading.Event()
 
     class _Resp:
         def close(self) -> None:
-            seen.append(threading.get_ident())
+            seen.append(threading.current_thread())
 
     class _Session:
         def close(self) -> None:
-            seen.append(threading.get_ident())
+            seen.append(threading.current_thread())
             done.set()
 
     svc._abort({"sock": sock, "response": _Resp(), "session": _Session()})
     assert sock.closed.is_set()
     assert done.wait(2.0)
     assert len(seen) == 2
-    assert all(ident != caller for ident in seen)
+    assert all(thread.daemon for thread in seen)
+    assert seen[0] is seen[1]  # both closes share the one cleanup thread
+    assert all(thread.ident != caller for thread in seen)
 
 
 def test_abort_before_the_headers_closes_the_session_in_a_daemon() -> None:
     caller = threading.get_ident()
-    seen: list[int] = []
+    seen: list[threading.Thread] = []
     done = threading.Event()
 
     class _Session:
         def close(self) -> None:
-            seen.append(threading.get_ident())
+            seen.append(threading.current_thread())
             done.set()
 
     svc._abort({"session": _Session()})
     assert done.wait(2.0)
     assert len(seen) == 1
-    assert seen[0] != caller
+    assert seen[0].daemon
+    assert seen[0].ident != caller
 
 
 def test_fetch_checks_cancel_after_the_headers_before_the_body(
@@ -511,6 +515,22 @@ def test_fetch_stops_before_a_connection_when_cancel_was_already_set(
     out: dict[str, Any] = {}
     svc._fetch("Berlin", KEY, cancel, out)
     assert out == {}
+
+
+def test_a_cancelled_lookup_reports_unreachable_not_bad_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The helper can stop before the caller checks it; empty bytes are not an answer."""
+    cancel = threading.Event()
+    cancel.set()
+
+    def no_request(*_a: Any, **_k: Any) -> Any:
+        raise AssertionError("a cancelled lookup must not open a connection")
+
+    monkeypatch.setattr(svc, "_get", no_request)
+    with pytest.raises(svc.GeocodingError) as caught:
+        svc.geocode_address("Berlin", api_key=KEY, enabled=True, cancel=cancel)
+    assert caught.value.code == "unreachable"
 
 
 def test_a_302_is_refused_through_the_production_session(
