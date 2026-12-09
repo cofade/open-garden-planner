@@ -12,7 +12,7 @@ from __future__ import annotations
 import threading
 from typing import Any
 
-from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from PyQt6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -140,6 +140,9 @@ class GeoreferenceDialog(QDialog):
         self.address_edit: QLineEdit | None = None
         self.lookup_button: QPushButton | None = None
         self.lookup_status = QLabel()
+        # The provider's formatted address is untrusted text: plain text keeps Qt from
+        # treating markup in it as rich text and loading a resource while rendering.
+        self.lookup_status.setTextFormat(Qt.TextFormat.PlainText)
         self.lookup_status.setWordWrap(True)
         self.lookup_status.setProperty("hint", True)
         if self._lookup_key is not None:

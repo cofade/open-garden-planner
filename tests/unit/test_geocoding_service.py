@@ -398,11 +398,17 @@ def test_a_caller_cancel_closes_a_blocked_read(monkeypatch: pytest.MonkeyPatch) 
     assert sock.closed.is_set()  # the caller shut the blocked socket down
 
 
-def test_get_publishes_the_live_response_for_the_abort(
+def test_get_publishes_the_socket_before_the_live_response(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Production _get must hand the response and its socket to the holder together."""
+    """Production _get must publish the socket before the response, not merely by the end."""
     sock = _FakeSocket()
+
+    class _Holder(dict[str, Any]):
+        def __setitem__(self, key: str, value: Any) -> None:
+            if key == "response":
+                assert "sock" in self, "the abort handle must exist when the response appears"
+            super().__setitem__(key, value)
 
     class _Session:
         def get(self, *_a: Any, **_k: Any) -> _Response:
@@ -412,11 +418,99 @@ def test_get_publishes_the_live_response_for_the_abort(
             pass
 
     monkeypatch.setattr(svc, "_NoRedirectBodySession", _Session)
-    holder: dict[str, Any] = {}
+    holder = _Holder()
     with svc._get("https://example.invalid", holder=holder) as response:
         assert holder["response"] is response
         assert holder["sock"] is sock
     assert "response" not in holder and "sock" not in holder
+
+
+def test_socket_of_unwraps_the_proxy_tls_transport() -> None:
+    """TLS-in-TLS has no shutdown(); the real socket it wraps does."""
+    sock = _FakeSocket()
+    response = _Response(b"")
+    response.raw = SimpleNamespace(
+        _connection=SimpleNamespace(sock=SimpleNamespace(socket=sock))
+    )
+    assert svc._socket_of(response) is sock
+
+
+def test_abort_closes_the_response_and_session_off_the_caller_thread() -> None:
+    sock = _FakeSocket()
+    caller = threading.get_ident()
+    seen: list[int] = []
+    done = threading.Event()
+
+    class _Resp:
+        def close(self) -> None:
+            seen.append(threading.get_ident())
+
+    class _Session:
+        def close(self) -> None:
+            seen.append(threading.get_ident())
+            done.set()
+
+    svc._abort({"sock": sock, "response": _Resp(), "session": _Session()})
+    assert sock.closed.is_set()
+    assert done.wait(2.0)
+    assert len(seen) == 2
+    assert all(ident != caller for ident in seen)
+
+
+def test_abort_before_the_headers_closes_the_session_in_a_daemon() -> None:
+    caller = threading.get_ident()
+    seen: list[int] = []
+    done = threading.Event()
+
+    class _Session:
+        def close(self) -> None:
+            seen.append(threading.get_ident())
+            done.set()
+
+    svc._abort({"session": _Session()})
+    assert done.wait(2.0)
+    assert len(seen) == 1
+    assert seen[0] != caller
+
+
+def test_fetch_checks_cancel_after_the_headers_before_the_body(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import contextmanager
+
+    cancel = threading.Event()
+    body_reads: list[int] = []
+
+    class _NoRead(_Response):
+        def iter_content(self, chunk_size: int = 1) -> Any:
+            body_reads.append(1)
+            raise AssertionError("the body must not be read after a cancel")
+
+    @contextmanager
+    def fake_get(*_a: Any, **_k: Any) -> Any:
+        cancel.set()  # headers arrived, but the cancel missed the socket publication
+        yield _with_socket(_NoRead(b""), _FakeSocket())
+
+    monkeypatch.setattr(svc, "_get", fake_get)
+    out: dict[str, Any] = {}
+    svc._fetch("Berlin", KEY, cancel, out)
+    assert body_reads == []
+    assert "error" not in out and "body" not in out
+
+
+def test_fetch_stops_before_a_connection_when_cancel_was_already_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cancel = threading.Event()
+    cancel.set()
+
+    def no_request(*_a: Any, **_k: Any) -> Any:
+        raise AssertionError("a cancelled lookup must not open a connection")
+
+    monkeypatch.setattr(svc, "_get", no_request)
+    out: dict[str, Any] = {}
+    svc._fetch("Berlin", KEY, cancel, out)
+    assert out == {}
 
 
 def test_a_302_is_refused_through_the_production_session(

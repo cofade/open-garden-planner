@@ -34,8 +34,8 @@ CONNECT_TIMEOUT_S = 5.0
 READ_TIMEOUT_S = 5.0
 #: The whole lookup, from the request start through the last body byte. ``requests`` only
 #: bounds each socket operation, so the request runs in a helper thread the caller stops
-#: waiting for at this deadline; the helper then sees ``cancel`` between chunks and ends
-#: within one read timeout. It stays below the app's 12 s worker drain
+#: waiting for at this deadline; the helper then sees ``cancel`` before the first body
+#: read and between chunks and ends within one read timeout. It stays below the app's 12 s worker drain
 #: (``core/worker_lifecycle.drain_retiring_workers``) so a closed dialog cannot leave a
 #: running QThread at Qt teardown.
 DEADLINE_S = 10.0
@@ -158,6 +158,13 @@ def _socket_of(response: requests.Response) -> Any:
     if sock is None:
         fp = getattr(raw, "_fp", None)
         sock = getattr(getattr(getattr(fp, "fp", None), "raw", None), "_sock", None)
+    # HTTPS through a proxy is TLS-in-TLS: urllib3 wraps the real socket in an
+    # SSLTransport, which has close() but no shutdown(). Only the socket it wraps can
+    # wake the read.
+    seen: set[int] = set()
+    while sock is not None and not hasattr(sock, "shutdown") and id(sock) not in seen:
+        seen.add(id(sock))
+        sock = getattr(sock, "socket", None)
     return sock
 
 
@@ -166,34 +173,29 @@ def _close_quietly(live: Any) -> None:
         live.close()
 
 
+def _close_all_quietly(live: list[Any]) -> None:
+    for item in live:
+        _close_quietly(item)
+
+
 def _abort(out: dict[str, Any]) -> None:
     """End a blocked read without waiting behind it.
 
-    A socket ``shutdown`` is non-blocking and wakes a read blocked in headers or body
-    immediately; ``response.close()`` alone can wait for that read and is what made the
-    caller outlast its own deadline. Before headers there is no socket yet: the session
-    is closed in a daemon thread so the caller still returns at once, and the request's
+    A socket ``shutdown`` is non-blocking and wakes a read blocked in the body or in a
+    later header read immediately. A ``close()`` on the response can wait behind the
+    read it is ending (and there is no socket to shut down before the first headers), so
+    every close runs in one daemon thread: the caller returns at once, and the request's
     own connect/read timeout bounds the helper.
     """
     sock = out.get("sock")
     if sock is not None:
         with contextlib.suppress(Exception):
             sock.shutdown(socket.SHUT_RDWR)
-        response = out.get("response")
-        if response is not None:
-            _close_quietly(response)
-        session = out.get("session")
-        if session is not None:
-            _close_quietly(session)
-        return
-    # No socket yet: a synchronous close could wait behind the read. Close what exists
-    # in a daemon, so the caller returns at once; the request's own timeout is the bound.
-    for key in ("response", "session"):
-        live = out.get(key)
-        if live is not None:
-            threading.Thread(
-                target=_close_quietly, args=(live,), daemon=True, name="geocoding-abort"
-            ).start()
+    live = [item for item in (out.get("response"), out.get("session")) if item is not None]
+    if live:
+        threading.Thread(
+            target=_close_all_quietly, args=(live,), daemon=True, name="geocoding-abort"
+        ).start()
 
 
 def _number(value: Any) -> float:
@@ -240,6 +242,8 @@ def parse_response(payload: Any) -> GeocodeResult:
 def _fetch(text: str, key: str, cancel: threading.Event, out: dict[str, Any]) -> None:
     """The request, in a helper thread. Leaves ``body`` or ``error`` in ``out``."""
     try:
+        if cancel.is_set():
+            return
         with _get(
             _GEOCODE_URL,
             holder=out,
@@ -248,6 +252,11 @@ def _fetch(text: str, key: str, cancel: threading.Event, out: dict[str, Any]) ->
             stream=True,
             allow_redirects=False,  # one HTTPS destination: a redirect is never followed
         ) as response:
+            # A cancel that fired before _get published the socket is not visible to
+            # _abort; check again before the first body read, or a trickling peer could
+            # keep this helper alive for one more read timeout.
+            if cancel.is_set():
+                return
             if response.status_code != 200:
                 # Includes every 3xx: its body is never read (see _NoRedirectBodySession).
                 raise GeocodingError(
@@ -282,8 +291,8 @@ def geocode_address(
     Raises :class:`GeocodingDisabledError` before any connection when ``enabled`` is not
     exactly ``True``, the key is empty, or the address is blank or over
     :data:`MAX_ADDRESS_CHARS`. The whole lookup is over after :data:`DEADLINE_S`.
-    ``cancel`` lets the dialog stop a lookup on Close; the helper checks it between
-    chunks and the read timeout bounds the wait for the next one.
+    ``cancel`` lets the dialog stop a lookup on Close; the helper checks it before the
+    first body read and between chunks, and the read timeout bounds the wait for the next one.
     """
     if enabled is not True:
         raise GeocodingDisabledError("Address lookup is turned off in Preferences.", "turned_off")

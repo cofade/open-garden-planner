@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QDialog
 
 from open_garden_planner.app.application import GardenPlannerApp
@@ -545,6 +546,9 @@ def test_the_attribution_sits_beside_the_lookup_result(qtbot: Any) -> None:
     with_lookup = GeoreferenceDialog(None, (0.0, 0.0), "KEY")
     qtbot.addWidget(with_lookup)
     assert not with_lookup.attribution_label.isHidden()
+    # A provider address is untrusted; rich-text auto-detection would let it load a
+    # resource while Qt renders the label.
+    assert with_lookup.lookup_status.textFormat() == Qt.TextFormat.PlainText
     without = GeoreferenceDialog(None, (0.0, 0.0), None)
     qtbot.addWidget(without)
     assert without.attribution_label.isHidden()
