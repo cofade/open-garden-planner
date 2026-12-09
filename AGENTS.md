@@ -280,12 +280,12 @@ powershell -File smoke.ps1
 
 - The issue tracker is the only work list. Read the issue and the roadmap's
   "Current work" section, then `git status` and `git log --oneline -20`.
-- Current release: **v1.54.2** (2026-12-09). No roadmap phase is active.
+- Current release: **v1.55.0** (2026-12-09). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
 - The mulch ground surface (#1046, PR #1203) shipped in **v1.54.0**: `ObjectType.MULCH`
   is a polygon ground type with four mulch types plus Custom, a bounded 3D bark-chip
   relief, and lawn cut-outs around the chips. The gravel half of #1046 shipped in v1.44.0.
-- Open follow-ups: #1193 (multi-select delete in the custom plant library), #1061
+- Open follow-ups: #1061
   (3D backlog smells, `priority: high`), #1209 (3D palms do
   not read as palms, `priority: high`), #804 (a year lapse; a recorded tour costs
   ~11-17 MB a date), #855 (open-frame path cost at a grazing
