@@ -67,6 +67,11 @@ class CustomPlantsDialog(QDialog):
         self._baseline = self._library.to_dict()
         self._commit_in_progress = False
         self._staging_operation = False
+        #: What a failed commit already wrote, so the retry replays only the
+        #: remainder (#1219). A created staged id maps to the real id the
+        #: operation returned; an edited real id is remembered once written.
+        self._committed_creations: dict[str, str] = {}
+        self._committed_changes: set[str] = set()
         self._selected_plant: PlantSpeciesData | None = None
         self._selected_plant_id: str | None = None
         self._selected_plant_ids_cache: list[str] = []
@@ -97,6 +102,8 @@ class CustomPlantsDialog(QDialog):
                 Path(self._staging_dir.name)
             )
             self._baseline = self._library.to_dict()
+            self._committed_creations.clear()
+            self._committed_changes.clear()
         keep_ids = set(self._selected_plant_ids_cache)
         if not keep_ids and self._selected_plant_id is not None:
             keep_ids = {self._selected_plant_id}
@@ -122,9 +129,9 @@ class CustomPlantsDialog(QDialog):
 
         Returns True when everything was written (or there was nothing to write) and
         the dialog may close. A refusal keeps the dialog open and leaves the real
-        library holding whatever it had already accepted, so a retry is safe: the
-        difference is recomputed from the dialog's opening baseline every time, and a
-        write an agent made while the dialog was open is left alone.
+        library holding whatever it had already accepted. :attr:`_committed_creations`
+        and :attr:`_committed_changes` remember those successful operations, so a
+        retry writes only the remainder and an agent's concurrent write is left alone.
         """
         real = self._real_library
         staged = dict(self._library.get_all_plants())
@@ -134,15 +141,24 @@ class CustomPlantsDialog(QDialog):
         # dialog must not delete an agent's new plant or overwrite its edited record.
         created = [
             (pid, plant) for pid, plant in staged.items()
-            if pid not in self._baseline and pid not in current
+            if pid not in self._baseline
+            and pid not in self._committed_creations
+            and pid not in current
         ]
         changed = [
             (pid, plant) for pid, plant in staged.items()
-            if pid in self._baseline and plant.to_dict() != self._baseline[pid]
+            if pid in self._baseline
+            and pid not in self._committed_changes
+            and plant.to_dict() != self._baseline[pid]
         ]
         deleted = [
             pid for pid in self._baseline if pid not in staged and pid in current
         ]
+        # A creation that landed before a failed operation, and that the user has
+        # since deleted from the staged list, still has a real copy to delete.
+        for staged_id, real_id in self._committed_creations.items():
+            if staged_id not in staged and real_id in current and real_id not in deleted:
+                deleted.append(real_id)
         if not (created or changed or deleted):
             self._selected_plant = (
                 real.get_plant(self._selected_plant_id) if self._selected_plant_id else None
@@ -165,6 +181,7 @@ class CustomPlantsDialog(QDialog):
                     failed = True
                     break
                 id_map[staged_id] = str(result["plant_id"])
+                self._committed_creations[staged_id] = id_map[staged_id]
                 committed = True
             if not failed:
                 for plant_id, plant in changed:
@@ -176,6 +193,7 @@ class CustomPlantsDialog(QDialog):
                         logger.warning("Custom plant commit refused: %s", refused)
                         failed = True
                         break
+                    self._committed_changes.add(plant_id)
                     committed = True
             if not failed:
                 for plant_id in deleted:
@@ -185,6 +203,7 @@ class CustomPlantsDialog(QDialog):
                         logger.warning("Custom plant commit refused: %s", refused)
                         failed = True
                         break
+                    self._forget_creation_for(plant_id)
                     committed = True
         finally:
             self._commit_in_progress = False
@@ -200,7 +219,7 @@ class CustomPlantsDialog(QDialog):
                 ),
             )
             # Some of the change may have reached the real library; the table still
-            # shows the staged intent, and the next OK recomputes the difference.
+            # shows the staged intent, and the next OK replays only the remainder.
             return False
 
         selected = self._selected_plant_id
@@ -208,19 +227,15 @@ class CustomPlantsDialog(QDialog):
             selected = id_map[selected]
         if selected in deleted:
             selected = None
-        # A failed commit may leave part of the difference written; the next OK must
-        # not write it again. (The dialog closes on a full success.)
-        for staged_id, real_id in id_map.items():
-            created_plant = staged.get(staged_id)
-            if created_plant is not None:
-                self._baseline[real_id] = created_plant.to_dict()
-        for plant_id, plant in changed:
-            self._baseline[plant_id] = plant.to_dict()
-        for plant_id in deleted:
-            self._baseline.pop(plant_id, None)
         self._selected_plant_id = selected
         self._selected_plant = real.get_plant(selected) if selected else None
         return True
+
+    def _forget_creation_for(self, real_id: str) -> None:
+        """Drop the staged→real mapping of a committed creation just deleted (#1219)."""
+        for staged_id, mapped in list(self._committed_creations.items()):
+            if mapped == real_id:
+                del self._committed_creations[staged_id]
 
     def accept(self) -> None:
         """Commit the staged additions and deletions, or stay open on a refusal (#1219)."""

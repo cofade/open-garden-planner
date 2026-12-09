@@ -198,10 +198,6 @@ def test_deleting_a_staged_plant_does_not_delete_an_agents_new_plant(
     _seed_plants(isolated_library, ["Sage"])
     dialog = CustomPlantsDialog()
     qtbot.addWidget(dialog)
-    isolated_library.add_plant(
-        PlantSpeciesData(scientific_name="Thymus citriodorus", common_name="Agent thyme")
-    )
-    dialog.refresh()
     row = next(
         row for row in range(dialog.table.rowCount())
         if dialog.table.item(row, 0).text() == "Sage"
@@ -211,10 +207,15 @@ def test_deleting_a_staged_plant_does_not_delete_an_agents_new_plant(
         QMessageBox, "question", lambda *_a, **_k: QMessageBox.StandardButton.Yes
     )
     dialog.delete_btn.click()
+    # The agent writes AFTER the delete is staged: the dialog's baseline must not
+    # have seen it, or the test would not exercise the concurrent case.
+    isolated_library.add_plant(
+        PlantSpeciesData(scientific_name="Thymus citriodorus", common_name="Agent thyme")
+    )
     dialog.accept()
 
-    remaining = {p.common_name for _, p in isolated_library.get_all_plants()}
-    assert remaining == {"Agent thyme"}
+    plants = isolated_library.get_all_plants()
+    assert [p.common_name for _, p in plants] == ["Agent thyme"]
 
 
 def test_a_partial_commit_says_so_and_the_retry_finishes_the_job(
@@ -253,14 +254,67 @@ def test_a_partial_commit_says_so_and_the_retry_finishes_the_job(
     dialog.accept()  # creates the new plant, then the delete fails
 
     assert shown and "Some changes were saved" in shown[0]
-    names = {p.common_name for _, p in isolated_library.get_all_plants()}
-    assert names == {"Sage", "New Plant"}  # the creation landed, the delete did not
+    plants = isolated_library.get_all_plants()
+    assert len(plants) == 2  # exactly Sage + the one creation, no duplicate
+    assert {p.common_name for _, p in plants} == {"Sage", "New Plant"}
 
     monkeypatch.setattr(custom_plants_dialog.library_operations,
                         "delete_custom_plant", real_delete)
     dialog.accept()
-    names = {p.common_name for _, p in isolated_library.get_all_plants()}
-    assert names == {"New Plant"}
+    plants = isolated_library.get_all_plants()
+    # The retry must not create a second New Plant: the ledger remembers the one
+    # that landed, and only the failed delete is replayed.
+    assert len(plants) == 1
+    assert plants[0][1].common_name == "New Plant"
+
+
+def test_deleting_a_creation_after_a_partial_commit_deletes_its_real_copy(
+    qtbot: Any,
+    isolated_library: PlantLibrary,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A staged creation that landed is still deletable after a partial failure (#1219)."""
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.ui.dialogs import custom_plants_dialog
+
+    _seed_plants(isolated_library, ["Sage"])
+    dialog = CustomPlantsDialog()
+    qtbot.addWidget(dialog)
+    dialog.new_btn.click()
+    row = next(
+        row for row in range(dialog.table.rowCount())
+        if dialog.table.item(row, 0).text() == "Sage"
+    )
+    dialog.table.selectRow(row)
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *_a, **_k: QMessageBox.StandardButton.Yes
+    )
+    dialog.delete_btn.click()
+    monkeypatch.setattr(QMessageBox, "warning", lambda *_a, **_k: None)
+
+    real_delete = custom_plants_dialog.library_operations.delete_custom_plant
+
+    def refused(*_a, **_k):
+        raise OperationRefused("save_failed", "disk full")
+
+    monkeypatch.setattr(custom_plants_dialog.library_operations,
+                        "delete_custom_plant", refused)
+    dialog.accept()  # the creation lands, the seed delete fails
+    assert len(isolated_library.get_all_plants()) == 2
+
+    # The operation is healthy again; only the seed delete was refused.
+    monkeypatch.setattr(custom_plants_dialog.library_operations,
+                        "delete_custom_plant", real_delete)
+    # The user now deletes the new plant it just created, then retries.
+    new_row = next(
+        row for row in range(dialog.table.rowCount())
+        if dialog.table.item(row, 0).text() == "New Plant"
+    )
+    dialog.table.selectRow(new_row)
+    dialog.delete_btn.click()
+    dialog.accept()
+
+    assert isolated_library.get_all_plants() == []
 
 
 def test_custom_plants_dialog_staged_delete_is_discarded_on_cancel(
