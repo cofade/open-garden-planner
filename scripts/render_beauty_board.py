@@ -1014,6 +1014,7 @@ class Board:
         instance = tree.metadata.setdefault("plant_instance", {})
         prior = instance.get("traits3d_override", _MISSING)
         instance["traits3d_override"] = dict(recipe)
+        records: dict[str, Record] | None = None
         try:
             from open_garden_planner.ui.view3d.snapshot import snapshot_records
 
@@ -1040,6 +1041,9 @@ class Board:
             for preset in presets:
                 self._shoot_one(rows, shot, records, preset, extra={"recipe": "redleaf"})
         finally:
+            if records is not None:
+                # ``id()`` is reused: a stale entry could name another dict's day.
+                self._snapshot_day.pop(id(records), None)
             if prior is _MISSING:
                 instance.pop("traits3d_override", None)
             else:
