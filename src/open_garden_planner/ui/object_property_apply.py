@@ -419,7 +419,9 @@ def _fill_color_native(item: Any, value: Any) -> Any:
     color = _color_native(item, value)
     if color.rgba() == _fill_color(item).rgba():
         return color
-    return _FillColorState(color, True)
+    if is_plant_type(getattr(item, "object_type", None)):
+        return _FillColorState(color, True)
+    return color
 
 
 def _fill_color(item: Any) -> QColor:
