@@ -29,6 +29,14 @@ class _FakeSocket:
 def _with_socket(response: _Response, sock: _FakeSocket) -> _Response:
     response.raw = SimpleNamespace(_connection=SimpleNamespace(sock=sock))
     return response
+
+
+def _with_proxy_tls(response: _Response, sock: _FakeSocket) -> _Response:
+    """A proxy response whose socket pointer is a TLS wrapper without ``shutdown``."""
+    response.raw = SimpleNamespace(
+        _connection=SimpleNamespace(sock=SimpleNamespace(socket=sock))
+    )
+    return response
 OK = {
     "status": "OK",
     "results": [
@@ -266,7 +274,7 @@ def test_a_stalled_body_hits_the_deadline_and_the_socket_ends_it(
     class _Stalled(_Response):
         def __init__(self) -> None:
             super().__init__(b"")
-            _with_socket(self, sock)
+            _with_proxy_tls(self, sock)
 
         def iter_content(self, chunk_size: int = 1) -> Any:
             started_read.set()
@@ -364,7 +372,7 @@ def test_a_caller_cancel_closes_a_blocked_read(monkeypatch: pytest.MonkeyPatch) 
     class _Blocked(_Response):
         def __init__(self) -> None:
             super().__init__(b"")
-            _with_socket(self, sock)
+            _with_proxy_tls(self, sock)
 
         def iter_content(self, chunk_size: int = 1) -> Any:
             started_read.set()  # headers have arrived and the socket is published
@@ -517,19 +525,66 @@ def test_fetch_stops_before_a_connection_when_cancel_was_already_set(
     assert out == {}
 
 
+def _inline_thread(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run the request target synchronously, so the caller always sees it stopped."""
+
+    class _Inline:
+        def __init__(self, *, target: Any, args: Any, daemon: bool, name: str) -> None:
+            self.target = target
+            self.args = args
+
+        def start(self) -> None:
+            self.target(*self.args)
+
+        def is_alive(self) -> bool:
+            return False
+
+        def join(self, timeout: float | None = None) -> None:
+            pass
+
+    monkeypatch.setattr(
+        svc, "threading", SimpleNamespace(Thread=_Inline, Event=threading.Event)
+    )
+
+
 def test_a_cancelled_lookup_reports_unreachable_not_bad_answer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The helper can stop before the caller checks it; empty bytes are not an answer."""
+    """A helper that stopped before the caller checks is still a cancelled lookup."""
     cancel = threading.Event()
     cancel.set()
 
-    def no_request(*_a: Any, **_k: Any) -> Any:
-        raise AssertionError("a cancelled lookup must not open a connection")
+    def fetch(_text: str, _key: str, _cancel: Any, out: dict[str, Any]) -> None:
+        out["body"] = b"{}"  # a body with no status must not become the reported reason
 
-    monkeypatch.setattr(svc, "_get", no_request)
+    _inline_thread(monkeypatch)
+    monkeypatch.setattr(svc, "_fetch", fetch)
     with pytest.raises(svc.GeocodingError) as caught:
         svc.geocode_address("Berlin", api_key=KEY, enabled=True, cancel=cancel)
+    assert caught.value.code == "unreachable"
+
+
+def test_a_result_finished_after_the_deadline_is_dropped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A helper that stops inside the final join, after the deadline, is still late."""
+    _inline_thread(monkeypatch)
+
+    def fetch(_text: str, _key: str, _cancel: Any, out: dict[str, Any]) -> None:
+        out["body"] = b'{"status": "ZERO_RESULTS", "results": []}'
+
+    class _Clock:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def monotonic(self) -> float:
+            self.calls += 1
+            return 100.0 if self.calls == 1 else 110.0  # deadline is 100 + 10
+
+    monkeypatch.setattr(svc, "_fetch", fetch)
+    monkeypatch.setattr(svc, "time", SimpleNamespace(monotonic=_Clock().monotonic))
+    with pytest.raises(svc.GeocodingError) as caught:
+        svc.geocode_address("Berlin", api_key=KEY, enabled=True)
     assert caught.value.code == "unreachable"
 
 

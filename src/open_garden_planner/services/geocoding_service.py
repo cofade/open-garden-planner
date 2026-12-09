@@ -35,7 +35,8 @@ READ_TIMEOUT_S = 5.0
 #: The whole lookup, from the request start through the last body byte. ``requests`` only
 #: bounds each socket operation, so the request runs in a helper thread the caller stops
 #: waiting for at this deadline. Once the headers publish the socket, a cancel shuts it
-#: down; before that the helper can outlive the deadline by one connect/read operation
+#: down. Before that the abort handle is unavailable, and a peer that trickles headers
+#: can keep the helper alive across repeated reads, beyond any single operation timeout
 #: (DNS is not covered). It stays below the app's 12 s worker drain
 #: (``core/worker_lifecycle.drain_retiring_workers``) so a closed dialog cannot leave a
 #: running QThread at Qt teardown.
@@ -292,7 +293,8 @@ def geocode_address(
     Raises :class:`GeocodingDisabledError` before any connection when ``enabled`` is not
     exactly ``True``, the key is empty, or the address is blank or over
     :data:`MAX_ADDRESS_CHARS`. The caller gives up after :data:`DEADLINE_S`; a request
-    still waiting for headers can outlive it as a daemon (known limit, #1213).
+    still waiting for headers can outlive it as a daemon, and a trickling header peer can
+    stretch that across repeated reads (known limit, #1213).
     ``cancel`` lets the dialog stop a lookup on Close; once headers arrive the helper
     sees it before the first body read and between chunks, and the socket shutdown ends
     a blocked read.
@@ -315,13 +317,21 @@ def geocode_address(
     )
     helper.start()
     deadline = time.monotonic() + DEADLINE_S
-    while helper.is_alive() and time.monotonic() < deadline and not cancel.is_set():
-        helper.join(0.05)
+    while helper.is_alive() and not cancel.is_set():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        helper.join(min(0.05, remaining))
     if helper.is_alive():
         # End the caller's wait and close the live response/session: a read blocked on
         # headers or on a trickling body then fails instead of outliving the lookup.
         cancel.set()
         _abort(out)
+        raise GeocodingError("Google Geocoding could not be reached.", "unreachable")
+    if time.monotonic() >= deadline:
+        # The helper finished inside the last join, after the deadline: its late answer
+        # is dropped instead of being accepted.
+        cancel.set()
         raise GeocodingError("Google Geocoding could not be reached.", "unreachable")
     if cancel.is_set():
         # A cancel just as the helper stopped is still a cancelled lookup, not an empty
