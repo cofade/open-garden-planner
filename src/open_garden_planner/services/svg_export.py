@@ -560,10 +560,10 @@ def _draw_clipped_outline(
     painter.drawPath(outline)
 
 
-def _clip_segment_to_rect(
+def _clip_segment_params(
     p0: QPointF, p1: QPointF, rect: QRectF
-) -> tuple[QPointF, QPointF] | None:
-    """The part of the segment ``p0``→``p1`` inside ``rect`` (Liang-Barsky), or None."""
+) -> tuple[float, float] | None:
+    """The parameter interval of ``p0``→``p1`` inside ``rect`` (Liang-Barsky)."""
     dx, dy = p1.x() - p0.x(), p1.y() - p0.y()
     t0, t1 = 0.0, 1.0
     for p, q in (
@@ -585,37 +585,53 @@ def _clip_segment_to_rect(
             return None
     if t1 - t0 <= _EPSILON:
         return None
-    a = QPointF(p0.x() + t0 * dx, p0.y() + t0 * dy)
-    b = QPointF(p0.x() + t1 * dx, p0.y() + t1 * dy)
-    return a, b
+    return t0, t1
 
 
-def _clip_polyline_to_rect(
+def _clip_polyline_with_distances(
     points: list[QPointF], rect: QRectF
-) -> list[list[QPointF]]:
-    """One open polyline's parts inside ``rect``; no closing chord, no clip-border edge."""
-    pieces: list[list[QPointF]] = []
+) -> list[tuple[list[QPointF], float, float]]:
+    """One open polyline's parts inside ``rect`` with their arc-length interval.
+
+    No closing chord and no clip-border edge. The distances run from the
+    polyline's first point, so a caller can keep a dash pattern's phase across
+    the pieces (#1029).
+    """
+    pieces: list[tuple[list[QPointF], float, float]] = []
     current: list[QPointF] = []
+    current_start = 0.0
+    current_end = 0.0
 
     def flush() -> None:
         nonlocal current
         if len(current) >= 2:
-            pieces.append(current)
+            pieces.append((current, current_start, current_end))
         current = []
 
+    walk = 0.0
     for p0, p1 in zip(points, points[1:], strict=False):
-        clipped = _clip_segment_to_rect(p0, p1, rect)
-        if clipped is None:
+        dx, dy = p1.x() - p0.x(), p1.y() - p0.y()
+        length = math.hypot(dx, dy)
+        params = _clip_segment_params(p0, p1, rect)
+        if params is None:
             flush()
-            continue
-        a, b = clipped
-        if current and abs(current[-1].x() - a.x()) <= _EPSILON and (
-            abs(current[-1].y() - a.y()) <= _EPSILON
-        ):
-            current.append(b)
         else:
-            flush()
-            current = [a, b]
+            t0, t1 = params
+            a = QPointF(p0.x() + t0 * dx, p0.y() + t0 * dy)
+            b = QPointF(p0.x() + t1 * dx, p0.y() + t1 * dy)
+            if (
+                current
+                and abs(current[-1].x() - a.x()) <= _EPSILON
+                and abs(current[-1].y() - a.y()) <= _EPSILON
+            ):
+                current.append(b)
+                current_end = walk + t1 * length
+            else:
+                flush()
+                current = [a, b]
+                current_start = walk + t0 * length
+                current_end = walk + t1 * length
+        walk += length
     flush()
     return pieces
 
@@ -627,6 +643,13 @@ def _is_uniform_transform(transform: QTransform) -> bool:
         abs((a * a + b * b) - (c * c + d * d)) <= _EPSILON
         and abs(a * c + b * d) <= _EPSILON
     )
+
+
+#: How far the shrunk clip may cut along the centre line before the flat cap's
+#: missing wedge stops being a small endpoint error, in half stroke widths.
+#: Measured on the export's own strokes: a 45° cut loses ~3% of the stroke, a
+#: 20° cut ~5%, and a 3° cut 82% — the shallow case must keep the outline.
+_MAX_CUT_REACH = 3.0
 
 
 def _draw_clipped_centerline(
@@ -645,8 +668,16 @@ def _draw_clipped_centerline(
     which ``QPainterPath.intersected`` would add because it treats both paths as
     filled regions. An oblique or curved cut ends in a flat cap rather than the
     outline's exact angled edge: the issue's accepted "small endpoint error". A
-    non-solid pen keeps its dash pattern. Returns False when no rectangle or no
-    uniform scale is available (the caller then falls back to the exact outline).
+    non-solid pen keeps its dash pattern, and its phase is carried from the
+    original subpath's start.
+
+    Returns False when the accepted error would not be small — a subpath that
+    grazes the border band (the flat cap would drop it entirely), a subpath that
+    leaves and re-enters the band, or a cut that runs more than
+    ``_MAX_CUT_REACH`` half-widths along the edge (a shallow crossing, measured
+    at 82% of the stroke lost at ~3°) — and the caller falls back to the exact
+    outline. Also returns False when no rectangle or no uniform scale is
+    available.
     """
     rect = clip.rect
     if rect is None:
@@ -667,17 +698,39 @@ def _draw_clipped_centerline(
                              mapped_sub.elementAt(mapped_sub.elementCount() - 1)):
                 if inner.contains(QPointF(endpoint.x, endpoint.y)):
                     return False
-    clipped = QPainterPath()
+    reach_limit = _MAX_CUT_REACH * half_w
+    pieces: list[tuple[list[QPointF], float]] = []
     for polygon in path.toSubpathPolygons():
         mapped_points = [state.transform.map(polygon[index]) for index in range(len(polygon))]
-        for piece in _clip_polyline_to_rect(mapped_points, inner):
-            clipped.moveTo(piece[0])
-            for point in piece[1:]:
-                clipped.lineTo(point)
-    if clipped.isEmpty():
-        # The centre line lies within half a stroke of the clip edge (the grazing
-        # case the axis-aligned path also refuses): the exact outline keeps the
-        # inside half of the stroke, which stroking an empty centre line would lose.
+        inside_rect = _clip_polyline_with_distances(mapped_points, rect)
+        inside_inner = _clip_polyline_with_distances(mapped_points, inner)
+        if not inside_rect:
+            continue
+        if not inside_inner:
+            # Every part of this subpath runs within half a stroke width of the
+            # clip edge. Stroking an empty centre line would silently drop the
+            # whole bar, so the exact outline keeps its inside half (#1029).
+            return False
+        for _piece, start, end in inside_rect:
+            matches = [
+                (inner_piece, inner_start, inner_end)
+                for inner_piece, inner_start, inner_end in inside_inner
+                if inner_start >= start - _EPSILON and inner_end <= end + _EPSILON
+            ]
+            if len(matches) != 1:
+                # The centre line leaves and re-enters the half-width border
+                # band, so a flat cap cannot follow its visible edge.
+                return False
+            inner_piece, inner_start, inner_end = matches[0]
+            if (
+                inner_start - start > reach_limit + _EPSILON
+                or end - inner_end > reach_limit + _EPSILON
+            ):
+                # A shallow cut spends far too long in the border band; the
+                # missing wedge is no longer a small endpoint error.
+                return False
+            pieces.append((inner_piece, inner_start))
+    if not pieces:
         return False
     device_pen = QPen(state.pen)
     device_pen.setCosmetic(False)
@@ -686,9 +739,30 @@ def _draw_clipped_centerline(
     # inside the clip, and those rare paths fall back to the exact outline.
     device_pen.setCapStyle(Qt.PenCapStyle.FlatCap)
     painter.setWorldTransform(QTransform())
-    painter.setPen(device_pen)
     painter.setBrush(Qt.BrushStyle.NoBrush)
-    painter.drawPath(clipped)
+    if state.pen.style() == Qt.PenStyle.SolidLine:
+        clipped = QPainterPath()
+        for piece, _start in pieces:
+            clipped.moveTo(piece[0])
+            for point in piece[1:]:
+                clipped.lineTo(point)
+        painter.setPen(device_pen)
+        painter.drawPath(clipped)
+        return True
+    # A dash pattern runs continuously along the original subpath. Each clipped
+    # piece starts that far into the pattern, so carry the phase instead of
+    # restarting every dash at the clip edge (measured: 60% of the dashes were
+    # out of phase when the offset was dropped, #1029).
+    width = 2.0 * half_w
+    base_offset = state.pen.dashOffset()
+    for piece, start in pieces:
+        piece_path = QPainterPath()
+        piece_path.moveTo(piece[0])
+        for point in piece[1:]:
+            piece_path.lineTo(point)
+        device_pen.setDashOffset(base_offset + start / width)
+        painter.setPen(device_pen)
+        painter.drawPath(piece_path)
     return True
 
 

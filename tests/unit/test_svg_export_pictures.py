@@ -334,27 +334,72 @@ def _pixels(image) -> np.ndarray:
     pointer = image.bits()
     assert pointer is not None
     pointer.setsize(image.sizeInBytes())
-    return np.frombuffer(pointer, np.uint8).reshape(image.height(), image.width(), 4)
+    # Own the buffer: a temporary QImage is freed when the caller's expression
+    # ends, and a view into its bits would then read freed memory.
+    return np.frombuffer(pointer, np.uint8).reshape(
+        image.height(), image.width(), 4
+    ).copy()
+
+
+def _grazing_bars():
+    from PyQt6.QtGui import QPainterPath
+
+    path = QPainterPath()
+    # Its lower half lies inside the clip; the upper half is cut away. Stroking
+    # the centre line clipped to the shrunk rectangle would drop it entirely.
+    path.moveTo(0.0, 20.5)
+    path.lineTo(100.0, 20.5)
+    path.moveTo(0.0, 50.0)
+    path.lineTo(100.0, 50.0)
+    return path
+
+
+def _shallow_oblique():
+    # Crosses the clip's top edge at ~3°; the shrunk clip would not start until
+    # x≈70, dropping 82% of the visible stroke (measured, #1029).
+    return _line_path((10.0, 19.0), (110.0, 24.0))
+
+
+def _grown(mask: np.ndarray, steps: int) -> np.ndarray:
+    """*mask* grown by *steps* pixels in every direction (no SciPy dependency)."""
+    grown = mask.copy()
+    for _ in range(steps):
+        source = grown.copy()
+        grown[1:, :] |= source[:-1, :]
+        grown[:-1, :] |= source[1:, :]
+        grown[:, 1:] |= source[:, :-1]
+        grown[:, :-1] |= source[:, 1:]
+    return grown
+
+
+def _dilated(mask: np.ndarray) -> np.ndarray:
+    """*mask* grown by two pixels in every direction."""
+    return _grown(mask, 2)
 
 
 @pytest.mark.parametrize(
-    ("kind", "path_builder", "dashed"),
+    ("kind", "path_builder", "dashed", "editable"),
     [
-        ("oblique", lambda: _line_path((0.0, 0.0), (100.0, 100.0)), False),
-        ("curve", _curve_path, False),
-        ("polyline", _l_polyline, False),
-        ("closed", _closed_rect, False),
-        ("dashed", lambda: _line_path((0.0, 0.0), (100.0, 100.0)), True),
+        ("oblique", lambda: _line_path((0.0, 0.0), (100.0, 100.0)), False, True),
+        ("curve", _curve_path, False, True),
+        ("polyline", _l_polyline, False, True),
+        ("closed", _closed_rect, False, True),
+        ("dashed", lambda: _line_path((0.0, 0.0), (100.0, 100.0)), True, True),
+        ("grazing", _grazing_bars, False, False),
+        ("shallow", _shallow_oblique, False, False),
     ],
 )
 def test_clipped_centerline_matches_the_painter(
-    qtbot, tmp_path: Path, kind: str, path_builder, dashed: bool
+    qtbot, tmp_path: Path, kind: str, path_builder, dashed: bool, editable: bool
 ) -> None:
     """#1029: the clipped stroke is the painter's stroke, with no phantom edges.
 
     A two-spot check missed ``QPainterPath.intersected``'s closing chords and
     clip-border strokes. The reference here is the same path painted by
-    ``QPainter`` under the same pen and clip; the whole image is compared.
+    ``QPainter`` under the same pen and clip. A per-pixel mean is *not* used:
+    a 4 px stroke covers ~3% of the canvas, so a blank image used to pass every
+    threshold. Missing ink and phantom ink are masked instead, so a blank render
+    and a dropped grazing bar both fail loudly.
     """
     from PyQt6.QtCore import QPointF, QRectF, Qt
     from PyQt6.QtGui import QBrush, QColor, QPainterPath, QPen, QTransform
@@ -379,17 +424,34 @@ def test_clipped_centerline_matches_the_painter(
     out = tmp_path / f"{kind}.svg"
     write_svg([_ShapeOp(state, path, fillable=False)], out, 100.0, 100.0)
     svg = out.read_text(encoding="utf-8")
-    assert 'stroke="#204080"' in svg and 'fill="none"' in svg
+    if editable:
+        assert 'stroke="#204080"' in svg and 'fill="none"' in svg
+    else:
+        # The safe fallback: the exact filled outline, not a clipped stroke.
+        assert 'stroke="#204080"' not in svg
+        assert 'fill="#204080"' in svg
 
-    reference = _pixels(_render_with_qpainter(state, path, 100)).astype(np.int16)
-    rendered = _pixels(_render_svg(out, 100)).astype(np.int16)
-    difference = np.abs(reference - rendered)
-    mean = float(difference.mean())
-    off = float((difference.max(axis=2) > 32).mean())
-    # The dashed/antialiased edge differs a little; a phantom chord or a clip-border
-    # stroke is a completely different picture and trips both bounds.
-    assert mean < 12.0, (kind, mean)
-    assert off < 0.06, (kind, off)
+    reference_mask = _pixels(_render_with_qpainter(state, path, 100))[..., 3] > 32
+    rendered_mask = _pixels(_render_svg(out, 100))[..., 3] > 32
+    inside = np.zeros((100, 100), dtype=bool)
+    inside[20:80, 20:80] = True
+
+    # The painter's clip is exact; the stroke edge lies on it, so antialiasing
+    # may touch one pixel just outside. Nothing may paint beyond that band.
+    assert not (rendered_mask & ~_grown(inside, 1)).any(), kind
+    assert reference_mask.sum() > 100, kind  # the reference is not blank
+    missing = reference_mask & ~_dilated(rendered_mask)
+    extra = rendered_mask & ~_dilated(reference_mask)
+    # The accepted endpoint error is at most half a stroke width at each cut
+    # end (measured: 16 px of a 354 px dashed stroke), so allow 6% missing ink.
+    # A blank image (100%), a dropped grazing bar (>20%) or a shallow cut (82%)
+    # still fails by a wide margin; a phantom chord shows up as extra ink.
+    assert missing.sum() <= 0.06 * reference_mask.sum(), (
+        kind, int(missing.sum()), int(reference_mask.sum())
+    )
+    assert extra.sum() <= 0.02 * max(int(rendered_mask.sum()), 1), (
+        kind, int(extra.sum()), int(rendered_mask.sum())
+    )
 
 
 @pytest.mark.parametrize("alpha", [127, 255])
