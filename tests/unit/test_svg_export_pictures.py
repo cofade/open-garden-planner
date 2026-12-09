@@ -437,6 +437,30 @@ def _dilated(mask: np.ndarray) -> np.ndarray:
     return _grown(mask, 2)
 
 
+def _assert_same_ink(kind: str, reference_mask: np.ndarray,
+                     rendered_mask: np.ndarray, inside: np.ndarray) -> None:
+    """The rendered ink matches the painter's inside the clip (#1029).
+
+    One place for the three invariants: the reference is not blank, nothing leaks
+    outside the clip, and no ink is missing or phantom beyond the accepted bounds
+    (the half-stroke end caps and antialiasing).
+    """
+    assert not (rendered_mask & ~_grown(inside, 1)).any(), kind
+    assert reference_mask.sum() > 100, kind  # the reference is not blank
+    missing = reference_mask & ~_dilated(rendered_mask)
+    extra = rendered_mask & ~_dilated(reference_mask)
+    # The accepted endpoint error is at most half a stroke width at each cut
+    # end (measured: 16 px of a 354 px dashed stroke), so allow 6% missing ink.
+    # A blank image (100%), a dropped grazing bar (>20%) or a shallow cut (82%)
+    # still fails by a wide margin; a phantom chord shows up as extra ink.
+    assert missing.sum() <= 0.06 * reference_mask.sum(), (
+        kind, int(missing.sum()), int(reference_mask.sum())
+    )
+    assert extra.sum() <= 0.02 * max(int(rendered_mask.sum()), 1), (
+        kind, int(extra.sum()), int(rendered_mask.sum())
+    )
+
+
 @pytest.mark.parametrize(
     ("kind", "path_builder", "pen_width", "pen_style", "cap_style", "editable"),
     [
@@ -525,20 +549,7 @@ def test_clipped_centerline_matches_the_painter(
 
     # The painter's clip is exact; the stroke edge lies on it, so antialiasing
     # may touch one pixel just outside. Nothing may paint beyond that band.
-    assert not (rendered_mask & ~_grown(inside, 1)).any(), kind
-    assert reference_mask.sum() > 100, kind  # the reference is not blank
-    missing = reference_mask & ~_dilated(rendered_mask)
-    extra = rendered_mask & ~_dilated(reference_mask)
-    # The accepted endpoint error is at most half a stroke width at each cut
-    # end (measured: 16 px of a 354 px dashed stroke), so allow 6% missing ink.
-    # A blank image (100%), a dropped grazing bar (>20%) or a shallow cut (82%)
-    # still fails by a wide margin; a phantom chord shows up as extra ink.
-    assert missing.sum() <= 0.06 * reference_mask.sum(), (
-        kind, int(missing.sum()), int(reference_mask.sum())
-    )
-    assert extra.sum() <= 0.02 * max(int(rendered_mask.sum()), 1), (
-        kind, int(extra.sum()), int(rendered_mask.sum())
-    )
+    _assert_same_ink(kind, reference_mask, rendered_mask, inside)
 
 
 def test_a_scaled_curve_is_flattened_after_the_transform(
@@ -577,14 +588,9 @@ def test_a_scaled_curve_is_flattened_after_the_transform(
 
     reference_mask = _pixels(_render_with_qpainter(state, path, 100))[..., 3] > 32
     rendered_mask = _pixels(_render_svg(out, 100))[..., 3] > 32
-    missing = reference_mask & ~_dilated(rendered_mask)
-    extra = rendered_mask & ~_dilated(reference_mask)
-    assert missing.sum() <= 0.06 * reference_mask.sum(), (
-        int(missing.sum()), int(reference_mask.sum())
-    )
-    assert extra.sum() <= 0.02 * max(int(rendered_mask.sum()), 1), (
-        int(extra.sum()), int(rendered_mask.sum())
-    )
+    inside = np.zeros((100, 100), dtype=bool)
+    inside[20:80, 20:80] = True
+    _assert_same_ink("scaled_curve", reference_mask, rendered_mask, inside)
 
 
 def test_a_zero_scale_transform_falls_back_instead_of_dividing_by_zero(
