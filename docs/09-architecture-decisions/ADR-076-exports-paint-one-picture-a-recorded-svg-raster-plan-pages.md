@@ -195,12 +195,13 @@ FR-EXP-08, FR-VIS-07, FR-VIS-09; debug-verbose case study 225.
       the stroke width and stroked in device coordinates. An oblique cut ends in a flat
       cap and can be up to half a stroke short at the edge (the accepted endpoint error),
       and a dashed pen carries its phase from the original subpath's start. A stroke
-      grazing a parallel clip edge, a cut that would run more than three half-widths
-      along the edge before it is half a stroke inside the clip (a shallow crossing;
-      measured 82% of the stroke lost at ~3°), a subpath that leaves and re-enters the
-      border band, a non-rectangular clip and an untouched non-flat cap inside the clip
-      keep the exact filled outline. The fidelity test masks missing and phantom ink
-      (a blank render and a dropped grazing bar fail), not a whole-image mean.
+      grazing either half of the parallel border band, a cut that would run more than
+      three half-widths along the edge before it is half a stroke inside the clip (a
+      shallow crossing; measured 82% of the stroke lost at ~3°), a subpath that leaves
+      and re-enters the band, a non-rectangular clip, an untouched non-flat cap inside
+      the clip and a non-solid pen whose cap style is not flat keep the exact filled
+      outline. The fidelity test masks missing and phantom ink (a blank render, a
+      dropped grazing bar and a stripped dash cap fail), not a whole-image mean.
     - Every exported `<text>` gets `textLength` and `lengthAdjust` from the recorded
       `_TextOp.bounds.width()` (`_pin_text_lengths`), so a label's halo (a stroked Qt glyph
       outline) and the viewer's glyph run share one metric source. SVG 1.1 viewers

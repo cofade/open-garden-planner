@@ -354,6 +354,20 @@ def _grazing_bars():
     return path
 
 
+def _outer_grazing_bars():
+    from PyQt6.QtGui import QPainterPath
+
+    path = QPainterPath()
+    # The centre line is *outside* the clip (y<20) but its stroke's lower half is
+    # visible inside it. A check that looks only at the centre line inside the
+    # clip skips this bar; the exact outline keeps its inside half.
+    path.moveTo(0.0, 19.0)
+    path.lineTo(100.0, 19.0)
+    path.moveTo(0.0, 50.0)
+    path.lineTo(100.0, 50.0)
+    return path
+
+
 def _shallow_oblique():
     # Crosses the clip's top edge at ~3°; the shrunk clip would not start until
     # x≈70, dropping 82% of the visible stroke (measured, #1029).
@@ -378,19 +392,36 @@ def _dilated(mask: np.ndarray) -> np.ndarray:
 
 
 @pytest.mark.parametrize(
-    ("kind", "path_builder", "dashed", "editable"),
+    ("kind", "path_builder", "pen_width", "pen_style", "cap_style", "editable"),
     [
-        ("oblique", lambda: _line_path((0.0, 0.0), (100.0, 100.0)), False, True),
-        ("curve", _curve_path, False, True),
-        ("polyline", _l_polyline, False, True),
-        ("closed", _closed_rect, False, True),
-        ("dashed", lambda: _line_path((0.0, 0.0), (100.0, 100.0)), True, True),
-        ("grazing", _grazing_bars, False, False),
-        ("shallow", _shallow_oblique, False, False),
+        ("oblique", lambda: _line_path((0.0, 0.0), (100.0, 100.0)),
+         4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, True),
+        ("curve", _curve_path,
+         4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, True),
+        ("polyline", _l_polyline,
+         4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, True),
+        ("closed", _closed_rect,
+         4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, True),
+        ("dashed_flat", lambda: _line_path((0.0, 0.0), (100.0, 100.0)),
+         4.0, Qt.PenStyle.DashLine, Qt.PenCapStyle.FlatCap, True),
+        # Qt draws a non-flat cap on every dash/dot; the exact outline keeps it.
+        ("dot_square", lambda: _line_path((0.0, 50.0), (100.0, 50.0)),
+         8.0, Qt.PenStyle.DotLine, Qt.PenCapStyle.SquareCap, False),
+        ("dash_round", lambda: _line_path((0.0, 50.0), (100.0, 50.0)),
+         8.0, Qt.PenStyle.DashLine, Qt.PenCapStyle.RoundCap, False),
+        ("grazing", _grazing_bars,
+         4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, False),
+        ("outer_grazing", _outer_grazing_bars,
+         4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, False),
+        ("outer_grazing_wide", _outer_grazing_bars,
+         10.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, False),
+        ("shallow", _shallow_oblique,
+         4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, False),
     ],
 )
 def test_clipped_centerline_matches_the_painter(
-    qtbot, tmp_path: Path, kind: str, path_builder, dashed: bool, editable: bool
+    qtbot, tmp_path: Path, kind: str, path_builder, pen_width: float,
+    pen_style, cap_style, editable: bool,
 ) -> None:
     """#1029: the clipped stroke is the painter's stroke, with no phantom edges.
 
@@ -398,8 +429,8 @@ def test_clipped_centerline_matches_the_painter(
     clip-border strokes. The reference here is the same path painted by
     ``QPainter`` under the same pen and clip. A per-pixel mean is *not* used:
     a 4 px stroke covers ~3% of the canvas, so a blank image used to pass every
-    threshold. Missing ink and phantom ink are masked instead, so a blank render
-    and a dropped grazing bar both fail loudly.
+    threshold. Missing ink and phantom ink are masked instead, so a blank render,
+    a dropped grazing bar and a stripped dash cap all fail loudly.
     """
     from PyQt6.QtCore import QPointF, QRectF, Qt
     from PyQt6.QtGui import QBrush, QColor, QPainterPath, QPen, QTransform
@@ -409,9 +440,9 @@ def test_clipped_centerline_matches_the_painter(
     bounds = QRectF(20.0, 20.0, 60.0, 60.0)
     clip_path = QPainterPath()
     clip_path.addRect(bounds)
-    pen = QPen(QColor("#204080"), 4.0)
-    if dashed:
-        pen.setStyle(Qt.PenStyle.DashLine)
+    pen = QPen(QColor("#204080"), pen_width)
+    pen.setStyle(pen_style)
+    pen.setCapStyle(cap_style)
     state = _State(
         transform=QTransform(),
         pen=pen,

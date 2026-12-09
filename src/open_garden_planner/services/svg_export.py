@@ -672,21 +672,37 @@ def _draw_clipped_centerline(
     original subpath's start.
 
     Returns False when the accepted error would not be small — a subpath that
-    grazes the border band (the flat cap would drop it entirely), a subpath that
-    leaves and re-enters the band, or a cut that runs more than
+    grazes either half of the border band (the flat cap would drop it entirely),
+    a subpath that leaves and re-enters the band, or a cut that runs more than
     ``_MAX_CUT_REACH`` half-widths along the edge (a shallow crossing, measured
     at 82% of the stroke lost at ~3°) — and the caller falls back to the exact
     outline. Also returns False when no rectangle or no uniform scale is
-    available.
+    available, for a non-solid pen whose cap style is not flat (Qt draws that cap
+    on every dash and dot), or for a non-solid brush.
     """
     rect = clip.rect
     if rect is None:
         return False
     if not (state.pen.isCosmetic() or _is_uniform_transform(state.transform)):
         return False
+    if state.pen.brush().style() != Qt.BrushStyle.SolidPattern:
+        # The brush would lose its own frame when the world transform is reset.
+        return False
+    if (
+        state.pen.style() != Qt.PenStyle.SolidLine
+        and state.pen.capStyle() != Qt.PenCapStyle.FlatCap
+    ):
+        # Qt draws capStyle() on both ends of EVERY dash and dot; forcing a flat
+        # cap would strip it (measured: 39% of a square-capped dot line lost).
+        # The exact outline keeps the dashes and their caps.
+        return False
     inner = rect.adjusted(half_w, half_w, -half_w, -half_w)
     if inner.width() <= _EPSILON or inner.height() <= _EPSILON:
         return False
+    # A stroke paints ink inside `rect` whenever its centre line enters `outer`.
+    # Looking only at `rect` would silently skip a bar whose centre line runs in
+    # the band just outside the edge while its inside half is visible (#1029).
+    outer = rect.adjusted(-half_w, -half_w, half_w, half_w)
     if state.pen.capStyle() != Qt.PenCapStyle.FlatCap:
         # A round or square cap on an endpoint the clip does not touch would be
         # lost by stroking the clipped centre line; the exact outline keeps it.
@@ -702,29 +718,35 @@ def _draw_clipped_centerline(
     pieces: list[tuple[list[QPointF], float]] = []
     for polygon in path.toSubpathPolygons():
         mapped_points = [state.transform.map(polygon[index]) for index in range(len(polygon))]
+        inside_outer = _clip_polyline_with_distances(mapped_points, outer)
+        if not inside_outer:
+            continue
         inside_rect = _clip_polyline_with_distances(mapped_points, rect)
         inside_inner = _clip_polyline_with_distances(mapped_points, inner)
-        if not inside_rect:
-            continue
-        if not inside_inner:
-            # Every part of this subpath runs within half a stroke width of the
-            # clip edge. Stroking an empty centre line would silently drop the
-            # whole bar, so the exact outline keeps its inside half (#1029).
-            return False
-        for _piece, start, end in inside_rect:
-            matches = [
+        for _outer_piece, outer_start, outer_end in inside_outer:
+            rect_matches = [
+                (rect_piece, rect_start, rect_end)
+                for rect_piece, rect_start, rect_end in inside_rect
+                if rect_start >= outer_start - _EPSILON
+                and rect_end <= outer_end + _EPSILON
+            ]
+            inner_matches = [
                 (inner_piece, inner_start, inner_end)
                 for inner_piece, inner_start, inner_end in inside_inner
-                if inner_start >= start - _EPSILON and inner_end <= end + _EPSILON
+                if inner_start >= outer_start - _EPSILON
+                and inner_end <= outer_end + _EPSILON
             ]
-            if len(matches) != 1:
-                # The centre line leaves and re-enters the half-width border
-                # band, so a flat cap cannot follow its visible edge.
+            if len(rect_matches) != 1 or len(inner_matches) != 1:
+                # This visible part of the subpath has no exactly-one centre-line
+                # piece inside the shrunk clip: it lies wholly in one of the
+                # half-width bands, or the line leaves and re-enters the band.
+                # Stroking would drop ink; the exact outline keeps it.
                 return False
-            inner_piece, inner_start, inner_end = matches[0]
+            _rect_piece, rect_start, rect_end = rect_matches[0]
+            inner_piece, inner_start, inner_end = inner_matches[0]
             if (
-                inner_start - start > reach_limit + _EPSILON
-                or end - inner_end > reach_limit + _EPSILON
+                inner_start - rect_start > reach_limit + _EPSILON
+                or rect_end - inner_end > reach_limit + _EPSILON
             ):
                 # A shallow cut spends far too long in the border band; the
                 # missing wedge is no longer a small endpoint error.
