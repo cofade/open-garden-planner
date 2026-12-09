@@ -160,13 +160,18 @@ class CustomPlantsDialog(QDialog):
             if staged_id not in staged and real_id in current and real_id not in deleted:
                 deleted.append(real_id)
         if not (created or changed or deleted):
-            self._selected_plant = (
-                real.get_plant(self._selected_plant_id) if self._selected_plant_id else None
+            selected = (
+                self._committed_creations.get(
+                    self._selected_plant_id, self._selected_plant_id
+                )
+                if self._selected_plant_id
+                else None
             )
+            self._selected_plant_id = selected
+            self._selected_plant = real.get_plant(selected) if selected else None
             return True
 
         ctx = library_context(self, plant_library=real)
-        id_map: dict[str, str] = {}
         failed = False
         committed = False
         self._commit_in_progress = True
@@ -180,8 +185,7 @@ class CustomPlantsDialog(QDialog):
                     logger.warning("Custom plant commit refused: %s", refused)
                     failed = True
                     break
-                id_map[staged_id] = str(result["plant_id"])
-                self._committed_creations[staged_id] = id_map[staged_id]
+                self._committed_creations[staged_id] = str(result["plant_id"])
                 committed = True
             if not failed:
                 for plant_id, plant in changed:
@@ -223,8 +227,8 @@ class CustomPlantsDialog(QDialog):
             return False
 
         selected = self._selected_plant_id
-        if selected in id_map:
-            selected = id_map[selected]
+        if selected is not None:
+            selected = self._committed_creations.get(selected, selected)
         if selected in deleted:
             selected = None
         self._selected_plant_id = selected

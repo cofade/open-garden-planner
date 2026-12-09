@@ -2035,7 +2035,7 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
 ### Addendum — curve anchors and staged library edits (#1134, #1219)
 
 - **`list_anchors` states what a curve anchor is for (#1134).** An arc's CENTER and
-  ENDPOINT anchors are measurable and a FIXED lock addresses the arc, but a constraint
+  ENDPOINT anchors serve snapping and coordinate reads, and a FIXED lock addresses the arc, but a constraint
   cannot attach to an arc or a Bezier curve: the GUI's picker skips curves and the solver
   does not move one, so `add_constraint` refuses a curve anchor with that reason. The tool
   description and `AnchorListResult` now say so; the refusal and the empty Bezier list were

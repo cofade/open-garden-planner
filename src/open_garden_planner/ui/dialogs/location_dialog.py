@@ -209,7 +209,7 @@ class LocationDialog(QDialog):
         spring_row = QHBoxLayout()
         self._spring_frost_edit = QLineEdit()
         self._spring_frost_edit.setPlaceholderText(self.tr("month-day, e.g. 04-15"))
-        self._spring_frost_edit.setMaximumWidth(120)
+        self._spring_frost_edit.setMaximumWidth(180)
         self._spring_frost_edit.setToolTip(
             self.tr("Date of last expected spring frost, month-day (MM-DD)")
         )
@@ -229,7 +229,7 @@ class LocationDialog(QDialog):
         fall_row = QHBoxLayout()
         self._fall_frost_edit = QLineEdit()
         self._fall_frost_edit.setPlaceholderText(self.tr("month-day, e.g. 10-20"))
-        self._fall_frost_edit.setMaximumWidth(120)
+        self._fall_frost_edit.setMaximumWidth(180)
         self._fall_frost_edit.setToolTip(
             self.tr("Date of first expected fall frost, month-day (MM-DD)")
         )
