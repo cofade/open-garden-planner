@@ -249,11 +249,6 @@
     "state": "MERGED",
     "title": "feat(US-4.8): Organized sidebar with collapsible tool panels"
   },
-  "1203": {
-    "is_pr": true,
-    "state": "MERGED",
-    "title": "feat: mulch surface with four mulch types, loose chip relief in 3D and a lawn cut-out (#1046)"
-  },
   "1209": {
     "is_pr": false,
     "state": "OPEN",
