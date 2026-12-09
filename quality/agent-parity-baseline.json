@@ -24,7 +24,7 @@
       "commands": [
         "ResizeItemCommand"
       ],
-      "reason": "A resize-handle drag has already resized the polygon live; the command is only registered at mouse release so the drag is one undo step. The agent path is the scale_polygon operation, which pushes the same ResizeItemCommand."
+      "reason": "A resize-handle drag has already resized the item live; the command is only registered at mouse release so the drag is one undo step. The agent path is the resize_object operation, which pushes the same ResizeItemCommand."
     },
     {
       "file": "src/open_garden_planner/ui/canvas/items/rectangle_item.py",
