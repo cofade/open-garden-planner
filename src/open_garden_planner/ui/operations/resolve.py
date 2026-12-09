@@ -531,7 +531,7 @@ def object_type_name(item: Any) -> str:
     }.get(cls_name, cls_name)
 
 
-def item_center(ctx: OpContext, item: Any) -> tuple[float, float]:  # noqa: ARG001  (callers pass it)
+def item_center(ctx: OpContext, item: Any) -> tuple[float, float]:
     """The object's centre in scene cm, using the SAME source the read tools do.
 
     ``get_object``/``list_objects`` report the serialised-geometry centre
@@ -541,6 +541,7 @@ def item_center(ctx: OpContext, item: Any) -> tuple[float, float]:  # noqa: ARG0
     runtime-only antagonist badge (asymmetric boundingRect, invariant #2).
     Falls back to the bounding-rect centre only if the item can't serialise.
     """
+    del ctx
     from open_garden_planner.core.agent import queries
     from open_garden_planner.ui.canvas.items.group_item import GroupItem
     from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem

@@ -750,7 +750,7 @@ def corner_edit(
     return {
         "action": "fillet_corner" if kind == "fillet" else "chamfer_corner",
         "undo_description": cmd.english_description,
-        "item_ids": [str(new_host.item_id)],  # type: ignore[attr-defined]
+        "item_ids": [str(getattr(new_host, "item_id", ""))],
         "object_type": _type_name(new_host),
         "vertex_count": count,
         "length_cm": size,

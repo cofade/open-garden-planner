@@ -66,6 +66,7 @@ __all__ = [
     "export_csv_file",
     "export_dxf_file",
     "export_pdf_file",
+    "export_shopping_list_pdf_file",
     "export_png_file",
     "export_svg_file",
     "resolve_export_path",
@@ -418,5 +419,33 @@ def export_csv_file(
         "file_path": str(resolved),
         "format": "csv",
         "row_count": row_count,
+        "previous_file_path": None,
+    }
+
+
+def export_shopping_list_pdf_file(
+    scene: CanvasScene,
+    project_manager: ProjectManager,
+    soil_service: SoilService,
+    file_path: str | None,
+) -> dict[str, Any]:
+    """Export the shopping list (excluding rows ticked 'Have') to a PDF file (#1172)."""
+    default_filename = project_manager.file_stem + "_shopping_list.pdf"
+    resolved = resolve_export_path(
+        file_path,
+        default_filename=default_filename,
+        suffix=".pdf",
+        project_manager=project_manager,
+    )
+    items = [
+        item
+        for item in ShoppingListService(scene, soil_service, project_manager).build()
+        if not project_manager.is_shopping_item_excluded(item.id)
+    ]
+    PdfReportService.export_shopping_list_to_pdf(items, resolved)
+    return {
+        "file_path": str(resolved),
+        "format": "pdf",
+        "row_count": len(items),
         "previous_file_path": None,
     }

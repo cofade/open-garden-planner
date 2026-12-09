@@ -253,12 +253,19 @@ class PolygonTool(BaseTool):
             scene = self._view.scene()
             layer_id = scene.active_layer.id if hasattr(scene, 'active_layer') and scene.active_layer else None
             item = PolygonItem(self._vertices, object_type=self._object_type, layer_id=layer_id)
-            self._view.add_item(item, "polygon")
 
             # Auto-create a roof ridge when placing a ridge-bearing building
-            # (a HOUSE, or since #768 a GREENHOUSE).
+            # (a HOUSE, or since #768 a GREENHOUSE) in the SAME undo step (#1179).
             if is_ridge_bearing_type(self._object_type):
-                self._create_roof_ridge(item, layer_id)
+                from open_garden_planner.ui.canvas.roof_ridge_link import build_linked_ridge
+
+                ridge = build_linked_ridge(item, layer_id)
+                if ridge is not None:
+                    self._view.add_item(item, "polygon", linked_items=[ridge])
+                else:
+                    self._view.add_item(item, "polygon")
+            else:
+                self._view.add_item(item, "polygon")
 
         self._reset_state()
 

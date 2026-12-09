@@ -23,6 +23,7 @@ from pydantic import StrictBool
 from open_garden_planner.agent_api import network as _network
 from open_garden_planner.core.agent.network_schema import (
     CompanionDataResult,
+    LocationClimateResult,
     OnlinePlantSearchResult,
     OnlineSpeciesResult,
     PlantCatalogResult,
@@ -287,3 +288,37 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 )
             )
             return SatelliteBackgroundResult(**result)
+
+        @r.tool(effect="network", gate="write_token", toolset="garden",
+                additive=True, idempotent=False)
+        async def lookup_location_climate(
+            latitude: float,
+            longitude: float,
+        ) -> LocationClimateResult:
+            """Look up frost dates, USDA hardiness zone and time zone for GPS coordinates.
+
+            Queries Open-Meteo ERA5 (or the local climate cache) using the same lookup
+            as the Location dialog's 'Lookup from Coordinates' button. Changes nothing
+            in the plan; pass the returned values to ``set_garden_location`` to apply them.
+
+            Fails if latitude is outside [-90, 90], longitude is outside [-180, 180],
+            or the climate service cannot be reached.
+
+            Args:
+                latitude: Latitude in decimal degrees (-90 to 90).
+                longitude: Longitude in decimal degrees (-180 to 180).
+            """
+            prepared = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "prepare_location_climate",
+                    latitude=latitude,
+                    longitude=longitude,
+                )
+            )
+            request = prepared["request"]
+            found = await _network.fetch_off_main(
+                lambda _cancelled: network_fetch.fetch_location_climate(request),
+                timeout_s=_network.PLANT_FETCH_TIMEOUT_S,
+                what="The climate lookup",
+            )
+            return LocationClimateResult(**found)

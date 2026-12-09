@@ -35,13 +35,14 @@ if TYPE_CHECKING:
 
 
 @operation(domain="objects", effect="read", gate="open")
-def list_creatable_types(ctx: OpContext) -> list[dict[str, Any]]:  # noqa: ARG001  (static table)
+def list_creatable_types(ctx: OpContext) -> list[dict[str, Any]]:
     """Every object type ``create_object`` accepts or refuses, with its contract.
 
     A read of the static, Qt-free roster in ``core.agent.creates``; it touches
     neither the plan nor ``ctx``. It is an operation all the same, so the tool runs
     through the dispatcher like every other tool (ADR-084 #813 addendum).
     """
+    del ctx
     from open_garden_planner.core.agent.creates import (
         list_creatable_types as creatable_roster,
     )
@@ -1003,4 +1004,137 @@ def arrange_object(ctx: OpContext, *, item_id: str, action: str) -> dict[str, An
         "x": cx,
         "y": cy,
         "stack_index": stack_index,
+    }
+
+
+_PLACE_PLANT_TYPES = ("TREE", "SHRUB", "PERENNIAL")
+
+
+@operation(domain="objects", effect="plan_write", gate="write_token")
+def place_plant(
+    ctx: OpContext,
+    *,
+    x: float,
+    y: float,
+    object_type: str = "PERENNIAL",
+    species: str | None = None,
+    diameter_cm: float | None = None,
+    plant_category: str | None = None,
+    species_record: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Place a single plant at (``x``, ``y``) in ONE undo step (#1179, ADR-084).
+
+    Shared canonical path for gallery drops, Plant Lists drops and the ``place_plant``
+    MCP tool. ``species_record`` is GUI-only (``core.operations.GUI_ONLY_KWARGS``).
+    """
+    import math
+
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.core.commands import CreateItemCommand
+    from open_garden_planner.core.object_types import ObjectType
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.core.plant_renderer import PlantCategory
+    from open_garden_planner.core.plant_sizing import species_drop_diameter_cm
+    from open_garden_planner.services.bundled_species_db import lookup_species
+    from open_garden_planner.ui.plant_creation import build_plant
+
+    if not isinstance(x, (int, float)) or isinstance(x, bool) or not math.isfinite(x):
+        raise OperationRefused("invalid_position", "x must be a finite number in scene cm.")
+    if not isinstance(y, (int, float)) or isinstance(y, bool) or not math.isfinite(y):
+        raise OperationRefused("invalid_position", "y must be a finite number in scene cm.")
+    if not isinstance(object_type, str) or object_type.upper() not in _PLACE_PLANT_TYPES:
+        raise OperationRefused(
+            "invalid_type",
+            f"object_type must be one of {', '.join(_PLACE_PLANT_TYPES)}, not {object_type!r}.",
+        )
+    obj_type = ObjectType[object_type.upper()]
+
+    rect = ctx.scene.canvas_rect
+    if not rect.contains(QPointF(float(x), float(y))):
+        raise OperationRefused(
+            "outside_plan",
+            f"({x}, {y}) is outside the plan bounds "
+            f"(0..{rect.width():.0f} cm x 0..{rect.height():.0f} cm).",
+        )
+
+    cat_enum: PlantCategory | None = None
+    if plant_category is not None:
+        if not isinstance(plant_category, str):
+            raise OperationRefused("invalid_category", "plant_category must be a PlantCategory name.")
+        try:
+            cat_enum = PlantCategory[plant_category.upper()]
+        except KeyError:
+            raise OperationRefused(
+                "invalid_category",
+                f"Unknown plant_category {plant_category!r}.",
+            ) from None
+
+    if diameter_cm is not None and (
+        not isinstance(diameter_cm, (int, float))
+        or isinstance(diameter_cm, bool)
+        or not math.isfinite(diameter_cm)
+        or diameter_cm <= 0
+        or diameter_cm > 5000
+    ):
+        raise OperationRefused(
+            "invalid_diameter",
+            "diameter_cm must be a positive finite number up to 5000 cm.",
+        )
+
+    active_layer = getattr(ctx.scene, "active_layer", None)
+    if active_layer is not None and getattr(active_layer, "locked", False):
+        raise OperationRefused(
+            "locked_layer",
+            f"Active layer {active_layer.name!r} is locked; unlock it or choose another layer.",
+        )
+
+    resolved_species_dict: dict[str, Any] | None = (
+        dict(species_record) if isinstance(species_record, dict) else None
+    )
+    raw_species_name = species if isinstance(species, str) else ""
+    lookup_name = raw_species_name.strip()
+    if resolved_species_dict is None and lookup_name:
+        found = lookup_species(lookup_name)
+        if found is not None:
+            resolved_species_dict = dict(found)
+    resolved_species_name = raw_species_name
+    if not raw_species_name and resolved_species_dict is not None:
+        resolved_species_name = str(
+            resolved_species_dict.get("common_name")
+            or resolved_species_dict.get("scientific_name")
+            or ""
+        )
+
+    final_diameter = (
+        float(diameter_cm)
+        if diameter_cm is not None
+        else float(species_drop_diameter_cm(resolved_species_dict, obj_type.name))
+    )
+
+    auto_assign = bool(getattr(ctx.view, "auto_assign_permaculture_layers", False))
+    item = build_plant(
+        ctx.scene,
+        QPointF(float(x), float(y)),
+        obj_type,
+        final_diameter / 2.0,
+        species_name=resolved_species_name,
+        plant_category=cat_enum,
+        species_dict=resolved_species_dict,
+        auto_assign=auto_assign,
+    )
+    cmd = CreateItemCommand(ctx.scene, item)
+    ctx.command_manager.execute(cmd)
+
+    parent_bed_id = getattr(item, "parent_bed_id", None)
+    cx, cy = item_center(ctx, item)
+    return {
+        "item_id": str(item.item_id),
+        "action": "create",
+        "undo_description": cmd.english_description,
+        "x": cx,
+        "y": cy,
+        "bed_membership_changed": False,
+        "new_parent_bed_id": str(parent_bed_id) if parent_bed_id else None,
+        "linked_items_created": 0,
     }

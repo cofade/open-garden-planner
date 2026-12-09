@@ -144,6 +144,7 @@ All six read in full 2026-07-04. "Stdlib" = runs without PyQt6.
 | `generate_plant_svgs.py` | stdlib (math/random) | Regenerates the top-down plant species SVG illustrations (viewBox 0 0 100 100, seeded-random foliage blobs) into `resources/plants/species/`. Deterministic per seed. |
 | `generate_asset_forge_textures.py` | numpy + Pillow | The texture forge (#264 → #309): regenerates ALL 24 tileable 256 px fill textures in `resources/textures/` with a seeded numpy torus painter; `--check` compares the committed PNGs' decoded pixels with a fresh render (pixel-exact gate), `--only <names>` for a subset; only changed files are rewritten. |
 | `check_texture_tileability.py` | numpy + Pillow | Seam-vs-98th-percentile tileability metric (threshold 1.6) for one or all textures; exit 1 on any seam. |
+| `check_inline_suppressions.py` | stdlib | Tokenizes `src/` for `# noqa`, `# type: ignore`, `# nosec`, and `# pragma: no cover` and enforces the shrink-only `quality/inline-suppressions-baseline.json` gate (#1180, §8.11.9). `--update-baseline` refreshes counts after removals. |
 
 ```bash
 # The canonical translation refresh (AGENTS.md quick ref):

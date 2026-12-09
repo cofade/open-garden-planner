@@ -202,7 +202,7 @@ def test_the_scan_actually_covers_the_package() -> None:
     # is lowered deliberately (here, with the count) as later packages move sites into
     # operations; it is never lowered to make a red scan pass. #826 group B measured 34.
     g1_sites = sum(sections["G1_constructions"].values())
-    assert g1_sites >= 33, f"only {g1_sites} G1 construction sites outside ui/operations/"
+    assert g1_sites >= 32, f"only {g1_sites} G1 construction sites outside ui/operations/"
     assert sections["G1_stack_calls"].keys() == {
         "execute", "register_applied", "register_applied_with_membership",
     }
@@ -1800,8 +1800,8 @@ def test_the_scan_is_not_blind(real_scan: g7.Scan) -> None:
     # scanner that stops seeing one family cannot hide in the slack. A burn-down PR that
     # declares sites lowers the floor it crosses, in the same change, never by more than it
     # declared.
-    assert connections >= 38, "the raw connections too, as for QAction below"
-    floors = {"connect:clicked": 10, "connect:currentIndexChanged": 6,
+    assert connections >= 36, "the raw connections too, as for QAction below"
+    floors = {"connect:clicked": 7, "connect:currentIndexChanged": 6,
               "connect:valueChanged": 12, "connect:triggered": 1, "connect:toggled": 1}
     seen = {family: counts.get(family, 0) for family in floors}
     assert all(seen[family] >= floor for family, floor in floors.items()), seen

@@ -72,6 +72,26 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
     @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=True,
             paths=("file_path",))
     @doc_values(path_rule=write_path_rule(".pdf"))
+    async def export_shopping_list_pdf(
+        file_path: str | None = None,
+    ) -> ExportResult:
+        """Export the shopping list as a formatted PDF file.
+
+        Includes the same rows as the Shopping List dialog's Export PDF button
+        (rows ticked "Have" are excluded, and stored prices are applied).
+
+        Args:
+            file_path: Optional destination path (must end in ``.pdf``). Omit to
+                write ``<plan>_shopping_list.pdf`` beside the open plan. {path_rule}
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("export_shopping_list_pdf", file_path=file_path)
+        )
+        return ExportResult(**result)
+
+    @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=True,
+            paths=("file_path",))
+    @doc_values(path_rule=write_path_rule(".pdf"))
     async def export_pdf(
         file_path: str | None = None,
         paper_size: Literal["A4", "A3", "Letter", "Legal"] = "A4",

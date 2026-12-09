@@ -107,17 +107,16 @@ def test_every_constraint_type_is_creatable_or_excluded_with_a_reason() -> None:
     assert creatable | excluded == set(ConstraintType)
     assert not creatable & excluded
     assert all(reason.strip() for reason in ops.EXCLUDED_TYPES.values())
-    assert excluded == {ConstraintType.TANGENT}
+    assert excluded == set()
 
 
 def test_creatable_is_exactly_what_the_gui_tools_create() -> None:
-    """The 13 tools create these 16 types (the coincident tool makes three of them,
-    the symmetry tool two); TANGENT comes only from snap-driven polyline drawing."""
+    """The 13 tools create 16 types and TANGENT comes from snap-driven polyline drawing (#1171)."""
     from tests.constraint_tool_helpers import SCENARIOS
 
     by_tools = {kind for _cls, kind in SCENARIOS.values()}
     by_tools |= {ConstraintType.SYMMETRY_VERTICAL, ConstraintType.POINT_ON_EDGE,
-                 ConstraintType.POINT_ON_CIRCLE}
+                 ConstraintType.POINT_ON_CIRCLE, ConstraintType.TANGENT}
     assert by_tools == ops.CREATABLE_TYPES
     emitter = REPO / "src/open_garden_planner/core/auto_constraint.py"
     assert "TANGENT" in _types_built_in(emitter)
@@ -373,7 +372,7 @@ def _refusal_cases(ctx: OpContext, case: str) -> tuple[Any, dict[str, Any], str]
         return add, {"constraint_type": "BOGUS", "a_item_id": a}, "unknown_constraint_type"
     if case == "tangent":
         return add, {"constraint_type": "TANGENT", "a_item_id": a, "b_item_id": b}, \
-            "not_creatable"
+            "wrong_anchors"
     if case == "missing_b":
         return add, {"constraint_type": "DISTANCE", "a_item_id": a, "value": 10.0}, \
             "wrong_anchors"

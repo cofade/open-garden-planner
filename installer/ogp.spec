@@ -153,6 +153,7 @@ for _pkg in (
     "pydantic",
     "pydantic_settings",  # imported eagerly by FastMCP; has dynamic submodules
     "httpx_sse",
+    "open_garden_planner.ui.operations",  # dynamically imported by app/agent_host.py (#1180)
 ):
     _mcp_hiddenimports += _safe_collect_submodules(_pkg)
 

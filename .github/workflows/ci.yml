@@ -422,6 +422,8 @@ jobs:
       - uses: ./.github/actions/setup-locked-env
       - name: Enforce per-file type allowances
         run: python scripts/check_mypy_baseline.py --report type-report.json
+      - name: Enforce inline suppression baseline
+        run: python scripts/check_inline_suppressions.py
       - name: Upload type diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -4225,6 +4225,17 @@ Group B key, and asserts no fake appears in a result or an error text and none c
 `tests/integration/test_agent_view_and_settings.py` repeats it over a real MCP client. A
 property added to `AppSettings` without a decision fails the partition test.
 
+### 8.11.9 Inline Suppression Baseline Gate (#1180)
+
+`scripts/check_inline_suppressions.py` scans every `src/` Python file with `tokenize` for inline
+lint, type, security and coverage suppressions (`# noqa`, `# type: ignore`, `# nosec`,
+`# pragma: no cover`) and compares each file's per-kind counts against
+`quality/inline-suppressions-baseline.json`. Any file whose count exceeds the baseline — and any
+new file carrying a suppression at all — fails the gate (`--check` / default). Lowering a file's
+count is allowed; `--update-baseline` rewrites the JSON with current counts (never raise an
+existing count). The gate runs in CI (`types` job) and is pinned by the guard test
+`tests/unit/test_inline_suppressions_gate.py`.
+
 ## 8.12 Constraint Solver Architecture
 
 The constraint solver lives in [`core/constraints.py`](../../src/open_garden_planner/core/constraints.py) and [`core/constraint_solver_newton.py`](../../src/open_garden_planner/core/constraint_solver_newton.py). It supports 17 constraint types and runs in two phases.

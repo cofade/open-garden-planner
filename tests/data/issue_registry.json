@@ -96,7 +96,7 @@
   },
   "1041": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Plan georeferencing and optional address lookup (geocoding)"
   },
   "1044": {
@@ -213,6 +213,11 @@
     "is_pr": true,
     "state": "MERGED",
     "title": "fix: backlog package (#1033, #1062, #1132, #1148; partial #855, #1061, #1083, #1084, #1144)"
+  },
+  "1180": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Inline suppressions: remove them from files new to epic #810 and gate their growth (owner decision on #1177)"
   },
   "1185": {
     "is_pr": true,

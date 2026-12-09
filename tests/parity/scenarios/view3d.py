@@ -392,5 +392,24 @@ TOUR_SCENARIOS: dict[str, Scenario] = {
             Refusal({"name": "Promo Flight"}, "has no camera tour named", setup=_no_tour),
         ),
     ),
+    "set_3d_camera": Scenario(
+        setup=_open,
+        call={"target_x_cm": 500.0, "target_y_cm": 400.0, "distance_cm": 1500.0,
+              "azimuth_deg": 45.0, "elevation_deg": 35.0},
+        check=lambda _h, _bag, result: _check_camera_set(result),
+        refusals=(
+            Refusal({}, "Pass at least one camera parameter"),
+            Refusal({"distance_cm": 10.0}, "distance_cm must be between"),
+            Refusal({"eye_x_cm": 100.0}, "require walk mode"),
+        ),
+    ),
 }
+
+
+def _check_camera_set(result: Result) -> None:
+    value = result.value()
+    assert value["action"] == "set_3d_camera" and value["mode"] == "orbit"
+    assert value["distance_cm"] == 1500.0 and value["azimuth_deg"] == 45.0
+
+
 SCENARIOS.update(TOUR_SCENARIOS)

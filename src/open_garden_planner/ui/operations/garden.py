@@ -1228,7 +1228,8 @@ def record_lab_soil_test(
 
 
 @operation(domain="garden", effect="read", gate="open")
-def get_plant_lists(ctx: OpContext) -> list[dict[str, Any]]:  # noqa: ARG001  (app-wide store)
+def get_plant_lists(ctx: OpContext) -> list[dict[str, Any]]:
+    del ctx
     from open_garden_planner.models.plant_lists import get_plant_list_store
 
     store = get_plant_list_store()

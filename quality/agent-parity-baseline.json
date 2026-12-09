@@ -60,7 +60,7 @@
     "ChangeObjectTypeCommand": 1,
     "ChangePropertyCommand": 5,
     "CompoundCommand": 4,
-    "CreateItemCommand": 3,
+    "CreateItemCommand": 2,
     "CreateItemsCommand": 1,
     "DeleteVertexCommand": 1,
     "GuildMembershipCommand": 3,
@@ -74,7 +74,7 @@
     "ResizeItemCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 10,
+    "execute": 9,
     "register_applied": 8,
     "register_applied_with_membership": 7
   },
@@ -112,7 +112,7 @@
     "qaction": 1,
     "qshortcut": 1,
     "add_action_text": 0,
-    "connect:clicked": 11,
+    "connect:clicked": 7,
     "connect:triggered": 1,
     "connect:toggled": 2,
     "connect:activated": 0,

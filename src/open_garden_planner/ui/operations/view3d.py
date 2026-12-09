@@ -69,7 +69,7 @@ WARMING_UP = "warming_up"
 _MODES = ("plan", "3d", "split")
 _OVERLAYS = ("none", "shadows", "sun_hours")
 _YEARS = (0, 1, 3, 10)
-_MOTIONS = ("orbit", "path", "held")
+_MOTIONS = ("orbit", "path", "hold", "held")
 _FORMATS = ("mp4", "png")
 _PHOTO_SUFFIXES = (".png", ".jpg", ".jpeg")
 #: The most keys a path takes (``core/camera_tours.MAX_TOUR_KEYS``).
@@ -268,6 +268,93 @@ def reset_3d_view(ctx: OpContext) -> dict[str, Any]:
     workspace.reset_view()
     return {"action": "reset_3d_view", "mode": workspace.mode.value,
             "walking": bool(workspace.walking)}
+
+
+@operation(domain="view3d", effect="view", gate="write_token", undo="not_undoable",
+           reason=VIEW_REASON)
+def set_3d_camera(
+    ctx: OpContext,
+    *,
+    target_x_cm: float | None = None,
+    target_y_cm: float | None = None,
+    distance_cm: float | None = None,
+    azimuth_deg: float | None = None,
+    elevation_deg: float | None = None,
+    eye_x_cm: float | None = None,
+    eye_y_cm: float | None = None,
+    heading_deg: float | None = None,
+) -> dict[str, Any]:
+    """Move the live 3D camera (orbit target/distance/azimuth/elevation or walk pose, #1173)."""
+    from open_garden_planner.core.scene3d.camera import (
+        MAX_DISTANCE_CM,
+        MAX_PITCH_DEG,
+        MIN_DISTANCE_CM,
+        MIN_PITCH_DEG,
+    )
+
+    orbit_vals = (target_x_cm, target_y_cm, distance_cm, azimuth_deg, elevation_deg)
+    walk_vals = (eye_x_cm, eye_y_cm, heading_deg)
+    has_orbit = any(v is not None for v in orbit_vals)
+    has_walk = any(v is not None for v in walk_vals)
+    if not has_orbit and not has_walk:
+        raise OperationRefused(
+            "nothing_given",
+            "Pass at least one camera parameter (orbit: target_x_cm, target_y_cm, "
+            "distance_cm, azimuth_deg, elevation_deg; walk: eye_x_cm, eye_y_cm, heading_deg).",
+        )
+    if has_orbit and has_walk:
+        raise OperationRefused(
+            "mixed_modes",
+            "Pass either orbit parameters or walk parameters in one call, not both.",
+        )
+    for name, val in (
+        ("target_x_cm", target_x_cm),
+        ("target_y_cm", target_y_cm),
+        ("distance_cm", distance_cm),
+        ("azimuth_deg", azimuth_deg),
+        ("elevation_deg", elevation_deg),
+        ("eye_x_cm", eye_x_cm),
+        ("eye_y_cm", eye_y_cm),
+        ("heading_deg", heading_deg),
+    ):
+        if val is not None and not _is_number(val):
+            raise OperationRefused("invalid_value", f"{name} must be a finite number.")
+    if distance_cm is not None and not (MIN_DISTANCE_CM <= float(distance_cm) <= MAX_DISTANCE_CM):
+        raise OperationRefused(
+            "invalid_value",
+            f"distance_cm must be between {MIN_DISTANCE_CM:g} and {MAX_DISTANCE_CM:g}.",
+        )
+    if elevation_deg is not None and not (MIN_PITCH_DEG <= float(elevation_deg) <= MAX_PITCH_DEG):
+        raise OperationRefused(
+            "invalid_value",
+            f"elevation_deg must be between {MIN_PITCH_DEG:g} and {MAX_PITCH_DEG:g}.",
+        )
+
+    workspace = _engine(ctx)
+    _not_recording(workspace)
+    if has_walk and not workspace.walking:
+        raise OperationRefused(
+            "not_walking",
+            "Walk camera parameters require walk mode. Call set_3d_walk(on=true) first.",
+        )
+    if has_orbit and workspace.walking:
+        raise OperationRefused(
+            "walking",
+            "Orbit camera parameters cannot be applied while walking. Call "
+            "set_3d_walk(on=false) first, or pass eye_x_cm/eye_y_cm/heading_deg.",
+        )
+
+    pose = workspace.set_camera_pose(
+        target_x_cm=target_x_cm,
+        target_y_cm=target_y_cm,
+        distance_cm=distance_cm,
+        azimuth_deg=azimuth_deg,
+        elevation_deg=elevation_deg,
+        eye_x_cm=eye_x_cm,
+        eye_y_cm=eye_y_cm,
+        heading_deg=heading_deg,
+    )
+    return {"action": "set_3d_camera", **pose}
 
 
 @operation(domain="view3d", effect="view", gate="write_token", undo="not_undoable",
@@ -804,9 +891,58 @@ def _orbit_from(key: Any, turns: float, clockwise: bool) -> Any:
     return DroneOrbit(pose, fov_deg=key.fov_deg, turns=turns, clockwise=clockwise, ease=True)
 
 
+def _parse_time_lapse(
+    start: str | None, end: str | None
+) -> tuple[tuple[date, date] | None, tuple[Any, Any] | None]:
+    """Parse ``time_lapse_start`` / ``time_lapse_end`` into a date or time range (#1158)."""
+    from datetime import time as dt_time
+
+    if start is None and end is None:
+        return None, None
+    if start is None or end is None:
+        raise OperationRefused(
+            "bad_time_lapse",
+            "Pass both time_lapse_start and time_lapse_end, or neither. Nothing was changed.",
+        )
+    if not isinstance(start, str) or not isinstance(end, str):
+        raise OperationRefused(
+            "bad_time_lapse",
+            "time_lapse_start and time_lapse_end must be ISO dates (YYYY-MM-DD) or times (HH:MM).",
+        )
+    s_text, e_text = start.strip(), end.strip()
+    d1: date | None = None
+    d2: date | None = None
+    try:
+        d1, d2 = date.fromisoformat(s_text), date.fromisoformat(e_text)
+    except ValueError:
+        d1 = d2 = None
+    if d1 is not None and d2 is not None:
+        if d2 <= d1:
+            raise OperationRefused(
+                "bad_time_lapse",
+                "time_lapse_end must be after time_lapse_start. Nothing was changed.",
+            )
+        return (d1, d2), None
+    try:
+        t1, t2 = dt_time.fromisoformat(s_text), dt_time.fromisoformat(e_text)
+    except ValueError:
+        raise OperationRefused(
+            "bad_time_lapse",
+            "time_lapse_start and time_lapse_end must both be ISO dates (YYYY-MM-DD) "
+            "or both be ISO times (HH:MM). Nothing was changed.",
+        ) from None
+    if t2 <= t1:
+        raise OperationRefused(
+            "bad_time_lapse",
+            "time_lapse_end must be after time_lapse_start. Nothing was changed.",
+        )
+    return None, (t1, t2)
+
+
 def _tour_spec(capture: Any, *, motion: str, keys: list[Any] | None,
                closed: bool, turns: float, clockwise: bool, duration_s: float | None,
-               fps: int) -> Any:
+               fps: int, time_lapse_start: str | None = None,
+               time_lapse_end: str | None = None) -> Any:
     from open_garden_planner.core.camera_path import (
         FRAME_RATES,
         MAX_DURATION_S,
@@ -824,7 +960,8 @@ def _tour_spec(capture: Any, *, motion: str, keys: list[Any] | None,
     if motion not in _MOTIONS:
         raise OperationRefused(
             "unknown_motion",
-            f"motion must be 'orbit', 'path' or 'held', not {motion!r}. Nothing was changed.")
+            f"motion must be 'orbit', 'path', 'hold' or 'held', not {motion!r}. Nothing was changed.")
+    canonical_motion = "hold" if motion == "held" else motion
     if isinstance(fps, bool) or not isinstance(fps, int) or fps not in FRAME_RATES:
         raise OperationRefused(
             "bad_fps",
@@ -837,8 +974,10 @@ def _tour_spec(capture: Any, *, motion: str, keys: list[Any] | None,
             "Nothing was changed.")
     if not isinstance(clockwise, bool) or not isinstance(closed, bool):
         raise OperationRefused("not_a_flag", "clockwise and closed must be true or false.")
+    date_range, time_range = _parse_time_lapse(time_lapse_start, time_lapse_end)
     if duration_s is None:
-        duration = default_duration_s(motion, float(turns), "none")
+        clock_kind = "season" if date_range is not None else "day" if time_range is not None else "none"
+        duration = default_duration_s(canonical_motion, float(turns), clock_kind)
     elif not _is_number(duration_s) or not MIN_DURATION_S <= float(duration_s) <= MAX_DURATION_S:
         raise OperationRefused(
             "bad_duration",
@@ -868,13 +1007,16 @@ def _tour_spec(capture: Any, *, motion: str, keys: list[Any] | None,
                 f"motion {motion!r} takes ONE camera key (or none, for the owner's own view); "
                 f"got {len(built)}. Use motion 'path' to fly through several. Nothing was "
                 "changed.")
-        if motion == "held":
+        if canonical_motion == "hold":
             camera = HeldCamera(built[0] if built else capture.camera_key())
         elif built:
             camera = _orbit_from(built[0], float(turns), clockwise)
         else:
             camera = _orbit_of_the_view(capture, float(turns), clockwise)
-    return TourSpec(camera, duration, fps, wind=not capture.reduced_motion())
+    return TourSpec(
+        camera, duration, fps, date_range=date_range, time_range=time_range,
+        wind=not capture.reduced_motion(),
+    )
 
 
 def _orbit_of_the_view(capture: Any, turns: float, clockwise: bool) -> Any:
@@ -904,12 +1046,18 @@ def record_3d_tour(
     turns: float = 1.0,
     clockwise: bool = True,
     closed: bool = False,
+    tour_name: str | None = None,
+    time_lapse_start: str | None = None,
+    time_lapse_end: str | None = None,
+    quality: str = "standard",
+    tour_spec: Any = None,
+    on_started: Any = None,
 ) -> dict[str, Any]:
     """Start recording a camera tour to a video or a PNG sequence; returns at once."""
     from open_garden_planner.core.camera_path import frame_count
     from open_garden_planner.core.camera_tours import TOUR_SIZES
     from open_garden_planner.ui.view3d.video_writer import (
-        DEFAULT_VIDEO_QUALITY,
+        VIDEO_QUALITIES,
         FrameSink,
         Mp4Writer,
         PngSequenceWriter,
@@ -919,12 +1067,30 @@ def record_3d_tour(
     if format not in _FORMATS:
         raise OperationRefused(
             "unknown_format", f"format must be 'mp4' or 'png', not {format!r}. Nothing was changed.")
+    if not isinstance(quality, str) or quality not in VIDEO_QUALITIES:
+        raise OperationRefused(
+            "bad_quality",
+            f"quality must be one of {', '.join(repr(q) for q in VIDEO_QUALITIES)}, not {quality!r}. "
+            "Nothing was changed.",
+        )
     shown = {f"{w}x{h}": (w, h) for w, h in TOUR_SIZES}
     if not isinstance(size, str) or size not in shown:
         raise OperationRefused(
             "bad_size",
             f"size must be one of {', '.join(repr(s) for s in shown)}, not {size!r}. Nothing "
             "was changed.")
+    if tour_name is not None and keys is not None:
+        raise OperationRefused(
+            "mutually_exclusive",
+            "Pass either tour_name (a saved camera tour) or explicit keys, not both. "
+            "Nothing was changed.",
+        )
+    if tour_name is not None and (time_lapse_start is not None or time_lapse_end is not None):
+        raise OperationRefused(
+            "mutually_exclusive",
+            "Pass either tour_name (which carries its own time-lapse range) or "
+            "time_lapse_start/time_lapse_end, not both. Nothing was changed.",
+        )
     workspace = _workspace(ctx)
     controls = ctx.view_controls
     if controls is not None and controls.preview_active:
@@ -940,22 +1106,40 @@ def record_3d_tour(
             "A camera tour is already being recorded or previewed. Wait until get_3d_state "
             "reports recording false, or stop it with cancel_3d_recording. Nothing was changed.")
     capture = workspace.capture
-    spec = _tour_spec(capture, motion=motion, keys=keys, closed=closed, turns=turns,
-                      clockwise=clockwise, duration_s=duration_s, fps=fps)
-    target = _file_path(
-        ctx, file_path, default_name="garden-tour.mp4" if format == "mp4" else "garden-tour",
-        suffixes=(".mp4",), folder=format == "png")
+    if tour_spec is not None:
+        spec = tour_spec
+        effective_motion = motion
+        pixels = shown[size]
+        effective_size = size
+    elif tour_name is not None:
+        saved = _tour_named(ctx, tour_name)
+        spec = saved.spec(wind=not capture.reduced_motion())
+        effective_motion = saved.motion
+        pixels = saved.size
+        effective_size = f"{pixels[0]}x{pixels[1]}"
+    else:
+        spec = _tour_spec(capture, motion=motion, keys=keys, closed=closed, turns=turns,
+                          clockwise=clockwise, duration_s=duration_s, fps=fps,
+                          time_lapse_start=time_lapse_start, time_lapse_end=time_lapse_end)
+        effective_motion = motion
+        pixels = shown[size]
+        effective_size = size
+    if tour_spec is not None and file_path is not None:
+        target = Path(file_path)
+    else:
+        target = _file_path(
+            ctx, file_path, default_name="garden-tour.mp4" if format == "mp4" else "garden-tour",
+            suffixes=(".mp4",), folder=format == "png")
     blocker = capture.capture_blocker()
     if blocker is not None:
         raise _blocked(blocker)   # first: a warming-up retry writes no probe file
-    pixels = shown[size]
     writer: FrameSink
     # just before the writer is built. ``start_tour`` below can still refuse (memory, a
     # blocker that came meanwhile, an encoder that cannot start); the probe's own file is
     # removed at once, so a refusal there leaves nothing of the probe behind
     _require_writable(target if format == "png" and target.is_dir() else target.parent)
     if format == "mp4":
-        writer = Mp4Writer(target, pixels, spec.fps, capture, quality=DEFAULT_VIDEO_QUALITY)
+        writer = Mp4Writer(target, pixels, spec.fps, capture, quality=quality)
     else:
         writer = PngSequenceWriter(target, capture)
     try:
@@ -971,6 +1155,8 @@ def record_3d_tour(
             "The recording could not start: this computer has no MP4 encoder, or the file or "
             "folder cannot be written (a folder that already holds another tour's frames "
             "is refused). Try format 'png' or another path. Nothing was changed.") from error
+    if on_started is not None:
+        on_started(recorder, writer)
     # the writer lives until the run ends; the capture coordinator holds the recorder
     recorder.finished.connect(lambda _result, w=cast("Any", writer): w.deleteLater())
     return {
@@ -978,11 +1164,11 @@ def record_3d_tour(
         "started": True,
         "format": format,
         "file_path": str(target),
-        "motion": motion,
+        "motion": effective_motion,
         "frames": int(frame_count(spec)),
         "duration_s": float(spec.duration_s),
         "fps": int(spec.fps),
-        "size": size,
+        "size": effective_size,
     }
 
 

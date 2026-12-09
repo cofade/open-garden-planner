@@ -188,7 +188,7 @@ def move_items_to_layer(widget: Any, items: list[Any], layer_id: Any) -> bool:
             item.layer_id = layer_id
         return True
     context = item_context(widget, items[0])
-    if context is None:  # pragma: no cover - an item in a plan's scene has a context
+    if context is None:
         return False
     try:
         set_objects_layer(

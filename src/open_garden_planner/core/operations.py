@@ -90,7 +90,9 @@ GUI_ONLY_KWARGS: dict[str, str] = {
     "progress_callback": "export_pdf: the PDF dialog's progress bar",
     "bounded": "set_guides: a dragged guide may lie off the canvas",
     "refresh_species": "update_plant_list_entry: the selected plant's species record",
-    "species_record": "create_plant_grid: the search dialog's record, an online one too",
+    "species_record": "create_plant_grid, place_plant: the search/drop record, an online one too",
+    "tour_spec": "record_3d_tour: the Camera Tour dialog's pre-built TourSpec",
+    "on_started": "record_3d_tour: callback for the Camera Tour dialog to bind progress/cancel to the live TourRecorder",
 }
 # Not listed, though a tool leaves them out: ``species`` (add_plant_list_entry and
 # set_favorite take the GUI's finished record under a name other tools pass as an

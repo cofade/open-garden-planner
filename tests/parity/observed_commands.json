@@ -192,6 +192,7 @@
   "export_pdf": [],
   "export_plant_list": [],
   "export_png": [],
+  "export_shopping_list_pdf": [],
   "export_svg": [],
   "extend_object": [
     "ExtendPolylineCommand"
@@ -281,6 +282,7 @@
   "lock_object_position": [
     "AddConstraintCommand"
   ],
+  "lookup_location_climate": [],
   "measure_area": [],
   "measure_clearance": [],
   "measure_distance": [],
@@ -317,6 +319,9 @@
   "open_plan": [],
   "paste_objects": [
     "CreateItemsCommand"
+  ],
+  "place_plant": [
+    "CreateItemCommand"
   ],
   "plants_in_bed": [],
   "print_plan": [],
@@ -377,9 +382,15 @@
   "save_plan": [],
   "save_plan_as_template": [],
   "save_seed_packet": [],
+  "scale_polygon": [
+    "CompoundCommand",
+    "ReconcileBedMembershipCommand",
+    "ResizeItemCommand"
+  ],
   "search_plant_catalog": [],
   "search_plants_online": [],
   "set_3d_analysis": [],
+  "set_3d_camera": [],
   "set_3d_photo_mode": [],
   "set_3d_walk": [],
   "set_3d_weather": [],

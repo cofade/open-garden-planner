@@ -319,3 +319,42 @@ def fetch_satellite_image(
             "Google Maps did not return the satellite picture (offline, a rejected or "
             "restricted key, or a service outage). Nothing was changed.",
         ) from None
+
+
+@dataclass(frozen=True)
+class ClimateLookupRequest:
+    """Phase 1 output for ``lookup_location_climate`` (#1172)."""
+
+    latitude: float
+    longitude: float
+
+
+def lookup_climate_frost_data(latitude: float, longitude: float) -> Any:
+    """Shared climate lookup for both ``LocationDialog`` and ``lookup_location_climate`` (#1172)."""
+    from open_garden_planner.services.climate_service import get_climate_service
+
+    return get_climate_service().lookup_frost_dates(latitude, longitude)
+
+
+def fetch_location_climate(request: ClimateLookupRequest) -> dict[str, Any]:
+    """Fetch frost dates, hardiness zone and time zone for coordinates (phase 2, #1172).
+
+    Raises:
+        NetworkFetchError: ``fetch_failed`` with a fixed sentence (no lower-layer text).
+    """
+    try:
+        data = lookup_climate_frost_data(request.latitude, request.longitude)
+    except Exception:
+        logger.warning("Climate lookup failed for (%.4f, %.4f)", request.latitude, request.longitude)
+        raise NetworkFetchError(
+            "fetch_failed",
+            "Could not look up frost dates and climate data for those coordinates "
+            "(offline or Open-Meteo service unavailable).",
+        ) from None
+    return {
+        "last_spring_frost": data.last_spring_frost,
+        "first_fall_frost": data.first_fall_frost,
+        "hardiness_zone": data.hardiness_zone,
+        "timezone": data.timezone,
+        "source": str(data.data_source or "open_meteo_era5"),
+    }

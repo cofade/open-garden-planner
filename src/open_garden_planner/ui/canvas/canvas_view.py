@@ -1023,19 +1023,15 @@ class CanvasView(QGraphicsView):
         """The command manager for undo/redo."""
         return self._command_manager
 
-    def add_item(self, item: QGraphicsItem, item_type: str = "item") -> CreateItemCommand:
-        """Add an item to the scene with undo support.
-
-        Args:
-            item: The graphics item to add
-            item_type: Description for undo (e.g., "rectangle", "polygon")
-
-        Returns:
-            The executed CreateItemCommand. A tool that may still cancel the
-            placement (the Text tool on an empty annotation, #827) keeps the
-            exact command so it can hand it to ``CommandManager.discard``.
-        """
-        command = CreateItemCommand(self.scene(), item, item_type)
+    def add_item(
+        self,
+        item: QGraphicsItem,
+        item_type: str = "item",
+        *,
+        linked_items: list[QGraphicsItem] | None = None,
+    ) -> CreateItemCommand:
+        """Add an item (and any linked siblings, e.g. a HOUSE roof ridge) with undo support."""
+        command = CreateItemCommand(self.scene(), item, item_type, linked_items=linked_items)
         self._command_manager.execute(command)
         return command
 
@@ -2684,31 +2680,61 @@ class CanvasView(QGraphicsView):
         species_name: str = "",
         plant_category: PlantCategory | None = None,
         species_dict: dict[str, Any] | None = None,
-    ) -> CircleItem:
-        """Create a plant item directly at scene_pos with auto-parenting and undo support.
+    ) -> CircleItem | None:
+        """Create a plant item directly at scene_pos via the ``place_plant`` operation (#1179).
 
         Shared canonical drop path for gallery drops and Plant Lists panel drops.
         """
-        from open_garden_planner.core.commands import CreateItemCommand
+        from open_garden_planner.core.operations import OperationRefused
         from open_garden_planner.core.tools import ToolType as TT
-        from open_garden_planner.ui.plant_creation import build_plant
+        from open_garden_planner.ui.canvas.items import CircleItem
+        from open_garden_planner.ui.operations.objects import place_plant
 
         self.set_active_tool(tool_type)
         if self._snap_enabled:
             scene_pos = self.snap_point(scene_pos)
-        item = build_plant(self._canvas_scene, scene_pos, obj_type, radius,
-                           species_name=species_name, plant_category=plant_category,
-                           species_dict=species_dict,
-                           auto_assign=self.auto_assign_permaculture_layers)
 
-        # One undo step with auto-parenting (CreateItemCommand handles _auto_parent_plant)
-        cmd = CreateItemCommand(self._canvas_scene, item)
-        self._command_manager.execute(cmd)
+        try:
+            result = place_plant(
+                self.operation_context,
+                x=scene_pos.x(),
+                y=scene_pos.y(),
+                object_type=obj_type.name,
+                species=species_name or None,
+                diameter_cm=radius * 2.0,
+                plant_category=plant_category.name if plant_category is not None else None,
+                species_record=species_dict,
+            )
+        except OperationRefused as refused:
+            messages = {
+                "locked_layer": self.tr(
+                    "The active layer is locked; unlock it before placing a plant."
+                ),
+                "outside_plan": self.tr(
+                    "Drop the plant inside the garden plan boundary."
+                ),
+            }
+            self.set_status_message(
+                messages.get(refused.code, self.tr("Could not place the plant here."))
+            )
+            self.set_active_tool(TT.SELECT)
+            return None
+
+        created_id = result["item_id"]
+        item: CircleItem | None = None
+        for candidate in self._canvas_scene.items():
+            if (
+                isinstance(candidate, CircleItem)
+                and str(getattr(candidate, "item_id", "")) == created_id
+            ):
+                item = candidate
+                break
 
         # Switch to select tool and select the new item
         self.set_active_tool(TT.SELECT)
         self._canvas_scene.clearSelection()
-        item.setSelected(True)
+        if item is not None:
+            item.setSelected(True)
         return item
 
     def dropEvent(self, event) -> None:

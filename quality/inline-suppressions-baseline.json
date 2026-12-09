@@ -1,0 +1,327 @@
+{
+  "per_file": {
+    "src/open_garden_planner/agent_api/creates.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/agent_api/domain.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/agent_api/edits.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/agent_api/exports.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/agent_api/history.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/agent_api/mapping.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/agent_api/queries.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/agent_api/render.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/agent_api/schema.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/app/application.py": {
+      "type_ignore": 7
+    },
+    "src/open_garden_planner/app/paths.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/app/settings.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/core/auto_constraint.py": {
+      "type_ignore": 3
+    },
+    "src/open_garden_planner/core/cad_geometry.py": {
+      "type_ignore": 9
+    },
+    "src/open_garden_planner/core/commands.py": {
+      "type_ignore": 84
+    },
+    "src/open_garden_planner/core/heatmap_render.py": {
+      "type_ignore": 2
+    },
+    "src/open_garden_planner/core/item_geometry.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/core/mirror_geometry.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/core/parametric_eval.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/core/phenology.py": {
+      "type_ignore": 4
+    },
+    "src/open_garden_planner/core/plant_art/traits3d.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/core/reference_points.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/core/scene3d/__init__.py": {
+      "noqa": 3
+    },
+    "src/open_garden_planner/core/scene3d/context.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/core/scene3d/drape.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/core/scene3d/polygon.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/core/scene3d/selection.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/core/scene3d/sync.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/core/scene3d/walk.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/core/shadow_geometry.py": {
+      "pragma_no_cover": 1
+    },
+    "src/open_garden_planner/core/shape_split.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/core/snap/providers/anchor.py": {
+      "noqa": 3
+    },
+    "src/open_garden_planner/core/snap/providers/intersection.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/core/snap/providers/midpoint.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/core/snap/providers/nearest.py": {
+      "noqa": 1,
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/core/snap/providers/perpendicular.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/core/snap/providers/tangent.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/core/tools/base_tool.py": {
+      "noqa": 2
+    },
+    "src/open_garden_planner/core/tools/constraint_tool.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/core/tools/corner_edit_base.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/core/tools/split_tool.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/core/units.py": {
+      "pragma_no_cover": 1
+    },
+    "src/open_garden_planner/main.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/services/export_service.py": {
+      "type_ignore": 2
+    },
+    "src/open_garden_planner/services/shopping_list_service.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/services/update_checker.py": {
+      "nosec": 1
+    },
+    "src/open_garden_planner/services/weather_service.py": {
+      "nosec": 1
+    },
+    "src/open_garden_planner/ui/canvas/arrange.py": {
+      "type_ignore": 6
+    },
+    "src/open_garden_planner/ui/canvas/canvas_scene.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/ui/canvas/canvas_view.py": {
+      "noqa": 1,
+      "type_ignore": 5
+    },
+    "src/open_garden_planner/ui/canvas/drag_constraints.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/ui/canvas/geometry_apply.py": {
+      "type_ignore": 23
+    },
+    "src/open_garden_planner/ui/canvas/geometry_inspect.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/ui/canvas/items/callout_item.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/ui/canvas/items/circle_item.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/ui/canvas/items/edit_decoration.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/ui/canvas/items/garden_item.py": {
+      "noqa": 2,
+      "type_ignore": 16
+    },
+    "src/open_garden_planner/ui/canvas/items/group_item.py": {
+      "noqa": 2,
+      "type_ignore": 2
+    },
+    "src/open_garden_planner/ui/canvas/items/halo_text.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/ui/canvas/items/handle_geometry.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/ui/canvas/items/resize_handle.py": {
+      "type_ignore": 7
+    },
+    "src/open_garden_planner/ui/canvas/items/vertex_handles.py": {
+      "type_ignore": 34
+    },
+    "src/open_garden_planner/ui/canvas/roof_ridge_link.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/ui/canvas/sun_heatmap.py": {
+      "noqa": 2
+    },
+    "src/open_garden_planner/ui/constraint_presentation.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/ui/constraint_solving.py": {
+      "type_ignore": 2
+    },
+    "src/open_garden_planner/ui/dialogs/companion_check_dialog.py": {
+      "type_ignore": 2
+    },
+    "src/open_garden_planner/ui/dialogs/seed_inventory_dialog.py": {
+      "noqa": 2
+    },
+    "src/open_garden_planner/ui/dialogs/succession_plan_dialog.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/ui/operations/recipes.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/ui/panels/companion_panel.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/ui/panels/crop_rotation_panel.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/ui/panels/plant_database_panel.py": {
+      "pragma_no_cover": 1,
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/ui/panels/plant_lists_panel.py": {
+      "noqa": 1,
+      "pragma_no_cover": 1
+    },
+    "src/open_garden_planner/ui/panels/properties_panel.py": {
+      "noqa": 1,
+      "type_ignore": 17
+    },
+    "src/open_garden_planner/ui/plant_species_assignment.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/ui/view3d/analysis_controller.py": {
+      "noqa": 5
+    },
+    "src/open_garden_planner/ui/view3d/growth_jump.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/ui/view3d/init_guard.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/ui/view3d/look_controller.py": {
+      "noqa": 7
+    },
+    "src/open_garden_planner/ui/view3d/orbit_input.py": {
+      "noqa": 2
+    },
+    "src/open_garden_planner/ui/view3d/quick3d/adapter_info.py": {
+      "noqa": 4
+    },
+    "src/open_garden_planner/ui/view3d/quick3d/cloud_volume.py": {
+      "type_ignore": 2
+    },
+    "src/open_garden_planner/ui/view3d/quick3d/geometry.py": {
+      "type_ignore": 3
+    },
+    "src/open_garden_planner/ui/view3d/quick3d/ground_tiles.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/ui/view3d/quick3d/host.py": {
+      "noqa": 5
+    },
+    "src/open_garden_planner/ui/view3d/quick3d/patterns.py": {
+      "type_ignore": 2
+    },
+    "src/open_garden_planner/ui/view3d/quick3d/qt_messages.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/ui/view3d/quick3d/runlog.py": {
+      "noqa": 9
+    },
+    "src/open_garden_planner/ui/view3d/quick3d/selftest.py": {
+      "noqa": 4
+    },
+    "src/open_garden_planner/ui/view3d/snapshot.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/ui/view3d/sync_controller.py": {
+      "noqa": 10
+    },
+    "src/open_garden_planner/ui/view3d/tour_dialog.py": {
+      "noqa": 2,
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/ui/view3d/tour_recorder.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/ui/view3d/walk_mode.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/ui/view3d/wipe.py": {
+      "noqa": 4
+    },
+    "src/open_garden_planner/ui/view3d/workspace.py": {
+      "noqa": 24
+    },
+    "src/open_garden_planner/ui/view3d/workspace_capture.py": {
+      "noqa": 5
+    },
+    "src/open_garden_planner/ui/view3d/workspace_living.py": {
+      "noqa": 3
+    },
+    "src/open_garden_planner/ui/view3d/workspace_selection.py": {
+      "noqa": 1
+    },
+    "src/open_garden_planner/ui/view3d/workspace_walk.py": {
+      "noqa": 2
+    },
+    "src/open_garden_planner/ui/views/planting_calendar_view.py": {
+      "noqa": 3,
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/ui/widgets/collapsible_panel.py": {
+      "type_ignore": 1
+    },
+    "src/open_garden_planner/ui/widgets/constraint_toolbar.py": {
+      "noqa": 1,
+      "type_ignore": 1
+    }
+  },
+  "schema_version": 1
+}

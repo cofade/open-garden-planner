@@ -389,7 +389,7 @@ def add_plant_list_entry(
             "write_failed",
             f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
         ) from None
-    if entry is None:  # pragma: no cover - the list was checked above
+    if entry is None:
         raise OperationRefused("unknown_list", f"No plant list has the id {list_id!r}.")
     return {"action": "add_plant_list_entry", "list_id": found.id, "entry_id": entry.id, "detail": ""}
 
@@ -708,7 +708,7 @@ def _clean_seed_value(name: str, value: object) -> Any:
         return _number(value, name, 1, 365, integer=True)
     if name == "viability_shelf_life_override":
         return _number(value, name, 1, 50, integer=True)
-    raise OperationRefused(  # pragma: no cover - SEED_FIELDS and the branches agree
+    raise OperationRefused(
         "unknown_field", f"{name} is not a seed packet field."
     )
 
@@ -955,7 +955,7 @@ def _clean_plant_value(name: str, value: object) -> Any:
                 "invalid_value", f"{name} must be one of {', '.join(allowed_c)}, not {value!r}."
             )
         return value
-    raise OperationRefused(  # pragma: no cover - PLANT_FIELDS and the branches agree
+    raise OperationRefused(
         "unknown_field", f"{name} is not a species field."
     )
 

@@ -915,6 +915,73 @@ class Workspace(QWidget):
         self._camera.frame(controller.plan_bounds(), self._aspect())
         self._start_camera()
 
+    def set_camera_pose(
+        self,
+        *,
+        target_x_cm: float | None = None,
+        target_y_cm: float | None = None,
+        distance_cm: float | None = None,
+        azimuth_deg: float | None = None,
+        elevation_deg: float | None = None,
+        eye_x_cm: float | None = None,
+        eye_y_cm: float | None = None,
+        heading_deg: float | None = None,
+    ) -> dict[str, Any]:
+        """Set the live 3D camera pose (orbit or walk) and push it to the host (#1173)."""
+        from open_garden_planner.core.scene3d.walk import WalkState
+
+        walk = self._walk
+        if self.walking and walk is not None and walk.state is not None:
+            st = walk.state
+            new_east = st.east if eye_x_cm is None else float(eye_x_cm)
+            new_north = st.north if eye_y_cm is None else float(eye_y_cm)
+            new_yaw = st.yaw_deg if heading_deg is None else (float(heading_deg) % 360.0)
+            walk.place(
+                WalkState(new_east, new_north, new_yaw, st.pitch_deg, 0.0, (new_east, new_north))
+            )
+            self._apply_camera()
+            final = walk.state
+            pose = self._camera.pose
+            return {
+                "mode": "walk",
+                "target_x_cm": float(pose.target[0]),
+                "target_y_cm": float(pose.target[1]),
+                "distance_cm": float(pose.distance_cm),
+                "azimuth_deg": float(pose.yaw_deg % 360.0),
+                "elevation_deg": float(pose.pitch_deg),
+                "eye_x_cm": float(final.east) if final is not None else new_east,
+                "eye_y_cm": float(final.north) if final is not None else new_north,
+                "heading_deg": float(final.yaw_deg % 360.0) if final is not None else new_yaw,
+            }
+
+        cur = self._camera.pose
+        new_target: tuple[float, float] | None = None
+        if target_x_cm is not None or target_y_cm is not None:
+            new_target = (
+                cur.target[0] if target_x_cm is None else float(target_x_cm),
+                cur.target[1] if target_y_cm is None else float(target_y_cm),
+            )
+        pose = self._camera.set_pose(
+            target=new_target,
+            distance_cm=distance_cm,
+            yaw_deg=azimuth_deg,
+            pitch_deg=elevation_deg,
+            snap=True,
+        )
+        self._camera_timer.stop()
+        self._apply_camera()
+        return {
+            "mode": "orbit",
+            "target_x_cm": float(pose.target[0]),
+            "target_y_cm": float(pose.target[1]),
+            "distance_cm": float(pose.distance_cm),
+            "azimuth_deg": float(pose.yaw_deg % 360.0),
+            "elevation_deg": float(pose.pitch_deg),
+            "eye_x_cm": None,
+            "eye_y_cm": None,
+            "heading_deg": None,
+        }
+
     def adopt_mode_switch(self) -> QWidget:
         """Hand the Plan / 3D / Split row to the window that hosts the workspace.
 

@@ -112,13 +112,14 @@ def search_plant_catalog(ctx: OpContext, *, text: str, limit: int = 20) -> dict[
     undo="not_undoable", reason=PREPARE_REASON,
 )
 def prepare_plant_search(
-    ctx: OpContext, *, query: str, limit: int = 10  # noqa: ARG001  (app-wide data and settings only)
+    ctx: OpContext, *, query: str, limit: int = 10
 ) -> dict[str, Any]:
     """Phase 1 of ``search_plants_online``: the search text and the configured databases.
 
     Refuses when no online plant database has a key (``PlantAPIManager.search`` would
     otherwise answer an empty list, indistinguishable from "no match").
     """
+    del ctx
     from open_garden_planner.services.network_fetch import PlantSearchRequest
     from open_garden_planner.services.plant_api.manager import PlantAPIManager
 
@@ -275,13 +276,14 @@ def apply_species_record(
     undo="not_undoable", reason=PREPARE_REASON,
 )
 def prepare_companion_fetch(
-    ctx: OpContext, *, species_name: str, force: bool = False  # noqa: ARG001  (app-wide data and settings only)
+    ctx: OpContext, *, species_name: str, force: bool = False
 ) -> dict[str, Any]:
     """Phase 1 of a companion fetch: the cached answer, or a configured Permapeople client.
 
     The companion panel's order: the cache first (unless ``force``), then the
     credentials. A cached answer needs no key and no request.
     """
+    del ctx
     from open_garden_planner.services.companion_cache import get_cached_companions
     from open_garden_planner.services.network_fetch import CompanionRequest
     from open_garden_planner.services.plant_api.permapeople_client import PermapeopleClient
@@ -456,7 +458,7 @@ def prepare_satellite_background(
     undo="not_undoable", reason=PREPARE_REASON,
 )
 def prepare_address_lookup(
-    ctx: OpContext | None, *, address: str, api_key: str = ""  # noqa: ARG001  (GUI-only)
+    ctx: OpContext | None, *, address: str, api_key: str = ""
 ) -> dict[str, Any]:
     """Phase 1 of the Set Georeference address lookup (#1041, ADR-088).
 
@@ -465,6 +467,7 @@ def prepare_address_lookup(
     HTTP request runs here; the worker calls ``geocoding_service.geocode_address``. An
     assistant must not be able to send a street address or spend Geocoding quota.
     """
+    del ctx
     from open_garden_planner.config.settings import get_settings
     from open_garden_planner.services.geocoding_service import (
         MAX_ADDRESS_CHARS,
@@ -690,4 +693,42 @@ def apply_satellite_background(
         "meters_per_pixel": image.meters_per_pixel,
         "source": image.source,
         "attribution": image.attribution,
+    }
+
+
+@operation(
+    domain="network", effect="network", gate="write_token",
+    undo="not_undoable", reason=PREPARE_REASON,
+)
+def prepare_location_climate(
+    ctx: OpContext, *, latitude: float, longitude: float
+) -> dict[str, Any]:
+    """Phase 1 of ``lookup_location_climate`` (#1172): validate GPS coordinates."""
+    import math
+
+    from open_garden_planner.services.network_fetch import ClimateLookupRequest
+
+    del ctx
+    if (
+        not isinstance(latitude, (int, float))
+        or isinstance(latitude, bool)
+        or not math.isfinite(latitude)
+        or not (-90.0 <= latitude <= 90.0)
+    ):
+        raise OperationRefused(
+            "invalid_latitude",
+            "latitude must be a finite number between -90 and 90 degrees.",
+        )
+    if (
+        not isinstance(longitude, (int, float))
+        or isinstance(longitude, bool)
+        or not math.isfinite(longitude)
+        or not (-180.0 <= longitude <= 180.0)
+    ):
+        raise OperationRefused(
+            "invalid_longitude",
+            "longitude must be a finite number between -180 and 180 degrees.",
+        )
+    return {
+        "request": ClimateLookupRequest(latitude=float(latitude), longitude=float(longitude))
     }

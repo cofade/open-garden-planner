@@ -94,6 +94,7 @@ def resize_object(
         unique,
     )
 
+
     item = resolve_item(ctx, item_id, allow_group_member=True, include_curves=True)
     type_name = object_type_name(item)
     from open_garden_planner.ui.canvas.items.construction_item import (
@@ -115,12 +116,14 @@ def resize_object(
             )
         else:
             hint = (
-                "Polygons and polylines are vertex-backed - use get_geometry and set_vertex; "
+                "Polygons can be scaled in one step with scale_polygon (or edited per vertex "
+                "with get_geometry and set_vertex); polylines use set_vertex; "
                 "a group is resized by addressing its members individually."
             )
         raise ValueError(
-            f"{item_id} is {indefinite_article(type_name)} {type_name}, which has no "
-            f"width/height box, so resize_object cannot resize it. {hint}"
+            f"{item_id} is {indefinite_article(type_name)} {type_name} (vertex-backed or "
+            f"non-box geometry), which has no width/height box, so resize_object cannot "
+            f"resize it. {hint}"
         )
 
     constrained = require_constrained_edit(ctx, item, item_id, "resize_object")
@@ -176,6 +179,174 @@ def resize_object(
         "width": None if is_round else new_width,
         "height": None if is_round else new_height,
         "radius": (new_width / 2.0) if is_round else None,
+        "moved_objects": moved_objects(ctx, before),
+    }
+
+
+_SCALE_POLYGON_ANCHORS = (
+    "center",
+    "top_left",
+    "top_center",
+    "top_right",
+    "middle_left",
+    "middle_right",
+    "bottom_left",
+    "bottom_center",
+    "bottom_right",
+)
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def scale_polygon(
+    ctx: OpContext,
+    *,
+    item_id: str,
+    new_width_cm: float | None = None,
+    new_height_cm: float | None = None,
+    anchor: str = "center",
+) -> dict[str, Any]:
+    """Scale a polygon's bounding box in ONE undo step (#1171, ADR-084).
+
+    Pushes the same ``ResizeItemCommand`` with ``polygon_resize_apply`` that a
+    GUI resize-handle drag registers in ``PolygonItem._on_resize_end``.
+    """
+    import math
+
+    from open_garden_planner.core.commands import (
+        CompoundCommand,
+        ReconcileBedMembershipCommand,
+        ResizeItemCommand,
+    )
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.ui.canvas.items.polygon_item import (
+        PolygonItem,
+        polygon_resize_apply,
+    )
+    from open_garden_planner.ui.canvas.items.resize_handle import MINIMUM_SIZE_CM
+    from open_garden_planner.ui.operations.constrained import (
+        centres,
+        moved_objects,
+        unique,
+    )
+
+    item = resolve_item(ctx, item_id, allow_group_member=True, include_curves=True)
+    if not isinstance(item, PolygonItem):
+        type_name = object_type_name(item)
+        raise OperationRefused(
+            "not_a_polygon",
+            f"{item_id} is {indefinite_article(type_name)} {type_name}, not a polygon. "
+            "Use resize_object for rectangles/circles or set_vertex for polylines.",
+        )
+
+    constrained = require_constrained_edit(ctx, item, item_id, "scale_polygon")
+    if constrained:
+        require_resizable(item, item_id)
+
+    if not isinstance(anchor, str) or anchor not in _SCALE_POLYGON_ANCHORS:
+        raise OperationRefused(
+            "invalid_anchor",
+            f"anchor must be one of {', '.join(_SCALE_POLYGON_ANCHORS)}, not {anchor!r}.",
+        )
+    if new_width_cm is None and new_height_cm is None:
+        raise OperationRefused(
+            "missing_dimension",
+            "Pass at least one of new_width_cm or new_height_cm.",
+        )
+
+    init_poly = item.polygon()
+    init_rect = init_poly.boundingRect()
+    init_pos = item.pos()
+    canvas_rect = ctx.scene.canvas_rect
+
+    target_w = init_rect.width() if new_width_cm is None else new_width_cm
+    target_h = init_rect.height() if new_height_cm is None else new_height_cm
+    for label, val, limit in (
+        ("new_width_cm", target_w, max(canvas_rect.width() * 2.0, 100_000.0)),
+        ("new_height_cm", target_h, max(canvas_rect.height() * 2.0, 100_000.0)),
+    ):
+        if (
+            not isinstance(val, (int, float))
+            or isinstance(val, bool)
+            or not math.isfinite(val)
+            or val < MINIMUM_SIZE_CM
+            or val > limit
+        ):
+            raise OperationRefused(
+                "invalid_dimension",
+                f"{label} must be between {MINIMUM_SIZE_CM:g} and {limit:g} cm.",
+            )
+
+    w = float(target_w)
+    h = float(target_h)
+    if abs(w - init_rect.width()) < 1e-6 and abs(h - init_rect.height()) < 1e-6:
+        raise OperationRefused(
+            "unchanged",
+            f"Polygon {item_id} is already {w:.1f} x {h:.1f} cm; nothing to change.",
+        )
+
+    if anchor in ("top_right", "middle_right", "bottom_right"):
+        pos_dx = init_rect.width() - w
+    elif anchor in ("center", "top_center", "bottom_center"):
+        pos_dx = (init_rect.width() - w) / 2.0
+    else:
+        pos_dx = 0.0
+
+    if anchor in ("bottom_left", "bottom_center", "bottom_right"):
+        pos_dy = init_rect.height() - h
+    elif anchor in ("center", "middle_left", "middle_right"):
+        pos_dy = (init_rect.height() - h) / 2.0
+    else:
+        pos_dy = 0.0
+
+    rad = math.radians(item.rotation())
+    cos_a, sin_a = math.cos(rad), math.sin(rad)
+    scene_pos_dx = pos_dx * cos_a - pos_dy * sin_a
+    scene_pos_dy = pos_dx * sin_a + pos_dy * cos_a
+
+    scale_x = w / init_rect.width() if init_rect.width() > 0 else 1.0
+    scale_y = h / init_rect.height() if init_rect.height() > 0 else 1.0
+
+    old_vertices = [
+        {"x": init_poly.at(i).x(), "y": init_poly.at(i).y()}
+        for i in range(init_poly.count())
+    ]
+    new_vertices = [
+        {
+            "x": init_rect.x() + (init_poly.at(i).x() - init_rect.x()) * scale_x,
+            "y": init_rect.y() + (init_poly.at(i).y() - init_rect.y()) * scale_y,
+        }
+        for i in range(init_poly.count())
+    ]
+    old_geometry = {
+        "vertices": old_vertices,
+        "pos_x": init_pos.x(),
+        "pos_y": init_pos.y(),
+    }
+    new_geometry = {
+        "vertices": new_vertices,
+        "pos_x": init_pos.x() + scene_pos_dx,
+        "pos_y": init_pos.y() + scene_pos_dy,
+    }
+
+    resize_cmd = ResizeItemCommand(item, old_geometry, new_geometry, polygon_resize_apply)
+    reconcile = ReconcileBedMembershipCommand(ctx.scene, focus_parents={item.item_id})
+    final_cmd: Any = CompoundCommand([resize_cmd, reconcile])
+    followers: list[Any] = []
+    if constrained:
+        final_cmd, followers = solve_constrained_edit(ctx, final_cmd, [item], "scale_polygon")
+    before = centres(ctx, unique([item, *followers]))
+    ctx.command_manager.execute(final_cmd)
+
+    cx, cy = item_center(ctx, item)
+    return {
+        "item_id": item_id,
+        "action": "resize",
+        "undo_description": resize_cmd.english_description,
+        "x": cx,
+        "y": cy,
+        "width": w,
+        "height": h,
+        "radius": None,
         "moved_objects": moved_objects(ctx, before),
     }
 
@@ -315,6 +486,7 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
         moved_objects,
         unique,
     )
+
 
     item = resolve_item(ctx, item_id, allow_group_member=True, include_curves=True)
 
