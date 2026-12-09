@@ -411,6 +411,34 @@ def test_text_stays_text_and_names_a_generic_fallback_family(qtbot, tmp_path: Pa
     assert "'Courier New', monospace" in by_text["Courier note"]
 
 
+def test_a_haloed_label_pins_its_glyph_run_to_qt_width(qtbot, tmp_path: Path) -> None:
+    """#1029: the halo and the exported glyph run share one width.
+
+    The halo is a stroked glyph outline measured by Qt; ``QSvgGenerator`` writes the
+    run in the viewer's font metrics. ``textLength`` makes the viewer fit the run to
+    the halo's own width, so a substituted family cannot leave the halo early.
+    """
+    from PyQt6.QtGui import QFont
+
+    from open_garden_planner.ui.canvas.items.halo_text import HaloTextItem
+
+    scene = CanvasScene(width_cm=1200, height_cm=800)
+    label = HaloTextItem("A label that must fit its halo")
+    font = QFont("Arial")
+    font.setPixelSize(30)
+    label.setFont(font)
+    label.setPos(200, 400)
+    scene.addItem(label)
+
+    target = tmp_path / "halo.svg"
+    ExportService.export_to_svg(scene, target, output_width_cm=12.0)
+    svg = target.read_text(encoding="utf-8")
+    tags = re.findall(r"<text\b[^>]*>", svg)
+    assert tags
+    assert all('textLength="' in tag and 'lengthAdjust="spacingAndGlyphs"' in tag
+               for tag in tags)
+
+
 def test_cosmetic_one_pixel_pen_scales_to_svg_units_without_non_scaling_stroke(
     qtbot, tmp_path: Path
 ) -> None:

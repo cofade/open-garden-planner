@@ -206,11 +206,49 @@ def _setter(attribute: str) -> Callable[[Any, Any], None]:
     return apply
 
 
+#: The metadata key that records a fill colour the user chose explicitly. Without it
+#: a plant's fill equal to its type's default looks untouched, and the 3D recipe's
+#: canopy tint wins over the user's choice (FR-RECIPE-07, #1215).
+FILL_COLOR_EXPLICIT_KEY = "fill_color_explicit"
+
+
+@dataclass(frozen=True)
+class _FillColorState:
+    """A fill colour together with whether choosing it was explicit."""
+
+    color: QColor
+    explicit: bool
+
+
+def _fill_color_state(item: Any) -> _FillColorState:
+    metadata = getattr(item, "metadata", None)
+    return _FillColorState(
+        _fill_color(item),
+        bool(metadata.get(FILL_COLOR_EXPLICIT_KEY)) if isinstance(metadata, dict) else False,
+    )
+
+
+def _set_fill_color_explicit(item: Any, explicit: bool) -> None:
+    metadata = getattr(item, "metadata", None)
+    if not isinstance(metadata, dict):
+        return
+    if explicit:
+        metadata[FILL_COLOR_EXPLICIT_KEY] = True
+    else:
+        metadata.pop(FILL_COLOR_EXPLICIT_KEY, None)
+
+
 def _apply_fill_color(itm: Any, val: Any) -> None:
+    if isinstance(val, _FillColorState):
+        color, explicit = val.color, val.explicit
+    else:
+        color, explicit = val, None
     if hasattr(itm, "fill_color"):
-        itm.fill_color = val
+        itm.fill_color = color
     pattern = itm.fill_pattern if hasattr(itm, "fill_pattern") else FillPattern.SOLID
-    itm.setBrush(create_pattern_brush(pattern, val, getattr(itm, "fill_transform", None)))
+    itm.setBrush(create_pattern_brush(pattern, color, getattr(itm, "fill_transform", None)))
+    if explicit is not None:
+        _set_fill_color_explicit(itm, explicit)
 
 
 def _apply_fill_pattern(itm: Any, val: Any) -> None:
@@ -371,6 +409,19 @@ def _color_native(_item: Any, value: Any) -> Any:
     return color_from_text(value) if isinstance(value, str) else QColor(value)
 
 
+def _fill_color_native(item: Any, value: Any) -> Any:
+    """A chosen fill as ``_FillColorState`` — unless it is the colour already shown.
+
+    An unchanged colour is the cancelled colour dialog's path (the panel handlers are
+    called regardless): it pushes no undo step, exactly as before #1215. A *changed*
+    colour is explicit, including the type's default chosen over another colour.
+    """
+    color = _color_native(item, value)
+    if color.rgba() == _fill_color(item).rgba():
+        return color
+    return _FillColorState(color, True)
+
+
 def _fill_color(item: Any) -> QColor:
     return QColor(item.fill_color) if getattr(item, "fill_color", None) else item.brush().color()
 
@@ -409,8 +460,13 @@ _ACCESS: dict[str, _Access] = {
         stored=lambda it: it.area_label_visible, apply=_setter("area_label_visible")
     ),
     "fill_color": _Access(
-        stored=_fill_color, apply=_apply_fill_color, native=_color_native,
+        stored=_fill_color, apply=_apply_fill_color,
+        # A changed colour is an explicit choice, including the type's own default:
+        # the marker is what makes it win over the recipe tint. An unchanged colour
+        # is the cancelled dialog and pushes nothing.
+        native=_fill_color_native,
         shown=lambda it: color_to_text(_fill_color(it)),
+        undo_value=_fill_color_state,
     ),
     "fill_pattern": _Access(
         stored=lambda it: it.fill_pattern if hasattr(it, "fill_pattern") else FillPattern.SOLID,
@@ -613,6 +669,8 @@ def property_command(item: Any, key: str, value: Any, *, old: Any = _UNSET) -> C
         return None
     if old is _UNSET and access.undo_value is not None:
         before = access.undo_value(item)
+        if new == before:
+            return None
     return _command(item, spec, before, new, access.apply)
 
 
@@ -809,7 +867,7 @@ _TYPE_SHAPES: dict[str, Literal["rectangle", "ellipse", "circle", "polygon", "po
 #: What a type change replaces on a shape: the type and the new type's default
 #: look. The fill and the stroke are RESET to the new type's style (``get_style``).
 _TYPE_STATE_KEYS = ("object_type", "fill_color", "fill_pattern", "stroke_color",
-                    "stroke_width", "stroke_style")
+                    "stroke_width", "stroke_style", FILL_COLOR_EXPLICIT_KEY)
 
 
 def valid_object_types(item: Any) -> list[ObjectType]:
@@ -827,7 +885,11 @@ def _apply_type_state(itm: Any, state: dict[str, Any]) -> None:
     and the Properties panel's own path left a solid brush and pen on those 30).
     """
     for key, value in state.items():
-        if hasattr(itm, key):
+        if key == FILL_COLOR_EXPLICIT_KEY:
+            # A type change resets the fill to the new type's default: the old
+            # explicit choice is gone, and undo restores it with the old fill.
+            _set_fill_color_explicit(itm, bool(value))
+        elif hasattr(itm, key):
             setattr(itm, key, value)
     if hasattr(itm, "_setup_styling"):
         itm._setup_styling()
@@ -875,7 +937,14 @@ def object_type_command(items: Iterable[QGraphicsItem], object_type: ObjectType)
             commands.append(ChangePropertyCommand(item, "type", before, after, apply_line_look))
             continue
         style = get_style(object_type)
-        old_state = {key: getattr(item, key, None) for key in _TYPE_STATE_KEYS}
+        old_state = {
+            key: (
+                _fill_color_state(item).explicit
+                if key == FILL_COLOR_EXPLICIT_KEY
+                else getattr(item, key, None)
+            )
+            for key in _TYPE_STATE_KEYS
+        }
         new_state = {
             "object_type": object_type,
             "fill_color": style.fill_color,
@@ -883,6 +952,7 @@ def object_type_command(items: Iterable[QGraphicsItem], object_type: ObjectType)
             "stroke_color": style.stroke_color,
             "stroke_width": style.stroke_width,
             "stroke_style": style.stroke_style,
+            FILL_COLOR_EXPLICIT_KEY: False,
         }
         commands.append(
             ChangeObjectTypeCommand(item.scene(), item, old_state, new_state, _apply_type_state)

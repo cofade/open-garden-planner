@@ -140,7 +140,9 @@ def test_site_tutorial_and_reciprocal_bed_links_are_real_saved_content(slug):
     plan = load(slug)
     assert 0 < plan["location"]["latitude"] < 90
     assert plan["location"]["timezone"] == "Europe/Berlin"
-    assert set(plan["location"]["frost_dates"]) == {"last_spring_frost", "first_fall_frost"}
+    frost = plan["location"]["frost_dates"]
+    assert {"last_spring_frost", "first_fall_frost", "hardiness_zone"} <= set(frost)
+    assert plan["location"]["elevation_m"] > 0
     notes = [o for o in plan["objects"] if o["type"] == "text"]
     assert notes and all("21 Sep 2026" in o["content"] and not o.get("name") for o in notes)
     by_id = {o["item_id"]: o for o in plan["objects"]}

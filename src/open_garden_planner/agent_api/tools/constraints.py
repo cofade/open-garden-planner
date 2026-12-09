@@ -68,6 +68,11 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         CENTER and ENDPOINT 0/1; a reference point has CENTER only. Other
         objects have none (only a FIXED lock can address them).
 
+        An arc's anchors are for measuring and for a FIXED lock: a constraint
+        cannot attach to a curve (arc or Bezier), because the app's constraint
+        tools skip curves and its solver does not move one; ``add_constraint``
+        refuses a curve anchor with that reason. A Bezier curve has no anchors.
+
         Args:
             item_id: Stable UUID of the object (garden or construction geometry).
         """

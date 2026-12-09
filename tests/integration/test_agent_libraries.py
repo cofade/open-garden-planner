@@ -355,13 +355,21 @@ def test_the_custom_plants_dialog_runs_the_operations(
     dialog = CustomPlantsDialog()
     qtbot.addWidget(dialog)
     dialog._on_create_new()
+    assert libs.plants.get_all_plants() == [], "the creation is staged until OK"
+    assert dialog.table.rowCount() == 1
+    dialog.accept()
     plants = libs.plants.get_all_plants()
     assert len(plants) == 1 and plants[0][1].data_source == "custom"
+
+    dialog = CustomPlantsDialog()
+    qtbot.addWidget(dialog)
     assert dialog.table.rowCount() == 1
     dialog.table.selectRow(0)
     monkeypatch.setattr(
         QMessageBox, "question", lambda *_a, **_k: QMessageBox.StandardButton.Yes)
     dialog._on_delete()
+    assert len(libs.plants.get_all_plants()) == 1, "the deletion is staged until OK"
+    dialog.accept()
     assert libs.plants.get_all_plants() == [] and dialog.table.rowCount() == 0
 
 

@@ -66,6 +66,36 @@ def test_the_sky_band_cameras_see_every_band_they_judge(label: str, turn: float)
     assert args.sky_bands is True and args.sky == "atmosphere"
 
 
+def test_the_recipe_phase_renders_one_recipe_close_up_and_restores_the_tree(
+    tmp_path, monkeypatch
+) -> None:
+    """#1215 item 5: the board has an evidence shot of a plant carrying a recipe."""
+    from open_garden_planner.core.object_types import ObjectType
+    from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+    from open_garden_planner.ui.canvas.items.circle_item import CircleItem
+
+    args = board._parse(["--recipe", "--shots", "none"])
+    instance = board.Board(args, tmp_path, lambda *_a, **_k: None, {})
+    instance.scene = CanvasScene(width_cm=1000, height_cm=800)
+    tree = CircleItem(400, 400, 150, object_type=ObjectType.TREE)
+    tree.metadata["plant_species"] = {"max_height_cm": 500}
+    instance.scene.addItem(tree)
+
+    captured = []
+
+    def fake_shoot(shots, presets, *, metrics_key="shots"):
+        captured.extend(shots)
+        instance.metrics[metrics_key] = [{"shot": shots[0].name, "preset": presets[0]}]
+
+    monkeypatch.setattr(instance, "shoot", fake_shoot)
+    instance.recipe(["high"])
+
+    assert [shot.name for shot in captured] == ["recipe"]
+    assert instance.metrics["recipe_shots"][0]["recipe"] == "redleaf"
+    # The evidence change is the board's, not the plan's: later phases see the tree as it was.
+    assert "traits3d_override" not in (tree.metadata.get("plant_instance") or {})
+
+
 @pytest.mark.parametrize("size", [(2400.0, 1600.0), (5000.0, 4000.0), (800.0, 3000.0)])
 def test_the_shots_are_the_spikes(size: tuple[float, float]) -> None:
     """Same dates, times and cameras as the L0 board (frozen when L1.10 deleted the

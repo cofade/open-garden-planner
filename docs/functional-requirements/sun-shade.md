@@ -77,3 +77,7 @@ prefixes: ["FR-SUN"]
 - **FR-SUN-17**: One region-seam rule for the weighted map (issue #1007)
 
   - The weighted path paints each transmittance region on its own; a cell whose centre lies exactly on a seam is classified by the path that painted it, so it could take two regions' darker value (one 15-minute sample darker) or neither (a sunny cell inside a shade). Presence is taken from the union — the one path the solid sweep always painted — and a seam cell's value is settled by the even-odd point-in-polygon rule at its centre: the darkest region that contains the centre owns it. A regression test compares a two-region plan's map, sample by sample, with the union's one-path presence and holds a fake painter's double paint and miss to the geometric answer.
+- **FR-SUN-18** (#1218): The Set Garden Location dialog labels both frost fields
+  "month-day (MM-DD)" and shows a localized month-day preview beside each as the user types
+  ("15 Apr" / "15. Apr."), so a bare `10-12` can never be read as 10 December; an invalid
+  date has no preview and OK still refuses it through the shared `is_valid_frost_date` rule.

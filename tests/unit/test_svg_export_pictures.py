@@ -263,6 +263,97 @@ def test_clipped_axis_aligned_stroke_stays_editable_and_boundary_grazing_keeps_c
     assert img3.pixelColor(10, 50).name() == "#ffffff"
 
 
+@pytest.mark.parametrize(
+    "path_builder",
+    [
+        pytest.param(
+            lambda: _line_path((0.0, 0.0), (100.0, 100.0)), id="oblique"
+        ),
+        pytest.param(
+            lambda: _curve_path(), id="curved"
+        ),
+    ],
+)
+def test_oblique_and_curved_clipped_strokes_stay_editable(
+    qtbot, tmp_path: Path, path_builder
+) -> None:
+    """#1029: the remaining clipped shapes are strokes, not filled outlines."""
+    from PyQt6.QtCore import QPointF, QRectF, Qt
+    from PyQt6.QtGui import QBrush, QColor, QImage, QPainter, QPainterPath, QPen, QTransform
+    from PyQt6.QtSvg import QSvgRenderer
+
+    from open_garden_planner.services.svg_export import _Clip, _ShapeOp, _State
+
+    bounds = QRectF(20.0, 20.0, 60.0, 60.0)
+    clip_path = QPainterPath()
+    clip_path.addRect(bounds)
+    state = _State(
+        transform=QTransform(),
+        pen=QPen(QColor("#204080"), 4.0),
+        brush=QBrush(Qt.BrushStyle.NoBrush),
+        brush_origin=QPointF(),
+        opacity=1.0,
+        clip=_Clip(clip_path, bounds),
+    )
+    out = tmp_path / "clipped.svg"
+    write_svg([_ShapeOp(state, path_builder(), fillable=False)], out, 100.0, 100.0)
+    svg = out.read_text(encoding="utf-8")
+    assert 'stroke="#204080"' in svg and 'fill="none"' in svg
+
+    image = QImage(100, 100, QImage.Format.Format_ARGB32)
+    image.fill(QColor("white"))
+    painter = QPainter(image)
+    QSvgRenderer(str(out)).render(painter, QRectF(0, 0, 100, 100))
+    painter.end()
+    assert image.pixelColor(50, 50).name() == "#204080"
+    assert image.pixelColor(10, 10).name() == "#ffffff"
+
+
+def test_a_dashed_clipped_stroke_stays_a_dashed_stroke(qtbot, tmp_path: Path) -> None:
+    """#1029: a non-solid pen keeps its dash pattern instead of becoming an outline."""
+    from PyQt6.QtCore import QPointF, QRectF, Qt
+    from PyQt6.QtGui import QBrush, QColor, QPainterPath, QPen, QTransform
+
+    from open_garden_planner.services.svg_export import _Clip, _ShapeOp, _State
+
+    bounds = QRectF(20.0, 20.0, 60.0, 60.0)
+    clip_path = QPainterPath()
+    clip_path.addRect(bounds)
+    pen = QPen(QColor("#204080"), 4.0, Qt.PenStyle.DashLine)
+    state = _State(
+        transform=QTransform(),
+        pen=pen,
+        brush=QBrush(Qt.BrushStyle.NoBrush),
+        brush_origin=QPointF(),
+        opacity=1.0,
+        clip=_Clip(clip_path, bounds),
+    )
+    out = tmp_path / "dashed.svg"
+    write_svg([_ShapeOp(state, _line_path((0.0, 0.0), (100.0, 100.0)), fillable=False)],
+              out, 100.0, 100.0)
+    svg = out.read_text(encoding="utf-8")
+    assert 'stroke="#204080"' in svg and 'fill="none"' in svg
+    assert "stroke-dasharray" in svg
+
+
+def _line_path(start: tuple[float, float], end: tuple[float, float]):
+    from PyQt6.QtGui import QPainterPath
+
+    path = QPainterPath()
+    path.moveTo(*start)
+    path.lineTo(*end)
+    return path
+
+
+def _curve_path():
+    from PyQt6.QtGui import QPainterPath
+
+    path = QPainterPath()
+    path.moveTo(0.0, 50.0)
+    path.cubicTo(25.0, 0.0, 75.0, 100.0, 100.0, 50.0)
+    return path
+
+
 @pytest.mark.parametrize("alpha", [127, 255])
 def test_crossing_clipped_subpaths_preserve_rendered_opacity(qtbot, tmp_path: Path, alpha: int) -> None:
     """#1029: an opaque stroke stays editable and a translucent crossing paints once."""
@@ -299,12 +390,16 @@ def test_crossing_clipped_subpaths_preserve_rendered_opacity(qtbot, tmp_path: Pa
     assert img.pixelColor(10, 50).alpha() == 0
 
 
-def test_succession_badge_box_fits_generic_sans_serif_fallback_metrics(
-    qtbot, tmp_path: Path
+@pytest.mark.parametrize(
+    ("family", "generic"),
+    [("Arial", "sans-serif"), ("Georgia", "serif"), ("Courier New", "monospace")],
+)
+def test_succession_badge_box_fits_its_generic_fallback_metrics(
+    qtbot, tmp_path: Path, family: str, generic: str
 ) -> None:
-    """#1029: SuccessionBadgeItem fits rendered glyphs inside its box under QSvgRenderer."""
+    """#1029: SuccessionBadgeItem fits glyphs in the fallback the export writes."""
     from PyQt6.QtCore import QByteArray
-    from PyQt6.QtGui import QFontMetricsF, QImage, QPainter
+    from PyQt6.QtGui import QFont, QFontMetricsF, QImage, QPainter
     from PyQt6.QtSvg import QSvgRenderer
 
     from open_garden_planner.core.object_types import ObjectType
@@ -318,9 +413,11 @@ def test_succession_badge_box_fits_generic_sans_serif_fallback_metrics(
 
     bed = RectangleItem(0, 0, 500, 500, ObjectType.GARDEN_BED, "Bed")
     badge = SuccessionBadgeItem(bed)
+    badge.setFont(QFont(family, badge.SCREEN_POINT_SIZE))
     badge.set_lines([("Early Scarlet Globe Radish", True), ("Butterhead Lettuce", False)])
     regular, _bold = badge._paint_fonts()
     fb_reg, fb_bold = badge._fallback_fonts(regular)
+    assert fb_reg.family() == generic, (regular.family(), fb_reg.family(), generic)
     fm_fb = QFontMetricsF(fb_reg)
     fm_fb_bold = QFontMetricsF(fb_bold)
     for text, is_cur, _overflow in badge._rendered_rows():
@@ -345,7 +442,7 @@ def test_succession_badge_box_fits_generic_sans_serif_fallback_metrics(
     write_svg([op for op in dev.engine.ops if not isinstance(op, _TextOp)], pill_svg, w, h)
 
     generic_svg, replaced = re.subn(
-        rb'font-family="[^"]+"', b'font-family="sans-serif"', out_svg.read_bytes()
+        rb'font-family="[^"]+"', f'font-family="{generic}"'.encode(), out_svg.read_bytes()
     )
     assert replaced > 0
 

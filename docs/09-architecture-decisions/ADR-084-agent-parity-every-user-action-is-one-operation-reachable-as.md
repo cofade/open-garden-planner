@@ -2031,3 +2031,20 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
 - **Drawing drift & inline-suppression gate:** `PolygonTool` commits a ridge-bearing building and its roof ridge in one undo step (#1179). Inline suppressions (`# type: ignore`, `# pragma: no cover`, `# noqa`, `# nosec`) were removed from all files new to epic #810 and are now shrink-only gated by `scripts/check_inline_suppressions.py` against `quality/inline-suppressions-baseline.json` (#1180).
 
 **Status:** shipped in v1.55.0 (PR #1217).
+
+### Addendum — curve anchors and staged library edits (#1134, #1219)
+
+- **`list_anchors` states what a curve anchor is for (#1134).** An arc's CENTER and
+  ENDPOINT anchors are measurable and a FIXED lock addresses the arc, but a constraint
+  cannot attach to an arc or a Bezier curve: the GUI's picker skips curves and the solver
+  does not move one, so `add_constraint` refuses a curve anchor with that reason. The tool
+  description and `AnchorListResult` now say so; the refusal and the empty Bezier list were
+  already pinned by `test_agent_constraints.py` and `test_constraint_operations.py`.
+- **The Manage Custom Plants dialog stages through the same operations (#1219).** The
+  dialog edits a private `PlantLibrary.copy_for_staging` copy; OK replays the difference
+  through `save_custom_plant` / `delete_custom_plant`, Cancel/Escape/close writes nothing.
+  The real library is never a second write path, and a failed commit keeps the staged state
+  for a retry. `scripts/agent_parity_sources.py` lists `copy_for_staging` as a reader: it
+  copies the store into a temp file and writes nothing to the real one.
+
+**Status:** shipped with the backlog package (PR to follow).

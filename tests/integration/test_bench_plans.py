@@ -43,9 +43,12 @@ class TestBenchSmall:
         scene, pm = _load("bench_small.ogp")
         # the frost dates decide whether the 3D view shows fruit and flowers on a date
         # (the L0 spike's in_frost_free_season read them) — in the format the Location dialog writes
-        assert pm.location == {"latitude": 52.52, "longitude": 13.405,
-                               "frost_dates": {"last_spring_frost": "04-09",
-                                               "first_fall_frost": "10-31"}}
+        assert pm.location == {
+            "name": "Berlin", "latitude": 52.52, "longitude": 13.405,
+            "timezone": "Europe/Berlin", "elevation_m": 37,
+            "frost_dates": {"last_spring_frost": "04-17", "first_fall_frost": "11-18",
+                            "hardiness_zone": "8a"},
+        }
         assert (scene.width_cm, scene.height_cm) == (2400.0, 1600.0)
 
     def test_contains_every_3d_object_class(self, qtbot) -> None:

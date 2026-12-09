@@ -555,6 +555,60 @@ def _draw_clipped_outline(
     painter.drawPath(outline)
 
 
+def _draw_clipped_centerline(
+    painter: QPainter,
+    state: _State,
+    path: QPainterPath,
+    clip: _Clip,
+    half_w: float,
+) -> bool:
+    """Stroke ``path`` clipped to a rectangular clip, keeping it an editable stroke.
+
+    The centre line is intersected with the clip shrunk by half the stroke width, so
+    the stroke painted round it stays inside the original clip. An oblique or curved
+    cut ends in a flat cap rather than the outline's exact angled edge — the issue's
+    accepted "small endpoint error" — but the result is still a stroke a user can
+    edit, not a filled outline. A non-solid pen keeps its dash pattern. Returns False
+    when no rectangle is available (the caller then falls back to the exact outline).
+    """
+    rect = clip.rect
+    if rect is None:
+        return False
+    inner = rect.adjusted(half_w, half_w, -half_w, -half_w)
+    if inner.width() <= _EPSILON or inner.height() <= _EPSILON:
+        return False
+    if state.pen.capStyle() != Qt.PenCapStyle.FlatCap:
+        # A round or square cap on an endpoint the clip does not touch would be
+        # lost by stroking the intersected centre line; the exact outline keeps it.
+        for sub in _split_subpaths(path):
+            mapped = state.transform.map(sub)
+            if mapped.elementCount() == 0:
+                continue
+            for point in (mapped.elementAt(0), mapped.elementAt(mapped.elementCount() - 1)):
+                if inner.contains(QPointF(point.x, point.y)):
+                    return False
+    device_path = state.transform.map(path)
+    inner_path = QPainterPath()
+    inner_path.addRect(inner)
+    clipped = device_path.intersected(inner_path)
+    if clipped.isEmpty():
+        # The centre line lies within half a stroke of the clip edge (the grazing
+        # case the axis-aligned path also refuses): the exact outline keeps the
+        # inside half of the stroke, which stroking the empty centre line would lose.
+        return False
+    device_pen = QPen(state.pen)
+    device_pen.setCosmetic(False)
+    device_pen.setWidthF(2.0 * half_w)
+    # The cut ends are flat; a round/square cap belongs to an untouched endpoint
+    # inside the clip, and those rare paths fall back to the exact outline below.
+    device_pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+    painter.setWorldTransform(QTransform())
+    painter.setPen(device_pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawPath(clipped)
+    return True
+
+
 def _replay_stroke(
     painter: QPainter,
     state: _State,
@@ -585,19 +639,27 @@ def _replay_stroke(
             )
         )
     )
-    if not can_clip_segment or clip.rect is None:
+    half_w = _stroke_half_width(pen, state.transform, cosmetic_scale)
+    if not can_clip_segment:
+        if _draw_clipped_centerline(painter, state, path, clip, half_w):
+            return
         _draw_clipped_outline(painter, state, path, clip, cosmetic_scale)
         return
-    half_w = _stroke_half_width(pen, state.transform, cosmetic_scale)
+    clip_rect = clip.rect
+    assert clip_rect is not None  # can_clip_segment refused a clip without one
     clipped = QPainterPath()
     for sub in subpaths:
         seg = _clip_axis_aligned_segment(
             state.transform.map(sub),
-            clip.rect,
+            clip_rect,
             half_w,
             flat_cap=pen.capStyle() == Qt.PenCapStyle.FlatCap,
         )
         if seg is None:
+            # An oblique or curved piece: keep the stroke editable with the general
+            # centre-line clip instead of falling all the way back to a filled outline.
+            if _draw_clipped_centerline(painter, state, path, clip, half_w):
+                return
             _draw_clipped_outline(painter, state, path, clip, cosmetic_scale)
             return
         clipped.moveTo(seg[0], seg[1])
@@ -695,7 +757,13 @@ def _replay(
 # The file
 # ---------------------------------------------------------------------------
 
-def _generic_family(family: str) -> str:
+def generic_font_family(family: str) -> str:
+    """The SVG generic family a font family falls back to (serif, monospace, sans-serif).
+
+    One rule for the export's ``font-family`` fallback and for anything that must
+    measure the same fallback before writing (the succession badge, #1029): a
+    substituted family measured with a different generic would overflow its box.
+    """
     name = family.lower()
     if name in _SERIF_FAMILIES or ("serif" in name and "sans" not in name):
         return "serif"
@@ -794,8 +862,38 @@ def _dedupe_picture_uses(text: str) -> str:
     return tag_pattern.sub(replace, text)
 
 
-def _finish_svg(file_path: Path, width_mm: float, height_mm: float) -> None:
-    """State the physical size exactly and give every font a generic fallback."""
+def _pin_text_lengths(text: str, text_ops: list[_TextOp]) -> str:
+    """Give every SVG ``<text>`` the width Qt laid its glyph run out at (#1029).
+
+    ``QSvgGenerator`` writes the glyph run in the viewer's own font metrics; a
+    substituted family can then run wider than the halo the item painted from Qt's
+    metrics, so the halo ends early. ``textLength`` + ``lengthAdjust`` make the
+    viewer fit the run to the one width both sides share. The order of the
+    generator's ``<text>`` elements is the order of the recorded draws.
+    """
+    remaining = iter(text_ops)
+    pattern = re.compile(r"<text\b([^>]*)>")
+
+    def annotate(match: re.Match[str]) -> str:
+        op = next(remaining, None)
+        attrs = match.group(1)
+        if op is None or "textLength=" in attrs or op.bounds.width() <= 0.0:
+            return match.group(0)
+        return (
+            f'<text{attrs} textLength="{op.bounds.width():g}" '
+            f'lengthAdjust="spacingAndGlyphs">'
+        )
+
+    return pattern.sub(annotate, text)
+
+
+def _finish_svg(
+    file_path: Path,
+    width_mm: float,
+    height_mm: float,
+    text_ops: list[_TextOp] | None = None,
+) -> None:
+    """State the physical size, pin each text run's width and add font fallbacks."""
     text = file_path.read_text(encoding="utf-8")
 
     def size(match: re.Match[str]) -> str:
@@ -810,10 +908,12 @@ def _finish_svg(file_path: Path, width_mm: float, height_mm: float) -> None:
     def family(match: re.Match[str]) -> str:
         name = match.group(1)
         if name not in fallbacks:
-            fallbacks[name] = _generic_family(name)
+            fallbacks[name] = generic_font_family(name)
         return f"font-family=\"'{name}', {fallbacks[name]}\""
 
     text = re.sub(r'font-family="([^",\']+)"', family, text)
+    if text_ops:
+        text = _pin_text_lengths(text, text_ops)
     text = _dedupe_picture_uses(text)
     file_path.write_text(text, encoding="utf-8")
 
@@ -879,4 +979,9 @@ def write_svg(
         )
     finally:
         painter.end()
-    _finish_svg(file_path, width / units_per_inch * 25.4, height / units_per_inch * 25.4)
+    _finish_svg(
+        file_path,
+        width / units_per_inch * 25.4,
+        height / units_per_inch * 25.4,
+        [op for op in ops if isinstance(op, _TextOp)],
+    )

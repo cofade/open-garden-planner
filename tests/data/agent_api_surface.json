@@ -4369,7 +4369,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "List every anchor of one object: the points constraints attach to.\n\n        Each anchor has an anchor_type, an anchor_index, its current scene\n        position (centimetres, CAD Y-up: a positive y is NORTH) and a compass\n        word measured from the object's centre in the plan. A rectangle has\n        CENTER, four EDGE anchors (index 0) and CORNER 0-3; note that a\n        rectangle's EDGE_TOP and corners 0/1 are its local \"top\", which on the\n        plan is its SOUTH side when it is not rotated: trust the compass word,\n        not the name. Circles and ellipses have CENTER and four EDGE anchors;\n        a polygon has CENTER, CORNER i and one EDGE anchor per edge (edge i\n        runs from corner i to corner i+1); a polyline has CENTER, ENDPOINT i\n        and one EDGE anchor per segment; construction lines and arcs have\n        CENTER and ENDPOINT 0/1; a reference point has CENTER only. Other\n        objects have none (only a FIXED lock can address them).\n\n        Args:\n            item_id: Stable UUID of the object (garden or construction geometry).\n        ",
+          "description": "List every anchor of one object: the points constraints attach to.\n\n        Each anchor has an anchor_type, an anchor_index, its current scene\n        position (centimetres, CAD Y-up: a positive y is NORTH) and a compass\n        word measured from the object's centre in the plan. A rectangle has\n        CENTER, four EDGE anchors (index 0) and CORNER 0-3; note that a\n        rectangle's EDGE_TOP and corners 0/1 are its local \"top\", which on the\n        plan is its SOUTH side when it is not rotated: trust the compass word,\n        not the name. Circles and ellipses have CENTER and four EDGE anchors;\n        a polygon has CENTER, CORNER i and one EDGE anchor per edge (edge i\n        runs from corner i to corner i+1); a polyline has CENTER, ENDPOINT i\n        and one EDGE anchor per segment; construction lines and arcs have\n        CENTER and ENDPOINT 0/1; a reference point has CENTER only. Other\n        objects have none (only a FIXED lock can address them).\n\n        An arc's anchors are for measuring and for a FIXED lock: a constraint\n        cannot attach to a curve (arc or Bezier), because the app's constraint\n        tools skip curves and its solver does not move one; ``add_constraint``\n        refuses a curve anchor with that reason. A Bezier curve has no anchors.\n\n        Args:\n            item_id: Stable UUID of the object (garden or construction geometry).\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -4436,7 +4436,7 @@
             "description": "Result of ``list_anchors`` (#819).",
             "properties": {
               "anchors": {
-                "description": "Every anchor of the object, in the order the app computes them. Empty for an object constraints cannot address (only FIXED takes it).",
+                "description": "Every anchor of the object, in the order the app computes them. Empty for an object constraints cannot address (only FIXED takes it). An arc's anchors can be measured and locked, but a constraint cannot attach to a curve; add_constraint refuses one with that reason.",
                 "items": {
                   "$ref": "#/$defs/ObjectAnchor"
                 },
@@ -25340,7 +25340,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "List every anchor of one object: the points constraints attach to.\n\n        Each anchor has an anchor_type, an anchor_index, its current scene\n        position (centimetres, CAD Y-up: a positive y is NORTH) and a compass\n        word measured from the object's centre in the plan. A rectangle has\n        CENTER, four EDGE anchors (index 0) and CORNER 0-3; note that a\n        rectangle's EDGE_TOP and corners 0/1 are its local \"top\", which on the\n        plan is its SOUTH side when it is not rotated: trust the compass word,\n        not the name. Circles and ellipses have CENTER and four EDGE anchors;\n        a polygon has CENTER, CORNER i and one EDGE anchor per edge (edge i\n        runs from corner i to corner i+1); a polyline has CENTER, ENDPOINT i\n        and one EDGE anchor per segment; construction lines and arcs have\n        CENTER and ENDPOINT 0/1; a reference point has CENTER only. Other\n        objects have none (only a FIXED lock can address them).\n\n        Args:\n            item_id: Stable UUID of the object (garden or construction geometry).\n        ",
+          "description": "List every anchor of one object: the points constraints attach to.\n\n        Each anchor has an anchor_type, an anchor_index, its current scene\n        position (centimetres, CAD Y-up: a positive y is NORTH) and a compass\n        word measured from the object's centre in the plan. A rectangle has\n        CENTER, four EDGE anchors (index 0) and CORNER 0-3; note that a\n        rectangle's EDGE_TOP and corners 0/1 are its local \"top\", which on the\n        plan is its SOUTH side when it is not rotated: trust the compass word,\n        not the name. Circles and ellipses have CENTER and four EDGE anchors;\n        a polygon has CENTER, CORNER i and one EDGE anchor per edge (edge i\n        runs from corner i to corner i+1); a polyline has CENTER, ENDPOINT i\n        and one EDGE anchor per segment; construction lines and arcs have\n        CENTER and ENDPOINT 0/1; a reference point has CENTER only. Other\n        objects have none (only a FIXED lock can address them).\n\n        An arc's anchors are for measuring and for a FIXED lock: a constraint\n        cannot attach to a curve (arc or Bezier), because the app's constraint\n        tools skip curves and its solver does not move one; ``add_constraint``\n        refuses a curve anchor with that reason. A Bezier curve has no anchors.\n\n        Args:\n            item_id: Stable UUID of the object (garden or construction geometry).\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -25407,7 +25407,7 @@
             "description": "Result of ``list_anchors`` (#819).",
             "properties": {
               "anchors": {
-                "description": "Every anchor of the object, in the order the app computes them. Empty for an object constraints cannot address (only FIXED takes it).",
+                "description": "Every anchor of the object, in the order the app computes them. Empty for an object constraints cannot address (only FIXED takes it). An arc's anchors can be measured and locked, but a constraint cannot attach to a curve; add_constraint refuses one with that reason.",
                 "items": {
                   "$ref": "#/$defs/ObjectAnchor"
                 },
@@ -52677,7 +52677,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "List every anchor of one object: the points constraints attach to.\n\n        Each anchor has an anchor_type, an anchor_index, its current scene\n        position (centimetres, CAD Y-up: a positive y is NORTH) and a compass\n        word measured from the object's centre in the plan. A rectangle has\n        CENTER, four EDGE anchors (index 0) and CORNER 0-3; note that a\n        rectangle's EDGE_TOP and corners 0/1 are its local \"top\", which on the\n        plan is its SOUTH side when it is not rotated: trust the compass word,\n        not the name. Circles and ellipses have CENTER and four EDGE anchors;\n        a polygon has CENTER, CORNER i and one EDGE anchor per edge (edge i\n        runs from corner i to corner i+1); a polyline has CENTER, ENDPOINT i\n        and one EDGE anchor per segment; construction lines and arcs have\n        CENTER and ENDPOINT 0/1; a reference point has CENTER only. Other\n        objects have none (only a FIXED lock can address them).\n\n        Args:\n            item_id: Stable UUID of the object (garden or construction geometry).\n        ",
+          "description": "List every anchor of one object: the points constraints attach to.\n\n        Each anchor has an anchor_type, an anchor_index, its current scene\n        position (centimetres, CAD Y-up: a positive y is NORTH) and a compass\n        word measured from the object's centre in the plan. A rectangle has\n        CENTER, four EDGE anchors (index 0) and CORNER 0-3; note that a\n        rectangle's EDGE_TOP and corners 0/1 are its local \"top\", which on the\n        plan is its SOUTH side when it is not rotated: trust the compass word,\n        not the name. Circles and ellipses have CENTER and four EDGE anchors;\n        a polygon has CENTER, CORNER i and one EDGE anchor per edge (edge i\n        runs from corner i to corner i+1); a polyline has CENTER, ENDPOINT i\n        and one EDGE anchor per segment; construction lines and arcs have\n        CENTER and ENDPOINT 0/1; a reference point has CENTER only. Other\n        objects have none (only a FIXED lock can address them).\n\n        An arc's anchors are for measuring and for a FIXED lock: a constraint\n        cannot attach to a curve (arc or Bezier), because the app's constraint\n        tools skip curves and its solver does not move one; ``add_constraint``\n        refuses a curve anchor with that reason. A Bezier curve has no anchors.\n\n        Args:\n            item_id: Stable UUID of the object (garden or construction geometry).\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -52744,7 +52744,7 @@
             "description": "Result of ``list_anchors`` (#819).",
             "properties": {
               "anchors": {
-                "description": "Every anchor of the object, in the order the app computes them. Empty for an object constraints cannot address (only FIXED takes it).",
+                "description": "Every anchor of the object, in the order the app computes them. Empty for an object constraints cannot address (only FIXED takes it). An arc's anchors can be measured and locked, but a constraint cannot attach to a curve; add_constraint refuses one with that reason.",
                 "items": {
                   "$ref": "#/$defs/ObjectAnchor"
                 },

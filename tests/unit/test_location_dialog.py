@@ -186,3 +186,47 @@ class TestTypedZone:
 
         assert accepted == []
         assert shown and "Nowhere/Special" in shown[0][1]
+
+
+class TestFrostDateClarity:
+    """#1218: a bare MM-DD value must be unmistakable in every locale."""
+
+    def test_the_preview_reads_a_month_day_in_the_dialogs_locale(self, qtbot) -> None:
+        from PyQt6.QtCore import QLocale
+
+        dialog = _dialog(qtbot)
+        dialog.setLocale(QLocale(QLocale.Language.German, QLocale.Country.Germany))
+        germany = dialog._frost_date_display("10-12")
+        assert "12" in germany and "Okt" in germany
+        dialog.setLocale(QLocale(QLocale.Language.English, QLocale.Country.UnitedStates))
+        english = dialog._frost_date_display("10-12")
+        assert "12" in english and "Oct" in english
+
+    def test_the_preview_is_empty_for_an_invalid_or_empty_value(self, qtbot) -> None:
+        dialog = _dialog(qtbot)
+        assert dialog._frost_date_display("") == ""
+        assert dialog._frost_date_display("02-30") == ""
+        assert dialog._frost_date_display("not a date") == ""
+
+    def test_the_preview_updates_as_the_user_types_and_survives_populate(self, qtbot) -> None:
+        dialog = _dialog(qtbot, {
+            "latitude": 49.9,
+            "longitude": 10.9,
+            "frost_dates": {
+                "last_spring_frost": "04-24",
+                "first_fall_frost": "11-09",
+                "hardiness_zone": "8a",
+            },
+        })
+        assert dialog._spring_preview.text()
+        assert dialog._fall_preview.text()
+        dialog._spring_frost_edit.setText("05-05")
+        assert dialog._spring_preview.text() == dialog._frost_date_display("05-05")
+        dialog._spring_frost_edit.setText("")
+        assert dialog._spring_preview.text() == ""
+
+    def test_the_labels_and_placeholder_name_month_day(self, qtbot) -> None:
+        dialog = _dialog(qtbot)
+        assert "month-day" in dialog._spring_frost_edit.placeholderText()
+        labels = [label.text() for label in dialog.findChildren(type(dialog._status_label))]
+        assert any("month-day" in text.lower() for text in labels)

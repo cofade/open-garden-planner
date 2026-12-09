@@ -93,21 +93,14 @@ from open_garden_planner.ui.canvas.items import (  # noqa: E402
 )
 
 OUT_DIR = REPO / "tests" / "fixtures" / "plans"
-# Frost dates in the format the Location dialog writes and the task generator reads
-# ("MM-DD" under location["frost_dates"]). Source: WeatherSpark's typical growing
-# season for Berlin, "from around April 9 to around October 31" — the median start and
-# end of the longest non-freezing run per year (MERRA-2 reanalysis), the closest
-# published analogue of what services/climate_service.py derives from ERA5 (the median
-# last / first <= 0 °C day). The app's own lookup could not be run when this was set:
-# the archive host was blocked by the environment's egress policy. The L0 spike's 3D
-# view read them to decide whether fruit and flowers are in season (the spike was
-# deleted in Phase 17 L1.10; production plants v0 show neither, FR-3D-PLANT-04).
-# Off by one day at each end, knowingly: WeatherSpark's bounds are the first and last
-# NON-freezing days, while these keys name the last and first FROST day, so a strict
-# transcription would be 04-08 and 11-01. That is inside WeatherSpark's own "around";
-# it was left as published rather than adjusted on an inference.
-BERLIN = {"latitude": 52.52, "longitude": 13.405,
-          "frost_dates": {"last_spring_frost": "04-09", "first_fall_frost": "10-31"}}
+# The same audited Berlin climate as scripts/example_plans/sites.py (#1218): the
+# Open-Meteo ERA5 values the Location dialog returns for 52.52 N, 13.405 E, fetched on
+# 2026-12-09 (ten complete years of daily minima; the median last/first <= 0 °C day).
+# The bench plans are the family-garden example's own scene, so they carry its location.
+BERLIN = {"name": "Berlin", "latitude": 52.52, "longitude": 13.405,
+          "timezone": "Europe/Berlin", "elevation_m": 37,
+          "frost_dates": {"last_spring_frost": "04-17", "first_fall_frost": "11-18",
+                          "hardiness_zone": "8a"}}
 # A fixed planting date keeps the growth model deterministic for any sim date.
 PLANTED = date(2026, 4, 15).isoformat()
 

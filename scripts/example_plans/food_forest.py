@@ -120,7 +120,7 @@ def build():
         "21 sep 2026 · 1  Gremio: manzano → Gremios; observe los grupos y el rol de fijador sin cubrir.\n2  Plano y sol: recorra 2014–2026; observe los árboles establecidos (plantados en 2014 / 2016).\n3  Horas de sol: compare el borde sur y la sombra. Referencia Bonn; heladas ficticias.  4  Pradera de frutales: seleccione el nogal → Gremios; ásteres en el borde de su copa."), 0.65, a.NOTE_ON_LAWN, bold=True, layer=a.hint_layer(scene, SLUG))
     _orchard_meadow(scene, layers)
     manager = ProjectManager()
-    a.site(manager, "Bonn", 50.7374, 7.0982)
+    a.site(manager, "bonn")
     # Two seasons of the perennials, one of this year's sowings; nothing after 21 September.
     for key, entries in (
         ("malus domestica", [("2025-09-20", 38, "kg"), ("2025-10-04", 22, "kg", a.SWEET),

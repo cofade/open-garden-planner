@@ -159,6 +159,8 @@ DEFAULT_PLAN = REPO / "tests" / "fixtures" / "plans" / "bench_small.ogp"
 QT_ERRORS_EXIT = 4
 #: The sun a plan without a location gets in the app (FR-SUN-06) — and here.
 NO_LOCATION_SUN = SunState(elevation_deg=50.0, azimuth_deg=180.0)
+#: A sentinel for "the key was absent", so a restore removes it instead of writing None.
+_MISSING = object()
 
 
 # ── the shots ────────────────────────────────────────────────────────────────
@@ -942,13 +944,15 @@ class Board:
 
     # ── the shots ────────────────────────────────────────────────────────────
 
-    def shoot(self, shots: list[BoardShot], presets: list[str]) -> None:
+    def shoot(
+        self, shots: list[BoardShot], presets: list[str], *, metrics_key: str = "shots"
+    ) -> None:
         from open_garden_planner.core.scene3d.builders import production_registry
         from open_garden_planner.ui.view3d.quick3d.shots import PerspectiveShot
 
         registry = production_registry()
         rows: list[dict[str, Any]] = []
-        self.metrics["shots"] = rows
+        self.metrics[metrics_key] = rows
         for preset in presets:
             for shot in shots:
                 at = plan_day(shot.when_utc)         # the plan's LOCAL day (ADR-053)
@@ -970,6 +974,51 @@ class Board:
                          luma=row["mean_luma"], dark_px=row["isolated_dark_px"],
                          clipped_pct=row["clipped_pct"], failures=len(row["build_failures"]))
                 self.write()
+
+    def recipe(self, presets: list[str]) -> None:
+        """One close-up of a tree carrying a custom recipe (#1215 item 5).
+
+        The feature's visual claim is a *contrast*: the same species with a recipe
+        override must read differently. The shot gives the board a plant whose
+        ``plant_instance.traits3d_override`` names a different palette, from a
+        camera close enough to judge the canopy. The tree's metadata is restored
+        afterwards, so no later phase inherits the recipe.
+        """
+        from open_garden_planner.core.object_types import ObjectType
+
+        tree = next(
+            (
+                item for item in self.scene.items()
+                if getattr(item, "object_type", None) is ObjectType.TREE
+                and isinstance(getattr(item, "metadata", None), dict)
+                and isinstance(item.metadata.get("plant_species"), dict)
+            ),
+            None,
+        )
+        if tree is None:
+            self.log("recipe", skipped="no species tree in the plan")
+            return
+        recipe = {"palette": "redleaf"}
+        instance = tree.metadata.setdefault("plant_instance", {})
+        prior = instance.get("traits3d_override", _MISSING)
+        instance["traits3d_override"] = dict(recipe)
+        try:
+            centre = tree.sceneBoundingRect().center()
+            height = float(
+                tree.metadata["plant_species"].get("max_height_cm") or 400.0
+            )
+            eye = (centre.x() + 180.0, centre.y() - 260.0, max(180.0, height + 120.0))
+            target = (centre.x(), centre.y(), height * 0.45)
+            shot = BoardShot(
+                "recipe", datetime(2026, 6, 21, 17, 30, tzinfo=UTC), eye, target, 38.0
+            )
+            self.shoot([shot], presets, metrics_key="recipe_shots")
+            self.metrics["recipe_shots"][0]["recipe"] = "redleaf"
+        finally:
+            if prior is _MISSING:
+                instance.pop("traits3d_override", None)
+            else:
+                instance["traits3d_override"] = prior
 
     def living(self, presets: list[str]) -> None:
         """The living garden (L5, #389, ADR-070): ``living_shots`` — the weather, the
@@ -2441,6 +2490,9 @@ def _parse(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--living", action="store_true",
                         help="the living garden (L5): weather, dew, leaves, butterflies, "
                              "fireflies, garden lights")
+    parser.add_argument("--recipe", action="store_true",
+                        help="#1215: one close-up of a tree carrying a custom 3D recipe "
+                             "(the evidence shot for FR-RECIPE-07)")
     parser.add_argument("--sky", choices=("painted", "atmosphere"), default="painted",
                         help="which sky draws every frame (L7: atmosphere = Qt 6.12 SkyMaterial)")
     parser.add_argument("--list", action="store_true", help="print the shots and render nothing")
@@ -2505,6 +2557,8 @@ def run(args: argparse.Namespace, out: Path, log: Any, metrics: dict[str, Any]) 
         return board
     if args.shots != "none":
         phase(board.shoot, shots, presets)
+    if args.recipe:
+        phase(board.recipe, presets)
     if args.living:
         phase(board.living, presets)
         phase(board.living_occlusion, presets)

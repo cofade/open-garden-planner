@@ -4833,13 +4833,16 @@
     }
   ],
   "location": {
+    "name": "Berlin",
     "latitude": 52.52,
     "longitude": 13.405,
+    "timezone": "Europe/Berlin",
+    "elevation_m": 37,
     "frost_dates": {
-      "last_spring_frost": "04-09",
-      "first_fall_frost": "10-31"
-    },
-    "timezone": "Europe/Berlin"
+      "last_spring_frost": "04-17",
+      "first_fall_frost": "11-18",
+      "hardiness_zone": "8a"
+    }
   },
   "harvest_logs": {
     "fa533cd1-0e3b-409c-97b4-9aa9ece041b0": {

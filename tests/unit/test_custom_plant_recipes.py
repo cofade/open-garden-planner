@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -69,6 +71,57 @@ def test_a_neutral_override_forges_the_identical_mesh() -> None:
     ))
     assert _positions(forge_plant(OAK, 600, 250, seed=3, cache=None,
                                   traits_override_json=neutral)) == _positions(plain)
+
+
+#: The pinned digest of every complete buffer of representative bundled plants,
+#: generated from the current head (`tests/data/plant_forge_mesh_baseline.json`).
+_MESH_BASELINE = Path(__file__).resolve().parent.parent / "data" / "plant_forge_mesh_baseline.json"
+_MESH_CASES = (
+    # name in the baseline, sprite, height, radius, seed, lod, cached?
+    ("oak_lod0_exact", SpriteRef("species", "oak"), 600.0, 250.0, 3, 0, False),
+    ("oak_lod2_exact", SpriteRef("species", "oak"), 600.0, 250.0, 3, LOD2, False),
+    ("apple_lod0_exact", SpriteRef("species", "apple_tree"), 450.0, 200.0, 7, 0, False),
+    ("tomato_lod0_exact", SpriteRef("species", "tomato"), 80.0, 40.0, 11, 0, False),
+    ("lavender_lod0_exact", SpriteRef("species", "lavender"), 60.0, 35.0, 5, 0, False),
+    ("oak_lod0_bucketed", SpriteRef("species", "oak"), 600.0, 250.0, 3, 0, True),
+)
+
+
+def _mesh_digest(parts: Any) -> dict[str, Any]:
+    """Every complete buffer of every part, as shape, dtype and SHA-256 (#1215)."""
+    rows: dict[str, Any] = {}
+    for part in parts:
+        mesh = part.mesh
+        rows[part.name] = {
+            field: {
+                "shape": list(getattr(mesh, field).shape),
+                "dtype": getattr(mesh, field).dtype.str,
+                "sha256": hashlib.sha256(getattr(mesh, field).tobytes()).hexdigest(),
+            }
+            for field in ("positions", "normals", "colors", "uvs", "indices")
+        }
+    return rows
+
+
+def test_bundled_meshes_match_the_pinned_buffer_baseline() -> None:
+    """A change to any position, normal, colour, UV or index buffer is caught (#1215).
+
+    The pinned file was captured from the shipped builders at the commit that added
+    this test; comparing two calls on the current head (the old check) cannot see a
+    builder change because both sides move together. Both the exact path and the
+    cached 2 % bucket path are pinned, so either can drift.
+    """
+    expected = json.loads(_MESH_BASELINE.read_text(encoding="utf-8"))
+    for name, sprite, height, radius, seed, lod, cached in _MESH_CASES:
+        parts = forge_plant(
+            sprite, height, radius, seed=seed, lod=lod,
+            cache=ForgeCache() if cached else None,
+        )
+        actual = _mesh_digest(parts)
+        assert actual == expected[name], (
+            f"{name} no longer matches the pinned mesh baseline; regenerate "
+            "tests/data/plant_forge_mesh_baseline.json only with a reviewed mesh change"
+        )
 
 
 # --- validation --------------------------------------------------------------------
@@ -262,6 +315,29 @@ def test_canopy_lean_shifts_the_crown_towards_its_azimuth() -> None:
 
 
 # --- forging and the cache ---------------------------------------------------------
+
+
+def test_recipe_json_is_parsed_and_validated_once_per_canonical_string(monkeypatch) -> None:
+    """A camera tick or a panel refresh reuses the parsed recipe (#1215 item 4)."""
+    from open_garden_planner.core.plant_art import traits3d
+
+    calls: list[object] = []
+    real = traits3d.validate_traits3d_override
+
+    def counting(raw):
+        calls.append(raw)
+        return real(raw)
+
+    monkeypatch.setattr(traits3d, "validate_traits3d_override", counting)
+    traits3d._validated_override_from_json.cache_clear()
+    raw = override_signature(V_FORK)
+    base = traits_for(OAK)
+    traits3d.traits_with_override_json(base, raw)
+    traits3d.traits_with_override_json(base, raw)
+    assert len(calls) == 1
+    traits3d.traits_with_override_json(base, override_signature(BUSH))
+    assert len(calls) == 2
+    traits3d._validated_override_from_json.cache_clear()
 
 
 def test_a_recipe_changes_the_forged_mesh_deterministically() -> None:

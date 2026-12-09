@@ -68,7 +68,7 @@ def build():
     parasol.metadata["object_height_cm"] = 230
     scene.addItem(parasol)
     manager = ProjectManager()
-    a.site(manager, "Freiburg im Breisgau", 47.9990, 7.8421)
+    a.site(manager, "freiburg")
     a.soil(manager, pots[0])
     a.note(scene, 20, 196, text(
         "21 Sep 2026 · 4 basil / 6 parsley / 4 thyme.\nWater separately. Basil trough → Soil Test: fictional sample.\nFreiburg / frost: demo data. Plan & Sun → 21 June, 15:00.\nCompare wall, rails and parasol shadows.",

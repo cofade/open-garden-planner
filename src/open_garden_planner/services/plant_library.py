@@ -3,6 +3,7 @@
 import contextlib
 import json
 import uuid
+from pathlib import Path
 from typing import Any
 
 from open_garden_planner.models.atomic_io import atomic_write_text
@@ -24,6 +25,24 @@ class PlantLibrary:
         self._plants: dict[str, PlantSpeciesData] = {}
         self._library_path = get_app_data_dir() / self.LIBRARY_FILENAME
         self._load()
+
+    def copy_for_staging(self, directory: Path) -> "PlantLibrary":
+        """A private copy of this library for a dialog that stages its edits (#1219).
+
+        The copy owns a JSON file under ``directory`` and deep-copies every plant, so a
+        staged add, update or delete is written only there. The dialog replays the
+        difference through the real library's operations on OK; Cancel simply drops the
+        copy, and the real ``custom_plants.json`` was never touched.
+        """
+        staged: PlantLibrary = PlantLibrary.__new__(PlantLibrary)
+        staged._plants = {
+            plant_id: PlantSpeciesData.from_dict(plant.to_dict())
+            for plant_id, plant in self._plants.items()
+        }
+        staged._library_path = Path(directory) / self.LIBRARY_FILENAME
+        # The temp file is created by the first staged write; a dialog that only
+        # browses or cancels writes nothing at all.
+        return staged
 
     def _load(self) -> None:
         """Load custom plants from the library file."""

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
-<TS version="2.1" language="de" sourcelanguage="en">
+<TS version="2.1" language="de_DE" sourcelanguage="en">
     <context>
         <name>AddPlantingRecordDialog</name>
         <message>
@@ -259,27 +259,27 @@
     <context>
         <name>ArrangeActions</name>
         <message>
-            <location filename="../../ui/canvas/items/garden_item.py" line="2115" />
+            <location filename="../../ui/canvas/items/garden_item.py" line="2118" />
             <source>Arrange</source>
             <translation>Anordnen</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/garden_item.py" line="2129" />
+            <location filename="../../ui/canvas/items/garden_item.py" line="2132" />
             <source>Bring Forward</source>
             <translation>Weiter nach vorn</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/garden_item.py" line="2124" />
+            <location filename="../../ui/canvas/items/garden_item.py" line="2127" />
             <source>Bring to Front</source>
             <translation>Ganz nach vorn</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/garden_item.py" line="2134" />
+            <location filename="../../ui/canvas/items/garden_item.py" line="2137" />
             <source>Send Backward</source>
             <translation>Weiter nach hinten</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/garden_item.py" line="2139" />
+            <location filename="../../ui/canvas/items/garden_item.py" line="2142" />
             <source>Send to Back</source>
             <translation>Ganz nach hinten</translation>
         </message>
@@ -408,22 +408,22 @@
     <context>
         <name>BedActions</name>
         <message>
-            <location filename="../../ui/canvas/items/garden_item.py" line="1253" />
+            <location filename="../../ui/canvas/items/garden_item.py" line="1256" />
             <source>Add soil test…</source>
             <translation>Bodentest hinzufügen…</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/garden_item.py" line="1243" />
+            <location filename="../../ui/canvas/items/garden_item.py" line="1246" />
             <source>Hide Grid</source>
             <translation>Raster ausblenden</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/garden_item.py" line="1265" />
+            <location filename="../../ui/canvas/items/garden_item.py" line="1268" />
             <source>Log Harvest…</source>
             <translation>Ernte erfassen…</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/garden_item.py" line="1259" />
+            <location filename="../../ui/canvas/items/garden_item.py" line="1262" />
             <source>Log Pest/Disease…</source>
             <translation>Schädling/Krankheit erfassen…</translation>
         </message>
@@ -432,12 +432,12 @@
             <translation type="vanished">Anbaufolge planen…</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/garden_item.py" line="1272" />
+            <location filename="../../ui/canvas/items/garden_item.py" line="1275" />
             <source>Plan Succession…</source>
             <translation>Anbaufolge planen…</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/garden_item.py" line="1245" />
+            <location filename="../../ui/canvas/items/garden_item.py" line="1248" />
             <source>Show Grid</source>
             <translation>Raster einblenden</translation>
         </message>
@@ -1643,12 +1643,12 @@
             <translation type="vanished">Bodenprobe hinzufügen…</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/circle_item.py" line="1322" />
+            <location filename="../../ui/canvas/items/circle_item.py" line="1328" />
             <source>Array Along Path...</source>
             <translation>Muster entlang Pfad...</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/circle_item.py" line="1312" />
+            <location filename="../../ui/canvas/items/circle_item.py" line="1318" />
             <source>Boolean</source>
             <translation>Bool'sche Operation</translation>
         </message>
@@ -1668,7 +1668,7 @@
             <translation>Lineares Muster erstellen...</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/circle_item.py" line="1285" />
+            <location filename="../../ui/canvas/items/circle_item.py" line="1291" />
             <location filename="../../ui/reference_points.py" line="457" />
             <source>Delete</source>
             <translation>Löschen</translation>
@@ -1680,32 +1680,32 @@
             <translation>Duplizieren</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/circle_item.py" line="1316" />
+            <location filename="../../ui/canvas/items/circle_item.py" line="1322" />
             <source>Intersect</source>
             <translation>Schnittmenge</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/circle_item.py" line="1268" />
+            <location filename="../../ui/canvas/items/circle_item.py" line="1274" />
             <source>Log Harvest…</source>
             <translation>Ernte erfassen…</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/circle_item.py" line="1262" />
+            <location filename="../../ui/canvas/items/circle_item.py" line="1268" />
             <source>Log Pest/Disease…</source>
             <translation>Schädling/Krankheit eintragen…</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/circle_item.py" line="1276" />
+            <location filename="../../ui/canvas/items/circle_item.py" line="1282" />
             <source>Show Area</source>
             <translation>Fläche anzeigen</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/circle_item.py" line="1318" />
+            <location filename="../../ui/canvas/items/circle_item.py" line="1324" />
             <source>Subtract</source>
             <translation>Subtraktion</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/circle_item.py" line="1313" />
+            <location filename="../../ui/canvas/items/circle_item.py" line="1319" />
             <source>Union</source>
             <translation>Vereinigung</translation>
         </message>
@@ -1976,7 +1976,7 @@
             <translation>Gildenzugehörigkeit ändern</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="792" />
+            <location filename="../../ui/object_property_apply.py" line="850" />
             <source>Change properties</source>
             <translation>Eigenschaften ändern</translation>
         </message>
@@ -2258,7 +2258,7 @@
             <translation>Pflanzen neu mit Beeten verknüpfen</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="1049" />
+            <location filename="../../ui/object_property_apply.py" line="1119" />
             <source>Reference point</source>
             <translation>Referenzpunkt</translation>
         </message>
@@ -2562,7 +2562,7 @@
             <translation>Waldgartenschicht</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="908" />
+            <location filename="../../ui/object_property_apply.py" line="978" />
             <source>planting date</source>
             <translation>Pflanzdatum</translation>
         </message>
@@ -2576,7 +2576,7 @@
             <translation>Referenzpunkt</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="908" />
+            <location filename="../../ui/object_property_apply.py" line="978" />
             <source>removal date</source>
             <translation>Entfernungsdatum</translation>
         </message>
@@ -2640,7 +2640,7 @@
             <translation>Textinhalt</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="875" />
+            <location filename="../../ui/object_property_apply.py" line="937" />
             <source>type</source>
             <translation>Typ</translation>
         </message>
@@ -3899,7 +3899,7 @@ Verwenden Sie das Randbedingungen-Werkzeug (K), um eine hinzuzufügen.</translat
             <translation type="vanished">Einjährig</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="307" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="428" />
             <source>Are you sure you want to delete '{name}'?
 
 This will remove it from your custom library. Plants already placed in projects will keep their data.</source>
@@ -3908,7 +3908,7 @@ This will remove it from your custom library. Plants already placed in projects 
 Dies entfernt sie aus Ihrer eigenen Bibliothek. Bereits in Projekten platzierte Pflanzen behalten ihre Daten.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="314" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="435" />
             <source>Are you sure you want to delete {count} selected plants?
 
 This will remove them from your custom library. Plants already placed in projects will keep their data.</source>
@@ -3925,42 +3925,47 @@ Sie werden aus Ihrer eigenen Bibliothek entfernt. Bereits in Projekten platziert
             <translation type="vanished">Schließen</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="122" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="240" />
             <source>Common Name</source>
             <translation>Allgemeiner Name</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="150" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="181" />
+            <source>Could not save custom plants</source>
+            <translation>Eigene Pflanzen konnten nicht gespeichert werden</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="269" />
             <source>Create New</source>
             <translation>Neu erstellen</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="151" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="270" />
             <source>Create a new custom plant species</source>
             <translation>Eine neue eigene Pflanzenart erstellen</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="105" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="223" />
             <source>Custom Plant Library</source>
             <translation>Eigene Pflanzenbibliothek</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="122" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="240" />
             <source>Cycle</source>
             <translation>Lebenszyklus</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="158" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="277" />
             <source>Delete</source>
             <translation>Löschen</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="306" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="427" />
             <source>Delete Plant</source>
             <translation>Pflanze löschen</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="313" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="434" />
             <source>Delete Plants</source>
             <translation>Pflanzen löschen</translation>
         </message>
@@ -3969,37 +3974,37 @@ Sie werden aus Ihrer eigenen Bibliothek entfernt. Bereits in Projekten platziert
             <translation type="vanished">Die ausgewählte Pflanze löschen</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="159" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="278" />
             <source>Delete the selected plant(s)</source>
             <translation>Ausgewählte Pflanze(n) löschen</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="122" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="240" />
             <source>Family</source>
             <translation>Familie</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="52" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="54" />
             <source>Manage Custom Plants</source>
             <translation>Eigene Pflanzen verwalten</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="278" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="399" />
             <source>New Plant</source>
             <translation>Neue Pflanze</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="277" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="398" />
             <source>New Species</source>
             <translation>Neue Art</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="294" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="415" />
             <source>New plant created. Edit it in the Plant Details panel.</source>
             <translation>Neue Pflanze erstellt. Bearbeiten Sie sie im Pflanzendetails-Panel.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="217" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="336" />
             <source>No custom plants yet. Click 'Create New' to add one.</source>
             <translation>Noch keine eigenen Pflanzen. Klicken Sie auf 'Neu erstellen', um eine hinzuzufügen.</translation>
         </message>
@@ -4008,17 +4013,26 @@ Sie werden aus Ihrer eigenen Bibliothek entfernt. Bereits in Projekten platziert
             <translation type="vanished">Mehrjährig</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="111" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="229" />
             <source>Plants you've created or customized are stored here. These are available across all your projects.</source>
             <translation>Hier werden Ihre selbst erstellten oder angepassten Pflanzen gespeichert. Diese sind in allen Ihren Projekten verfügbar.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="122" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="240" />
             <source>Scientific Name</source>
             <translation>Wissenschaftlicher Name</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="219" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="182" />
+            <source>The custom plant library could not be changed. Nothing was saved.</source>
+            <translation>Die eigene Pflanzenbibliothek konnte nicht geändert werden. Es wurde nichts gespeichert.</translation>
+        </message>
+        <message>
+            <source>The custom plant library could not be changed: {reason}</source>
+            <translation type="vanished">Die eigene Pflanzenbibliothek konnte nicht geändert werden: {reason}</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="338" />
             <source>{count} custom plant(s) in library</source>
             <translation>{count} eigene Pflanze(n) in der Bibliothek</translation>
         </message>
@@ -6208,7 +6222,7 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</source>
             <translation>Gruppieren</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/garden_item.py" line="646" />
+            <location filename="../../ui/canvas/items/garden_item.py" line="649" />
             <source>Lock position</source>
             <translation>Position sperren</translation>
         </message>
@@ -6218,7 +6232,7 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</source>
             <translation>Gruppe aufheben</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/garden_item.py" line="640" />
+            <location filename="../../ui/canvas/items/garden_item.py" line="643" />
             <source>Unlock position</source>
             <translation>Position entsperren</translation>
         </message>
@@ -6226,12 +6240,12 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</source>
     <context>
         <name>GardenItemMixin</name>
         <message>
-            <location filename="../../ui/canvas/items/garden_item.py" line="2222" />
+            <location filename="../../ui/canvas/items/garden_item.py" line="2225" />
             <source>Change Type</source>
             <translation>Typ ändern</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/garden_item.py" line="2073" />
+            <location filename="../../ui/canvas/items/garden_item.py" line="2076" />
             <source>Move to Layer</source>
             <translation>Auf Ebene verschieben</translation>
         </message>
@@ -10037,19 +10051,32 @@ Bitte speichern Sie Ihr Projekt an einem dauerhaften Speicherort.</translation>
             <translation>(−90 bis 90, N positiv)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="447" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="494" />
             <source>Data source: {source}</source>
             <translation>Datenquelle: {source}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="225" />
             <source>Date of first expected fall frost (MM-DD format)</source>
-            <translation>Datum des ersten erwarteten Herbstfrostes (MM-TT)</translation>
+            <translation type="vanished">Datum des ersten erwarteten Herbstfrostes (MM-TT)</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/location_dialog.py" line="233" />
+            <source>Date of first expected fall frost, month-day (MM-DD)</source>
+            <translation>Datum des ersten erwarteten Herbstfrosts, Monat-Tag (MM-TT)</translation>
+        </message>
+        <message>
+            <source>Date of last expected spring frost (MM-DD format)</source>
+            <translation type="vanished">Datum des letzten erwarteten Frühjahrsfrostes (MM-TT)</translation>
         </message>
         <message>
             <location filename="../../ui/dialogs/location_dialog.py" line="213" />
-            <source>Date of last expected spring frost (MM-DD format)</source>
-            <translation>Datum des letzten erwarteten Frühjahrsfrostes (MM-TT)</translation>
+            <source>Date of last expected spring frost, month-day (MM-DD)</source>
+            <translation>Datum des letzten erwarteten Frühlingsfrosts, Monat-Tag (MM-TT)</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/location_dialog.py" line="248" />
+            <source>Dates are month-day (MM-DD): 04-15 is 15 April, not 4 December. The preview beside each field states the date in your language.</source>
+            <translation>Daten sind Monat-Tag (MM-TT): 04-15 ist der 15. April, nicht der 4. Dezember. Die Vorschau neben jedem Feld zeigt das Datum in Ihrer Sprache.</translation>
         </message>
         <message>
             <location filename="../../ui/dialogs/location_dialog.py" line="167" />
@@ -10057,16 +10084,20 @@ Bitte speichern Sie Ihr Projekt an einem dauerhaften Speicherort.</translation>
             <translation>Höhe über NN (optional):</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="259" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="285" />
             <source>Fetch frost dates automatically from the Open-Meteo ERA5 climate archive using the coordinates entered above.
 Results are cached locally for one year.</source>
             <translation>Frostdaten automatisch aus dem Open-Meteo ERA5-Klimaarchiv anhand der eingegebenen Koordinaten abrufen.
 Ergebnisse werden lokal für ein Jahr zwischengespeichert.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="229" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="245" />
+            <source>First fall frost (month-day):</source>
+            <translation>Erster Herbstfrost (Monat-Tag):</translation>
+        </message>
+        <message>
             <source>First fall frost:</source>
-            <translation>Erster Herbstfrost:</translation>
+            <translation type="vanished">Erster Herbstfrost:</translation>
         </message>
         <message>
             <location filename="../../ui/dialogs/location_dialog.py" line="198" />
@@ -10079,14 +10110,18 @@ Ergebnisse werden lokal für ein Jahr zwischengespeichert.</translation>
             <translation>GPS-Koordinaten</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="253" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="279" />
             <source>Hardiness zone:</source>
             <translation>Härtezone:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="217" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="225" />
+            <source>Last spring frost (month-day):</source>
+            <translation>Letzter Frühlingsfrost (Monat-Tag):</translation>
+        </message>
+        <message>
             <source>Last spring frost:</source>
-            <translation>Letzter Frühjahrsfrost:</translation>
+            <translation type="vanished">Letzter Frühjahrsfrost:</translation>
         </message>
         <message>
             <location filename="../../ui/dialogs/location_dialog.py" line="136" />
@@ -10099,32 +10134,30 @@ Ergebnisse werden lokal für ein Jahr zwischengespeichert.</translation>
             <translation>Längengrad:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="407" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="454" />
             <source>Looking up frost dates…</source>
             <translation>Frostdaten werden abgerufen…</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="456" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="503" />
             <source>Lookup failed: {error}</source>
             <translation>Abruf fehlgeschlagen: {error}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="257" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="283" />
             <source>Lookup from Coordinates</source>
             <translation>Frostdaten von Koordinaten abrufen</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="210" />
             <source>MM-DD, e.g. 04-15</source>
-            <translation>MM-TT, z. B. 04-15</translation>
+            <translation type="vanished">MM-TT, z. B. 04-15</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="222" />
             <source>MM-DD, e.g. 10-20</source>
-            <translation>MM-TT, z. B. 10-20</translation>
+            <translation type="vanished">MM-TT, z. B. 10-20</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="438" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="485" />
             <source>No frost data found — this location may be in a frost-free zone.</source>
             <translation>Keine Frostdaten gefunden – dieser Standort liegt möglicherweise in einer frostfreien Zone.</translation>
         </message>
@@ -10134,17 +10167,17 @@ Ergebnisse werden lokal für ein Jahr zwischengespeichert.</translation>
             <translation>Nicht angegeben</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="445" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="492" />
             <source>Open-Meteo ERA5</source>
             <translation>Open-Meteo ERA5</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="443" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="490" />
             <source>Open-Meteo ERA5 (cached)</source>
             <translation>Open-Meteo ERA5 (gecacht)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="237" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="263" />
             <source>Plant hardiness zone — indicates the coldest winter temperatures your garden experiences. Used to determine which perennial plants can survive your winters.
 
 Common formats:
@@ -10194,17 +10227,27 @@ Ihre Zone für jedes Land nachschlagen unter:
             <translation>Zeitzone:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="390" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="437" />
             <source>Unknown time zone</source>
             <translation>Unbekannte Zeitzone</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="234" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="260" />
             <source>e.g. 7b or H3</source>
             <translation>z. B. 7b oder H3</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="391" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="210" />
+            <source>month-day, e.g. 04-15</source>
+            <translation>Monat-Tag, z. B. 04-15</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/location_dialog.py" line="230" />
+            <source>month-day, e.g. 10-20</source>
+            <translation>Monat-Tag, z. B. 10-20</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/location_dialog.py" line="438" />
             <source>{name} is not a known time zone.</source>
             <translation>{name} ist keine bekannte Zeitzone.</translation>
         </message>

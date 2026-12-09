@@ -65,7 +65,7 @@ def build():
     manager = ProjectManager()
     manager.set_succession_plan(str(bed.item_id), SuccessionPlan(str(bed.item_id), 2027, entries).to_dict())
     a.soil(manager, bed)
-    a.site(manager, "Berlin", 52.5200, 13.4050)
+    a.site(manager, "berlin")
     a.note(scene, 80, 145, text(
         "21 Sep 2026 · 1  16 lettuces + 60 carrots + 88 radishes; sow radish sections in batches.\n2  Right-click the bed: Succession Plan (2027), then Soil Test (fictional sample).\n3  Plan & Sun: 21 Sep, 17:30 → shed shade on the bed. Berlin / frost: demo data.",
         "21.09.2026 · 1  16 Salate + 60 Möhren + 88 Radieschen; Radieschen abschnittsweise säen.\n2  Rechtsklick aufs Beet: Nachfolgeplanung (2027), dann Bodentest (fiktive Probe).\n3  Plan & Sonne: 21.09., 17:30 Uhr → Beetschatten. Berlin / Frost: Beispieldaten.",

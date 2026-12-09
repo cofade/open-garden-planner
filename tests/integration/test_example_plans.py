@@ -341,9 +341,9 @@ def test_the_japanese_garden_builds_its_rocks_moss_and_raked_sand(qtbot):
     scene.clear()
 
 
-def test_the_spring_garden_flowers_on_its_day_although_its_last_frost_is_still_to_come(qtbot):
-    """18 April lies before the plan's last frost (25 April): bulbs, magnolia, forsythia
-    and fruit trees are hardy and flower by their own months; the plan's one promise."""
+def test_the_spring_garden_flowers_on_its_day_after_its_last_frost(qtbot):
+    """18 April lies after Heidelberg's audited last frost (10 April): bulbs, magnolia,
+    forsythia and fruit trees flower by their own months; the plan's one promise."""
     from open_garden_planner.core import ProjectManager
     from open_garden_planner.core.phenology import evaluate_phenology_for_records
     from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
@@ -352,7 +352,7 @@ def test_the_spring_garden_flowers_on_its_day_although_its_last_frost_is_still_t
     scene, manager = CanvasScene(), ProjectManager()
     manager.load(scene, BUNDLED_EXAMPLES / "spring-garden.ogp", as_template=True)
     day, place = SPECS["spring-garden"].day, manager.location
-    assert place["frost_dates"]["last_spring_frost"] == "04-25", "the day is before the last frost"
+    assert place["frost_dates"]["last_spring_frost"] == "04-10", "the audited site snapshot"
     records = snapshot_records(scene, day)
     seasons = evaluate_phenology_for_records(tuple(records.values()), day, latitude_deg=place["latitude"],
                                              frost_dates=place["frost_dates"])

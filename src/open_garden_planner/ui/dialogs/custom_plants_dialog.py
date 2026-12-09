@@ -2,7 +2,9 @@
 
 import contextlib
 import logging
+import tempfile
 import weakref
+from pathlib import Path
 
 from PyQt6.QtCore import QEvent, QItemSelectionModel, QObject, Qt
 from PyQt6.QtGui import QKeyEvent
@@ -53,7 +55,17 @@ class CustomPlantsDialog(QDialog):
         self.setMinimumSize(700, 500)
         self.resize(800, 600)
 
-        self._library = get_plant_library()
+        # Edits are staged in a private copy of the library and only replayed through
+        # the real library's operations when the user leaves via OK (#1219).
+        self._real_library = get_plant_library()
+        self._staging_dir = tempfile.TemporaryDirectory(prefix="ogp-custom-plants-")
+        self._staging_cleaned = False
+        self._library = self._real_library.copy_for_staging(Path(self._staging_dir.name))
+        #: The real library as the dialog opened (or last refreshed); a staged edit is
+        #: a difference from THIS, not merely from the real library (which an agent may
+        #: have changed while the dialog was open).
+        self._baseline = self._library.to_dict()
+        self._commit_in_progress = False
         self._selected_plant: PlantSpeciesData | None = None
         self._selected_plant_id: str | None = None
         self._selected_plant_ids_cache: list[str] = []
@@ -70,7 +82,20 @@ class CustomPlantsDialog(QDialog):
                 dialog.refresh()
 
     def refresh(self) -> None:
-        """Reload the table from the library, keeping any still-present selected plants."""
+        """Reload the table, keeping any still-present selected plants.
+
+        An agent's write calls this through ``refresh_open``. With nothing staged yet,
+        the table swaps to a fresh copy of the real library so that write is visible;
+        with edits staged, the dialog keeps showing its own staged state — the real
+        library is written only when the user leaves via OK (#1219).
+        """
+        if self._commit_in_progress:
+            return
+        if not self._has_staged_changes():
+            self._library = self._real_library.copy_for_staging(
+                Path(self._staging_dir.name)
+            )
+            self._baseline = self._library.to_dict()
         keep_ids = set(self._selected_plant_ids_cache)
         if not keep_ids and self._selected_plant_id is not None:
             keep_ids = {self._selected_plant_id}
@@ -87,8 +112,101 @@ class CustomPlantsDialog(QDialog):
                     sel_model.select(self.table.model().index(row, 0), flags)
         self._on_selection_changed()
 
+    def _has_staged_changes(self) -> bool:
+        """Whether the private copy differs from what the dialog opened with (#1219)."""
+        return self._library.to_dict() != self._baseline
+
+    def _commit_staged(self) -> bool:
+        """Replay the staged difference through the real library's operations (#1219).
+
+        Returns True when everything was written (or there was nothing to write) and
+        the dialog may close. A refusal keeps the dialog open and leaves the real
+        library holding whatever it had already accepted, so a retry is safe: the
+        difference is recomputed from the real library every time.
+        """
+        real = self._real_library
+        staged = dict(self._library.get_all_plants())
+        current = dict(real.get_all_plants())
+        created = [(pid, plant) for pid, plant in staged.items() if pid not in current]
+        changed = [
+            (pid, plant) for pid, plant in staged.items()
+            if pid in current and plant.to_dict() != current[pid].to_dict()
+        ]
+        deleted = [pid for pid in current if pid not in staged]
+        if not (created or changed or deleted):
+            self._selected_plant = (
+                real.get_plant(self._selected_plant_id) if self._selected_plant_id else None
+            )
+            return True
+
+        ctx = library_context(self, plant_library=real)
+        id_map: dict[str, str] = {}
+        failed = False
+        self._commit_in_progress = True
+        try:
+            for staged_id, plant in created:
+                try:
+                    result = library_operations.save_custom_plant(
+                        ctx, fields=plant.to_dict(), trusted=True,
+                    )
+                except OperationRefused as refused:
+                    logger.warning("Custom plant commit refused: %s", refused)
+                    failed = True
+                    break
+                id_map[staged_id] = str(result["plant_id"])
+            if not failed:
+                for plant_id, plant in changed:
+                    try:
+                        library_operations.save_custom_plant(
+                            ctx, plant_id=plant_id, fields=plant.to_dict(), trusted=True,
+                        )
+                    except OperationRefused as refused:
+                        logger.warning("Custom plant commit refused: %s", refused)
+                        failed = True
+                        break
+            if not failed:
+                for plant_id in deleted:
+                    try:
+                        library_operations.delete_custom_plant(ctx, plant_id=plant_id)
+                    except OperationRefused as refused:
+                        logger.warning("Custom plant commit refused: %s", refused)
+                        failed = True
+                        break
+        finally:
+            self._commit_in_progress = False
+
+        if failed:
+            QMessageBox.warning(
+                self,
+                self.tr("Could not save custom plants"),
+                self.tr(
+                    "The custom plant library could not be changed. Nothing was saved."
+                ),
+            )
+            # Some of the change may have reached the real library; the table still
+            # shows the staged intent, and the next OK recomputes the difference.
+            return False
+
+        selected = self._selected_plant_id
+        if selected in id_map:
+            selected = id_map[selected]
+        if selected in deleted:
+            selected = None
+        self._selected_plant_id = selected
+        self._selected_plant = real.get_plant(selected) if selected else None
+        return True
+
+    def accept(self) -> None:
+        """Commit the staged additions and deletions, or stay open on a refusal (#1219)."""
+        if not self._commit_staged():
+            return
+        super().accept()
+
     def done(self, result: int) -> None:
         _OPEN.discard(self)
+        if not self._staging_cleaned:
+            self._staging_cleaned = True
+            self._staging_dir.cleanup()
         super().done(result)
 
     def _context(self) -> OpContext:

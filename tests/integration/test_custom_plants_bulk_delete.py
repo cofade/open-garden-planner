@@ -74,10 +74,16 @@ def test_custom_plants_dialog_allows_multi_select_and_bulk_delete(
 
     assert len(prompts) == 1
     assert "2" in prompts[0][1]
+    # Deleting stages the change; the library on disk is untouched until OK (#1219).
     assert dialog.table.rowCount() == 2
+    assert {p.common_name for _, p in isolated_library.get_all_plants()} == {
+        "Alpha", "Beta", "Gamma", "Delta"
+    }
+    assert not dialog.delete_btn.isEnabled()
+
+    dialog.accept()
     remaining = {p.common_name for _, p in isolated_library.get_all_plants()}
     assert remaining == {"Beta", "Delta"}
-    assert not dialog.delete_btn.isEnabled()
 
 
 def test_custom_plants_dialog_single_delete_keeps_original_wording(
@@ -104,6 +110,11 @@ def test_custom_plants_dialog_single_delete_keeps_original_wording(
     assert len(prompts) == 1
     assert "'Lavender'" in prompts[0][1]
     assert dialog.table.rowCount() == 1
+    assert [p.common_name for _, p in isolated_library.get_all_plants()] == [
+        "Lavender", "Rosemary"
+    ]
+
+    dialog.accept()
     remaining = [p.common_name for _, p in isolated_library.get_all_plants()]
     assert remaining == ["Rosemary"]
 
@@ -133,6 +144,9 @@ def test_custom_plants_dialog_select_all_and_delete_key(
     assert len(prompts) == 1
     assert "3" in prompts[0]
     assert dialog.table.rowCount() == 0
+    assert len(isolated_library.get_all_plants()) == 3
+
+    dialog.accept()
     assert isolated_library.get_all_plants() == []
 
 
@@ -154,3 +168,55 @@ def test_custom_plants_dialog_cancel_bulk_delete_keeps_all(
 
     assert dialog.table.rowCount() == 2
     assert len(isolated_library.get_all_plants()) == 2
+
+
+def test_custom_plants_dialog_staged_delete_is_discarded_on_cancel(
+    qtbot: Any,
+    isolated_library: PlantLibrary,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Confirming a delete stages it; Cancel leaves the library on disk unchanged (#1219)."""
+    _seed_plants(isolated_library, ["Sage", "Oregano"])
+    dialog = CustomPlantsDialog()
+    qtbot.addWidget(dialog)
+    dialog.table.selectAll()
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *_a, **_k: QMessageBox.StandardButton.Yes
+    )
+
+    dialog.delete_btn.click()
+    assert dialog.table.rowCount() == 0
+    assert len(isolated_library.get_all_plants()) == 2
+
+    dialog.reject()
+    assert [p.common_name for _, p in isolated_library.get_all_plants()] == [
+        "Sage", "Oregano"
+    ]
+
+
+def test_custom_plants_dialog_staged_creation_is_discarded_on_cancel_and_committed_on_ok(
+    qtbot: Any,
+    isolated_library: PlantLibrary,
+) -> None:
+    """Create New stages a plant; Cancel drops it, OK writes it through the operation (#1219)."""
+    dialog = CustomPlantsDialog()
+    qtbot.addWidget(dialog)
+
+    dialog.new_btn.click()
+    assert dialog.table.rowCount() == 1
+    assert isolated_library.get_all_plants() == []
+
+    dialog.reject()
+    assert isolated_library.get_all_plants() == []
+
+    dialog = CustomPlantsDialog()
+    qtbot.addWidget(dialog)
+    dialog.new_btn.click()
+    staged_id = dialog.selected_plant_id
+    assert staged_id and dialog.selected_plant is not None
+    dialog.accept()
+
+    plants = isolated_library.get_all_plants()
+    assert len(plants) == 1
+    assert plants[0][0] == staged_id
+    assert plants[0][1].common_name == "New Plant"

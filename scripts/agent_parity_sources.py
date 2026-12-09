@@ -156,7 +156,10 @@ SURFACES: tuple[Surface, ...] = (
             "add_plant", "update_plant", "remove_plant", "import_from_dict",
             "save_checked", "update_plant_checked",
         ),
-        readers=("get_plant", "get_all_plants", "search_plants", "to_dict", "stored_record"),
+        readers=("get_plant", "get_all_plants", "search_plants", "to_dict", "stored_record",
+                 "copy_for_staging"),
+        reader_notes={"copy_for_staging": "deep-copies the library into a dialog's private "
+                                          "staging file; the real library is not written"},
     ),
     Surface(
         name="GuildLibrary",

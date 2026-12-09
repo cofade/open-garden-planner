@@ -12417,9 +12417,11 @@
     "latitude": 52.52,
     "longitude": 13.405,
     "timezone": "Europe/Berlin",
+    "elevation_m": 37,
     "frost_dates": {
-      "last_spring_frost": "05-15",
-      "first_fall_frost": "10-15"
+      "last_spring_frost": "04-17",
+      "first_fall_frost": "11-18",
+      "hardiness_zone": "8a"
     }
   },
   "soil_tests": {

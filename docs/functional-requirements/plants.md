@@ -69,6 +69,12 @@ prefixes: ["FR-PLANT", "FR-GUILD", "FR-LIB", "FR-TIMELINE"]
 - **FR-LIB-05**: "Update from plan" allows user-confirmed, explicit snapshot refresh from placed plants (no silent automatic overwrites).
 - **FR-LIB-06**: Import/export plant lists as standalone JSON files for sharing.
 - **FR-LIB-07**: Read-only Agent API (MCP) resource `garden://plant-lists` exposes catalogs of lists and entries to AI assistants.
+- **FR-LIB-08** (#1219): The Manage Custom Plants dialog stages its creations and deletions
+  in a private copy of the library. OK replays the difference through `save_custom_plant` /
+  `delete_custom_plant` (the same app-data operations the agent tools call), Cancel, Escape
+  and the window close button write nothing, and a failed commit keeps the dialog open with
+  the staged state so a retry is safe. A creation is committed before the dialog's picker
+  answer is used, so the Plant Details path receives the real library id.
 
 ## Plan timeline and plant lifetimes
 

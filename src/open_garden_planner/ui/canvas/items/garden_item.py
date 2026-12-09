@@ -281,19 +281,22 @@ class SuccessionBadgeItem(QGraphicsItem):
     def _fallback_fonts(self, regular: QFont) -> tuple[QFont, QFont]:
         """Generic SVG fallback fonts at the exact same pixel size (#1029).
 
-        ``QSvgRenderer`` substitutes the system UI font (e.g. Segoe UI) with its
-        generic ``sans-serif`` fallback (or ``monospace`` for fixed-pitch fonts);
-        measuring both primary and fallback metrics prevents text overflow in SVG
-        viewers without a guessed multiplier.
+        ``QSvgGenerator`` writes the font's generic fallback (``svg_export`` decides
+        which one from the family: serif, monospace or sans-serif), and
+        ``QSvgRenderer`` substitutes it. Measuring that same family's metrics — not
+        always sans-serif — prevents text overflow in SVG viewers without a guessed
+        multiplier, including a serif or fixed-pitch label font.
         """
-        from PyQt6.QtGui import QFontInfo
+        from open_garden_planner.services.svg_export import generic_font_family
 
-        if QFontInfo(regular).fixedPitch():
-            fb_reg = QFont("monospace")
-            fb_reg.setStyleHint(QFont.StyleHint.Monospace)
-        else:
-            fb_reg = QFont("sans-serif")
-            fb_reg.setStyleHint(QFont.StyleHint.SansSerif)
+        family = generic_font_family(regular.family())
+        hints = {
+            "serif": QFont.StyleHint.Serif,
+            "monospace": QFont.StyleHint.Monospace,
+            "sans-serif": QFont.StyleHint.SansSerif,
+        }
+        fb_reg = QFont(family)
+        fb_reg.setStyleHint(hints[family])
         if regular.pixelSize() > 0:
             fb_reg.setPixelSize(regular.pixelSize())
         elif regular.pointSizeF() > 0:
