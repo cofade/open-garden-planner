@@ -637,7 +637,7 @@ def _clip_polyline_with_distances(
 
 
 def _is_uniform_transform(transform: QTransform) -> bool:
-    """Whether the transform scales both axes alike (a rotation/shear too)."""
+    """Whether the transform scales both axes alike (including rotation and reflection)."""
     a, b, c, d = transform.m11(), transform.m12(), transform.m21(), transform.m22()
     return (
         abs((a * a + b * b) - (c * c + d * d)) <= _EPSILON
@@ -705,6 +705,7 @@ def _draw_clipped_centerline(
     # Looking only at `rect` would silently skip a bar whose centre line runs in
     # the band just outside the edge while its inside half is visible (#1029).
     outer = rect.adjusted(-half_w, -half_w, half_w, half_w)
+    seam = outer.adjusted(-_EPSILON, -_EPSILON, _EPSILON, _EPSILON)
     if state.pen.capStyle() != Qt.PenCapStyle.FlatCap:
         # A round or square cap on an endpoint the clip does not touch would be
         # lost by stroking the clipped centre line; the exact outline keeps it.
@@ -718,16 +719,16 @@ def _draw_clipped_centerline(
                     return False
     reach_limit = _MAX_CUT_REACH * half_w
     pieces: list[tuple[list[QPointF], float]] = []
-    for polygon in path.toSubpathPolygons():
-        mapped_points = [state.transform.map(polygon[index]) for index in range(len(polygon))]
+    for polygon in path.toSubpathPolygons(state.transform):
+        mapped_points = [polygon[index] for index in range(len(polygon))]
         closed = (
             len(mapped_points) > 2
             and abs(mapped_points[0].x() - mapped_points[-1].x()) <= _EPSILON
             and abs(mapped_points[0].y() - mapped_points[-1].y()) <= _EPSILON
         )
-        if closed and inner.contains(mapped_points[0]):
+        if closed and seam.contains(mapped_points[0]):
             # Clipping splits the loop at its start vertex, so the flat caps of
-            # the two pieces notch that corner join (measured 6.2% lost). The
+            # the two pieces notch that corner join (measured 6-24% lost). The
             # exact outline keeps the join.
             return False
         inside_outer = _clip_polyline_with_distances(mapped_points, outer)

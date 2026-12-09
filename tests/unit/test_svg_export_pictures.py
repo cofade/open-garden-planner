@@ -301,7 +301,7 @@ def _closed_rect():
 
 
 def _render_with_qpainter(state, path, size: int):
-    from PyQt6.QtGui import QImage, QPainter
+    from PyQt6.QtGui import QImage, QPainter, QTransform
 
     image = QImage(size, size, QImage.Format.Format_ARGB32)
     image.fill(0)
@@ -312,7 +312,11 @@ def _render_with_qpainter(state, path, size: int):
     painter.setBrush(Qt.BrushStyle.NoBrush)  # these cases are strokes, not fills
     painter.setOpacity(state.opacity)
     if state.clip is not None:
+        # The clip is in device coordinates; set it before re-applying the
+        # world transform, or a scaled state would clip outside the image.
+        painter.setWorldTransform(QTransform())
         painter.setClipPath(state.clip.path, Qt.ClipOperation.ReplaceClip)
+        painter.setTransform(state.transform)
     painter.drawPath(path)
     painter.end()
     return image
@@ -399,6 +403,17 @@ def _closed_inside_start():
     return path
 
 
+def _closed_triangle(start_x: float):
+    from PyQt6.QtGui import QPainterPath
+
+    path = QPainterPath()
+    path.moveTo(start_x, 50.0)
+    path.lineTo(100.0, 128.0)
+    path.lineTo(100.0, -28.0)
+    path.closeSubpath()
+    return path
+
+
 def _shallow_oblique():
     # Crosses the clip's top edge at ~3°; the shrunk clip would not start until
     # x≈70, dropping 82% of the visible stroke (measured, #1029).
@@ -451,6 +466,10 @@ def _dilated(mask: np.ndarray) -> np.ndarray:
         ("outer_leg_polyline", _outer_leg_polyline,
          10.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, False),
         ("closed_inside_start", _closed_inside_start,
+         10.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap, False),
+        ("closed_seam_inner", lambda: _closed_triangle(22.0),
+         10.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap, False),
+        ("closed_seam_outer", lambda: _closed_triangle(18.0),
          10.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap, False),
         ("shallow", _shallow_oblique,
          4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, False),
@@ -519,6 +538,52 @@ def test_clipped_centerline_matches_the_painter(
     )
     assert extra.sum() <= 0.02 * max(int(rendered_mask.sum()), 1), (
         kind, int(extra.sum()), int(rendered_mask.sum())
+    )
+
+
+def test_a_scaled_curve_is_flattened_after_the_transform(
+    qtbot, tmp_path: Path
+) -> None:
+    """#1029: flattening a curve in local units at 35x writes coarse chords.
+
+    ``toSubpathPolygons`` without the transform flattens at a ~0.5 local-unit
+    tolerance; a 35x export then turns the curve into a handful of long chords
+    (measured 31-67% missing/extra ink). Passing the transform flattens in
+    device units and matches the painter.
+    """
+    from PyQt6.QtCore import QPointF, QRectF, Qt
+    from PyQt6.QtGui import QBrush, QColor, QPainterPath, QPen, QTransform
+
+    from open_garden_planner.services.svg_export import _Clip, _ShapeOp, _State
+
+    bounds = QRectF(20.0, 20.0, 60.0, 60.0)
+    clip_path = QPainterPath()
+    clip_path.addRect(bounds)
+    state = _State(
+        transform=QTransform.fromScale(35.0, 35.0),
+        # 4 device px at 35x: the export writes a 4-unit stroke, like the painter.
+        pen=QPen(QColor("#204080"), 4.0 / 35.0, Qt.PenStyle.SolidLine),
+        brush=QBrush(Qt.BrushStyle.NoBrush),
+        brush_origin=QPointF(),
+        opacity=1.0,
+        clip=_Clip(clip_path, bounds),
+    )
+    path = QPainterPath()
+    path.moveTo(0.2, 1.5)
+    path.cubicTo(0.8, 0.6, 2.0, 0.6, 2.5, 1.5)
+    out = tmp_path / "scaled-curve.svg"
+    write_svg([_ShapeOp(state, path, fillable=False)], out, 100.0, 100.0)
+    assert 'stroke="#204080"' in out.read_text(encoding="utf-8")
+
+    reference_mask = _pixels(_render_with_qpainter(state, path, 100))[..., 3] > 32
+    rendered_mask = _pixels(_render_svg(out, 100))[..., 3] > 32
+    missing = reference_mask & ~_dilated(rendered_mask)
+    extra = rendered_mask & ~_dilated(reference_mask)
+    assert missing.sum() <= 0.06 * reference_mask.sum(), (
+        int(missing.sum()), int(reference_mask.sum())
+    )
+    assert extra.sum() <= 0.02 * max(int(rendered_mask.sum()), 1), (
+        int(extra.sum()), int(rendered_mask.sum())
     )
 
 
