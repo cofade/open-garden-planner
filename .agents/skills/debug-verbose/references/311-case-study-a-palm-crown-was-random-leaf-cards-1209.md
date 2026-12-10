@@ -25,7 +25,10 @@ angular leaf cards". The footprint was right (15.24 m), and the 2D sprite was ri
   parabolic arch. A few upright spear fronds close the crown's top, so the fit keeps
   the crown at the plant's height. Counts per LOD are 30/20, 20/12, 12/7 fronds/pairs
   (4,488 / 1,668 / 632 triangles). The trunk uses a palm's own base radius
-  `min(max(0.010 x height, 0.06 x radius, 1.5), 30) cm` with fine leaf-scar rings.
+  `min(max(0.010 x height, 0.06 x radius, 1.5), 23.9) cm` (the fitted base ring
+  measures 30.0 cm on this 30.5 m date palm) with fine leaf-scar rings; a saved
+  `trunk_base_ratio` scales the whole trunk, so a smaller ratio thins a full-width
+  palm too.
 - **Lesson.** When a builder reuses a leaf primitive, state and test the primitive's
   hidden axis contract; a "leaf" is not a "pinna". A count that uses 3 % of its
   triangle budget is not budget-limited: look at the primitive and the form, not the

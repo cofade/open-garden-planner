@@ -259,15 +259,16 @@ def _pinnae_geo(
     lengths: np.ndarray,
     widths: np.ndarray,
     colors: np.ndarray,
-    rng: np.random.Generator,
-    z_max: float,
+    wind_u: np.ndarray,
 ) -> RawGeo:
     """A pinnate frond's pinnae: one narrow, slightly folded quad each.
 
     ``bases`` sit on a rachis, ``directions`` point out of it (the V of the feather),
     and the quad's long axis follows the direction. ``micro_leaves`` turns its long
     axis randomly around the outward normal, which is right for a canopy and wrong
-    for a feather: these are diamond pinnae with a known axis.
+    for a feather: these are diamond pinnae with a known axis. ``wind_u`` is the
+    rachis's own wind weight at the root, so the shader sways the pinna and its stem
+    together (a root with its own phase would pull off the stem, #1209 review).
     """
     k = len(bases)
     if k == 0:
@@ -300,8 +301,8 @@ def _pinnae_geo(
     col = np.repeat(np.asarray(colors, dtype=np.float32), 4, axis=0)
     # the tip catches a little more light, as a leaf does
     col[2::4, :3] = np.minimum(col[2::4, :3] * 1.05, 1.0)
-    z = np.clip(bases[:, 2] / max(float(z_max), 1.0), 0.0, 1.0).astype(np.float32)
-    uv = np.stack([np.repeat(z, 4), np.repeat(rng.random(k, dtype=np.float32), 4)], axis=1)
+    u = np.clip(np.asarray(wind_u, dtype=np.float32).reshape(-1), 0.0, 1.0)
+    uv = np.stack([np.repeat(u, 4), np.zeros(4 * k, dtype=np.float32)], axis=1)
     quad = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.uint32)
     tri = (quad[None, :, :] + (np.arange(k, dtype=np.uint32) * 4)[:, None, None]).reshape(-1, 3)
     return RawGeo(pos=pos, nrm=nrm, col=col, uv=uv, tri=tri)
@@ -350,10 +351,11 @@ def build_forged_palm(
 
     # A palm's trunk is slender and its thickness is its own, not a tree's ratio of the
     # height: a 30 m date palm's trunk is about 0.5-0.6 m across, not 2.4 m (#1209).
-    # A custom recipe's `trunk_base_ratio` still scales the height term (the bundled
-    # 0.028 gives the 0.010 share); the radius term keeps a narrow palm from vanishing.
-    base_r = min(max(height_cm * traits.branching.trunk_base_ratio * 0.36,
-                     radius_cm * 0.06, 1.5), 23.9)
+    # The bundled 0.028 ratio gives the 23.9 cm raw cap (about 30 cm after the fit);
+    # a custom recipe scales the whole trunk, so a saved override can thin even a
+    # full-width palm (the spread term alone would otherwise pin it to the cap).
+    ratio_scale = max(float(traits.branching.trunk_base_ratio), 1e-6) / 0.028
+    base_r = min(max(height_cm * 0.010, radius_cm * 0.06, 1.5), 23.9) * ratio_scale
     ring_r = base_r * (1.15 - 0.47 * t_steps)
     # Fine leaf-scar rings: a very small zigzag, never the old bamboo-like segments.
     rib = 0.018 * np.where(np.arange(trunk_rings) % 2 == 0, 1.0, -1.0)
@@ -382,6 +384,7 @@ def build_forged_palm(
     pinna_wid: list[np.ndarray] = []
     pinna_hf: list[np.ndarray] = []
     pinna_df: list[np.ndarray] = []
+    pinna_uv: list[np.ndarray] = []
 
     base_az = float(rng.uniform(0.0, 2.0 * math.pi))
     az = base_az + np.linspace(0.0, 2.0 * math.pi, n_fronds, endpoint=False)
@@ -415,6 +418,7 @@ def build_forged_palm(
             pts[:, 2] = np.maximum(pts[:, 2], max(shaft_z * 0.25, 2.0))
         rachis_r = max(base_r * 0.07, 1.1)
         radii = np.linspace(rachis_r, max(rachis_r * 0.22, 0.35), f_segs)
+        rachis_zmax = max(float(pts[:, 2].max()), 1.0)
         frond_parts.append(frustum_tubes(
             pts[:-1], pts[1:], radii, radii * 0.9, sides=rachis_sides,
             color_rgba=(float(rachis_color[0]), float(rachis_color[1]),
@@ -437,6 +441,13 @@ def build_forged_palm(
             p = pts[seg] * (1.0 - frac) + pts[seg + 1] * frac
             local_r = radii[seg] * (1.0 - frac) + radii[seg] * 0.9 * frac
             tangent = normalize_vec((pts[seg + 1] - pts[seg])[None, :])[0]
+            # Root inside the tube's inradius (0.5 x a 3-gon's radius): the pinna
+            # never shows a gap at the stem, even at LOD2's thin tip.
+            root_offset = max(local_r * 0.45, 0.08)
+            # The rachis tube's own wind weight at the root (frustum_tubes uses
+            # z / the frond's z_max x 0.35, phase 0); the pinna shares it so the
+            # shader sways root and stem together.
+            wind_u = np.array([p[2] / rachis_zmax * 0.35])
             for sign in (-1.0, 1.0):
                 direction = normalize_vec(
                     (side_vec * (sign * 0.95) + horiz * 0.20 + tangent * 0.30
@@ -445,9 +456,7 @@ def build_forged_palm(
                 direction = normalize_vec(
                     (direction + rng.normal(0.0, 0.045, size=3))[None, :]
                 )[0]
-                pinna_bases.append(
-                    p + side_vec * (sign * max(local_r * 0.7, 0.5))
-                )
+                pinna_bases.append(p + side_vec * (sign * root_offset))
                 pinna_dirs.append(direction)
                 pinna_len.append(np.array([lengths[idx]]))
                 pinna_wid.append(np.array([widths[idx]]))
@@ -456,6 +465,7 @@ def build_forged_palm(
                     min(math.hypot(p[0] - crown_origin[0], p[1] - crown_origin[1])
                         / max(radius_cm, 1.0), 1.0)
                 ]))
+                pinna_uv.append(wind_u)
 
     for f_i in range(n_fronds):
         _frond(float(az[f_i]), float(elev[f_i]), float(reach[f_i]),
@@ -491,8 +501,9 @@ def build_forged_palm(
     all_hf = np.clip(np.concatenate(pinna_hf, axis=0), 0.0, 1.0)
     all_df = np.clip(np.concatenate(pinna_df, axis=0), 0.0, 1.0)
     pinna_colors = palette_leaf_colors(traits.palette, traits.sprite, all_hf, all_df, rng)
+    all_uv = np.concatenate(pinna_uv, axis=0)
     frond_parts.append(_pinnae_geo(
-        all_bases, all_dirs, all_len, all_wid, pinna_colors, rng, height_cm,
+        all_bases, all_dirs, all_len, all_wid, pinna_colors, all_uv,
     ))
     foliage = concat_geo([part for part in frond_parts if part.vertex_count > 0])
     if dwarf and foliage.vertex_count > 0:

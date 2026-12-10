@@ -127,8 +127,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             takes the new type's line look. A shape that becomes a ridge-bearing
             building (list_creatable_types' notes name those types) gains its
             linked roof ridge in the same step, and one that stops being one
-            loses it. A shape that becomes a bed takes the plants standing in it,
-            and a bed that stops being one lets its plants go; relinked_plant_ids
+            loses it. A shape that becomes a bed can take the plants standing in
+            it, and a bed that stops being one lets its plants go; relinked_plant_ids
             names every plant whose bed link this same step changed.
 
             The allowed types depend on the object's shape: list_object_properties

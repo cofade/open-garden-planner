@@ -214,8 +214,8 @@ class TestL32ConifersPalmsShrubsHedges:
             base = wood.positions[wood.positions[:, 2] <= 0.01 * 3050.0]
             return float(np.hypot(base[:, 0], base[:, 1]).max())
 
-        plain = base_radius(build_forged_palm(traits, 3050.0, 183.0, seed=101, lod=LOD0))
-        halved = base_radius(build_forged_palm(thin, 3050.0, 183.0, seed=101, lod=LOD0))
+        plain = base_radius(build_forged_palm(traits, 3050.0, 762.0, seed=101, lod=LOD0))
+        halved = base_radius(build_forged_palm(thin, 3050.0, 762.0, seed=101, lod=LOD0))
         assert halved < 0.8 * plain, (plain, halved)
 
     @pytest.mark.parametrize("sprite", L32_SPRITES, ids=lambda s: f"{s.group}/{s.name}")
