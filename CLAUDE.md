@@ -280,10 +280,9 @@ powershell -File smoke.ps1
 
 - The issue tracker is the only work list. Read the issue and the roadmap's
   "Current work" section, then `git status` and `git log --oneline -20`.
-- Current release: **v1.55.0** (2026-12-09). No roadmap phase is active.
+- Current release: **v1.55.1** (2026-12-10). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- In flight: the backlog truth & polish package (#1212, #1134, #1219, #1218, #1215,
-  #1029), draft PR #1221 pending; it closes them when merged.
+- No package is in flight; pick from the open issues below.
 - Open follow-ups: #1061
   (3D backlog smells, `priority: high`), #1209 (3D palms do
   not read as palms, `priority: high`), #804 (a year lapse; a recorded tour costs

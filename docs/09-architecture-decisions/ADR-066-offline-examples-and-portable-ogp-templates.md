@@ -315,3 +315,5 @@ elevation), fetched on 2026-12-09. Valencia is frost-free in that record, so it 
 frost dates. The generator writes the table and `tests/example_specs.py` pins every
 shipped copy to it; the illustrative round values that preceded it are gone. A later ERA5
 window can move a median by a few days, so the table is a dated snapshot, not a promise.
+
+**Status:** shipped in v1.55.1 (PR #1221).

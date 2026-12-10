@@ -186,9 +186,9 @@ FR-EXP-08, FR-VIS-07, FR-VIS-09; debug-verbose case study 225.
       without a guessed multiplier.
     - Oblique, curved and non-solid clipped strokes, a solid axis-aligned segment grazing a
       parallel clip edge or with an untouched non-flat cap, the shared halo and glyph metrics,
-      and the serif badge fallback remain open in #1029.
+      and the serif badge fallback shipped in v1.55.1 (item 22).
 
-22. **The rest of #1029 ships with the backlog package** (#1029):
+22. **The rest of #1029 shipped in v1.55.1** (#1029):
     - `_draw_clipped_centerline` (`services/svg_export.py`) keeps oblique, curved and
       non-solid clipped strokes editable for a rectangular clip while the cut stays steep
       against the clip edge: the centre line is intersected with the clip shrunk by half
@@ -212,5 +212,7 @@ FR-EXP-08, FR-VIS-07, FR-VIS-09; debug-verbose case study 225.
       `font-family` fallback and for `SuccessionBadgeItem._fallback_fonts`; the badge now
       measures the same generic family a viewer will substitute, including serif and
       fixed-pitch labels.
+
+**Status:** shipped in v1.55.1 (PR #1221).
 
 Cross-refs: §8.36; FR-EXP-03, FR-EXP-08, FR-EXP-09; PF-CAN-55.
