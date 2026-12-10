@@ -51,3 +51,5 @@ refs: ["#1040"]
 5. **The Beauty Board has a recipe shot.** `scripts/render_beauty_board.py --recipe` renders
    one close-up of a plan tree with a `palette` override and restores the plan afterwards,
    so the feature's visual claim is reviewed like the other 3D work.
+
+**Status:** shipped in v1.55.1 (PR #1221).

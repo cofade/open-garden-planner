@@ -2047,4 +2047,4 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
   for a retry. `scripts/agent_parity_sources.py` lists `copy_for_staging` as a reader: it
   copies the store into a temp file and writes nothing to the real one.
 
-**Status:** shipped with the backlog package (PR to follow).
+**Status:** shipped in v1.55.1 (PR #1221).
