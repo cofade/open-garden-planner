@@ -3,7 +3,7 @@
     "flowers": {
       "colors": {
         "dtype": "<f4",
-        "sha256": "2c40127715dbfd5ee0dfd46a3e9867ae98631f6da3b9007a9534de782cfc0b94",
+        "sha256": "280dd4f591a9b7817e90c671a1d104df4f586aea03771fe313f08a669b814088",
         "shape": [
           29790,
           4
@@ -19,7 +19,7 @@
       },
       "normals": {
         "dtype": "<f4",
-        "sha256": "ab141a9096c9c8667973b11b4d72fc03f58e6a9d24a6a48756f926a66999a736",
+        "sha256": "adb788fe55dbaef73c1169335753b5fee5067cf657707feea146c67fbc80a88f",
         "shape": [
           29790,
           3
@@ -27,7 +27,7 @@
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "d05940347471047349f3fbb2fe0c059f9be4068a13885ca0635a6e021374f240",
+        "sha256": "8b980c6841d0b604e3645c6dba9eba1d964df0b7013786ba78b9335d4845b185",
         "shape": [
           29790,
           3
@@ -35,7 +35,7 @@
       },
       "uvs": {
         "dtype": "<f4",
-        "sha256": "b39eed49d6ed20978b564770aba7dc5927710deb2141e65cb69d0e3ac1591b93",
+        "sha256": "f98e1a0260d721db9691055bf10cca6a860eef2517548f70628a204df8d1d32a",
         "shape": [
           29790,
           2
@@ -45,7 +45,7 @@
     "foliage": {
       "colors": {
         "dtype": "<f4",
-        "sha256": "6cc9def02cb17e0a063509faf9970c1285b77b2eec9849154e0e2a02509d5d79",
+        "sha256": "97ffbaeb677a1670341c1d411b24193a2f5fd0c83ebc30cca9ae5e9339101d4f",
         "shape": [
           14256,
           4
@@ -61,7 +61,7 @@
       },
       "normals": {
         "dtype": "<f4",
-        "sha256": "c435c3242be3ef818310e819e5ff961b45dc97f9bab1896fb256f955463a172d",
+        "sha256": "e86108ded56f13cc2aa29617403c8db6ac1a4e6004fa702f25d904e6d964e57b",
         "shape": [
           14256,
           3
@@ -69,7 +69,7 @@
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "791896b230e97090052de3f03aa7c4fce6e731f3bc022c8f90b8cdcdea6e593f",
+        "sha256": "d0c7255929aed1125b880586644e16c523aa4c01b7fc1d7eaf36a37348544f9f",
         "shape": [
           14256,
           3
@@ -77,7 +77,7 @@
       },
       "uvs": {
         "dtype": "<f4",
-        "sha256": "743661c00092d8a7697dee4f89a3ec6f9e6bfac07df0617dfae8babc79a867cc",
+        "sha256": "fd02bede2dc0f5a4cd70d1a2c75acc25b86e89efb405a22387f8ef7047fd84bf",
         "shape": [
           14256,
           2
@@ -87,7 +87,7 @@
     "fruits": {
       "colors": {
         "dtype": "<f4",
-        "sha256": "06c3c6108147e2c1c144129e51bd6aed62e242273e314d90dde6d19475e1be9e",
+        "sha256": "407ae1969b064804c14793874cc163d7ba1dba82eaa85b2a8aacbbbc3f423a6a",
         "shape": [
           224,
           4
@@ -103,7 +103,7 @@
       },
       "normals": {
         "dtype": "<f4",
-        "sha256": "16bb7681d093d426fc42cf22245c10ca2286908634bbc7c45c1320c4f37b7eaf",
+        "sha256": "87cb963515509eb8a49a65a6058cef06a8c5c1706fc8563083f4fc10117a82be",
         "shape": [
           224,
           3
@@ -111,7 +111,7 @@
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "b733c3569da66b643953e0b5d28e785be1eb455374bc897d907115128e5cec46",
+        "sha256": "7e04a988e97f8b1e88a44988e5454b57f70e189dc0998483a5a09ab1f78837d8",
         "shape": [
           224,
           3
@@ -119,7 +119,7 @@
       },
       "uvs": {
         "dtype": "<f4",
-        "sha256": "78c8dc82ce3ec18ea4a228f09311991f81024cb8f837a70d6024e0f7e89ba715",
+        "sha256": "ef56bede3d7e2a4fdffb6943ab686a4327aa733f3134c2bca2f832b02fb23706",
         "shape": [
           224,
           2
@@ -129,7 +129,7 @@
     "wood": {
       "colors": {
         "dtype": "<f4",
-        "sha256": "ffb1357ef82b6aa653f2ff90af86bad7bed0fae1927c51e399ec351415709018",
+        "sha256": "2e222cac1613ba6bc661ae297a47ebcdd921b093f2ad153897707c151e090c9b",
         "shape": [
           2779,
           4
@@ -145,7 +145,7 @@
       },
       "normals": {
         "dtype": "<f4",
-        "sha256": "c8e20b6c0a069c1347256c9dabbcfac1be494581eaa0ad8925499f655b0a1068",
+        "sha256": "8b20c6faa80e104cd3c917b4e1ae216f911c63989f9ba380f1d0ab93cb8b8ad0",
         "shape": [
           2779,
           3
@@ -153,7 +153,7 @@
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "e0c0bc152b045ded4121c6a66493a78d06194be9440db3895fb4d5b13fb8a457",
+        "sha256": "772ca9fcfc673f20b8b53ee1b6a619fec11f2206c09e36d8165f7704cfba8562",
         "shape": [
           2779,
           3
@@ -173,7 +173,7 @@
     "flowers": {
       "colors": {
         "dtype": "<f4",
-        "sha256": "b609f45200a0e4d2c95efc39d6538f7aea9a2a74e48451169ac6ee5c75396b86",
+        "sha256": "eb108a71c69fef344d4b5ec39dea260918f40f50327111602524ef4c38530485",
         "shape": [
           180,
           4
@@ -189,7 +189,7 @@
       },
       "normals": {
         "dtype": "<f4",
-        "sha256": "5338820459ae2e9d23cf29cce3c6595a2486aa292f6b8946b56c0deb13eee28e",
+        "sha256": "2577f749452c4d33bc37d7aa6a6ca4c8fd2ea110cef6d47887926c44620a96ae",
         "shape": [
           180,
           3
@@ -197,7 +197,7 @@
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "68fc24ba7f6740d171a6b0986b6664e30bd558345eb069b9a4e7ff6a853157c5",
+        "sha256": "55d3f067a1e31fa4e5a07f9241ce9adda38e3af086670ddd6b2f0108ebdcb2b6",
         "shape": [
           180,
           3
@@ -205,7 +205,7 @@
       },
       "uvs": {
         "dtype": "<f4",
-        "sha256": "e294d0428aa3f07e084d0d44663499e814877da8fdd5fae0bf0c4fac521b8b03",
+        "sha256": "81385e9e344c1cb6eefd587cbf0cbb5b754d9d51a9b7b08d4949457423afabf1",
         "shape": [
           180,
           2
@@ -215,7 +215,7 @@
     "foliage": {
       "colors": {
         "dtype": "<f4",
-        "sha256": "82dd23edffeb74eb77918046a4b894ad31ca9c7cb7b77a5efb43c0f3537b6b5f",
+        "sha256": "2025499bb7d5808d9505fb0e21aa18d28f69fbb5ab39b3c580600c1f8d18f42f",
         "shape": [
           7840,
           4
@@ -231,7 +231,7 @@
       },
       "normals": {
         "dtype": "<f4",
-        "sha256": "1489541497287a41a864712dd43223d4336b06dbde1eede9603facf80ac71c9c",
+        "sha256": "43ad6aee4cccd7b16f2d59d6885ce279d379f6ae298ff061219e3d554b080670",
         "shape": [
           7840,
           3
@@ -239,7 +239,7 @@
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "d3cc5925626f814adcd5a6a60afc2f9a3bc26c44c3d6b27424d8d8ff64d22a27",
+        "sha256": "91978ff34dd21721d9aa1585196cee5ea92a0a3146819fde65f45d071f2969b5",
         "shape": [
           7840,
           3
@@ -247,7 +247,7 @@
       },
       "uvs": {
         "dtype": "<f4",
-        "sha256": "364f431b13bb614e035595832be31e3f4cb44b1bc27fba5d211b911c94d0b351",
+        "sha256": "8ee0271d34c1181eeeb9e1a7393d86f30d611e5c9c6231a41896cedd400d186a",
         "shape": [
           7840,
           2
@@ -257,7 +257,7 @@
     "wood": {
       "colors": {
         "dtype": "<f4",
-        "sha256": "8152dfb44608fd6952f06421b06e06dc1f386fad8bd367b5ab5771a9509c4465",
+        "sha256": "74c9689a8d3e3b7cbf035a0714d37bb07edca83ba93ea40b1716d78bb66ff707",
         "shape": [
           280,
           4
@@ -273,7 +273,7 @@
       },
       "normals": {
         "dtype": "<f4",
-        "sha256": "69868f750fd65a98b28c841beadf4ce5c54276072137a0d930a8a8b67cbe653c",
+        "sha256": "e9e1e29a286f720908d00c7b6c55a3cfdf9a10dfc70c69d54e2b9b2bc86acaab",
         "shape": [
           280,
           3
@@ -281,7 +281,7 @@
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "ddd4c89b7050f498d46985c0e996f75b0fa37e1bf187ab0981cce6c246cc84b9",
+        "sha256": "c81c68007c9d71e6f8119b4eb031a18d6dc4d17993f6ace5bc971003629c30be",
         "shape": [
           280,
           3
@@ -301,7 +301,7 @@
     "foliage": {
       "colors": {
         "dtype": "<f4",
-        "sha256": "6471023c1835e0f20866724ac45df81a8f4587aa9b20f8921d7d0324dfd3047c",
+        "sha256": "93e856d83a9e5ad9dbcb404e1e94f78a64fa8368e068cb605e209be29c243ff6",
         "shape": [
           7484,
           4
@@ -317,7 +317,7 @@
       },
       "normals": {
         "dtype": "<f4",
-        "sha256": "cdacafaead7da13359d76a1f98930b6374c8ccc1557622534fa3fb476760d249",
+        "sha256": "9b9164146f946f9675b33370c3c6247d66e0092252ed7fcf1107473492353599",
         "shape": [
           7484,
           3
@@ -325,7 +325,7 @@
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "35a14f4158059b4c7c99d045027a3682d710f01ef95e001e93a0adfeaa43ba09",
+        "sha256": "0a47daef0bf60d225868de667e2d7add48b7ad1df2cda1d1d760a11cbe098d6d",
         "shape": [
           7484,
           3
@@ -333,7 +333,7 @@
       },
       "uvs": {
         "dtype": "<f4",
-        "sha256": "d5c6ab62a644ce75366a407508fa5a3a777e46466cd7da2486a1db785ea21ce1",
+        "sha256": "9de313cc738b3dbf2febdf71c6d15bd62472786b2638c696485865c4c45cadb8",
         "shape": [
           7484,
           2
@@ -343,7 +343,7 @@
     "wood": {
       "colors": {
         "dtype": "<f4",
-        "sha256": "8307e1d7d50b06fb68e3d7e5bae283ce6ce71368ca9992b30e61a19c6ec222c4",
+        "sha256": "9d8983158866be6d9c83ef8ffd00cbfc9d4e7c1fb4a40aa26b82e00dbcfd3ec1",
         "shape": [
           2450,
           4
@@ -359,7 +359,7 @@
       },
       "normals": {
         "dtype": "<f4",
-        "sha256": "b712920d9e341b1e187f0b892e7f721b1272ea2f63d24cdb208050f6fa9ac586",
+        "sha256": "affcea9ec22a3fc21c51f5d2f684b61c73d33d2bf137be2e437f46ed83d1b5f2",
         "shape": [
           2450,
           3
@@ -367,7 +367,7 @@
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "47dfec9aeb0ebd97dba787ebff3d5e3bebbe961a767ea8a32061c5a4ceda72d7",
+        "sha256": "e2744bb766017e8147d7cf2e309ebfd28937278527a76a1267c814693bdfa7a5",
         "shape": [
           2450,
           3
@@ -387,7 +387,7 @@
     "foliage": {
       "colors": {
         "dtype": "<f4",
-        "sha256": "805dbcd30a903f7d560bcaceac9a0b992e6e6ec114cb339f06bee3b16d334f6b",
+        "sha256": "44aa570a2c88f8f23cfb43d1e2329ab311a774e1ca74075f9bacdc337691bae9",
         "shape": [
           7440,
           4
@@ -403,7 +403,7 @@
       },
       "normals": {
         "dtype": "<f4",
-        "sha256": "372502061824df35b86bd766fbca12b5cba16fc445ed1895b968c8f089ff6a2d",
+        "sha256": "62097e8483f9d04343c841f31ade217f864dfe54e54db42dee0930bd6bb61045",
         "shape": [
           7440,
           3
@@ -411,7 +411,7 @@
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "9f8f404f58c95dbd808aae5931398a698ca5f6809fe745a36d5920b5b95d2712",
+        "sha256": "bbf746ff5b770101680c42553ec480d80f1ced47ce2bb87e1a7973a3e0a3e3a7",
         "shape": [
           7440,
           3
@@ -419,7 +419,7 @@
       },
       "uvs": {
         "dtype": "<f4",
-        "sha256": "67960b7ed9638c140f26d0d87be380735096e6d5f229ece453d952548da3ebcb",
+        "sha256": "5f8fdf99f4f12796f404e3dc37d993a66982a2403af57a043417a6128c301a32",
         "shape": [
           7440,
           2
@@ -429,7 +429,7 @@
     "wood": {
       "colors": {
         "dtype": "<f4",
-        "sha256": "a70031b2aa332f5725351403c359eb33a19423b10f962405d8dc5134e3f82889",
+        "sha256": "9bf8bd22fe86aaa6c0ba350e8016f7859a2b6a797164efb6fdf37c2f59fd91db",
         "shape": [
           2338,
           4
@@ -445,7 +445,7 @@
       },
       "normals": {
         "dtype": "<f4",
-        "sha256": "8bcdf5b2da708b879058f651438dac3c8164ba00600389085e533f4faea5138d",
+        "sha256": "3f7f6cd73aa4dbd0a599bda8485df458350a5487b71ebd8505c481fe16812f5c",
         "shape": [
           2338,
           3
@@ -453,7 +453,7 @@
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "4ba29fe6dd3bbd82fa31796e140c8c1c2000bbe6deed2852beb6038d05c3e8e2",
+        "sha256": "3cfa33058436ced7a6b3839709e2ad81a8043ad4fcd98086a044cca948607087",
         "shape": [
           2338,
           3
@@ -473,7 +473,7 @@
     "foliage": {
       "colors": {
         "dtype": "<f4",
-        "sha256": "61e67bc094b5e62458db3c96fa35a62f2aed0b6f535c9c7b3c0ddaaa3ca33f10",
+        "sha256": "750c0cce461bf4fbfa0ecd50bb469e22ca03136095a0bd36359ebc6ea1a2ace5",
         "shape": [
           684,
           4
@@ -489,7 +489,7 @@
       },
       "normals": {
         "dtype": "<f4",
-        "sha256": "459d67df664506764b29dc2a9f34f93f0bdf338d0338e4c5ecdd36003d9c5f39",
+        "sha256": "ef2338480d3b988908267d344a0b4cfef1310ff096ac6eb69cd23eac26202b38",
         "shape": [
           684,
           3
@@ -497,7 +497,7 @@
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "eae380e6578d5989438b1cc12006667a5586af8780cbc4d25e7bff4f461a858d",
+        "sha256": "eedc2fa1b9c3c3607fca9a1eff972723c7d2cf556a68824592568d14de38e937",
         "shape": [
           684,
           3
@@ -505,7 +505,7 @@
       },
       "uvs": {
         "dtype": "<f4",
-        "sha256": "541dfd9fa168462cfdbabf42ef2f1d29cd9dc590c11e0ac06c9880f0b260a50b",
+        "sha256": "395d64bacde2234b7a60c55e79808308b71b54b0dc7533c3876c13c5859cd40f",
         "shape": [
           684,
           2
@@ -515,7 +515,7 @@
     "wood": {
       "colors": {
         "dtype": "<f4",
-        "sha256": "3fd28efac6d37f6c6bae3916f0fbfc8d60895b81d4ee4b4fcd8c8b7829b341d4",
+        "sha256": "f031e43fd916530c0a09ba0c0a4617d4e198d224a54be8f9534a5963c796da44",
         "shape": [
           144,
           4
@@ -531,7 +531,7 @@
       },
       "normals": {
         "dtype": "<f4",
-        "sha256": "65a705c7ff11276da1e8ca46523f8e979d8529209d98cfdca2cfcd38a1d89366",
+        "sha256": "13765a72bd5dbde5fdf2bd52ba4faf9faf83e165c5ad284bd26bf8eb70ad29f7",
         "shape": [
           144,
           3
@@ -539,7 +539,7 @@
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "da73e34487753147194cffe571df881b12b053d4c28dab06d01d295004d097a2",
+        "sha256": "e4749caaf2a69179775ef0230b032934ebec5de970f0157db7814c6255e102a3",
         "shape": [
           144,
           3
@@ -559,7 +559,7 @@
     "foliage": {
       "colors": {
         "dtype": "<f4",
-        "sha256": "f3321e2ae5ecd7e9bdd64ed252c19d3b3445b13993172542b17b6b2a55a83d88",
+        "sha256": "6ffbaa9440c2f19a481727ae7032af64e3eee1a3bda5dbc394ed27b13953a371",
         "shape": [
           7840,
           4
@@ -575,7 +575,7 @@
       },
       "normals": {
         "dtype": "<f4",
-        "sha256": "d5c33706f05ed3bf9c374708e076d9282e67204ad67207a4239f753badfdb616",
+        "sha256": "cef75b6acd41640c4f41c12cc59bfa75d5677cc49fc1f64e570f816936b523c4",
         "shape": [
           7840,
           3
@@ -583,7 +583,7 @@
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "bdeb3ead70dae9fcfba0c134199f61d0ff200496bae018356adc5a101109309e",
+        "sha256": "f837d0a6cf06f6c0a35d72c0668e52120a95b89309616caa98af5960dfa7f38f",
         "shape": [
           7840,
           3
@@ -591,7 +591,7 @@
       },
       "uvs": {
         "dtype": "<f4",
-        "sha256": "8a01d701d7c093aeb0dcddd548ab58f5f2ebd256daec6614e8a6f39b3903c5d6",
+        "sha256": "a8600059e1a17c226dd119e2047ae675615021161380902807f32b55c15c1ea5",
         "shape": [
           7840,
           2
@@ -601,7 +601,7 @@
     "fruits": {
       "colors": {
         "dtype": "<f4",
-        "sha256": "9bd11f59c22fa3fa5d083c5d2742c2aa98c26e5536e6ae413cb61853729a4e98",
+        "sha256": "372ab44fa99b7d5af3b06af1926f676db0c09d3ade7fa9f40cf1b143876220a7",
         "shape": [
           392,
           4
@@ -617,7 +617,7 @@
       },
       "normals": {
         "dtype": "<f4",
-        "sha256": "8bf3478f3e6d676ffc5a528341152518ebacab41d893591e63204a04ba8b8d3d",
+        "sha256": "0096050b8c08485e1746ce9ab410b10f476a819124ff8fe60016beb6760c0132",
         "shape": [
           392,
           3
@@ -625,7 +625,7 @@
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "dbf123108b15327c688b9c89e751017e79af3808bdf4c02aa3256c6a8975ed5d",
+        "sha256": "42188aafdd679ef47cf5b90d8389a61ea227ef5a8166052fdaa5d2507e323f0a",
         "shape": [
           392,
           3
@@ -633,7 +633,7 @@
       },
       "uvs": {
         "dtype": "<f4",
-        "sha256": "2fc9fa08d5627b34a99ca24419dc2100120621041abab6695af5262289539885",
+        "sha256": "99b5f18a12e13e20763e2ec2b6c3d5d3712ab5de4d6203570b05343c7c5386fe",
         "shape": [
           392,
           2
@@ -643,7 +643,7 @@
     "wood": {
       "colors": {
         "dtype": "<f4",
-        "sha256": "8152dfb44608fd6952f06421b06e06dc1f386fad8bd367b5ab5771a9509c4465",
+        "sha256": "74c9689a8d3e3b7cbf035a0714d37bb07edca83ba93ea40b1716d78bb66ff707",
         "shape": [
           280,
           4
@@ -659,7 +659,7 @@
       },
       "normals": {
         "dtype": "<f4",
-        "sha256": "9afa6c222bd80a7cc736c79c53a6f07b840f40e9198840b648a49f72b77d93af",
+        "sha256": "50009b59352b794d9641b3bf93de809d35fd0f6e0f2dc8fc8875c97bd052e55a",
         "shape": [
           280,
           3
@@ -667,7 +667,7 @@
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "0084ff7fca5ab9b63f9101e60cc09b2671362c3db66a34551b614223e009648b",
+        "sha256": "00aab054395a7b0b3c65538c7a0476a277076b1455d13e3b1602333e5b726a04",
         "shape": [
           280,
           3

@@ -87,6 +87,19 @@ _MESH_CASES = (
 )
 
 
+def _buffer_sha256(array: Any) -> str:
+    """SHA-256 of a buffer; floats are quantized to 1e-3 before hashing (#1215).
+
+    Raw float32 bytes can differ by one ULP between MSVC's and glibc's ``libm``
+    for the forge's trig (measured on Linux CI: oak LOD2). At a 600 cm tree one
+    float32 ULP is ~6e-5, so the quantum is 1e-3 cm (10 µm): far below any mesh
+    change this baseline is meant to catch, and well above the platform noise.
+    """
+    if array.dtype.kind == "f":
+        array = np.round(array, 3)
+    return hashlib.sha256(np.ascontiguousarray(array).tobytes()).hexdigest()
+
+
 def _mesh_digest(parts: Any) -> dict[str, Any]:
     """Every complete buffer of every part, as shape, dtype and SHA-256 (#1215)."""
     rows: dict[str, Any] = {}
@@ -96,7 +109,7 @@ def _mesh_digest(parts: Any) -> dict[str, Any]:
             field: {
                 "shape": list(getattr(mesh, field).shape),
                 "dtype": getattr(mesh, field).dtype.str,
-                "sha256": hashlib.sha256(getattr(mesh, field).tobytes()).hexdigest(),
+                "sha256": _buffer_sha256(getattr(mesh, field)),
             }
             for field in ("positions", "normals", "colors", "uvs", "indices")
         }
@@ -106,6 +119,8 @@ def _mesh_digest(parts: Any) -> dict[str, Any]:
 def test_bundled_meshes_match_the_pinned_buffer_baseline() -> None:
     """A change to any position, normal, colour, UV or index buffer is caught (#1215).
 
+    Float buffers are compared at 1e-3 (10 µm) so a 1-ULP ``libm`` difference
+    between Windows and Linux cannot flake the gate; indices are exact.
     The pinned file was captured from the shipped builders at the commit that added
     this test; comparing two calls on the current head (the old check) cannot see a
     builder change because both sides move together. Both the exact path and the

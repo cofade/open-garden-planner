@@ -37,7 +37,10 @@ refs: ["#1040"]
 2. **The bundled meshes are pinned.** `tests/data/plant_forge_mesh_baseline.json` records
    the SHA-256, shape and dtype of every position, normal, colour, UV and index buffer for
    representative species, both the exact and the cached 2 % bucket path; comparing two
-   calls on the current head could not see a builder change.
+   calls on the current head could not see a builder change. Float buffers are hashed after
+   rounding to 1e-3 cm (10 µm), so a one-ULP `libm` difference between Windows MSVC and
+   Linux glibc cannot flake the gate (measured on Linux CI: oak LOD2); index buffers stay
+   byte-exact.
 3. **Camera scoring reads `flowers_on_wood` from the bundled traits.** The field is not an
    allowed override, so `ForgeWorker._blossoms_on_wood` no longer re-parses a recipe on
    every camera tick. Override-aware reads keep using `recipe_traits`.
