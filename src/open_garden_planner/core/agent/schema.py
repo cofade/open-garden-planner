@@ -1507,6 +1507,23 @@ class PropertyWriteResult(BaseModel):
     )
 
 
+class TypeChangeResult(PropertyWriteResult):
+    """Result of change_object_type (#816, #1135): the change and its re-linked plants.
+
+    A subclass rather than a field on ``PropertyWriteResult``, so
+    set_object_properties' and set_plant_details' published output schemas stay
+    unchanged (as ``EditWriteResult`` and ``ObjectsMoveResult`` do).
+    """
+
+    relinked_plant_ids: list[str] = Field(
+        default_factory=list,
+        description="The plants whose bed link this call changed because the object "
+        "became a plant-parent or stopped being one, in the SAME one undo step. They "
+        "were not named in item_ids and are not in changed_item_ids; empty when no "
+        "link changed.",
+    )
+
+
 class ApplyCustomSpeciesResult(BaseModel):
     """Result of apply_custom_species (#1168)."""
 

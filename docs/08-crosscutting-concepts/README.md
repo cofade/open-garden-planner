@@ -2879,7 +2879,12 @@ driver again in B. That is #1052's stop condition, so the worker sweep (1-4 work
 runs each) and the measured default for `--workers` are deferred to after #1053, which reduces
 the driver starts of the two alone files and of the mixed modules (ADR-058 addendum, #1052).
 The one failure, in C, `test_a_pan_step_beside_the_live_3d_view_costs_at_most_1_3_times`
-(canvas 874 x 881 against 874 x 921), fails on master alone too (#1068).
+(canvas 874 x 881 against 874 x 921), fails on master alone too (#1068). **#1144 fixed
+its precondition (#1178):** the scenario clamps its request to the work area, measures
+`canvas.viewport()` and grows the window by the measured difference, so the Plan and
+Split canvases are the same size before the ratio is compared. Verified 2026-12-10 on
+the RTX 4070, two runs: canvas 862 x 909 in BOTH modes and a ratio of 0.971 against
+the 1.3 bound.
 
 **Fewer driver starts, a warm Qt cache (#1053).** Classify by the fixture or scenario that
 costs, not by the test that reads it: the ground's keep-alive scenarios, which sample memory,
@@ -2930,7 +2935,11 @@ pipeline cache from the shared folder) and the one-worker run a lifecycle contro
 process did not die (`unguarded_grab_show`, a file this change does not touch). Neither
 repeated: twelve more runs of the forge and engine drivers on one shared cache passed.
 Failing before and after: #1083 (three ground WARP readers and the edit bound, in all runs but
-the second three-worker one) and #1068 (the pan step, every run).
+the second three-worker one). The pan step (#1144) no longer fails; the #1178 precondition
+fix was verified on 2026-12-10 (above). A 40-run repetition of the plant-forge driver on
+2026-12-10 (20 alone-phase runs with a shared seeded cache and 20 without, RTX 4070) passed
+every time, so #1084 is closed as not reproducible; the driver's faulthandler-to-file
+plumbing now leaves a Python stack if it recurs.
 
 Without `OGP_RENDER3D=1` the tier skips with a reason; on Linux it also needs `DISPLAY`. The
 helper (`quick3d_render_support.render_env`) gives the DRIVER the real platform and this

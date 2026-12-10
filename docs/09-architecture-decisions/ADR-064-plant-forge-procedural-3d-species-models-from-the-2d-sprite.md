@@ -384,3 +384,33 @@ The shell is kept only for a TREE or a cactus: every OTHER non-tree plant keeps 
 footprint prism (a canopy, conifer or palm sprite assigned to a shrub or perennial
 must not become a raised crown). `tests/integration/test_sun_map_and_time_shadows.py`
 pins the cactus path and that non-cactus control.
+
+## ADR-064 addendum 6: a palm's crown is a rosette of pinnate fronds (#1209)
+
+The forge palm drew its crown as `micro_leaves` diamonds: each "leaflet" was a flat
+kite whose long axis `micro_leaves` chose at random around an outward normal, with no
+rachis at all. At the Date Palm's 762 cm radius those cards were 2-4 m long, and the
+builder's fixed counts (15 fronds x 12 pairs at LOD0, 7 x 3 at LOD2) left a bare trunk
+with a handful of broad cards — 3-15 % of the LOD triangle budget. The trunk radius
+also followed a tree's `0.028 x height x 1.4` ratio: 1.2 m at a 30.5 m date palm.
+
+**Decision.** A palm's crown is built as a rosette of true pinnate fronds. Each frond
+is a green rachis tube swept along a parabolic arch plus two rows of narrow pinnae in
+a V; a pinna's long axis follows its own direction (a new `_pinnae_geo`, not
+`micro_leaves`, whose random long axis is right for a canopy and wrong for a feather).
+A few upright spear fronds close the top, so the fit keeps the crown at the plant's
+height instead of stretching the bare trunk. The trunk uses a palm's own thickness:
+`min(max(0.010 x height, 0.06 x radius, 1.5 cm), 30 cm)` base radius with fine
+leaf-scar rings, never the tree ratio. Counts per LOD are (fronds, pinnae, rachis
+segments, rachis sides, trunk rings, trunk sides): 30/20/6/4/26/8, 20/12/4/3/12/6,
+12/7/3/3/6/4 — 4,536 / 1,692 / 638 triangles, well inside the 25k/6k/800 budgets.
+
+**Consequences.** All three bundled palms resolve to the one `categories/palm` recipe,
+so all three get the form; a species-specific fan-form variant would need a species
+recipe/sprite and is not claimed here. The 2D sun model's open-frame/crown-shell rules
+are unchanged (a palm's 2D crown shell already follows its sprite). The existing
+dwarf/tall rule (#949) and every LOD cap/ordering test stay green. Pinned by
+`tests/unit/test_plant_forge_l32.py::test_a_palm_crown_is_pinnate_feathers_not_a_few_cards`
+and the palm rows of the LOD/dwarf tests. The opening view's ground framing (#888) can
+still start a mature 30.5 m palm's crown above the first 3D frame on a small plan; that
+is the camera's rule, not the palm's form, and is tracked separately (#1223).

@@ -241,19 +241,6 @@ class ForgeWorker:
         sprite = plant_sprite(record)
         return sprite is not None and traits_for(sprite).flowers_on_wood
 
-    def _lod0_reach(self, record: Record) -> float:
-        """Delegate to :class:`LodSelector` for per-plant LOD0 reach."""
-        state = self._phenology.get(record.item_id)
-        return self._lod.lod0_reach(
-            record.item_id,
-            blossoms_on_wood=self._blossoms_on_wood(record),
-            bloom=0.0 if state is None else float(state.bloom),
-        )
-
-    def _flight_reach(self, record: Record) -> float:
-        """Delegate to :class:`LodSelector` for flight LOD0 reach."""
-        return self._lod.flight_reach(blossoms_on_wood=self._blossoms_on_wood(record))
-
     @staticmethod
     def _is_climber(record: Record) -> bool:
         sprite = plant_sprite(record)

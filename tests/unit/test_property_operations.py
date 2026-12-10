@@ -376,10 +376,54 @@ def test_several_lines_change_type_in_one_undo_step(ctx: OpContext) -> None:
     result = ops.change_object_type(ctx, item_ids=[_id(x) for x in lines], object_type="WALL")
     assert [x.object_type for x in lines] == [ObjectType.WALL] * 3
     assert result["changed_item_ids"] == [_id(lines[0]), _id(lines[1])]
+    assert result["relinked_plant_ids"] == []
     assert result["undo_description"] == "Change type"
     assert manager.undo_depth == 1
     manager.undo()
     assert [x.object_type for x in lines] == [ObjectType.PATH, ObjectType.PATH, ObjectType.WALL]
+
+
+def _bed_with_plants(ctx: OpContext, count: int = 3) -> tuple[Any, list[Any]]:
+    bed = _add(ctx, RectangleItem(100.0, 100.0, 300.0, 300.0,
+                                  object_type=ObjectType.GARDEN_BED))
+    plants = []
+    for x in (150.0, 250.0, 350.0)[:count]:
+        plant = _add(ctx, CircleItem(x, 200.0, 3.0, object_type=ObjectType.PERENNIAL))
+        bed.add_child_id(plant.item_id)
+        plant.parent_bed_id = bed.item_id
+        plants.append(plant)
+    return bed, plants
+
+
+def test_a_bed_lets_its_plants_go_and_the_result_names_them(ctx: OpContext) -> None:
+    """#1135: the plants a type change re-links are reported, and only those."""
+    bed, plants = _bed_with_plants(ctx)
+    result = ops.change_object_type(ctx, item_ids=[_id(bed)],
+                                    object_type="GENERIC_RECTANGLE")
+    assert result["changed_item_ids"] == [_id(bed)]
+    assert set(result["relinked_plant_ids"]) == {_id(plant) for plant in plants}
+    assert all(plant.parent_bed_id is None for plant in plants)
+    assert ctx.command_manager.undo_depth == 1
+    ctx.command_manager.undo()
+    assert [plant.parent_bed_id for plant in plants] == [bed.item_id] * 3
+
+
+def test_a_shape_turned_into_a_bed_reports_the_plants_it_takes(ctx: OpContext) -> None:
+    shape = _add(ctx, RectangleItem(100.0, 100.0, 300.0, 300.0,
+                                    object_type=ObjectType.GENERIC_RECTANGLE))
+    plants = [
+        _add(ctx, CircleItem(x, 200.0, 3.0, object_type=ObjectType.PERENNIAL))
+        for x in (150.0, 250.0)
+    ]
+    result = ops.change_object_type(ctx, item_ids=[_id(shape)], object_type="GARDEN_BED")
+    assert set(result["relinked_plant_ids"]) == {_id(plant) for plant in plants}
+    assert [plant.parent_bed_id for plant in plants] == [shape.item_id] * 2
+
+
+def test_a_bed_to_bed_change_reports_no_relinked_plant(ctx: OpContext) -> None:
+    bed, _plants = _bed_with_plants(ctx)
+    result = ops.change_object_type(ctx, item_ids=[_id(bed)], object_type="RAISED_BED")
+    assert result["relinked_plant_ids"] == []
 
 
 def test_a_type_change_resets_the_style_and_one_undo_restores_it(ctx: OpContext) -> None:

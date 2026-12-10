@@ -172,6 +172,33 @@ class TestL32ConifersPalmsShrubsHedges:
                 assert float(wood.mesh.positions[:, 2].min()) == pytest.approx(0.0, abs=1e-3), (
                     height, radius, lod)
 
+    def test_a_palm_crown_is_pinnate_feathers_not_a_few_cards(self) -> None:
+        """#1209: the date palm's crown is a radial rosette of many small pinnate
+        fronds, and a tall palm's trunk is palm-slender (not scaled from its height
+        like a tree's, which made a 30 m date palm's trunk 2.4 m across)."""
+        palm = SpriteRef("categories", "palm")
+        traits = traits_for(palm)
+        parts = build_forged_palm(traits, 3050.0, 762.0, seed=101, lod=LOD0)
+        foliage = next(part for part in parts if part.name == PART_FOLIAGE).mesh
+        wood = next(part for part in parts if part.name == PART_WOOD).mesh
+
+        # The old crown was 15 fronds x 12 leaflets x 2 sides = 720 triangles; the
+        # feather crown is several times that: many small pinnae, not a few cards.
+        assert foliage.triangle_count >= 2500
+        # The crown fills the spread and reaches the plant's height (no bare pole).
+        x, y, z = foliage.positions[:, 0], foliage.positions[:, 1], foliage.positions[:, 2]
+        assert float(np.hypot(x, y).max()) >= 0.90 * 762.0
+        assert float(z.max()) >= 0.95 * 3050.0
+        # Radial rosette: at LOD0 every 15-degree sector around the trunk holds fronds.
+        angle = np.degrees(np.arctan2(y, x)) % 360.0
+        sectors = np.zeros(24, dtype=bool)
+        sectors[np.clip((angle // 15.0).astype(int), 0, 23)] = True
+        assert int(sectors.sum()) == 24
+        # A palm's trunk, not a tree's: the old 0.028 x height x 1.4 ratio gave
+        # 1.2 m at the base of this 30.5 m palm.
+        base = wood.positions[wood.positions[:, 2] <= 0.01 * 3050.0]
+        assert float(np.hypot(base[:, 0], base[:, 1]).max()) <= 60.0
+
     @pytest.mark.parametrize("sprite", L32_SPRITES, ids=lambda s: f"{s.group}/{s.name}")
     def test_lod_triangle_caps_and_ordering(self, sprite: SpriteRef) -> None:
         arch = str(recipe_for(sprite)["a"])

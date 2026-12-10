@@ -212,8 +212,42 @@ def test_several_lines_change_type_in_one_undo_step(window: GardenPlannerApp, qt
     out = _mcp(window, qtbot, script)
     assert out["ok"]["action"] == "change_object_type"
     assert out["ok"]["changed_item_ids"] == [_id(x) for x in lines]
+    assert out["ok"]["relinked_plant_ids"] == []
     assert out["undone"]["command_description"] == "Change type"
     assert [x.object_type for x in lines] == [ObjectType.PATH] * 3, "one undo restored all"
+    assert manager.undo_depth == depth
+
+
+def test_a_bed_type_change_reports_its_relinked_plants_over_mcp(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    """#1135: the agent sees which plants the SAME step re-linked."""
+    bed = _add(window, RectangleItem(100.0, 100.0, 300.0, 300.0,
+                                     object_type=ObjectType.GARDEN_BED))
+    plants = []
+    for x in (150.0, 250.0):
+        plant = _add(window, CircleItem(x, 200.0, 3.0, object_type=ObjectType.PERENNIAL))
+        bed.add_child_id(plant.item_id)
+        plant.parent_bed_id = bed.item_id
+        plants.append(plant)
+    manager = window.canvas_view.command_manager
+    depth = manager.undo_depth
+
+    async def script(session: Any, out: dict[str, Any]) -> None:
+        out["ok"] = await session.call_tool("change_object_type", {
+            "item_ids": [_id(bed)], "object_type": "GENERIC_RECTANGLE"})
+        out["links_after"] = [plant.parent_bed_id for plant in plants]
+        undone = await session.call_tool("undo", {})
+        out["undone"] = undone.structuredContent
+
+    out = _mcp(window, qtbot, script)
+    assert not out["ok"].isError, out["ok"].content
+    result = out["ok"].structuredContent
+    assert result["changed_item_ids"] == [_id(bed)]
+    assert set(result["relinked_plant_ids"]) == {_id(plant) for plant in plants}
+    assert out["links_after"] == [None, None]
+    assert out["undone"]["command_description"] == "Change type"
+    assert [plant.parent_bed_id for plant in plants] == [bed.item_id] * 2
     assert manager.undo_depth == depth
 
 

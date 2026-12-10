@@ -12833,7 +12833,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Change the type of every listed object (one undoable step).\n\n            WARNING: a shape's fill and stroke are reset to the new type's\n            default style, exactly as when the user changes the type in the app;\n            a custom colour or pattern is lost (one undo brings it back). A line\n            takes the new type's line look. A shape that becomes a ridge-bearing\n            building (list_creatable_types' notes name those types) gains its\n            linked roof ridge in the same step, and one that stops being one\n            loses it.\n\n            The allowed types depend on the object's shape: list_object_properties\n            names them ('object_types'). Objects that already have the type are\n            left unchanged. Fails, and nothing changes, if a type is not allowed\n            for one of the objects (including arcs, bezier curves and\n            construction lines/circles), every object already has it, or an object is\n            on a locked layer, is a journal pin or is a member of a group.\n            One Ctrl+Z (or the undo tool) undoes the whole call.\n\n            Args:\n                item_ids: The objects' stable UUIDs (from list_objects/get_object).\n                object_type: The new type's name, one of the object's\n                    'object_types' from list_object_properties.\n            ",
+          "description": "Change the type of every listed object (one undoable step).\n\n            WARNING: a shape's fill and stroke are reset to the new type's\n            default style, exactly as when the user changes the type in the app;\n            a custom colour or pattern is lost (one undo brings it back). A line\n            takes the new type's line look. A shape that becomes a ridge-bearing\n            building (list_creatable_types' notes name those types) gains its\n            linked roof ridge in the same step, and one that stops being one\n            loses it. A shape that becomes a bed takes the plants standing in it,\n            and a bed that stops being one lets its plants go; relinked_plant_ids\n            names every plant whose bed link this same step changed.\n\n            The allowed types depend on the object's shape: list_object_properties\n            names them ('object_types'). Objects that already have the type are\n            left unchanged. Fails, and nothing changes, if a type is not allowed\n            for one of the objects (including arcs, bezier curves and\n            construction lines/circles), every object already has it, or an object is\n            on a locked layer, is a journal pin or is a member of a group.\n            One Ctrl+Z (or the undo tool) undoes the whole call.\n\n            Args:\n                item_ids: The objects' stable UUIDs (from list_objects/get_object).\n                object_type: The new type's name, one of the object's\n                    'object_types' from list_object_properties.\n            ",
           "inputSchema": {
             "properties": {
               "item_ids": {
@@ -12857,7 +12857,7 @@
           },
           "name": "change_object_type",
           "outputSchema": {
-            "description": "Result of set_object_properties, change_object_type or set_plant_details (#816).\n\nIts own model rather than a ``WriteResult`` action, so the shared write result's\nschema (and every other write tool's published output schema) stays unchanged.",
+            "description": "Result of change_object_type (#816, #1135): the change and its re-linked plants.\n\nA subclass rather than a field on ``PropertyWriteResult``, so\nset_object_properties' and set_plant_details' published output schemas stay\nunchanged (as ``EditWriteResult`` and ``ObjectsMoveResult`` do).",
             "properties": {
               "action": {
                 "description": "The mutation performed.",
@@ -12885,6 +12885,14 @@
                 "title": "Item Ids",
                 "type": "array"
               },
+              "relinked_plant_ids": {
+                "description": "The plants whose bed link this call changed because the object became a plant-parent or stopped being one, in the SAME one undo step. They were not named in item_ids and are not in changed_item_ids; empty when no link changed.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Relinked Plant Ids",
+                "type": "array"
+              },
               "undo_description": {
                 "description": "Stable English label of this undo step, named after the call's first change (e.g. 'Change name'; independent of the UI locale). One undo (Ctrl+Z, or the undo tool) still reverses the whole call.",
                 "title": "Undo Description",
@@ -12897,7 +12905,7 @@
               "item_ids",
               "changed_item_ids"
             ],
-            "title": "PropertyWriteResult",
+            "title": "TypeChangeResult",
             "type": "object"
           }
         },

@@ -2048,3 +2048,25 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
   copies the store into a temp file and writes nothing to the real one.
 
 **Status:** shipped in v1.55.1 (PR #1221).
+
+## ADR-084 addendum: a type change reports its re-linked plants (#1135)
+
+- **The owner has named this tool's result change.** `change_object_type` keeps its name,
+  parameters and description's existing sentences; the description gains one sentence and
+  its output model becomes `TypeChangeResult(PropertyWriteResult)` with an optional
+  `relinked_plant_ids` (a list of the plants whose bed link the SAME one undo step
+  changed). The field is optional and defaulted, so an older caller is unaffected.
+- **The shared model is untouched.** `PropertyWriteResult` keeps its schema, so
+  `set_object_properties` and `set_plant_details` publish exactly what they did before;
+  the snapshot diff touches `change_object_type` alone. This is the `EditWriteResult` /
+  `ObjectsMoveResult` subclass precedent (ADR-084's #816 section).
+- **Where the list comes from.** `ChangeObjectTypeCommand`'s `BedMembershipChange` records
+  the plants whose `parent_bed_id` actually changed; `reconcile()` clears the list, `undo`
+  leaves it readable but `redo` replaces it, and the operation reads it AFTER execution
+  (the command builds its membership on the first execute). The child-list "heal" path is
+  not a link change and is not reported.
+- **Pinned by:** `tests/unit/test_property_operations.py` (both directions, bed-to-bed,
+  one undo), `tests/integration/test_agent_object_properties.py` (real MCP result), the
+  G5 variant in `tests/parity/scenarios/properties.py`, and the schema guard in
+  `tests/unit/test_agent_api_surface.py`.
+
