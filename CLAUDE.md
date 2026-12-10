@@ -282,7 +282,7 @@ powershell -File smoke.ps1
   "Current work" section, then `git status` and `git log --oneline -20`.
 - Current release: **v1.55.1** (2026-12-10). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- A package is under review (#1209, #1135; partial #1084, #1144, #1061), PR #TBD;
+- A package is under review (#1209, #1135; partial #1084, #1144, #1061), PR #1224;
   manual testing pending — do not mark it ready or merge it.
 - Open follow-ups: #1084 (the prescribed full phase-B 20/20), #1144 (the owner's RTX
   3090 confirmation of the #1178 pan fix), #1061 (carried-state registry, memory split,
