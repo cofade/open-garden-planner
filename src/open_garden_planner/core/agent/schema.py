@@ -1518,9 +1518,9 @@ class TypeChangeResult(PropertyWriteResult):
     relinked_plant_ids: list[str] = Field(
         default_factory=list,
         description="The plants whose bed link this call changed because the object "
-        "became a plant-parent or stopped being one, in the SAME one undo step. They "
-        "were not named in item_ids and are not in changed_item_ids; empty when no "
-        "link changed.",
+        "became a plant-parent or stopped being one, in the SAME one undo step. A "
+        "plant may also be in item_ids/changed_item_ids when the same call changed "
+        "its own type; empty when no link changed.",
     )
 
 

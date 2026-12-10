@@ -251,6 +251,30 @@ def test_a_bed_type_change_reports_its_relinked_plants_over_mcp(
     assert manager.undo_depth == depth
 
 
+def test_a_plant_whose_own_type_changes_can_be_relinked_over_mcp(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    """#1135 review: the three id lists are not disjoint; the wire carries the overlap."""
+    container = _add(window, CircleItem(200.0, 200.0, 150.0,
+                                        object_type=ObjectType.CONTAINER_ROUND))
+    tree = _add(window, CircleItem(200.0, 200.0, 80.0, object_type=ObjectType.TREE))
+    container.add_child_id(tree.item_id)
+    tree.parent_bed_id = container.item_id
+
+    async def script(session: Any, out: dict[str, Any]) -> None:
+        out["ok"] = await session.call_tool("change_object_type", {
+            "item_ids": [_id(container), _id(tree)], "object_type": "PERENNIAL"})
+        out["link_after"] = tree.parent_bed_id
+
+    out = _mcp(window, qtbot, script)
+    assert not out["ok"].isError, out["ok"].content
+    result = out["ok"].structuredContent
+    assert result["item_ids"] == [_id(container), _id(tree)]
+    assert set(result["changed_item_ids"]) == {_id(container), _id(tree)}
+    assert result["relinked_plant_ids"] == [_id(tree)]
+    assert out["link_after"] is None
+
+
 def _polygon(object_type: ObjectType) -> PolygonItem:
     return PolygonItem([QPointF(0, 0), QPointF(400, 0), QPointF(400, 300), QPointF(0, 300)],
                        object_type=object_type)

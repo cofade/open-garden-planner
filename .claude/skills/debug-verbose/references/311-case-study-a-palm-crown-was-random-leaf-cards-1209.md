@@ -24,7 +24,7 @@ angular leaf cards". The footprint was right (15.24 m), and the 2D sprite was ri
   angled toward the tip), and each frond gets a green rachis tube swept along its
   parabolic arch. A few upright spear fronds close the crown's top, so the fit keeps
   the crown at the plant's height. Counts per LOD are 30/20, 20/12, 12/7 fronds/pairs
-  (4,536 / 1,692 / 638 triangles). The trunk uses a palm's own base radius
+  (4,488 / 1,668 / 632 triangles). The trunk uses a palm's own base radius
   `min(max(0.010 x height, 0.06 x radius, 1.5), 30) cm` with fine leaf-scar rings.
 - **Lesson.** When a builder reuses a leaf primitive, state and test the primitive's
   hidden axis contract; a "leaf" is not a "pinna". A count that uses 3 % of its

@@ -350,7 +350,10 @@ def build_forged_palm(
 
     # A palm's trunk is slender and its thickness is its own, not a tree's ratio of the
     # height: a 30 m date palm's trunk is about 0.5-0.6 m across, not 2.4 m (#1209).
-    base_r = min(max(height_cm * 0.010, radius_cm * 0.06, 1.5), 30.0)
+    # A custom recipe's `trunk_base_ratio` still scales the height term (the bundled
+    # 0.028 gives the 0.010 share); the radius term keeps a narrow palm from vanishing.
+    base_r = min(max(height_cm * traits.branching.trunk_base_ratio * 0.36,
+                     radius_cm * 0.06, 1.5), 23.9)
     ring_r = base_r * (1.15 - 0.47 * t_steps)
     # Fine leaf-scar rings: a very small zigzag, never the old bamboo-like segments.
     rib = 0.018 * np.where(np.arange(trunk_rings) % 2 == 0, 1.0, -1.0)
@@ -423,18 +426,17 @@ def build_forged_palm(
         lengths = max(radius_cm * _PALM_PINNA_REACH * 2.0, 5.0) * taper
         widths = np.maximum(lengths * _PALM_PINNA_WIDTH, 1.2)
         for idx, sv in enumerate(sp):
-            t = np.clip(sv, 1e-6, 1.0)
-            tangent = np.array([
-                horiz[0] * f_reach,
-                horiz[1] * f_reach,
-                f_reach * (math.sin(f_elev) - 1.8 * f_droop * t**0.8),
-            ], dtype=np.float64)
-            tangent = normalize_vec(tangent[None, :])[0]
-            p = np.array([
-                crown_origin[0] + horiz[0] * f_reach * t,
-                crown_origin[1] + horiz[1] * f_reach * t,
-                crown_origin[2] + f_reach * (math.sin(f_elev) * t - f_droop * t**1.8),
-            ])
+            # Put the root ON the emitted rachis tube (its polyline chords and its
+            # per-segment radius), not on the continuous arch: at LOD2 the two
+            # segments cut the chord well inside the arch and a root placed on the
+            # arch floats free (#1209 review).
+            t = float(np.clip(sv, 1e-6, 1.0))
+            pos = t * f_segs
+            seg = min(int(pos), f_segs - 1)
+            frac = pos - seg
+            p = pts[seg] * (1.0 - frac) + pts[seg + 1] * frac
+            local_r = radii[seg] * (1.0 - frac) + radii[seg] * 0.9 * frac
+            tangent = normalize_vec((pts[seg + 1] - pts[seg])[None, :])[0]
             for sign in (-1.0, 1.0):
                 direction = normalize_vec(
                     (side_vec * (sign * 0.95) + horiz * 0.20 + tangent * 0.30
@@ -444,13 +446,16 @@ def build_forged_palm(
                     (direction + rng.normal(0.0, 0.045, size=3))[None, :]
                 )[0]
                 pinna_bases.append(
-                    p + side_vec * (sign * max(rachis_r * 0.7, 0.7))
+                    p + side_vec * (sign * max(local_r * 0.7, 0.5))
                 )
                 pinna_dirs.append(direction)
                 pinna_len.append(np.array([lengths[idx]]))
                 pinna_wid.append(np.array([widths[idx]]))
                 pinna_hf.append(np.array([p[2] / max(height_cm, 1.0)]))
-                pinna_df.append(np.array([min(f_reach * t / max(radius_cm, 1.0), 1.0)]))
+                pinna_df.append(np.array([
+                    min(math.hypot(p[0] - crown_origin[0], p[1] - crown_origin[1])
+                        / max(radius_cm, 1.0), 1.0)
+                ]))
 
     for f_i in range(n_fronds):
         _frond(float(az[f_i]), float(elev[f_i]), float(reach[f_i]),

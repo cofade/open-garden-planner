@@ -5,6 +5,7 @@ from __future__ import annotations
 import colorsys
 import math
 import time
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -195,9 +196,27 @@ class TestL32ConifersPalmsShrubsHedges:
         sectors[np.clip((angle // 15.0).astype(int), 0, 23)] = True
         assert int(sectors.sum()) == 24
         # A palm's trunk, not a tree's: the old 0.028 x height x 1.4 ratio gave
-        # 1.2 m at the base of this 30.5 m palm.
+        # 1.2 m at the base of this 30.5 m palm. The FR states at most 30 cm radius.
         base = wood.positions[wood.positions[:, 2] <= 0.01 * 3050.0]
-        assert float(np.hypot(base[:, 0], base[:, 1]).max()) <= 60.0
+        assert float(np.hypot(base[:, 0], base[:, 1]).max()) <= 30.1
+
+    def test_a_palm_recipe_trunk_ratio_still_thins_the_trunk(self) -> None:
+        """#1209 review: the slender default must not swallow a saved override."""
+        palm = SpriteRef("categories", "palm")
+        traits = traits_for(palm)
+        thin = replace(
+            traits,
+            branching=replace(traits.branching, trunk_base_ratio=0.014),
+        )
+
+        def base_radius(built: tuple) -> float:
+            wood = next(part for part in built if part.name == PART_WOOD).mesh
+            base = wood.positions[wood.positions[:, 2] <= 0.01 * 3050.0]
+            return float(np.hypot(base[:, 0], base[:, 1]).max())
+
+        plain = base_radius(build_forged_palm(traits, 3050.0, 183.0, seed=101, lod=LOD0))
+        halved = base_radius(build_forged_palm(thin, 3050.0, 183.0, seed=101, lod=LOD0))
+        assert halved < 0.8 * plain, (plain, halved)
 
     @pytest.mark.parametrize("sprite", L32_SPRITES, ids=lambda s: f"{s.group}/{s.name}")
     def test_lod_triangle_caps_and_ordering(self, sprite: SpriteRef) -> None:

@@ -2062,9 +2062,10 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
   `ObjectsMoveResult` subclass precedent (ADR-084's #816 section).
 - **Where the list comes from.** `ChangeObjectTypeCommand`'s `BedMembershipChange` records
   the plants whose `parent_bed_id` actually changed; `reconcile()` clears the list, `undo`
-  leaves it readable but `redo` replaces it, and the operation reads it AFTER execution
+  clears it again and `redo` replaces it, and the operation reads it AFTER execution
   (the command builds its membership on the first execute). The child-list "heal" path is
-  not a link change and is not reported.
+  not a link change and is not reported. A plant whose own type also changed in the same
+  call can be in both `changed_item_ids` and `relinked_plant_ids`.
 - **Pinned by:** `tests/unit/test_property_operations.py` (both directions, bed-to-bed,
   one undo), `tests/integration/test_agent_object_properties.py` (real MCP result), the
   G5 variant in `tests/parity/scenarios/properties.py`, and the schema guard in

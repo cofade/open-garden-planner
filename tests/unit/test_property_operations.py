@@ -426,6 +426,22 @@ def test_a_bed_to_bed_change_reports_no_relinked_plant(ctx: OpContext) -> None:
     assert result["relinked_plant_ids"] == []
 
 
+def test_a_plant_whose_own_type_changes_can_be_relinked_too(ctx: OpContext) -> None:
+    """#1135 review: the lists are not disjoint. A linked tree that also becomes a
+    perennial is in item_ids, changed_item_ids AND relinked_plant_ids."""
+    bed = _add(ctx, CircleItem(200.0, 200.0, 150.0,
+                              object_type=ObjectType.CONTAINER_ROUND))
+    tree = _add(ctx, CircleItem(200.0, 200.0, 80.0, object_type=ObjectType.TREE))
+    bed.add_child_id(tree.item_id)
+    tree.parent_bed_id = bed.item_id
+    result = ops.change_object_type(ctx, item_ids=[_id(bed), _id(tree)],
+                                    object_type="PERENNIAL")
+    assert result["item_ids"] == [_id(bed), _id(tree)]
+    assert set(result["changed_item_ids"]) == {_id(bed), _id(tree)}
+    assert result["relinked_plant_ids"] == [_id(tree)]
+    assert tree.parent_bed_id is None
+
+
 def test_a_type_change_resets_the_style_and_one_undo_restores_it(ctx: OpContext) -> None:
     lawn = _add(ctx, _polygon(ObjectType.LAWN))
     ops.set_object_properties(ctx, item_ids=[_id(lawn)],

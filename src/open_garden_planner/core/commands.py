@@ -779,6 +779,7 @@ class BedMembershipChange:
             if plant.scene() is not self._scene:
                 continue
             held = self._copied_links.get(plant, plant.parent_bed_id)
+            stored = plant.parent_bed_id
             target = decide(plant, held, context)
             if not self._affects(plant, target):
                 continue
@@ -787,10 +788,12 @@ class BedMembershipChange:
             if set_parent_link(
                 self._scene, plant, target, refresh_soil=False, index=context.by_id
             ):
-                # #1135: only a real link change is reported. set_parent_link also
-                # returns True on the heal path (the link id already matched, but the
-                # parent's child list had lost it); that plant's link did not change.
-                if target != held:
+                # #1135: only a real link change is reported. Compare with the STORED
+                # link, not `held`: a copy's preferred link is not the item's current
+                # one. set_parent_link also returns True on the heal path (the link id
+                # already matched, but the parent's child list had lost it); that
+                # plant's link did not change.
+                if target != stored:
                     self.relinked.append(plant)
                 moved = True
         return moved
