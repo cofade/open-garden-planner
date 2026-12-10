@@ -140,7 +140,9 @@ def test_site_tutorial_and_reciprocal_bed_links_are_real_saved_content(slug):
     plan = load(slug)
     assert 0 < plan["location"]["latitude"] < 90
     assert plan["location"]["timezone"] == "Europe/Berlin"
-    assert set(plan["location"]["frost_dates"]) == {"last_spring_frost", "first_fall_frost"}
+    frost = plan["location"]["frost_dates"]
+    assert {"last_spring_frost", "first_fall_frost", "hardiness_zone"} <= set(frost)
+    assert plan["location"]["elevation_m"] > 0
     notes = [o for o in plan["objects"] if o["type"] == "text"]
     assert notes and all("21 Sep 2026" in o["content"] and not o.get("name") for o in notes)
     by_id = {o["item_id"]: o for o in plan["objects"]}
@@ -444,6 +446,63 @@ def test_the_sidecar_names_a_daytime_moment_on_the_reference_date(slug):
     for language in ("en", "de", "es", "ru"):
         assert str(date.fromisoformat(REFERENCE[slug]).year) in meta[f"description_{language}"]
         assert meta[f"attribution_{language}"]
+
+
+def _provenance_rows(spec) -> list[str]:
+    """The PROVENANCE table rows for a plan, found by its audited coordinates (#1218).
+
+    Berlin serves two plans, so one place can name more than one row.
+    """
+    latitude, longitude = spec.place
+    lat = f"{abs(latitude):.4f}° {'N' if latitude >= 0 else 'S'}"
+    lon = f"{abs(longitude):.4f}° {'E' if longitude >= 0 else 'W'}"
+    text = (EXAMPLES / "PROVENANCE.md").read_text(encoding="utf-8")
+    rows = [
+        line for line in text.splitlines()
+        if line.startswith("| ") and lat in line and lon in line
+    ]
+    assert rows, spec.place
+    return rows
+
+
+def _month_day(value: str) -> str:
+    """``04-17`` → ``17 April``, the table's own wording."""
+    month = (
+        "January", "February", "March", "April", "May", "June", "July",
+        "August", "September", "October", "November", "December",
+    )[int(value[0:2]) - 1]
+    return f"{int(value[3:5])} {month}"
+
+
+@pytest.mark.guard
+@pytest.mark.parametrize("slug", EVERY)
+def test_provenance_lists_the_audited_frost_dates_and_never_calls_them_fictional(slug):
+    """#1218: the shipped table must agree with the ERA5 snapshot the plans carry.
+
+    The sidecars and PROVENANCE.md were the last places that still told users the
+    frost dates were invented; the plans themselves already carried the audited
+    ERA5 values (`scripts/example_plans/sites.py`, `tests/example_specs.py`).
+    """
+    spec = SPECS[slug]
+    rows = _provenance_rows(spec)
+    for row in rows:
+        if spec.last_spring_frost is None:
+            assert "frost-free" in row
+        else:
+            assert _month_day(spec.last_spring_frost) in row
+            assert _month_day(spec.first_fall_frost) in row
+    provenance = (EXAMPLES / "PROVENANCE.md").read_text(encoding="utf-8").lower()
+    assert "fictional example dates" not in provenance
+    assert "fictional frost" not in provenance
+    for language in ("en", "de", "es", "ru", "fr"):
+        meta = json.loads((EXAMPLES / f"{slug}.meta.json").read_text(encoding="utf-8"))
+        description = meta[f"description_{language}"].lower()
+        assert "fictional frost" not in description, language
+        assert "fiktive frost" not in description, language
+        assert "heladas y cosechas ficticias" not in description, language
+        assert "heladas ficticias" not in description, language
+        assert "условные даты заморозков" not in description, language
+        assert "dates de gel et journal de récolte fictifs" not in description, language
 
 
 @pytest.mark.parametrize("slug", EVERY)

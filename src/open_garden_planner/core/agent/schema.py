@@ -1900,7 +1900,10 @@ class AnchorListResult(BaseModel):
     item_id: str = Field(description="The object the anchors belong to.")
     anchors: list[ObjectAnchor] = Field(
         description="Every anchor of the object, in the order the app computes them. "
-        "Empty for an object constraints cannot address (only FIXED takes it)."
+        "Empty for an object constraints cannot address (only FIXED takes it). An "
+        "arc can be locked, but a constraint cannot attach to its anchors (they serve "
+        "snapping and coordinate reads): the app's constraint tools skip curves and "
+        "add_constraint refuses one with that reason."
     )
 
 

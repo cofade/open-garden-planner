@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from PyQt6.QtCore import Qt, QThread, pyqtSignal
+from PyQt6.QtCore import QDate, Qt, QThread, pyqtSignal
 from PyQt6.QtWidgets import (
     QComboBox,
     QCompleter,
@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.core.frost_dates import is_valid_frost_date
+from open_garden_planner.core.i18n import format_day_month
 from open_garden_planner.core.plan_time import (
     LOCATION_TIMEZONE_KEY,
     plan_timezone,
@@ -207,26 +208,52 @@ class LocationDialog(QDialog):
         # Last spring frost
         spring_row = QHBoxLayout()
         self._spring_frost_edit = QLineEdit()
-        self._spring_frost_edit.setPlaceholderText(self.tr("MM-DD, e.g. 04-15"))
-        self._spring_frost_edit.setMaximumWidth(120)
+        self._spring_frost_edit.setPlaceholderText(self.tr("month-day, e.g. 04-15"))
+        self._spring_frost_edit.setMaximumWidth(180)
         self._spring_frost_edit.setToolTip(
-            self.tr("Date of last expected spring frost (MM-DD format)")
+            self.tr("Date of last expected spring frost, month-day (MM-DD)")
         )
         spring_row.addWidget(self._spring_frost_edit)
+        self._spring_preview = QLabel()
+        self._spring_preview.setProperty("hint", True)
+        spring_row.addWidget(self._spring_preview)
         spring_row.addStretch()
-        frost_layout.addRow(self.tr("Last spring frost:"), spring_row)
+        bind_signal(
+            self._spring_frost_edit.textChanged,
+            lambda text: self._spring_preview.setText(self._frost_date_display(text)),
+            view_only="Shows the localized month-day preview; typing writes nothing.",
+        )
+        frost_layout.addRow(self.tr("Last spring frost (month-day):"), spring_row)
 
         # First fall frost
         fall_row = QHBoxLayout()
         self._fall_frost_edit = QLineEdit()
-        self._fall_frost_edit.setPlaceholderText(self.tr("MM-DD, e.g. 10-20"))
-        self._fall_frost_edit.setMaximumWidth(120)
+        self._fall_frost_edit.setPlaceholderText(self.tr("month-day, e.g. 10-20"))
+        self._fall_frost_edit.setMaximumWidth(180)
         self._fall_frost_edit.setToolTip(
-            self.tr("Date of first expected fall frost (MM-DD format)")
+            self.tr("Date of first expected fall frost, month-day (MM-DD)")
         )
         fall_row.addWidget(self._fall_frost_edit)
+        self._fall_preview = QLabel()
+        self._fall_preview.setProperty("hint", True)
+        fall_row.addWidget(self._fall_preview)
         fall_row.addStretch()
-        frost_layout.addRow(self.tr("First fall frost:"), fall_row)
+        bind_signal(
+            self._fall_frost_edit.textChanged,
+            lambda text: self._fall_preview.setText(self._frost_date_display(text)),
+            view_only="Shows the localized month-day preview; typing writes nothing.",
+        )
+        frost_layout.addRow(self.tr("First fall frost (month-day):"), fall_row)
+
+        format_hint = QLabel(
+            self.tr(
+                "Dates are month-day (MM-DD): 10-12 is 12 October, not 10 December. "
+                "The preview beside each field states the date in your language."
+            )
+        )
+        format_hint.setWordWrap(True)
+        format_hint.setProperty("hint", True)
+        frost_layout.addRow("", format_hint)
 
         # Hardiness zone
         zone_row = QHBoxLayout()
@@ -343,6 +370,26 @@ class LocationDialog(QDialog):
             self._initial_timezone is not None
             and self._selected_timezone() == self._initial_timezone
         )
+
+    def _frost_date_display(self, value: str) -> str:
+        """The unambiguous, locale-aware reading of a frozen ``MM-DD`` value (#1218).
+
+        ``04-15`` becomes ``15 Apr`` in a day-first locale and ``Apr 15`` in a
+        month-first one, so a German user can never read the bare ``10-12`` as
+        December. An empty or invalid value has no preview; the dialog's OK still
+        validates it with the shared rule.
+        """
+        text = value.strip()
+        if not text or not is_valid_frost_date(text):
+            return ""
+        month, day = int(text[:2]), int(text[3:])
+        # A leap-year anchor keeps 02-29 valid; the year is never shown.
+        date = QDate(2000, month, day)
+        if not date.isValid():
+            return ""
+        # The one day-month formatter: its pattern is translated with the UI
+        # language, so no locale gets another language's punctuation ("12. Oct").
+        return format_day_month(date.toPyDate())
 
     def _validate_frost_date(self, value: str) -> bool:
         """Return True if value is empty or names a real MM-DD date.

@@ -3051,9 +3051,11 @@
     "latitude": 48.2082,
     "longitude": 16.3738,
     "timezone": "Europe/Vienna",
+    "elevation_m": 179,
     "frost_dates": {
-      "last_spring_frost": "04-15",
-      "first_fall_frost": "10-25"
+      "last_spring_frost": "04-06",
+      "first_fall_frost": "11-18",
+      "hardiness_zone": "8b"
     }
   },
   "soil_tests": {

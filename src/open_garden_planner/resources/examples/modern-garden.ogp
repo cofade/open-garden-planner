@@ -2075,9 +2075,11 @@
     "latitude": 48.1351,
     "longitude": 11.582,
     "timezone": "Europe/Berlin",
+    "elevation_m": 521,
     "frost_dates": {
-      "last_spring_frost": "05-01",
-      "first_fall_frost": "10-15"
+      "last_spring_frost": "04-20",
+      "first_fall_frost": "11-16",
+      "hardiness_zone": "7b"
     }
   },
   "camera_tours": [

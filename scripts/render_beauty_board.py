@@ -159,6 +159,8 @@ DEFAULT_PLAN = REPO / "tests" / "fixtures" / "plans" / "bench_small.ogp"
 QT_ERRORS_EXIT = 4
 #: The sun a plan without a location gets in the app (FR-SUN-06) — and here.
 NO_LOCATION_SUN = SunState(elevation_deg=50.0, azimuth_deg=180.0)
+#: A sentinel for "the key was absent", so a restore removes it instead of writing None.
+_MISSING = object()
 
 
 # ── the shots ────────────────────────────────────────────────────────────────
@@ -942,34 +944,116 @@ class Board:
 
     # ── the shots ────────────────────────────────────────────────────────────
 
-    def shoot(self, shots: list[BoardShot], presets: list[str]) -> None:
+    def _shoot_one(
+        self,
+        rows: list[dict[str, Any]],
+        shot: BoardShot,
+        records: dict[str, Record],
+        preset: str,
+        *,
+        extra: dict[str, Any] | None = None,
+    ) -> None:
+        """Render one shot from an already-snapshotted ``records`` into ``rows``."""
         from open_garden_planner.core.scene3d.builders import production_registry
         from open_garden_planner.ui.view3d.quick3d.shots import PerspectiveShot
 
-        registry = production_registry()
+        sun = self.sun_at(shot.when_utc)
+        look = look_for(sun, preset)
+        rgb, _frame, info = self.frame(
+            f"{shot.name}_{preset}", records, sun=sun, look=look, ground=self.plan_ground(),
+            registry=production_registry(),
+            shot=PerspectiveShot(shot.eye, shot.target, shot.fov_deg), baked=True)
+        row = {"shot": shot.name, "preset": preset, "sun_elev": round(sun.elevation_deg, 2),
+               "sun_az": round(sun.azimuth_deg, 2),
+               "sun_date": plan_day(shot.when_utc).isoformat(),
+               "build_date": self.snapshot_day(records).isoformat(), "night": look.night,
+               "exposure": round(look.mood.exposure, 3), "sun_color": look.mood.sun_color,
+               **info, **probes.frame_stats(rgb)}
+        if extra:
+            row.update(extra)
+        rows.append(row)
+        self.log("shot", name=shot.name, preset=preset, ms=row["open_ms"],
+                 luma=row["mean_luma"], dark_px=row["isolated_dark_px"],
+                 clipped_pct=row["clipped_pct"], failures=len(row["build_failures"]))
+        self.write()
+
+    def shoot(
+        self, shots: list[BoardShot], presets: list[str], *, metrics_key: str = "shots"
+    ) -> None:
         rows: list[dict[str, Any]] = []
-        self.metrics["shots"] = rows
+        self.metrics[metrics_key] = rows
         for preset in presets:
             for shot in shots:
                 at = plan_day(shot.when_utc)         # the plan's LOCAL day (ADR-053)
-                records = self.records_for(at)
-                sun = self.sun_at(shot.when_utc)
-                look = look_for(sun, preset)
-                rgb, _frame, info = self.frame(
-                    f"{shot.name}_{preset}", records, sun=sun, look=look, ground=self.plan_ground(),
-                    registry=registry, shot=PerspectiveShot(shot.eye, shot.target, shot.fov_deg),
-                    baked=True)
-                row = {"shot": shot.name, "preset": preset, "sun_elev": round(sun.elevation_deg, 2),
-                       "sun_az": round(sun.azimuth_deg, 2),
-                       "sun_date": plan_day(shot.when_utc).isoformat(),
-                       "build_date": self.snapshot_day(records).isoformat(), "night": look.night,
-                       "exposure": round(look.mood.exposure, 3), "sun_color": look.mood.sun_color,
-                       **info, **probes.frame_stats(rgb)}
-                rows.append(row)
-                self.log("shot", name=shot.name, preset=preset, ms=row["open_ms"],
-                         luma=row["mean_luma"], dark_px=row["isolated_dark_px"],
-                         clipped_pct=row["clipped_pct"], failures=len(row["build_failures"]))
-                self.write()
+                self._shoot_one(rows, shot, self.records_for(at), preset)
+
+    def recipe(self, presets: list[str]) -> None:
+        """One close-up of a tree carrying a custom recipe (#1215 item 5).
+
+        The feature's visual claim is a *contrast*: the same species with a recipe
+        override must read differently. The shot gives the board a plant whose
+        ``plant_instance.traits3d_override`` names a different palette, from a
+        camera close enough to judge the canopy. The tree's metadata is restored
+        afterwards, so no later phase inherits the recipe.
+        """
+        from open_garden_planner.core.object_types import ObjectType
+
+        tree = next(
+            (
+                item for item in self.scene.items()
+                if getattr(item, "object_type", None) is ObjectType.TREE
+                and isinstance(getattr(item, "metadata", None), dict)
+                and isinstance(item.metadata.get("plant_species"), dict)
+            ),
+            None,
+        )
+        if tree is None:
+            self.log("recipe", skipped="no species tree in the plan")
+            return
+        recipe = {"palette": "redleaf"}
+        instance = tree.metadata.get("plant_instance")
+        made_instance = not isinstance(instance, dict)
+        if made_instance:
+            instance = {}
+            tree.metadata["plant_instance"] = instance
+        prior = instance.get("traits3d_override", _MISSING)
+        instance["traits3d_override"] = dict(recipe)
+        records: dict[str, Record] | None = None
+        try:
+            from open_garden_planner.ui.view3d.snapshot import snapshot_records
+
+            centre = tree.sceneBoundingRect().center()
+            height = float(
+                tree.metadata["plant_species"].get("max_height_cm") or 400.0
+            )
+            eye = (centre.x() + 180.0, centre.y() - 260.0, max(180.0, height + 120.0))
+            target = (centre.x(), centre.y(), height * 0.45)
+            shot = BoardShot(
+                "recipe", datetime(2026, 6, 21, 17, 30, tzinfo=UTC), eye, target, 38.0
+            )
+            # A FRESH snapshot: ``records_for`` is date-keyed and a real board run
+            # already cached June 21 (so the recipe would be missed), while using
+            # that cache here would poison every later June 21 phase.
+            at = plan_day(shot.when_utc)
+            records = snapshot_records(
+                self.scene, at,
+                latitude_deg=float((self.location or {}).get("latitude", 52.0)),
+            )
+            self._snapshot_day[id(records)] = at
+            rows: list[dict[str, Any]] = []
+            self.metrics["recipe_shots"] = rows
+            for preset in presets:
+                self._shoot_one(rows, shot, records, preset, extra={"recipe": "redleaf"})
+        finally:
+            if records is not None:
+                # ``id()`` is reused: a stale entry could name another dict's day.
+                self._snapshot_day.pop(id(records), None)
+            if prior is _MISSING:
+                instance.pop("traits3d_override", None)
+            else:
+                instance["traits3d_override"] = prior
+            if made_instance and not instance:
+                tree.metadata.pop("plant_instance", None)
 
     def living(self, presets: list[str]) -> None:
         """The living garden (L5, #389, ADR-070): ``living_shots`` — the weather, the
@@ -2441,6 +2525,9 @@ def _parse(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--living", action="store_true",
                         help="the living garden (L5): weather, dew, leaves, butterflies, "
                              "fireflies, garden lights")
+    parser.add_argument("--recipe", action="store_true",
+                        help="#1215: one close-up of a tree carrying a custom 3D recipe "
+                             "(the evidence shot for FR-RECIPE-07)")
     parser.add_argument("--sky", choices=("painted", "atmosphere"), default="painted",
                         help="which sky draws every frame (L7: atmosphere = Qt 6.12 SkyMaterial)")
     parser.add_argument("--list", action="store_true", help="print the shots and render nothing")
@@ -2505,6 +2592,8 @@ def run(args: argparse.Namespace, out: Path, log: Any, metrics: dict[str, Any]) 
         return board
     if args.shots != "none":
         phase(board.shoot, shots, presets)
+    if args.recipe:
+        phase(board.recipe, presets)
     if args.living:
         phase(board.living, presets)
         phase(board.living_occlusion, presets)

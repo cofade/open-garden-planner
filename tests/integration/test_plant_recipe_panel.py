@@ -195,6 +195,60 @@ def test_the_users_fill_colour_wins_over_the_recipe_tint(canvas) -> None:
     assert item._plant_tint().name() == "#3366cc"
 
 
+def test_choosing_the_type_default_fill_is_explicit_and_survives_undo_and_reload(
+    canvas, tmp_path
+) -> None:
+    """FR-RECIPE-07 (#1215): an explicitly chosen default colour wins over the tint.
+
+    The style command records the choice, so the recipe tint cannot re-apply when the
+    chosen colour happens to equal the type's default. One undo step restores both the
+    colour and the marker, and the marker survives save/load.
+    """
+    from PyQt6.QtGui import QColor
+
+    from open_garden_planner.core.commands import SetPlantRecipeCommand
+    from open_garden_planner.core.object_types import get_style
+    from open_garden_planner.core.project import ProjectManager
+    from open_garden_planner.ui.object_property_apply import property_command
+
+    item = _tree(canvas)
+    canvas.command_manager.execute(SetPlantRecipeCommand(item, {"palette": "redleaf"}))
+    default = QColor(get_style(item.object_type).fill_color)
+    different = QColor("#3366cc")
+
+    # The user first chooses a different colour, then the type's default one.
+    first = property_command(item, "fill_color", different.name())
+    assert first is not None
+    canvas.command_manager.execute(first)
+    assert item._plant_tint().name() == different.name()
+
+    command = property_command(item, "fill_color", default.name())
+    assert command is not None
+    canvas.command_manager.execute(command)
+    assert item.metadata["fill_color_explicit"] is True
+    assert item._plant_tint().name() == default.name()  # not the recipe tint
+
+    canvas.command_manager.undo()
+    assert item.metadata["fill_color_explicit"] is True  # the different colour is explicit too
+    assert item._plant_tint().name() == different.name()
+    canvas.command_manager.undo()  # back to the untouched default: no marker
+    assert "fill_color_explicit" not in item.metadata
+    assert item._plant_tint().name() != default.name()  # the recipe tint is back
+    canvas.command_manager.redo()
+    canvas.command_manager.redo()
+
+    path = tmp_path / "explicit-fill.ogp"
+    manager = ProjectManager()
+    manager.save(canvas.scene(), path)
+    manager.load(canvas.scene(), path)
+    loaded = next(
+        it for it in canvas.scene().items()
+        if getattr(it, "item_id", None) == item.item_id
+    )
+    assert loaded.metadata["fill_color_explicit"] is True
+    assert loaded._plant_tint().name() == default.name()
+
+
 def test_repeated_paints_reuse_the_tint_and_a_recipe_change_invalidates_it(
     canvas, monkeypatch
 ) -> None:

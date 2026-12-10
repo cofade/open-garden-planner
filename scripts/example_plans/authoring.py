@@ -25,6 +25,7 @@ from open_garden_planner.ui.canvas.items import PolylineItem, RectangleItem, Tex
 from open_garden_planner.ui.plant_creation import build_species_plant
 
 from .i18n import text
+from .sites import SITES
 
 #: The moment an example opens at (``core/templates.example_showcase_moment``): its
 #: reference date, and a UTC time of day at which the sun stands well up over every one of
@@ -128,10 +129,9 @@ def note(scene, x, y, content, size=0.42, ink=NOTE_ON_PALE, bold=False, layer=No
     return item
 
 
-def site(manager, city, latitude, longitude):
-    manager.set_location({"name": city, "latitude": latitude, "longitude": longitude,
-                          "timezone": "Europe/Berlin", "frost_dates": {
-                              "last_spring_frost": "05-15", "first_fall_frost": "10-15"}})
+def site(manager, place):
+    """Give the plan one of the audited example sites (its climate comes from the table)."""
+    manager.set_location(dict(SITES[place]))
 
 
 #: A flower meadow's green: a lawn with the WILDFLOWER fill takes its fill colour for the

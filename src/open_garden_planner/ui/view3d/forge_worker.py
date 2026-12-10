@@ -28,7 +28,7 @@ from ...core.phenology import (
     PhenologyState,
     evaluate_phenology_for_records,
 )
-from ...core.plant_art import PLANT_KINDS
+from ...core.plant_art import PLANT_KINDS, traits_for
 from ...core.plant_forge import (
     DEFAULT_FORGE_CACHE,
     PARAM_CLIMBER_SUPPORT,
@@ -232,8 +232,14 @@ class ForgeWorker:
 
     @staticmethod
     def _blossoms_on_wood(record: Record) -> bool:
+        """Whether the species' flowers stand on its wood (a recipe cannot change it).
+
+        ``flowers_on_wood`` is not an allowed override field, so reading it from the
+        bundled traits avoids re-parsing and re-validating the recipe JSON on every
+        camera-scoring tick (#1215). Override-aware reads still use ``recipe_traits``.
+        """
         sprite = plant_sprite(record)
-        return sprite is not None and recipe_traits(record, sprite).flowers_on_wood
+        return sprite is not None and traits_for(sprite).flowers_on_wood
 
     def _lod0_reach(self, record: Record) -> float:
         """Delegate to :class:`LodSelector` for per-plant LOD0 reach."""

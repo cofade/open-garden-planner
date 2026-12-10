@@ -30,6 +30,7 @@ Standard library only (no Qt, no numpy — pinned by ``tests/unit/test_plant_art
 from __future__ import annotations
 
 import datetime
+import functools
 import json
 import logging
 import math
@@ -1310,11 +1311,8 @@ def layered_recipe_json(species_raw: object, instance_raw: object) -> str:
     return override_signature(merge_overrides(layers[0], layers[1]))
 
 
-def apply_traits_override(base: Traits3D, override: Mapping[str, Any] | None) -> Traits3D:
-    """Return ``base`` with a validated ``override`` applied (``ValueError`` if invalid)."""
-    clean = validate_traits3d_override(override)
-    if clean is None:
-        return base
+def _apply_clean_override(base: Traits3D, clean: Mapping[str, Any]) -> Traits3D:
+    """``base`` with an already-validated override applied (the one body, no re-check)."""
     fields: dict[str, Any] = {
         key: clean[key]
         for key in ("archetype", "palette", "autumn_palette", "deciduous", "blossom_spec")
@@ -1335,19 +1333,38 @@ def apply_traits_override(base: Traits3D, override: Mapping[str, Any] | None) ->
     )
 
 
+def apply_traits_override(base: Traits3D, override: Mapping[str, Any] | None) -> Traits3D:
+    """Return ``base`` with a validated ``override`` applied (``ValueError`` if invalid)."""
+    clean = validate_traits3d_override(override)
+    return base if clean is None else _apply_clean_override(base, clean)
+
+
+@functools.lru_cache(maxsize=256)
+def _validated_override_from_json(raw: str) -> Mapping[str, Any] | None:
+    """The validated override a canonical recipe JSON carries (#1215 item 4).
+
+    The same record string is read on every camera tick and every panel refresh; the
+    cache makes the parse and validation happen once per distinct recipe, not once per
+    call. A malformed string is not cached (its exception is the caller's to log).
+    """
+    return validate_traits3d_override(json.loads(raw))
+
+
 def traits_with_override_json(base: Traits3D, raw: object) -> Traits3D:
     """``base`` with the override carried as JSON text (a record param), tolerantly.
 
     The 3D view must never crash on a hand-edited file: a missing, malformed or
-    out-of-bounds override is logged and ignored, leaving the bundled recipe.
+    out-of-bounds override is logged and ignored, leaving the bundled recipe. A valid
+    recipe's parse/validation is cached per canonical JSON string (#1215 item 4).
     """
     if not isinstance(raw, str) or not raw:
         return base
     try:
-        return apply_traits_override(base, json.loads(raw))
+        clean = _validated_override_from_json(raw)
     except (ValueError, TypeError, RecursionError):
         _LOG.warning("plant recipe: ignoring an invalid traits3d_override")
         return base
+    return base if clean is None else _apply_clean_override(base, clean)
 
 
 def resolve_traits(

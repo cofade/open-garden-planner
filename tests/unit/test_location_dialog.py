@@ -186,3 +186,51 @@ class TestTypedZone:
 
         assert accepted == []
         assert shown and "Nowhere/Special" in shown[0][1]
+
+
+class TestFrostDateClarity:
+    """#1218: a bare MM-DD value must be unmistakable in every locale."""
+
+    def test_the_preview_uses_the_shared_day_month_formatter(self, qtbot, monkeypatch) -> None:
+        from open_garden_planner.ui.dialogs import location_dialog
+
+        dialog = _dialog(qtbot)
+        monkeypatch.setattr(location_dialog, "format_day_month",
+                            lambda day: f"month-day {day.day}")
+        assert dialog._frost_date_display("10-12") == "month-day 12"
+        assert dialog._frost_date_display("02-29") == "month-day 29"
+
+    def test_the_default_preview_is_a_month_name_not_the_old_dotted_day(self, qtbot) -> None:
+        dialog = _dialog(qtbot)
+        preview = dialog._frost_date_display("10-12")
+        assert "12" in preview and "Oct" in preview
+        assert "12. Oct" not in preview  # the old hardcoded German punctuation
+
+    def test_the_preview_is_empty_for_an_invalid_or_empty_value(self, qtbot) -> None:
+        dialog = _dialog(qtbot)
+        assert dialog._frost_date_display("") == ""
+        assert dialog._frost_date_display("02-30") == ""
+        assert dialog._frost_date_display("not a date") == ""
+
+    def test_the_preview_updates_as_the_user_types_and_survives_populate(self, qtbot) -> None:
+        dialog = _dialog(qtbot, {
+            "latitude": 49.9,
+            "longitude": 10.9,
+            "frost_dates": {
+                "last_spring_frost": "04-24",
+                "first_fall_frost": "11-09",
+                "hardiness_zone": "8a",
+            },
+        })
+        assert dialog._spring_preview.text()
+        assert dialog._fall_preview.text()
+        dialog._spring_frost_edit.setText("05-05")
+        assert dialog._spring_preview.text() == dialog._frost_date_display("05-05")
+        dialog._spring_frost_edit.setText("")
+        assert dialog._spring_preview.text() == ""
+
+    def test_the_labels_and_placeholder_name_month_day(self, qtbot) -> None:
+        dialog = _dialog(qtbot)
+        assert "month-day" in dialog._spring_frost_edit.placeholderText()
+        labels = [label.text() for label in dialog.findChildren(type(dialog._status_label))]
+        assert any("month-day" in text.lower() for text in labels)

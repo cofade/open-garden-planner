@@ -66,6 +66,61 @@ def test_the_sky_band_cameras_see_every_band_they_judge(label: str, turn: float)
     assert args.sky_bands is True and args.sky == "atmosphere"
 
 
+def test_the_recipe_phase_renders_one_recipe_close_up_and_restores_the_tree(
+    tmp_path, monkeypatch
+) -> None:
+    """#1215 item 5: the board has an evidence shot of a plant carrying a recipe."""
+    from open_garden_planner.core.object_types import ObjectType
+    from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+    from open_garden_planner.ui.canvas.items.circle_item import CircleItem
+
+    args = board._parse(["--recipe", "--shots", "none"])
+    instance = board.Board(args, tmp_path, lambda *_a, **_k: None, {})
+    instance.scene = CanvasScene(width_cm=1000, height_cm=800)
+    instance.width, instance.depth = 1000.0, 800.0
+    tree = CircleItem(400, 400, 150, object_type=ObjectType.TREE)
+    tree.metadata["plant_species"] = {"max_height_cm": 500}
+    instance.scene.addItem(tree)
+
+    from datetime import date
+
+    from open_garden_planner.core.scene3d import PARAM_TRAITS3D_OVERRIDE
+
+    # Prime June 21 the way a real board run does before --recipe.
+    plain = instance.records_for(date(2026, 6, 21))
+    assert PARAM_TRAITS3D_OVERRIDE not in plain[str(tree.item_id)].params
+
+    seen: list[dict] = []
+
+    def fake_frame(name, records, **_kwargs):
+        seen.append(records)
+        return np.zeros((1, 1, 4), np.uint8), None, {
+            "file": f"{name}.png", "px": [1, 1], "open_ms": 0.0,
+            "build_failures": [],
+        }
+
+    monkeypatch.setattr(instance, "frame", fake_frame)
+    monkeypatch.setattr(board.probes, "frame_stats",
+                        lambda _rgb: {"mean_luma": 0.0, "isolated_dark_px": 0,
+                                      "clipped_pct": 0.0})
+    instance.recipe(["high", "low"])
+
+    assert len(seen) == 2 and all(records is not plain for records in seen)
+    for records in seen:
+        override = records[str(tree.item_id)].params[PARAM_TRAITS3D_OVERRIDE]
+        assert json.loads(override) == {"palette": "redleaf"}
+    # The cache the later June 21 phases read is untouched.
+    assert PARAM_TRAITS3D_OVERRIDE not in instance.records_for(date(2026, 6, 21))[
+        str(tree.item_id)
+    ].params
+    assert len(instance.metrics["recipe_shots"]) == 2
+    assert all(row["recipe"] == "redleaf" for row in instance.metrics["recipe_shots"])
+    assert len(instance._snapshot_day) == 1  # only the primed plain snapshot
+    # The evidence change is the board's, not the plan's.
+    assert "traits3d_override" not in (tree.metadata.get("plant_instance") or {})
+    assert "plant_instance" not in tree.metadata  # no empty dict left behind
+
+
 @pytest.mark.parametrize("size", [(2400.0, 1600.0), (5000.0, 4000.0), (800.0, 3000.0)])
 def test_the_shots_are_the_spikes(size: tuple[float, float]) -> None:
     """Same dates, times and cameras as the L0 board (frozen when L1.10 deleted the
@@ -266,14 +321,17 @@ def test_every_frame_goes_through_the_production_pipeline_and_no_shown_host() ->
     methods = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
     shown = ast.unparse(methods["frame_rate"])
     assert "Quick3DHost(" in shown and "set_wind_running(True)" in shown and "rest_wind()" in shown
-    for name in ("shoot", "mood_strip", "shadow_iou", "orientation", "sky_azimuth", "horizon",
-                 "restore_check"):
+    for name in ("_shoot_one", "mood_strip", "shadow_iou", "orientation", "sky_azimuth",
+                 "horizon", "restore_check"):
         body = ast.unparse(methods[name])
         assert "self.frame(" in body and "Quick3DHost" not in body and "wind" not in body, name
+    for name in ("shoot", "recipe"):
+        body = ast.unparse(methods[name])
+        assert "Quick3DHost" not in body and "wind" not in body, name
     # every frame that shows the plan paints its ground with the product's baker (#586);
     # the probes whose oracles are the records' own footprints stay bare
     assert "ground_baker=GroundBaker(budget_s=None) if baked else None" in ast.unparse(methods["frame"])
-    for name in ("shoot", "mood_strip", "horizon", "restore_check"):
+    for name in ("_shoot_one", "mood_strip", "horizon", "restore_check"):
         assert "baked=True" in ast.unparse(methods[name]), name
     for name in ("shadow_iou", "orientation", "sky_azimuth"):
         assert "baked=True" not in ast.unparse(methods[name]), name

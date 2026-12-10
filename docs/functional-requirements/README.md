@@ -22,7 +22,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [3d/photo.md](3d/photo.md) | Photo mode | FR-3D-PHOTO | 3 |
 | [3d/plants.md](3d/plants.md) | 3D plants | FR-3D-PLANT | 8 |
 | [3d/preparation.md](3d/preparation.md) | 3D scene preparation | FR-3D-PREP | 2 |
-| [3d/recipes.md](3d/recipes.md) | Custom plant recipes | FR-RECIPE | 7 |
+| [3d/recipes.md](3d/recipes.md) | Custom plant recipes | FR-RECIPE | 8 |
 | [3d/selection.md](3d/selection.md) | 3D selection | FR-3D-SELECT | 5 |
 | [3d/tour.md](3d/tour.md) | Camera tours | FR-3D-TOUR | 5 |
 | [3d/walk.md](3d/walk.md) | Walkthrough | FR-3D-WALK | 3 |
@@ -31,12 +31,12 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [canvas.md](canvas.md) | Canvas | FR-CANVAS, FR-GRID, FR-IMG | 22 |
 | [distribution.md](distribution.md) | Distribution | FR-STATS | 4 |
 | [editing.md](editing.md) | Drawing and editing | FR-DRAW, FR-EDIT, FR-SPLIT, FR-DRILL, FR-GROUP, FR-TOOL-ESC | 47 |
-| [files-export.md](files-export.md) | Files, export and examples | FR-FILE, FR-EXP, FR-IMP, FR-SAFETY, FR-EXAMPLE | 38 |
+| [files-export.md](files-export.md) | Files, export and examples | FR-FILE, FR-EXP, FR-IMP, FR-SAFETY, FR-EXAMPLE | 40 |
 | [garden-records.md](garden-records.md) | Garden records | FR-SOIL, FR-HARVEST, FR-PEST, FR-JOURNAL, FR-SHOP, FR-TASK | 56 |
 | [objects-layers.md](objects-layers.md) | Objects and layers | FR-OBJ, FR-LAYER, FR-STACK, FR-BED, FR-CONTAINER, FR-MULCH | 47 |
-| [plants.md](plants.md) | Plants | FR-PLANT, FR-GUILD, FR-LIB, FR-TIMELINE | 42 |
+| [plants.md](plants.md) | Plants | FR-PLANT, FR-GUILD, FR-LIB, FR-TIMELINE | 43 |
 | [precision.md](precision.md) | Precision | FR-SNAP, FR-INPUT, FR-REF, FR-MEAS, FR-GEO | 43 |
-| [sun-shade.md](sun-shade.md) | Sun and shade | FR-SUN | 17 |
+| [sun-shade.md](sun-shade.md) | Sun and shade | FR-SUN | 18 |
 | [ui-look.md](ui-look.md) | User interface and look | FR-UI, FR-UI-THEME, FR-UI-ICON, FR-UI-PREF, FR-UI-SIDEBAR, FR-ICON-3C, FR-VIS, FR-PLANT-ART, FR-OBJ-ART, FR-TEX, FR-I18N | 79 |
 
 ## Prefixes
@@ -63,8 +63,8 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-DRAW | [editing.md](editing.md) | 14 | FR-DRAW-15 |
 | FR-DRILL | [editing.md](editing.md) | 3 | FR-DRILL-04 |
 | FR-EDIT | [editing.md](editing.md) | 25 | FR-EDIT-26 |
-| FR-EXAMPLE | [files-export.md](files-export.md) | 14 | FR-EXAMPLE-15 |
-| FR-EXP | [files-export.md](files-export.md) | 8 | FR-EXP-09 |
+| FR-EXAMPLE | [files-export.md](files-export.md) | 15 | FR-EXAMPLE-16 |
+| FR-EXP | [files-export.md](files-export.md) | 9 | FR-EXP-10 |
 | FR-FILE | [files-export.md](files-export.md) | 8 | FR-FILE-09 |
 | FR-GEO | [precision.md](precision.md) | 10 | FR-GEO-11 |
 | FR-GRID | [canvas.md](canvas.md) | 5 | FR-GRID-06 |
@@ -78,7 +78,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-INPUT | [precision.md](precision.md) | 4 | FR-INPUT-05 |
 | FR-JOURNAL | [garden-records.md](garden-records.md) | 8 | FR-JOURNAL-09 |
 | FR-LAYER | [objects-layers.md](objects-layers.md) | 10 | FR-LAYER-11 |
-| FR-LIB | [plants.md](plants.md) | 7 | FR-LIB-08 |
+| FR-LIB | [plants.md](plants.md) | 8 | FR-LIB-09 |
 | FR-MEAS | [precision.md](precision.md) | 10 | FR-MEAS-11 |
 | FR-MULCH | [objects-layers.md](objects-layers.md) | 4 | FR-MULCH-05 |
 | FR-OBJ | [objects-layers.md](objects-layers.md) | 9 | FR-OBJ-10 |
@@ -86,7 +86,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-PEST | [garden-records.md](garden-records.md) | 8 | FR-PEST-09 |
 | FR-PLANT | [plants.md](plants.md) | 24 | FR-PLANT-27 |
 | FR-PLANT-ART | [ui-look.md](ui-look.md) | 5 | FR-PLANT-ART-06 |
-| FR-RECIPE | [3d/recipes.md](3d/recipes.md) | 7 | FR-RECIPE-08 |
+| FR-RECIPE | [3d/recipes.md](3d/recipes.md) | 8 | FR-RECIPE-09 |
 | FR-REF | [precision.md](precision.md) | 6 | FR-REF-07 |
 | FR-SAFETY | [files-export.md](files-export.md) | 4 | FR-SAFETY-05 |
 | FR-SHOP | [garden-records.md](garden-records.md) | 8 | FR-SHOP-09 |
@@ -95,7 +95,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-SPLIT | [editing.md](editing.md) | 3 | FR-SPLIT-04 |
 | FR-STACK | [objects-layers.md](objects-layers.md) | 10 | FR-STACK-11 |
 | FR-STATS | [distribution.md](distribution.md) | 4 | FR-STATS-05 |
-| FR-SUN | [sun-shade.md](sun-shade.md) | 17 | FR-SUN-18 |
+| FR-SUN | [sun-shade.md](sun-shade.md) | 18 | FR-SUN-19 |
 | FR-TASK | [garden-records.md](garden-records.md) | 9 | FR-TASK-10 |
 | FR-TEX | [ui-look.md](ui-look.md) | 6 | FR-TEX-07 |
 | FR-TIMELINE | [plants.md](plants.md) | 7 | FR-TIMELINE-08 |

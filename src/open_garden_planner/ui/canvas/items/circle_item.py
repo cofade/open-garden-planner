@@ -633,16 +633,17 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         """The wash over the plant sprite: the canopy colour of an overridden 3D-recipe
         palette (FR-RECIPE-07) while the fill is still the type's default; else the fill.
 
-        A plant is built with its type's default fill, so "the user chose a colour" means
-        "the fill differs from that default": a chosen colour always wins over the recipe.
-        (Known limit, FR-RECIPE-07: a user who picks exactly the type's default colour is
-        indistinguishable from one who never chose.)
+        A plant is built with its type's default fill. The fill colour's style command
+        records ``metadata["fill_color_explicit"]`` whenever the user (or an agent)
+        chooses a colour, so choosing exactly the type's default still wins over the
+        recipe (#1215); a fill that differs from the default wins as before.
 
         Called from ``paint`` (§8.9.14: paint state is kept, never rebuilt in a paint), so
         the answer is cached against a cheap stamp of everything it reads - the fill, the
-        type, the species/category, and the two override dicts BY IDENTITY (the recipe
-        command always installs a fresh dict, and the stamp holds the references so an id
-        cannot be reused). A change to any of them recomputes on the next paint.
+        type, the species/category, the explicit marker, and the two override dicts BY
+        IDENTITY (the recipe command always installs a fresh dict, and the stamp holds the
+        references so an id cannot be reused). A change to any of them recomputes on the
+        next paint.
         """
         metadata = getattr(self, "metadata", None)
         meta = metadata if isinstance(metadata, dict) else {}
@@ -651,21 +652,23 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         sp_override = species.get("traits3d_override") if isinstance(species, dict) else None
         in_override = instance.get("traits3d_override") if isinstance(instance, dict) else None
         fill = self.fill_color
+        explicit = bool(meta.get("fill_color_explicit"))
         stamp = (
             fill.rgba() if fill is not None else None,
             self.object_type,
             self._plant_species,
             self._plant_category,
             bool(species or instance),
+            explicit,
             sp_override,
             in_override,
         )
         cached = self._tint_cache
         if (
             cached is not None
-            and cached[0][:5] == stamp[:5]
-            and cached[0][5] is stamp[5]
+            and cached[0][:6] == stamp[:6]
             and cached[0][6] is stamp[6]
+            and cached[0][7] is stamp[7]
         ):
             return cached[1]
         tint = self._compute_plant_tint(fill, meta, sp_override, in_override)
@@ -680,7 +683,10 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         in_override: Any,
     ) -> QColor | None:
         default = get_style(self.object_type).fill_color if self.object_type else None
-        if fill is not None and not (default is not None and fill.rgba() == default.rgba()):
+        explicit = bool(meta.get("fill_color_explicit"))
+        if fill is not None and (
+            explicit or not (default is not None and fill.rgba() == default.rgba())
+        ):
             return fill
         if not (meta.get("plant_species") or meta.get("plant_instance")):
             return fill

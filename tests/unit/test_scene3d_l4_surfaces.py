@@ -943,8 +943,16 @@ def _outside_ground(points: np.ndarray, record) -> np.ndarray:  # noqa: ANN001 -
     return np.where(on, 0.0, gap)
 
 
-@pytest.mark.slow_ok(reason="40 seeded chip builds prove the worst-case reach bound")
-@pytest.mark.parametrize("shape", ["box", "L", "holed"])
+@pytest.mark.parametrize("shape", [
+    "box",
+    pytest.param(
+        "L",
+        marks=pytest.mark.slow_ok(
+            reason="the 40-seed L-shaped reach sweep takes ~21 s on a CI runner; "
+                   "the box and holed shapes stay inside the budget"),
+    ),
+    "holed",
+])
 def test_no_chip_reaches_further_than_the_proven_reach(shape: str) -> None:
     """2nd review of #1046: a border chip turned up to 60 degrees off a straight edge
     reached 7.9 cm past it, 9.3 cm past a corner — beyond the lawn's 6.4 cm cut-out. Over

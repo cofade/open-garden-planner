@@ -179,6 +179,11 @@
     "state": "CLOSED",
     "title": "Agent API: undo descriptions in tool results follow the UI locale instead of English"
   },
+  "1134": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Constraints on arcs and Bézier curves (GUI + agent) (epic #810)"
+  },
   "114": {
     "is_pr": true,
     "state": "MERGED",
@@ -216,7 +221,7 @@
   },
   "1180": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Inline suppressions: remove them from files new to epic #810 and gate their growth (owner decision on #1177)"
   },
   "1185": {
@@ -228,11 +233,6 @@
     "is_pr": false,
     "state": "CLOSED",
     "title": "Soil test kit levels: inconsistent categories across nutrients and no numeric scale"
-  },
-  "1193": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Custom Plant Library: allow multi-select and bulk delete"
   },
   "1196": {
     "is_pr": true,
@@ -249,15 +249,35 @@
     "state": "MERGED",
     "title": "feat(US-4.8): Organized sidebar with collapsible tool panels"
   },
-  "1203": {
-    "is_pr": true,
-    "state": "MERGED",
-    "title": "feat: mulch surface with four mulch types, loose chip relief in 3D and a lawn cut-out (#1046)"
-  },
   "1209": {
     "is_pr": false,
     "state": "OPEN",
     "title": "3D: palms do not read as palms; the date palm is a bare trunk with a few leaf cards"
+  },
+  "1212": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Mark the mulch reach sweep slow_ok after the CI duration budget flake (#1046)"
+  },
+  "1215": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Custom plant recipes: 3D review P2 follow-ups (#1040)"
+  },
+  "1218": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Location dialog & sample plans: stale/missing climate metadata and ambiguous MM-DD frost date format"
+  },
+  "1219": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Custom Plant Library: stage deletions/creations and only persist on OK (Cancel discards)"
+  },
+  "1221": {
+    "is_pr": true,
+    "state": "OPEN",
+    "title": "Backlog truth & polish package: #1212, #1134, #1219, #1218, #1215, #1029"
   },
   "16": {
     "is_pr": true,

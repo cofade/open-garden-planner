@@ -27,3 +27,27 @@ refs: ["#1040"]
 - *A top-level `.ogp` key.* Rejected: the override already travels with the plant's own metadata dicts.
 
 **Consequences**: No dependency and no `FILE_VERSION` change. Leaf and blossom templates (butterfly, compound leaves, blossom density and form) and the bundled neem and orchid tree that use them are a separate change. Tests: see FR-RECIPE.
+
+**Addendum — the #1040 senior review's P2 follow-ups (#1215).**
+1. **An explicit default fill wins.** The property table's `fill_color` writes
+   `metadata["fill_color_explicit"]` in the same `ChangePropertyCommand` (a
+   `_FillColorState` old/new pair), and `CircleItem._plant_tint` reads it. Choosing the
+   type's default colour is now distinguishable from never choosing; a type change clears
+   the marker with the reset fill, and undo/redo/save/load carry it (FR-RECIPE-08).
+2. **The bundled meshes are pinned.** `tests/data/plant_forge_mesh_baseline.json` records
+   the SHA-256, shape and dtype of every position, normal, colour, UV and index buffer for
+   representative species, both the exact and the cached 2 % bucket path; comparing two
+   calls on the current head could not see a builder change. Float buffers are hashed after
+   rounding to 1e-3 cm (10 µm), so a one-ULP `libm` difference between Windows MSVC and
+   Linux glibc cannot flake the gate (measured on Linux CI: oak LOD2); index buffers stay
+   byte-exact.
+3. **Camera scoring reads `flowers_on_wood` from the bundled traits.** The field is not an
+   allowed override, so `ForgeWorker._blossoms_on_wood` no longer re-parses a recipe on
+   every camera tick. Override-aware reads keep using `recipe_traits`.
+4. **Recipe JSON is parsed once per canonical string.** `traits_with_override_json` uses an
+   LRU cache of validated overrides (`_validated_override_from_json`); a malformed string
+   is not cached and is still logged and ignored. `apply_traits_override` remains the
+   validating public entry point.
+5. **The Beauty Board has a recipe shot.** `scripts/render_beauty_board.py --recipe` renders
+   one close-up of a plan tree with a `palette` override and restores the plan afterwards,
+   so the feature's visual claim is reviewed like the other 3D work.

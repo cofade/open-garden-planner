@@ -282,15 +282,13 @@ powershell -File smoke.ps1
   "Current work" section, then `git status` and `git log --oneline -20`.
 - Current release: **v1.55.0** (2026-12-09). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- The mulch ground surface (#1046, PR #1203) shipped in **v1.54.0**: `ObjectType.MULCH`
-  is a polygon ground type with four mulch types plus Custom, a bounded 3D bark-chip
-  relief, and lawn cut-outs around the chips. The gravel half of #1046 shipped in v1.44.0.
+- In flight: the backlog truth & polish package (#1212, #1134, #1219, #1218, #1215,
+  #1029), draft PR #1221 pending; it closes them when merged.
 - Open follow-ups: #1061
   (3D backlog smells, `priority: high`), #1209 (3D palms do
   not read as palms, `priority: high`), #804 (a year lapse; a recorded tour costs
   ~11-17 MB a date), #855 (open-frame path cost at a grazing
-  sun), #1029 (remaining SVG polish: oblique/curved clipped strokes, halo metrics,
-  serif badge fallback), #1109 (coverage map trial in CI). Owner calls
+  sun), #1109 (coverage map trial in CI). Owner calls
   wait on #806 (eye-level night), #809, #831 (pane AO), #1012 (`aoBias` swim) and
   #1198 (`regions` gating records, calendars and the gallery).
 - Live decisions that constrain the next change:

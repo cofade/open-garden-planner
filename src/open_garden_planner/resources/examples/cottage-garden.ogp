@@ -9578,9 +9578,11 @@
     "latitude": 49.8988,
     "longitude": 10.9028,
     "timezone": "Europe/Berlin",
+    "elevation_m": 240,
     "frost_dates": {
-      "last_spring_frost": "05-05",
-      "first_fall_frost": "10-12"
+      "last_spring_frost": "04-24",
+      "first_fall_frost": "11-09",
+      "hardiness_zone": "8a"
     }
   },
   "harvest_logs": {

@@ -305,3 +305,13 @@ season in the 2D picture is still missing (#839): the spring garden flowers only
 **Evidence.** `tests/example_specs.py`, `tests/unit/test_example_specs.py`,
 `tests/integration/test_example_plans.py`, `tests/integration/test_example_generation.py`,
 `tests/unit/test_example_content.py`.
+
+**Addendum — the example climates are audited ERA5 values (#1218).** The earlier
+"frost dates are fictional teaching inputs" rule is superseded for the shipped examples:
+`scripts/example_plans/sites.py` now carries the Open-Meteo ERA5 snapshot the app's
+Location dialog returns for each public city coordinate (ten complete years of daily
+minima; median last/first ≤ 0 °C day, the service's USDA estimate and the API's
+elevation), fetched on 2026-12-09. Valencia is frost-free in that record, so it ships no
+frost dates. The generator writes the table and `tests/example_specs.py` pins every
+shipped copy to it; the illustrative round values that preceded it are gone. A later ERA5
+window can move a median by a few days, so the table is a dated snapshot, not a promise.

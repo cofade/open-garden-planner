@@ -19,7 +19,9 @@ as things it can:
 
 * a clipped fill is written as the fill's outline intersected with the clip —
   plain geometry, no clip needed;
-* a clipped stroke is written as the stroke's outline intersected with the clip;
+* a clipped stroke inside a rectangular clip is written as its centre line cut
+  to the clip and stroked; a stroke that grazes the clip edge, has an untouched
+  non-flat cap or a non-uniform transform keeps the exact filled outline;
 * a brush transform is moved into the world transform, which the generator
   does write.
 
@@ -31,6 +33,7 @@ is being exported.
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 from dataclasses import dataclass
@@ -55,6 +58,8 @@ from PyQt6.QtGui import (
     QTransform,
 )
 from PyQt6.QtSvg import QSvgGenerator
+
+_LOG = logging.getLogger(__name__)
 
 #: User units per inch of an exported SVG. A drawing is written at print
 #: resolution, so a picture rasterised for the painter's scale (a plant sprite,
@@ -555,6 +560,251 @@ def _draw_clipped_outline(
     painter.drawPath(outline)
 
 
+def _clip_segment_params(
+    p0: QPointF, p1: QPointF, rect: QRectF
+) -> tuple[float, float] | None:
+    """The parameter interval of ``p0``→``p1`` inside ``rect`` (Liang-Barsky)."""
+    dx, dy = p1.x() - p0.x(), p1.y() - p0.y()
+    t0, t1 = 0.0, 1.0
+    for p, q in (
+        (-dx, p0.x() - rect.left()),
+        (dx, rect.right() - p0.x()),
+        (-dy, p0.y() - rect.top()),
+        (dy, rect.bottom() - p0.y()),
+    ):
+        if abs(p) <= _EPSILON:
+            if q < 0.0:
+                return None
+            continue
+        r = q / p
+        if p < 0.0:
+            t0 = max(t0, r)
+        else:
+            t1 = min(t1, r)
+        if t0 > t1:
+            return None
+    if t1 - t0 <= _EPSILON:
+        return None
+    return t0, t1
+
+
+def _clip_polyline_with_distances(
+    points: list[QPointF], rect: QRectF
+) -> list[tuple[list[QPointF], float, float]]:
+    """One open polyline's parts inside ``rect`` with their arc-length interval.
+
+    No closing chord and no clip-border edge. The distances run from the
+    polyline's first point, so a caller can keep a dash pattern's phase across
+    the pieces (#1029).
+    """
+    pieces: list[tuple[list[QPointF], float, float]] = []
+    current: list[QPointF] = []
+    current_start = 0.0
+    current_end = 0.0
+
+    def flush() -> None:
+        nonlocal current
+        if len(current) >= 2:
+            pieces.append((current, current_start, current_end))
+        current = []
+
+    walk = 0.0
+    for p0, p1 in zip(points, points[1:], strict=False):
+        dx, dy = p1.x() - p0.x(), p1.y() - p0.y()
+        length = math.hypot(dx, dy)
+        params = _clip_segment_params(p0, p1, rect)
+        if params is None:
+            flush()
+        else:
+            t0, t1 = params
+            a = QPointF(p0.x() + t0 * dx, p0.y() + t0 * dy)
+            b = QPointF(p0.x() + t1 * dx, p0.y() + t1 * dy)
+            if (
+                current
+                and abs(current[-1].x() - a.x()) <= _EPSILON
+                and abs(current[-1].y() - a.y()) <= _EPSILON
+            ):
+                current.append(b)
+                current_end = walk + t1 * length
+            else:
+                flush()
+                current = [a, b]
+                current_start = walk + t0 * length
+                current_end = walk + t1 * length
+        walk += length
+    flush()
+    return pieces
+
+
+def _is_uniform_transform(transform: QTransform) -> bool:
+    """Whether the transform scales both axes alike (including rotation and reflection)."""
+    a, b, c, d = transform.m11(), transform.m12(), transform.m21(), transform.m22()
+    return (
+        abs((a * a + b * b) - (c * c + d * d)) <= _EPSILON
+        and abs(a * c + b * d) <= _EPSILON
+    )
+
+
+#: How far the shrunk clip may cut along the centre line before the flat cap's
+#: missing wedge stops being a small endpoint error, in half stroke widths.
+#: Measured on the export's own strokes: a 45° cut loses ~3% of the stroke, a
+#: 20° cut ~5%, and a 3° cut 82% — the shallow case must keep the outline.
+_MAX_CUT_REACH = 3.0
+
+
+def _draw_clipped_centerline(
+    painter: QPainter,
+    state: _State,
+    path: QPainterPath,
+    clip: _Clip,
+    half_w: float,
+) -> bool:
+    """Stroke ``path`` clipped to a rectangular clip, keeping it an editable stroke.
+
+    The centre line is clipped as a 1-D path against the clip shrunk by half the
+    stroke width: each line segment is cut by Liang–Barsky and each curve is
+    flattened to the same polyline before that. Only original pieces inside the
+    rectangle are emitted — no closing chord and no stroke along the clip's border,
+    which ``QPainterPath.intersected`` would add because it treats both paths as
+    filled regions. An oblique or curved cut ends in a flat cap rather than the
+    outline's exact angled edge: the issue's accepted "small endpoint error". A
+    non-solid pen keeps its dash pattern, and its phase is carried from the
+    original subpath's start.
+
+    Returns False when the accepted error would not be small — a subpath that
+    grazes either half of the border band (the flat cap would drop it entirely),
+    a subpath that leaves and re-enters the band, or a cut that runs more than
+    ``_MAX_CUT_REACH`` half-widths along the edge (a shallow crossing, measured
+    at 82% of the stroke lost at ~3°) — and the caller falls back to the exact
+    outline. Also returns False when no rectangle or no uniform scale is
+    available, for a non-solid pen whose cap style is not flat (Qt draws that cap
+    on every dash and dot), or for a non-solid brush.
+    """
+    rect = clip.rect
+    if rect is None:
+        return False
+    if not (state.pen.isCosmetic() or _is_uniform_transform(state.transform)):
+        return False
+    if half_w <= _EPSILON:
+        return False
+    if state.pen.brush().style() != Qt.BrushStyle.SolidPattern:
+        # The brush would lose its own frame when the world transform is reset.
+        return False
+    if (
+        state.pen.style() != Qt.PenStyle.SolidLine
+        and state.pen.capStyle() != Qt.PenCapStyle.FlatCap
+    ):
+        # Qt draws capStyle() on both ends of EVERY dash and dot; forcing a flat
+        # cap would strip it (measured: 39% of a square-capped dot line lost).
+        # The exact outline keeps the dashes and their caps.
+        return False
+    inner = rect.adjusted(half_w, half_w, -half_w, -half_w)
+    if inner.width() <= _EPSILON or inner.height() <= _EPSILON:
+        return False
+    # A stroke paints ink inside `rect` whenever its centre line enters `outer`.
+    # Looking only at `rect` would silently skip a bar whose centre line runs in
+    # the band just outside the edge while its inside half is visible (#1029).
+    outer = rect.adjusted(-half_w, -half_w, half_w, half_w)
+    seam = outer.adjusted(-_EPSILON, -_EPSILON, _EPSILON, _EPSILON)
+    if state.pen.capStyle() != Qt.PenCapStyle.FlatCap:
+        # A round or square cap on an endpoint the clip does not touch would be
+        # lost by stroking the clipped centre line; the exact outline keeps it.
+        for subpath in _split_subpaths(path):
+            mapped_sub = state.transform.map(subpath)
+            if mapped_sub.elementCount() == 0:
+                continue
+            for endpoint in (mapped_sub.elementAt(0),
+                             mapped_sub.elementAt(mapped_sub.elementCount() - 1)):
+                if inner.contains(QPointF(endpoint.x, endpoint.y)):
+                    return False
+    reach_limit = _MAX_CUT_REACH * half_w
+    pieces: list[tuple[list[QPointF], float]] = []
+    for polygon in path.toSubpathPolygons(state.transform):
+        mapped_points = [polygon[index] for index in range(len(polygon))]
+        closed = (
+            len(mapped_points) > 2
+            and abs(mapped_points[0].x() - mapped_points[-1].x()) <= _EPSILON
+            and abs(mapped_points[0].y() - mapped_points[-1].y()) <= _EPSILON
+        )
+        if closed and seam.contains(mapped_points[0]):
+            # Clipping splits the loop at its start vertex, so the flat caps of
+            # the two pieces notch that corner join (measured 6-24% lost). The
+            # exact outline keeps the join.
+            return False
+        inside_outer = _clip_polyline_with_distances(mapped_points, outer)
+        if not inside_outer:
+            continue
+        inside_rect = _clip_polyline_with_distances(mapped_points, rect)
+        inside_inner = _clip_polyline_with_distances(mapped_points, inner)
+        for _outer_piece, outer_start, outer_end in inside_outer:
+            rect_matches = [
+                (rect_piece, rect_start, rect_end)
+                for rect_piece, rect_start, rect_end in inside_rect
+                if rect_start >= outer_start - _EPSILON
+                and rect_end <= outer_end + _EPSILON
+            ]
+            inner_matches = [
+                (inner_piece, inner_start, inner_end)
+                for inner_piece, inner_start, inner_end in inside_inner
+                if inner_start >= outer_start - _EPSILON
+                and inner_end <= outer_end + _EPSILON
+            ]
+            if len(rect_matches) != 1 or len(inner_matches) != 1:
+                # This visible part of the subpath has no exactly-one centre-line
+                # piece inside the shrunk clip: it lies wholly in one of the
+                # half-width bands, or the line leaves and re-enters the band.
+                # Stroking would drop ink; the exact outline keeps it.
+                return False
+            _rect_piece, rect_start, rect_end = rect_matches[0]
+            inner_piece, inner_start, inner_end = inner_matches[0]
+            if (
+                rect_start - outer_start > reach_limit + _EPSILON
+                or inner_start - rect_start > reach_limit + _EPSILON
+                or rect_end - inner_end > reach_limit + _EPSILON
+                or outer_end - rect_end > reach_limit + _EPSILON
+            ):
+                # A shallow cut spends far too long in either half of the border
+                # band; the missing wedge is no longer a small endpoint error.
+                # All four distances are checked so a leg running along the outer
+                # band (a connected L-polyline or rectangle edge) cannot pass.
+                return False
+            pieces.append((inner_piece, inner_start))
+    if not pieces:
+        return False
+    device_pen = QPen(state.pen)
+    device_pen.setCosmetic(False)
+    device_pen.setWidthF(2.0 * half_w)
+    # The cut ends are flat; a round/square cap belongs to an untouched endpoint
+    # inside the clip, and those rare paths fall back to the exact outline.
+    device_pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+    painter.setWorldTransform(QTransform())
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    if state.pen.style() == Qt.PenStyle.SolidLine:
+        clipped = QPainterPath()
+        for piece, _start in pieces:
+            clipped.moveTo(piece[0])
+            for point in piece[1:]:
+                clipped.lineTo(point)
+        painter.setPen(device_pen)
+        painter.drawPath(clipped)
+        return True
+    # A dash pattern runs continuously along the original subpath. Each clipped
+    # piece starts that far into the pattern, so carry the phase instead of
+    # restarting every dash at the clip edge (measured: 60% of the dashes were
+    # out of phase when the offset was dropped, #1029).
+    width = 2.0 * half_w
+    base_offset = state.pen.dashOffset()
+    for piece, start in pieces:
+        piece_path = QPainterPath()
+        piece_path.moveTo(piece[0])
+        for point in piece[1:]:
+            piece_path.lineTo(point)
+        device_pen.setDashOffset(base_offset + start / width)
+        painter.setPen(device_pen)
+        painter.drawPath(piece_path)
+    return True
+
+
 def _replay_stroke(
     painter: QPainter,
     state: _State,
@@ -585,19 +835,27 @@ def _replay_stroke(
             )
         )
     )
-    if not can_clip_segment or clip.rect is None:
+    half_w = _stroke_half_width(pen, state.transform, cosmetic_scale)
+    if not can_clip_segment:
+        if _draw_clipped_centerline(painter, state, path, clip, half_w):
+            return
         _draw_clipped_outline(painter, state, path, clip, cosmetic_scale)
         return
-    half_w = _stroke_half_width(pen, state.transform, cosmetic_scale)
+    clip_rect = clip.rect
+    assert clip_rect is not None  # can_clip_segment refused a clip without one
     clipped = QPainterPath()
     for sub in subpaths:
         seg = _clip_axis_aligned_segment(
             state.transform.map(sub),
-            clip.rect,
+            clip_rect,
             half_w,
             flat_cap=pen.capStyle() == Qt.PenCapStyle.FlatCap,
         )
         if seg is None:
+            # An oblique or curved piece: keep the stroke editable with the general
+            # centre-line clip instead of falling all the way back to a filled outline.
+            if _draw_clipped_centerline(painter, state, path, clip, half_w):
+                return
             _draw_clipped_outline(painter, state, path, clip, cosmetic_scale)
             return
         clipped.moveTo(seg[0], seg[1])
@@ -695,7 +953,13 @@ def _replay(
 # The file
 # ---------------------------------------------------------------------------
 
-def _generic_family(family: str) -> str:
+def generic_font_family(family: str) -> str:
+    """The SVG generic family a font family falls back to (serif, monospace, sans-serif).
+
+    One rule for the export's ``font-family`` fallback and for anything that must
+    measure the same fallback before writing (the succession badge, #1029): a
+    substituted family measured with a different generic would overflow its box.
+    """
     name = family.lower()
     if name in _SERIF_FAMILIES or ("serif" in name and "sans" not in name):
         return "serif"
@@ -794,8 +1058,44 @@ def _dedupe_picture_uses(text: str) -> str:
     return tag_pattern.sub(replace, text)
 
 
-def _finish_svg(file_path: Path, width_mm: float, height_mm: float) -> None:
-    """State the physical size exactly and give every font a generic fallback."""
+def _pin_text_lengths(text: str, text_ops: list[_TextOp]) -> str:
+    """Give every SVG ``<text>`` the width Qt laid its glyph run out at (#1029).
+
+    ``QSvgGenerator`` writes the glyph run in the viewer's own font metrics; a
+    substituted family can then run wider than the halo the item painted from Qt's
+    metrics, so the halo ends early. ``textLength`` + ``lengthAdjust`` make the
+    viewer fit the run to the one width both sides share. The order of the
+    generator's ``<text>`` elements is the order of the recorded draws.
+    """
+    remaining = iter(text_ops)
+    pattern = re.compile(r"<text\b([^>]*)>")
+    if len(pattern.findall(text)) != len(text_ops):
+        # The generator did not write one <text> per drawn run (a future Qt may
+        # turn some into paths): leave the file alone rather than shifting every
+        # later run's width onto the wrong element.
+        _LOG.warning("SVG text runs do not pair with text ops; textLength left unset")
+        return text
+
+    def annotate(match: re.Match[str]) -> str:
+        op = next(remaining, None)
+        attrs = match.group(1)
+        if op is None or "textLength=" in attrs or op.bounds.width() <= 0.0:
+            return match.group(0)
+        return (
+            f'<text{attrs} textLength="{op.bounds.width():g}" '
+            f'lengthAdjust="spacingAndGlyphs">'
+        )
+
+    return pattern.sub(annotate, text)
+
+
+def _finish_svg(
+    file_path: Path,
+    width_mm: float,
+    height_mm: float,
+    text_ops: list[_TextOp] | None = None,
+) -> None:
+    """State the physical size, pin each text run's width and add font fallbacks."""
     text = file_path.read_text(encoding="utf-8")
 
     def size(match: re.Match[str]) -> str:
@@ -810,10 +1110,12 @@ def _finish_svg(file_path: Path, width_mm: float, height_mm: float) -> None:
     def family(match: re.Match[str]) -> str:
         name = match.group(1)
         if name not in fallbacks:
-            fallbacks[name] = _generic_family(name)
+            fallbacks[name] = generic_font_family(name)
         return f"font-family=\"'{name}', {fallbacks[name]}\""
 
     text = re.sub(r'font-family="([^",\']+)"', family, text)
+    if text_ops:
+        text = _pin_text_lengths(text, text_ops)
     text = _dedupe_picture_uses(text)
     file_path.write_text(text, encoding="utf-8")
 
@@ -879,4 +1181,9 @@ def write_svg(
         )
     finally:
         painter.end()
-    _finish_svg(file_path, width / units_per_inch * 25.4, height / units_per_inch * 25.4)
+    _finish_svg(
+        file_path,
+        width / units_per_inch * 25.4,
+        height / units_per_inch * 25.4,
+        [op for op in ops if isinstance(op, _TextOp)],
+    )

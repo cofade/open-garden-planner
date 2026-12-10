@@ -9462,7 +9462,7 @@
       "item_id": "508dfd00-c7ae-55a0-9db6-b846b20c2132",
       "x": 70.0,
       "y": 95.0,
-      "content": "21.09.2026 \u00b7 1  Apfelgilde: Apfelbaum \u2192 Gilden; Pflanzgruppen und die unbesetzte Stickstoffbinder-Rolle pr\u00fcfen.\n2  Plan & Sonne: 2014\u20132026 durchgehen; alte B\u00e4ume pr\u00fcfen (gepflanzt 2014 / 2016).\n3  Sonnenstunden: S\u00fcdsaum mit Baumschatten vergleichen. Referenz Bonn; Frostdaten sind fiktiv.  4  Streuobstwiese: Walnuss w\u00e4hlen \u2192 Gilden; Astern stehen an ihrem Kronenrand.",
+      "content": "21.09.2026 \u00b7 1  Apfelgilde: Apfelbaum \u2192 Gilden; Pflanzgruppen und die unbesetzte Stickstoffbinder-Rolle pr\u00fcfen.\n2  Plan & Sonne: 2014\u20132026 durchgehen; alte B\u00e4ume pr\u00fcfen (gepflanzt 2014 / 2016).\n3  Sonnenstunden: S\u00fcdsaum mit Baumschatten vergleichen. Referenz Bonn; Frostdaten sind ERA5-Standortwerte.  4  Streuobstwiese: Walnuss w\u00e4hlen \u2192 Gilden; Astern stehen an ihrem Kronenrand.",
       "font_family": "Arial",
       "font_size": 0.65,
       "bold": true,
@@ -9477,9 +9477,11 @@
     "latitude": 50.7374,
     "longitude": 7.0982,
     "timezone": "Europe/Berlin",
+    "elevation_m": 64,
     "frost_dates": {
-      "last_spring_frost": "05-15",
-      "first_fall_frost": "10-15"
+      "last_spring_frost": "04-09",
+      "first_fall_frost": "11-20",
+      "hardiness_zone": "8b"
     }
   },
   "harvest_logs": {

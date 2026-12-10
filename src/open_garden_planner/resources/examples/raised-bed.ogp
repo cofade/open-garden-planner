@@ -12402,7 +12402,7 @@
       "item_id": "04ecfa76-08c4-543b-8b3c-31e447aea20a",
       "x": 80.0,
       "y": 145.0,
-      "content": "21 Sep 2026 \u00b7 1  16 lettuces + 60 carrots + 88 radishes; sow radish sections in batches.\n2  Right-click the bed: Succession Plan (2027), then Soil Test (fictional sample).\n3  Plan & Sun: 21 Sep, 17:30 \u2192 shed shade on the bed. Berlin / frost: demo data.",
+      "content": "21 Sep 2026 \u00b7 1  16 lettuces + 60 carrots + 88 radishes; sow radish sections in batches.\n2  Right-click the bed: Succession Plan (2027), then Soil Test (fictional sample).\n3  Plan & Sun: 21 Sep, 17:30 \u2192 shed shade on the bed. Berlin / frost: ERA5 site data.",
       "font_family": "Arial",
       "font_size": 0.47,
       "bold": true,
@@ -12417,9 +12417,11 @@
     "latitude": 52.52,
     "longitude": 13.405,
     "timezone": "Europe/Berlin",
+    "elevation_m": 37,
     "frost_dates": {
-      "last_spring_frost": "05-15",
-      "first_fall_frost": "10-15"
+      "last_spring_frost": "04-17",
+      "first_fall_frost": "11-18",
+      "hardiness_zone": "8a"
     }
   },
   "soil_tests": {

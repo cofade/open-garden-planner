@@ -38,6 +38,13 @@ class ExampleSpec:
     reference: str                          # the showcase date
     light: str                              # a key of LIGHT
     place: tuple[float, float]              # latitude, longitude
+    #: The audited climate snapshot of this place (#1218), copied by hand from the
+    #: Open-Meteo ERA5 values the generator writes: elevation (m), USDA hardiness zone,
+    #: last spring frost and first fall frost (None for a frost-free site).
+    elevation_m: int
+    hardiness_zone: str
+    last_spring_frost: str | None
+    first_fall_frost: str | None
     plants: int                             # items that are plants
     hint: bool = True                       # a hint text on its own layer
     harvests: tuple[int, int] = (3, 8)      # how many plants carry a harvest history
@@ -61,35 +68,45 @@ class ExampleSpec:
 
 
 SPECS: dict[str, ExampleSpec] = {
-    "family-garden": ExampleSpec(1, "2026-06-21", "day", (52.52, 13.405), plants=61, hint=False,
+    "family-garden": ExampleSpec(1, "2026-06-21", "day", (52.52, 13.405), 37, "8a", "04-17", "11-18",
+                                 plants=61, hint=False,
                                  # six trees whose grown crowns will meet, a shrub border planted
                                  # 70 cm apart, snug vegetable rows: reported, not hidden (#786)
                                  warnings=(("spacing_overlap", 22),),
                                  woody_harvests=1),
-    "food-forest": ExampleSpec(10, "2026-09-21", "day", (50.7374, 7.0982), plants=124,
+    "food-forest": ExampleSpec(10, "2026-09-21", "day", (50.7374, 7.0982), 64, "8b", "04-09", "11-20",
+                               plants=124,
                                # the apple guild's open nitrogen-fixer role is the lesson
                                warnings=(("guild_role_missing", 1),),
                                woody_harvests=3),
-    "raised-bed": ExampleSpec(12, "2026-09-21", "day", (52.52, 13.405), plants=174),
-    "balcony": ExampleSpec(13, "2026-09-21", "day", (47.999, 7.8421), plants=14, paths=False),
-    "allotment": ExampleSpec(9, "2026-07-18", "morning", (51.3397, 12.3731), plants=216,
-                             woody_harvests=4),
-    "cottage-garden": ExampleSpec(6, "2026-06-20", "day", (49.8988, 10.9028), plants=123,
-                                  woody_harvests=1, paths=False),
-    "terraced-house-garden": ExampleSpec(8, "2026-06-21", "afternoon", (50.9375, 6.9603), plants=23,
+    "raised-bed": ExampleSpec(12, "2026-09-21", "day", (52.52, 13.405), 37, "8a", "04-17", "11-18",
+                              plants=174),
+    "balcony": ExampleSpec(13, "2026-09-21", "day", (47.999, 7.8421), 272, "8b", "04-17", "11-16",
+                           plants=14, paths=False),
+    "allotment": ExampleSpec(9, "2026-07-18", "morning", (51.3397, 12.3731), 115, "8a", "04-17",
+                             "11-20", plants=216, woody_harvests=4),
+    "cottage-garden": ExampleSpec(6, "2026-06-20", "day", (49.8988, 10.9028), 240, "8a", "04-24",
+                                  "11-09", plants=123, woody_harvests=1, paths=False),
+    "terraced-house-garden": ExampleSpec(8, "2026-06-21", "afternoon", (50.9375, 6.9603), 55, "8b",
+                                         "04-09", "11-21", plants=23,
                                          more_tours=("Shadows over the day",), orbit_turns=0.5,
                                          orbit_target=(300.0, 700.0),
                                          north_angle_deg=35.0),
-    "roof-terrace": ExampleSpec(11, "2026-07-12", "day", (48.2082, 16.3738), plants=34, paths=False),
-    "spring-garden": ExampleSpec(7, "2026-04-18", "day", (49.3988, 8.6724), plants=191,
+    "roof-terrace": ExampleSpec(11, "2026-07-12", "day", (48.2082, 16.3738), 179, "8b", "04-06",
+                                "11-18", plants=34, paths=False),
+    "spring-garden": ExampleSpec(7, "2026-04-18", "day", (49.3988, 8.6724), 113, "8b", "04-10",
+                                 "11-18", plants=191,
                                  woody_harvests=1, more_tours=("A year in the garden",)),
-    "wildlife-garden": ExampleSpec(3, "2026-06-14", "morning", (53.2464, 10.4115), plants=118),
-    "mediterranean-courtyard": ExampleSpec(2, "2026-06-21", "golden", (39.4699, -0.3763), plants=23,
-                                           paths=False, orbit_turns=0.5),
-    "modern-garden": ExampleSpec(5, "2026-08-15", "golden", (48.1351, 11.582), plants=22,
+    "wildlife-garden": ExampleSpec(3, "2026-06-14", "morning", (53.2464, 10.4115), 16, "8a", "04-25",
+                                   "11-18", plants=118),
+    "mediterranean-courtyard": ExampleSpec(2, "2026-06-21", "golden", (39.4699, -0.3763), 17, "10a",
+                                           None, None, plants=23, paths=False, orbit_turns=0.5),
+    "modern-garden": ExampleSpec(5, "2026-08-15", "golden", (48.1351, 11.582), 521, "7b", "04-20",
+                                 "11-16", plants=22,
                                  harvests=(0, 0), more_tours=("Evening into night",),
                                  orbit_turns=0.5),
-    "japanese-garden": ExampleSpec(4, "2026-10-20", "afternoon", (51.2277, 6.7735), plants=30,
+    "japanese-garden": ExampleSpec(4, "2026-10-20", "afternoon", (51.2277, 6.7735), 42, "8b",
+                                   "04-09", "11-21", plants=30,
                                    harvests=(0, 0)),
 }
 

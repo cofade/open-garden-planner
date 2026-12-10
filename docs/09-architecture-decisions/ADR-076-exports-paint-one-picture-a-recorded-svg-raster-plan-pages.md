@@ -188,4 +188,29 @@ FR-EXP-08, FR-VIS-07, FR-VIS-09; debug-verbose case study 225.
       parallel clip edge or with an untouched non-flat cap, the shared halo and glyph metrics,
       and the serif badge fallback remain open in #1029.
 
-Cross-refs: §8.36; FR-EXP-03, FR-EXP-08; PF-CAN-55.
+22. **The rest of #1029 ships with the backlog package** (#1029):
+    - `_draw_clipped_centerline` (`services/svg_export.py`) keeps oblique, curved and
+      non-solid clipped strokes editable for a rectangular clip while the cut stays steep
+      against the clip edge: the centre line is intersected with the clip shrunk by half
+      the stroke width and stroked in device coordinates. An oblique cut ends in a flat
+      cap and can be up to half a stroke short at the edge (the accepted endpoint error),
+      and a dashed pen carries its phase from the original subpath's start. A stroke
+      grazing either half of the parallel border band, a cut that would run more than
+      three half-widths along the edge before it is half a stroke inside the clip (a
+      shallow crossing; measured 82% of the stroke lost at ~3°), a subpath that leaves
+      and re-enters the band, a non-rectangular clip, an untouched non-flat cap inside
+      the clip and a non-solid pen whose cap style is not flat keep the exact filled
+      outline. The fidelity test masks missing and phantom ink (a blank render, a
+      dropped grazing bar and a stripped dash cap fail), not a whole-image mean.
+    - Every exported `<text>` gets `textLength` and `lengthAdjust` from the recorded
+      `_TextOp.bounds.width()` (`_pin_text_lengths`), so a label's halo (a stroked Qt glyph
+      outline) and the viewer's glyph run share one metric source. SVG 1.1 viewers
+      (browsers, Inkscape) honour it; `QSvgRenderer` ignores both attributes (measured on
+      Qt 6.12), so the fidelity test pins the written value, not Qt's rendering of it. The
+      rewrite is skipped if the `<text>` count does not pair with the recorded text ops.
+    - `generic_font_family` is the one serif/monospace/sans-serif rule for the export's
+      `font-family` fallback and for `SuccessionBadgeItem._fallback_fonts`; the badge now
+      measures the same generic family a viewer will substitute, including serif and
+      fixed-pitch labels.
+
+Cross-refs: §8.36; FR-EXP-03, FR-EXP-08, FR-EXP-09; PF-CAN-55.

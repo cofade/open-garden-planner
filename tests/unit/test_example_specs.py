@@ -61,7 +61,13 @@ def test_an_example_has_its_place_its_plants_and_its_north(slug):
     location = plan["location"]
     assert (location["latitude"], location["longitude"]) == pytest.approx(spec.place, abs=1e-4)
     assert location["timezone"] in CENTRAL_EUROPEAN_ZONES
-    assert set(location["frost_dates"]) == {"last_spring_frost", "first_fall_frost"}
+    # The audited climate snapshot (#1218): elevation and hardiness zone are always
+    # present; a frost-free site (Valencia) carries no frost keys at all.
+    assert location["elevation_m"] == spec.elevation_m
+    frost = location["frost_dates"]
+    assert frost["hardiness_zone"] == spec.hardiness_zone
+    assert frost.get("last_spring_frost") == spec.last_spring_frost
+    assert frost.get("first_fall_frost") == spec.first_fall_frost
     assert len(plants_of(plan)) == spec.plants
     assert plan.get("north_angle_deg", 0.0) == spec.north_angle_deg
     ids = [o["item_id"] for o in plan["objects"]]

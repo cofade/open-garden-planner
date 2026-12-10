@@ -12402,7 +12402,7 @@
       "item_id": "04ecfa76-08c4-543b-8b3c-31e447aea20a",
       "x": 80.0,
       "y": 145.0,
-      "content": "21.09.2026 \u00b7 1  16 Salate + 60 M\u00f6hren + 88 Radieschen; Radieschen abschnittsweise s\u00e4en.\n2  Rechtsklick aufs Beet: Nachfolgeplanung (2027), dann Bodentest (fiktive Probe).\n3  Plan & Sonne: 21.09., 17:30 Uhr \u2192 Beetschatten. Berlin / Frost: Beispieldaten.",
+      "content": "21.09.2026 \u00b7 1  16 Salate + 60 M\u00f6hren + 88 Radieschen; Radieschen abschnittsweise s\u00e4en.\n2  Rechtsklick aufs Beet: Nachfolgeplanung (2027), dann Bodentest (fiktive Probe).\n3  Plan & Sonne: 21.09., 17:30 Uhr \u2192 Beetschatten. Berlin / Frost: ERA5-Standortdaten.",
       "font_family": "Arial",
       "font_size": 0.47,
       "bold": true,
@@ -12417,9 +12417,11 @@
     "latitude": 52.52,
     "longitude": 13.405,
     "timezone": "Europe/Berlin",
+    "elevation_m": 37,
     "frost_dates": {
-      "last_spring_frost": "05-15",
-      "first_fall_frost": "10-15"
+      "last_spring_frost": "04-17",
+      "first_fall_frost": "11-18",
+      "hardiness_zone": "8a"
     }
   },
   "soil_tests": {

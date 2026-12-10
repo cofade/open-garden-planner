@@ -1288,7 +1288,7 @@
       "item_id": "62aed4b2-3f8d-5a5c-96f3-22b7ef3b119e",
       "x": 20.0,
       "y": 196.0,
-      "content": "21.09.2026 \u00b7 4 Basilikum / 6 Petersilien / 4 Thymiane.\nGetrennt gie\u00dfen. Basilikumtrog \u2192 Bodentest: \u00dcbungsprobe.\nFreiburg / Frost: fiktiv. Plan & Sonne \u2192 21. Juni, 15 Uhr.\nWand, Gel\u00e4nder und Schirm vergleichen.",
+      "content": "21.09.2026 \u00b7 4 Basilikum / 6 Petersilien / 4 Thymiane.\nGetrennt gie\u00dfen. Basilikumtrog \u2192 Bodentest: \u00dcbungsprobe.\nFreiburg / Frost: ERA5. Plan & Sonne \u2192 21. Juni, 15 Uhr.\nWand, Gel\u00e4nder und Schirm vergleichen.",
       "font_family": "Arial",
       "font_size": 0.24,
       "bold": false,
@@ -1303,9 +1303,11 @@
     "latitude": 47.999,
     "longitude": 7.8421,
     "timezone": "Europe/Berlin",
+    "elevation_m": 272,
     "frost_dates": {
-      "last_spring_frost": "05-15",
-      "first_fall_frost": "10-15"
+      "last_spring_frost": "04-17",
+      "first_fall_frost": "11-16",
+      "hardiness_zone": "8b"
     }
   },
   "soil_tests": {

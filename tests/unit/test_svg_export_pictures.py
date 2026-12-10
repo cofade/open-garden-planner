@@ -14,6 +14,7 @@ import base64
 import re
 from pathlib import Path
 
+import numpy as np
 import pytest
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QBrush, QColor, QPen, QPixmap, QTransform
@@ -263,6 +264,371 @@ def test_clipped_axis_aligned_stroke_stays_editable_and_boundary_grazing_keeps_c
     assert img3.pixelColor(10, 50).name() == "#ffffff"
 
 
+def _line_path(start: tuple[float, float], end: tuple[float, float]):
+    from PyQt6.QtGui import QPainterPath
+
+    path = QPainterPath()
+    path.moveTo(*start)
+    path.lineTo(*end)
+    return path
+
+
+def _curve_path():
+    from PyQt6.QtGui import QPainterPath
+
+    path = QPainterPath()
+    path.moveTo(0.0, 50.0)
+    path.cubicTo(25.0, 0.0, 75.0, 100.0, 100.0, 50.0)
+    return path
+
+
+def _l_polyline():
+    from PyQt6.QtGui import QPainterPath
+
+    path = QPainterPath()
+    path.moveTo(0.0, 50.0)
+    path.lineTo(50.0, 50.0)
+    path.lineTo(50.0, 100.0)
+    return path
+
+
+def _closed_rect():
+    from PyQt6.QtGui import QPainterPath
+
+    path = QPainterPath()
+    path.addRect(10.0, 10.0, 60.0, 60.0)
+    return path
+
+
+def _render_with_qpainter(state, path, size: int):
+    from PyQt6.QtGui import QImage, QPainter, QTransform
+
+    image = QImage(size, size, QImage.Format.Format_ARGB32)
+    image.fill(0)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setTransform(state.transform)
+    painter.setPen(state.pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)  # these cases are strokes, not fills
+    painter.setOpacity(state.opacity)
+    if state.clip is not None:
+        # The clip is in device coordinates; set it before re-applying the
+        # world transform, or a scaled state would clip outside the image.
+        painter.setWorldTransform(QTransform())
+        painter.setClipPath(state.clip.path, Qt.ClipOperation.ReplaceClip)
+        painter.setTransform(state.transform)
+    painter.drawPath(path)
+    painter.end()
+    return image
+
+
+def _render_svg(path: Path, size: int):
+    from PyQt6.QtGui import QImage, QPainter
+    from PyQt6.QtSvg import QSvgRenderer
+
+    image = QImage(size, size, QImage.Format.Format_ARGB32)
+    image.fill(0)
+    painter = QPainter(image)
+    QSvgRenderer(str(path)).render(painter, QRectF(0, 0, size, size))
+    painter.end()
+    return image
+
+
+def _pixels(image) -> np.ndarray:
+    pointer = image.bits()
+    assert pointer is not None
+    pointer.setsize(image.sizeInBytes())
+    # Own the buffer: a temporary QImage is freed when the caller's expression
+    # ends, and a view into its bits would then read freed memory.
+    return np.frombuffer(pointer, np.uint8).reshape(
+        image.height(), image.width(), 4
+    ).copy()
+
+
+def _grazing_bars():
+    from PyQt6.QtGui import QPainterPath
+
+    path = QPainterPath()
+    # Its lower half lies inside the clip; the upper half is cut away. Stroking
+    # the centre line clipped to the shrunk rectangle would drop it entirely.
+    path.moveTo(0.0, 20.5)
+    path.lineTo(100.0, 20.5)
+    path.moveTo(0.0, 50.0)
+    path.lineTo(100.0, 50.0)
+    return path
+
+
+def _outer_grazing_bars():
+    from PyQt6.QtGui import QPainterPath
+
+    path = QPainterPath()
+    # The centre line is *outside* the clip (y<20) but its stroke's lower half is
+    # visible inside it. A check that looks only at the centre line inside the
+    # clip skips this bar; the exact outline keeps its inside half.
+    path.moveTo(0.0, 19.0)
+    path.lineTo(100.0, 19.0)
+    path.moveTo(0.0, 50.0)
+    path.lineTo(100.0, 50.0)
+    return path
+
+
+def _outer_edge_rect():
+    from PyQt6.QtGui import QPainterPath
+
+    # One edge's centre line runs in the outer band; its stroke paints a strip
+    # inside the clip. A connected loop must not be kept by a count-only guard.
+    path = QPainterPath()
+    path.addRect(18.0, 30.0, 40.0, 40.0)
+    return path
+
+
+def _outer_leg_polyline():
+    from PyQt6.QtGui import QPainterPath
+
+    path = QPainterPath()
+    path.moveTo(0.0, 50.0)
+    path.lineTo(50.0, 50.0)
+    path.lineTo(50.0, 18.0)
+    path.lineTo(100.0, 18.0)
+    return path
+
+
+def _closed_inside_start():
+    from PyQt6.QtGui import QPainterPath
+
+    # A closed loop whose start vertex lies inside the shrunk clip; clipping
+    # would split the loop there and notch the corner join.
+    path = QPainterPath()
+    path.addRect(30.0, 30.0, 60.0, 60.0)
+    return path
+
+
+def _closed_triangle(start_x: float):
+    from PyQt6.QtGui import QPainterPath
+
+    path = QPainterPath()
+    path.moveTo(start_x, 50.0)
+    path.lineTo(100.0, 128.0)
+    path.lineTo(100.0, -28.0)
+    path.closeSubpath()
+    return path
+
+
+def _shallow_oblique():
+    # Crosses the clip's top edge at ~3°; the shrunk clip would not start until
+    # x≈70, dropping 82% of the visible stroke (measured, #1029).
+    return _line_path((10.0, 19.0), (110.0, 24.0))
+
+
+def _grown(mask: np.ndarray, steps: int) -> np.ndarray:
+    """*mask* grown by *steps* pixels in every direction (no SciPy dependency)."""
+    grown = mask.copy()
+    for _ in range(steps):
+        source = grown.copy()
+        grown[1:, :] |= source[:-1, :]
+        grown[:-1, :] |= source[1:, :]
+        grown[:, 1:] |= source[:, :-1]
+        grown[:, :-1] |= source[:, 1:]
+    return grown
+
+
+def _dilated(mask: np.ndarray) -> np.ndarray:
+    """*mask* grown by two pixels in every direction."""
+    return _grown(mask, 2)
+
+
+def _assert_same_ink(kind: str, reference_mask: np.ndarray,
+                     rendered_mask: np.ndarray, inside: np.ndarray) -> None:
+    """The rendered ink matches the painter's inside the clip (#1029).
+
+    One place for the three invariants: the reference is not blank, nothing leaks
+    outside the clip, and no ink is missing or phantom beyond the accepted bounds
+    (the half-stroke end caps and antialiasing).
+    """
+    assert not (rendered_mask & ~_grown(inside, 1)).any(), kind
+    assert reference_mask.sum() > 100, kind  # the reference is not blank
+    missing = reference_mask & ~_dilated(rendered_mask)
+    extra = rendered_mask & ~_dilated(reference_mask)
+    # The accepted endpoint error is at most half a stroke width at each cut
+    # end (measured: 16 px of a 354 px dashed stroke), so allow 6% missing ink.
+    # A blank image (100%), a dropped grazing bar (>20%) or a shallow cut (82%)
+    # still fails by a wide margin; a phantom chord shows up as extra ink.
+    assert missing.sum() <= 0.06 * reference_mask.sum(), (
+        kind, int(missing.sum()), int(reference_mask.sum())
+    )
+    assert extra.sum() <= 0.02 * max(int(rendered_mask.sum()), 1), (
+        kind, int(extra.sum()), int(rendered_mask.sum())
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "path_builder", "pen_width", "pen_style", "cap_style", "editable"),
+    [
+        ("oblique", lambda: _line_path((0.0, 0.0), (100.0, 100.0)),
+         4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, True),
+        ("curve", _curve_path,
+         4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, True),
+        ("polyline", _l_polyline,
+         4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, True),
+        ("closed", _closed_rect,
+         4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, True),
+        ("dashed_flat", lambda: _line_path((0.0, 0.0), (100.0, 100.0)),
+         4.0, Qt.PenStyle.DashLine, Qt.PenCapStyle.FlatCap, True),
+        # Qt draws a non-flat cap on every dash/dot; the exact outline keeps it.
+        ("dot_square", lambda: _line_path((0.0, 50.0), (100.0, 50.0)),
+         8.0, Qt.PenStyle.DotLine, Qt.PenCapStyle.SquareCap, False),
+        ("dash_round", lambda: _line_path((0.0, 50.0), (100.0, 50.0)),
+         8.0, Qt.PenStyle.DashLine, Qt.PenCapStyle.RoundCap, False),
+        ("grazing", _grazing_bars,
+         4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, False),
+        ("outer_grazing", _outer_grazing_bars,
+         4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, False),
+        ("outer_grazing_wide", _outer_grazing_bars,
+         10.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, False),
+        ("outer_edge_rect", _outer_edge_rect,
+         10.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, False),
+        ("outer_leg_polyline", _outer_leg_polyline,
+         10.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, False),
+        ("closed_inside_start", _closed_inside_start,
+         10.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap, False),
+        ("closed_seam_inner", lambda: _closed_triangle(22.0),
+         10.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap, False),
+        ("closed_seam_outer", lambda: _closed_triangle(18.0),
+         10.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap, False),
+        ("shallow", _shallow_oblique,
+         4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap, False),
+    ],
+)
+def test_clipped_centerline_matches_the_painter(
+    qtbot, tmp_path: Path, kind: str, path_builder, pen_width: float,
+    pen_style, cap_style, editable: bool,
+) -> None:
+    """#1029: the clipped stroke is the painter's stroke, with no phantom edges.
+
+    A two-spot check missed ``QPainterPath.intersected``'s closing chords and
+    clip-border strokes. The reference here is the same path painted by
+    ``QPainter`` under the same pen and clip. A per-pixel mean is *not* used:
+    a 4 px stroke covers ~3% of the canvas, so a blank image used to pass every
+    threshold. Missing ink and phantom ink are masked instead, so a blank render,
+    a dropped grazing bar and a stripped dash cap all fail loudly.
+    """
+    from PyQt6.QtCore import QPointF, QRectF, Qt
+    from PyQt6.QtGui import QBrush, QColor, QPainterPath, QPen, QTransform
+
+    from open_garden_planner.services.svg_export import _Clip, _ShapeOp, _State
+
+    bounds = QRectF(20.0, 20.0, 60.0, 60.0)
+    clip_path = QPainterPath()
+    clip_path.addRect(bounds)
+    pen = QPen(QColor("#204080"), pen_width)
+    pen.setStyle(pen_style)
+    pen.setCapStyle(cap_style)
+    state = _State(
+        transform=QTransform(),
+        pen=pen,
+        brush=QBrush(Qt.BrushStyle.NoBrush),
+        brush_origin=QPointF(),
+        opacity=1.0,
+        clip=_Clip(clip_path, bounds),
+    )
+    path = path_builder()
+    out = tmp_path / f"{kind}.svg"
+    write_svg([_ShapeOp(state, path, fillable=False)], out, 100.0, 100.0)
+    svg = out.read_text(encoding="utf-8")
+    if editable:
+        assert 'stroke="#204080"' in svg and 'fill="none"' in svg
+    else:
+        # The safe fallback: the exact filled outline, not a clipped stroke.
+        assert 'stroke="#204080"' not in svg
+        assert 'fill="#204080"' in svg
+
+    reference_mask = _pixels(_render_with_qpainter(state, path, 100))[..., 3] > 32
+    rendered_mask = _pixels(_render_svg(out, 100))[..., 3] > 32
+    inside = np.zeros((100, 100), dtype=bool)
+    inside[20:80, 20:80] = True
+
+    # The painter's clip is exact; the stroke edge lies on it, so antialiasing
+    # may touch one pixel just outside. Nothing may paint beyond that band.
+    _assert_same_ink(kind, reference_mask, rendered_mask, inside)
+
+
+def test_a_scaled_curve_is_flattened_after_the_transform(
+    qtbot, tmp_path: Path
+) -> None:
+    """#1029: flattening a curve in local units at 35x writes coarse chords.
+
+    ``toSubpathPolygons`` without the transform flattens at a ~0.5 local-unit
+    tolerance; a 35x export then turns the curve into a handful of long chords
+    (measured 31-67% missing/extra ink). Passing the transform flattens in
+    device units and matches the painter.
+    """
+    from PyQt6.QtCore import QPointF, QRectF, Qt
+    from PyQt6.QtGui import QBrush, QColor, QPainterPath, QPen, QTransform
+
+    from open_garden_planner.services.svg_export import _Clip, _ShapeOp, _State
+
+    bounds = QRectF(20.0, 20.0, 60.0, 60.0)
+    clip_path = QPainterPath()
+    clip_path.addRect(bounds)
+    state = _State(
+        transform=QTransform.fromScale(35.0, 35.0),
+        # 4 device px at 35x: the export writes a 4-unit stroke, like the painter.
+        pen=QPen(QColor("#204080"), 4.0 / 35.0, Qt.PenStyle.SolidLine),
+        brush=QBrush(Qt.BrushStyle.NoBrush),
+        brush_origin=QPointF(),
+        opacity=1.0,
+        clip=_Clip(clip_path, bounds),
+    )
+    path = QPainterPath()
+    path.moveTo(0.2, 1.5)
+    path.cubicTo(0.8, 0.6, 2.0, 0.6, 2.5, 1.5)
+    out = tmp_path / "scaled-curve.svg"
+    write_svg([_ShapeOp(state, path, fillable=False)], out, 100.0, 100.0)
+    assert 'stroke="#204080"' in out.read_text(encoding="utf-8")
+
+    reference_mask = _pixels(_render_with_qpainter(state, path, 100))[..., 3] > 32
+    rendered_mask = _pixels(_render_svg(out, 100))[..., 3] > 32
+    inside = np.zeros((100, 100), dtype=bool)
+    inside[20:80, 20:80] = True
+    _assert_same_ink("scaled_curve", reference_mask, rendered_mask, inside)
+
+
+def test_a_zero_scale_transform_falls_back_instead_of_dividing_by_zero(
+    qtbot, tmp_path: Path
+) -> None:
+    """#1029: a singular transform must not reach the dash-offset division.
+
+    ``_is_uniform_transform`` accepts a zero scale, so ``half_w`` is 0 and the
+    dashed phase's ``start / width`` would raise. The guard falls back to the
+    exact outline, which is empty here.
+    """
+    from PyQt6.QtCore import QPointF
+    from PyQt6.QtGui import QBrush, QColor, QPainterPath, QPen
+
+    from open_garden_planner.services.svg_export import _Clip, _ShapeOp
+
+    bounds = QRectF(20.0, 20.0, 60.0, 60.0)
+    clip_path = QPainterPath()
+    clip_path.addRect(bounds)
+    pen = QPen(QColor("#204080"), 4.0)
+    pen.setStyle(Qt.PenStyle.DashLine)
+    pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+    state = _State(
+        transform=QTransform.fromScale(0.0, 0.0),
+        pen=pen,
+        brush=QBrush(Qt.BrushStyle.NoBrush),
+        brush_origin=QPointF(),
+        opacity=1.0,
+        clip=_Clip(clip_path, bounds),
+    )
+    out = tmp_path / "zero-scale.svg"
+    write_svg(
+        [_ShapeOp(state, _line_path((0.0, 50.0), (100.0, 50.0)), fillable=False)],
+        out, 100.0, 100.0,
+    )
+    assert "<svg" in out.read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize("alpha", [127, 255])
 def test_crossing_clipped_subpaths_preserve_rendered_opacity(qtbot, tmp_path: Path, alpha: int) -> None:
     """#1029: an opaque stroke stays editable and a translucent crossing paints once."""
@@ -299,12 +665,16 @@ def test_crossing_clipped_subpaths_preserve_rendered_opacity(qtbot, tmp_path: Pa
     assert img.pixelColor(10, 50).alpha() == 0
 
 
-def test_succession_badge_box_fits_generic_sans_serif_fallback_metrics(
-    qtbot, tmp_path: Path
+@pytest.mark.parametrize(
+    ("family", "generic"),
+    [("Arial", "sans-serif"), ("Georgia", "serif"), ("Courier New", "monospace")],
+)
+def test_succession_badge_box_fits_its_generic_fallback_metrics(
+    qtbot, tmp_path: Path, family: str, generic: str
 ) -> None:
-    """#1029: SuccessionBadgeItem fits rendered glyphs inside its box under QSvgRenderer."""
+    """#1029: SuccessionBadgeItem fits glyphs in the fallback the export writes."""
     from PyQt6.QtCore import QByteArray
-    from PyQt6.QtGui import QFontMetricsF, QImage, QPainter
+    from PyQt6.QtGui import QFont, QFontMetricsF, QImage, QPainter
     from PyQt6.QtSvg import QSvgRenderer
 
     from open_garden_planner.core.object_types import ObjectType
@@ -318,9 +688,11 @@ def test_succession_badge_box_fits_generic_sans_serif_fallback_metrics(
 
     bed = RectangleItem(0, 0, 500, 500, ObjectType.GARDEN_BED, "Bed")
     badge = SuccessionBadgeItem(bed)
+    badge.setFont(QFont(family, badge.SCREEN_POINT_SIZE))
     badge.set_lines([("Early Scarlet Globe Radish", True), ("Butterhead Lettuce", False)])
     regular, _bold = badge._paint_fonts()
     fb_reg, fb_bold = badge._fallback_fonts(regular)
+    assert fb_reg.family() == generic, (regular.family(), fb_reg.family(), generic)
     fm_fb = QFontMetricsF(fb_reg)
     fm_fb_bold = QFontMetricsF(fb_bold)
     for text, is_cur, _overflow in badge._rendered_rows():
@@ -345,7 +717,7 @@ def test_succession_badge_box_fits_generic_sans_serif_fallback_metrics(
     write_svg([op for op in dev.engine.ops if not isinstance(op, _TextOp)], pill_svg, w, h)
 
     generic_svg, replaced = re.subn(
-        rb'font-family="[^"]+"', b'font-family="sans-serif"', out_svg.read_bytes()
+        rb'font-family="[^"]+"', f'font-family="{generic}"'.encode(), out_svg.read_bytes()
     )
     assert replaced > 0
 

@@ -48,21 +48,21 @@ All thirteen places lie in the Central European time zone, because the session c
 and the time-of-day tours read the computer's zone, not the plan's (#945): on a
 computer set to it, the local times below are what the toolbar shows.
 
-| Plan | Rounded public city reference | Opens on (UTC; local) | Sun at that moment | Frost dates stored (last / first) |
+| Plan | Rounded public city reference | Opens on (UTC; local) | Sun at that moment | Frost dates stored (last spring / first autumn) |
 | --- | --- | --- | --- | --- |
-| Family garden | Berlin, 52.5200° N, 13.4050° E | 21 June 2026, 11:00; 13:00 | 61° up, south | 9 April / 31 October |
-| Mediterranean courtyard | Valencia, 39.4699° N, 0.3763° W | 21 June 2026, 18:25; 20:25 | 11° up, west-north-west | 1 February / 20 December |
-| Wildlife garden | Lüneburg, 53.2464° N, 10.4115° E | 14 June 2026, 06:35; 08:35 | 30° up, east | 5 May / 15 October |
-| Japanese garden | Düsseldorf, 51.2277° N, 6.7735° E | 20 October 2026, 13:50; 15:50 | 20° up, south-west | 10 April / 5 November |
-| Modern garden | Munich, 48.1351° N, 11.5820° E | 15 August 2026, 17:40; 19:40 | 7° up, west | 1 May / 15 October |
-| Cottage garden | Bamberg, 49.8988° N, 10.9028° E | 20 June 2026, 09:00; 11:00 | 52° up, south-east | 5 May / 12 October |
-| Spring garden | Heidelberg, 49.3988° N, 8.6724° E | 18 April 2026, 11:00; 13:00 | 51° up, south | 25 April / 1 November |
-| Terraced-house garden | Cologne, 50.9375° N, 6.9603° E | 21 June 2026, 16:15; 18:15 | 30° up, west | 10 April / 5 November |
-| Allotment | Leipzig, 51.3397° N, 12.3731° E | 18 July 2026, 07:00; 09:00 | 32° up, east | 25 April / 20 October |
-| Food forest | Bonn, 50.7374° N, 7.0982° E | 21 September 2026, 11:00; 13:00 | 40° up, south | 15 May / 15 October |
-| Roof terrace | Vienna, 48.2082° N, 16.3738° E | 12 July 2026, 08:30; 10:30 | 50° up, south-east | 15 April / 25 October |
-| Raised bed | Berlin, 52.5200° N, 13.4050° E | 21 September 2026, 11:00; 13:00 | 38° up, south | 15 May / 15 October |
-| Balcony | Freiburg im Breisgau, 47.9990° N, 7.8421° E | 21 September 2026, 11:00; 13:00 | 42° up, south | 15 May / 15 October |
+| Family garden | Berlin, 52.5200° N, 13.4050° E | 21 June 2026, 11:00; 13:00 | 61° up, south | 17 April / 18 November |
+| Mediterranean courtyard | Valencia, 39.4699° N, 0.3763° W | 21 June 2026, 18:25; 20:25 | 11° up, west-north-west | frost-free |
+| Wildlife garden | Lüneburg, 53.2464° N, 10.4115° E | 14 June 2026, 06:35; 08:35 | 30° up, east | 25 April / 18 November |
+| Japanese garden | Düsseldorf, 51.2277° N, 6.7735° E | 20 October 2026, 13:50; 15:50 | 20° up, south-west | 9 April / 21 November |
+| Modern garden | Munich, 48.1351° N, 11.5820° E | 15 August 2026, 17:40; 19:40 | 7° up, west | 20 April / 16 November |
+| Cottage garden | Bamberg, 49.8988° N, 10.9028° E | 20 June 2026, 09:00; 11:00 | 52° up, south-east | 24 April / 9 November |
+| Spring garden | Heidelberg, 49.3988° N, 8.6724° E | 18 April 2026, 11:00; 13:00 | 51° up, south | 10 April / 18 November |
+| Terraced-house garden | Cologne, 50.9375° N, 6.9603° E | 21 June 2026, 16:15; 18:15 | 30° up, west | 9 April / 21 November |
+| Allotment | Leipzig, 51.3397° N, 12.3731° E | 18 July 2026, 07:00; 09:00 | 32° up, east | 17 April / 20 November |
+| Food forest | Bonn, 50.7374° N, 7.0982° E | 21 September 2026, 11:00; 13:00 | 40° up, south | 9 April / 20 November |
+| Roof terrace | Vienna, 48.2082° N, 16.3738° E | 12 July 2026, 08:30; 10:30 | 50° up, south-east | 6 April / 18 November |
+| Raised bed | Berlin, 52.5200° N, 13.4050° E | 21 September 2026, 11:00; 13:00 | 38° up, south | 17 April / 18 November |
+| Balcony | Freiburg im Breisgau, 47.9990° N, 7.8421° E | 21 September 2026, 11:00; 13:00 | 42° up, south | 17 April / 16 November |
 
 The terraced-house garden's true north is turned by 35 degrees; every other plan has
 north at the top. Each plan stores a camera tour named "Garden orbit": one turn around
@@ -74,10 +74,13 @@ the year 2026, the terraced-house garden's held camera from 06:00 to 21:00. A bu
 example's 3D view opens on the side its orbit starts from.
 
 These coordinates are city references, not the address of a surveyed garden or
-balcony. The frost dates in the table are **fictional example dates**, chosen to be
-plausible for the place and stored so that calendars and bloom have something to work
-with; the family garden has the bench plan's. None of these are local climate
-statistics or a forecast. Both soil records are clearly
+balcony. The frost dates in the table are the **Open-Meteo ERA5 snapshot** the
+Location dialog returns for those public coordinates (ten complete years of daily
+minima; the 0 °C crossings), fetched on 9 December 2026 and pinned in
+`scripts/example_plans/sites.py`: elevation, hardiness zone and median frost dates.
+Valencia is frost-free in that record, so it ships no frost dates. They are a
+consistent example snapshot, not a local climate statistic or a forecast; a later
+ERA5 window can move a median date by a few days. Both soil records are clearly
 labelled **fictional teaching samples**, dated 20 May 2026: pH 6.5, Rapitest N1/P2/K3,
 loamy texture. They are not observations or a fertilization prescription.
 
@@ -148,8 +151,8 @@ A row, a grid and a drift of plants carry their planting distance as the plants'
 spacing radius, and a plant drawn at a kept size (a clipped box, a tree in a tub) carries
 that spread. The spacing check then reports a plant that stands closer than it was meant
 to, not every hedge and every sown row; the plans open without a warning, except the two
-stated in `tests/example_specs.py`. The spring garden's last frost (25 April) lies after
-its showcase day on purpose: what flowers there on 18 April is hardy.
+stated in `tests/example_specs.py`. The spring garden's last spring frost (10 April)
+lies before its 18 April showcase day, so the plan opens into established spring growth.
 
 A long hedge is drawn as runs of at most 8 m, which is how it keeps its leaves in the
 3D view; the runs carry the same name.
