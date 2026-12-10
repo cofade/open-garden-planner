@@ -282,12 +282,12 @@ powershell -File smoke.ps1
   "Current work" section, then `git status` and `git log --oneline -20`.
 - Current release: **v1.55.1** (2026-12-10). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- A package is under review (#1209, #1135, #1084; partial #1144, #1061), PR #TBD;
+- A package is under review (#1209, #1135; partial #1084, #1144, #1061), PR #TBD;
   manual testing pending — do not mark it ready or merge it.
-- Open follow-ups: #1144 (the owner's RTX 3090 confirmation of the #1178 pan fix),
-  #1061 (carried-state registry, memory split, night fog gate, second-GPU evidence),
-  #1223 (the opening view crops a tall plant), #804, #855, #1109. Owner calls wait on
-  #806, #809, #831, #1012 and #1198.
+- Open follow-ups: #1084 (the prescribed full phase-B 20/20), #1144 (the owner's RTX
+  3090 confirmation of the #1178 pan fix), #1061 (carried-state registry, memory split,
+  night fog gate, second-GPU evidence), #1223 (the opening view crops a tall plant),
+  #804, #855, #1109. Owner calls wait on #806, #809, #831, #1012 and #1198.
 - Live decisions that constrain the next change:
   - A palm's 3D crown is pinnate (#1209, ADR-064 add. 6, FR-3D-PLANT-09); a type
     change reports `relinked_plant_ids` (#1135, ADR-037/084 addenda).

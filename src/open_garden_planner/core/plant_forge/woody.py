@@ -260,6 +260,7 @@ def _pinnae_geo(
     widths: np.ndarray,
     colors: np.ndarray,
     wind_u: np.ndarray,
+    root_normals: np.ndarray,
 ) -> RawGeo:
     """A pinnate frond's pinnae: one narrow, slightly folded quad each.
 
@@ -267,8 +268,9 @@ def _pinnae_geo(
     and the quad's long axis follows the direction. ``micro_leaves`` turns its long
     axis randomly around the outward normal, which is right for a canopy and wrong
     for a feather: these are diamond pinnae with a known axis. ``wind_u`` is the
-    rachis's own wind weight at the root, so the shader sways the pinna and its stem
-    together (a root with its own phase would pull off the stem, #1209 review).
+    rachis's own wind weight at the root, and ``root_normals`` the rachis's radial
+    normal there, so the shader's body sway and flutter move the root with its stem
+    (a root with its own phase or a leaf-face normal pulls off the stem, #1209 review).
     """
     k = len(bases)
     if k == 0:
@@ -298,6 +300,8 @@ def _pinnae_geo(
     face = normalize_vec(np.cross(v1 - v0, v2 - v0))
     face = np.where((face * leaf_n).sum(axis=1, keepdims=True) < 0.0, -face, face)
     nrm = np.repeat(face.astype(np.float32), 4, axis=0)
+    # the root carries the rachis's radial normal: its flutter is the tube's
+    nrm[0::4] = np.asarray(root_normals, dtype=np.float32)
     col = np.repeat(np.asarray(colors, dtype=np.float32), 4, axis=0)
     # the tip catches a little more light, as a leaf does
     col[2::4, :3] = np.minimum(col[2::4, :3] * 1.05, 1.0)
@@ -385,6 +389,7 @@ def build_forged_palm(
     pinna_hf: list[np.ndarray] = []
     pinna_df: list[np.ndarray] = []
     pinna_uv: list[np.ndarray] = []
+    pinna_root_n: list[np.ndarray] = []
 
     base_az = float(rng.uniform(0.0, 2.0 * math.pi))
     az = base_az + np.linspace(0.0, 2.0 * math.pi, n_fronds, endpoint=False)
@@ -448,6 +453,11 @@ def build_forged_palm(
             # z / the frond's z_max x 0.35, phase 0); the pinna shares it so the
             # shader sways root and stem together.
             wind_u = np.array([p[2] / rachis_zmax * 0.35])
+            # The flutter is along each vertex's normal; give the root the tube's
+            # radial normal so its flutter matches the rachis vertex at that spot
+            # (a leaf-face normal would pull it away, #1209 review).
+            side_proj = side_vec - tangent * float(np.dot(side_vec, tangent))
+            n_radial = normalize_vec(side_proj[None, :])[0]
             for sign in (-1.0, 1.0):
                 direction = normalize_vec(
                     (side_vec * (sign * 0.95) + horiz * 0.20 + tangent * 0.30
@@ -466,6 +476,7 @@ def build_forged_palm(
                         / max(radius_cm, 1.0), 1.0)
                 ]))
                 pinna_uv.append(wind_u)
+                pinna_root_n.append(n_radial * sign)
 
     for f_i in range(n_fronds):
         _frond(float(az[f_i]), float(elev[f_i]), float(reach[f_i]),
@@ -502,8 +513,9 @@ def build_forged_palm(
     all_df = np.clip(np.concatenate(pinna_df, axis=0), 0.0, 1.0)
     pinna_colors = palette_leaf_colors(traits.palette, traits.sprite, all_hf, all_df, rng)
     all_uv = np.concatenate(pinna_uv, axis=0)
+    all_root_n = np.stack(pinna_root_n, axis=0)
     frond_parts.append(_pinnae_geo(
-        all_bases, all_dirs, all_len, all_wid, pinna_colors, all_uv,
+        all_bases, all_dirs, all_len, all_wid, pinna_colors, all_uv, all_root_n,
     ))
     foliage = concat_geo([part for part in frond_parts if part.vertex_count > 0])
     if dwarf and foliage.vertex_count > 0:

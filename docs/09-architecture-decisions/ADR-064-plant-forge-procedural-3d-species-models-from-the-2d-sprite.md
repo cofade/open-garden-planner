@@ -400,7 +400,7 @@ a V; a pinna's long axis follows its own direction (a new `_pinnae_geo`, not
 `micro_leaves`, whose random long axis is right for a canopy and wrong for a feather).
 A few upright spear fronds close the top, so the fit keeps the crown at the plant's
 height instead of stretching the bare trunk. The trunk uses a palm's own thickness:
-`min(max(0.028 x height x 0.36, 0.06 x radius, 1.5 cm), 23.9 cm)` (the fit's base ring is at most 30 cm) base radius with fine
+`min(max(0.010 x height, 0.06 x radius, 1.5 cm), 23.9 cm) x (trunk_base_ratio / 0.028)` raw base radius (the bundled ratio's fitted base ring measures 30.0 cm on the tested 30.5 m date palm; a saved ratio scales the whole trunk) with fine
 leaf-scar rings, never the tree ratio. Counts per LOD are (fronds, pinnae, rachis
 segments, rachis sides, trunk rings, trunk sides): 30/20/6/4/26/8, 20/12/4/3/12/6,
 12/7/3/3/6/4 — 4,488 / 1,668 / 632 triangles, well inside the 25k/6k/800 budgets.
