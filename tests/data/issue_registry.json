@@ -269,6 +269,11 @@
     "state": "OPEN",
     "title": "3D: the opening view crops a mature tall plant's crown (a 30.5 m date palm starts above the first frame)"
   },
+  "1224": {
+    "is_pr": true,
+    "state": "OPEN",
+    "title": "feat(package): 3D palm form, type-change result and render-tier truth (#1209, #1135)"
+  },
   "16": {
     "is_pr": true,
     "state": "MERGED",
