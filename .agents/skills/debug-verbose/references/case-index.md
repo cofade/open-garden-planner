@@ -309,3 +309,4 @@
 | Case study: assigning a desert species kept the old tree's sprite (#1196) | [Read](309-case-study-species-assignment-kept-the-old-sprite-1196.md) |
 | Case study: a cactus sprite still forged a leaf rosette (#1196 follow-up) | [Read](310-case-study-a-cactus-sprite-still-forged-a-rosette-1196.md) |
 | Case study: a palm's crown was a handful of random leaf cards (#1209) | [Read](311-case-study-a-palm-crown-was-random-leaf-cards-1209.md) |
+| Case study: a palm crown was still a flat umbrella (#1209 manual test) | [Read](312-case-study-a-palm-crown-was-still-a-flat-umbrella-1209.md) |

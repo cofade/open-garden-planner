@@ -218,6 +218,105 @@ class TestL32ConifersPalmsShrubsHedges:
         halved = base_radius(build_forged_palm(thin, 3050.0, 762.0, seed=101, lod=LOD0))
         assert halved < 0.8 * plain, (plain, halved)
 
+    def test_palm_crown_is_layered_volume_with_short_pinnae_and_ringed_trunk(self) -> None:
+        """#1209 follow-up: deep layered date-palm crown (depth ~0.35-0.45 x height,
+        widest around mid-crown with a hanging lower skirt), compact pinnae
+        (<= 0.18 x radius and <= 140 cm at r=762), gentle kink-free ringed trunk
+        (<= 2% height lean), and dark closed crown boot across LODs."""
+        from open_garden_planner.core.plant_forge.woody import _PALM_LOD
+
+        traits = traits_for(SpriteRef("categories", "palm"))
+        for height_cm, radius_cm in ((2500.0, 625.0), (3050.0, 762.0)):
+            counts: list[int] = []
+            for lod, cap in (
+                (LOD0, LOD0_TRIANGLE_BUDGET),
+                (LOD1, LOD1_TRIANGLE_BUDGET),
+                (LOD2, LOD2_TRIANGLE_BUDGET),
+            ):
+                parts = build_forged_palm(traits, height_cm, radius_cm, seed=101, lod=lod)
+                wood = next(p.mesh for p in parts if p.name == PART_WOOD)
+                fol = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+                total = wood.triangle_count + fol.triangle_count
+                assert 0 < total <= cap
+                counts.append(total)
+
+                # Deep layered volume (0.35-0.45 x height), widest around mid-crown
+                fz_min = float(fol.positions[:, 2].min())
+                fz_max = float(fol.positions[:, 2].max())
+                depth = fz_max - fz_min
+                width = max(
+                    float(np.ptp(fol.positions[:, 0])),
+                    float(np.ptp(fol.positions[:, 1])),
+                )
+                assert 0.35 * height_cm <= depth <= 0.48 * height_cm, (height_cm, lod, depth)
+                assert 0.65 <= depth / width <= 0.95, (height_cm, lod, depth, width)
+
+                low_band = fol.positions[fol.positions[:, 2] < fz_min + depth / 3.0]
+                mid_band = fol.positions[
+                    (fol.positions[:, 2] >= fz_min + depth / 3.0)
+                    & (fol.positions[:, 2] < fz_min + 2.0 * depth / 3.0)
+                ]
+                assert len(low_band) and len(mid_band)
+                assert float(np.hypot(mid_band[:, 0], mid_band[:, 1]).max()) > float(
+                    np.hypot(low_band[:, 0], low_band[:, 1]).max()
+                )
+
+                # Pinnae stay compact (<= 0.18 x radius and <= 140 cm on the 7.62 m Date Palm)
+                n_main, n_spear, _pp, r_segs, r_sides, _tr, _ts, _pw, mode = _PALM_LOD[lod]
+                s_segs = max(2, r_segs - 2)
+                rachis_verts = (n_main * r_segs + n_spear * s_segs) * 2 * r_sides
+                core_verts = (54 * 4) if lod == LOD1 else ((32 * 4) if lod == LOD2 else 0)
+                pin_pos = fol.positions[rachis_verts : len(fol.positions) - core_verts]
+                if mode == "folded":
+                    pv = pin_pos.reshape(-1, 5, 3)
+                    pin_lengths = np.linalg.norm(pv[:, 4] - pv[:, 0], axis=1)
+                elif mode == "diamond":
+                    pv = pin_pos.reshape(-1, 4, 3)
+                    pin_lengths = np.linalg.norm(pv[:, 2] - pv[:, 0], axis=1)
+                else:
+                    pv = pin_pos.reshape(-1, 3, 3)
+                    pin_lengths = np.linalg.norm(pv[:, 2] - 0.5 * (pv[:, 0] + pv[:, 1]), axis=1)
+                longest_pinna = float(pin_lengths.max())
+                assert longest_pinna <= 0.18 * radius_cm, (height_cm, lod, longest_pinna)
+                assert longest_pinna <= 140.0, (height_cm, lod, longest_pinna)
+
+                # Gentle kink-free trunk (<= 2% height lateral excursion) with ringed relief
+                wz_max = float(wood.positions[:, 2].max())
+                centres = []
+                for zf in np.linspace(0.03, 0.85, 12):
+                    sl = wood.positions[np.abs(wood.positions[:, 2] - zf * wz_max) <= 0.03 * wz_max]
+                    if len(sl):
+                        centres.append(sl[:, :2].mean(axis=0))
+                max_lean = max((float(np.hypot(c[0], c[1])) for c in centres), default=0.0)
+                assert max_lean <= 0.02 * height_cm, (height_cm, lod, max_lean)
+
+                if lod in (LOD0, LOD1):
+                    # Visible alternating leaf-scar relief + dark/tan tonal banding along shaft
+                    shaft_mask = (wood.positions[:, 2] >= 0.10 * wz_max) & (
+                        wood.positions[:, 2] <= 0.80 * wz_max
+                    )
+                    shaft_luma = wood.colors[shaft_mask, :3].mean(axis=1)
+                    assert float(shaft_luma.max() - shaft_luma.min()) >= 0.04, (height_cm, lod)
+
+                # Dark closed crown boot sits in PART_WOOD at crown base (darker than foliage)
+                boot_mask = wood.positions[:, 2] >= 0.94 * wz_max
+                assert np.any(boot_mask)
+                assert float(wood.colors[boot_mask, :3].mean()) < float(
+                    fol.colors[:, :3].mean()
+                )
+
+            assert counts[2] < counts[1] < counts[0]
+
+        # All bundled palm proportions (including narrow Mexican Fan Palm & dwarf) stay in budget
+        for h, r in ((3050.0, 183.0), (480.0, 160.0), (90.0, 85.0)):
+            for lod, cap in (
+                (LOD0, LOD0_TRIANGLE_BUDGET),
+                (LOD1, LOD1_TRIANGLE_BUDGET),
+                (LOD2, LOD2_TRIANGLE_BUDGET),
+            ):
+                parts = build_forged_palm(traits, h, r, seed=101, lod=lod)
+                assert 0 < sum(p.mesh.triangle_count for p in parts) <= cap
+
     @pytest.mark.parametrize("sprite", L32_SPRITES, ids=lambda s: f"{s.group}/{s.name}")
     def test_lod_triangle_caps_and_ordering(self, sprite: SpriteRef) -> None:
         arch = str(recipe_for(sprite)["a"])

@@ -414,3 +414,57 @@ dwarf/tall rule (#949) and every LOD cap/ordering test stay green. Pinned by
 and the palm rows of the LOD/dwarf tests. The opening view's ground framing (#888) can
 still start a mature 30.5 m palm's crown above the first 3D frame on a small plan; that
 is the camera's rule, not the palm's form, and is tracked separately (#1223).
+
+
+## ADR-064 addendum 7: a palm crown is a deep tiered dome, not a flat rosette (#1209 manual test)
+
+Addendum 6 replaced the random leaf cards with pinnate fronds, but the owner's manual
+test still rejected the result: every frond attached at one point, so the crown read as
+a flat umbrella of fern-like blades; a bright green open crown-shaft frustum read as a
+cup; and the trunk was a smooth orange pole. The mesh had a plausible depth/width ratio
+but its mass sat in one shallow layer, and the lower fronds were hidden inside the
+middle ones. A crown is not a rosette.
+
+**Decision.** The palm crown is a deep, tiered dome. Four interleaved whorls attach over
+a 2.2-2.9 m crown boot (about 0.095 x height on the tested 25-30.5 m palms), with the
+trunk top at about 0.74 x height: 15 old skirt fronds hang from the bottom of the boot
+(`elev0` -0.10..0.15 rad, `bend` 1.5-1.8, arc 1.00-1.15 x radius), 19 wide middle fronds
+arch from 0.30-0.62, 14 young fronds bridge 0.64-0.86, and 9 upright spears close the
+top. Fronds use golden-angle phyllotaxis and an integrated arch
+(`theta(s) = elev0 - bend * s**p`) with a small azimuthal twist. Pinnae are 0.165 x
+radius long (about 1.05 m at the 7.62 m Date Palm), 42/26/11 pairs per side at
+LOD0/LOD1/LOD2, angled about 45 degrees forward in a V; LOD0 folds them (5 vertices /
+4 triangles), LOD1 uses diamonds, LOD2 uses one-triangle serrated plume blades plus a
+compact dark interior tuft. The crown is recentred before the trunk is built, so
+`fit_forged_parts` sees `cx == cy == 0` and its 18 %-height collar cannot kink the
+trunk.
+
+The bright crown-shaft frustum is gone. A closed, dark olive-brown crown boot with
+clasping frond-base wedges lives in `PART_WOOD`, capped at the top and hidden by the
+frond bases, so it reads as a shadowed crownshaft rather than a green cup. The trunk is
+a palm's own: `min(max(0.0085 x height, 0.045 x radius, 1.5 cm), 22 cm)` raw base radius
+(about 20-24 cm fitted on the tested date palms), tapering to about 64 % at the crown,
+with 38/20/6 stepped leaf-scar rings, 5.8 % relief and a weathered grey-brown/tan
+colour. The 38/20 ring colours stay closer than the first pass's zebra bands.
+
+Counts per LOD are 48+9 / 28+6 / 13+3 fronds: **22,152 / 5,412 / 740 triangles**, inside
+the 25k/6k/800 caps. The crown's measured depth is 0.43 x height and its widest quintile
+is the 40-60 % band; the crown is deliberately deeper than addendum 6's 0.25 x height
+cap. The 2D sun/shade silhouette `_palm` is untouched (the forge change does not alter
+the sun map's crown shell). The three bundled palms still share `categories/palm`, so
+the narrow Mexican Fan Palm gets the same pinnate crown; a species-specific palmate fan
+would need its own species recipe/sprite and is not claimed here. The opening camera can
+still crop a mature 30 m palm (#1223). The arc-length wind weights written into
+`uv[:, 0]` are overwritten by `fit_forged_parts` (which uses `z / height`) and the
+current `foliage.vert` computes sway from position, so the palm's wind weight is the
+fit's; a separate change would be needed to make arc-length sway live.
+
+**Pinned by** `tests/unit/test_plant_forge_l32.py::test_palm_crown_is_layered_volume_with_short_pinnae_and_ringed_trunk`
+(the deep layered volume, the widest band above the low band, the 0.18 r / 140 cm pinna
+bound, the kink-free trunk, the dark boot, the budget ordering) and the older palm
+tests: `test_a_palm_crown_is_pinnate_feathers_not_a_few_cards`,
+`test_a_palm_recipe_trunk_ratio_still_thins_the_trunk`,
+`test_a_dwarf_palm_is_trunkless_and_a_tall_palm_is_not`, the LOD caps/ordering and the
+catalog Date Palm integration test. The renders that judged it are `palm_hero_lod0/1/2.png`,
+`palm_low_lod0/1/2.png`, `palm_side_lod0.png` and `palm_top_lod0.png` from the scratch
+forge driver (not committed).

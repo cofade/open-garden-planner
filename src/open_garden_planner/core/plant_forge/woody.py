@@ -27,7 +27,7 @@ from .foliage import (
 )
 from .lod import LOD0, LOD1, triangle_budget_for_lod, validate_lod
 from .trees import bark_linear_rgba
-from .tube import frustum_tubes
+from .tube import cylinder_geo, frustum_tubes
 
 
 def _seed_rng(seed: int, salt: int) -> np.random.Generator:
@@ -238,78 +238,507 @@ def build_forged_conifer(
                             structural_height=traits.deciduous)
 
 
-#: A tall palm's frond counts by LOD: (fronds, pinnae per side, rachis segments,
-#: rachis sides, trunk rings, trunk sides). The crown is many small pinnate fronds,
-#: never the handful of big leaf cards #1209 reported.
-_PALM_LOD: Final[dict[int, tuple[int, int, int, int, int, int]]] = {
-    LOD0: (30, 20, 6, 4, 26, 8),
-    1: (20, 12, 4, 3, 12, 6),
-    2: (12, 7, 3, 3, 6, 4),
+#: Golden angle (rad) for spiral phyllotaxis of palm fronds around the crown boot.
+_PALM_GOLDEN_ANGLE: Final = 2.399963229728653
+
+#: A tall palm's geometry counts by LOD:
+#: (main_fronds, spear_fronds, pinnae_per_side, rachis_segs, rachis_sides,
+#:  trunk_rings, trunk_sides, pinna_width_ratio, pinna_mode).
+#: LOD0 uses folded 4-tri V-pinnae and dense pairs for crisp, full date-palm feathers;
+#: LOD1 uses 2-tri diamonds + an interior dark-olive crown core; LOD2 uses 1-tri
+#: serrated rachis-anchored blades + a compact interior crown core inside the 800-tri cap.
+_PALM_LOD: Final[dict[int, tuple[int, int, int, int, int, int, int, float, str]]] = {
+    LOD0: (48, 9, 42, 8, 4, 38, 8, 0.20, "folded"),
+    LOD1: (32, 7, 26, 5, 3, 20, 6, 0.29, "diamond"),
+    2: (14, 3, 11, 3, 3, 6, 4, 0.64, "serrated"),
 }
 
-#: The frond's pinnae are this share of the plant's radius long at their longest, and
-#: this share of their length wide: narrow feathers, not broad leaf cards.
-_PALM_PINNA_REACH: Final = 0.17
-_PALM_PINNA_WIDTH: Final = 0.17
+#: Longest pinna as a share of canopy radius (0.16-0.18 x radius post-fit; ~1.05 m at r=625, ~1.28 m at r=762).
+_PALM_PINNA_REACH: Final = 0.165
+
+#: Weathered palm bark linear RGB anchors (matte grey-brown/tan collars and subtle dark scar bands).
+_PALM_BARK_RIDGE_LIN: Final = np.array([0.205, 0.168, 0.126], dtype=np.float64)
+_PALM_BARK_SCAR_LIN: Final = np.array([0.110, 0.088, 0.064], dtype=np.float64)
+#: Dark olive-brown linear RGB for the closed crown boot and clasping frond-base wedges.
+_PALM_BOOT_LIN: Final = np.array([0.056, 0.049, 0.028], dtype=np.float64)
+_PALM_WEDGE_LIN: Final = np.array([0.078, 0.069, 0.038], dtype=np.float64)
+
+
+def _palm_trunk_geo(
+    trunk_pts: np.ndarray,
+    ring_radii: np.ndarray,
+    *,
+    sides: int,
+    stepped: bool,
+    bark_rgba: tuple[float, float, float, float],
+    bark_shade: float,
+    rng: np.random.Generator,
+) -> RawGeo:
+    """Build a ringed palm trunk with alternating leaf-scar relief and grey-brown/tan bands.
+
+    At LOD0/LOD1 (``stepped=True``), each ring is a two-frustum sawtooth: a broader
+    weathered grey-tan fibrous leaf-scar collar flaring outward, topped by a narrow
+    recessed darker groove stepping back in, with slope-aligned outward normals so
+    directional light picks out every ring without looking like a striped pole. At LOD2
+    or on dwarf trunks (``stepped=False``), single gently-banded frustums keep the ringed
+    silhouette inside the tight triangle budget.
+    """
+    n_rings = len(trunk_pts) - 1
+    if n_rings <= 0:
+        return empty_geo()
+
+    # Desaturate/cool the generic bark toward weathered matte grey-brown/tan palm bark
+    # while keeping sensitivity to custom bark_color / bark_shade overrides.
+    raw_lin = np.array(bark_rgba[:3], dtype=np.float64)
+    shade = max(float(bark_shade), 0.2)
+    ridge_base = np.clip(0.18 * raw_lin + 0.82 * _PALM_BARK_RIDGE_LIN * shade, 0.02, 0.85)
+    scar_base = np.clip(0.15 * raw_lin * 0.60 + 0.85 * _PALM_BARK_SCAR_LIN * shade, 0.015, 0.65)
+    # Gentler contrast on non-stepped (LOD2) trunks so tall coarse segments never look zebra-striped
+    if not stepped:
+        scar_base = 0.60 * ridge_base + 0.40 * scar_base
+
+    relief = 0.058
+    p0_list: list[np.ndarray] = []
+    p1_list: list[np.ndarray] = []
+    r0_list: list[float] = []
+    r1_list: list[float] = []
+    seg_cols: list[np.ndarray] = []
+
+    for i in range(n_rings):
+        pa = trunk_pts[i]
+        pb = trunk_pts[i + 1]
+        ra = float(ring_radii[i])
+        rb = float(ring_radii[i + 1])
+        frac = (i + 0.5) / max(n_rings, 1)
+        # Slightly greyer/sun-bleached lower trunk, darker fresher fibrous rings near crown
+        weather = 1.07 - 0.20 * frac
+        jitter = float(rng.uniform(0.92, 1.08))
+        ridge_c = np.clip(ridge_base * weather * jitter, 0.02, 0.90)
+        scar_c = np.clip(scar_base * (1.02 - 0.14 * frac) * jitter, 0.015, 0.65)
+
+        if stepped:
+            split = 0.74
+            pm = pa + (pb - pa) * split
+            rm = ra + (rb - ra) * split
+            # Broad weathered tan-grey leaf-scar collar flaring outward from groove to lip
+            p0_list.append(pa)
+            p1_list.append(pm)
+            r0_list.append(ra * (1.0 - relief))
+            r1_list.append(rm * (1.0 + relief))
+            seg_cols.append(ridge_c)
+            # Narrow recessed darker step between consecutive leaf scars
+            p0_list.append(pm)
+            p1_list.append(pb)
+            r0_list.append(rm * (1.0 + relief))
+            r1_list.append(rb * (1.0 - relief))
+            seg_cols.append(scar_c)
+        else:
+            even = (i % 2) == 0
+            p0_list.append(pa)
+            p1_list.append(pb)
+            r0_list.append(ra * (1.0 - relief if even else 1.0 + relief))
+            r1_list.append(rb * (1.0 + relief if even else 1.0 - relief))
+            seg_cols.append(ridge_c if even else scar_c)
+
+    p0_arr = np.asarray(p0_list, dtype=np.float64)
+    p1_arr = np.asarray(p1_list, dtype=np.float64)
+    r0_arr = np.asarray(r0_list, dtype=np.float64)
+    r1_arr = np.asarray(r1_list, dtype=np.float64)
+
+    geo = frustum_tubes(
+        p0_arr,
+        p1_arr,
+        r0_arr,
+        r1_arr,
+        sides=sides,
+        color_rgba=(float(ridge_base[0]), float(ridge_base[1]), float(ridge_base[2]), 1.0),
+    )
+    if geo.vertex_count == 0:
+        return geo
+
+    # Recolour each frustum segment and tilt normals to match the true frustum cone slope
+    # so the flared rings catch relief shading cleanly.
+    s = max(int(sides), 3)
+    axis = p1_arr - p0_arr
+    lengths = np.linalg.norm(axis, axis=1)
+    keep = lengths > 1e-5
+    kept_cols = [c for c, ok in zip(seg_cols, keep, strict=True) if ok]
+    kept_len = lengths[keep]
+    kept_w = axis[keep] / kept_len[:, None]
+    kept_dr = r1_arr[keep] - r0_arr[keep]
+
+    m = len(kept_cols)
+    v_per_seg = 2 * s
+    col = geo.col.copy()
+    nrm = geo.nrm.astype(np.float64).reshape(m, v_per_seg, 3)
+    slope = np.clip(-kept_dr / np.maximum(kept_len, 1e-4), -0.70, 0.70)
+    tilted = normalize_vec(nrm + kept_w[:, None, :] * slope[:, None, None])
+    geo.nrm = tilted.reshape(-1, 3).astype(np.float32)
+
+    for idx, c in enumerate(kept_cols):
+        start = idx * v_per_seg
+        col[start : start + v_per_seg, :3] = c.astype(np.float32)
+        if stepped and (idx % 2 == 0):
+            # Subtle shadow along the bottom of each collar where the ring steps out
+            col[start : start + s, :3] = np.maximum(c * 0.84, 0.015).astype(np.float32)
+    geo.col = col
+    return geo
+
+
+def _palm_crown_boot_geo(
+    origin: np.ndarray,
+    trunk_top_r: float,
+    boot_h: float,
+    *,
+    sides: int,
+    n_wedges: int,
+    bark_shade: float,
+    base_az: float,
+    rng: np.random.Generator,
+) -> RawGeo:
+    """Build a short, dark olive-brown closed crown boot with clasping frond-base wedges.
+
+    Lives in ``PART_WOOD`` (matte bark surface, never a bright green open cup). Tapers
+    closed at the top with a cap so neither top nor bottom views see a hollow flowerpot.
+    """
+    shade = max(float(bark_shade), 0.2)
+    boot_values = np.clip(_PALM_BOOT_LIN * shade, 0.015, 0.40)
+    wedge_values = np.clip(_PALM_WEDGE_LIN * shade, 0.018, 0.45)
+    boot_c = (float(boot_values[0]), float(boot_values[1]), float(boot_values[2]), 1.0)
+    wedge_c = (float(wedge_values[0]), float(wedge_values[1]), float(wedge_values[2]), 1.0)
+
+    ox, oy, oz = float(origin[0]), float(origin[1]), float(origin[2])
+    r_base = trunk_top_r * 1.04
+    r_belly = trunk_top_r * 1.50
+    r_top = trunk_top_r * 0.50
+    z_overlap = oz - min(boot_h * 0.12, trunk_top_r * 0.8)
+    z_mid = oz + boot_h * 0.44
+    z_top = oz + boot_h
+
+    parts: list[RawGeo] = []
+    if sides <= 4:
+        # Tight LOD2: single capped spindle tapering closed from belly to narrow apex
+        parts.append(
+            cylinder_geo(
+                (ox, oy, z_overlap),
+                (ox, oy, z_top),
+                r_belly * 0.94,
+                r_top,
+                sides=sides,
+                color_rgba=boot_c,
+                cap_top=True,
+            )
+        )
+    else:
+        parts.append(
+            cylinder_geo(
+                (ox, oy, z_overlap),
+                (ox, oy, z_mid),
+                r_base,
+                r_belly,
+                sides=sides,
+                color_rgba=boot_c,
+                cap_top=False,
+            )
+        )
+        parts.append(
+            cylinder_geo(
+                (ox, oy, z_mid),
+                (ox, oy, z_top),
+                r_belly,
+                r_top,
+                sides=sides,
+                color_rgba=boot_c,
+                cap_top=True,
+            )
+        )
+
+    # Overlapping woody frond-base stubs clasping the boot from bottom to upper shoulder
+    for wi in range(n_wedges):
+        w_az = base_az + wi * _PALM_GOLDEN_ANGLE + float(rng.uniform(-0.18, 0.18))
+        frac = (wi + 0.5) / max(n_wedges, 1)
+        wz0 = oz + boot_h * (0.04 + 0.72 * frac)
+        w_len = boot_h * float(rng.uniform(0.24, 0.38))
+        w_out = r_belly * float(rng.uniform(1.08, 1.34))
+        p0 = (
+            ox + math.cos(w_az) * trunk_top_r * 0.45,
+            oy + math.sin(w_az) * trunk_top_r * 0.45,
+            wz0,
+        )
+        p1 = (
+            ox + math.cos(w_az) * w_out,
+            oy + math.sin(w_az) * w_out,
+            wz0 + w_len * float(rng.uniform(0.30, 0.75)),
+        )
+        wr = max(trunk_top_r * 0.36, 0.6)
+        parts.append(
+            cylinder_geo(
+                p0,
+                p1,
+                wr,
+                wr * 0.40,
+                sides=4,
+                color_rgba=wedge_c,
+                cap_top=True,
+            )
+        )
+
+    return concat_geo(parts)
+
+
+def _palm_crown_core_geo(
+    boot_z0: float,
+    boot_h: float,
+    radius_cm: float,
+    *,
+    n_blades: int,
+    traits: Traits3D,
+    root_u: float,
+    base_az: float,
+    rng: np.random.Generator,
+) -> RawGeo:
+    """Build a dark-olive interior radiating tuft of foliage blades for LOD1/LOD2.
+
+    Unlike a smooth convex sphere (which catches sunlight like a solid green ball),
+    crossed radiating dark-olive blades tucked well inside the frond envelope
+    (``r <= 0.48 x radius``) break up light like shadowed inner palm leaves while
+    filling distant crown gaps inside ``2 * n_blades`` triangles (108 at LOD1, 68 at LOD2).
+    """
+    if n_blades <= 0 or radius_cm <= 1e-3:
+        return empty_geo()
+
+    idx = np.arange(n_blades, dtype=np.float64)
+    frac = (idx + 0.5) / n_blades
+    az = base_az + idx * _PALM_GOLDEN_ANGLE + rng.uniform(-0.22, 0.22, size=n_blades)
+    # Fan elevations from hanging lower skirt (-0.55 rad) up through rising crown (+1.15 rad)
+    elev = -0.55 + 1.70 * frac + rng.uniform(-0.14, 0.14, size=n_blades)
+    cos_e = np.cos(elev)
+    sin_e = np.sin(elev)
+
+    # Root each interior tuft blade near the boot so it radiates outward inside the crown heart
+    z_attach = boot_z0 + boot_h * (0.08 + 0.86 * frac)
+    r_attach = radius_cm * rng.uniform(0.03, 0.10, size=n_blades)
+    bases = np.column_stack([r_attach * np.cos(az), r_attach * np.sin(az), z_attach])
+    dirs = normalize_vec(np.column_stack([cos_e * np.cos(az), cos_e * np.sin(az), sin_e]))
+
+    lengths = radius_cm * rng.uniform(0.28, 0.42, size=n_blades)
+    widths = lengths * rng.uniform(0.32, 0.44, size=n_blades)
+
+    # Build crossed diamond blades oriented cleanly along their radial direction
+    up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    side = np.cross(dirs, np.broadcast_to(up, dirs.shape))
+    flat = np.linalg.norm(side, axis=1) < 1e-5
+    if np.any(flat):
+        side[flat] = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+    side = normalize_vec(side)
+    blade_n = normalize_vec(np.cross(dirs, side))
+    # Roll alternating blades +/- 40 deg around their long axis so they read dense from every angle
+    roll = np.where((np.arange(n_blades) % 2) == 0, 0.65, -0.65) + rng.uniform(-0.2, 0.2, size=n_blades)
+    cr = np.cos(roll)[:, None]
+    sr = np.sin(roll)[:, None]
+    wing = side * cr + blade_n * sr
+    nrm_dir = normalize_vec(blade_n * cr - side * sr)
+
+    ln = lengths[:, None]
+    wd = widths[:, None]
+    v0 = bases
+    mid = bases + dirs * (ln * 0.46)
+    v1 = mid + wing * (wd * 0.5)
+    v2 = bases + dirs * ln - up * (ln * 0.14)
+    v3 = mid - wing * (wd * 0.5)
+
+    # Ensure CCW winding matches nrm_dir
+    cross = np.cross(v3 - v0, v2 - v0)
+    flip = (cross * nrm_dir).sum(axis=1) < 0.0
+    if np.any(flip):
+        tmp = v1[flip].copy()
+        v1[flip] = v3[flip]
+        v3[flip] = tmp
+
+    pos = np.stack([v0, v1, v2, v3], axis=1).reshape(-1, 3).astype(np.float32)
+    nrm = np.repeat(nrm_dir.astype(np.float32), 4, axis=0)
+
+    # Deep shadowed interior olive (hue-true, safely above sRGB luma 40)
+    hf = np.clip(0.05 + 0.25 * frac, 0.05, 0.32)
+    df = np.full(n_blades, 0.14, dtype=np.float64)
+    col_in = palette_leaf_colors(traits.palette, traits.sprite, hf, df, rng)
+    col_in[:, :3] = np.clip(col_in[:, :3] * 0.72, 0.032, 0.48).astype(np.float32)
+    col = np.repeat(col_in, 4, axis=0)
+
+    uv = np.zeros((4 * n_blades, 2), dtype=np.float32)
+    uv[:, 0] = np.float32(root_u)
+    quad = np.array([[0, 3, 2], [0, 2, 1]], dtype=np.uint32)
+    tri = (quad[None, :, :] + (np.arange(n_blades, dtype=np.uint32) * 4)[:, None, None]).reshape(-1, 3)
+    return RawGeo(pos=pos, nrm=nrm, col=col, uv=uv, tri=tri)
 
 
 def _pinnae_geo(
     bases: np.ndarray,
     directions: np.ndarray,
+    frond_ups: np.ndarray,
+    tangents: np.ndarray,
     lengths: np.ndarray,
     widths: np.ndarray,
     colors: np.ndarray,
     wind_u: np.ndarray,
     root_normals: np.ndarray,
+    *,
+    mode: str = "folded",
 ) -> RawGeo:
-    """A pinnate frond's pinnae: one narrow, slightly folded quad each.
+    """A pinnate frond's pinnae: folded V-blades (LOD0), slim diamonds (LOD1), or serrated plumes (LOD2).
 
-    ``bases`` sit on a rachis, ``directions`` point out of it (the V of the feather),
-    and the quad's long axis follows the direction. ``micro_leaves`` turns its long
-    axis randomly around the outward normal, which is right for a canopy and wrong
-    for a feather: these are diamond pinnae with a known axis. ``wind_u`` is the
-    rachis's own wind weight at the root, and ``root_normals`` the rachis's radial
-    normal there, so the shader's body sway and flutter move the root with its stem
-    (a root with its own phase or a leaf-face normal pulls off the stem, #1209 review).
+    ``bases`` sit on a rachis, ``directions`` point out and 40-50 deg forward along the
+    rachis in a V, and ``frond_ups`` orient the leaflet blade dorsally.
+    - ``"folded"`` (LOD0): 5 vertices / 4 triangles folded along the central midrib with
+      a gentle tip droop.
+    - ``"diamond"`` (LOD1): 4 vertices / 2 triangles.
+    - ``"serrated"`` (LOD2): 3 vertices / 1 triangle rooted along the rachis tangent,
+      forming a continuous serrated palm feather blade inside the 800-tri budget.
+    ``wind_u`` and ``root_normals`` match the rachis at each root so body sway and
+    flutter keep every leaflet locked to its stem.
     """
     k = len(bases)
     if k == 0:
         return empty_geo()
-    d = normalize_vec(directions)
-    up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
-    side = np.cross(d, np.broadcast_to(up, d.shape))
-    flat = np.linalg.norm(side, axis=1) < 1e-6
-    if np.any(flat):
-        side[flat] = np.array([1.0, 0.0, 0.0], dtype=np.float64)
-    side = normalize_vec(side)
-    leaf_n = normalize_vec(np.cross(d, side))
-    down = leaf_n[:, 2] < 0.0
-    if np.any(down):
-        side[down] = -side[down]
-        leaf_n = normalize_vec(np.cross(d, side))
 
-    half_w = (widths * 0.5)[:, None]
-    mid = bases + d * (lengths * 0.46)[:, None] + leaf_n * (lengths * 0.055)[:, None]
-    tip = bases + d * (lengths * 0.98)[:, None] - up * (lengths * 0.025)[:, None]
+    d = normalize_vec(directions)
+    f_up = normalize_vec(frond_ups)
+    wing = np.cross(f_up, d)
+    flat = np.linalg.norm(wing, axis=1) < 1e-5
+    if np.any(flat):
+        fallback = np.broadcast_to(np.array([0.0, 0.0, 1.0], dtype=np.float64), d.shape)
+        wing[flat] = np.cross(fallback[flat], d[flat])
+        still_flat = np.linalg.norm(wing, axis=1) < 1e-5
+        if np.any(still_flat):
+            wing[still_flat] = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+    wing = normalize_vec(wing)
+    leaf_n = normalize_vec(np.cross(d, wing))
+
+    world_up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    ln = np.asarray(lengths, dtype=np.float64)[:, None]
+    wd = np.asarray(widths, dtype=np.float64)[:, None]
+    half_w = wd * 0.5
+    u = np.clip(np.asarray(wind_u, dtype=np.float32).reshape(-1), 0.0, 1.0)
+    col_in = np.asarray(colors, dtype=np.float32)
+
+    if mode == "folded":
+        # 5-vertex / 4-triangle V-folded pinna: v0=base, v1=mid-crease, v2=+wing, v3=-wing, v4=tip
+        mid_arch = bases + d * (ln * 0.45) + leaf_n * (ln * 0.045)
+        v0 = bases
+        v1 = mid_arch - leaf_n * (wd * 0.14)
+        v2 = mid_arch + wing * half_w + leaf_n * (wd * 0.12)
+        v3 = mid_arch - wing * half_w + leaf_n * (wd * 0.12)
+        v4 = bases + d * ln - world_up * (ln * 0.11)
+
+        pos = np.stack([v0, v1, v2, v3, v4], axis=1).reshape(-1, 3).astype(np.float32)
+
+        n_left = normalize_vec(np.cross(v1 - v0, v2 - v0))
+        n_right = normalize_vec(np.cross(v3 - v0, v1 - v0))
+        n_tip = normalize_vec(leaf_n + d * 0.22)
+        nrm_stack = np.stack(
+            [
+                np.asarray(root_normals, dtype=np.float64),
+                leaf_n,
+                n_left,
+                n_right,
+                n_tip,
+            ],
+            axis=1,
+        )
+        nrm = nrm_stack.reshape(-1, 3).astype(np.float32)
+
+        col = np.repeat(col_in, 5, axis=0)
+        # Subtle shadow at the base near the rachis and slight sun highlight at the tip
+        col[0::5, :3] = np.maximum(col[0::5, :3] * 0.90, 0.025)
+        col[4::5, :3] = np.minimum(col[4::5, :3] * 1.06, 1.0)
+
+        uv = np.stack([np.repeat(u, 5), np.zeros(5 * k, dtype=np.float32)], axis=1)
+        template = np.array([[0, 1, 2], [1, 4, 2], [0, 3, 1], [1, 3, 4]], dtype=np.uint32)
+        tri = (template[None, :, :] + (np.arange(k, dtype=np.uint32) * 5)[:, None, None]).reshape(-1, 3)
+        return RawGeo(pos=pos, nrm=nrm, col=col, uv=uv, tri=tri)
+
+    if mode == "serrated":
+        # 3-vertex / 1-triangle serrated feather blade anchored along the rachis tangent
+        t_dir = normalize_vec(tangents)
+        v0 = bases - t_dir * (wd * 0.55)
+        v1 = bases + t_dir * (wd * 0.55)
+        v2 = bases + d * ln - world_up * (ln * 0.11)
+        cross = np.cross(v1 - v0, v2 - v0)
+        flip = (cross * f_up).sum(axis=1) < 0.0
+        if np.any(flip):
+            tmp = v0[flip].copy()
+            v0[flip] = v1[flip]
+            v1[flip] = tmp
+        pos = np.stack([v0, v1, v2], axis=1).reshape(-1, 3).astype(np.float32)
+        face = normalize_vec(np.cross(v1 - v0, v2 - v0))
+        rn = np.asarray(root_normals, dtype=np.float64)
+        nrm = np.stack([rn, rn, face], axis=1).reshape(-1, 3).astype(np.float32)
+        col = np.repeat(col_in, 3, axis=0)
+        col[2::3, :3] = np.minimum(col[2::3, :3] * 1.05, 1.0)
+        uv = np.stack([np.repeat(u, 3), np.zeros(3 * k, dtype=np.float32)], axis=1)
+        tri = (np.arange(k, dtype=np.uint32) * 3)[:, None] + np.array([[0, 1, 2]], dtype=np.uint32)
+        return RawGeo(pos=pos, nrm=nrm, col=col, uv=uv, tri=tri)
+
+    # 4-vertex / 2-triangle slim diamond pinna for LOD1
+    mid = bases + d * (ln * 0.45) + leaf_n * (ln * 0.055)
     v0 = bases
-    v1 = mid + side * half_w
-    v2 = tip
-    v3 = mid - side * half_w
+    v1 = mid + wing * half_w
+    v2 = bases + d * ln - world_up * (ln * 0.11)
+    v3 = mid - wing * half_w
     pos = np.stack([v0, v1, v2, v3], axis=1).reshape(-1, 3).astype(np.float32)
 
-    face = normalize_vec(np.cross(v1 - v0, v2 - v0))
+    face = normalize_vec(np.cross(v3 - v0, v2 - v0))
     face = np.where((face * leaf_n).sum(axis=1, keepdims=True) < 0.0, -face, face)
     nrm = np.repeat(face.astype(np.float32), 4, axis=0)
-    # the root carries the rachis's radial normal: its flutter is the tube's
     nrm[0::4] = np.asarray(root_normals, dtype=np.float32)
-    col = np.repeat(np.asarray(colors, dtype=np.float32), 4, axis=0)
-    # the tip catches a little more light, as a leaf does
+
+    col = np.repeat(col_in, 4, axis=0)
+    col[0::4, :3] = np.maximum(col[0::4, :3] * 0.92, 0.025)
     col[2::4, :3] = np.minimum(col[2::4, :3] * 1.05, 1.0)
-    u = np.clip(np.asarray(wind_u, dtype=np.float32).reshape(-1), 0.0, 1.0)
+
     uv = np.stack([np.repeat(u, 4), np.zeros(4 * k, dtype=np.float32)], axis=1)
-    quad = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.uint32)
+    quad = np.array([[0, 3, 2], [0, 2, 1]], dtype=np.uint32)
     tri = (quad[None, :, :] + (np.arange(k, dtype=np.uint32) * 4)[:, None, None]).reshape(-1, 3)
     return RawGeo(pos=pos, nrm=nrm, col=col, uv=uv, tri=tri)
+
+
+def _trace_palm_rachis(
+    attach: np.ndarray,
+    f_az: float,
+    f_twist: float,
+    elev0: float,
+    bend: float,
+    power: float,
+    arc_len: float,
+    f_segs: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Integrate ``theta(s) = elev0 - bend * s**power`` with azimuthal twist into a rachis polyline.
+
+    Returns ``(pts, az_samples)`` of shapes ``(f_segs + 1, 3)`` and ``(f_segs + 1,)``.
+    """
+    n_sub = max(f_segs * 4, 24)
+    ds = 1.0 / n_sub
+    s_mid = (np.arange(n_sub, dtype=np.float64) + 0.5) * ds
+    theta = elev0 - bend * (s_mid**power)
+    az_mid = f_az + f_twist * (s_mid**1.5)
+    cos_t = np.cos(theta)
+    sin_t = np.sin(theta)
+
+    step = arc_len * ds
+    dx = step * cos_t * np.cos(az_mid)
+    dy = step * cos_t * np.sin(az_mid)
+    dz = step * sin_t
+
+    sub_pts = np.empty((n_sub + 1, 3), dtype=np.float64)
+    sub_pts[0] = attach
+    sub_pts[1:, 0] = attach[0] + np.cumsum(dx)
+    sub_pts[1:, 1] = attach[1] + np.cumsum(dy)
+    sub_pts[1:, 2] = attach[2] + np.cumsum(dz)
+
+    idx = np.round(np.linspace(0, n_sub, f_segs + 1)).astype(int)
+    s_nodes = np.linspace(0.0, 1.0, f_segs + 1)
+    az_nodes = f_az + f_twist * (s_nodes**1.5)
+    return sub_pts[idx], az_nodes
 
 
 def build_forged_palm(
@@ -321,209 +750,413 @@ def build_forged_palm(
     lod: int = LOD0,
     accents: RawGeo | None = None,
 ) -> tuple[MeshPart, ...]:
-    """Forge a palm with a ringed trunk and a rosette of arching, pinnate fronds.
+    """Forge a palm with a ringed grey-tan trunk, closed dark crown boot, and layered pinnate crown.
 
-    #1209: the crown is many feather fronds (a green rachis with a V of narrow
-    pinnae), not a handful of broad leaf cards, and the trunk keeps a palm's own
-    thickness (a tall palm's trunk is not scaled from its height like a tree's).
+    #1209: fronds spiral up a short vertical crown boot in interleaved whorls (drooping
+    old skirt, wide arching middle, rising young dome, upright central spears) with bare
+    petioles and crisp V-angled pinnae, avoiding a flat umbrella or open green cup.
     Tall and dwarf/clumping forms share the builder (#949).
     """
     validate_lod(lod)
     rng = _seed_rng(seed, 0x9A13F00D)
-    n_fronds, pinnae_per_side, rachis_segs, rachis_sides, trunk_rings, sides = _PALM_LOD[lod]
+    (
+        n_main,
+        n_spear,
+        pinnae_per_side,
+        rachis_segs,
+        rachis_sides,
+        trunk_rings,
+        trunk_sides,
+        pinna_w_ratio,
+        pinna_mode,
+    ) = _PALM_LOD[lod]
 
-    # #949: a low, wide palm is a dwarf/clumping form: no tall bare trunk, the fronds
-    # rise almost from the ground. The tall form keeps the measured 0.64 trunk share.
+    # #949: a low, wide palm is a dwarf/clumping form: no tall bare trunk, fronds rise
+    # almost from the ground.
     dwarf = height_cm <= 160.0 or radius_cm * 2.0 >= height_cm * 1.5
-    trunk_share = 0.08 if dwarf else max(traits.crown.trunk_share, 0.64)
     if dwarf:
-        trunk_rings = max(3, trunk_rings // 2)
-        n_fronds += 4
+        trunk_rings = 4 if lod == LOD0 else (3 if lod == LOD1 else 2)
+        if lod == LOD0:
+            n_main += 4
+        elif lod == LOD1:
+            n_main += 2
 
-    # Seed-specific curved trunk up to the crown shaft
-    lean_az = float(rng.uniform(0.0, 2.0 * math.pi))
-    lean_mag = float(rng.uniform(0.14 if not dwarf else 0.05,
-                                 0.34 if not dwarf else 0.16)) * radius_cm
-    shaft_z = height_cm * trunk_share
+    # Slender palm trunk: 20-24 cm base radius on a 25-30 m date palm, tapering to ~63%
+    # at the crown; custom trunk_base_ratio overrides scale it proportionally.
+    ratio_scale = max(float(traits.branching.trunk_base_ratio), 1e-6) / 0.028
+    base_r = min(max(height_cm * 0.0086, radius_cm * 0.044, 1.5), 21.5) * ratio_scale
+    trunk_top_r = base_r * 0.63
+
+    # Crown boot vertical span: 0.08-0.11 x height (~2.2-3.0 m on a 25-30 m date palm) so
+    # old, middle, young, and spear whorls attach along a real vertical column rather than one point.
+    if dwarf:
+        boot_h = max(height_cm * 0.12, trunk_top_r * 1.6, 3.0)
+        boot_z0 = max(height_cm * 0.03, 1.0)
+    else:
+        boot_h = min(max(height_cm * 0.095, trunk_top_r * 3.0, 10.0), min(300.0, radius_cm * 0.52))
+        # Place trunk top around 0.70-0.75 x height on a 25-30 m date palm so the crown
+        # spans the top 25-30% above the trunk plus a deep hanging skirt below trunk top.
+        est_crown_above_boot = boot_h + radius_cm * 0.62
+        min_boot_z = height_cm * max(traits.crown.trunk_share, 0.66)
+        boot_z0 = min(max(height_cm - est_crown_above_boot, min_boot_z), height_cm * 0.90)
+        boot_z0 *= float(rng.uniform(0.985, 1.015))
 
     t_steps = np.linspace(0.0, 1.0, trunk_rings + 1)
-    curve = (t_steps**1.45) * lean_mag
-    tx = math.cos(lean_az) * curve
-    ty = math.sin(lean_az) * curve
-    tz = t_steps * shaft_z
-    trunk_pts = np.column_stack([tx, ty, tz])
+    # Slight root flare at very base, tapering smoothly to ~63% at the crown boot
+    flare = 0.05 * np.exp(-t_steps * 10.0)
+    ring_r = base_r * (1.0 + flare - 0.37 * (t_steps**0.85))
+    top_r = float(ring_r[-1])
 
-    # A palm's trunk is slender and its thickness is its own, not a tree's ratio of the
-    # height: a 30 m date palm's trunk is about 0.5-0.6 m across, not 2.4 m (#1209).
-    # The bundled 0.028 ratio gives the 23.9 cm raw cap (about 30 cm after the fit);
-    # a custom recipe scales the whole trunk, so a saved override can thin even a
-    # full-width palm (the spread term alone would otherwise pin it to the cap).
-    ratio_scale = max(float(traits.branching.trunk_base_ratio), 1e-6) / 0.028
-    base_r = min(max(height_cm * 0.010, radius_cm * 0.06, 1.5), 23.9) * ratio_scale
-    ring_r = base_r * (1.15 - 0.47 * t_steps)
-    # Fine leaf-scar rings: a very small zigzag, never the old bamboo-like segments.
-    rib = 0.018 * np.where(np.arange(trunk_rings) % 2 == 0, 1.0, -1.0)
-    r0 = ring_r[:-1] * (1.0 + rib)
-    r1 = ring_r[1:] * (1.0 - rib)
+    # Build the crown first around (0, 0, boot_z0), then recenter it horizontally to
+    # exact (0, 0) so fit_forged_parts' 18%-height collar has zero horizontal shift to
+    # correct and never introduces a basal kink on any seed or LOD.
+    base_az = float(rng.uniform(0.0, 2.0 * math.pi))
+    dom_az = float(rng.uniform(0.0, 2.0 * math.pi))
 
-    wood = frustum_tubes(
-        trunk_pts[:-1],
-        trunk_pts[1:],
-        r0,
-        r1,
-        sides=sides,
-        color_rgba=bark_linear_rgba(traits.branching),
-    )
-
-    crown_origin = trunk_pts[-1]
+    # Visible olive-green rachis colour derived from the species foliage palette
     rachis_color = palette_leaf_colors(
-        traits.palette, traits.sprite, np.array([0.75]), np.array([0.5]), rng
+        traits.palette, traits.sprite, np.array([0.62]), np.array([0.42]), rng
     )[0].copy()
-    rachis_color[:3] = np.maximum(rachis_color[:3] * 0.72, 0.02)
+    rachis_color[:3] = np.clip(rachis_color[:3] * np.array([0.84, 0.82, 0.68]), 0.032, 0.90)
+
+    # Tier split along the crown boot: old/skirt -> middle/widest -> young/dome -> spears
+    n_old = max(4, round(n_main * 0.31))
+    n_mid = max(5, round(n_main * 0.40))
+    n_young = max(3, n_main - n_old - n_mid)
+
+    # Pre-build frond parameter list in spiral order from bottom to top of the crown boot
+    # (tier_id, z_frac, elev0, bend, power, arc_len, petiole_start, pinnae_n, segs)
+    frond_specs: list[tuple[int, float, float, float, float, float, float, int, int]] = []
+    if dwarf:
+        for i in range(n_old):
+            zf = 0.04 + 0.22 * (i / max(n_old - 1, 1))
+            frond_specs.append((
+                0, zf,
+                float(rng.uniform(0.42, 0.68)),
+                float(rng.uniform(0.55, 0.82)),
+                1.25,
+                radius_cm * float(rng.uniform(0.92, 1.06)),
+                0.13,
+                pinnae_per_side,
+                rachis_segs,
+            ))
+        for i in range(n_mid):
+            zf = 0.30 + 0.30 * (i / max(n_mid - 1, 1))
+            frond_specs.append((
+                1, zf,
+                float(rng.uniform(0.74, 1.02)),
+                float(rng.uniform(0.45, 0.70)),
+                1.25,
+                radius_cm * float(rng.uniform(1.02, 1.16)),
+                0.14,
+                pinnae_per_side,
+                rachis_segs,
+            ))
+        for i in range(n_young):
+            zf = 0.64 + 0.22 * (i / max(n_young - 1, 1))
+            frond_specs.append((
+                2, zf,
+                float(rng.uniform(1.04, 1.26)),
+                float(rng.uniform(0.24, 0.46)),
+                1.20,
+                radius_cm * float(rng.uniform(0.82, 0.96)),
+                0.12,
+                max(5, int(pinnae_per_side * 0.88)),
+                rachis_segs,
+            ))
+    else:
+        # Keep wide mid-height palms (e.g. Windmill 480x160, r/h=0.33) with a clear bare
+        # trunk (>0.45H) while full-height Date Palms (r/h<=0.28) get the full hanging skirt.
+        skirt_scale = min(1.0, 0.28 / max(radius_cm / max(height_cm, 1.0), 1e-4))
+        for i in range(n_old):
+            zf = 0.00 + 0.25 * (i / max(n_old - 1, 1))
+            frond_specs.append((
+                0, zf,
+                float(rng.uniform(-0.10, 0.15)) + 0.22 * (1.0 - skirt_scale),
+                float(rng.uniform(1.50, 1.80)) * (0.72 + 0.28 * skirt_scale),
+                1.22,
+                radius_cm * float(rng.uniform(1.00, 1.15)),
+                0.13,
+                pinnae_per_side,
+                rachis_segs,
+            ))
+        for i in range(n_mid):
+            zf = 0.30 + 0.32 * (i / max(n_mid - 1, 1))
+            frond_specs.append((
+                1, zf,
+                float(rng.uniform(0.32, 0.66)),
+                float(rng.uniform(0.98, 1.28)),
+                1.26,
+                radius_cm * float(rng.uniform(1.05, 1.20)),
+                0.14,
+                pinnae_per_side,
+                rachis_segs,
+            ))
+        for i in range(n_young):
+            zf = 0.64 + 0.22 * (i / max(n_young - 1, 1))
+            frond_specs.append((
+                2, zf,
+                float(rng.uniform(0.74, 1.16)),
+                float(rng.uniform(0.44, 0.76)),
+                1.24,
+                radius_cm * float(rng.uniform(0.85, 1.00)),
+                0.12,
+                max(6, int(pinnae_per_side * 0.90)),
+                rachis_segs,
+            ))
+
+    spear_pinnae = max(5, int(pinnae_per_side * 0.55))
+    spear_segs = max(2, rachis_segs - 2)
+    for k in range(n_spear):
+        zf = 0.85 + 0.15 * (k / max(n_spear - 1, 1))
+        frond_specs.append((
+            3, zf,
+            float(rng.uniform(1.30, 1.50)),
+            float(rng.uniform(0.10, 0.30)),
+            1.20,
+            radius_cm * float(rng.uniform(0.50, 0.65)),
+            0.07,
+            spear_pinnae,
+            spear_segs,
+        ))
 
     frond_parts: list[RawGeo] = []
-    pinna_bases: list[np.ndarray] = []
-    pinna_dirs: list[np.ndarray] = []
-    pinna_len: list[np.ndarray] = []
-    pinna_wid: list[np.ndarray] = []
-    pinna_hf: list[np.ndarray] = []
-    pinna_df: list[np.ndarray] = []
-    pinna_uv: list[np.ndarray] = []
-    pinna_root_n: list[np.ndarray] = []
+    pinna_bases_list: list[np.ndarray] = []
+    pinna_dirs_list: list[np.ndarray] = []
+    pinna_ups_list: list[np.ndarray] = []
+    pinna_tan_list: list[np.ndarray] = []
+    pinna_len_list: list[np.ndarray] = []
+    pinna_wid_list: list[np.ndarray] = []
+    pinna_hf_list: list[np.ndarray] = []
+    pinna_df_list: list[np.ndarray] = []
+    pinna_uv_list: list[np.ndarray] = []
+    pinna_root_n_list: list[np.ndarray] = []
 
-    base_az = float(rng.uniform(0.0, 2.0 * math.pi))
-    az = base_az + np.linspace(0.0, 2.0 * math.pi, n_fronds, endpoint=False)
-    az = az + rng.uniform(-0.16, 0.16, size=n_fronds)
-    # Two interleaved whorls: young ascending fronds above, older arching ones below.
-    upper = np.arange(n_fronds) % 2 == 0
-    if dwarf:
-        elev = np.where(upper,
-                        rng.uniform(1.05, 1.30, n_fronds),
-                        rng.uniform(0.55, 0.90, n_fronds))
-        droop = rng.uniform(0.16, 0.26, n_fronds)
-    else:
-        elev = np.where(upper,
-                        rng.uniform(0.72, 1.02, n_fronds),
-                        rng.uniform(0.16, 0.50, n_fronds))
-        droop = rng.uniform(0.44, 0.60, n_fronds)
-    reach = radius_cm * rng.uniform(0.80, 0.98, n_fronds)
+    max_pinna_len = max(radius_cm * _PALM_PINNA_REACH, 3.0)
+    rachis_r0_base = max(base_r * 0.20, radius_cm * 0.0072, 1.3)
+    boot_belly_r = top_r * 1.46
+    asym_amp = 0.025 if lod == 2 else 0.050
 
-    def _frond(f_az: float, f_elev: float, f_reach: float, f_droop: float,
-               f_pinnae: int, f_segs: int) -> None:
-        horiz = np.array([math.cos(f_az), math.sin(f_az), 0.0], dtype=np.float64)
-        side_vec = np.array([-math.sin(f_az), math.cos(f_az), 0.0], dtype=np.float64)
-        s = np.linspace(0.0, 1.0, f_segs + 1)
-        z = crown_origin[2] + f_reach * (math.sin(f_elev) * s - f_droop * s**1.8)
-        pts = np.column_stack([
-            crown_origin[0] + horiz[0] * f_reach * s,
-            crown_origin[1] + horiz[1] * f_reach * s,
-            z,
-        ])
+    for idx, (tier_id, zf, elev0, bend, power, arc_len, s_start, f_pinnae, f_segs) in enumerate(
+        frond_specs
+    ):
+        f_az = base_az + idx * _PALM_GOLDEN_ANGLE + float(rng.uniform(-0.10, 0.10))
+        # Seed-specific gentle crown asymmetry
+        asym = 1.0 + (asym_amp if tier_id < 3 else 0.03) * math.cos(f_az - dom_az)
+        arc_len *= asym
+        f_twist = float(rng.uniform(-0.20, 0.20)) * (0.5 if tier_id == 3 else 1.0)
+
+        attach_z = boot_z0 + zf * boot_h
+        # Socket each petiole firmly inside the crown boot's outer envelope
+        attach_r = boot_belly_r * (0.72 if tier_id < 2 else (0.52 if tier_id == 2 else 0.25))
+        attach = np.array(
+            [math.cos(f_az) * attach_r, math.sin(f_az) * attach_r, attach_z],
+            dtype=np.float64,
+        )
+
+        pts, az_nodes = _trace_palm_rachis(
+            attach, f_az, f_twist, elev0, bend, power, arc_len, f_segs
+        )
         if dwarf:
-            pts[:, 2] = np.maximum(pts[:, 2], max(shaft_z * 0.25, 2.0))
-        rachis_r = max(base_r * 0.07, 1.1)
-        radii = np.linspace(rachis_r, max(rachis_r * 0.22, 0.35), f_segs)
-        rachis_zmax = max(float(pts[:, 2].max()), 1.0)
-        frond_parts.append(frustum_tubes(
-            pts[:-1], pts[1:], radii, radii * 0.9, sides=rachis_sides,
-            color_rgba=(float(rachis_color[0]), float(rachis_color[1]),
-                        float(rachis_color[2]), 1.0),
-        ))
-        # Pinnae along the rachis, in the V of a feather
-        sp = np.linspace(0.10, 0.93, f_pinnae)
-        taper = np.sin(sp * math.pi) ** 0.55
-        lengths = max(radius_cm * _PALM_PINNA_REACH * 2.0, 5.0) * taper
-        widths = np.maximum(lengths * _PALM_PINNA_WIDTH, 1.2)
-        for idx, sv in enumerate(sp):
-            # Put the root ON the emitted rachis tube (its polyline chords and its
-            # per-segment radius), not on the continuous arch: at LOD2 the two
-            # segments cut the chord well inside the arch and a root placed on the
-            # arch floats free (#1209 review).
-            t = float(np.clip(sv, 1e-6, 1.0))
-            pos = t * f_segs
-            seg = min(int(pos), f_segs - 1)
-            frac = pos - seg
-            p = pts[seg] * (1.0 - frac) + pts[seg + 1] * frac
-            local_r = radii[seg] * (1.0 - frac) + radii[seg] * 0.9 * frac
-            tangent = normalize_vec((pts[seg + 1] - pts[seg])[None, :])[0]
-            # Root inside the tube's inradius (0.5 x a 3-gon's radius): the pinna
-            # never shows a gap at the stem, even at LOD2's thin tip.
-            root_offset = max(local_r * 0.45, 0.08)
-            # The rachis tube's own wind weight at the root (frustum_tubes uses
-            # z / the frond's z_max x 0.35, phase 0); the pinna shares it so the
-            # shader sways root and stem together.
-            wind_u = np.array([p[2] / rachis_zmax * 0.35])
-            # The flutter is along each vertex's normal; give the root the tube's
-            # radial normal so its flutter matches the rachis vertex at that spot
-            # (a leaf-face normal would pull it away, #1209 review).
-            side_proj = side_vec - tangent * float(np.dot(side_vec, tangent))
-            n_radial = normalize_vec(side_proj[None, :])[0]
-            for sign in (-1.0, 1.0):
-                direction = normalize_vec(
-                    (side_vec * (sign * 0.95) + horiz * 0.20 + tangent * 0.30
-                     + np.array([0.0, 0.0, 0.22]))[None, :]
-                )[0]
-                direction = normalize_vec(
-                    (direction + rng.normal(0.0, 0.045, size=3))[None, :]
-                )[0]
-                pinna_bases.append(p + side_vec * (sign * root_offset))
-                pinna_dirs.append(direction)
-                pinna_len.append(np.array([lengths[idx]]))
-                pinna_wid.append(np.array([widths[idx]]))
-                pinna_hf.append(np.array([p[2] / max(height_cm, 1.0)]))
-                pinna_df.append(np.array([
-                    min(math.hypot(p[0] - crown_origin[0], p[1] - crown_origin[1])
-                        / max(radius_cm, 1.0), 1.0)
-                ]))
-                pinna_uv.append(wind_u)
-                pinna_root_n.append(n_radial * sign)
+            pts[:, 2] = np.maximum(pts[:, 2], max(boot_z0 * 0.5, 2.0))
 
-    for f_i in range(n_fronds):
-        _frond(float(az[f_i]), float(elev[f_i]), float(reach[f_i]),
-               float(droop[f_i]), pinnae_per_side, rachis_segs)
+        # Stout petiole tapering smoothly along the rachis so the green spine stays visible
+        r0_f = rachis_r0_base * (0.78 if tier_id == 3 else 1.0)
+        s_nodes = np.linspace(0.0, 1.0, f_segs + 1)
+        node_r = r0_f * (1.0 - 0.80 * (s_nodes**0.85))
+        node_r = np.maximum(node_r, 0.35)
 
-    # The spear: a few young, upright fronds close the crown's top (a palm's newest
-    # leaves stand up in the middle). They also keep the crown at the plant's height
-    # after the fit, rather than letting the bare trunk take the whole height.
-    n_spear = 3 if lod == LOD0 else (2 if lod == LOD1 else 1)
-    for k in range(n_spear):
-        f_az = base_az + 2.0 * math.pi * k / max(n_spear, 1) + float(rng.uniform(-0.3, 0.3))
-        _frond(f_az, 1.18 + 0.10 * k, radius_cm * 0.52, 0.10,
-               max(3, pinnae_per_side // 2), max(2, rachis_segs - 2))
+        rachis_geo = frustum_tubes(
+            pts[:-1],
+            pts[1:],
+            node_r[:-1],
+            node_r[1:],
+            sides=rachis_sides,
+            color_rgba=(
+                float(rachis_color[0]),
+                float(rachis_color[1]),
+                float(rachis_color[2]),
+                1.0,
+            ),
+        )
+        # Arc-length wind sway weight: matches the trunk/boot at the root and grows along s
+        # so drooping old fronds still sway smoothly toward their tips.
+        root_u = min(max(attach_z / max(height_cm, 1.0), 0.0), 1.0) * 0.35
+        if rachis_geo.vertex_count > 0:
+            rs = max(int(rachis_sides), 3)
+            seg_s0 = s_nodes[:-1]
+            seg_s1 = s_nodes[1:]
+            u0 = root_u + (1.0 - root_u) * (seg_s0**1.35) * 0.65
+            u1 = root_u + (1.0 - root_u) * (seg_s1**1.35) * 0.65
+            seg_u = np.concatenate(
+                [np.repeat(u0[:, None], rs, axis=1), np.repeat(u1[:, None], rs, axis=1)],
+                axis=1,
+            ).reshape(-1)
+            rachis_geo.uv[:, 0] = seg_u[: rachis_geo.vertex_count].astype(np.float32)
+            rachis_geo.uv[:, 1] = 0.0
+            frond_parts.append(rachis_geo)
 
-    # A green crown shaft hides the trunk/frond junction.
-    shaft_r = base_r * 1.06
-    shaft_col = np.minimum(rachis_color[:3] * np.array([1.15, 1.08, 1.05]), 1.0)
-    crown_shaft = frustum_tubes(
-        np.array([[crown_origin[0], crown_origin[1], crown_origin[2] - height_cm * 0.025]]),
-        np.array([[crown_origin[0], crown_origin[1], crown_origin[2] + height_cm * 0.012]]),
-        np.array([shaft_r * 1.12]),
-        np.array([shaft_r * 0.72]),
-        sides=sides,
-        color_rgba=(float(shaft_col[0]), float(shaft_col[1]),
-                    float(shaft_col[2]), 1.0),
-    )
-    frond_parts.append(crown_shaft)
+        # Vectorised pinnae along s in [s_start, 0.96] (bare petiole over the first ~20-23%)
+        s_end = 0.96
+        sp = np.linspace(s_start, s_end, f_pinnae)
+        u_param = (sp - s_start) / max(s_end - s_start, 1e-6)
+        # Asymmetric feather envelope peaking around s = 0.50-0.55
+        bell = (np.clip(u_param, 1e-4, 1.0) ** 0.55) * (np.clip(1.0 - u_param, 1e-4, 1.0) ** 0.72)
+        bell_max = max(float(bell.max()), 1e-6)
+        taper = 0.20 + 0.80 * (bell / bell_max)
+        # Taper tip sharply on the last pair
+        taper[-1] = min(taper[-1], 0.24)
 
-    all_bases = np.stack(pinna_bases, axis=0)
-    all_dirs = np.stack(pinna_dirs, axis=0)
-    all_len = np.concatenate(pinna_len, axis=0)
-    all_wid = np.concatenate(pinna_wid, axis=0)
-    all_hf = np.clip(np.concatenate(pinna_hf, axis=0), 0.0, 1.0)
-    all_df = np.clip(np.concatenate(pinna_df, axis=0), 0.0, 1.0)
+        tier_pinna_scale = 0.78 if tier_id == 3 else (0.94 if tier_id == 0 else 1.0)
+        lengths = max_pinna_len * tier_pinna_scale * taper * rng.uniform(0.94, 1.05, size=f_pinnae)
+        widths = np.maximum(lengths * pinna_w_ratio, 1.1)
+
+        # Sample bases directly on the emitted rachis chords (no floating pinnae at LOD2)
+        pos_f = np.clip(sp, 1e-6, 1.0) * f_segs
+        seg_idx = np.minimum(pos_f.astype(int), f_segs - 1)
+        seg_frac = (pos_f - seg_idx)[:, None]
+        p_on_rachis = pts[seg_idx] * (1.0 - seg_frac) + pts[seg_idx + 1] * seg_frac
+        local_r = (node_r[seg_idx] * (1.0 - seg_frac[:, 0]) + node_r[seg_idx + 1] * seg_frac[:, 0])
+        tangents = normalize_vec(pts[seg_idx + 1] - pts[seg_idx])
+
+        az_p = az_nodes[seg_idx] * (1.0 - seg_frac[:, 0]) + az_nodes[seg_idx + 1] * seg_frac[:, 0]
+        side_v = np.column_stack([-np.sin(az_p), np.cos(az_p), np.zeros(f_pinnae)])
+        # Dorsal-up vector perpendicular to the rachis chord in the frond's local plane
+        frond_up = normalize_vec(np.cross(side_v, tangents))
+        # Radial normal on the rachis surface for locked wind flutter
+        side_proj = side_v - tangents * np.sum(side_v * tangents, axis=1, keepdims=True)
+        n_radial = normalize_vec(side_proj)
+
+        root_offset = np.maximum(local_r * 0.45, 0.08)[:, None]
+        # Arc-length wind weight matching the rachis at sv
+        p_wind_u = root_u + (1.0 - root_u) * (sp**1.35) * 0.65
+
+        # Broader outward spread (0.78-0.85) and moderate forward sweep (0.55-0.65) so
+        # neighbouring fronds overlap into a lush crown mass while keeping the rachis visible.
+        fwd_w = 0.60 if tier_id < 3 else 0.72
+        out_w = 0.82 if tier_id < 3 else 0.62
+        up_w = 0.30 if tier_id < 3 else 0.28
+
+        # Tier-aware height & radial shading so inner/lower hanging skirt sits in richer shade
+        # and upper/outer fronds catch sunlight cleanly.
+        tier_hf_bias = {0: -0.24, 1: -0.02, 2: 0.14, 3: 0.24}[tier_id]
+        raw_hf = np.clip((p_on_rachis[:, 2] - boot_z0) / max(radius_cm, 1.0) * 0.40 + 0.50 + tier_hf_bias, 0.04, 1.0)
+        raw_df = np.clip(
+            np.hypot(p_on_rachis[:, 0], p_on_rachis[:, 1]) / max(radius_cm, 1.0),
+            0.0,
+            1.0,
+        )
+
+        for sign in (-1.0, 1.0):
+            raw_dir = (
+                tangents * fwd_w
+                + side_v * (sign * out_w)
+                + frond_up * up_w
+                + rng.normal(0.0, 0.032, size=(f_pinnae, 3))
+            )
+            dirs = normalize_vec(raw_dir)
+            pinna_bases_list.append(p_on_rachis + side_v * (sign * root_offset))
+            pinna_dirs_list.append(dirs)
+            pinna_ups_list.append(frond_up)
+            pinna_tan_list.append(tangents)
+            pinna_len_list.append(lengths)
+            pinna_wid_list.append(widths)
+            pinna_hf_list.append(raw_hf)
+            pinna_df_list.append(raw_df)
+            pinna_uv_list.append(p_wind_u)
+            pinna_root_n_list.append(n_radial * sign)
+
+    all_bases = np.concatenate(pinna_bases_list, axis=0)
+    all_dirs = np.concatenate(pinna_dirs_list, axis=0)
+    all_ups = np.concatenate(pinna_ups_list, axis=0)
+    all_tan = np.concatenate(pinna_tan_list, axis=0)
+    all_len = np.concatenate(pinna_len_list, axis=0)
+    all_wid = np.concatenate(pinna_wid_list, axis=0)
+    all_hf = np.clip(np.concatenate(pinna_hf_list, axis=0), 0.0, 1.0)
+    all_df = np.clip(np.concatenate(pinna_df_list, axis=0), 0.0, 1.0)
     pinna_colors = palette_leaf_colors(traits.palette, traits.sprite, all_hf, all_df, rng)
-    all_uv = np.concatenate(pinna_uv, axis=0)
-    all_root_n = np.stack(pinna_root_n, axis=0)
-    frond_parts.append(_pinnae_geo(
-        all_bases, all_dirs, all_len, all_wid, pinna_colors, all_uv, all_root_n,
-    ))
+    all_uv = np.concatenate(pinna_uv_list, axis=0)
+    all_root_n = np.concatenate(pinna_root_n_list, axis=0)
+
+    frond_parts.append(
+        _pinnae_geo(
+            all_bases,
+            all_dirs,
+            all_ups,
+            all_tan,
+            all_len,
+            all_wid,
+            pinna_colors,
+            all_uv,
+            all_root_n,
+            mode=pinna_mode,
+        )
+    )
+    # Interior dark-olive radiating tuft for LOD1/LOD2 to fill distant gaps inside the fronds
+    if lod in (LOD1, 2):
+        core_blades = 54 if lod == LOD1 else 32
+        core_u = min(max((boot_z0 + 0.5 * boot_h) / max(height_cm, 1.0), 0.0), 1.0) * 0.35
+        frond_parts.append(
+            _palm_crown_core_geo(
+                boot_z0,
+                boot_h,
+                radius_cm,
+                n_blades=core_blades,
+                traits=traits,
+                root_u=core_u,
+                base_az=base_az,
+                rng=rng,
+            )
+        )
     foliage = concat_geo([part for part in frond_parts if part.vertex_count > 0])
     if dwarf and foliage.vertex_count > 0:
         # Keep every pinna above ground so fit_forged_parts never lifts the trunk off z = 0.
         foliage.pos[:, 2] = np.maximum(foliage.pos[:, 2], 1.0)
+
+    # Recentre crown horizontally so fit_forged_parts sees cx == 0, cy == 0 and leaves the
+    # trunk's smooth curve completely untouched (no 18%-height basal kink at any LOD).
+    fcx = 0.5 * (float(foliage.pos[:, 0].min()) + float(foliage.pos[:, 0].max()))
+    fcy = 0.5 * (float(foliage.pos[:, 1].min()) + float(foliage.pos[:, 1].max()))
+    foliage.pos[:, 0] -= np.float32(fcx)
+    foliage.pos[:, 1] -= np.float32(fcy)
+
+    # Gentle, kink-free trunk curve (<= 2% of height) connecting (0, 0, 0) smoothly to the
+    # recentred crown boot at (-fcx, -fcy, boot_z0), with a subtle mid-shaft organic bow.
+    crown_origin = np.array([-fcx, -fcy, boot_z0], dtype=np.float64)
+    bow_az = float(rng.uniform(0.0, 2.0 * math.pi))
+    bow_mag = 0.0 if dwarf else min(height_cm * float(rng.uniform(0.003, 0.009)), radius_cm * 0.04)
+    tx = crown_origin[0] * (t_steps**1.25) + math.cos(bow_az) * (bow_mag * np.sin(math.pi * t_steps))
+    ty = crown_origin[1] * (t_steps**1.25) + math.sin(bow_az) * (bow_mag * np.sin(math.pi * t_steps))
+    tz = t_steps * boot_z0
+    trunk_pts = np.column_stack([tx, ty, tz])
+
+    bark_rgba = bark_linear_rgba(traits.branching)
+    trunk_geo = _palm_trunk_geo(
+        trunk_pts,
+        ring_r,
+        sides=trunk_sides,
+        stepped=(not dwarf and lod != 2),
+        bark_rgba=bark_rgba,
+        bark_shade=traits.branching.bark_shade,
+        rng=rng,
+    )
+    n_wedges = 0 if (lod == 2 or dwarf) else (14 if lod == LOD0 else 8)
+    boot_geo = _palm_crown_boot_geo(
+        crown_origin,
+        top_r,
+        boot_h,
+        sides=trunk_sides,
+        n_wedges=n_wedges,
+        bark_shade=traits.branching.bark_shade,
+        base_az=base_az,
+        rng=rng,
+    )
+    wood = concat_geo([trunk_geo, boot_geo])
+
     accent_geo = accents if accents is not None else empty_geo()
-    return fit_forged_parts(wood, foliage, accent_geo, height_cm, radius_cm,
-                            structural_height=traits.deciduous)
+    return fit_forged_parts(
+        wood, foliage, accent_geo, height_cm, radius_cm, structural_height=traits.deciduous
+    )
 
 
 def build_forged_shrub(
