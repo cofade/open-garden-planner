@@ -923,7 +923,7 @@ def _build_traits(group: str, stem: str, recipe: Recipe) -> Traits3D:
 
     if archetype == "palm":
         crown = CrownTraits("fan", trunk_share=0.62, taper=-0.35, droop=0.55, aspect_xy=1.0)
-        branching = BranchingTraits(32, 2.2, 0.028, 0.35, 0.04, BARK_TEAK, 1.0)
+        branching = BranchingTraits(32, 2.2, 0.028, 0.35, 0.04, BARK_SHINGLE, 1.0)
         leaf = LeafTraits("frond", round(42.0 * leaf_scale, 2), 0.26, leaf_scale, frilly, narrow)
         return Traits3D(
             ref, archetype, pal, crown, branching, leaf, False,

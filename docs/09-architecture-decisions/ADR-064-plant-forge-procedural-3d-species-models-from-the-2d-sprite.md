@@ -426,43 +426,54 @@ but its mass sat in one shallow layer, and the lower fronds were hidden inside t
 middle ones. A crown is not a rosette.
 
 **Decision.** The palm crown is a deep, tiered dome. Four interleaved whorls attach over
-a 2.2-2.9 m crown boot (about 0.095 x height on the tested 25-30.5 m palms), with the
-trunk top at about 0.74 x height: 15 old skirt fronds hang from the bottom of the boot
+a crown boot (2.2-2.9 m, about 0.095 x height on the tested 25-30.5 m Date Palms; capped
+at `0.52 x radius`, so 95.2 cm raw on the narrow 3050 / 183 cm Mexican Fan Palm). For
+the bundled `trunk_share` default (0.62), automatic placement sets the trunk top at about
+0.74 x height on the tested Date Palms; a custom saved `crown.trunk_share` overrides that
+directly before fitting (`height x trunk_share`, clamped to 0.35-0.92 x height) so narrow
+palms also move visibly. At LOD0, 15 old skirt fronds hang from the bottom of the boot
 (`elev0` -0.10..0.15 rad, `bend` 1.5-1.8, arc 1.00-1.15 x radius), 19 wide middle fronds
 arch from 0.30-0.62, 14 young fronds bridge 0.64-0.86, and 9 upright spears close the
 top. Fronds use golden-angle phyllotaxis and an integrated arch
-(`theta(s) = elev0 - bend * s**p`) with a small azimuthal twist. Pinnae are 0.165 x
-radius long (about 1.05 m at the 7.62 m Date Palm), 42/26/11 pairs per side at
-LOD0/LOD1/LOD2, angled about 45 degrees forward in a V; LOD0 folds them (5 vertices /
-4 triangles), LOD1 uses diamonds, LOD2 uses one-triangle serrated plume blades plus a
-compact dark interior tuft. The crown is recentred before the trunk is built, so
-`fit_forged_parts` sees `cx == cy == 0` and its 18 %-height collar cannot kink the
-trunk.
+(`theta(s) = elev0 - bend * s**p`) with a small azimuthal twist and upward dorsal frame
+(`tangent x side`). Pinnae are 0.165 x radius raw (fitted max ~0.96-1.02 m at r=625 cm
+and ~1.18-1.24 m at the 7.62 m Date Palm), 42/26/11 pairs per side at LOD0/LOD1/LOD2,
+angled forward in a V; LOD0 folds them (5 vertices / 4 triangles), LOD1 uses diamonds
+plus a 54-blade dark interior tuft, and LOD2 uses one-triangle serrated plume blades plus
+a 32-blade dark interior tuft whose blade roots stay inside the boot's inscribed radius.
+The crown is recentred before the trunk is built, so `fit_forged_parts` sees `cx == cy == 0`
+and its 18 %-height collar cannot kink the trunk.
 
-The bright crown-shaft frustum is gone. A closed, dark olive-brown crown boot with
-clasping frond-base wedges lives in `PART_WOOD`, capped at the top and hidden by the
-frond bases, so it reads as a shadowed crownshaft rather than a green cup. The trunk is
-a palm's own: `min(max(0.0085 x height, 0.045 x radius, 1.5 cm), 22 cm)` raw base radius
-(about 20-24 cm fitted on the tested date palms), tapering to about 64 % at the crown,
-with 38/20/6 stepped leaf-scar rings, 5.8 % relief and a weathered grey-brown/tan
-colour. The 38/20 ring colours stay closer than the first pass's zebra bands.
+The bright crown-shaft frustum is gone. A dark olive-brown crown boot with clasping
+frond-base wedges lives in `PART_WOOD`, capped at both top and bottom (`cylinder_geo`
+`cap_top=True, cap_bottom=True`) and hidden by the frond bases, so neither above nor below
+views see an open cup. The bundled `categories/palm` recipe uses `BARK_SHINGLE` in
+`traits3d.py`, and `_palm_trunk_geo` derives both collar and groove ring bands directly
+from `bark_linear_rgba(traits.branching)` (single `bark_shade` application), so custom
+`bark_color` and `bark_shade` overrides visibly drive the trunk colour. The trunk is a
+palm's own: `min(max(0.0086 x height, 0.044 x radius, 1.5 cm), 21.5 cm)` raw base radius
+(about 20-24 cm fitted on the tested Date Palms), tapering to about 63 % at the crown,
+with 38/20/6 stepped leaf-scar rings and 5.8 % relief.
 
-Counts per LOD are 48+9 / 28+6 / 13+3 fronds: **22,152 / 5,412 / 740 triangles**, inside
-the 25k/6k/800 caps. The crown's measured depth is 0.43 x height and its widest quintile
-is the 40-60 % band; the crown is deliberately deeper than addendum 6's 0.25 x height
-cap. The 2D sun/shade silhouette `_palm` is untouched (the forge change does not alter
+Counts per LOD are **48+9 / 32+7 / 14+3** main+spear fronds: **22,160 / 5,418 / 744
+triangles**, inside the 25k/6k/800 caps. On the tested 25-30.5 m Date Palms the crown's
+measured depth is 0.43 x height (0.42 H at LOD2) and its widest quintile is the 40-60 %
+band; the crown is deliberately deeper than addendum 6's 0.25 x height cap. The 2D
+sun/shade caster path `crown_shadow_shell` is untouched (the forge change does not alter
 the sun map's crown shell). The three bundled palms still share `categories/palm`, so
 the narrow Mexican Fan Palm gets the same pinnate crown; a species-specific palmate fan
 would need its own species recipe/sprite and is not claimed here. The opening camera can
-still crop a mature 30 m palm (#1223). The arc-length wind weights written into
-`uv[:, 0]` are overwritten by `fit_forged_parts` (which uses `z / height`) and the
-current `foliage.vert` computes sway from position, so the palm's wind weight is the
-fit's; a separate change would be needed to make arc-length sway live.
+still crop a mature 30 m palm (#1223). Wind sway uses `fit_forged_parts`'s `z / height`
+weight and `foliage.vert`'s position-based sway, while rachis radial root normals and
+`uv.y = 0` keep pinnae locked to their stems under flutter.
 
 **Pinned by** `tests/unit/test_plant_forge_l32.py::test_palm_crown_is_layered_volume_with_short_pinnae_and_ringed_trunk`
-(the deep layered volume, the widest band above the low band, the 0.18 r / 140 cm pinna
-bound, the kink-free trunk, the dark boot, the budget ordering) and the older palm
-tests: `test_a_palm_crown_is_pinnate_feathers_not_a_few_cards`,
+(deep layered volume, widest band above low band, 0.18 r / 140 cm pinna bound, upward
+dorsal pinna normals, kink-free trunk centreline slope, closed boot bottom cap, interior
+tuft roots inside the boot, budget ordering),
+`test_palm_custom_bark_color_and_shade_drive_trunk_color`,
+`test_palm_custom_trunk_share_moves_crown_and_trunk_top`, and the older palm tests:
+`test_a_palm_crown_is_pinnate_feathers_not_a_few_cards`,
 `test_a_palm_recipe_trunk_ratio_still_thins_the_trunk`,
 `test_a_dwarf_palm_is_trunkless_and_a_tall_palm_is_not`, the LOD caps/ordering and the
 catalog Date Palm integration test. The renders that judged it are `palm_hero_lod0/1/2.png`,
