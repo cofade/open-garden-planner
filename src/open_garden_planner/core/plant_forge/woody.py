@@ -968,8 +968,9 @@ def build_forged_palm(
         pts, az_nodes = _trace_palm_rachis(
             attach, f_az, f_twist, elev0, bend, power, arc_len, f_segs
         )
-        if dwarf:
-            pts[:, 2] = np.maximum(pts[:, 2], max(boot_z0 * 0.5, 2.0))
+        # Keep every frond above raw ground (including wide palms with a low custom trunk_share)
+        min_frond_z = max(boot_z0 * 0.5, 2.0) if dwarf else 2.0
+        pts[:, 2] = np.maximum(pts[:, 2], min_frond_z)
 
         # Stout petiole tapering smoothly along the rachis so the green spine stays visible
         r0_f = rachis_r0_base * (0.78 if tier_id == 3 else 1.0)
@@ -991,6 +992,19 @@ def build_forged_palm(
             ),
         )
         if rachis_geo.vertex_count > 0:
+            # Replace radial cylinder normals with a flat per-segment dorsal normal (frond_up):
+            # prevents foliage.vert's normal-aligned flutter from inflating/inverting the thin
+            # rachis tube and eliminates the ~1 Hz bright/dark highlight flash along swaying stems.
+            seg_axis = pts[1:] - pts[:-1]
+            seg_len = np.linalg.norm(seg_axis, axis=1)
+            seg_keep = seg_len > 1e-5
+            seg_tan = seg_axis[seg_keep] / seg_len[seg_keep, None]
+            seg_az = 0.5 * (az_nodes[:-1] + az_nodes[1:])[seg_keep]
+            seg_side = np.column_stack([-np.sin(seg_az), np.cos(seg_az), np.zeros(len(seg_az))])
+            seg_up = normalize_vec(np.cross(seg_tan, seg_side))
+            rachis_geo.nrm = np.repeat(
+                seg_up.astype(np.float32), 2 * max(int(rachis_sides), 3), axis=0
+            )
             rachis_geo.uv[:, 1] = 0.0
             frond_parts.append(rachis_geo)
 
@@ -1019,11 +1033,10 @@ def build_forged_palm(
 
         az_p = az_nodes[seg_idx] * (1.0 - seg_frac[:, 0]) + az_nodes[seg_idx + 1] * seg_frac[:, 0]
         side_v = np.column_stack([-np.sin(az_p), np.cos(az_p), np.zeros(f_pinnae)])
-        # Dorsal-up vector perpendicular to the rachis chord (tangent x side_v = +z on outward chords)
+        # Dorsal-up vector perpendicular to the rachis chord (tangent x side_v = +z on outward chords).
+        # Both the rachis tube and each pinna root share this normal so wind flutter moves stem
+        # and leaflet roots rigidly together without opening/closing gaps or flashing the stem.
         frond_up = normalize_vec(np.cross(tangents, side_v))
-        # Radial normal on the rachis surface for locked wind flutter
-        side_proj = side_v - tangents * np.sum(side_v * tangents, axis=1, keepdims=True)
-        n_radial = normalize_vec(side_proj)
 
         root_offset = np.maximum(local_r * 0.45, 0.08)[:, None]
 
@@ -1059,7 +1072,7 @@ def build_forged_palm(
             pinna_wid_list.append(widths)
             pinna_hf_list.append(raw_hf)
             pinna_df_list.append(raw_df)
-            pinna_root_n_list.append(n_radial * sign)
+            pinna_root_n_list.append(frond_up)
 
     all_bases = np.concatenate(pinna_bases_list, axis=0)
     all_dirs = np.concatenate(pinna_dirs_list, axis=0)
@@ -1101,8 +1114,8 @@ def build_forged_palm(
             )
         )
     foliage = concat_geo([part for part in frond_parts if part.vertex_count > 0])
-    if dwarf and foliage.vertex_count > 0:
-        # Keep every pinna above ground so fit_forged_parts never lifts the trunk off z = 0.
+    if foliage.vertex_count > 0:
+        # Keep every frond/pinna vertex above raw ground so fit_forged_parts never lifts the trunk off z = 0.
         foliage.pos[:, 2] = np.maximum(foliage.pos[:, 2], 1.0)
 
     # Recentre crown horizontally so fit_forged_parts sees cx == 0, cy == 0 and leaves the

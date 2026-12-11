@@ -221,13 +221,13 @@ class TestL32ConifersPalmsShrubsHedges:
     def test_palm_crown_is_layered_volume_with_short_pinnae_and_ringed_trunk(self) -> None:
         """#1209 follow-up: deep layered date-palm crown (depth ~0.35-0.45 x height,
         widest around mid-crown with a hanging lower skirt), compact pinnae
-        (<= 0.18 x radius and <= 140 cm at r=762), gentle kink-free ringed trunk
-        (<= 2% height lean + smooth centreline slope), dark closed crown boot with
-        bottom cap, and interior tuft blades anchored inside the boot across LODs."""
+        (<= 0.18 x radius and <= 140 cm at r=762), flat dorsal rachis normals
+        (no wind-flutter tube blink), gentle kink-free ringed trunk (<= 2% height
+        lean + smooth signed centreline slope), dark closed crown boot with bottom
+        cap, and emitted interior tuft roots anchored inside the emitted boot."""
         from open_garden_planner.core.plant_forge.woody import (
             _PALM_CORE_BLADES,
             _PALM_LOD,
-            _palm_crown_core_geo,
         )
 
         traits = traits_for(SpriteRef("categories", "palm"))
@@ -266,18 +266,24 @@ class TestL32ConifersPalmsShrubsHedges:
                     np.hypot(low_band[:, 0], low_band[:, 1]).max()
                 )
 
-                # Pinnae stay compact (<= 0.18 x radius and <= 140 cm on the 7.62 m Date Palm)
+                # Flat per-segment dorsal normals on rachis tubes (prevents ~1 Hz wind blink)
                 n_main, n_spear, _pp, r_segs, r_sides, _tr, t_sides, _pw, mode = _PALM_LOD[lod]
                 s_segs = max(2, r_segs - 2)
                 rachis_verts = (n_main * r_segs + n_spear * s_segs) * 2 * r_sides
+                rachis_nrm = fol.normals[:rachis_verts].reshape(-1, 2 * r_sides, 3)
+                assert float(np.max(np.ptp(rachis_nrm, axis=1))) < 1e-4, (height_cm, lod)
+                assert float(rachis_nrm[:, 0, 2].mean()) > 0.2, (height_cm, lod)
+
+                # Pinnae stay compact (<= 0.18 x radius and <= 140 cm on the 7.62 m Date Palm)
                 core_blades = _PALM_CORE_BLADES[lod]
                 core_verts = core_blades * 4
                 pin_pos = fol.positions[rachis_verts : len(fol.positions) - core_verts]
                 if mode == "folded":
                     pv = pin_pos.reshape(-1, 5, 3)
                     pin_lengths = np.linalg.norm(pv[:, 4] - pv[:, 0], axis=1)
-                    # Dorsal normals point upward on average (P2-1 cross-product orientation)
+                    # Dorsal normals point upward on average (P2-1 + matched dorsal root normal)
                     pin_nrm = fol.normals[rachis_verts : len(fol.normals) - core_verts].reshape(-1, 5, 3)
+                    assert float(pin_nrm[:, 0, 2].mean()) > 0.2, (height_cm, lod)
                     assert float(pin_nrm[:, 1, 2].mean()) > 0.2, (height_cm, lod)
                 elif mode == "diamond":
                     pv = pin_pos.reshape(-1, 4, 3)
@@ -289,27 +295,7 @@ class TestL32ConifersPalmsShrubsHedges:
                 assert longest_pinna <= 0.18 * radius_cm, (height_cm, lod, longest_pinna)
                 assert longest_pinna <= 140.0, (height_cm, lod, longest_pinna)
 
-                # P1-2: LOD1/LOD2 interior tuft blade roots lie strictly inside the boot envelope
-                if core_blades > 0:
-                    trunk_top_r = min(max(height_cm * 0.0086, radius_cm * 0.044, 1.5), 21.5) * 0.63
-                    boot_min_inradius = trunk_top_r * 0.50 * math.cos(math.pi / max(t_sides, 3))
-                    core_geo = _palm_crown_core_geo(
-                        height_cm * 0.74,
-                        height_cm * 0.095,
-                        radius_cm,
-                        trunk_top_r,
-                        n_blades=core_blades,
-                        traits=traits,
-                        base_az=0.0,
-                        rng=np.random.default_rng(101),
-                    )
-                    roots = core_geo.pos[0::4]
-                    root_r = np.hypot(roots[:, 0], roots[:, 1])
-                    assert float(root_r.max()) < boot_min_inradius, (
-                        height_cm, lod, float(root_r.max()), boot_min_inradius,
-                    )
-
-                # Gentle kink-free trunk: <= 2% height lean AND smooth centreline slope
+                # Gentle kink-free trunk: <= 2% height lean AND smooth signed centreline slope
                 wz_max = float(wood.positions[:, 2].max())
                 centres: list[tuple[float, np.ndarray]] = []
                 for zf in np.linspace(0.03, 0.80, 14):
@@ -319,10 +305,16 @@ class TestL32ConifersPalmsShrubsHedges:
                         centres.append((float(sl[:, 2].mean()), sl[:, :2].mean(axis=0)))
                 max_lean = max((float(np.hypot(c[0], c[1])) for _, c in centres), default=0.0)
                 assert max_lean <= 0.02 * height_cm, (height_cm, lod, max_lean)
+                slopes: list[tuple[float, float]] = []
                 for (z0, c0), (z1, c1) in zip(centres[:-1], centres[1:], strict=True):
                     dz = max(z1 - z0, 1e-3)
-                    slope = float(np.hypot(c1[0] - c0[0], c1[1] - c0[1]) / dz)
-                    assert slope <= 0.08, (height_cm, lod, z0, z1, slope)
+                    sx, sy = float((c1[0] - c0[0]) / dz), float((c1[1] - c0[1]) / dz)
+                    assert math.hypot(sx, sy) <= 0.08, (height_cm, lod, z0, z1, sx, sy)
+                    slopes.append((sx, sy))
+                for (sx0, sy0), (sx1, sy1) in zip(slopes[:-1], slopes[1:], strict=True):
+                    assert math.hypot(sx1 - sx0, sy1 - sy0) <= 0.05, (
+                        height_cm, lod, (sx0, sy0), (sx1, sy1),
+                    )
 
                 if lod in (LOD0, LOD1):
                     # Visible alternating leaf-scar relief + dark/tan tonal banding along shaft
@@ -332,7 +324,7 @@ class TestL32ConifersPalmsShrubsHedges:
                     shaft_luma = wood.colors[shaft_mask, :3].mean(axis=1)
                     assert float(shaft_luma.max() - shaft_luma.min()) >= 0.04, (height_cm, lod)
 
-                # P1-1: Dark closed crown boot sits in PART_WOOD with a downward-facing bottom cap
+                # P1-1: Dark closed crown boot sits in PART_WOOD with downward-facing bottom cap
                 boot_mask = wood.positions[:, 2] >= 0.94 * wz_max
                 assert np.any(boot_mask)
                 assert float(wood.colors[boot_mask, :3].mean()) < float(
@@ -352,6 +344,34 @@ class TestL32ConifersPalmsShrubsHedges:
                 assert int(boot_bottom_caps.sum()) >= t_sides, (
                     height_cm, lod, int(boot_bottom_caps.sum()), t_sides,
                 )
+
+                # P1-2: Emitted LOD1/LOD2 interior tuft roots lie strictly inside the emitted boot
+                if core_blades > 0:
+                    bot_pts = tri_pts[boot_bottom_caps].reshape(-1, 3)
+                    boot_z_lo = float(bot_pts[:, 2].mean())
+                    boot_axis = bot_pts[:, :2].mean(axis=0)
+                    boot_top_caps = (
+                        (tri_z >= wz_max - 1.0)
+                        & (tri_n[:, 2] > 0.99)
+                        & (tri_winding[:, 2] > 0.0)
+                    )
+                    assert int(boot_top_caps.sum()) >= t_sides
+                    top_pts = tri_pts[boot_top_caps].reshape(-1, 3)
+                    boot_z_hi = float(top_pts[:, 2].mean())
+                    top_ring_r = np.hypot(top_pts[:, 0] - boot_axis[0], top_pts[:, 1] - boot_axis[1])
+                    top_ring_r = top_ring_r[top_ring_r > 1.0]
+                    emitted_boot_inradius = float(top_ring_r.min()) * math.cos(
+                        math.pi / max(t_sides, 3)
+                    )
+                    emitted_roots = fol.positions[len(fol.positions) - core_verts :][0::4]
+                    root_r = np.hypot(
+                        emitted_roots[:, 0] - boot_axis[0], emitted_roots[:, 1] - boot_axis[1]
+                    )
+                    assert float(root_r.max()) < emitted_boot_inradius, (
+                        height_cm, lod, float(root_r.max()), emitted_boot_inradius,
+                    )
+                    assert boot_z_lo <= float(emitted_roots[:, 2].min()), (height_cm, lod)
+                    assert float(emitted_roots[:, 2].max()) <= boot_z_hi, (height_cm, lod)
 
             assert counts[2] < counts[1] < counts[0]
 
@@ -390,23 +410,45 @@ class TestL32ConifersPalmsShrubsHedges:
         assert 0.45 <= ratio <= 0.55, (base_rgb, dim_rgb, ratio)
 
     def test_palm_custom_trunk_share_moves_crown_and_trunk_top(self) -> None:
-        """P1-4: a custom crown.trunk_share visibly moves the crown/trunk top,
-        including on a narrow mature Mexican Fan Palm (3050 cm / 183 cm)."""
+        """P1-4: a custom crown.trunk_share visibly moves both the crown and the
+        trunk-to-boot joint, including on a narrow mature Mexican Fan Palm (3050 / 183)."""
         traits = traits_for(SpriteRef("categories", "palm"))
         low_share = replace(traits, crown=replace(traits.crown, trunk_share=0.50))
         high_share = replace(traits, crown=replace(traits.crown, trunk_share=0.85))
 
-        def crown_low_z(t, height_cm: float, radius_cm: float) -> float:
+        def crown_and_joint_z(t, height_cm: float, radius_cm: float) -> tuple[float, float]:
             parts = build_forged_palm(t, height_cm, radius_cm, seed=101, lod=LOD0)
+            wood = next(p.mesh for p in parts if p.name == PART_WOOD)
             fol = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
-            return float(fol.positions[:, 2].min())
+            wz_max = float(wood.positions[:, 2].max())
+            tri_pts = wood.positions[wood.indices]
+            tri_z = tri_pts[:, :, 2].mean(axis=1)
+            tri_n = wood.normals[wood.indices].mean(axis=1)
+            tri_w = np.cross(tri_pts[:, 1] - tri_pts[:, 0], tri_pts[:, 2] - tri_pts[:, 0])
+            caps = (tri_z >= 0.25 * wz_max) & (tri_n[:, 2] < -0.9) & (tri_w[:, 2] < 0.0)
+            assert int(caps.sum()) > 0
+            return float(fol.positions[:, 2].min()), float(tri_z[caps].mean())
 
         for h, r in ((3050.0, 183.0), (3050.0, 762.0)):
-            z_default = crown_low_z(traits, h, r)
-            z_low = crown_low_z(low_share, h, r)
-            z_high = crown_low_z(high_share, h, r)
+            z_default, j_default = crown_and_joint_z(traits, h, r)
+            z_low, j_low = crown_and_joint_z(low_share, h, r)
+            z_high, j_high = crown_and_joint_z(high_share, h, r)
             assert z_high - z_low > 0.15 * h, (h, r, z_low, z_high)
             assert abs(z_high - z_default) > 0.03 * h, (h, r, z_default, z_high)
+            assert j_high - j_low > 0.20 * h, (h, r, j_low, j_high)
+            assert abs(j_high - j_default) > 0.02 * h, (h, r, j_default, j_high)
+
+    def test_palm_low_custom_trunk_share_keeps_trunk_grounded(self) -> None:
+        """Wide palm with a low custom trunk_share (1000 / 749 / 0.35, seed 0) must keep
+        the trunk base grounded at z = 0 and all foliage above ground across all LODs."""
+        traits = traits_for(SpriteRef("categories", "palm"))
+        low_share = replace(traits, crown=replace(traits.crown, trunk_share=0.35))
+        for lod in (LOD0, LOD1, LOD2):
+            parts = build_forged_palm(low_share, 1000.0, 749.0, seed=0, lod=lod)
+            wood = next(p.mesh for p in parts if p.name == PART_WOOD)
+            fol = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+            assert float(wood.positions[:, 2].min()) <= 1e-4, (lod, float(wood.positions[:, 2].min()))
+            assert float(fol.positions[:, 2].min()) >= 0.0, (lod, float(fol.positions[:, 2].min()))
 
     @pytest.mark.parametrize("sprite", L32_SPRITES, ids=lambda s: f"{s.group}/{s.name}")
     def test_lod_triangle_caps_and_ordering(self, sprite: SpriteRef) -> None:

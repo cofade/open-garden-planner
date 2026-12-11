@@ -426,23 +426,26 @@ but its mass sat in one shallow layer, and the lower fronds were hidden inside t
 middle ones. A crown is not a rosette.
 
 **Decision.** The palm crown is a deep, tiered dome. Four interleaved whorls attach over
-a crown boot (2.2-2.9 m, about 0.095 x height on the tested 25-30.5 m Date Palms; capped
-at `0.52 x radius`, so 95.2 cm raw on the narrow 3050 / 183 cm Mexican Fan Palm). For
-the bundled `trunk_share` default (0.62), automatic placement sets the trunk top at about
-0.74 x height on the tested Date Palms; a custom saved `crown.trunk_share` overrides that
-directly before fitting (`height x trunk_share`, clamped to 0.35-0.92 x height) so narrow
-palms also move visibly. At LOD0, 15 old skirt fronds hang from the bottom of the boot
-(`elev0` -0.10..0.15 rad, `bend` 1.5-1.8, arc 1.00-1.15 x radius), 19 wide middle fronds
-arch from 0.30-0.62, 14 young fronds bridge 0.64-0.86, and 9 upright spears close the
-top. Fronds use golden-angle phyllotaxis and an integrated arch
-(`theta(s) = elev0 - bend * s**p`) with a small azimuthal twist and upward dorsal frame
-(`tangent x side`). Pinnae are 0.165 x radius raw (fitted max ~0.96-1.02 m at r=625 cm
-and ~1.18-1.24 m at the 7.62 m Date Palm), 42/26/11 pairs per side at LOD0/LOD1/LOD2,
-angled forward in a V; LOD0 folds them (5 vertices / 4 triangles), LOD1 uses diamonds
-plus a 54-blade dark interior tuft, and LOD2 uses one-triangle serrated plume blades plus
-a 32-blade dark interior tuft whose blade roots stay inside the boot's inscribed radius.
-The crown is recentred before the trunk is built, so `fit_forged_parts` sees `cx == cy == 0`
-and its 18 %-height collar cannot kink the trunk.
+a crown boot (2.2-2.9 m, about 0.095 x height on the tested 25-30.5 m Date Palms; under
+automatic placement capped at `0.52 x radius`, so 95.2 cm raw on the narrow 3050 / 183 cm
+Mexican Fan Palm, whereas a custom 0.85 `trunk_share` grows that raw boot to 329.4 cm to
+fill the requested head room). For the bundled `trunk_share` default (0.62), automatic
+placement sets the trunk top at about 0.74 x height on the tested Date Palms; a custom
+saved `crown.trunk_share` overrides that directly before fitting (`height x trunk_share`,
+clamped to 0.35-0.92 x height) so narrow palms also move visibly, while every frond and
+pinna vertex is clamped above raw ground (`z >= 2.0 cm` on rachis nodes, `>= 1.0 cm` on
+final foliage) so low custom shares never lift the trunk base off `z = 0`. At LOD0, 15 old
+skirt fronds hang from the bottom of the boot (`elev0` -0.10..0.15 rad, `bend` 1.5-1.8,
+arc 1.00-1.15 x radius), 19 wide middle fronds arch from 0.30-0.62, 14 young fronds bridge
+0.64-0.86, and 9 upright spears close the top. Fronds use golden-angle phyllotaxis and an
+integrated arch (`theta(s) = elev0 - bend * s**p`) with a small azimuthal twist and upward
+dorsal frame (`tangent x side`). Pinnae are 0.165 x radius raw (fitted max ~0.96-1.02 m at
+r=625 cm and ~1.18-1.24 m at the 7.62 m Date Palm), 42/26/11 pairs per side at
+LOD0/LOD1/LOD2, angled forward in a V; LOD0 folds them (5 vertices / 4 triangles), LOD1
+uses diamonds plus a 54-blade dark interior tuft, and LOD2 uses one-triangle serrated plume
+blades plus a 32-blade dark interior tuft whose blade roots stay inside the boot's inscribed
+radius. The crown is recentred before the trunk is built, so `fit_forged_parts` sees
+`cx == cy == 0` and its 18 %-height collar cannot kink the trunk.
 
 The bright crown-shaft frustum is gone. A dark olive-brown crown boot with clasping
 frond-base wedges lives in `PART_WOOD`, capped at both top and bottom (`cylinder_geo`
@@ -463,19 +466,23 @@ sun/shade caster path `crown_shadow_shell` is untouched (the forge change does n
 the sun map's crown shell). The three bundled palms still share `categories/palm`, so
 the narrow Mexican Fan Palm gets the same pinnate crown; a species-specific palmate fan
 would need its own species recipe/sprite and is not claimed here. The opening camera can
-still crop a mature 30 m palm (#1223). Wind sway uses `fit_forged_parts`'s `z / height`
-weight and `foliage.vert`'s position-based sway, while rachis radial root normals and
-`uv.y = 0` keep pinnae locked to their stems under flutter.
+still crop a mature 30 m palm (#1223). Wind sway is computed by `foliage.vert` directly
+from vertex position (`v.y / h` and `length(v.xz) / r`) and uses `UV.y` for flutter phase;
+each rachis segment and its pinna roots share a flat per-segment dorsal normal
+(`tangent x side`) with `uv.y = 0`, so normal-aligned flutter translates the stem and
+leaflet roots rigidly together instead of inflating/inverting the thin tube and causing
+a ~1 Hz bright/dark stem blink.
 
 **Pinned by** `tests/unit/test_plant_forge_l32.py::test_palm_crown_is_layered_volume_with_short_pinnae_and_ringed_trunk`
-(deep layered volume, widest band above low band, 0.18 r / 140 cm pinna bound, upward
-dorsal pinna normals, kink-free trunk centreline slope, closed boot bottom cap, interior
-tuft roots inside the boot, budget ordering),
+(deep layered volume, widest band above low band, flat dorsal rachis and upward pinna
+normals, 0.18 r / 140 cm pinna bound, kink-free trunk centreline signed slope, closed
+boot bottom cap, emitted interior tuft roots inside the emitted boot, budget ordering),
 `test_palm_custom_bark_color_and_shade_drive_trunk_color`,
-`test_palm_custom_trunk_share_moves_crown_and_trunk_top`, and the older palm tests:
-`test_a_palm_crown_is_pinnate_feathers_not_a_few_cards`,
+`test_palm_custom_trunk_share_moves_crown_and_trunk_top` (lowest foliage and actual
+trunk-to-boot joint), `test_palm_low_custom_trunk_share_keeps_trunk_grounded`, and the
+older palm tests: `test_a_palm_crown_is_pinnate_feathers_not_a_few_cards`,
 `test_a_palm_recipe_trunk_ratio_still_thins_the_trunk`,
 `test_a_dwarf_palm_is_trunkless_and_a_tall_palm_is_not`, the LOD caps/ordering and the
 catalog Date Palm integration test. The renders that judged it are `palm_hero_lod0/1/2.png`,
-`palm_low_lod0/1/2.png`, `palm_side_lod0.png` and `palm_top_lod0.png` from the scratch
-forge driver (not committed).
+`palm_low_lod0/1/2.png`, `palm_side_lod0.png`, `palm_top_lod0.png` and wind-time capture
+sequences from the scratch forge driver (not committed).
