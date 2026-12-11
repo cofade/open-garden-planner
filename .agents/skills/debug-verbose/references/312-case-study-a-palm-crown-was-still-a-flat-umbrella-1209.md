@@ -33,9 +33,11 @@ green and the crown's depth/width measured 0.50.
   skirt fronds hang from the boot bottom (`elev0` -0.10..0.15, `bend` 1.5-1.8, arc
   1.00-1.15 r), middle fronds form the widest ring, young fronds rise, and upright spears
   close the top (48+9 / 32+7 / 14+3 main+spear fronds at LOD0/1/2); pinnae 0.165 r raw
-  with 42/26/11 pairs per side, flat per-segment dorsal normals (`tangent x side`) on
-  both rachis tubes and pinna roots so `foliage.vert`'s normal-aligned flutter moves them
-  together without inflating/inverting the thin stems (~1 Hz blink), folded at LOD0,
+  with 42/26/11 pairs per side, shared per-node dorsal normals (`node_up`, averaged from
+  adjacent segment `tangent x side` normals) assigned uniformly per rachis ring and
+  interpolated onto each pinna root at its `s` so `foliage.vert`'s normal-aligned flutter
+  moves adjacent stem segments and leaflet roots together with zero joint separation and
+  without inflating/inverting the thin stems (~1 Hz blink), folded at LOD0,
   diamonds plus a 54-blade dark interior tuft at LOD1, serrated plumes plus a 32-blade
   dark interior tuft at LOD2 (emitted tuft roots anchored inside the emitted boot's
   inscribed radius). The crown is recentred before the trunk, so the fit's 18 %-height
@@ -50,15 +52,17 @@ green and the crown's depth/width measured 0.50.
   Ring bands must be thin grooves; a 1.8 % radius zigzag is too smooth, but a 33 cm dark
   band is a different defect. Thin tubes placed in `PART_FOLIAGE` must not carry radial
   normals: `foliage.vert` displaces vertices along `NORMAL`, which inflates and turns a
-  thin radial tube inside-out under `NoCulling` two-sided lighting at flutter frequency.
+  thin radial tube inside-out under `NoCulling` two-sided lighting at flutter frequency;
+  adjacent segment rings must also share the node normal so joints do not pull apart.
 - **Regression pins.** The new
   `tests/unit/test_plant_forge_l32.py::test_palm_crown_is_layered_volume_with_short_pinnae_and_ringed_trunk`
-  (deep layered volume, widest band above low band, flat dorsal rachis and upward pinna
-  normals, <= 0.18 r / 140 cm pinnae, kink-free trunk centreline signed slope, closed boot
-  bottom cap, emitted tuft roots inside the emitted boot, budget ordering),
+  (deep layered volume, widest band above low band, uniform per-ring dorsal rachis and
+  upward pinna normals, <= 0.18 r / 140 cm pinnae, kink-free trunk centreline signed slope,
+  closed boot bottom cap, emitted tuft roots inside the emitted boot, budget ordering),
   `test_palm_custom_bark_color_and_shade_drive_trunk_color`,
   `test_palm_custom_trunk_share_moves_crown_and_trunk_top`,
-  `test_palm_low_custom_trunk_share_keeps_trunk_grounded`, plus the older palm crown, LOD
+  `test_palm_low_custom_trunk_share_keeps_trunk_grounded`,
+  `test_palm_rachis_joints_and_pinna_roots_share_wind_flutter_normals`, plus the older palm crown, LOD
   caps/ordering and dwarf/tall tests. The renders that judged it are the scratch driver's
   `palm_hero_lod0/1/2.png`, `palm_low_lod0/1/2.png`, `palm_side_lod0.png`,
   `palm_top_lod0.png` and wind-time sequences (not committed).

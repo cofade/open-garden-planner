@@ -266,13 +266,13 @@ class TestL32ConifersPalmsShrubsHedges:
                     np.hypot(low_band[:, 0], low_band[:, 1]).max()
                 )
 
-                # Flat per-segment dorsal normals on rachis tubes (prevents ~1 Hz wind blink)
+                # Uniform per-ring dorsal normals on rachis tubes (prevents ~1 Hz wind blink)
                 n_main, n_spear, _pp, r_segs, r_sides, _tr, t_sides, _pw, mode = _PALM_LOD[lod]
                 s_segs = max(2, r_segs - 2)
                 rachis_verts = (n_main * r_segs + n_spear * s_segs) * 2 * r_sides
-                rachis_nrm = fol.normals[:rachis_verts].reshape(-1, 2 * r_sides, 3)
-                assert float(np.max(np.ptp(rachis_nrm, axis=1))) < 1e-4, (height_cm, lod)
-                assert float(rachis_nrm[:, 0, 2].mean()) > 0.2, (height_cm, lod)
+                rachis_nrm = fol.normals[:rachis_verts].reshape(-1, 2, r_sides, 3)
+                assert float(np.max(np.ptp(rachis_nrm, axis=2))) < 1e-4, (height_cm, lod)
+                assert float(rachis_nrm[:, :, 0, 2].mean()) > 0.2, (height_cm, lod)
 
                 # Pinnae stay compact (<= 0.18 x radius and <= 140 cm on the 7.62 m Date Palm)
                 core_blades = _PALM_CORE_BLADES[lod]
@@ -449,6 +449,84 @@ class TestL32ConifersPalmsShrubsHedges:
             fol = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
             assert float(wood.positions[:, 2].min()) <= 1e-4, (lod, float(wood.positions[:, 2].min()))
             assert float(fol.positions[:, 2].min()) >= 0.0, (lod, float(fol.positions[:, 2].min()))
+
+    def test_palm_rachis_joints_and_pinna_roots_share_wind_flutter_normals(self) -> None:
+        """Rachis segment joints share node dorsal normals (zero joint opening under
+        foliage.vert flutter) and pinna roots interpolate those same node normals on
+        twisted fronds across LOD0/LOD1/LOD2, including the narrow Mexican Fan Palm."""
+        from open_garden_planner.core.plant_forge.woody import _PALM_CORE_BLADES, _PALM_LOD
+
+        traits = traits_for(SpriteRef("categories", "palm"))
+        for height_cm, radius_cm in ((2500.0, 625.0), (3050.0, 762.0), (3050.0, 183.0)):
+            for lod in (LOD0, LOD1, LOD2):
+                parts = build_forged_palm(traits, height_cm, radius_cm, seed=101, lod=lod)
+                fol = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+                n_main, n_spear, pp, r_segs, r_sides, _tr, _ts, _pw, mode = _PALM_LOD[lod]
+                s_segs = max(2, r_segs - 2)
+                r_s = max(int(r_sides), 3)
+                verts_per_seg = 2 * r_s
+
+                cursor = 0
+                frond_ranges: list[tuple[int, int]] = []
+                for f_segs in [r_segs] * n_main + [s_segs] * n_spear:
+                    end = cursor + f_segs * verts_per_seg
+                    frond_ranges.append((cursor, f_segs))
+                    f_pos = fol.positions[cursor:end].reshape(f_segs, 2, r_s, 3)
+                    f_nrm = fol.normals[cursor:end].reshape(f_segs, 2, r_s, 3)
+                    # Every ring keeps a uniform normal (no radial tube inflation/inversion)
+                    assert float(np.max(np.ptp(f_nrm, axis=2))) < 1e-4, (height_cm, radius_cm, lod)
+                    # Adjacent segment rings at each joint share centre, normal, and flutter offset
+                    for j in range(f_segs - 1):
+                        c_end = f_pos[j, 1].mean(axis=0)
+                        c_start = f_pos[j + 1, 0].mean(axis=0)
+                        assert float(np.linalg.norm(c_end - c_start)) < 1e-3, (
+                            height_cm, radius_cm, lod, j,
+                        )
+                        n_end = f_nrm[j, 1, 0]
+                        n_start = f_nrm[j + 1, 0, 0]
+                        nd = float(np.linalg.norm(n_end - n_start))
+                        assert nd < 1e-5, (height_cm, radius_cm, lod, j, nd)
+                        amp = 0.005 * height_cm * 0.25 * min(max(float(c_end[2]) / height_cm, 0.0), 1.0)
+                        assert amp * nd < 1e-4, (height_cm, radius_cm, lod, j, amp * nd)
+                    cursor = end
+
+                # Every pinna root normal matches the interpolated rachis node normal at the same s
+                core_verts = _PALM_CORE_BLADES[lod] * 4
+                v_per_pin = {"folded": 5, "diamond": 4, "serrated": 3}[mode]
+                pin_nrm = fol.normals[cursor : len(fol.normals) - core_verts].reshape(
+                    -1, v_per_pin, 3
+                )
+                root_slots = (0, 1) if mode == "serrated" else (0,)
+
+                n_old = max(4, round(n_main * 0.31))
+                n_mid = max(5, round(n_main * 0.40))
+                n_young = max(3, n_main - n_old - n_mid)
+                frond_pin_specs = (
+                    [(0.13, pp)] * n_old
+                    + [(0.14, pp)] * n_mid
+                    + [(0.12, max(6, int(pp * 0.90)))] * n_young
+                    + [(0.07, max(5, int(pp * 0.55)))] * n_spear
+                )
+                p_cursor = 0
+                for (start, f_segs), (s_start, f_pinnae) in zip(
+                    frond_ranges, frond_pin_specs, strict=True
+                ):
+                    f_nrm = fol.normals[start : start + f_segs * verts_per_seg].reshape(
+                        f_segs, 2, r_s, 3
+                    )
+                    sp = np.linspace(s_start, 0.96, f_pinnae)
+                    pos_f = np.clip(sp, 1e-6, 1.0) * f_segs
+                    seg_idx = np.minimum(pos_f.astype(int), f_segs - 1)
+                    seg_frac = (pos_f - seg_idx)[:, None]
+                    r_interp = f_nrm[seg_idx, 0, 0] * (1.0 - seg_frac) + f_nrm[seg_idx, 1, 0] * seg_frac
+                    r_interp /= np.maximum(np.linalg.norm(r_interp, axis=1, keepdims=True), 1e-12)
+                    for _side in range(2):
+                        for slot in root_slots:
+                            rn = pin_nrm[p_cursor : p_cursor + f_pinnae, slot, :]
+                            max_diff = float(np.linalg.norm(rn - r_interp, axis=1).max())
+                            assert max_diff < 0.015, (height_cm, radius_cm, lod, max_diff)
+                        p_cursor += f_pinnae
+                assert p_cursor == len(pin_nrm)
 
     @pytest.mark.parametrize("sprite", L32_SPRITES, ids=lambda s: f"{s.group}/{s.name}")
     def test_lod_triangle_caps_and_ordering(self, sprite: SpriteRef) -> None:

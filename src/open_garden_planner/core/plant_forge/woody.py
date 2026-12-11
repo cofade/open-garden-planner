@@ -978,6 +978,22 @@ def build_forged_palm(
         node_r = r0_f * (1.0 - 0.80 * (s_nodes**0.85))
         node_r = np.maximum(node_r, 0.35)
 
+        seg_axis = pts[1:] - pts[:-1]
+        seg_len = np.linalg.norm(seg_axis, axis=1)
+        seg_keep = seg_len > 1e-5
+        seg_tan = normalize_vec(seg_axis)
+        seg_az = 0.5 * (az_nodes[:-1] + az_nodes[1:])
+        seg_side = np.column_stack([-np.sin(seg_az), np.cos(seg_az), np.zeros(f_segs)])
+        seg_up = normalize_vec(np.cross(seg_tan, seg_side))
+        # Shared dorsal normal per rachis node: adjacent segment rings share the exact joint
+        # flutter direction under foliage.vert, while uniform per-ring normals prevent ~1 Hz
+        # radial tube inflation/inversion blinking.
+        node_up = np.empty((f_segs + 1, 3), dtype=np.float64)
+        node_up[0] = seg_up[0]
+        node_up[-1] = seg_up[-1]
+        if f_segs > 1:
+            node_up[1:-1] = normalize_vec(seg_up[:-1] + seg_up[1:])
+
         rachis_geo = frustum_tubes(
             pts[:-1],
             pts[1:],
@@ -992,19 +1008,11 @@ def build_forged_palm(
             ),
         )
         if rachis_geo.vertex_count > 0:
-            # Replace radial cylinder normals with a flat per-segment dorsal normal (frond_up):
-            # prevents foliage.vert's normal-aligned flutter from inflating/inverting the thin
-            # rachis tube and eliminates the ~1 Hz bright/dark highlight flash along swaying stems.
-            seg_axis = pts[1:] - pts[:-1]
-            seg_len = np.linalg.norm(seg_axis, axis=1)
-            seg_keep = seg_len > 1e-5
-            seg_tan = seg_axis[seg_keep] / seg_len[seg_keep, None]
-            seg_az = 0.5 * (az_nodes[:-1] + az_nodes[1:])[seg_keep]
-            seg_side = np.column_stack([-np.sin(seg_az), np.cos(seg_az), np.zeros(len(seg_az))])
-            seg_up = normalize_vec(np.cross(seg_tan, seg_side))
-            rachis_geo.nrm = np.repeat(
-                seg_up.astype(np.float32), 2 * max(int(rachis_sides), 3), axis=0
-            )
+            r_s = max(int(rachis_sides), 3)
+            m_kept = int(seg_keep.sum())
+            n0 = np.broadcast_to(node_up[:-1][seg_keep][:, None, :], (m_kept, r_s, 3))
+            n1 = np.broadcast_to(node_up[1:][seg_keep][:, None, :], (m_kept, r_s, 3))
+            rachis_geo.nrm = np.concatenate([n0, n1], axis=1).reshape(-1, 3).astype(np.float32)
             rachis_geo.uv[:, 1] = 0.0
             frond_parts.append(rachis_geo)
 
@@ -1033,10 +1041,12 @@ def build_forged_palm(
 
         az_p = az_nodes[seg_idx] * (1.0 - seg_frac[:, 0]) + az_nodes[seg_idx + 1] * seg_frac[:, 0]
         side_v = np.column_stack([-np.sin(az_p), np.cos(az_p), np.zeros(f_pinnae)])
-        # Dorsal-up vector perpendicular to the rachis chord (tangent x side_v = +z on outward chords).
-        # Both the rachis tube and each pinna root share this normal so wind flutter moves stem
-        # and leaflet roots rigidly together without opening/closing gaps or flashing the stem.
+        # Local dorsal-up for blade orientation/lift; pinna root flutter normals interpolate the
+        # exact same rachis node normals used by the tube rings so twisted fronds stay locked.
         frond_up = normalize_vec(np.cross(tangents, side_v))
+        root_up = normalize_vec(
+            node_up[seg_idx] * (1.0 - seg_frac) + node_up[seg_idx + 1] * seg_frac
+        )
 
         root_offset = np.maximum(local_r * 0.45, 0.08)[:, None]
 
@@ -1072,7 +1082,7 @@ def build_forged_palm(
             pinna_wid_list.append(widths)
             pinna_hf_list.append(raw_hf)
             pinna_df_list.append(raw_df)
-            pinna_root_n_list.append(frond_up)
+            pinna_root_n_list.append(root_up)
 
     all_bases = np.concatenate(pinna_bases_list, axis=0)
     all_dirs = np.concatenate(pinna_dirs_list, axis=0)

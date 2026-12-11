@@ -468,18 +468,21 @@ the narrow Mexican Fan Palm gets the same pinnate crown; a species-specific palm
 would need its own species recipe/sprite and is not claimed here. The opening camera can
 still crop a mature 30 m palm (#1223). Wind sway is computed by `foliage.vert` directly
 from vertex position (`v.y / h` and `length(v.xz) / r`) and uses `UV.y` for flutter phase;
-each rachis segment and its pinna roots share a flat per-segment dorsal normal
-(`tangent x side`) with `uv.y = 0`, so normal-aligned flutter translates the stem and
-leaflet roots rigidly together instead of inflating/inverting the thin tube and causing
-a ~1 Hz bright/dark stem blink.
+each rachis node carries a shared dorsal normal (`node_up`, averaged from adjacent
+segment `tangent x side` normals) assigned uniformly to the start/end rings meeting at
+that joint, and each pinna root interpolates those same rachis node normals at its `s`
+with `uv.y = 0`, so normal-aligned flutter moves adjacent stem segments and leaflet roots
+together with zero joint separation and without inflating/inverting the thin tube (~1 Hz
+stem blink).
 
 **Pinned by** `tests/unit/test_plant_forge_l32.py::test_palm_crown_is_layered_volume_with_short_pinnae_and_ringed_trunk`
-(deep layered volume, widest band above low band, flat dorsal rachis and upward pinna
-normals, 0.18 r / 140 cm pinna bound, kink-free trunk centreline signed slope, closed
+(deep layered volume, widest band above low band, uniform per-ring dorsal rachis and upward
+pinna normals, 0.18 r / 140 cm pinna bound, kink-free trunk centreline signed slope, closed
 boot bottom cap, emitted interior tuft roots inside the emitted boot, budget ordering),
 `test_palm_custom_bark_color_and_shade_drive_trunk_color`,
 `test_palm_custom_trunk_share_moves_crown_and_trunk_top` (lowest foliage and actual
-trunk-to-boot joint), `test_palm_low_custom_trunk_share_keeps_trunk_grounded`, and the
+trunk-to-boot joint), `test_palm_low_custom_trunk_share_keeps_trunk_grounded`,
+`test_palm_rachis_joints_and_pinna_roots_share_wind_flutter_normals`, and the
 older palm tests: `test_a_palm_crown_is_pinnate_feathers_not_a_few_cards`,
 `test_a_palm_recipe_trunk_ratio_still_thins_the_trunk`,
 `test_a_dwarf_palm_is_trunkless_and_a_tall_palm_is_not`, the LOD caps/ordering and the
