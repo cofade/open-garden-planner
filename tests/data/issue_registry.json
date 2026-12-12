@@ -294,6 +294,11 @@
     "state": "OPEN",
     "title": "3D LOD: add the cancellation regression for a date tour's flight end (#1225 review)"
   },
+  "1228": {
+    "is_pr": true,
+    "state": "OPEN",
+    "title": "fix(package): render truth and resilience (#1226, #1083, #1084; #1176 P1-9)"
+  },
   "16": {
     "is_pr": true,
     "state": "MERGED",
