@@ -295,6 +295,7 @@ class WorkspaceCaptureCoordinator(QObject):
         #: (#1225 review round 9).
         self._tour_date_range: tuple[Any, Any] | None = None
         self._flight_end_check: Callable[[Any], None] | None = None
+        self._flight_failed_check: Callable[[str], None] | None = None
         self._flight_end_token: object | None = None
         #: The run waits for a view that gives no frame (the pane is hidden), and the
         #: run's last frame is out (too late to cancel) - what the notice and an agent read.
@@ -1097,10 +1098,16 @@ class WorkspaceCaptureCoordinator(QObject):
 
     def _disconnect_flight_check(self) -> None:
         check, self._flight_end_check = self._flight_end_check, None
+        failed, self._flight_failed_check = self._flight_failed_check, None
         controller = self._get_controller()
-        if check is not None and controller is not None:
+        if controller is None:
+            return
+        if check is not None:
             with contextlib.suppress(TypeError, RuntimeError):
                 controller.applied.disconnect(check)
+        if failed is not None:
+            with contextlib.suppress(TypeError, RuntimeError):
+                controller.failed.disconnect(failed)
 
     def _cancel_pending_flight_end(self) -> None:
         """Drop a restore waiter from an earlier tour (a new run owns the flight now)."""
@@ -1161,6 +1168,17 @@ class WorkspaceCaptureCoordinator(QObject):
 
         self._flight_end_check = finish_if_current
         controller.applied.connect(finish_if_current)
+
+        def failed_check(_message: str) -> None:
+            # a newer read that never applies (a failed read) must not keep the flight
+            # active when the installed snapshot is already the owner's date
+            now = current_date()
+            last = getattr(controller, "last_snapshot_tick", None)
+            if now is not None and last is not None and getattr(last, "pass_date", None) == now:
+                finish()
+
+        self._flight_failed_check = failed_check
+        controller.failed.connect(failed_check)
         QTimer.singleShot(0, finish_if_current)
 
     def _finish_flight_now(self, token: object) -> None:
