@@ -1225,9 +1225,9 @@ def growth_heights_cm(
     grown height would swap a mesh mid-recording even though the camera never moved
     (#1225 review). ``core.growth_model`` grows a plant linearly from its current to its
     mature height, so the range's two ends bound every frame. The flight uses the tallest
-    for the LOD reach and the shortest midpoint as the closest point the plant comes to an
-    eye (``ForgeWorker.fly_path(heights_cm=...)``). Only plant kinds are read; a plant
-    without a resolvable height is left to the record's own estimate."""
+    for the LOD reach and clamps each eye's height into the midpoint span for the
+    distance (``ForgeWorker.fly_path(heights_cm=...)``). Only plant kinds are read; a
+    plant without a resolvable height is left to the record's own estimate."""
     heights: dict[str, tuple[float, float]] = {}
     for item in scene.items():
         object_type = getattr(item, "object_type", None)

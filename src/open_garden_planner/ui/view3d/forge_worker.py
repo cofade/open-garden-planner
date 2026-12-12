@@ -91,6 +91,10 @@ class ForgeWorker:
         #: the grown dates of a date tour must not change the owner's own view.
         self._camera_lod_saved: dict[str, int] | None = None
         self._restoring_flight = False
+        #: #1225 review round 8: no live-band write until the restored-date snapshot
+        #: arrives, so a camera move between the cleanup and that snapshot cannot record
+        #: the tour's grown height in the owner's view.
+        self._await_restored_snapshot = False
         #: #736: the cameras of an agent's pictures - each plant may take the finer
         #: detail one of them asks for, never a coarser one (``agent_eyes``)
         self._agent_eyes: NDArray[np.float64] | None = None
@@ -258,7 +262,11 @@ class ForgeWorker:
             blossoms_on_wood=self._blossoms_on_wood(record),
             bloom=bloom,
             height_cm=current_height,
-            record_camera=not has_path and not self._restoring_flight,
+            record_camera=(
+                not has_path
+                and not self._restoring_flight
+                and not self._await_restored_snapshot
+            ),
             force_lod=None,
             path_point_xyz=(px, py, path_z),
             path_height_cm=path_height,
@@ -475,6 +483,7 @@ class ForgeWorker:
         if force_lod is not None:
             self._force_lod = validate_lod(force_lod)
 
+        self._await_restored_snapshot = False
         self._plan_date = plan_date
         self._latitude_deg = float(latitude_deg)
 
@@ -559,10 +568,10 @@ class ForgeWorker:
         ``heights_cm`` (#1225 review) is each plant's (shortest, tallest) height over the
         tour's date range: a date tour regrows its plants under fixed eyes, and selecting
         from each frame's grown height would swap a mesh mid-recording (a 3 m tree growing
-        to 5 m at 60 m crossed LOD2 -> LOD1 without the camera moving). The shortest
-        midpoint is the closest point the plant comes to an eye, the tallest gives the
-        reach; a plant not named here uses its current height. A plain number is taken as
-        both ends.
+        to 5 m at 60 m crossed LOD2 -> LOD1 without the camera moving). The tallest
+        height gives the reach; each eye's height clamped into the midpoint span gives the
+        closest point the plant comes to that eye. A plant not named here uses its current
+        height. A plain number is taken as both ends.
 
         Ending a flight also drops the flight's own in-flight build (``_epoch``): its LOD came
         from a camera that has gone, and applying it would leave that one plant fine until the
@@ -596,6 +605,9 @@ class ForgeWorker:
         for record in list(self._latest_records.values()):
             self.submit_record(record, lod=self._force_lod)
         self._restoring_flight = False
+        if ending:
+            # no live-band write until the restored-date snapshot is admitted (#1225 r8)
+            self._await_restored_snapshot = True
 
     def agent_eyes(self, eyes: Sequence[tuple[float, float, float]] | None) -> None:
         """An agent's picture is to be taken from ``eyes`` (#736, ADR-034 addendum): each

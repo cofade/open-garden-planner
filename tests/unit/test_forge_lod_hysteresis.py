@@ -26,6 +26,7 @@ from open_garden_planner.core.plant_forge import (
 )
 from open_garden_planner.core.plant_forge.lod import (
     LOD_HOLD_BAND,
+    LodSelector,
     lod_reaches,
     select_lod,
     select_lod_held,
@@ -194,11 +195,31 @@ def test_a_date_tour_leaves_the_views_own_lod_after_it_ends() -> None:
     assert _lod(worker) == LOD1
     worker.fly_path(None)
     worker.drain()
+    # a camera move between the cleanup and the restored-date snapshot must not write the
+    # grown record into the live band either
+    worker.update_camera((5_700.0, 0.0, 150.0))
+    worker.drain()
     # the clock is restored to the original date: the view returns to its own LOD2
     worker.submit_snapshot([record])
     worker.drain()
     assert _lod(worker) == LOD2, "the tour left its grown date's LOD held in the live camera"
     worker.shutdown()
+
+
+def test_a_flights_bloom_does_not_write_the_live_blossom_band() -> None:
+    """#1225 review round 8, P1: a tour's bloom dates must not take the blossom reach in
+    the live memory. A 4.2 m cherry at 22 m is LOD1 below the bloom band; a 0.20 flight
+    frame would take the 24 m reach and, without the guard, keep LOD0 after it."""
+    sel = LodSelector()
+    def at(bloom: float, *, record_camera: bool = True) -> int:
+        return sel.select(
+            "cherry", 2_200.0, (0.0, 0.0, 0.0),
+            blossoms_on_wood=True, bloom=bloom, height_cm=420.0,
+            record_camera=record_camera,
+        )
+    assert at(0.10) == LOD1
+    assert at(0.20, record_camera=False) == LOD0
+    assert at(0.10) == LOD1, "the flight's bloom was written into the live blossom band"
 
 
 def test_a_flight_measures_from_the_closest_midpoint_of_its_height_span() -> None:

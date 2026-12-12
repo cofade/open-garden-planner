@@ -242,12 +242,17 @@ class LodSelector:
         blossoms_on_wood: bool,
         bloom: float,
         height_cm: float = 0.0,
+        update_memory: bool = True,
     ) -> float:
-        """How far *item_id* keeps LOD0 for the view camera and agent cameras."""
+        """How far *item_id* keeps LOD0 for the view camera and agent cameras.
+
+        ``update_memory=False`` reads the bloom band without writing it: a flight's dates
+        are not the owner's view (#1225 review round 8)."""
         floor = LOD0_MAX_DISTANCE_CM
         if blossoms_on_wood:
             held = blossom_reach_held(bloom, self._blossom_held.get(item_id))
-            self._blossom_held[item_id] = held
+            if update_memory:
+                self._blossom_held[item_id] = held
             if held:
                 floor = BLOSSOM_LOD0_MAX_DISTANCE_CM
         return max(floor, LOD0_REACH_PLANT_HEIGHTS * max(float(height_cm), 0.0))
@@ -287,7 +292,11 @@ class LodSelector:
         if force_lod is not None:
             return force_lod
         reach = self.lod0_reach(
-            item_id, blossoms_on_wood=blossoms_on_wood, bloom=bloom, height_cm=height_cm
+            item_id,
+            blossoms_on_wood=blossoms_on_wood,
+            bloom=bloom,
+            height_cm=height_cm,
+            update_memory=record_camera,
         )
         camera_lod = select_lod_held(
             dist_cm,
