@@ -247,9 +247,12 @@ def test_a_flight_does_not_prune_the_live_blossom_hold() -> None:
     worker.drain()
     worker.submit_snapshot([record], camera_pos=(2_200.0, 0.0, eye_z), plan_date=inside)
     worker.drain()
-    assert _lod(worker) == LOD0, "the flight pruned the live blossom hold"
+    assert _lod(worker) == LOD0
     worker.fly_path(None)
     worker.drain()
+    worker.submit_snapshot([record], camera_pos=(2_200.0, 0.0, eye_z), plan_date=inside)
+    worker.drain()
+    assert _lod(worker) == LOD0, "the flight pruned the live blossom hold"
     worker.shutdown()
 
 

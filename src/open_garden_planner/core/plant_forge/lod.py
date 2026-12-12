@@ -200,29 +200,42 @@ class LodSelector:
     """
 
     def __init__(self) -> None:
-        self._camera_lod: dict[str, int] = {}
+        #: The hold band per (item, 50 cm height bucket) (#1225 review round 10): a date
+        #: tour's grown heights must not overwrite the owner's own date's history.
+        self._camera_lod: dict[tuple[str, int], int] = {}
+        self._camera_by_item: dict[str, int] = {}
         self._blossom_held: dict[str, bool] = {}
+
+    @staticmethod
+    def _camera_bucket(height_cm: float) -> int:
+        """A coarse height bucket for the camera memory (50 cm; growth shares it)."""
+        return int(max(float(height_cm), 0.0) // 50.0)
 
     @property
     def camera_lod(self) -> Mapping[str, int]:
         """Read-only view of the last LOD chosen by the view camera per plant."""
-        return MappingProxyType(self._camera_lod)
+        return MappingProxyType(self._camera_by_item)
 
     def clear(self) -> None:
         """Reset all remembered per-plant LOD and blossom-reach state."""
         self._camera_lod.clear()
+        self._camera_by_item.clear()
         self._blossom_held.clear()
 
     def forget(self, item_id: str) -> None:
         """Drop remembered state for one removed plant."""
-        self._camera_lod.pop(item_id, None)
+        for key in [key for key in self._camera_lod if key[0] == item_id]:
+            del self._camera_lod[key]
+        self._camera_by_item.pop(item_id, None)
         self._blossom_held.pop(item_id, None)
 
     def prune(self, active_ids: Collection[str]) -> None:
         """Drop remembered state for every plant no longer in *active_ids*."""
         active = set(active_ids)
-        for stale in [key for key in self._camera_lod if key not in active]:
+        for stale in [key for key in self._camera_lod if key[0] not in active]:
             del self._camera_lod[stale]
+        for stale in [key for key in self._camera_by_item if key not in active]:
+            del self._camera_by_item[stale]
         for stale in [key for key in self._blossom_held if key not in active]:
             del self._blossom_held[stale]
 
@@ -289,14 +302,16 @@ class LodSelector:
             height_cm=height_cm,
             update_memory=record_camera,
         )
+        camera_key = (item_id, self._camera_bucket(height_cm))
         camera_lod = select_lod_held(
             dist_cm,
-            self._camera_lod.get(item_id),
+            self._camera_lod.get(camera_key),
             height_cm=height_cm,
             lod0_max_cm=reach,
         )
         if record_camera:
-            self._camera_lod[item_id] = camera_lod
+            self._camera_lod[camera_key] = camera_lod
+            self._camera_by_item[item_id] = camera_lod
         path_height = height_cm if path_height_cm is None else path_height_cm
         path_point = point_xyz if path_point_xyz is None else path_point_xyz
         if path_min_dist_cm is not None:

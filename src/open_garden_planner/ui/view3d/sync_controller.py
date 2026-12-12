@@ -365,6 +365,9 @@ class TickReport:
     #: True for a GROUND pass (module docstring): pending ground tiles painted, no
     #: snapshot, no records — ``changes`` is empty and ``snapshot`` False.
     ground_pass: bool = False
+    #: The plan date its records were read at (#1225 review round 10): a report emitted
+    #: after a newer read started still names its own pass's date.
+    pass_date: date | None = None
 
     @property
     def total_ms(self) -> float:
@@ -398,6 +401,8 @@ class _Ticket:
     #: The diff the ticket was made from ? ``apply`` would compute the same one, so
     #: the pass hands its own in and pays for it once (#452).
     changes: SceneDiff
+    #: The plan date the records were READ at (#1225 review round 10).
+    pass_date: date | None = None
 
 
 def _outline_vertices(record: Record) -> int:
@@ -1414,7 +1419,7 @@ class Scene3DController(QObject):
                           if item_id in records)
         ticket = _Ticket(records, snapshot, self._sun(), width, depth, tuple(skipped),
                          snapshot_ms, self._capture_epoch, self._light_epoch,
-                         self._capture_reconciling, build_ids, changes)
+                         self._capture_reconciling, build_ids, changes, self._pass_date)
         lane_work = sum(_outline_vertices(ticket.records[i]) for i in build_ids
                         if ticket.records[i].kind not in PLANT_KINDS)
         if (lane_work >= PREPARE_OFF_THREAD_VERTICES and self._lane is not None
@@ -1564,7 +1569,7 @@ class Scene3DController(QObject):
         self._retired_seen = self._sync.sink.items_retired
         self._done(TickReport(changes, True, len(records), snapshot_ms,
                               (time.perf_counter() - started) * 1000.0, recovered, retired,
-                              ticket.reconciling))
+                              ticket.reconciling, pass_date=ticket.pass_date))
         if self._document_pending:
             self._document_pending = False
             self.document_shown.emit()

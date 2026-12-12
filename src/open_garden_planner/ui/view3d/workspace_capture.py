@@ -1119,7 +1119,6 @@ class WorkspaceCaptureCoordinator(QObject):
         if controller is None or clock is None:
             self._fly_path(None)
             return
-        target = clock.plan_date
         self._cancel_pending_flight_end()
         token = object()
         self._flight_end_token = token
@@ -1131,16 +1130,29 @@ class WorkspaceCaptureCoordinator(QObject):
             # after this pass's own slots (the forge's snapshot is admitted first)
             QTimer.singleShot(0, lambda: self._finish_flight_now(token))
 
-        def check(report: Any) -> None:
-            if not getattr(report, "snapshot", False):
-                return
-            if controller.pass_date == target:
-                finish()
+        def current_date() -> Any:
+            now = self._get_clock()
+            return None if now is None else now.plan_date
 
-        self._flight_end_check = check
-        controller.applied.connect(check)
-        if controller.pass_date == target and not controller.capturing:
-            QTimer.singleShot(0, finish)
+        def finish_if_current(report: Any = None) -> None:
+            target = current_date()
+            if target is None:
+                finish()
+                return
+            if report is not None:
+                if not getattr(report, "snapshot", False):
+                    return
+                if getattr(report, "pass_date", None) != target:
+                    return
+            else:
+                last = getattr(controller, "last_tick", None)
+                if last is None or getattr(last, "pass_date", None) != target:
+                    return
+            finish()
+
+        self._flight_end_check = finish_if_current
+        controller.applied.connect(finish_if_current)
+        QTimer.singleShot(0, finish_if_current)
 
     def _finish_flight_now(self, token: object) -> None:
         if self._flight_end_token is not token:

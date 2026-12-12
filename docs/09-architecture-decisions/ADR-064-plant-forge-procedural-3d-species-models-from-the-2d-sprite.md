@@ -302,7 +302,8 @@ times.
    check (`view3d_capture_driver.scenario_agent_detail`, `scenario_detail`) - and the
    rule is idempotent (`prepare_for_sync` and `submit_record` both score a plant).
 2. **The band is the view camera's own memory.** `ForgeWorker` remembers the level
-   the view's camera alone chose per plant (`_camera_lod`), never the level applied.
+   the view's camera alone chose per plant (`_camera_lod`, per plant and 50 cm height bucket
+since addendum 8), never the level applied.
    With the applied level as the reference, a level an agent's eyes (#736) or a tour's
    flight had made finer would stay held inside the band after they end, breaking
    "the normal LOD pass tidies up". An agent's eyes still give
@@ -532,7 +533,9 @@ tall tree in the plan look coarser than its screen size warranted.
    (rounds 6-9).
    `Workspace._flight_heights` passes the map, and
    `ForgeWorker.fly_path(heights_cm=...)` uses it for the flight; a plant not named there
-   uses its current height.
+   uses its current height. The live camera's hold band is keyed by plant AND a 50 cm
+   height bucket (`LodSelector._camera_lod`), so even a grown record admitted after a
+   restore writes only its own bucket: the owner's own height keeps its history.
 4. **Measured consequences**: the 30.5 m date palm keeps LOD0 to 36.6 m and LOD1 to
    549 m (it was LOD2 beyond 45 m; now LOD2 begins only beyond 549 m); a 4.2 m
    tree keeps LOD1 to 75.6 m (it was LOD2 beyond 45 m); a 1.5 m shrub keeps 18 m / 45 m.
@@ -545,7 +548,8 @@ tall tree in the plan look coarser than its screen size warranted.
 
 **Pinned by** `tests/unit/test_plant_forge_lod.py` (a 30.5 m palm at 50 m is LOD1, at its
 own LOD0/LOD1 reaches and one centimetre beyond; a 1.5 m plant keeps the floors; the
-selector gives the height to the camera, flight and agent),
+selector gives the height to the camera, flight and agent; the camera memory is per plant
+and 50 cm height bucket),
 `tests/unit/test_forge_lod_hysteresis.py` (a 4.2 m tree at 50 m keeps LOD1 where the old
 45 m floor dropped it to LOD2; a date tour's frozen height keeps LOD1 while the geometry
 grows 3 m -> 5 m and leaves the view's own LOD after the restored pass; an undated flight

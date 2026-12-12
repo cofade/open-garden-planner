@@ -506,7 +506,10 @@ class ForgeWorker:
                 self._latest_records.pop(stale_id, None)
                 self._applied_state.pop(stale_id, None)
                 self._applied_parts.pop(stale_id, None)
-                self._lod.forget(stale_id)
+                # A date tour's frames can omit a plant outside its planting window; its
+                # live LOD memory must survive until the owner's own date is back.
+                if self._path_eyes is None:
+                    self._lod.forget(stale_id)
                 self._sync_forged.discard(stale_id)
                 self._pending.pop(stale_id, None)
         # A date tour's frames can omit a plant outside its planting window; its live LOD
