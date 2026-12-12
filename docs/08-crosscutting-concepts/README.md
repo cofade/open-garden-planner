@@ -2834,6 +2834,24 @@ OGP_RENDER3D=1 QSG_RHI_BACKEND=opengl LIBGL_ALWAYS_SOFTWARE=1 \
     xvfb-run -a -s "-screen 0 1920x1080x24" venv/bin/python -m pytest <the same files>
 ```
 
+**A sleeping display is not a G2 measurement (#1083).** The edit-latency step reports how many
+frames the window presented while its 120 edits ran. A sleeping display presents its first
+frame and no more (PF-E3D-06), and the readback then measures the paced window: on the dev box
+the same test read p50 487.9 / p95 531.3 ms asleep and passed awake. `test_an_edit_is_in_a_finished_frame_within_50_ms_on_the_small_plan`
+skips with the measured p95 and the adapter when `frames_presented` is 0 AND the view had
+presented at most one frame before the edits (a sleeping display); if it presented more and
+then stopped, the test fails as a regression. Run it with the display awake. The WARP ground soak's
+`frames_per_cycle[0]` is the first measured cycle after the driver's own warm-up and may
+present nothing within the pass's 0.5 s timeout (CI's llvmpipe reads 0 there on every run);
+only the steady cycles assert retired uploads.
+
+**The forge driver keeps a cold Qt cache (#1084).** `render_env(..., share_cache=False)` gives
+the plant-forge and flower-budget drivers a private profile instead of the runner's shared
+shader/pipeline cache. Twenty shared-cache runs of `test_plant_forge_workspace.py` crashed once
+with `0xC000041D` after Qt seeded a 113-shader bytecode cache; twenty cold runs passed. The
+private cache costs ~13 s a run (23.5 s shared against 37.0 s cold) and removes the file the
+next process could read (PF-TST-45).
+
 **Running it in parallel on a GPU (#1052).** On a developer machine with a hardware GPU one
 command runs CI's list plus the default workspace file, or with `--tier full` every render
 file, in phases under an OS-held lock (`msvcrt.locking` / `fcntl.flock` on
@@ -11956,8 +11974,8 @@ mistakes, not deliberate evasion** (Known holes below).
 
 | Gate | Checks | Where |
 |---|---|---|
-| G1 | `Command` constructions and `execute`/`register_applied`/`register_applied_with_membership` calls outside `ui/operations/`, counted per class and method | `scripts/check_agent_parity.py` |
-| G2 | writes that bypass the undo stack outside `ui/operations/` (`ProjectManager` mutators, `mark_dirty`, the app-wide stores, `AppSettings` setters); a new store class fails until listed | same |
+| G1 | `Command` constructions and `execute`/`register_applied`/`register_applied_with_membership` calls outside `ui/operations/`, counted per class and method; **and**, inside it, every construction or push in a helper no `@operation` reaches, keyed `file::function::name` (P1-9, #1176) | `scripts/check_agent_parity.py` |
+| G2 | writes that bypass the undo stack outside `ui/operations/` (`ProjectManager` mutators, `mark_dirty`, the app-wide stores, `AppSettings` setters); a new store class fails until listed; **and**, inside it, writes in a helper no `@operation` reaches, keyed `file::function::name` (`G2_operation_sites`, P1-9) | same |
 | G3 | `ChangePropertyCommand` constructions outside `ui/object_property_apply.py`, the property table's one applicator (a path rule since #816; baseline zero) | same |
 | G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; each call names only real operation parameters and every required one (an optional one left out passes: `delete_object`'s `delete_contained_plants` is a known gap, #817; a constant such as `add_manual_task`'s `task_id=None` passes too: G4 proves the name, not that the agent controls the value); a resource or prompt may reach only a read operation | `scripts/agent_parity_tools.py` |
 | G5 | every registered tool has a scenario that proves it over real MCP | `tests/parity/` |
@@ -11974,9 +11992,14 @@ moves on or accumulates on a repeat (`move_object`, `create_plant_grid`,
 `create_reference_point`, `set_3d_years_ahead`) is not idempotent.
 
 **Baselines only shrink.** `quality/agent-parity-baseline.json` holds G1-G3 and G7's counts of
-old sites, keyed by class or method name, never by file. A count above its number fails; a
-count below fails until `python scripts/check_agent_parity.py --update-baseline`, which never
-raises a number. **A burn-down PR lowers the blind-scan floor it crosses**, in the same change:
+old sites, keyed by class or method name, never by file (the G1/G2 operation-site sections are
+keyed `file::function::name`). A count above its number fails; a count below fails until
+`python scripts/check_agent_parity.py --update-baseline`, which never raises an **existing**
+number. A **new** key is different only while its widened section is ABSENT from the
+baseline: the bootstrap PR that first adds `G1_operation_sites`/`G2_operation_sites` may
+fill them, and `--update-baseline` and the pull-request rule (`--exemptions-vs-base`) allow
+that. Once the section is present (even empty), a new key is a new site: it fails like any
+other raise (#1176). **A burn-down PR lowers the blind-scan floor it crosses**, in the same change:
 `tests/unit/test_agent_parity.py::test_the_scan_is_not_blind` holds per-family floors near the
 measured G7 counts (and a raw floor), so a scanner that stops seeing a family fails; a PR that
 declares sites lowers only the floor its declarations take it below, never by more. The same

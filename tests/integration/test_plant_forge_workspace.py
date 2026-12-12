@@ -428,7 +428,7 @@ def _run_forge_renderer(tmp_path, *, slow_refresh=False):
     if slow_refresh:
         arguments.append("--slow-refresh")
     proc = subprocess.run(arguments,
-                          cwd=REPO, env=render_env(tmp_path), capture_output=True,
+                          cwd=REPO, env=render_env(tmp_path, share_cache=False), capture_output=True,
                           text=True, timeout=90)
     fault_log = tmp_path / "faulthandler.log"
     fault_text = fault_log.read_text(encoding="utf-8", errors="replace").strip() if fault_log.exists() else ""
@@ -486,7 +486,7 @@ def _run_far_renderer(tmp_path):
         pytest.skip(reason)
     driver = Path(__file__).with_name("plant_forge_far_driver.py")
     proc = subprocess.run([sys.executable, str(driver), str(tmp_path)],
-                          cwd=REPO, env=render_env(tmp_path), capture_output=True,
+                          cwd=REPO, env=render_env(tmp_path, share_cache=False), capture_output=True,
                           text=True, timeout=180)
     assert proc.returncode == 0, proc.stdout[-1500:] + proc.stderr[-3000:]
     result = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))
@@ -530,7 +530,7 @@ def test_a_half_open_bloom_draws_about_half_the_flowers_and_their_shadow(tmp_pat
         pytest.skip(reason)
     driver = Path(__file__).with_name("plant_forge_bloom_driver.py")
     proc = subprocess.run([sys.executable, str(driver), str(tmp_path)],
-                          cwd=REPO, env=render_env(tmp_path), capture_output=True,
+                          cwd=REPO, env=render_env(tmp_path, share_cache=False), capture_output=True,
                           text=True, timeout=180)
     assert proc.returncode == 0, proc.stdout[-1500:] + proc.stderr[-3000:]
     result = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))
@@ -557,7 +557,7 @@ def _run_grove_renderer(tmp_path):
         pytest.skip(reason)
     driver = Path(__file__).with_name("plant_forge_grove_driver.py")
     proc = subprocess.run([sys.executable, str(driver), str(tmp_path)],
-                          cwd=REPO, env=render_env(tmp_path), capture_output=True,
+                          cwd=REPO, env=render_env(tmp_path, share_cache=False), capture_output=True,
                           text=True, timeout=300)
     assert proc.returncode == 0, proc.stdout[-1500:] + proc.stderr[-3000:]
     result = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))

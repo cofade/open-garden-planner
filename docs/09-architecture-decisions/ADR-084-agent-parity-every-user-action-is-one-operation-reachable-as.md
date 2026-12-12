@@ -2071,3 +2071,29 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
   G5 variant in `tests/parity/scenarios/properties.py`, and the schema guard in
   `tests/unit/test_agent_api_surface.py`.
 
+
+## ADR-084 addendum: a plain helper under `ui/operations/` is not an operation (#1176 P1-9)
+
+- **The directory is not the exemption; an `@operation` is.** G1 and G2 used to skip every
+  file under `ui/operations/`, so a plain function there could build and push any command
+  and no gate saw it (Fable P1-9, route G1-d). The scan now builds a call graph by name
+  inside the directory: the roots are the functions decorated `@operation`, a reachable
+  function's calls are followed, and a nested closure belongs to its enclosing function.
+  A construction or push in a function no operation reaches is a finding, keyed
+  `file::function::name` in the new `G1_operation_sites` / `G2_operation_sites` sections.
+- **Existing counts never rise.** The new sections are separate from the command-class
+  keys, so a widened scan cannot raise an existing number. `--update-baseline` and the
+  pull-request rule may fill a section that is ABSENT from the base (the bootstrap PR);
+  once the section is present (even empty), a new key is a new site and fails like any other raise.
+  The graph follows only calls to functions defined in `ui/operations/` (a bare call or a
+  `module.helper` call), never `ctx.save()`-style method names.
+- **Measured sites (10, all GUI commit paths for now).** `curve_edits.register_curve_edit`,
+  `constrained.register_live_edit_with_solve` (four sites), `objects.bed_link_command`,
+  `objects.execute_combined` (two) and `records.journal_delete_commands`. They are recorded
+  in the baseline and in the audit's group D; this part does not route them. The two named helpers account for six of the ten sites; the other four are
+  the wider scan's honest measurement.
+- **Pinned by:** `tests/unit/test_agent_parity.py` (a plain helper is counted, an operation's
+  own work and a helper it reaches are not, a helper reached only from an unreachable
+  helper is still counted, a store write is counted, the named live-edit sites are in the
+  baseline, a method name is not a helper, a nested closure reaches its helper, and
+  `--update-baseline`/the PR rule fill only a bootstrap section ABSENT from the baseline).

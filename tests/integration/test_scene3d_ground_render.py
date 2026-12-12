@@ -607,7 +607,13 @@ def soak(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactor
     assert "Basic Render" in str(result["qt_messages"]["adapter"]), result["qt_messages"]["adapter"]
     for scenario in result["scenarios"].values():
         assert scenario.get("warmup_frames", 0) >= 1, "WARP warm-up must present at least one frame"
-        assert min(scenario["frames_per_cycle"]) >= 2, "WARP samples require retired uploads"
+        # #1083: cycle 0 is the first measured cycle after the driver's warm-up; it may
+        # present nothing within the pass's 0.5 s wait -
+        # CI's llvmpipe reads 0 there on every run. The steady cycles are what proves
+        # retired uploads; a display that stops presenting after its first frame still
+        # fails them (PF-E3D-06), so this is not an escape from the environment's case.
+        steady = scenario["frames_per_cycle"][1:]
+        assert steady and min(steady) >= 2, "WARP samples require retired uploads"
     return dict(result["scenarios"])
 
 

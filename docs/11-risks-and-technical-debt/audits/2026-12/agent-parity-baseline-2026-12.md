@@ -259,6 +259,16 @@ Sites moved to group D or left counted, each waiting for a decision:
 23. `delete_layer` does not refuse a locked REPLACEMENT layer, so an agent can move a layer's
     objects onto one (the panel checks it); closing that gap changes an existing tool.
 
+24. The live-edit commit helpers under `ui/operations/` that no `@operation` reaches (P1-9,
+    #1176; the baseline's `G1_operation_sites`): `curve_edits.register_curve_edit` (the
+    `SetCurveGeometryCommand` and its push), `constrained.register_live_edit_with_solve`
+    (`ConstraintFollowCommand`, `CompoundCommand`, and its two pushes), `objects.bed_link_command`
+    (`SetParentBedCommand`), `objects.execute_combined` (`CompoundCommand` and its push) and
+    `records.journal_delete_commands` (`DeleteJournalNoteCommand`). Each is a GUI-only commit
+    path today; routing it means giving the GUI's drag or live edit an operation parameter or
+    a shared builder. The owner decides. Nested closures are part of their enclosing function
+    for the scan (`plan_vertex_edit.release`, `_library_writer.write`), so they are not sites.
+
 `build_species_command` (B2), the builder `set_species`, `apply_species_record` and
 `replace_species` share, moved to group D's shared builders: no decision waits on it.
 

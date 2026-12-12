@@ -152,7 +152,7 @@ def session_profile() -> Path:
     return _SESSION_PROFILE[0]
 
 
-def profile_dirs() -> dict[str, str]:
+def profile_dirs(*, share_cache: bool = True, root: Path | None = None) -> dict[str, str]:
     """The variables that move a child's user profile to ``session_profile()``.
 
     Windows: ``USERPROFILE``. Measured (Qt 6.11): the shell expands its known folders
@@ -161,13 +161,20 @@ def profile_dirs() -> dict[str, str]:
     for code that reads the variable. Elsewhere: ``HOME`` — what every XDG location
     without a variable of its own falls back to (the state directory, Documents) —
     and ``XDG_CACHE_HOME`` (the data and config homes are per test: ``private_dirs``).
+    ``share_cache=False`` uses ``root/profile`` instead (a private Qt cache for the
+    forge driver, #1084) and requires ``root``; ``share_cache=True`` keeps the session
+    profile and may link its cache.
     """
-    profile = session_profile()
+    if not share_cache and root is None:
+        raise ValueError("share_cache=False needs a per-run root for its private profile")
+    profile = session_profile() if share_cache else root / "profile"
+    profile.mkdir(parents=True, exist_ok=True)
     if sys.platform == "win32":
         local = profile / "AppData" / "Local"
         local.mkdir(parents=True, exist_ok=True)
         (profile / "AppData" / "Roaming").mkdir(parents=True, exist_ok=True)
-        share_qt_cache(local / QT_CACHE_APP / "cache")
+        if share_cache:
+            share_qt_cache(local / QT_CACHE_APP / "cache")
         return {"USERPROFILE": str(profile), "LOCALAPPDATA": str(local)}
     cache, home = profile / "cache", profile / "home"
     cache.mkdir(parents=True, exist_ok=True)
@@ -241,7 +248,7 @@ def kept_from_the_real_home(environ: dict[str, str]) -> dict[str, str]:
     return kept
 
 
-def isolated_env(scratch: Path, **extra: str) -> dict[str, str]:
+def isolated_env(scratch: Path, *, share_cache: bool = True, **extra: str) -> dict[str, str]:
     """A child's environment that cannot reach the developer's data, profile or
     settings, with THIS checkout's code on its path — the base of every child a test
     of the engine package starts.
@@ -259,7 +266,7 @@ def isolated_env(scratch: Path, **extra: str) -> dict[str, str]:
     env = dict(os.environ)
     env.update(kept_from_the_real_home(env))  # read BEFORE the home moves
     env.update(private_dirs(scratch))
-    env.update(profile_dirs())
+    env.update(profile_dirs(share_cache=share_cache, root=None if share_cache else scratch))
     paths = [str(CHILD_SITE), str(REPO / "src"), str(REPO), env.get("PYTHONPATH", "")]
     env["PYTHONPATH"] = os.pathsep.join(p for p in paths if p)
     env[ISOLATED_MARK] = "1"
@@ -268,8 +275,13 @@ def isolated_env(scratch: Path, **extra: str) -> dict[str, str]:
     return env
 
 
-def render_env(scratch: Path, **extra: str) -> dict[str, str]:
+def render_env(scratch: Path, *, share_cache: bool = True, **extra: str) -> dict[str, str]:
     """``isolated_env`` plus a REAL Qt platform, and Qt's messages on stderr.
+
+    ``share_cache=False`` gives this child a cold Qt cache of its own. The forge driver
+    needs it (#1084): twenty runs on the runner's shared cache crashed once with
+    ``0xC000041D`` while its 20 cold runs passed, at a cost measured here of 23.5 s
+    (shared) against 37.0 s (cold) a run.
 
     The test process runs ``QT_QPA_PLATFORM=offscreen`` (tests/conftest.py), which
     selects the software scene graph — no 3D. Windows: the default platform and
@@ -281,7 +293,7 @@ def render_env(scratch: Path, **extra: str) -> dict[str, str]:
     otherwise), and ``qt.rhi.general`` debug output is on, so that the adapter is
     named — all without a line of Python on Qt's render thread.
     """
-    env = isolated_env(scratch)
+    env = isolated_env(scratch, share_cache=share_cache)
     env.pop("QT_QPA_PLATFORM", None)
     if sys.platform.startswith("linux"):
         env["QT_QPA_PLATFORM"] = "xcb"

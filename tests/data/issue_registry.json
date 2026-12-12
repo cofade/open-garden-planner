@@ -164,6 +164,11 @@
     "state": "CLOSED",
     "title": "Senior reviewer reads the requirements itself and reports coverage per requirement"
   },
+  "1083": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Render tier on the dev box: the ground's WARP soak sees 1 frame a cycle, and the workspace edit p95 reads ~500 ms (master b61eba8c)"
+  },
   "1084": {
     "is_pr": false,
     "state": "OPEN",
@@ -186,7 +191,7 @@
   },
   "1135": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "change_object_type: report re-linked plants (owner decision; epic #810)"
   },
   "114": {
@@ -223,6 +228,11 @@
     "is_pr": false,
     "state": "CLOSED",
     "title": "Locked layer does not protect its objects from move_objects, delete_objects, paste_objects (Fable P1-13; epic #810)"
+  },
+  "1176": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent parity gates: four ordinary routes add a GUI write with no tool (Fable P1-9..P1-12; epic #810)"
   },
   "1178": {
     "is_pr": true,
@@ -261,7 +271,7 @@
   },
   "1209": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D: palms do not read as palms; the date palm is a bare trunk with a few leaf cards"
   },
   "1223": {
@@ -271,13 +281,23 @@
   },
   "1224": {
     "is_pr": true,
-    "state": "OPEN",
+    "state": "MERGED",
     "title": "feat(package): 3D palm form, type-change result and render-tier truth (#1209, #1135)"
   },
   "1225": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D plant LOD switches to the coarse mesh far too early (coarse inner palm crown at plan distance)"
+  },
+  "1226": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D LOD: add the cancellation regression for a date tour's flight end (#1225 review)"
+  },
+  "1228": {
+    "is_pr": true,
+    "state": "OPEN",
+    "title": "fix(package): render truth and resilience (#1226, #1083, #1084; #1176 P1-9)"
   },
   "16": {
     "is_pr": true,

@@ -106,12 +106,21 @@ EXEMPTION_CATEGORIES: dict[str, str] = {
 PROPERTY_COMMAND = "ChangePropertyCommand"
 #: The one module that may construct it (G3, #816), relative to the package.
 PROPERTY_MODULE = "ui/object_property_apply.py"
-SECTIONS = ("G1_constructions", "G1_stack_calls", "G2_writes", "G3_constructions")
+SECTIONS = (
+    "G1_constructions", "G1_stack_calls", "G2_writes", "G3_constructions",
+    # #1176 P1-9: sites under ui/operations/ that no @operation reaches. Keyed by
+    # file::function::name (not by command class) so an existing G1 key never rises.
+    "G1_operation_sites", "G2_operation_sites",
+)
 SECTION_TEXT = {
     "G1_constructions": "is constructed {n} times outside ui/operations/",
     "G1_stack_calls": "is called {n} times outside ui/operations/",
     "G2_writes": "is written {n} times outside ui/operations/",
     "G3_constructions": f"is constructed {{n}} times outside {PROPERTY_MODULE}",
+    "G1_operation_sites": "is built or pushed {n} times by a helper under ui/operations/ "
+    "that no @operation reaches",
+    "G2_operation_sites": "is written {n} times by a helper under ui/operations/ "
+    "that no @operation reaches",
 }
 SECTION_FIX = {
     "G1_constructions": "build the command inside an operation in "
@@ -122,6 +131,10 @@ SECTION_FIX = {
     f"{PACKAGE}/{OPERATIONS_DIR}/ and call that operation from here (ADR-084)",
     "G3_constructions": "set the property through the object property table and its "
     "one applicator, ui/object_property_apply.py (#816)",
+    "G1_operation_sites": "call the helper from the @operation that performs the user "
+    "action, or record it in the audit and open a follow-up issue (ADR-084, #1176)",
+    "G2_operation_sites": "call the helper from the @operation that performs the user "
+    "action, or record it in the audit and open a follow-up issue (ADR-084, #1176)",
 }
 BASELINE_COMMENT = (
     "Shrink-only counts of the agent parity gates G1-G3 (#814) and G7 (#815, the g7 "
@@ -338,11 +351,12 @@ def _live_preview(
         return [], []
     if not isinstance(entries, list):
         return [], [f"{BASELINE}: live_preview_exceptions must be a list"]
+    reached = _reached_operation_functions(tree)
     pushed = {
         site.name
         for module in tree.operations()
         for site in module.calls
-        if site.name in commands
+        if site.name in commands and site.function in reached
     }
     observed, problem = _read_json(root, OBSERVED)
     if problem:
@@ -442,18 +456,118 @@ def _exempted(
     return False
 
 
+def _reached_operation_functions(tree: Tree) -> set[str]:
+    """Functions under ``ui/operations/`` reachable from an ``@operation`` (#1176 P1-9).
+
+    A call graph by name inside ``ui/operations/``: the roots are the decorated
+    functions, and a call is followed only when its tail names a function DEFINED there
+    (``execute``/``save``/``update`` method calls are not helpers). A closure belongs to
+    its enclosing function. Names are resolved without qualification, so two same-named
+    helpers over-approximate reachability (a site is exempted, never invented); a helper
+    no operation reaches stays counted.
+
+    ``ui/operations/binding.py`` declares GUI wiring and constructs no command; it has
+    no function in the graph and its imports are not counted as sites.
+    """
+    defined = {fn for module in tree.operations() for fn in module.function_names}
+    by_tail: dict[str, set[str]] = {}
+    for function in defined:
+        # A nested function is reached through its parent below, never by a bare
+        # call from another function; only module-level helpers are by name.
+        if "." not in function:
+            by_tail.setdefault(function, set()).add(function)
+    # A nested function (``plan_vertex_edit.release``) is part of its enclosing
+    # function's body: a reachable operation reaches its closures too.
+    children: dict[str, set[str]] = {}
+    for function in defined:
+        parent, _, _ = function.rpartition(".")
+        if parent:
+            children.setdefault(parent, set()).add(function)
+    edges: dict[str, set[str]] = {}
+    reached: set[str] = set()
+    module_stems = {module.rel.rsplit("/", 1)[-1].removesuffix(".py")
+                    for module in tree.operations()}
+    for module in tree.operations():
+        reached.update(module.operation_functions)
+        for site in module.calls:
+            if not site.function:
+                continue
+            # A bare call is a helper; ``module.helper`` is one too. ``ctx.save()`` is
+            # a method on an object, not a helper named save (the 1,354-name pollution
+            # the #1176 review measured).
+            if site.receiver is not None and site.receiver not in module_stems:
+                continue
+            targets = by_tail.get(site.name)
+            if targets:
+                edges.setdefault(site.function, set()).update(targets)
+    frontier = list(reached)
+    while frontier:
+        caller = frontier.pop()
+        for callee in (*edges.get(caller, ()), *children.get(caller, ())):
+            if callee not in reached:
+                reached.add(callee)
+                frontier.append(callee)
+    return reached
+
+
+def _operation_site_key(rel: str, function: str, name: str) -> str:
+    """A baseline key that names the unreachable helper, never the command class."""
+    return f"{rel}::{function or '<module>'}::{name}"
+
+
 def _count(tree: Tree, live: list[dict[str, Any]]) -> tuple[Counts, list[str]]:
     counts = Counts()
     errors: list[str] = []
     commands = tree.command_classes()
     managers = tree.subclasses_of("CommandManager")
+    reached = _reached_operation_functions(tree)
     for module in tree.modules.values():
         rel = module.rel
         outside = not in_operations(rel)
         for site in module.calls:
             if site.name == PROPERTY_COMMAND and rel != PROPERTY_MODULE:
                 counts.add("G3_constructions", PROPERTY_COMMAND, rel, site.line)
+            if not outside and site.function in reached:
+                continue  # an @operation (or something it calls) does this work
             if not outside:
+                # #1176 P1-9: a plain helper under ui/operations/ is not an operation
+                # just because of where the file is. Its command work is counted by
+                # site, not by class, so no existing G1 number rises.
+                if site.name in commands:
+                    if not _exempted(module, site, site.name, live, commands):
+                        counts.add(
+                            "G1_operation_sites",
+                            _operation_site_key(rel, site.function, site.name), rel, site.line,
+                        )
+                elif site.name == STACK_HELPER:
+                    if not _exempted(module, site, None, live, commands):
+                        counts.add(
+                            "G1_operation_sites",
+                            _operation_site_key(rel, site.function, site.name), rel, site.line,
+                        )
+                elif site.name in STACK_METHODS and site.receiver is not None and (
+                    site.nargs >= 1 or site.reference
+                ):
+                    receiver = site.receiver
+                    if receiver in ("self", "cls") and _innermost(site) in managers:
+                        continue
+                    if receiver in NOT_MANAGER_RECEIVERS:
+                        continue
+                    if receiver not in MANAGER_RECEIVERS:
+                        errors.append(
+                            f"{PACKAGE}/{rel}:{site.line}: G1: cannot tell whether "
+                            f"{receiver}.{site.name}(...) pushes onto the undo stack. Fix: call "
+                            "the command manager under one of the names in MANAGER_RECEIVERS of "
+                            "scripts/agent_parity_sources.py, or list this receiver in "
+                            "NOT_MANAGER_RECEIVERS there with the reason it is not the command "
+                            "manager"
+                        )
+                        continue
+                    if not _exempted(module, site, None, live, commands):
+                        counts.add(
+                            "G1_operation_sites",
+                            _operation_site_key(rel, site.function, site.name), rel, site.line,
+                        )
                 continue
             if site.name in commands:
                 if not _exempted(module, site, site.name, live, commands):
@@ -480,12 +594,18 @@ def _count(tree: Tree, live: list[dict[str, Any]]) -> tuple[Counts, list[str]]:
                     continue
                 if not _exempted(module, site, None, live, commands):
                     counts.add("G1_stack_calls", site.name, rel, site.line)
-    errors += _count_writes(tree, counts, commands)
+    errors += _count_writes(tree, counts, commands, reached)
     return counts, errors
 
 
-def _count_writes(tree: Tree, counts: Counts, commands: Mapping[str, object]) -> list[str]:
+def _count_writes(
+    tree: Tree,
+    counts: Counts,
+    commands: Mapping[str, object],
+    reached: set[str] | None = None,
+) -> list[str]:
     errors: list[str] = []
+    reached = reached or set()
     setters: dict[str, tuple[str, ...]] = {}
     own: dict[str, set[str]] = {}
     for surface in SURFACES:
@@ -513,7 +633,8 @@ def _count_writes(tree: Tree, counts: Counts, commands: Mapping[str, object]) ->
             token in (surface.cls, *surface.accessors) for _line, token in module.surface_refs
         )
 
-    for module in tree.outside_operations():
+    for module in tree.modules.values():
+        in_ops = in_operations(module.rel)
         bound = _bindings(module)
         foreign = _foreign_names(module, surface_classes)
         candidates = [
@@ -522,6 +643,8 @@ def _count_writes(tree: Tree, counts: Counts, commands: Mapping[str, object]) ->
             if site.receiver is not None and site.name in mutator_names
         ] + [(site, site.name, True) for site in module.stores if site.name in setter_names]
         for site, name, is_store in candidates:
+            if in_ops and site.function in reached:
+                continue  # an @operation (or something it calls) does this write
             if _in_command_body(site, commands):
                 continue
             for surface in SURFACES:
@@ -540,7 +663,15 @@ def _count_writes(tree: Tree, counts: Counts, commands: Mapping[str, object]) ->
                     frozenset() if distinctive(surface, name) else foreign,
                 )
                 if verdict == "match":
-                    counts.add("G2_writes", key, module.rel, site.line)
+                    if in_ops:
+                        # #1176 P1-9: keyed by the helper, so no existing G2 key rises.
+                        counts.add(
+                            "G2_operation_sites",
+                            _operation_site_key(module.rel, site.function, key),
+                            module.rel, site.line,
+                        )
+                    else:
+                        counts.add("G2_writes", key, module.rel, site.line)
                     continue
                 if verdict != "unknown":
                     continue
@@ -722,7 +853,9 @@ def validate_exemptions(data: Any) -> list[str]:
     return errors
 
 
-def _validate_baseline(data: Any, tree: Tree) -> tuple[dict[str, dict[str, int]], list[str]]:
+def _validate_baseline(
+    data: Any, tree: Tree, *, allow_new_sections: bool = False
+) -> tuple[dict[str, dict[str, int]], list[str]]:
     if not isinstance(data, dict):
         return {}, [f"{BASELINE}: must be a JSON object"]
     errors: list[str] = []
@@ -736,6 +869,13 @@ def _validate_baseline(data: Any, tree: Tree) -> tuple[dict[str, dict[str, int]]
     sections: dict[str, dict[str, int]] = {}
     for section in SECTIONS:
         values = data.get(section)
+        if (
+            section not in data
+            and allow_new_sections
+            and section in ("G1_operation_sites", "G2_operation_sites")
+        ):
+            sections[section] = {}  # the bootstrap PR writes the section afresh
+            continue
         if not isinstance(values, dict):
             errors.append(f"{BASELINE}: {section} must be an object of counts")
             sections[section] = {}
@@ -769,6 +909,31 @@ def _known_key(
         return key in (*STACK_METHODS, STACK_HELPER)
     if section == "G3_constructions":
         return key == PROPERTY_COMMAND
+    if section in ("G1_operation_sites", "G2_operation_sites"):
+        rel, _, rest = key.partition("::")
+        function, _, name = rest.partition("::")
+        module = tree.modules.get(rel)
+        if module is None or not in_operations(rel) or not function or not name:
+            return False
+        if function == "<module>":
+            present = any(not site.function for site in (*module.calls, *module.stores))
+        else:
+            present = any(
+                site.function == function or site.function.startswith(function + ".")
+                for site in (*module.calls, *module.stores)
+            )
+        if not present:
+            return False
+        if section == "G1_operation_sites":
+            return name in commands or name in (*STACK_METHODS, STACK_HELPER)
+        owner, _, method = name.partition(".")
+        surface = surfaces.get(owner)
+        if surface is None:
+            return False
+        if method.endswith("="):
+            fact = _surface_class(tree, surface)
+            return fact is not None and method[:-1] in fact.setters
+        return method in surface.mutators
     owner, _, name = key.partition(".")
     surface = surfaces.get(owner)
     if surface is None:
@@ -846,7 +1011,17 @@ def _compare(
     counts: Counts,
     baseline: dict[str, dict[str, int]],
     base: Callable[[], Counts | None] = lambda: None,
+    *,
+    allow_new: bool = False,
+    absent_sections: set[str] | None = None,
 ) -> list[str]:
+    """The run's findings against the committed baseline.
+
+    ``allow_new`` is for ``--update-baseline`` only, and only for a section genuinely
+    ABSENT from the raw baseline (the bootstrap PR that first adds it; #1176 review
+    round 2). A section present but empty is not bootstrapable, and a key that exists
+    may still never rise.
+    """
     errors: list[str] = []
     base_counts: Counts | None = None
     asked = False
@@ -857,6 +1032,8 @@ def _compare(
             now, then = current.get(key, 0), allowed.get(key, 0)
             label = f"{section.split('_')[0]}: {key}"
             if now > then:
+                if allow_new and section in (absent_sections or ()):
+                    continue  # bootstrap: the widened section is absent from the file
                 sites = counts.sites[(section, key)]
                 if not asked:
                     base_counts, asked = base(), True
@@ -877,7 +1054,7 @@ def _compare(
     return errors
 
 
-def run(root: Path) -> Report:
+def run(root: Path, *, allow_new: bool = False) -> Report:
     tree = scan(root)
     errors = _anti_vacuity(tree)
     data, problem = _read_json(root, BASELINE)
@@ -904,9 +1081,15 @@ def run(root: Path) -> Report:
         # G7's scan findings (malformed declarations, unknown operations) still count.
         errors += check_g7(root, baseline=g7_counts(root))
     elif data is not None:
-        baseline, baseline_errors = _validate_baseline(data, tree)
+        baseline, baseline_errors = _validate_baseline(
+            data, tree, allow_new_sections=allow_new
+        )
         errors += baseline_errors
-        errors += _compare(counts, baseline, lambda: _base_sites(root, tree, live))
+        absent = set(SECTIONS) - (set(data) if isinstance(data, dict) else set())
+        errors += _compare(
+            counts, baseline, lambda: _base_sites(root, tree, live), allow_new=allow_new,
+            absent_sections=absent,
+        )
         g7 = data.get(G7_SECTION) if isinstance(data, dict) else None
         if isinstance(g7, dict):
             errors += check_g7(root, baseline=g7)
@@ -924,7 +1107,7 @@ def check(root: Path) -> list[str]:
 
 def update_baseline(root: Path) -> tuple[list[str], bool]:
     """Lower (or first write) the baseline. Returns (problems, written)."""
-    report = run(root)
+    report = run(root, allow_new=True)
     blocking = [
         error for error in report.errors
         if "lower the baseline with --update-baseline" not in error
@@ -1012,6 +1195,15 @@ def compare_with_base(
         if not (isinstance(then, dict) and isinstance(now, dict)):
             continue
         for key in sorted(now):
+            # A new key of the widened scan (#1176) is allowed only while its section is
+            # absent from the base (the bootstrap PR). Once it is present, even empty,
+            # the shrink-only rule applies: a new key is a new site and stays a raise.
+            if (
+                key not in then
+                and section not in old_data
+                and section in ("G1_operation_sites", "G2_operation_sites")
+            ):
+                continue
             before = then.get(key, 0)
             after = now[key]
             if isinstance(after, int) and isinstance(before, int) and after > before:

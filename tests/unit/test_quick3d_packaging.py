@@ -1025,3 +1025,26 @@ def test_the_driver_is_safe_when_it_is_run_by_hand(monkeypatch, tmp_path: Path) 
               for statement in node.finalbody for node in ast.walk(statement)
               if isinstance(node, ast.Call) and ast.unparse(node.func) == "_clear_settings"]
     assert finals == ["_clear_settings()"], "the driver's test key is emptied also after a failure"
+
+def test_render_env_share_cache_false_uses_a_private_profile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1084: the forge driver's cold cache must reach ``isolated_env`` (review round 1)."""
+    from tests.integration import quick3d_render_support as support
+
+    monkeypatch.setenv(support.CACHE_DIR_VARIABLE, str(tmp_path / "shared"))
+    cold = support.render_env(tmp_path, share_cache=False)
+    profile = tmp_path / "profile"
+    if sys.platform == "win32":
+        assert Path(cold["USERPROFILE"]) == profile
+        assert Path(cold["LOCALAPPDATA"]) == profile / "AppData" / "Local"
+    else:
+        assert Path(cold["HOME"]) == profile / "home"
+        assert Path(cold["XDG_CACHE_HOME"]) == profile / "cache"
+    assert not (tmp_path / "shared").exists(), "the cold profile linked the shared cache"
+    with pytest.raises(ValueError):
+        support.profile_dirs(share_cache=False)
+    shared = support.render_env(tmp_path / "other", share_cache=True)
+    if sys.platform == "win32":
+        assert Path(shared["USERPROFILE"]) == Path(support.profile_dirs()["USERPROFILE"])
+        assert Path(shared["USERPROFILE"]) != profile

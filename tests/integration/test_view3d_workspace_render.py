@@ -284,6 +284,8 @@ def _edit_numbers(run: GateRun) -> dict[str, Any]:
             "idle_grab_ms", "to_pass_done_ms", "by_kind")
     return {"adapter": run.qt["adapter"], "pane_px": step["pane_px"], "window_px": step["window_px"],
             "records": step["records"], "measured": step["measured"], "misses": step["misses"],
+            # #1083: a zero-frame measurement is skipped, not passed; keep the number.
+            "frames_presented": step.get("frames_presented", 0),
             **{key: step[key] for key in keys}}
 
 
@@ -302,6 +304,19 @@ def test_an_edit_is_in_a_finished_frame_within_50_ms_on_the_small_plan(scratch: 
     if _software(run.qt["adapter"]):
         pytest.skip(f"G2's bound is for a real GPU; measured on {run.qt['adapter']}: "
                     f"p95 {numbers['total_ms']['p95']} ms")
+    if step.get("frames_presented") == 0:
+        # #1083: a sleeping display presents its first frame and no more (the health
+        # comment's "it stays at 1"), so the readback measures the paced window (~500 ms),
+        # not the product. If the view presented BEFORE the edits and then stopped, that
+        # is a real regression, not a sleeping display: fail it.
+        if step.get("frames_before", 0) > 1:
+            pytest.fail(f"G2: the view presented {step['frames_before']} frames before the "
+                        f"edits and none during them (p95 {numbers['total_ms']['p95']} ms, "
+                        f"adapter {run.qt['adapter']})")
+        pytest.skip(f"G2 measures the product only while the display presents frames; "
+                    f"none were presented during the edits (p95 "
+                    f"{numbers['total_ms']['p95']} ms, adapter {run.qt['adapter']}). "
+                    f"Run with the display awake.")
     assert numbers["total_ms"]["p95"] <= EDIT_TO_FRAME_P95_MS, numbers["total_ms"]
 
 
