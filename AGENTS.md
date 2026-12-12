@@ -280,10 +280,10 @@ powershell -File smoke.ps1
 
 - The issue tracker is the only work list. Read the issue and the roadmap's
   "Current work" section, then `git status` and `git log --oneline -20`.
-- Current release: **v1.55.1** (2026-12-10). No roadmap phase is active.
+- Current release: **v1.55.2** (2026-12-12). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- A package is under review (#1209, #1135; partial #1084, #1144, #1061), PR #1224;
-  manual testing pending — do not mark it ready or merge it.
+- The 3D palm/agent package (#1209, #1135, #1225) shipped in v1.55.2 (PR #1224);
+  no package is under review. The follow-ups #1084, #1144 and #1061 stay open.
 - Open follow-ups: #1084 (the prescribed full phase-B 20/20), #1144 (the owner's RTX
   3090 confirmation of the #1178 pan fix), #1061 (carried-state registry, memory split,
   night fog gate, second-GPU evidence), #1223 (the opening view crops a tall plant),
