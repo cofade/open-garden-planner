@@ -365,6 +365,12 @@ class TickReport:
     #: True for a GROUND pass (module docstring): pending ground tiles painted, no
     #: snapshot, no records — ``changes`` is empty and ``snapshot`` False.
     ground_pass: bool = False
+    #: The plan date its records were read at (#1225 review round 10): a report emitted
+    #: after a newer read started still names its own pass's date.
+    pass_date: date | None = None
+    #: The read serial of the snapshot this report applied (#1225 review round 12): the
+    #: capture ends a tour's flight only when no newer read is in progress.
+    serial: int = 0
 
     @property
     def total_ms(self) -> float:
@@ -398,7 +404,12 @@ class _Ticket:
     #: The diff the ticket was made from ? ``apply`` would compute the same one, so
     #: the pass hands its own in and pays for it once (#452).
     changes: SceneDiff
-
+    #: The plan date the records were READ at (#1225 review round 10).
+    pass_date: date | None = None
+    #: A monotonic read serial (#1225 review round 11): once a newer snapshot applied,
+    #: an older ticket still in the geometry lane is dropped instead of rewinding the
+    #: scene under the owner's restored date.
+    serial: int = 0
 
 def _outline_vertices(record: Record) -> int:
     """How many vertices a record's outline holds — the work its builder pays first."""
@@ -551,6 +562,12 @@ class Scene3DController(QObject):
         self.light_count = 0
         self.recovery_count = 0
         self.last_tick: TickReport | None = None
+        #: The last FULL records snapshot applied (#1225 review round 11): a light, ground
+        #: or selection pass may overwrite ``last_tick`` and must not hide it.
+        self.last_snapshot_tick: TickReport | None = None
+        #: A monotonic read serial; a ticket older than the last applied one is dropped.
+        self._snapshot_serial = 0
+        self._last_applied_serial = 0
         #: (L1.8) the canvas selection changed since the engine was last told — a flag
         #: of its own, beside ``dirty``: a selection owes no build and no notice.
         self._selection_dirty = False
@@ -695,6 +712,12 @@ class Scene3DController(QObject):
         growth jump's after-picture waits for the pass that read ITS date (L2.3). The lawns
         of that pass may show an earlier date's colour (``season_date``, SEASON PLAYBACK)."""
         return self._pass_date
+
+    @property
+    def snapshot_serial(self) -> int:
+        """The serial of the newest snapshot read (#1225 review round 12): a report with a
+        smaller serial has a newer read on its way and must not end a tour's flight."""
+        return self._snapshot_serial
 
     @property
     def last_error(self) -> str | None:
@@ -1313,6 +1336,7 @@ class Scene3DController(QObject):
         # would recompute everything on every tick. The workspace has one canvas
         # scene and one controller — keep it that way (L1.1's contract).
         self._pass_date = self._clock.plan_date
+        self._snapshot_serial += 1
         self._capture_date = self._pass_date
         self._capture_skipped = []
         self._capture_epoch = self._plan_epoch
@@ -1414,7 +1438,8 @@ class Scene3DController(QObject):
                           if item_id in records)
         ticket = _Ticket(records, snapshot, self._sun(), width, depth, tuple(skipped),
                          snapshot_ms, self._capture_epoch, self._light_epoch,
-                         self._capture_reconciling, build_ids, changes)
+                         self._capture_reconciling, build_ids, changes, self._pass_date,
+                         self._snapshot_serial)
         lane_work = sum(_outline_vertices(ticket.records[i]) for i in build_ids
                         if ticket.records[i].kind not in PLANT_KINDS)
         if (lane_work >= PREPARE_OFF_THREAD_VERTICES and self._lane is not None
@@ -1470,6 +1495,9 @@ class Scene3DController(QObject):
                       *, synchronous: bool = False) -> None:
         """Apply one pass's records ? the rest of what ``_pass_records`` used to do in
         one block (the apply, its recovery, the report)."""
+        if ticket.serial < self._last_applied_serial:
+            return  # a newer snapshot already applied; never rewind over it (#1225 r11)
+        self._last_applied_serial = ticket.serial
         records, snapshot = ticket.records, ticket.snapshot
         skipped = ticket.skipped
         # the sun the ticket took, unless a LIGHT-ONLY change came while its geometry
@@ -1564,7 +1592,8 @@ class Scene3DController(QObject):
         self._retired_seen = self._sync.sink.items_retired
         self._done(TickReport(changes, True, len(records), snapshot_ms,
                               (time.perf_counter() - started) * 1000.0, recovered, retired,
-                              ticket.reconciling))
+                              ticket.reconciling, pass_date=ticket.pass_date,
+                              serial=ticket.serial))
         if self._document_pending:
             self._document_pending = False
             self.document_shown.emit()
@@ -1573,6 +1602,8 @@ class Scene3DController(QObject):
 
     def _done(self, report: TickReport) -> None:
         self.last_tick = report
+        if report.snapshot:
+            self.last_snapshot_tick = report
         self.applied.emit(report)
 
     def _log_failure(self, what: str, error: BaseException) -> None:

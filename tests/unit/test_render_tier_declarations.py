@@ -72,6 +72,7 @@ ALONE: dict[str, set[str]] = {
     },
     "tests/integration/test_plant_forge_workspace.py": {
         "test_a_forged_tree_regrown_in_place_draws_what_a_fresh_build_draws",
+        "test_a_mature_palm_grove_at_plan_overview_keeps_lod1_and_a_bounded_mesh",
         "test_real_engine_scrubs_300_models_within_frame_budget",
         "test_real_engine_scrubs_the_same_forged_models",
     },
@@ -620,7 +621,7 @@ def test_the_lists_say_how_much_runs_alone() -> None:
     assert (alone, parallel) == (ALONE_COUNT, PARALLEL_COUNT), (alone, parallel)
 
 
-ALONE_COUNT, PARALLEL_COUNT = 141, 146
+ALONE_COUNT, PARALLEL_COUNT = 142, 146
 
 
 # ── controls: each check fires on a planted violation ───────────────────────

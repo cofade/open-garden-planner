@@ -835,22 +835,34 @@ def _blossom_tree(record: Any) -> bool:
     return sprite is not None and traits_for(sprite).flowers_on_wood
 
 
+def _plant_height_cm(record: Any) -> float:
+    """The height the forge and the worker use for ``record`` (#1225: an estimate counts)."""
+    from open_garden_planner.core.plant_forge import resolved_plant_height_cm
+
+    return resolved_plant_height_cm(record) or 0.0
+
+
 def _reach_bounds(record: Any, bloom: float | None) -> tuple[float, float]:
     """(narrowest, widest) LOD0 reach the view's or an agent's camera may give ``record``
     at ``bloom`` (#971), from the stated rule: a blossom tree keeps 24 m from a bloom
-    share of 0.15, gives it up below 0.05, and between them keeps what it had."""
+    share of 0.15, gives it up below 0.05, and between them keeps what it had. A plant
+    large on screen keeps its own size reach in every case (#1209, ``lod_reaches``)."""
     from open_garden_planner.core.plant_forge.lod import (
         BLOSSOM_BLOOM_ENTER,
         BLOSSOM_BLOOM_LEAVE,
         BLOSSOM_LOD0_MAX_DISTANCE_CM,
         LOD0_MAX_DISTANCE_CM,
+        lod_reaches,
     )
 
+    size_reach = lod_reaches(_plant_height_cm(record))[0]
+    narrow = max(LOD0_MAX_DISTANCE_CM, size_reach)
     if not _blossom_tree(record) or bloom is None or bloom < BLOSSOM_BLOOM_LEAVE:
-        return LOD0_MAX_DISTANCE_CM, LOD0_MAX_DISTANCE_CM
+        return narrow, narrow
+    wide = max(BLOSSOM_LOD0_MAX_DISTANCE_CM, size_reach)
     if bloom >= BLOSSOM_BLOOM_ENTER:
-        return BLOSSOM_LOD0_MAX_DISTANCE_CM, BLOSSOM_LOD0_MAX_DISTANCE_CM
-    return LOD0_MAX_DISTANCE_CM, BLOSSOM_LOD0_MAX_DISTANCE_CM
+        return wide, wide
+    return narrow, wide
 
 
 def scenario_detail(out: Path) -> dict[str, Any]:
@@ -882,12 +894,15 @@ def scenario_detail(out: Path) -> dict[str, Any]:
             for name in lods():
                 place = records[name].transform
                 centre = (place.east_cm, place.north_cm,
-                          place.base_cm + float(records[name].height_cm or 0.0) * 0.5)
+                          place.base_cm + _plant_height_cm(records[name]) * 0.5)
                 # a flight's own reach (#971): a blossom plant keeps LOD0 to 24 m, bloom or not
                 reach = (BLOSSOM_LOD0_MAX_DISTANCE_CM if _blossom_tree(records[name])
                          else LOD0_MAX_DISTANCE_CM)
-                answer[name] = select_lod(min(math.dist(centre, eye) for eye in eyes),
-                                          lod0_max_cm=reach)
+                answer[name] = select_lod(
+                    min(math.dist(centre, eye) for eye in eyes),
+                    height_cm=_plant_height_cm(records[name]),
+                    lod0_max_cm=reach,
+                )
             return answer
 
         before = lods()
@@ -1302,11 +1317,14 @@ def scenario_agent_detail(out: Path) -> dict[str, Any]:
         def wanted(name: str) -> int:
             place = records[name].transform
             centre = (place.east_cm, place.north_cm,
-                      place.base_cm + float(records[name].height_cm or 0.0) * 0.5)
+                      place.base_cm + _plant_height_cm(records[name]) * 0.5)
             # the plant's own reach for an agent's camera (#971: a blossom plant in bloom);
             # where the bloom band leaves it open, the coarser answer is the floor
-            return select_lod(math.dist(centre, eye),
-                              lod0_max_cm=_reach_bounds(records[name], bloom(name))[0])
+            return select_lod(
+                math.dist(centre, eye),
+                height_cm=_plant_height_cm(records[name]),
+                lod0_max_cm=_reach_bounds(records[name], bloom(name))[0],
+            )
 
         at_picture = seen.get("lods", {})
         result["finer_for_the_agent"] = sum(1 for name, lod in at_picture.items()
@@ -1338,11 +1356,16 @@ def scenario_agent_detail(out: Path) -> dict[str, Any]:
         def owner_band(name: str) -> tuple[int, int]:
             place = records[name].transform
             centre = (place.east_cm, place.north_cm,
-                      place.base_cm + float(records[name].height_cm or 0.0) * 0.5)
+                      place.base_cm + _plant_height_cm(records[name]) * 0.5)
             distance = math.dist(centre, owner_eye)
             narrow, wide = _reach_bounds(records[name], bloom(name))
-            return (select_lod(distance / (1.0 + LOD_HOLD_BAND), lod0_max_cm=wide),
-                    select_lod(distance, lod0_max_cm=narrow))
+            height = _plant_height_cm(records[name])
+            return (
+                select_lod(
+                    distance / (1.0 + LOD_HOLD_BAND), height_cm=height, lod0_max_cm=wide
+                ),
+                select_lod(distance, height_cm=height, lod0_max_cm=narrow),
+            )
 
         after = lods()
         result["held_by_the_views_band"] = sum(1 for name, lod in after.items()

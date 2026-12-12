@@ -12,6 +12,7 @@ from open_garden_planner.core.agent.schema import (
     PlantDetails,
     PropertyWriteResult,
     SetObjectHeightResult,
+    TypeChangeResult,
 )
 
 if TYPE_CHECKING:
@@ -117,7 +118,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
         @r.tool(effect="plan_write", gate="write_token", toolset="core",
                 additive=False, idempotent=True)
-        async def change_object_type(item_ids: list[str], object_type: str) -> PropertyWriteResult:
+        async def change_object_type(item_ids: list[str], object_type: str) -> TypeChangeResult:
             """Change the type of every listed object (one undoable step).
 
             WARNING: a shape's fill and stroke are reset to the new type's
@@ -126,7 +127,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             takes the new type's line look. A shape that becomes a ridge-bearing
             building (list_creatable_types' notes name those types) gains its
             linked roof ridge in the same step, and one that stops being one
-            loses it.
+            loses it. A shape that becomes a bed can take the plants standing in
+            it, and a bed that stops being one lets its plants go; relinked_plant_ids
+            names every plant whose bed link this same step changed.
 
             The allowed types depend on the object's shape: list_object_properties
             names them ('object_types'). Objects that already have the type are
@@ -146,7 +149,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                     "change_object_type", item_ids=item_ids, object_type=object_type
                 )
             )
-            return PropertyWriteResult(**result)
+            return TypeChangeResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="garden",
                 additive=False, idempotent=True)

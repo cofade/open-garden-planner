@@ -71,7 +71,7 @@
   },
   "1029": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "SVG export: clipped-stroke editability, halo metrics and badge typeface after #850's size fix"
   },
   "1030": {
@@ -164,6 +164,11 @@
     "state": "CLOSED",
     "title": "Senior reviewer reads the requirements itself and reports coverage per requirement"
   },
+  "1084": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Render tier: plant_forge_render_driver.py exited 0xC000041D once in phase B (4-worker runner run, shared Qt cache)"
+  },
   "1095": {
     "is_pr": false,
     "state": "CLOSED",
@@ -179,15 +184,20 @@
     "state": "CLOSED",
     "title": "Agent API: undo descriptions in tool results follow the UI locale instead of English"
   },
-  "1134": {
+  "1135": {
     "is_pr": false,
     "state": "OPEN",
-    "title": "Constraints on arcs and Bézier curves (GUI + agent) (epic #810)"
+    "title": "change_object_type: report re-linked plants (owner decision; epic #810)"
   },
   "114": {
     "is_pr": true,
     "state": "MERGED",
     "title": "feat(#110,#111): Hedge tiled texture polygon + roof ridge with mirrored tiles"
+  },
+  "1144": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Render tier: pan-cost perf test fails on its canvas-size precondition (Plan 881 px vs Split 921 px)"
   },
   "1148": {
     "is_pr": false,
@@ -254,30 +264,20 @@
     "state": "OPEN",
     "title": "3D: palms do not read as palms; the date palm is a bare trunk with a few leaf cards"
   },
-  "1212": {
+  "1223": {
     "is_pr": false,
     "state": "OPEN",
-    "title": "Mark the mulch reach sweep slow_ok after the CI duration budget flake (#1046)"
+    "title": "3D: the opening view crops a mature tall plant's crown (a 30.5 m date palm starts above the first frame)"
   },
-  "1215": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Custom plant recipes: 3D review P2 follow-ups (#1040)"
-  },
-  "1218": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Location dialog & sample plans: stale/missing climate metadata and ambiguous MM-DD frost date format"
-  },
-  "1219": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Custom Plant Library: stage deletions/creations and only persist on OK (Cancel discards)"
-  },
-  "1221": {
+  "1224": {
     "is_pr": true,
     "state": "OPEN",
-    "title": "Backlog truth & polish package: #1212, #1134, #1219, #1218, #1215, #1029"
+    "title": "feat(package): 3D palm form, type-change result and render-tier truth (#1209, #1135)"
+  },
+  "1225": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D plant LOD switches to the coarse mesh far too early (coarse inner palm crown at plan distance)"
   },
   "16": {
     "is_pr": true,

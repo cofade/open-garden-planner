@@ -2150,6 +2150,7 @@ class Workspace(QWidget):
             agent_pictured=lambda: self._set_agent_preparing(False),
             ground_point=self._ground_point,
             fly_path=self._fly_path,
+            flight_heights=self._flight_heights,
             is_walking=lambda: self.walking,
             default_path=lambda name: self.default_save_path(name),
             parent=self,
@@ -2194,15 +2195,31 @@ class Workspace(QWidget):
         """Photo mode, the camera tours and the agent's pictures (L6)."""
         return self._capture
 
-    def _fly_path(self, eyes: Any) -> None:
+    def _fly_path(self, eyes: Any, heights_cm: Any = None) -> None:
         """A recording's flight (None after it): the plants' detail follows it, not the camera,
         and the recording waits for that (``ForgeWorker.fly_path``)."""
         worker = self._forge_worker
         if worker is None:
             return
-        worker.fly_path(eyes)
+        worker.fly_path(eyes, heights_cm=heights_cm)
         if worker.pending_count and self._engine_serving():
             self._forge_timer.start(10)
+
+    def _flight_heights(self, spec: Any) -> dict[str, tuple[float, float]]:
+        """The (shortest, tallest) height per plant over a tour's date range, frozen for
+        its flight.
+
+        A date tour regrows its plants under fixed eyes; the LOD must not follow that
+        growth mid-recording (#1225 review). Only a date range can grow a plant - a time
+        range or a held camera has fixed heights - and the growth model is linear to
+        maturity, so the range's two ends bound every frame (``growth_heights_cm``)."""
+        date_range = getattr(spec, "date_range", None)
+        if self._scene is None or date_range is None:
+            return {}
+        from .snapshot import growth_heights_cm
+
+        start, end = date_range
+        return growth_heights_cm(self._scene, start, end)
 
     def _agent_eyes(self, eyes: Any) -> None:
         """An agent's camera (None: the agent is done): plants near it may gain detail,

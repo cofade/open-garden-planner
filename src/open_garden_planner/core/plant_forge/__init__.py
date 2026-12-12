@@ -95,15 +95,18 @@ from .lod import (
     BLOSSOM_LOD0_MAX_DISTANCE_CM,
     LOD0,
     LOD0_MAX_DISTANCE_CM,
+    LOD0_REACH_PLANT_HEIGHTS,
     LOD0_TRIANGLE_BUDGET,
     LOD1,
     LOD1_MAX_DISTANCE_CM,
+    LOD1_REACH_PLANT_HEIGHTS,
     LOD1_TRIANGLE_BUDGET,
     LOD2,
     LOD2_TRIANGLE_BUDGET,
     LOD_HOLD_BAND,
     LOD_LEVELS,
     LOD_TRIANGLE_BUDGETS,
+    lod_reaches,
     lod_skeleton_budget,
     select_lod,
     select_lod_held,
@@ -309,6 +312,24 @@ def _estimated_fallback_cm(record: Record) -> float | None:
         return None
 
 
+def resolved_plant_height_cm(record: Record) -> float | None:
+    """The height the forge builds for ``record``: its own, or the illustrative fallback.
+
+    The camera's LOD reach must use the same number the builder does (#1225 review): a
+    record without a stored height forges at the 4 m tree estimate, so scoring it as 0 m
+    kept the coarse mesh for it. ``None`` when the record has no usable height at all."""
+    height = record.height_cm
+    if height is None:
+        height = _estimated_fallback_cm(record)
+    if height is None:
+        return None
+    try:
+        value = float(height)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) and value > 0.0 else None
+
+
 def record_forge_spec(
     record: Record,
     *,
@@ -333,12 +354,10 @@ def record_forge_spec(
     ):
         return None
     radius = float(raw_radius)
-    height = record.height_cm
-    if height is None:
-        height = _estimated_fallback_cm(record)
-        if height is None or height > MAX_LENGTH_CM or radius > MAX_LENGTH_CM:
-            return None
-    h = float(height)
+    height = resolved_plant_height_cm(record)
+    if height is None or height > MAX_LENGTH_CM or radius > MAX_LENGTH_CM:
+        return None
+    h = height
     if not math.isfinite(h) or h <= 0.0:
         return None
     raw_seed = record.params.get(PARAM_SEED)
@@ -454,9 +473,11 @@ __all__ = [
     "LOD0",
     "BLOSSOM_LOD0_MAX_DISTANCE_CM",
     "LOD0_MAX_DISTANCE_CM",
+    "LOD0_REACH_PLANT_HEIGHTS",
     "LOD0_TRIANGLE_BUDGET",
     "LOD1",
     "LOD1_MAX_DISTANCE_CM",
+    "LOD1_REACH_PLANT_HEIGHTS",
     "LOD1_TRIANGLE_BUDGET",
     "LOD2",
     "LOD2_TRIANGLE_BUDGET",
@@ -511,6 +532,7 @@ __all__ = [
     "frustum_tubes",
     "grow_skeleton",
     "limb_tubes",
+    "lod_reaches",
     "lod_skeleton_budget",
     "make_cache_key",
     "micro_leaves",
@@ -520,6 +542,7 @@ __all__ = [
     "record_forge_spec",
     "register_forged_plants",
     "recipe_traits",
+    "resolved_plant_height_cm",
     "resolve_climber_support",
     "select_lod",
     "select_lod_held",

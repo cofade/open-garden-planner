@@ -30,9 +30,23 @@ LOD_TRIANGLE_BUDGETS: Final[dict[int, int]] = {
     LOD2: LOD2_TRIANGLE_BUDGET,
 }
 
-#: Camera distance thresholds (cm) for automatic LOD selection.
+#: Camera distance floors (cm) for automatic LOD selection: no plant gives up a level
+#: closer than this, however small it stands. A taller plant keeps its detail farther
+#: (``lod_reaches``): a 30 m palm at the plan's usual orbit distance is half the picture,
+#: and LOD2's coarse crown inside it was exactly what the owner saw (#1209 manual test,
+#: #1225).
 LOD0_MAX_DISTANCE_CM: Final[float] = 1_800.0
 LOD1_MAX_DISTANCE_CM: Final[float] = 4_500.0
+#: A plant keeps LOD0 while the camera is no farther than this many times its own height
+#: (about 114 % of the viewport's height at the workspace camera's 40 deg vertical FOV:
+#: the plant overfills the frame), and LOD1 while no farther than 18 times its height
+#: (7.6 %). A plant below the floors keeps 18 m / 45 m, so small plants are exactly as
+#: before; only a plant large on screen earns the finer mesh farther out (#1209 owner
+#: report, #1225). LOD0 is deliberately close: an 8x8 grove of mature palms at a plan's
+#: overview is LOD1, not 64 full-detail meshes (the review measured 1.4 M triangles at a
+#: 40 % LOD0 reach against 347 k at LOD1).
+LOD0_REACH_PLANT_HEIGHTS: Final[float] = 1.2
+LOD1_REACH_PLANT_HEIGHTS: Final[float] = 18.0
 #: #971 (3D review of the 3D backlog package): a plant whose flowers stand on its wood
 #: (``Traits3D.flowers_on_wood``: the blossom trees, magnolia, forsythia) keeps its full
 #: detail this far WHILE IT BLOOMS. At LOD1 its flowers get only the triangles its wood
@@ -61,14 +75,44 @@ def triangle_budget_for_lod(lod: int) -> int:
     return LOD_TRIANGLE_BUDGETS[lod]
 
 
-def select_lod(distance_cm: float, *, lod0_max_cm: float = LOD0_MAX_DISTANCE_CM) -> int:
+def lod_reaches(
+    height_cm: float = 0.0,
+    *,
+    lod0_max_cm: float = LOD0_MAX_DISTANCE_CM,
+    lod1_max_cm: float = LOD1_MAX_DISTANCE_CM,
+) -> tuple[float, float]:
+    """The ``(LOD0, LOD1)`` camera reaches (cm) of a plant ``height_cm`` tall.
+
+    The floors apply to every plant; a plant taller than ``floor / factor`` keeps the
+    level farther, so the switch follows the plant's size on screen rather than the
+    camera-metre count alone. A blossom plant passes its own LOD0 floor while it blooms.
+    """
+    height = max(float(height_cm), 0.0)
+    return (
+        max(float(lod0_max_cm), LOD0_REACH_PLANT_HEIGHTS * height),
+        max(float(lod1_max_cm), LOD1_REACH_PLANT_HEIGHTS * height),
+    )
+
+
+def select_lod(
+    distance_cm: float,
+    *,
+    height_cm: float = 0.0,
+    lod0_max_cm: float = LOD0_MAX_DISTANCE_CM,
+    lod1_max_cm: float = LOD1_MAX_DISTANCE_CM,
+) -> int:
     """Select ``LOD0``, ``LOD1`` or ``LOD2`` for a plant at ``distance_cm`` from the camera.
 
-    ``lod0_max_cm`` is the plant's own LOD0 reach (``BLOSSOM_LOD0_MAX_DISTANCE_CM`` for
-    a blossom tree in bloom); the LOD1 reach is the same for every plant."""
-    if distance_cm <= max(float(lod0_max_cm), 0.0):
+    ``height_cm`` is the plant's own height: a large plant keeps its finer levels farther
+    (``lod_reaches``). ``lod0_max_cm`` is the plant's own LOD0 floor
+    (``BLOSSOM_LOD0_MAX_DISTANCE_CM`` for a blossom tree in bloom); ``lod1_max_cm`` is
+    the LOD1 floor, the same for every plant."""
+    lod0_reach, lod1_reach = lod_reaches(
+        height_cm, lod0_max_cm=lod0_max_cm, lod1_max_cm=lod1_max_cm
+    )
+    if distance_cm <= lod0_reach:
         return LOD0
-    if distance_cm <= LOD1_MAX_DISTANCE_CM:
+    if distance_cm <= lod1_reach:
         return LOD1
     return LOD2
 
@@ -80,8 +124,14 @@ def select_lod(distance_cm: float, *, lod0_max_cm: float = LOD0_MAX_DISTANCE_CM)
 LOD_HOLD_BAND: Final[float] = 0.10
 
 
-def select_lod_held(distance_cm: float, previous: int | None, *,
-                    lod0_max_cm: float = LOD0_MAX_DISTANCE_CM) -> int:
+def select_lod_held(
+    distance_cm: float,
+    previous: int | None,
+    *,
+    height_cm: float = 0.0,
+    lod0_max_cm: float = LOD0_MAX_DISTANCE_CM,
+    lod1_max_cm: float = LOD1_MAX_DISTANCE_CM,
+) -> int:
     """``select_lod`` with a one-sided hold band (#808, ``LOD_HOLD_BAND``).
 
     ``previous`` is the detail the same camera chose last time (``None``: none yet). The
@@ -90,10 +140,17 @@ def select_lod_held(distance_cm: float, previous: int | None, *,
     finer ``previous`` is kept while it lies in that range. Idempotent: asked again with
     its own answer, it gives the same answer.
     """
-    exact = select_lod(distance_cm, lod0_max_cm=lod0_max_cm)
+    exact = select_lod(
+        distance_cm, height_cm=height_cm, lod0_max_cm=lod0_max_cm, lod1_max_cm=lod1_max_cm
+    )
     if previous is None:
         return exact
-    finest_held = select_lod(distance_cm / (1.0 + LOD_HOLD_BAND), lod0_max_cm=lod0_max_cm)
+    finest_held = select_lod(
+        distance_cm / (1.0 + LOD_HOLD_BAND),
+        height_cm=height_cm,
+        lod0_max_cm=lod0_max_cm,
+        lod1_max_cm=lod1_max_cm,
+    )
     return min(exact, max(int(previous), finest_held))
 
 
@@ -175,18 +232,27 @@ class LodSelector:
         *,
         blossoms_on_wood: bool,
         bloom: float,
+        height_cm: float = 0.0,
+        update_memory: bool = True,
     ) -> float:
-        """How far *item_id* keeps LOD0 for the view camera and agent cameras."""
-        if not blossoms_on_wood:
-            return LOD0_MAX_DISTANCE_CM
-        held = blossom_reach_held(bloom, self._blossom_held.get(item_id))
-        self._blossom_held[item_id] = held
-        return BLOSSOM_LOD0_MAX_DISTANCE_CM if held else LOD0_MAX_DISTANCE_CM
+        """How far *item_id* keeps LOD0 for the view camera and agent cameras.
+
+        ``update_memory=False`` reads the bloom band without writing it: a flight's dates
+        are not the owner's view (#1225 review round 8)."""
+        floor = LOD0_MAX_DISTANCE_CM
+        if blossoms_on_wood:
+            held = blossom_reach_held(bloom, self._blossom_held.get(item_id))
+            if update_memory:
+                self._blossom_held[item_id] = held
+            if held:
+                floor = BLOSSOM_LOD0_MAX_DISTANCE_CM
+        return max(floor, LOD0_REACH_PLANT_HEIGHTS * max(float(height_cm), 0.0))
 
     @staticmethod
-    def flight_reach(*, blossoms_on_wood: bool) -> float:
+    def flight_reach(*, blossoms_on_wood: bool, height_cm: float = 0.0) -> float:
         """Flight reach: blossom reach for every blossom-on-wood plant, bloom or not."""
-        return BLOSSOM_LOD0_MAX_DISTANCE_CM if blossoms_on_wood else LOD0_MAX_DISTANCE_CM
+        floor = BLOSSOM_LOD0_MAX_DISTANCE_CM if blossoms_on_wood else LOD0_MAX_DISTANCE_CM
+        return max(floor, LOD0_REACH_PLANT_HEIGHTS * max(float(height_cm), 0.0))
 
     def select(
         self,
@@ -196,36 +262,76 @@ class LodSelector:
         *,
         blossoms_on_wood: bool,
         bloom: float,
+        height_cm: float = 0.0,
+        record_camera: bool = True,
         force_lod: int | None = None,
         path_eyes: Iterable[Iterable[float]] | None = None,
+        path_point_xyz: tuple[float, float, float] | None = None,
+        path_height_cm: float | None = None,
         agent_eyes: Iterable[Iterable[float]] | None = None,
         path_min_dist_cm: float | None = None,
         agent_min_dist_cm: float | None = None,
     ) -> int:
-        """Choose the target LOD for *item_id*, updating camera hysteresis memory."""
+        """Choose the target LOD for *item_id*, updating camera hysteresis memory.
+
+        ``point_xyz``/``height_cm`` are the LIVE plant (the view camera's own memory and an
+        agent's eyes). A flight may pass its own pair: ``path_height_cm`` is the tallest
+        height over the tour's dates (the reach must cover every date) and
+        ``path_point_xyz`` the fallback point. ``path_min_dist_cm`` is preferred: the
+        worker computes it by clamping each eye's height into the plant's midpoint span
+        (the closest point the plant ever stands to that eye)."""
         if force_lod is not None:
             return force_lod
-        reach = self.lod0_reach(item_id, blossoms_on_wood=blossoms_on_wood, bloom=bloom)
-        camera_lod = select_lod_held(dist_cm, self._camera_lod.get(item_id), lod0_max_cm=reach)
-        self._camera_lod[item_id] = camera_lod
+        reach = self.lod0_reach(
+            item_id,
+            blossoms_on_wood=blossoms_on_wood,
+            bloom=bloom,
+            height_cm=height_cm,
+            update_memory=record_camera,
+        )
+        camera_lod = select_lod_held(
+            dist_cm,
+            self._camera_lod.get(item_id),
+            height_cm=height_cm,
+            lod0_max_cm=reach,
+        )
+        if record_camera:
+            self._camera_lod[item_id] = camera_lod
+        path_height = height_cm if path_height_cm is None else path_height_cm
+        path_point = point_xyz if path_point_xyz is None else path_point_xyz
         if path_min_dist_cm is not None:
             lod = select_lod(
                 path_min_dist_cm,
-                lod0_max_cm=self.flight_reach(blossoms_on_wood=blossoms_on_wood),
+                height_cm=path_height,
+                lod0_max_cm=self.flight_reach(
+                    blossoms_on_wood=blossoms_on_wood, height_cm=path_height
+                ),
             )
         elif path_eyes is not None:
             lod = select_lod(
-                _min_eye_distance(path_eyes, point_xyz),
-                lod0_max_cm=self.flight_reach(blossoms_on_wood=blossoms_on_wood),
+                _min_eye_distance(path_eyes, path_point),
+                height_cm=path_height,
+                lod0_max_cm=self.flight_reach(
+                    blossoms_on_wood=blossoms_on_wood, height_cm=path_height
+                ),
             )
         else:
             lod = camera_lod
         if agent_min_dist_cm is not None:
-            lod = min(lod, select_lod(agent_min_dist_cm, lod0_max_cm=reach))
+            lod = min(
+                lod,
+                select_lod(
+                    agent_min_dist_cm, height_cm=height_cm, lod0_max_cm=reach
+                ),
+            )
         elif agent_eyes is not None:
             lod = min(
                 lod,
-                select_lod(_min_eye_distance(agent_eyes, point_xyz), lod0_max_cm=reach),
+                select_lod(
+                    _min_eye_distance(agent_eyes, point_xyz),
+                    height_cm=height_cm,
+                    lod0_max_cm=reach,
+                ),
             )
         return lod
 
@@ -236,9 +342,11 @@ __all__ = [
     "BLOSSOM_LOD0_MAX_DISTANCE_CM",
     "LOD0",
     "LOD0_MAX_DISTANCE_CM",
+    "LOD0_REACH_PLANT_HEIGHTS",
     "LOD0_TRIANGLE_BUDGET",
     "LOD1",
     "LOD1_MAX_DISTANCE_CM",
+    "LOD1_REACH_PLANT_HEIGHTS",
     "LOD1_TRIANGLE_BUDGET",
     "LOD2",
     "LOD2_TRIANGLE_BUDGET",
@@ -247,6 +355,7 @@ __all__ = [
     "LOD_TRIANGLE_BUDGETS",
     "LodSelector",
     "blossom_reach_held",
+    "lod_reaches",
     "lod_skeleton_budget",
     "select_lod",
     "select_lod_held",

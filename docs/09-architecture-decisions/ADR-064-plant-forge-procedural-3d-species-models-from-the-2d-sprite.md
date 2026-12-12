@@ -28,7 +28,8 @@ incorrect and are replaced here by executable contracts.
    space-colonisation skeletons, parallel-transport tubes, geometric micro-leaves,
    tiered conifers, palms, shrubs, hedges, herbaceous forms and climbers. Total
    triangle caps are 25,000 / 6,000 / 800 at LOD0/1/2, as issue #387 requires;
-   distance thresholds are 18/45 m. Foliage counts derive from crown area with
+   distance floors are 18/45 m, and a plant large on screen keeps its level farther
+   (`lod_reaches`, addendum 8). Foliage counts derive from crown area with
    target coverage 1.6; capped distant crowns receive larger leaves. Deciduous
    structural wood keeps its base and full height independently of foliage.
 3. **Bounded instance cache.** The LRU stores fully sized, seeded immutable meshes,
@@ -286,7 +287,8 @@ unchanged; the flowers of the blossom species moved. FR-3D-FORGE-05/06/08,
 
 **Status**: Proposed (branch `pkg3d/polish-808`); awaiting the 3D review and owner acceptance.
 
-**Context**: `select_lod` switches at hard 18 m / 45 m. The 3D promo survey (#808) found
+**Context**: `select_lod` switched at hard 18 m / 45 m (the floors of addendum 8 now).
+The 3D promo survey (#808) found
 that a live camera moving near a threshold swapped a plant's mesh on every move across
 it (a recorded orbit had 0 pops in 171 frames: only live motion is affected). Measured
 on one apple tree: 20 round trips of +-2 % across either threshold swapped the mesh 40
@@ -384,3 +386,176 @@ The shell is kept only for a TREE or a cactus: every OTHER non-tree plant keeps 
 footprint prism (a canopy, conifer or palm sprite assigned to a shrub or perennial
 must not become a raised crown). `tests/integration/test_sun_map_and_time_shadows.py`
 pins the cactus path and that non-cactus control.
+
+## ADR-064 addendum 6: a palm's crown is a rosette of pinnate fronds (#1209)
+
+The forge palm drew its crown as `micro_leaves` diamonds: each "leaflet" was a flat
+kite whose long axis `micro_leaves` chose at random around an outward normal, with no
+rachis at all. At the Date Palm's 762 cm radius those cards were 2-4 m long, and the
+builder's fixed counts (15 fronds x 12 pairs at LOD0, 7 x 3 at LOD2) left a bare trunk
+with a handful of broad cards — 3-15 % of the LOD triangle budget. The trunk radius
+also followed a tree's `0.028 x height x 1.4` ratio: 1.2 m at a 30.5 m date palm.
+
+**Decision.** A palm's crown is built as a rosette of true pinnate fronds. Each frond
+is a green rachis tube swept along a parabolic arch plus two rows of narrow pinnae in
+a V; a pinna's long axis follows its own direction (a new `_pinnae_geo`, not
+`micro_leaves`, whose random long axis is right for a canopy and wrong for a feather).
+A few upright spear fronds close the top, so the fit keeps the crown at the plant's
+height instead of stretching the bare trunk. The trunk uses a palm's own thickness:
+`min(max(0.010 x height, 0.06 x radius, 1.5 cm), 23.9 cm) x (trunk_base_ratio / 0.028)` raw base radius (the bundled ratio's fitted base ring measures 30.0 cm on the tested 30.5 m date palm; a saved ratio scales the whole trunk) with fine
+leaf-scar rings, never the tree ratio. Counts per LOD are (fronds, pinnae, rachis
+segments, rachis sides, trunk rings, trunk sides): 30/20/6/4/26/8, 20/12/4/3/12/6,
+12/7/3/3/6/4 — 4,488 / 1,668 / 632 triangles, well inside the 25k/6k/800 budgets.
+
+**Consequences.** All three bundled palms resolve to the one `categories/palm` recipe,
+so all three get the form; a species-specific fan-form variant would need a species
+recipe/sprite and is not claimed here. The 2D sun model's open-frame/crown-shell rules
+are unchanged (a palm's 2D crown shell already follows its sprite). The existing
+dwarf/tall rule (#949) and every LOD cap/ordering test stay green. Pinned by
+`tests/unit/test_plant_forge_l32.py::test_a_palm_crown_is_pinnate_feathers_not_a_few_cards`
+and the palm rows of the LOD/dwarf tests. The opening view's ground framing (#888) can
+still start a mature 30.5 m palm's crown above the first 3D frame on a small plan; that
+is the camera's rule, not the palm's form, and is tracked separately (#1223).
+
+
+## ADR-064 addendum 7: a palm crown is a deep tiered dome, not a flat rosette (#1209 manual test)
+
+Addendum 6 replaced the random leaf cards with pinnate fronds, but the owner's manual
+test still rejected the result: every frond attached at one point, so the crown read as
+a flat umbrella of fern-like blades; a bright green open crown-shaft frustum read as a
+cup; and the trunk was a smooth orange pole. The mesh had a plausible depth/width ratio
+but its mass sat in one shallow layer, and the lower fronds were hidden inside the
+middle ones. A crown is not a rosette.
+
+**Decision.** The palm crown is a deep, tiered dome. Four interleaved whorls attach over
+a crown boot (2.2-2.9 m, about 0.095 x height on the tested 25-30.5 m Date Palms; under
+automatic placement capped at `0.52 x radius`, so 95.2 cm raw on the narrow 3050 / 183 cm
+Mexican Fan Palm, whereas a custom 0.85 `trunk_share` grows that raw boot to 329.4 cm to
+fill the requested head room). For the bundled `trunk_share` default (0.62), automatic
+placement sets the trunk top at about 0.74 x height on the tested Date Palms; a custom
+saved `crown.trunk_share` overrides that directly before fitting (`height x trunk_share`,
+clamped to 0.35-0.92 x height) so narrow palms also move visibly, while every frond and
+pinna vertex is clamped above raw ground (`z >= 2.0 cm` on rachis nodes, `>= 1.0 cm` on
+final foliage) so low custom shares never lift the trunk base off `z = 0`. At LOD0, 15 old
+skirt fronds hang from the bottom of the boot (`elev0` -0.10..0.15 rad, `bend` 1.5-1.8,
+arc 1.00-1.15 x radius), 19 wide middle fronds arch from 0.30-0.62, 14 young fronds bridge
+0.64-0.86, and 9 upright spears close the top. Fronds use golden-angle phyllotaxis and an
+integrated arch (`theta(s) = elev0 - bend * s**p`) with a small azimuthal twist and upward
+dorsal frame (`tangent x side`). Pinnae are 0.165 x radius raw (fitted max ~0.96-1.02 m at
+r=625 cm and ~1.18-1.24 m at the 7.62 m Date Palm), 42/26/11 pairs per side at
+LOD0/LOD1/LOD2, angled forward in a V; LOD0 folds them (5 vertices / 4 triangles), LOD1
+uses diamonds plus a 54-blade dark interior tuft, and LOD2 uses one-triangle serrated plume
+blades plus a 32-blade dark interior tuft whose blade roots stay inside the boot's inscribed
+radius. The crown is recentred before the trunk is built, so `fit_forged_parts` sees
+`cx == cy == 0` and its 18 %-height collar cannot kink the trunk.
+
+The bright crown-shaft frustum is gone. A dark olive-brown crown boot with clasping
+frond-base wedges lives in `PART_WOOD`, capped at both top and bottom (`cylinder_geo`
+`cap_top=True, cap_bottom=True`) and hidden by the frond bases, so neither above nor below
+views see an open cup. The bundled `categories/palm` recipe uses `BARK_SHINGLE` in
+`traits3d.py`, and `_palm_trunk_geo` derives both collar and groove ring bands directly
+from `bark_linear_rgba(traits.branching)` (single `bark_shade` application), so custom
+`bark_color` and `bark_shade` overrides visibly drive the trunk colour. The trunk is a
+palm's own: `min(max(0.0086 x height, 0.044 x radius, 1.5 cm), 21.5 cm)` raw base radius
+(about 20-24 cm fitted on the tested Date Palms), tapering to about 63 % at the crown,
+with 38/20/6 stepped leaf-scar rings and 5.8 % relief.
+
+Counts per LOD are **48+9 / 32+7 / 14+3** main+spear fronds: **22,160 / 5,418 / 744
+triangles**, inside the 25k/6k/800 caps. On the tested 25-30.5 m Date Palms the crown's
+measured depth is 0.43 x height (0.42 H at LOD2) and its widest quintile is the 40-60 %
+band; the crown is deliberately deeper than addendum 6's 0.25 x height cap. The 2D
+sun/shade caster path `crown_shadow_shell` is untouched (the forge change does not alter
+the sun map's crown shell). The three bundled palms still share `categories/palm`, so
+the narrow Mexican Fan Palm gets the same pinnate crown; a species-specific palmate fan
+would need its own species recipe/sprite and is not claimed here. The opening camera can
+still crop a mature 30 m palm (#1223). Wind sway is computed by `foliage.vert` directly
+from vertex position (`v.y / h` and `length(v.xz) / r`) and uses `UV.y` for flutter phase;
+each rachis node carries a shared dorsal normal (`node_up`, averaged from adjacent
+segment `tangent x side` normals) assigned uniformly to the start/end rings meeting at
+that joint, and each pinna root interpolates those same rachis node normals at its `s`
+with `uv.y = 0`, so normal-aligned flutter moves adjacent stem segments and leaflet roots
+together with their joint centres at zero separation (a bent joint's own rim vertices can
+still differ by about 1 cm at rest at LOD2), and without inflating/inverting the thin tube
+(~1 Hz stem blink).
+
+**Pinned by** `tests/unit/test_plant_forge_l32.py::test_palm_crown_is_layered_volume_with_short_pinnae_and_ringed_trunk`
+(deep layered volume, widest band above low band, uniform per-ring dorsal rachis and upward
+pinna normals, 0.18 r / 140 cm pinna bound, kink-free trunk centreline signed slope, closed
+boot bottom cap, emitted interior tuft roots inside the emitted boot, budget ordering),
+`test_palm_custom_bark_color_and_shade_drive_trunk_color`,
+`test_palm_custom_trunk_share_moves_crown_and_trunk_top` (lowest foliage and actual
+trunk-to-boot joint), `test_palm_low_custom_trunk_share_keeps_trunk_grounded`,
+`test_palm_rachis_joints_and_pinna_roots_share_wind_flutter_normals`, and the
+older palm tests: `test_a_palm_crown_is_pinnate_feathers_not_a_few_cards`,
+`test_a_palm_recipe_trunk_ratio_still_thins_the_trunk`,
+`test_a_dwarf_palm_is_trunkless_and_a_tall_palm_is_not`, the LOD caps/ordering and the
+catalog Date Palm integration test. The renders that judged it are `palm_hero_lod0/1/2.png`,
+`palm_low_lod0/1/2.png`, `palm_side_lod0.png`, `palm_top_lod0.png` and wind-time capture
+sequences from the scratch forge driver (not committed).
+
+
+## ADR-064 addendum 8: a plant's LOD follows its size on screen (#1209 manual test, #1225)
+
+**Context**: the owner's manual test of the rebuilt date palm found the coarse interior
+crown inside the crown. The view's orbit stood close enough that the 30.5 m palm was
+`LOD2` - 14+3 fronds and the 32-blade interior tuft - while it filled half the picture:
+a plant 40 % of the viewport high was drawn with the far-distance mesh. The fixed 18 m /
+45 m thresholds suit a 2 m shrub, not a 30 m palm; the same too-early switch made every
+tall tree in the plan look coarser than its screen size warranted.
+
+**Decision**:
+1. **The reach scales with the plant.** `lod.lod_reaches(height_cm)` returns
+   `(max(18 m, 1.2 x height), max(45 m, 18 x height))`: LOD0 while the plant's top still
+   stands about 114 % of the viewport high (it overfills the frame), LOD1 while it stands
+   7.6 % (the workspace
+   camera's 40 deg vertical FOV). LOD0 is deliberately close: an 8x8 grove of mature palms
+   at a plan's overview is LOD1 (64 x 6,000 budget = 384 k triangles) rather than 64
+   full-detail meshes (1.4 M at the review's 40 % reach), and LOD1's crown is what the
+   owner's 50 m palm needed. The floors keep every plant at least as fine as before, so a
+   small shrub's switch does not move in. `select_lod` and `select_lod_held` take
+   `height_cm`; `ForgeWorker._score_record` uses `resolved_plant_height_cm` - the forge's
+   own height, including the 4 m illustrative estimate - for both the midpoint and the
+   reach. The rule is a height-and-distance heuristic calibrated for a centred, upright
+   plant at the workspace's 40 deg FOV; it is not a pixel guarantee (a narrow-FOV agent
+   shot or a wide, low canopy can show a plant larger than its height/distance ratio).
+2. **Every camera surface uses the same reach**: the view's camera, an agent's eyes and a
+   tour's flight; the hold band (addendum 4) applies beyond the plant's own reach. A
+   blossom plant's 24 m floor is still a floor - the size reach can only lengthen it.
+3. **A recording freezes the height.** A date tour regrows its plants under fixed eyes;
+   reading each frame's grown height swapped a 3 m tree's crown from LOD2 to LOD1 at 60 m
+   mid-recording (review round 5). `snapshot.growth_heights_cm` reads the growth model at
+   the date range's two ends as `(shortest, tallest)` (linear to maturity, so the two ends
+   bound every frame); the flight uses the tallest for the reach and each eye's height
+   clamped into the midpoint span as the closest point it comes to that eye, and the LIVE
+   camera's hysteresis is never written by the flight or by the tour's grown snapshots:
+   the flight stays active until the restored-date pass is applied, then ends
+   (rounds 6-9).
+   `Workspace._flight_heights` passes the map, and
+   `ForgeWorker.fly_path(heights_cm=...)` uses it for the flight; a plant not named there
+   uses its current height. The live camera's hold band stays per plant
+   (`LodSelector._camera_lod`); a ticket older than the last applied snapshot is dropped
+   (`_Ticket.serial`), so a late grown record cannot rewind the restored scene.
+4. **Measured consequences**: the 30.5 m date palm keeps LOD0 to 36.6 m and LOD1 to
+   549 m (it was LOD2 beyond 45 m; now LOD2 begins only beyond 549 m); a 4.2 m
+   tree keeps LOD1 to 75.6 m (it was LOD2 beyond 45 m); a 1.5 m shrub keeps 18 m / 45 m.
+   LOD2 now begins, for a centred upright plant at the reference 40 deg view, only where
+   a tree stands below 7.6 % of the viewport (a narrow-FOV shot can show it larger). The
+   cost is the
+   existing LOD1 budget (5,418 triangles for the palm against 744 at LOD2) for a plant
+   large enough to show it; the per-plant caps and the cache are unchanged, and the
+   300-model scrub test (forced LOD2) is unaffected.
+
+**Pinned by** `tests/unit/test_plant_forge_lod.py` (a 30.5 m palm at 50 m is LOD1, at its
+own LOD0/LOD1 reaches and one centimetre beyond; a 1.5 m plant keeps the floors; the
+selector gives the height to the camera, flight and agent; the live camera memory is per
+plant and survives a small height change),
+`tests/unit/test_forge_lod_hysteresis.py` (a 4.2 m tree at 50 m keeps LOD1 where the old
+45 m floor dropped it to LOD2; a date tour's frozen height keeps LOD1 while the geometry
+grows 3 m -> 5 m and leaves the view's own LOD after the restored pass; an undated flight
+keeps the band's hysteresis; a flight does not prune the live blossom hold; a flight
+measures from the closest midpoint of its height span; a record without a stored height
+uses the forge's 4 m estimate; the band is one-sided and idempotent with a height),
+`tests/integration/test_scene3d_snapshot.py::test_a_tour_s_height_bound_is_the_taller_end_of_its_range`
+and `tests/integration/test_plant_forge_workspace.py::test_a_mature_palm_grove_at_plan_overview_keeps_lod1_and_a_bounded_mesh`
+(the 8x8 grove in the engine: 64 LOD1, 346,752 triangles).
+FR-3D-FORGE-02/03, §8.29.11.

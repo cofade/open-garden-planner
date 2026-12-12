@@ -282,15 +282,15 @@ powershell -File smoke.ps1
   "Current work" section, then `git status` and `git log --oneline -20`.
 - Current release: **v1.55.1** (2026-12-10). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- No package is in flight; pick from the open issues below.
-- Open follow-ups: #1061
-  (3D backlog smells, `priority: high`), #1209 (3D palms do
-  not read as palms, `priority: high`), #804 (a year lapse; a recorded tour costs
-  ~11-17 MB a date), #855 (open-frame path cost at a grazing
-  sun), #1109 (coverage map trial in CI). Owner calls
-  wait on #806 (eye-level night), #809, #831 (pane AO), #1012 (`aoBias` swim) and
-  #1198 (`regions` gating records, calendars and the gallery).
+- A package is under review (#1209, #1135; partial #1084, #1144, #1061), PR #1224;
+  manual testing pending — do not mark it ready or merge it.
+- Open follow-ups: #1084 (the prescribed full phase-B 20/20), #1144 (the owner's RTX
+  3090 confirmation of the #1178 pan fix), #1061 (carried-state registry, memory split,
+  night fog gate, second-GPU evidence), #1223 (the opening view crops a tall plant),
+  #804, #855, #1109. Owner calls wait on #806, #809, #831, #1012 and #1198.
 - Live decisions that constrain the next change:
+  - A palm's 3D crown is pinnate (#1209, ADR-064 add. 6, FR-3D-PLANT-09); a type
+    change reports `relinked_plant_ids` (#1135, ADR-037/084 addenda).
   - Cactus 3D (#1196, ADR-064 addendum 5, §8.29.11): a `barrel=True` recipe is
     `Traits3D.archetype = "cactus"`; `core/plant_forge/cactus.py` builds it, and the
     2D caster walk keeps the body shell for a TREE or a cactus only. Read both before

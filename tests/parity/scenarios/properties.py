@@ -6,7 +6,7 @@ from typing import Any
 
 from tests.parity.harness import Harness, Result
 from tests.parity.scenario import Bag, Refusal, Scenario, Variant
-from tests.parity.scenarios._common import bed, grouped_pair, make, rectangle
+from tests.parity.scenarios._common import bed, grouped_pair, make, plant, rectangle
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
 NO_OBJECT = f"No object with id {UNKNOWN}"
@@ -104,11 +104,25 @@ def _check_preset(h: Harness, bag: Bag, result: Result) -> None:
 
 def _check_walls(h: Harness, bag: Bag, result: Result) -> None:
     assert result.value()["changed_item_ids"] == bag["paths"]
+    assert result.value()["relinked_plant_ids"] == []
     assert _types(h).count("WALL") == 3
+
+
+def _bed_with_plant(h: Harness, bag: Bag) -> None:
+    bed(h, bag)
+    plant(h, bag)
+
+
+def _check_bed_lets_plant_go(h: Harness, bag: Bag, result: Result) -> None:
+    assert result.value()["changed_item_ids"] == [bag["bed"]]
+    assert result.value()["relinked_plant_ids"] == [bag["plant"]]
+    items = {str(getattr(item, "item_id", "")): item for item in h.scene.items()}
+    assert items[bag["plant"]].parent_bed_id is None
 
 
 def _check_house_ridge(h: Harness, bag: Bag, result: Result) -> None:
     assert result.value()["changed_item_ids"] == [bag["rect"]]
+    assert result.value()["relinked_plant_ids"] == []
     types = _types(h)
     assert "HOUSE" in types and types.count("ROOF_RIDGE") == 1, types
     # the harness's one undo restores the plan as a whole; say the ridge goes with it
@@ -201,6 +215,9 @@ SCENARIOS: dict[str, Scenario] = {
         variants=(
             Variant(lambda bag: {"item_ids": [bag["rect"]], "object_type": "HOUSE"},
                     setup=_rect, check=_check_house_ridge),
+            # #1135: the plants a type change re-links are reported, in the same step
+            Variant(lambda bag: {"item_ids": [bag["bed"]], "object_type": "GENERIC_RECTANGLE"},
+                    setup=_bed_with_plant, check=_check_bed_lets_plant_go),
         ),
         refusals=(
             Refusal(lambda bag: {"item_ids": bag["paths"], "object_type": "SPACESHIP"},
