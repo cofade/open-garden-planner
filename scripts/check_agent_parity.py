@@ -913,7 +913,7 @@ def _known_key(
         rel, _, rest = key.partition("::")
         function, _, name = rest.partition("::")
         module = tree.modules.get(rel)
-        if module is None or not function or not name:
+        if module is None or not in_operations(rel) or not function or not name:
             return False
         if function == "<module>":
             present = any(not site.function for site in (*module.calls, *module.stores))

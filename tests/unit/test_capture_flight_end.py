@@ -137,24 +137,26 @@ def test_a_camera_update_does_not_write_the_grown_record_into_the_live_band() ->
     must not let the tour's grown record become the owner's live LOD memory."""
     sink = RecordingSink()
     worker = ForgeWorker(sink, cache=ForgeCache(max_entries=8))
-    record = _tree_record(SpriteRef("species", "apple_tree"), 300.0, item_id="tree")
-    sink.begin()
-    sink.add(record.item_id, (), record.transform, record.material)
-    sink.commit()
-    worker.submit_snapshot([record], camera_pos=(5_700.0, 0.0, 150.0))
-    worker.drain()
-    assert _lod(worker) == LOD2
-    worker.fly_path([(5_700.0, 0.0, 150.0)], heights_cm={"tree": (300.0, 500.0)})
-    worker.drain()
-    assert _lod(worker) == LOD1
-    worker.submit_snapshot([replace(record, height_cm=500.0)])
-    worker.drain()
-    worker.update_camera((5_600.0, 0.0, 150.0))
-    worker.drain()
-    assert _lod(worker) == LOD1, "the flight must still pin the tour's detail"
-    worker.submit_snapshot([record])
-    worker.drain()
-    worker.fly_path(None)
-    worker.drain()
-    assert _lod(worker) == LOD2, "the live band took the tour's grown record"
-    worker.shutdown()
+    try:
+        record = _tree_record(SpriteRef("species", "apple_tree"), 300.0, item_id="tree")
+        sink.begin()
+        sink.add(record.item_id, (), record.transform, record.material)
+        sink.commit()
+        worker.submit_snapshot([record], camera_pos=(5_700.0, 0.0, 150.0))
+        worker.drain()
+        assert _lod(worker) == LOD2
+        worker.fly_path([(5_700.0, 0.0, 150.0)], heights_cm={"tree": (300.0, 500.0)})
+        worker.drain()
+        assert _lod(worker) == LOD1
+        worker.submit_snapshot([replace(record, height_cm=500.0)])
+        worker.drain()
+        worker.update_camera((5_600.0, 0.0, 150.0))
+        worker.drain()
+        assert _lod(worker) == LOD1, "the flight must still pin the tour's detail"
+        worker.submit_snapshot([record])
+        worker.drain()
+        worker.fly_path(None)
+        worker.drain()
+        assert _lod(worker) == LOD2, "the live band took the tour's grown record"
+    finally:
+        worker.shutdown()
