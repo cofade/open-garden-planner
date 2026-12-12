@@ -76,6 +76,20 @@ def test_get_history_text_promises_stable_english(live: dict[str, Any]) -> None:
             assert "same string the GUI" not in description
 
 
+def test_the_type_change_result_alone_names_relinked_plants(live: dict[str, Any]) -> None:
+    """#1135: the field rides on change_object_type's own model, not the shared one."""
+    seen = 0
+    for configuration in live["configurations"].values():
+        tools = {tool["name"]: tool for tool in configuration["tools"]}
+        if "change_object_type" not in tools:
+            continue
+        seen += 1
+        assert "relinked_plant_ids" in tools["change_object_type"]["outputSchema"]["properties"]
+        for name in ("set_object_properties", "set_plant_details"):
+            assert "relinked_plant_ids" not in tools[name]["outputSchema"]["properties"]
+    assert seen, "no configuration offered change_object_type"
+
+
 def test_property_write_text_promises_stable_english(live: dict[str, Any]) -> None:
     """#1112 review: PropertyWriteResult returns English, not the undo menu's text."""
     for configuration in live["configurations"].values():

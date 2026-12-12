@@ -306,6 +306,13 @@ plant-parent kinds (a raised bed into a garden bed or a container) touches no li
 so a deliberate link to an outer bed survives it. A stale link to a non-parent (an
 older file, a direct write) is dropped on the plant's next move.
 
+**#1135 addendum (2026-12-10).** The owner has since named the result change: the
+tool's result is `TypeChangeResult(PropertyWriteResult)` and carries
+`relinked_plant_ids`, the plants whose link the SAME step changed (the command keeps
+the list across the reconcile, clears it on every reconcile, and reports only a link
+that really changed — not the child-list heal path). The shared `PropertyWriteResult`
+is untouched, so `set_object_properties` and `set_plant_details` keep their schemas.
+
 **Cost.** A reconcile or a drag release builds one `PlantLinkContext`: one walk of the
 scene, each parent's area computed once. `set_parent_link` takes an id index, so a
 reconcile or an undo resolves parents without a scene walk per plant, and

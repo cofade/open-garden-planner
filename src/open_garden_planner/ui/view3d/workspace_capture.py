@@ -25,9 +25,10 @@ and every edit it makes is ONE undo step through the operations an agent's tour 
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import date, datetime
 from datetime import time as day_time
@@ -231,8 +232,9 @@ class WorkspaceCaptureCoordinator(QObject):
                  get_camera: Callable[[], Any], get_camera_now: Callable[[], tuple[Any, Any, float]],
                  forge_pending: Callable[[], int], is_pane_showing: Callable[[], bool],
                  view_state: Callable[[], str], ground_point: Callable[[float, float], Any],
-                 default_path: Callable[[str], str], fly_path: Callable[[Any], None],
+                 default_path: Callable[[str], str], fly_path: Callable[..., None],
                  is_walking: Callable[[], bool], parent: QWidget,
+                 flight_heights: Callable[[Any], Mapping[str, float | tuple[float, float]]] | None = None,
                  aim_lamps: Callable[[Any], None] | None = None,
                  serve_agent: Callable[[], str | None] | None = None,
                  agent_eyes: Callable[[Any], None] | None = None,
@@ -257,6 +259,12 @@ class WorkspaceCaptureCoordinator(QObject):
         self._is_walking = is_walking
         self.default_path = default_path
         self._fly_path = fly_path
+        #: #1225 review: each plant's tallest height over a date tour's range, so the LOD
+        #: does not follow growth under fixed eyes (``Workspace._flight_heights``)
+        self._flight_heights: Callable[
+            [Any], Mapping[str, float | tuple[float, float]]
+        ] = (
+            flight_heights or (lambda _spec: {}))
         #: The garden lights that light follow a picture's own camera target (#687;
         #: ``WorkspaceLivingCoordinator.aim_lamps``); None gives the view's back.
         self._aim_lamps: Callable[[Any], None] = aim_lamps or (lambda _target: None)
@@ -282,6 +290,13 @@ class WorkspaceCaptureCoordinator(QObject):
         self._recording_file = False
         self._tour_progress: tuple[int, int] | None = None
         self._last_tour: tuple[bool, bool, int, int, str] | None = None
+        #: A date tour's clock restore needs one more scene pass before the flight may
+        #: end: until then the owner's live LOD memory must not see the tour's dates
+        #: (#1225 review round 9).
+        self._tour_date_range: tuple[Any, Any] | None = None
+        self._flight_end_check: Callable[[Any], None] | None = None
+        self._flight_failed_check: Callable[[str], None] | None = None
+        self._flight_end_token: object | None = None
         #: The run waits for a view that gives no frame (the pane is hidden), and the
         #: run's last frame is out (too late to cancel) - what the notice and an agent read.
         self._tour_paused = False
@@ -945,6 +960,8 @@ class WorkspaceCaptureCoordinator(QObject):
         self._clock_hold = None
         self._tour_utc_time = None
         self._tour_holds_utc = spec.date_range is not None and spec.time_range is None
+        self._tour_date_range = spec.date_range
+        self._cancel_pending_flight_end()
         if spec.date_range is not None or spec.time_range is not None:
             self._clock_hold = clock.wall if clock is not None else None
         if look is not None:
@@ -961,7 +978,7 @@ class WorkspaceCaptureCoordinator(QObject):
         self._last_tour = None
         self.tour_state_changed.emit()
         if not realtime:   # a preview shows how the tour moves, and does not wait for leaves
-            self._fly_path(path_eyes(spec))
+            self._fly_path(path_eyes(spec), self._flight_heights(spec))
         return recorder
 
     def _on_tour_progress(self, done: int, total: int, _image: object) -> None:
@@ -1044,6 +1061,8 @@ class WorkspaceCaptureCoordinator(QObject):
         if recorder is not None:
             recorder.deleteLater()
         moment = self._clock_hold
+        date_tour = self._tour_date_range is not None
+        self._tour_date_range = None
         self._tour_utc_time = None
         self._tour_holds_utc = False
         controller = self._get_controller()
@@ -1052,7 +1071,6 @@ class WorkspaceCaptureCoordinator(QObject):
         try:
             try:
                 self._aim_lamps(None)   # the view's own lamps again (#687)
-                self._fly_path(None)
                 host = self._get_host()
                 if host is not None:
                     host.end_captures()   # its render targets go; a 4K tour holds about 600 MB
@@ -1070,9 +1088,117 @@ class WorkspaceCaptureCoordinator(QObject):
             look = self._get_look()
             if look is not None:
                 look.hold_preset(False)
+        if date_tour:
+            self._end_flight_after_restore()
+        else:
+            self._fly_path(None)
         _LOG.info("Camera tour: ok=%s cancelled=%s frames=%d unsettled=%d", result.ok,
                   result.cancelled, result.frames, result.unsettled)
         self.tour_state_changed.emit()
+
+    def _disconnect_flight_check(self) -> None:
+        check, self._flight_end_check = self._flight_end_check, None
+        failed, self._flight_failed_check = self._flight_failed_check, None
+        controller = self._get_controller()
+        if controller is None:
+            return
+        if check is not None:
+            with contextlib.suppress(TypeError, RuntimeError):
+                controller.applied.disconnect(check)
+        if failed is not None:
+            with contextlib.suppress(TypeError, RuntimeError):
+                controller.failed.disconnect(failed)
+
+    def _cancel_pending_flight_end(self) -> None:
+        """Drop a restore waiter from an earlier tour (a new run owns the flight now)."""
+        self._disconnect_flight_check()
+        self._flight_end_token = None
+
+    def _end_flight_after_restore(self) -> None:
+        """End a date tour's flight only after the restored-date scene pass is applied.
+
+        The tour's grown dates must never write the owner's live LOD memory; keeping the
+        flight (whose snapshots are read-only for that memory) active until the restored
+        pass is admitted makes the ordered cleanup unnecessary (#1225 review round 9)."""
+        from PyQt6.QtCore import QTimer
+
+        controller, clock = self._get_controller(), self._get_clock()
+        if controller is None or clock is None:
+            self._fly_path(None)
+            return
+        self._cancel_pending_flight_end()
+        token = object()
+        self._flight_end_token = token
+
+        def finish(_report: Any = None) -> None:
+            if self._flight_end_token is not token:
+                return
+            self._disconnect_flight_check()
+            # after this pass's own slots (the forge's snapshot is admitted first)
+            QTimer.singleShot(0, lambda: self._finish_flight_now(token))
+
+        def current_date() -> Any:
+            now = self._get_clock()
+            return None if now is None else now.plan_date
+
+        def restored_snapshot_current() -> bool:
+            now = self._get_clock()
+            if now is None:
+                return True
+            last = getattr(controller, "last_snapshot_tick", None)
+            if last is None or getattr(last, "pass_date", None) != now.plan_date:
+                return False
+            return int(getattr(last, "serial", 0)) >= int(controller.snapshot_serial)
+
+        def finish_if_current(report: Any = None) -> None:
+            target = current_date()
+            if target is None:
+                finish()
+                return
+            if report is not None:
+                if not getattr(report, "snapshot", False):
+                    return
+                if getattr(report, "pass_date", None) != target:
+                    return
+                if getattr(report, "serial", 0) < controller.snapshot_serial:
+                    return  # a newer read is on its way; wait for its report
+            elif not restored_snapshot_current():
+                return
+            finish()
+
+        self._flight_end_check = finish_if_current
+        controller.applied.connect(finish_if_current)
+
+        def failed_check(_message: str) -> None:
+            # a newer read that never applies (a failed read) must not keep the flight
+            # active when the installed snapshot is already the owner's date
+            now = current_date()
+            last = getattr(controller, "last_snapshot_tick", None)
+            if now is not None and last is not None and getattr(last, "pass_date", None) == now:
+                finish()
+
+        self._flight_failed_check = failed_check
+        controller.failed.connect(failed_check)
+        QTimer.singleShot(0, finish_if_current)
+
+    def _finish_flight_now(self, token: object) -> None:
+        if self._flight_end_token is not token:
+            return
+        controller, clock = self._get_controller(), self._get_clock()
+        last = getattr(controller, "last_snapshot_tick", None) if controller is not None else None
+        if controller is not None and clock is not None:
+            current = (
+                last is not None
+                and getattr(last, "pass_date", None) == clock.plan_date
+                and getattr(last, "serial", 0) >= controller.snapshot_serial
+            )
+            if not current:
+                # a newer read/ticket can still apply: keep the flight and wait for it
+                self._end_flight_after_restore()
+                return
+        self._flight_end_token = None
+        self._disconnect_flight_check()
+        self._fly_path(None)
 
     def shutdown(self, timeout_s: float = 2.5) -> None:
         """The window is closing: end a recording and wait for its file to close.
@@ -1082,6 +1208,7 @@ class WorkspaceCaptureCoordinator(QObject):
         file instead of a ``.part.mp4`` left beside the user's video (issue #731). If the
         encoder does not close in time, the path is reported: the file may stay, and the
         user is told where."""
+        self._cancel_pending_flight_end()
         recorder = self._recorder
         if recorder is None:
             return

@@ -480,6 +480,27 @@ def test_set_3d_walk_off_cancels_carried_walk_before_document_shown(rig: Rig) ->
     assert not workspace.walking
 
 
+def test_reset_view_cancels_carried_walk_before_document_shown(rig: Rig) -> None:
+    """#1061: Reset 3D View during the build hold cancels a carried walk."""
+    rig.bed(100.0, 100.0)
+    rig.open_3d()
+    workspace, capture = rig.workspace, rig.workspace.capture
+    assert workspace.set_walking(True)
+    workspace.set_mode(WorkspaceMode.PLAN)
+    with pytest.raises(CaptureRefused):
+        capture.agent_picture((640, 360))
+    _ready_unseen(rig)
+    capture.agent_picture((640, 360))
+    workspace.set_mode(WorkspaceMode.VIEW3D)
+    assert workspace.walk_pending and not workspace.walking
+
+    workspace.reset_view()
+    assert not workspace.walk_pending
+
+    rig.open_3d()
+    assert not workspace.walking
+
+
 def test_unseen_startup_exception_does_not_fail_owners_first_open(rig: Rig) -> None:
     """#1061: a synchronous unseen startup exception leaves owner's 3D open working."""
     rig.bed(100.0, 100.0)

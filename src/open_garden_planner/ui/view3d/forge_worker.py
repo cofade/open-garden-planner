@@ -38,6 +38,7 @@ from ...core.plant_forge import (
     forge_record,
     recipe_traits,
     record_forge_spec,
+    resolved_plant_height_cm,
     validate_lod,
 )
 from ...core.plant_forge.lod import LodSelector
@@ -83,6 +84,9 @@ class ForgeWorker:
         self._camera_forward: tuple[float, float, float] | None = None
         self._force_lod: int | None = None
         self._path_eyes: NDArray[np.float64] | None = None
+        #: #1225 review: a date tour's (shortest, tallest) height per plant, frozen for the
+        #: flight, so growth under fixed eyes cannot swap a mesh mid-recording (``fly_path``).
+        self._flight_heights: dict[str, tuple[float, float]] = {}
         #: #736: the cameras of an agent's pictures - each plant may take the finer
         #: detail one of them asks for, never a coarser one (``agent_eyes``)
         self._agent_eyes: NDArray[np.float64] | None = None
@@ -186,7 +190,22 @@ class ForgeWorker:
         cx, cy, cz = self._camera_pos
         px = float(record.transform.east_cm)
         py = float(record.transform.north_cm)
-        pz = float(record.transform.base_cm) + float(record.height_cm or 0.0) * 0.5
+        base = float(record.transform.base_cm)
+        current_height = resolved_plant_height_cm(record) or 0.0
+        pz = base + current_height * 0.5
+        flight = self._flight_heights.get(record.item_id)
+        if flight is None:
+            path_z = pz
+            path_z_low = path_z_high = pz
+            path_height = current_height
+        else:
+            # the tour's tallest height covers every date's reach; the closest point on
+            # the midpoint span is each eye's height clamped into it (#1225 review)
+            short_height, tall_height = flight
+            path_z_low = base + short_height * 0.5
+            path_z_high = base + tall_height * 0.5
+            path_z = path_z_low
+            path_height = tall_height
         dx = px - cx
         dy = py - cy
         dz = pz - cz
@@ -207,12 +226,22 @@ class ForgeWorker:
         bloom = 0.0 if state is None else float(state.bloom)
         has_path = self._path_eyes is not None and len(self._path_eyes) > 0
         has_agent = self._agent_eyes is not None and len(self._agent_eyes) > 0
-        pt = np.array((px, py, pz), dtype=np.float64) if (has_path or has_agent) else None
-        path_min = (
-            float(np.sqrt(np.min(np.sum((self._path_eyes - pt) ** 2, axis=1))))
-            if has_path and self._path_eyes is not None and pt is not None
-            else None
-        )
+        pt = np.array((px, py, pz), dtype=np.float64) if has_agent else None
+        path_min = None
+        if has_path and self._path_eyes is not None:
+            # each eye's height clamped to the plant's midpoint span: the closest the
+            # plant ever stands to that eye while it grows through the tour (#1225)
+            eyes = self._path_eyes
+            eye_z = np.clip(eyes[:, 2], path_z_low, path_z_high)
+            path_min = float(
+                np.min(
+                    np.sqrt(
+                        (eyes[:, 0] - px) ** 2
+                        + (eyes[:, 1] - py) ** 2
+                        + (eyes[:, 2] - eye_z) ** 2
+                    )
+                )
+            )
         agent_min = (
             float(np.sqrt(np.min(np.sum((self._agent_eyes - pt) ** 2, axis=1))))
             if has_agent and self._agent_eyes is not None and pt is not None
@@ -224,7 +253,11 @@ class ForgeWorker:
             (px, py, pz),
             blossoms_on_wood=self._blossoms_on_wood(record),
             bloom=bloom,
+            height_cm=current_height,
+            record_camera=not has_path,
             force_lod=None,
+            path_point_xyz=(px, py, path_z),
+            path_height_cm=path_height,
             path_min_dist_cm=path_min,
             agent_min_dist_cm=agent_min,
         )
@@ -240,19 +273,6 @@ class ForgeWorker:
         """
         sprite = plant_sprite(record)
         return sprite is not None and traits_for(sprite).flowers_on_wood
-
-    def _lod0_reach(self, record: Record) -> float:
-        """Delegate to :class:`LodSelector` for per-plant LOD0 reach."""
-        state = self._phenology.get(record.item_id)
-        return self._lod.lod0_reach(
-            record.item_id,
-            blossoms_on_wood=self._blossoms_on_wood(record),
-            bloom=0.0 if state is None else float(state.bloom),
-        )
-
-    def _flight_reach(self, record: Record) -> float:
-        """Delegate to :class:`LodSelector` for flight LOD0 reach."""
-        return self._lod.flight_reach(blossoms_on_wood=self._blossoms_on_wood(record))
 
     @staticmethod
     def _is_climber(record: Record) -> bool:
@@ -486,10 +506,16 @@ class ForgeWorker:
                 self._latest_records.pop(stale_id, None)
                 self._applied_state.pop(stale_id, None)
                 self._applied_parts.pop(stale_id, None)
-                self._lod.forget(stale_id)
+                # A date tour's frames can omit a plant outside its planting window; its
+                # live LOD memory must survive until the owner's own date is back.
+                if self._path_eyes is None:
+                    self._lod.forget(stale_id)
                 self._sync_forged.discard(stale_id)
                 self._pending.pop(stale_id, None)
-        self._lod.prune(plant_records)
+        # A date tour's frames can omit a plant outside its planting window; its live LOD
+        # memory must survive until the owner's own date is back (#1225 review round 9).
+        if self._path_eyes is None:
+            self._lod.prune(plant_records)
 
         for record in plant_records.values():
             self.submit_record(record, lod=self._force_lod)
@@ -522,16 +548,43 @@ class ForgeWorker:
         for record in list(self._latest_records.values()):
             self.submit_record(record, lod=self._force_lod)
 
-    def fly_path(self, eyes: Sequence[tuple[float, float, float]] | None) -> None:
+    def fly_path(
+        self,
+        eyes: Sequence[tuple[float, float, float]] | None,
+        *,
+        heights_cm: Mapping[str, float | tuple[float, float]] | None = None,
+    ) -> None:
         """A recording is about to fly past ``eyes`` (L6, ADR-072): each plant takes the finest
         detail any of them asks for and keeps it, so that a frame shows what the view would from
         there and no plant changes its leaves in mid-flight. ``None``: the camera decides again.
+
+        ``heights_cm`` (#1225 review) is each plant's (shortest, tallest) height over the
+        tour's date range: a date tour regrows its plants under fixed eyes, and selecting
+        from each frame's grown height would swap a mesh mid-recording (a 3 m tree growing
+        to 5 m at 60 m crossed LOD2 -> LOD1 without the camera moving). The tallest
+        height gives the reach; each eye's height clamped into the midpoint span gives the
+        closest point the plant comes to that eye. A plant not named here uses its current
+        height. A plain number is taken as both ends.
 
         Ending a flight also drops the flight's own in-flight build (``_epoch``): its LOD came
         from a camera that has gone, and applying it would leave that one plant fine until the
         camera next moved (#738)."""
         ending = not eyes
         self._path_eyes = np.asarray(eyes, dtype=np.float64) if eyes else None
+        held: dict[str, tuple[float, float]] = {}
+        if not ending and heights_cm:
+            for item_id, value in heights_cm.items():
+                try:
+                    if isinstance(value, tuple) and len(value) == 2:
+                        first, second = (float(value[0]), float(value[1]))
+                        short, tall = min(first, second), max(first, second)
+                    else:
+                        short = tall = float(value)
+                except (TypeError, ValueError):
+                    continue
+                if math.isfinite(short) and math.isfinite(tall) and short > 0.0:
+                    held[str(item_id)] = (short, tall)
+        self._flight_heights = held
         if ending:
             self._epoch += 1   # an in-flight flight job no longer belongs to this scene
         for record in list(self._latest_records.values()):

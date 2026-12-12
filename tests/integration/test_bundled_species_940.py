@@ -96,6 +96,23 @@ def test_each_new_species_is_dropped_drawn_and_built_as_one_plant(canvas: Canvas
         assert any(part.name == PART_FOLIAGE for part in parts)
 
 
+def test_the_date_palm_is_planted_drawn_and_forged_through_the_workflow(canvas: CanvasView) -> None:
+    """#1209 review: the catalog Date Palm, not only a direct builder call."""
+    record = lookup_species("Date Palm")
+    assert record is not None
+    item = build_species_plant(canvas.scene(), QPointF(500.0, 500.0), dict(record))
+    canvas.scene().addItem(item)
+    assert _drawn(item) == SpriteRef("categories", "palm")
+    snapshot = snapshot_records(canvas.scene(), JUNE)[str(item.item_id)]
+    assert plant_sprite(snapshot) == SpriteRef("categories", "palm")
+    assert snapshot.height_cm == pytest.approx(3050.0)
+    assert snapshot.params["radius_cm"] == pytest.approx(762.0)
+    parts = forge_record(snapshot)
+    foliage = next(part.mesh for part in parts if part.name == PART_FOLIAGE)
+    assert foliage.triangle_count >= 2500
+    assert traits_for(SpriteRef("categories", "palm")).archetype == "palm"
+
+
 @pytest.mark.parametrize("name", ["Miscanthus", "Windmill Palm"])
 def test_the_database_constructor_reaches_the_category_look(canvas: CanvasView, name: str) -> None:
     """The plant database places a species by its height only (SHRUB / spreading shrub

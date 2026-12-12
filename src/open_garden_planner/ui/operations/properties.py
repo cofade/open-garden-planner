@@ -107,6 +107,26 @@ def _changed_ids(command: Command) -> list[str]:
     return _ids(items)
 
 
+def _relinked_ids(command: Command) -> list[str]:
+    """The plants whose bed link the type-change command's membership step changed (#1135).
+
+    Unlike ``_changed_ids`` this walks past parts that have no membership: a compound
+    type change can join parts that name an item but carry no ``BedMembershipChange``.
+    The plants are read AFTER execution: the command builds its membership on the first
+    execute.
+    """
+    from open_garden_planner.core.commands import ChangeObjectTypeCommand, CompoundCommand
+
+    parts = command.commands if isinstance(command, CompoundCommand) else (command,)
+    plants = [
+        plant
+        for part in parts
+        if isinstance(part, ChangeObjectTypeCommand)
+        for plant in part.relinked_plants
+    ]
+    return _ids(plants)
+
+
 @operation(domain="properties", effect="read", gate="open")
 def list_object_properties(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
     """Every property one object has: key, value, type, limits or choices (#816).
@@ -263,6 +283,9 @@ def change_object_type(
     The same body as the GUI's (:func:`run_object_type_change`): a shape's fill and
     stroke reset to the new type's style, a ridge-bearing building gains or loses
     its linked roof ridge in the same step, a line takes the new type's line look.
+    A change that makes an object a plant-parent or stops it being one also
+    re-decides bed links in the same step; ``relinked_plant_ids`` names the plants
+    whose link that changed (#1135).
     """
     items = _resolve_items(ctx, item_ids)
     member = ObjectType.__members__.get(object_type) if isinstance(object_type, str) else None
@@ -282,6 +305,7 @@ def change_object_type(
         "undo_description": command.english_description,
         "item_ids": _ids(items),
         "changed_item_ids": changed,
+        "relinked_plant_ids": _relinked_ids(command),
     }
 
 

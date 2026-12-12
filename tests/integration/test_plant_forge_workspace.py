@@ -13,7 +13,13 @@ from pathlib import Path
 
 import pytest
 
-from open_garden_planner.core.plant_forge import LOD0, LOD2, LOD2_TRIANGLE_BUDGET, ForgeCache
+from open_garden_planner.core.plant_forge import (
+    LOD0,
+    LOD1_TRIANGLE_BUDGET,
+    LOD2,
+    LOD2_TRIANGLE_BUDGET,
+    ForgeCache,
+)
 from open_garden_planner.core.scene3d import Material, Params, Record, RecordingSink, Transform
 from open_garden_planner.ui.view3d import forge_worker as module
 from open_garden_planner.ui.view3d.forge_worker import ForgeWorker
@@ -536,6 +542,44 @@ def test_a_half_open_bloom_draws_about_half_the_flowers_and_their_shadow(tmp_pat
     assert flowers[2] > 2000 and shadows[2] > 300, result
     assert 0.3 * flowers[2] <= flowers[1] <= 0.8 * flowers[2], result
     assert 0.3 * shadows[2] <= shadows[1] <= 0.9 * shadows[2], result
+
+
+def _run_grove_renderer(tmp_path):
+    from tests.integration.quick3d_render_support import (
+        REPO,
+        driver_messages,
+        render_env,
+        render_tier_skip_reason,
+    )
+
+    reason = render_tier_skip_reason()
+    if reason:
+        pytest.skip(reason)
+    driver = Path(__file__).with_name("plant_forge_grove_driver.py")
+    proc = subprocess.run([sys.executable, str(driver), str(tmp_path)],
+                          cwd=REPO, env=render_env(tmp_path), capture_output=True,
+                          text=True, timeout=300)
+    assert proc.returncode == 0, proc.stdout[-1500:] + proc.stderr[-3000:]
+    result = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))
+    result["qt"] = driver_messages(proc.stderr)
+    assert result["qt"]["counts"]["error"] == result["qt"]["counts"]["warning"] == 0, result["qt"]
+    return result
+
+
+@render_alone("records the frame cost of 64 automatic-LOD palms")
+def test_a_mature_palm_grove_at_plan_overview_keeps_lod1_and_a_bounded_mesh(tmp_path):
+    """#1225 review, P2c: an 8x8 grove of mature palms at a plan's overview must not turn
+    into 64 full-detail meshes. The production worker selects LOD1 for every palm, the
+    mesh total stays inside 64 x the 6,000 LOD1 budget, the frame really draws them, and
+    the grab time is recorded (a 5 s ceiling catches a hang, not a slow adapter)."""
+    result = _run_grove_renderer(tmp_path)
+    assert result["plants"] == 64 and result["render_items"] == 64, result
+    assert result["applied_plants"] == 64 and result["applied_ids_match"] is True, result
+    assert result["items_with_parts"] == 64, result
+    assert result["host_parts"] == 128, result
+    assert result["lods"] == [1], result
+    assert 64 * 4_000 <= result["triangles"] <= 64 * LOD1_TRIANGLE_BUDGET, result
+    assert result["grab_ms_median"] < 5_000.0, result
 
 
 #: The 16 ms budget of the 300-plant scrub callback (§8.29.11), on every adapter.

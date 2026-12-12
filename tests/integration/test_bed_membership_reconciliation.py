@@ -1572,7 +1572,9 @@ def test_turning_a_bed_into_a_plain_shape_lets_its_plants_go_in_the_same_step(
     depth = canvas.command_manager.undo_depth
     if path == "agent":
         ctx = OpContext(SimpleNamespace(canvas_scene=scene, canvas_view=canvas))
-        change_object_type(ctx, item_ids=[str(bed.item_id)], object_type="GENERIC_RECTANGLE")
+        result = change_object_type(
+            ctx, item_ids=[str(bed.item_id)], object_type="GENERIC_RECTANGLE")
+        assert set(result["relinked_plant_ids"]) == {str(p.item_id) for p in plants}
     else:
         run_object_type_change(canvas.command_manager, [bed], ObjectType.GENERIC_RECTANGLE)
     assert canvas.command_manager.undo_depth == depth + 1

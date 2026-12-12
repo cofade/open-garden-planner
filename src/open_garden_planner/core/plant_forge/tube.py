@@ -253,8 +253,9 @@ def cylinder_geo(
     sides: int,
     color_rgba: tuple[float, float, float, float],
     cap_top: bool = False,
+    cap_bottom: bool = False,
 ) -> RawGeo:
-    """Build a single frustum from ``base_xyz`` to ``top_xyz`` with optional flat top cap."""
+    """Build a single frustum from ``base_xyz`` to ``top_xyz`` with optional flat end caps."""
     body = frustum_tubes(
         np.asarray([base_xyz], dtype=np.float64),
         np.asarray([top_xyz], dtype=np.float64),
@@ -263,28 +264,39 @@ def cylinder_geo(
         sides=sides,
         color_rgba=color_rgba,
     )
-    if not cap_top or r1 <= 1e-5 or body.vertex_count == 0:
+    if body.vertex_count == 0 or (not cap_top and not cap_bottom):
         return body
 
     s = max(int(sides), 3)
-    # Extract the top ring vertices from body (indices s .. 2*s - 1)
-    top_ring = body.pos[s : 2 * s].copy()
-    center = np.asarray(top_xyz, dtype=np.float32).reshape(1, 3)
-    cap_pos = np.concatenate([top_ring, center], axis=0)
-
     axis = np.asarray(top_xyz, dtype=np.float64) - np.asarray(base_xyz, dtype=np.float64)
-    cap_n = normalize_vec(axis[None, :]).astype(np.float32)
-    cap_nrm = np.repeat(cap_n, s + 1, axis=0)
+    axis_n = normalize_vec(axis[None, :]).astype(np.float32)
+    idx = np.arange(s, dtype=np.uint32)
+    nxt = (idx + 1) % s
+    center_idx = np.full(s, s, dtype=np.uint32)
     cap_col = np.broadcast_to(
         np.asarray(color_rgba, dtype=np.float32)[None, :], (s + 1, 4)
     ).copy()
     cap_uv = np.zeros((s + 1, 2), dtype=np.float32)
 
-    idx = np.arange(s, dtype=np.uint32)
-    nxt = (idx + 1) % s
-    center_idx = np.full(s, s, dtype=np.uint32)
-    cap_tri = np.stack([idx, nxt, center_idx], axis=1)
-    return concat_geo([body, RawGeo(pos=cap_pos, nrm=cap_nrm, col=cap_col, uv=cap_uv, tri=cap_tri)])
+    parts: list[RawGeo] = [body]
+    if cap_top and r1 > 1e-5:
+        top_ring = body.pos[s : 2 * s].copy()
+        top_center = np.asarray(top_xyz, dtype=np.float32).reshape(1, 3)
+        cap_pos = np.concatenate([top_ring, top_center], axis=0)
+        cap_nrm = np.repeat(axis_n, s + 1, axis=0)
+        cap_tri = np.stack([idx, nxt, center_idx], axis=1)
+        parts.append(RawGeo(pos=cap_pos, nrm=cap_nrm, col=cap_col.copy(), uv=cap_uv.copy(), tri=cap_tri))
+
+    if cap_bottom and r0 > 1e-5:
+        bot_ring = body.pos[0:s].copy()
+        bot_center = np.asarray(base_xyz, dtype=np.float32).reshape(1, 3)
+        cap_pos = np.concatenate([bot_ring, bot_center], axis=0)
+        cap_nrm = np.repeat(-axis_n, s + 1, axis=0)
+        # Reversed winding so the bottom cap faces -axis (outward/downward).
+        cap_tri = np.stack([nxt, idx, center_idx], axis=1)
+        parts.append(RawGeo(pos=cap_pos, nrm=cap_nrm, col=cap_col.copy(), uv=cap_uv.copy(), tri=cap_tri))
+
+    return concat_geo(parts)
 
 
 __all__ = [

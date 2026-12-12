@@ -20,7 +20,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [3d/live.md](3d/live.md) | Living garden | FR-3D-LIVE | 10 |
 | [3d/look.md](3d/look.md) | 3D look, sky and motion | FR-3D-LOOK | 13 |
 | [3d/photo.md](3d/photo.md) | Photo mode | FR-3D-PHOTO | 3 |
-| [3d/plants.md](3d/plants.md) | 3D plants | FR-3D-PLANT | 8 |
+| [3d/plants.md](3d/plants.md) | 3D plants | FR-3D-PLANT | 9 |
 | [3d/preparation.md](3d/preparation.md) | 3D scene preparation | FR-3D-PREP | 2 |
 | [3d/recipes.md](3d/recipes.md) | Custom plant recipes | FR-RECIPE | 8 |
 | [3d/selection.md](3d/selection.md) | 3D selection | FR-3D-SELECT | 5 |
@@ -50,7 +50,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-3D-LIVE | [3d/live.md](3d/live.md) | 10 | FR-3D-LIVE-11 |
 | FR-3D-LOOK | [3d/look.md](3d/look.md) | 13 | FR-3D-LOOK-14 |
 | FR-3D-PHOTO | [3d/photo.md](3d/photo.md) | 3 | FR-3D-PHOTO-04 |
-| FR-3D-PLANT | [3d/plants.md](3d/plants.md) | 8 | FR-3D-PLANT-09 |
+| FR-3D-PLANT | [3d/plants.md](3d/plants.md) | 9 | FR-3D-PLANT-10 |
 | FR-3D-PREP | [3d/preparation.md](3d/preparation.md) | 2 | FR-3D-PREP-03 |
 | FR-3D-SELECT | [3d/selection.md](3d/selection.md) | 5 | FR-3D-SELECT-06 |
 | FR-3D-TOUR | [3d/tour.md](3d/tour.md) | 5 | FR-3D-TOUR-06 |

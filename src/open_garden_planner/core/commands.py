@@ -732,6 +732,10 @@ class BedMembershipChange:
                 if parent_id in parent_ids
             }
         self.changed = False
+        # #1135: the plants whose link this reconcile actually changed, in the order
+        # the scene holds them; the type-change tool reports them. Cleared on every
+        # reconcile so a redo never leaves a stale list.
+        self.relinked: list[Any] = []
 
     def _affects(self, plant: QGraphicsItem, target: UUID | None) -> bool:
         """Whether this edit may re-decide *plant*'s link (#443 (a)/(b))."""
@@ -759,6 +763,7 @@ class BedMembershipChange:
         make_context = getattr(self._scene, "plant_link_context", None)
         if not callable(decide) or not callable(make_context):
             return False
+        self.relinked = []
         context = make_context()
         with _batched_z_refresh(self._scene):
             moved = self._reconcile_in(decide, context)
@@ -774,6 +779,7 @@ class BedMembershipChange:
             if plant.scene() is not self._scene:
                 continue
             held = self._copied_links.get(plant, plant.parent_bed_id)
+            stored = plant.parent_bed_id
             target = decide(plant, held, context)
             if not self._affects(plant, target):
                 continue
@@ -782,6 +788,13 @@ class BedMembershipChange:
             if set_parent_link(
                 self._scene, plant, target, refresh_soil=False, index=context.by_id
             ):
+                # #1135: only a real link change is reported. Compare with the STORED
+                # link, not `held`: a copy's preferred link is not the item's current
+                # one. set_parent_link also returns True on the heal path (the link id
+                # already matched, but the parent's child list had lost it); that
+                # plant's link did not change.
+                if target != stored:
+                    self.relinked.append(plant)
                 moved = True
         return moved
 
@@ -806,6 +819,9 @@ class BedMembershipChange:
                     self._scene, plant, old_parent, refresh_soil=False, index=index
                 ):
                     moved = True
+        # #1135: the reported list belongs to the execute that made the links; an
+        # undo takes them back and must not leave a stale "these were relinked".
+        self.relinked = []
         if moved:
             self._restore_child_order()
             trigger_soil_mismatch_refresh(self._scene)
@@ -2102,6 +2118,14 @@ class ChangeObjectTypeCommand(Command):
     def item(self) -> QGraphicsItem:
         """The one item this command writes (``changed_item_ids`` of a #816 tool)."""
         return self._item
+
+    @property
+    def relinked_plants(self) -> list[QGraphicsItem]:
+        """The plants whose bed link this command's membership step changed (#1135).
+
+        Empty before the first execute and after an undo; a redo replaces the list.
+        """
+        return list(self._membership.relinked) if self._membership is not None else []
 
     @property
     def description(self) -> str:
