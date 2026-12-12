@@ -245,18 +245,21 @@ _PALM_GOLDEN_ANGLE: Final = 2.399963229728653
 #: (main_fronds, spear_fronds, pinnae_per_side, rachis_segs, rachis_sides,
 #:  trunk_rings, trunk_sides, pinna_width_ratio, pinna_mode).
 #: LOD0 uses folded 4-tri V-pinnae and dense pairs for crisp, full date-palm feathers;
-#: LOD1 uses 2-tri diamonds + an interior dark-olive crown core; LOD2 uses 1-tri
-#: serrated rachis-anchored blades + a compact interior crown core inside the 800-tri cap.
+#: LOD1 uses 2-tri diamonds; LOD2 uses 1-tri serrated rachis-anchored blades and its
+#: compact interior crown core inside the 800-tri cap.
 _PALM_LOD: Final[dict[int, tuple[int, int, int, int, int, int, int, float, str]]] = {
     LOD0: (48, 9, 42, 8, 4, 38, 8, 0.20, "folded"),
     LOD1: (32, 7, 26, 5, 3, 20, 6, 0.29, "diamond"),
     2: (14, 3, 11, 3, 3, 6, 4, 0.64, "serrated"),
 }
 
-#: Radiating interior dark-olive tuft blade counts by LOD (LOD1/LOD2 distant gap fill).
+#: Radiating interior dark-olive tuft blade counts by LOD.
+#: LOD1 no longer carries the tuft (second owner manual test, #1225: 54 large dark blades
+#: read as a coarse second crown at plan distance); LOD2 keeps 32 blades for far-distance
+#: gap fill, where the palm is a few dozen pixels tall.
 _PALM_CORE_BLADES: Final[dict[int, int]] = {
     LOD0: 0,
-    LOD1: 54,
+    LOD1: 0,
     2: 32,
 }
 
@@ -501,13 +504,12 @@ def _palm_crown_core_geo(
     base_az: float,
     rng: np.random.Generator,
 ) -> RawGeo:
-    """Build a dark-olive interior radiating tuft of foliage blades for LOD1/LOD2.
+    """Build a dark-olive interior radiating tuft of foliage blades for LOD2.
 
     Unlike a smooth convex sphere (which catches sunlight like a solid green ball),
     crossed radiating dark-olive blades anchored inside the crown boot's inscribed
     radius (``<= 0.32 x trunk_top_r``) break up light like shadowed inner palm leaves
-    while filling distant crown gaps inside ``2 * n_blades`` triangles (108 at LOD1,
-    64 at LOD2).
+    while filling far-distance crown gaps inside ``2 * n_blades`` triangles (64 at LOD2).
     """
     if n_blades <= 0 or radius_cm <= 1e-3:
         return empty_geo()
@@ -1108,7 +1110,7 @@ def build_forged_palm(
             mode=pinna_mode,
         )
     )
-    # Interior dark-olive radiating tuft for LOD1/LOD2 to fill distant gaps inside the fronds
+    # Interior dark-olive radiating tuft for LOD2 to fill far-distance gaps inside the fronds
     core_blades = _PALM_CORE_BLADES[lod]
     if core_blades > 0:
         frond_parts.append(

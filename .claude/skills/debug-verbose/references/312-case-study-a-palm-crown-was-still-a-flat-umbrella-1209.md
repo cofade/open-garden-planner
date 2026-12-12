@@ -39,14 +39,16 @@ green and the crown's depth/width measured 0.50.
   moves adjacent stem segments and leaflet roots together with their joint centres at
   zero separation (a bent joint's own rim vertices can differ by about 1 cm at rest at
   LOD2) and without inflating/inverting the thin stems (~1 Hz blink), folded at LOD0,
-  diamonds plus a 54-blade dark interior tuft at LOD1, serrated plumes plus a 32-blade
-  dark interior tuft at LOD2 (emitted tuft roots anchored inside the emitted boot's
-  inscribed radius). The crown is recentred before the trunk, so the fit's 18 %-height
-  collar cannot kink it. The shaft is a dark olive-brown boot in `PART_WOOD` capped at
-  both top and bottom with frond-base wedges. The trunk uses the bundled `BARK_SHINGLE`
+  diamonds at LOD1, serrated plumes plus a 32-blade dark interior tuft at LOD2 (emitted
+  LOD2 tuft roots anchored inside the emitted boot's inscribed radius). The crown is
+  recentred before the trunk, so the fit's 18 %-height collar cannot kink it. The shaft
+  is a dark olive-brown boot in `PART_WOOD` capped at both top and bottom with
+  frond-base wedges. The trunk uses the bundled `BARK_SHINGLE`
   grey-brown recipe (custom `bark_color` and `bark_shade` drive both ring bands directly),
   20-24 cm base radius on the tested Date Palms, 38/20/6 rings and 5.8 % relief; the 2D
-  caster path `crown_shadow_shell` is unchanged. Counts are 22,160 / 5,418 / 744 triangles.
+  caster path `crown_shadow_shell` is unchanged. Counts are 22,160 / 5,310 / 744 triangles.
+  Follow-up: the LOD1 tuft was removed after the second owner test (#1225) because at
+  30-60 m it read as a coarse second crown; LOD2 keeps its 32-blade fill.
 - **Lesson.** A depth/width ratio can be right while the visible mass is one layer. For a
   palm, test the *vertical tiering* and the visibility of the lower fronds, not only the
   bounding box. A "crown shaft" is a shadowed boot capped at both ends, not an open tube.
@@ -59,7 +61,7 @@ green and the crown's depth/width measured 0.50.
   `tests/unit/test_plant_forge_l32.py::test_palm_crown_is_layered_volume_with_short_pinnae_and_ringed_trunk`
   (deep layered volume, widest band above low band, uniform per-ring dorsal rachis and
   upward pinna normals, <= 0.18 r / 140 cm pinnae, kink-free trunk centreline signed slope,
-  closed boot bottom cap, emitted tuft roots inside the emitted boot, budget ordering),
+  closed boot bottom cap, emitted LOD2 tuft roots inside the emitted boot, budget ordering),
   `test_palm_custom_bark_color_and_shade_drive_trunk_color`,
   `test_palm_custom_trunk_share_moves_crown_and_trunk_top`,
   `test_palm_low_custom_trunk_share_keeps_trunk_grounded`,

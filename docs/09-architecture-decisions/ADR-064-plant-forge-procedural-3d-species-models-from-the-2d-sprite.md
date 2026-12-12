@@ -444,8 +444,8 @@ integrated arch (`theta(s) = elev0 - bend * s**p`) with a small azimuthal twist 
 dorsal frame (`tangent x side`). Pinnae are 0.165 x radius raw (fitted max ~0.96-1.02 m at
 r=625 cm and ~1.18-1.24 m at the 7.62 m Date Palm), 42/26/11 pairs per side at
 LOD0/LOD1/LOD2, angled forward in a V; LOD0 folds them (5 vertices / 4 triangles), LOD1
-uses diamonds plus a 54-blade dark interior tuft, and LOD2 uses one-triangle serrated plume
-blades plus a 32-blade dark interior tuft whose blade roots stay inside the boot's inscribed
+uses diamonds with no interior tuft, and LOD2 uses one-triangle serrated plume blades
+plus a 32-blade dark interior tuft whose blade roots stay inside the boot's inscribed
 radius. The crown is recentred before the trunk is built, so `fit_forged_parts` sees
 `cx == cy == 0` and its 18 %-height collar cannot kink the trunk.
 
@@ -460,10 +460,11 @@ palm's own: `min(max(0.0086 x height, 0.044 x radius, 1.5 cm), 21.5 cm)` raw bas
 (about 20-24 cm fitted on the tested Date Palms), tapering to about 63 % at the crown,
 with 38/20/6 stepped leaf-scar rings and 5.8 % relief.
 
-Counts per LOD are **48+9 / 32+7 / 14+3** main+spear fronds: **22,160 / 5,418 / 744
-triangles**, inside the 25k/6k/800 caps. On the tested 25-30.5 m Date Palms the crown's
-measured depth is 0.43 x height (0.42 H at LOD2) and its widest quintile is the 40-60 %
-band; the crown is deliberately deeper than addendum 6's 0.25 x height cap. The 2D
+Counts per LOD are **48+9 / 32+7 / 14+3** main+spear fronds: **22,160 / 5,310 / 744
+triangles** (the removed #1209 LOD1 tuft accounted for 108 triangles), inside the
+25k/6k/800 caps. On the tested 25-30.5 m Date Palms the crown's measured depth is
+0.43 x height (0.42 H at LOD2) and its widest quintile is the 40-60 % band; the crown is
+deliberately deeper than addendum 6's 0.25 x height cap. The 2D
 sun/shade caster path `crown_shadow_shell` is untouched (the forge change does not alter
 the sun map's crown shell). The three bundled palms still share `categories/palm`, so
 the narrow Mexican Fan Palm gets the same pinnate crown; a species-specific palmate fan
@@ -481,7 +482,7 @@ still differ by about 1 cm at rest at LOD2), and without inflating/inverting the
 **Pinned by** `tests/unit/test_plant_forge_l32.py::test_palm_crown_is_layered_volume_with_short_pinnae_and_ringed_trunk`
 (deep layered volume, widest band above low band, uniform per-ring dorsal rachis and upward
 pinna normals, 0.18 r / 140 cm pinna bound, kink-free trunk centreline signed slope, closed
-boot bottom cap, emitted interior tuft roots inside the emitted boot, budget ordering),
+boot bottom cap, emitted LOD2 interior tuft roots inside the emitted boot, budget ordering),
 `test_palm_custom_bark_color_and_shade_drive_trunk_color`,
 `test_palm_custom_trunk_share_moves_crown_and_trunk_top` (lowest foliage and actual
 trunk-to-boot joint), `test_palm_low_custom_trunk_share_keeps_trunk_grounded`,
@@ -541,9 +542,14 @@ tall tree in the plan look coarser than its screen size warranted.
    LOD2 now begins, for a centred upright plant at the reference 40 deg view, only where
    a tree stands below 7.6 % of the viewport (a narrow-FOV shot can show it larger). The
    cost is the
-   existing LOD1 budget (5,418 triangles for the palm against 744 at LOD2) for a plant
+   existing LOD1 budget (5,310 triangles for the palm against 744 at LOD2) for a plant
    large enough to show it; the per-plant caps and the cache are unchanged, and the
    300-model scrub test (forced LOD2) is unaffected.
+5. **The LOD1 interior tuft is gone.** The owner's second manual test found the 54 blades
+   (2.4-3.5 m on the 30.5 m date palm) read as a coarse second crown inside the palm at
+   30-60 m; LOD1 keeps 32+7 pinnate fronds and no tuft (`_PALM_CORE_BLADES[LOD1] = 0`),
+   so LOD1 is 5,310 triangles and the 8x8 grove is 339,840 instead of 346,752; LOD2 keeps
+   its 32-blade far fill.
 
 **Pinned by** `tests/unit/test_plant_forge_lod.py` (a 30.5 m palm at 50 m is LOD1, at its
 own LOD0/LOD1 reaches and one centimetre beyond; a 1.5 m plant keeps the floors; the
@@ -555,7 +561,8 @@ grows 3 m -> 5 m and leaves the view's own LOD after the restored pass; an undat
 keeps the band's hysteresis; a flight does not prune the live blossom hold; a flight
 measures from the closest midpoint of its height span; a record without a stored height
 uses the forge's 4 m estimate; the band is one-sided and idempotent with a height),
+`tests/unit/test_plant_forge_l32.py::test_the_lod1_palm_has_no_dark_interior_tuft`,
 `tests/integration/test_scene3d_snapshot.py::test_a_tour_s_height_bound_is_the_taller_end_of_its_range`
 and `tests/integration/test_plant_forge_workspace.py::test_a_mature_palm_grove_at_plan_overview_keeps_lod1_and_a_bounded_mesh`
-(the 8x8 grove in the engine: 64 LOD1, 346,752 triangles).
+(the 8x8 grove in the engine: 64 LOD1, 339,840 triangles).
 FR-3D-FORGE-02/03, §8.29.11.

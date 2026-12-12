@@ -224,7 +224,7 @@ class TestL32ConifersPalmsShrubsHedges:
         (<= 0.18 x radius and <= 140 cm at r=762), flat dorsal rachis normals
         (no wind-flutter tube blink), gentle kink-free ringed trunk (<= 2% height
         lean + smooth signed centreline slope), dark closed crown boot with bottom
-        cap, and emitted interior tuft roots anchored inside the emitted boot."""
+        cap, and emitted LOD2 interior tuft roots anchored inside the emitted boot."""
         from open_garden_planner.core.plant_forge.woody import (
             _PALM_CORE_BLADES,
             _PALM_LOD,
@@ -345,7 +345,7 @@ class TestL32ConifersPalmsShrubsHedges:
                     height_cm, lod, int(boot_bottom_caps.sum()), t_sides,
                 )
 
-                # P1-2: Emitted LOD1/LOD2 interior tuft roots lie strictly inside the emitted boot
+                # P1-2: Emitted LOD2 interior tuft roots lie strictly inside the emitted boot
                 if core_blades > 0:
                     bot_pts = tri_pts[boot_bottom_caps].reshape(-1, 3)
                     boot_z_lo = float(bot_pts[:, 2].mean())
@@ -384,6 +384,22 @@ class TestL32ConifersPalmsShrubsHedges:
             ):
                 parts = build_forged_palm(traits, h, r, seed=101, lod=lod)
                 assert 0 < sum(p.mesh.triangle_count for p in parts) <= cap
+
+    def test_the_lod1_palm_has_no_dark_interior_tuft(self) -> None:
+        """#1225 second manual test: LOD1 carries no dark interior tuft (it read as
+        a coarse second crown at plan distance); LOD2 keeps its 32-blade far fill."""
+        from open_garden_planner.core.plant_forge.woody import _PALM_CORE_BLADES
+
+        assert _PALM_CORE_BLADES[LOD1] == 0
+        assert _PALM_CORE_BLADES[LOD2] == 32
+
+        traits = traits_for(SpriteRef("categories", "palm"))
+        parts = build_forged_palm(traits, 3050.0, 762.0, seed=101, lod=LOD1)
+        wood = next(p.mesh for p in parts if p.name == PART_WOOD)
+        fol = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+        total = wood.triangle_count + fol.triangle_count
+        assert 5_000 < total <= 5_400, total
+        assert total <= LOD1_TRIANGLE_BUDGET, total
 
     def test_palm_custom_bark_color_and_shade_drive_trunk_color(self) -> None:
         """P1-3: saved bark_color and bark_shade visibly recolour the palm trunk."""
