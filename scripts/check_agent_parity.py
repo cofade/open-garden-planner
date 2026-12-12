@@ -1193,8 +1193,8 @@ def compare_with_base(
             continue
         for key in sorted(now):
             # A new key of the widened scan (#1176) is allowed only while its section is
-            # still empty on the base (the bootstrap PR). Once it carries a key, the
-            # shrink-only rule applies: a new key is a new site and stays a raise.
+            # absent from the base (the bootstrap PR). Once it is present, even empty,
+            # the shrink-only rule applies: a new key is a new site and stays a raise.
             if (
                 key not in then
                 and section not in old_data
