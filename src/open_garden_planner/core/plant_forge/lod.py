@@ -44,7 +44,7 @@ LOD1_MAX_DISTANCE_CM: Final[float] = 4_500.0
 #: before; only a plant large on screen earns the finer mesh farther out (#1209 owner
 #: report, #1225). LOD0 is deliberately close: an 8x8 grove of mature palms at a plan's
 #: overview is LOD1, not 64 full-detail meshes (the review measured 1.4 M triangles at a
-#: 40 % LOD0 reach against 340 k at LOD1 (347 k before the LOD1 tuft removal).
+#: 40 % LOD0 reach against 340 k at LOD1 (347 k before the LOD1 tuft removal)).
 LOD0_REACH_PLANT_HEIGHTS: Final[float] = 1.2
 LOD1_REACH_PLANT_HEIGHTS: Final[float] = 18.0
 #: #971 (3D review of the 3D backlog package): a plant whose flowers stand on its wood

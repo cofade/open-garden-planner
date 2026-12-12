@@ -347,7 +347,11 @@ class TestL32ConifersPalmsShrubsHedges:
 
                 # P1-2: Emitted LOD2 interior tuft roots lie strictly inside the emitted boot
                 if core_blades > 0:
-                    assert core_blades * 2 == 64
+                    tuft_start = len(fol.positions) - core_verts
+                    tuft_triangles = int((fol.indices >= tuft_start).all(axis=1).sum())
+                    assert tuft_triangles == core_blades * 2 == 64, (
+                        height_cm, lod, tuft_triangles,
+                    )
                     bot_pts = tri_pts[boot_bottom_caps].reshape(-1, 3)
                     boot_z_lo = float(bot_pts[:, 2].mean())
                     boot_axis = bot_pts[:, :2].mean(axis=0)
