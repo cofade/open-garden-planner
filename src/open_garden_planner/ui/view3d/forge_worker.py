@@ -87,6 +87,10 @@ class ForgeWorker:
         #: #1225 review: a date tour's (shortest, tallest) height per plant, frozen for the
         #: flight, so growth under fixed eyes cannot swap a mesh mid-recording (``fly_path``).
         self._flight_heights: dict[str, tuple[float, float]] = {}
+        #: #1225 review round 7: the view camera's LOD memory as it stood before a flight;
+        #: the grown dates of a date tour must not change the owner's own view.
+        self._camera_lod_saved: dict[str, int] | None = None
+        self._restoring_flight = False
         #: #736: the cameras of an agent's pictures - each plant may take the finer
         #: detail one of them asks for, never a coarser one (``agent_eyes``)
         self._agent_eyes: NDArray[np.float64] | None = None
@@ -196,12 +200,15 @@ class ForgeWorker:
         flight = self._flight_heights.get(record.item_id)
         if flight is None:
             path_z = pz
+            path_z_low = path_z_high = pz
             path_height = current_height
         else:
-            # the tour's tallest height covers every date's reach; the shortest midpoint
-            # is the closest point the plant ever comes to an eye (#1225 review)
+            # the tour's tallest height covers every date's reach; the closest point on
+            # the midpoint span is each eye's height clamped into it (#1225 review)
             short_height, tall_height = flight
-            path_z = base + short_height * 0.5
+            path_z_low = base + short_height * 0.5
+            path_z_high = base + tall_height * 0.5
+            path_z = path_z_low
             path_height = tall_height
         dx = px - cx
         dy = py - cy
@@ -224,12 +231,21 @@ class ForgeWorker:
         has_path = self._path_eyes is not None and len(self._path_eyes) > 0
         has_agent = self._agent_eyes is not None and len(self._agent_eyes) > 0
         pt = np.array((px, py, pz), dtype=np.float64) if has_agent else None
-        path_pt = np.array((px, py, path_z), dtype=np.float64) if has_path else None
-        path_min = (
-            float(np.sqrt(np.min(np.sum((self._path_eyes - path_pt) ** 2, axis=1))))
-            if has_path and self._path_eyes is not None and path_pt is not None
-            else None
-        )
+        path_min = None
+        if has_path and self._path_eyes is not None:
+            # each eye's height clamped to the plant's midpoint span: the closest the
+            # plant ever stands to that eye while it grows through the tour (#1225)
+            eyes = self._path_eyes
+            eye_z = np.clip(eyes[:, 2], path_z_low, path_z_high)
+            path_min = float(
+                np.min(
+                    np.sqrt(
+                        (eyes[:, 0] - px) ** 2
+                        + (eyes[:, 1] - py) ** 2
+                        + (eyes[:, 2] - eye_z) ** 2
+                    )
+                )
+            )
         agent_min = (
             float(np.sqrt(np.min(np.sum((self._agent_eyes - pt) ** 2, axis=1))))
             if has_agent and self._agent_eyes is not None and pt is not None
@@ -242,6 +258,7 @@ class ForgeWorker:
             blossoms_on_wood=self._blossoms_on_wood(record),
             bloom=bloom,
             height_cm=current_height,
+            record_camera=not has_path and not self._restoring_flight,
             force_lod=None,
             path_point_xyz=(px, py, path_z),
             path_height_cm=path_height,
@@ -551,6 +568,8 @@ class ForgeWorker:
         from a camera that has gone, and applying it would leave that one plant fine until the
         camera next moved (#738)."""
         ending = not eyes
+        if not ending and self._camera_lod_saved is None:
+            self._camera_lod_saved = self._lod.camera_lod_snapshot()
         self._path_eyes = np.asarray(eyes, dtype=np.float64) if eyes else None
         held: dict[str, tuple[float, float]] = {}
         if not ending and heights_cm:
@@ -568,8 +587,15 @@ class ForgeWorker:
         self._flight_heights = held
         if ending:
             self._epoch += 1   # an in-flight flight job no longer belongs to this scene
+            # the grown dates of a date tour are not the owner's view: put its own LOD
+            # memory back, and re-score this pass without writing it (#1225 round 7)
+            self._restoring_flight = True
+            if self._camera_lod_saved is not None:
+                self._lod.restore_camera_lod(self._camera_lod_saved)
+                self._camera_lod_saved = None
         for record in list(self._latest_records.values()):
             self.submit_record(record, lod=self._force_lod)
+        self._restoring_flight = False
 
     def agent_eyes(self, eyes: Sequence[tuple[float, float, float]] | None) -> None:
         """An agent's picture is to be taken from ``eyes`` (#736, ADR-034 addendum): each

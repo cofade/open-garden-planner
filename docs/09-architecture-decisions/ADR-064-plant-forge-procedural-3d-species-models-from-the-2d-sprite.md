@@ -525,9 +525,10 @@ tall tree in the plan look coarser than its screen size warranted.
    reading each frame's grown height swapped a 3 m tree's crown from LOD2 to LOD1 at 60 m
    mid-recording (review round 5). `snapshot.growth_heights_cm` reads the growth model at
    the date range's two ends as `(shortest, tallest)` (linear to maturity, so the two ends
-   bound every frame); the flight uses the tallest for the reach and the shortest midpoint
-   as the closest point it comes to an eye, and the LIVE camera's hysteresis keeps using
-   the current height, so the flight's finer level is not held after it ends (round 6).
+   bound every frame); the flight uses the tallest for the reach and each eye's height
+   clamped into the midpoint span as the closest point it comes to that eye, and the LIVE
+   camera's hysteresis is neither written by the flight nor by the tour's grown snapshots
+   - its pre-tour memory is restored when the flight ends (rounds 6-7).
    `Workspace._flight_heights` passes the map, and
    `ForgeWorker.fly_path(heights_cm=...)` uses it for the flight; a plant not named there
    uses its current height.

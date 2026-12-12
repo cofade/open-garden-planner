@@ -208,6 +208,15 @@ class LodSelector:
         """Read-only view of the last LOD chosen by the view camera per plant."""
         return MappingProxyType(self._camera_lod)
 
+    def camera_lod_snapshot(self) -> dict[str, int]:
+        """A copy of the view camera's per-plant memory (a flight saves and restores it)."""
+        return dict(self._camera_lod)
+
+    def restore_camera_lod(self, saved: Mapping[str, int]) -> None:
+        """Put the view camera's per-plant memory back (a flight's grown dates did not
+        happen to the owner's view; #1225 review round 7)."""
+        self._camera_lod = dict(saved)
+
     def clear(self) -> None:
         """Reset all remembered per-plant LOD and blossom-reach state."""
         self._camera_lod.clear()
@@ -258,6 +267,7 @@ class LodSelector:
         blossoms_on_wood: bool,
         bloom: float,
         height_cm: float = 0.0,
+        record_camera: bool = True,
         force_lod: int | None = None,
         path_eyes: Iterable[Iterable[float]] | None = None,
         path_point_xyz: tuple[float, float, float] | None = None,
@@ -285,7 +295,8 @@ class LodSelector:
             height_cm=height_cm,
             lod0_max_cm=reach,
         )
-        self._camera_lod[item_id] = camera_lod
+        if record_camera:
+            self._camera_lod[item_id] = camera_lod
         path_height = height_cm if path_height_cm is None else path_height_cm
         path_point = point_xyz if path_point_xyz is None else path_point_xyz
         if path_min_dist_cm is not None:

@@ -574,6 +574,8 @@ def test_a_mature_palm_grove_at_plan_overview_keeps_lod1_and_a_bounded_mesh(tmp_
     the grab time is recorded (a 5 s ceiling catches a hang, not a slow adapter)."""
     result = _run_grove_renderer(tmp_path)
     assert result["plants"] == 64 and result["render_items"] == 64, result
+    assert result["applied_plants"] == 64 and result["applied_ids_match"] is True, result
+    assert result["items_with_parts"] == 64, result
     assert result["host_parts"] == 128, result
     assert result["lods"] == [1], result
     assert 64 * 4_000 <= result["triangles"] <= 64 * LOD1_TRIANGLE_BUDGET, result

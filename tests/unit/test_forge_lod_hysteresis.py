@@ -187,32 +187,43 @@ def test_a_date_tour_leaves_the_views_own_lod_after_it_ends() -> None:
     worker.fly_path([(5_700.0, 0.0, 150.0)], heights_cm={"tree": (300.0, 500.0)})
     worker.drain()
     assert _lod(worker) == LOD1
+    # a grown date of the tour arrives (the capture's own snapshot): still LOD1, and it
+    # must not enter the live camera's memory
+    worker.submit_snapshot([replace(record, height_cm=500.0)])
+    worker.drain()
+    assert _lod(worker) == LOD1
     worker.fly_path(None)
     worker.drain()
-    assert _lod(worker) == LOD2, "the flight left its finer level held in the live camera"
+    # the clock is restored to the original date: the view returns to its own LOD2
+    worker.submit_snapshot([record])
+    worker.drain()
+    assert _lod(worker) == LOD2, "the tour left its grown date's LOD held in the live camera"
     worker.shutdown()
 
 
 def test_a_flight_measures_from_the_closest_midpoint_of_its_height_span() -> None:
-    """#1225 review round 6, P2: a 3 m tree that grows to 9 m stands 17.9 m from an eye at
-    its young midpoint (LOD0) but 18.15 m at its grown midpoint (LOD1). The flight keeps
-    the tallest height for the reach and the closest midpoint for the distance."""
+    """#1225 review round 7, P2: a 3 m tree that grows to 9 m has its midpoint between
+    1.5 m and 4.5 m. An eye 17.98 m away horizontally at 3 m is 18.04 m from the young
+    midpoint and 18.04 m from the grown one, but 17.98 m from the 3 m midpoint inside the
+    span - and that intermediate frame is LOD0. The flight clamps each eye's height into
+    the span and keeps the tallest height for the reach."""
     sink = RecordingSink()
     worker = ForgeWorker(sink, cache=ForgeCache(max_entries=8))
     record = _tree_record(SpriteRef("species", "apple_tree"), 300.0, item_id="tree")
     sink.begin()
     sink.add(record.item_id, (), record.transform, record.material)
     sink.commit()
-    worker.submit_snapshot([record], camera_pos=(20_000.0, 0.0, 150.0))
+    worker.submit_snapshot([record], camera_pos=(20_000.0, 0.0, 300.0))
     worker.drain()
     assert _lod(worker) == LOD2
-    worker.fly_path([(1_790.0, 0.0, 150.0)], heights_cm={"tree": (300.0, 900.0)})
+    worker.fly_path([(1_798.0, 0.0, 300.0)], heights_cm={"tree": (300.0, 900.0)})
     worker.drain()
-    assert _lod(worker) == LOD0, "the grown midpoint must not lose the young one's LOD0"
+    assert _lod(worker) == LOD0, "the span's own 3 m midpoint is the nearest point"
     worker.shutdown()
 
 
 
+def test_a_tree_without_a_stored_height_uses_the_forge_estimate_for_its_reach() -> None:
     """#1225 review, P2a: a record with no height forges at the 4 m tree estimate, so its
     LOD reach must use that same number - scoring it as 0 m kept LOD2 at 50 m."""
     sink = RecordingSink()
@@ -233,6 +244,7 @@ def test_a_flight_measures_from_the_closest_midpoint_of_its_height_span() -> Non
 
 
 
+def test_the_held_detail_is_never_coarser_than_the_threshold_rule() -> None:
     """One-sided: anything ``select_lod`` would make finer becomes finer at once."""
     for height in (0.0, 3_050.0):
         for previous in (None, LOD0, LOD1, LOD2):

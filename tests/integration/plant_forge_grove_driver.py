@@ -78,6 +78,8 @@ def main(out: Path) -> int:
         worker.submit_snapshot(records.values(), camera_pos=select_eye)
         worker.drain()
         result["lods"] = sorted({state[1] for state in worker._applied_state.values()})
+        result["applied_plants"] = len(worker._applied_state)
+        result["applied_ids_match"] = set(worker._applied_state) == set(records)
         per_item = [
             (float(record.transform.east_cm), float(record.transform.north_cm),
              sum(part.mesh.triangle_count for part in sink.item(record.item_id).parts))
