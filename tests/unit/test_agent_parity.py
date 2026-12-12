@@ -472,7 +472,7 @@ def test_the_two_named_live_edit_helpers_are_recorded_in_the_baseline() -> None:
 def test_update_baseline_adds_a_new_key_from_a_widened_scan(copy: Path) -> None:
     """The bootstrap PR may fill an empty widened section; later keys may not."""
     data = baseline(copy)
-    data["G1_operation_sites"] = {}
+    data.pop("G1_operation_sites", None)
     write_baseline(copy, data)
     plant(copy, "ui/operations/__init__.py", "")
     plant(
@@ -490,7 +490,10 @@ def test_the_pr_rule_allows_a_new_key_but_not_a_raised_existing_one() -> None:
     section = "G1_operation_sites"
     key = "ui/operations/x.py::f::execute"
     new = json.dumps({section: {key: 1}})
-    assert compare_with_base("[]", "[]", json.dumps({section: {}}), new, [], "b") == []
+    # Only a section ABSENT on the base is bootstrapable; a present empty one is not.
+    assert compare_with_base("[]", "[]", json.dumps({}), new, [], "b") == []
+    empty = json.dumps({section: {}})
+    assert len(compare_with_base("[]", "[]", empty, new, [], "b")) == 1
     raised = json.dumps({section: {key: 2}})
     assert len(compare_with_base("[]", "[]", new, raised, [], "b")) == 1
     occupied = json.dumps({section: {"ui/operations/old.py::g::execute": 1}})

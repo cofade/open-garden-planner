@@ -162,7 +162,9 @@ def profile_dirs(*, share_cache: bool = True, root: Path | None = None) -> dict[
     without a variable of its own falls back to (the state directory, Documents) —
     and ``XDG_CACHE_HOME`` (the data and config homes are per test: ``private_dirs``).
     """
-    profile = session_profile() if share_cache or root is None else root / "profile"
+    if not share_cache and root is None:
+        raise ValueError("share_cache=False needs a per-run root for its private profile")
+    profile = session_profile() if share_cache else root / "profile"
     profile.mkdir(parents=True, exist_ok=True)
     if sys.platform == "win32":
         local = profile / "AppData" / "Local"

@@ -149,10 +149,10 @@ def test_a_camera_update_does_not_write_the_grown_record_into_the_live_band() ->
     worker.drain()
     worker.update_camera((5_600.0, 0.0, 150.0))
     worker.drain()
-    assert _lod(worker) == LOD1, "the live band took the tour's grown record"
+    assert _lod(worker) == LOD1, "the flight must still pin the tour's detail"
     worker.submit_snapshot([record])
     worker.drain()
     worker.fly_path(None)
     worker.drain()
-    assert _lod(worker) == LOD2
+    assert _lod(worker) == LOD2, "the live band took the tour's grown record"
     worker.shutdown()

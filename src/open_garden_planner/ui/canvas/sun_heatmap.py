@@ -583,14 +583,19 @@ class HeatmapWorker(QThread):
         self._cancelled = True
 
     def run(self) -> None:  # worker thread
-        # #855: the exact counting rasterizer collapses the O(N^2) partition at a
-        # grazing sun. It is Qt-free and geometry-true at cell centres (the QImage twin
-        # includes an edge pixel Qt's top-left rule claims, measured 860/60 000 cells
-        # one count darker); the seam fallback in ``_counting_sun_factor`` restores the
-        # union's presence. Measured 500 lights at 10 deg: 57 ms against 136 ms for the
-        # pairwise sweep and 702 ms for the weighted day path.
+        # #855, partial: the exact counting rasterizer collapses the O(N^2) partition
+        # on an ALL-POROUS plan (500 garden lights at 10 deg: 58 ms against 656 ms for
+        # the weighted factor). A plan with any solid caster keeps the weighted path:
+        # the mixed prototype's opaque/porous painter edges still disagree with the
+        # weighted seam rule in a few cells, so #855 stays open for that half.
         from open_garden_planner.core.shade_aggregation import count_rasterizer_exact
 
+        has_solid = any(
+            caster.frame is None
+            and caster.fence_style is None
+            and (caster.transmittance is None or caster.transmittance <= 0.0)
+            for caster in self._casters
+        )
         result = compute_sun_exposure(
             self._casters,
             self._receivers,
@@ -599,7 +604,7 @@ class HeatmapWorker(QThread):
             self._day,
             self._grid,
             rasterize_polygons_qimage,
-            count_rasterize=count_rasterizer_exact,
+            count_rasterize=None if has_solid else count_rasterizer_exact,
             include_sample_masks=self._include_sample_masks,
             north_angle_deg=self._north_angle_deg,
             progress=lambda done, total: self.progress.emit(done, total),

@@ -2838,8 +2838,9 @@ OGP_RENDER3D=1 QSG_RHI_BACKEND=opengl LIBGL_ALWAYS_SOFTWARE=1 \
 frames the window presented while its 120 edits ran. A sleeping display presents its first
 frame and no more (PF-E3D-06), and the readback then measures the paced window: on the dev box
 the same test read p50 487.9 / p95 531.3 ms asleep and passed awake. `test_an_edit_is_in_a_finished_frame_within_50_ms_on_the_small_plan`
-skips with the measured p95 and the adapter when `frames_presented` is 0, so a run is never
-mistaken for a product regression; run it with the display awake. The WARP ground soak's
+skips with the measured p95 and the adapter when `frames_presented` is 0 AND the view had
+presented at most one frame before the edits (a sleeping display); if it presented more and
+then stopped, the test fails as a regression. Run it with the display awake. The WARP ground soak's
 `frames_per_cycle[0]` is the warm-up and may present nothing within the pass's 0.5 s timeout
 (CI's llvmpipe reads 0 there on every run); only the steady cycles assert retired uploads.
 
@@ -9078,18 +9079,20 @@ rule a new object kind has to be placed under:
   transmittance is measured against that trimmed prism, so its tip is the frame's while
   the frame's own shadow is spread over the smaller prism. The table's reach column is
   0.0 cm for the four frames whose top is their far member and -0.8 cm for the pergola.
-- **The day map counts; the overlay stays vector (#855).** `HeatmapWorker` passes
-  `count_rasterize=count_rasterizer_exact`: each caster's own shadow is counted at the cell
-  centres inside its bbox, and casters sharing a transmittance combine as `t ** count`, so
-  the O(N²) pairwise clipper partition never runs. The grouped union supplies presence
-  (a per-group pass may not add or remove a cell against it); a union cell no count covers
-  takes the nearest porous group's transmittance (its bbox), and the opaque casters are
-  unioned once and painted once, so an opaque edge cannot borrow a porous frame's t.
-  Measured 500 lights at 10°: 58 ms against 656 ms for the weighted factor; the food
-  forest's 300 × 200 map 1.75 s against 2.75 s. The 2D shadow overlay still needs vector
-  regions for its tones and the 3D drape, so it keeps `compute_weighted_shadows`; the
-  QImage counting twin is faster (2.9 ms) but counted 860/60 000 cells one count darker,
-  so production uses the exact Qt-free rasterizer.
+- **The all-porous day map counts; mixed plans stay weighted (#855 Part 1).** On a plan
+  with no solid caster, `HeatmapWorker` passes `count_rasterize=count_rasterizer_exact`:
+  each caster's own shadow is counted at the cell centres inside its bbox, and casters
+  sharing a transmittance combine as `t ** count`, so the O(N²) pairwise clipper partition
+  never runs. The grouped union supplies presence (a per-group pass may not add or remove
+  a cell against it); a union cell no count covers takes the nearest porous group's
+  transmittance (its bbox). Measured 500 lights at 10°: 58 ms against 656 ms for the
+  weighted factor. A plan with any solid caster (a plant, a house, a tree) keeps the
+  weighted path: the mixed prototype's opaque/porous painter edges still disagree in a
+  few cells (food-forest.ogp: 16 per-sample cells, up to 11.6 minutes), so that half is
+  not shipped and #855 stays open. The 2D shadow overlay still needs vector regions for
+  its tones and the 3D drape, so it keeps `compute_weighted_shadows`; the QImage counting
+  twin is faster (2.9 ms) but counted 860/60 000 cells one count darker, so the all-porous
+  path uses the exact Qt-free rasterizer.
 - **One hook**: the caster walk sets `IdentifiedCaster.frame` (an `OpenFrame`: the members in
   the item's OWN coordinates, its turn beside them); the overlay, the 3D drape, the
   hours-of-sun grid and the plant estimates read `caster_transmittance`. A consumer that asks
@@ -12005,10 +12008,11 @@ moves on or accumulates on a repeat (`move_object`, `create_plant_grid`,
 old sites, keyed by class or method name, never by file (the G1/G2 operation-site sections are
 keyed `file::function::name`). A count above its number fails; a count below fails until
 `python scripts/check_agent_parity.py --update-baseline`, which never raises an **existing**
-number. A **new** key is different only while its widened section is still empty: the
-bootstrap PR that first adds `G1_operation_sites`/`G2_operation_sites` may fill them, and
-`--update-baseline` and the pull-request rule (`--exemptions-vs-base`) allow that. Once the
-section carries a key, a new key is a new site: it fails like any other raise (#1176). **A burn-down PR lowers the blind-scan floor it crosses**, in the same change:
+number. A **new** key is different only while its widened section is ABSENT from the
+baseline: the bootstrap PR that first adds `G1_operation_sites`/`G2_operation_sites` may
+fill them, and `--update-baseline` and the pull-request rule (`--exemptions-vs-base`) allow
+that. Once the section is present (even empty), a new key is a new site: it fails like any
+other raise (#1176). **A burn-down PR lowers the blind-scan floor it crosses**, in the same change:
 `tests/unit/test_agent_parity.py::test_the_scan_is_not_blind` holds per-family floors near the
 measured G7 counts (and a raw floor), so a scanner that stops seeing a family fails; a PR that
 declares sites lowers only the floor its declarations take it below, never by more. The same

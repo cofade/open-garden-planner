@@ -858,7 +858,7 @@ hover and orbit numbers). FR-3D-LIVE-04, §8 (the particles), `ogp-lush-cinemati
 references 010 and 026.
 
 
-**Addendum (issue #855, 2026-12-12): the day map counts instead of partitioning.**
+**Addendum (issue #855, Part 1, 2026-12-12): the all-porous day map counts instead of partitioning.**
 The weighted sweep above still pays the pairwise clipper partition (`_diff_int` /
 `_intersect_int`) to find every transmittance region; at 500 garden lights and a 10° sun
 that is 137 ms a sample, and the weighted factor's #1007 seam pass is another 636 ms.
@@ -868,24 +868,20 @@ casters of the same transmittance as `t ** count` — algebraically the same as 
 the overlap factors, with no partition. Presence is still the grouped union's (a per-group
 pass may not add or remove a cell against it); a union cell no count covers is a painter's
 edge or a sub-cell sliver and takes the nearest POROUS group's transmittance (its bbox),
-never a distant opaque solid's zero. The production `HeatmapWorker` uses the exact Qt-free
-rasterizer, not the QImage twin: QImage's top-left edge rule counted 860/60 000 cells one
-count darker on the 500-light case, while the exact path preserves the weighted union's
-presence and agrees with the weighted factor on the measured all-porous case. The opaque
-casters are unioned once and painted once, so an opaque shadow's edge cannot borrow a
-porous frame's t.
+never a distant opaque solid's zero. The production `HeatmapWorker` enables the counting
+path only on a plan with NO solid caster (the 500-garden-light case); a plan with any solid
+— a plant, a house, a tree — keeps the weighted path, because the mixed prototype's
+opaque/porous painter edges still disagree with the weighted seam rule in a few cells
+(food-forest.ogp: 16 per-sample cells, up to 11.6 minutes; measured in review round 2).
+That mixed half is **not shipped**; #855 stays open for it.
 Measured on the dev box: 500 lights at 10°, a 200 x 200 grid — weighted sweep 137 ms plus
 factor 636 ms, against grouped sweep 9 ms plus counting factor 58 ms (≈11x end to end).
-The food forest's own 300 x 200 map (139 casters, one trellis) read 2.75 s weighted against
-1.75 s counting (at 15 cm cells: 2.14 s against 1.90 s).
 The 2D shadow OVERLAY is unchanged: it still needs vector regions for its tones and the 3D
 drape, so it keeps `compute_weighted_shadows`. Tests:
 `tests/unit/test_counting_shade_raster.py` (the exact rasterizer against the point oracle,
-no clipper calls in the counting path, the 2x speed ratio, counting == weighted on
-overlapping casters), the `counting` row of
+a transparent caster skipped, no clipper calls in the counting path, the 2x speed ratio,
+counting == weighted on a mixed small scene), the `counting` row of
 `tests/integration/test_open_frame_shade.py::test_every_sample_of_a_two_region_plan_keeps_the_unions_presence`,
-`tests/integration/test_open_frame_shade.py::test_the_counting_map_keeps_a_mixed_scene_s_presence`
-(opaque solids and frames together), and
-`tests/integration/test_open_frame_shade.py::test_the_map_and_a_plant_under_a_frame_collect_part_of_the_sun`.
+and `tests/integration/test_open_frame_shade.py::test_the_map_and_a_plant_under_a_frame_collect_part_of_the_sun`.
 FR-SUN-17 carries the presence rule into the counting path; §8.29.6 records the
-painter-edge fallback.
+painter-edge fallback. #855 remains open for the mixed-plan half.

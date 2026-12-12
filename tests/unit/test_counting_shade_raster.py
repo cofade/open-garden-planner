@@ -230,3 +230,24 @@ def test_the_counting_path_is_at_least_twice_as_fast_as_the_weighted_path(qtbot:
     counting_ms = median_ms(counting_action)
     weighted_ms = median_ms(weighted_action)
     assert counting_ms <= weighted_ms * 0.5, (counting_ms, weighted_ms)
+
+def test_a_transparent_caster_is_skipped_by_the_counting_union() -> None:
+    """#855 review: a transmittance=1.0 caster must not shade through the union."""
+    grid = HeatmapGrid.for_rect(0.0, 0.0, 800.0, 800.0, cell_cm=20.0)
+    casters = [
+        IdentifiedCaster("porous", (_rect(200, 200, 150, 150),), height_cm=180.0,
+                         transmittance=0.5),
+        IdentifiedCaster("solid", (_rect(500, 150, 120, 120),), height_cm=200.0,
+                         transmittance=0.0),
+        IdentifiedCaster("clear", (_rect(50, 500, 300, 120),), height_cm=200.0,
+                         transmittance=1.0),
+    ]
+    baseline = compute_sun_exposure(
+        casters, (), *BERLIN, MIDSUMMER, grid, point_rasterizer_reference, step_minutes=120
+    )
+    counting = compute_sun_exposure(
+        casters, (), *BERLIN, MIDSUMMER, grid, point_rasterizer_reference,
+        count_rasterize=count_rasterizer_exact, step_minutes=120,
+    )
+    assert baseline is not None and counting is not None
+    np.testing.assert_allclose(counting.minutes, baseline.minutes, atol=1e-3)

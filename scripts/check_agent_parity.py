@@ -850,7 +850,9 @@ def validate_exemptions(data: Any) -> list[str]:
     return errors
 
 
-def _validate_baseline(data: Any, tree: Tree) -> tuple[dict[str, dict[str, int]], list[str]]:
+def _validate_baseline(
+    data: Any, tree: Tree, *, allow_new_sections: bool = False
+) -> tuple[dict[str, dict[str, int]], list[str]]:
     if not isinstance(data, dict):
         return {}, [f"{BASELINE}: must be a JSON object"]
     errors: list[str] = []
@@ -864,6 +866,13 @@ def _validate_baseline(data: Any, tree: Tree) -> tuple[dict[str, dict[str, int]]
     sections: dict[str, dict[str, int]] = {}
     for section in SECTIONS:
         values = data.get(section)
+        if (
+            section not in data
+            and allow_new_sections
+            and section in ("G1_operation_sites", "G2_operation_sites")
+        ):
+            sections[section] = {}  # the bootstrap PR writes the section afresh
+            continue
         if not isinstance(values, dict):
             errors.append(f"{BASELINE}: {section} must be an object of counts")
             sections[section] = {}
@@ -1001,12 +1010,14 @@ def _compare(
     base: Callable[[], Counts | None] = lambda: None,
     *,
     allow_new: bool = False,
+    absent_sections: set[str] | None = None,
 ) -> list[str]:
     """The run's findings against the committed baseline.
 
-    ``allow_new`` is for ``--update-baseline`` only: a key that is not in the baseline
-    at all is a measurement of something not measured before (#1176), so it may be
-    added; a key that exists may still never rise.
+    ``allow_new`` is for ``--update-baseline`` only, and only for a section genuinely
+    ABSENT from the raw baseline (the bootstrap PR that first adds it; #1176 review
+    round 2). A section present but empty is not bootstrapable, and a key that exists
+    may still never rise.
     """
     errors: list[str] = []
     base_counts: Counts | None = None
@@ -1018,12 +1029,8 @@ def _compare(
             now, then = current.get(key, 0), allowed.get(key, 0)
             label = f"{section.split('_')[0]}: {key}"
             if now > then:
-                if (
-                    allow_new
-                    and not allowed
-                    and section in ("G1_operation_sites", "G2_operation_sites")
-                ):
-                    continue  # bootstrap: the widened section has no key yet
+                if allow_new and section in (absent_sections or ()):
+                    continue  # bootstrap: the widened section is absent from the file
                 sites = counts.sites[(section, key)]
                 if not asked:
                     base_counts, asked = base(), True
@@ -1071,10 +1078,14 @@ def run(root: Path, *, allow_new: bool = False) -> Report:
         # G7's scan findings (malformed declarations, unknown operations) still count.
         errors += check_g7(root, baseline=g7_counts(root))
     elif data is not None:
-        baseline, baseline_errors = _validate_baseline(data, tree)
+        baseline, baseline_errors = _validate_baseline(
+            data, tree, allow_new_sections=allow_new
+        )
         errors += baseline_errors
+        absent = set(SECTIONS) - (set(data) if isinstance(data, dict) else set())
         errors += _compare(
-            counts, baseline, lambda: _base_sites(root, tree, live), allow_new=allow_new
+            counts, baseline, lambda: _base_sites(root, tree, live), allow_new=allow_new,
+            absent_sections=absent,
         )
         g7 = data.get(G7_SECTION) if isinstance(data, dict) else None
         if isinstance(g7, dict):
@@ -1186,7 +1197,7 @@ def compare_with_base(
             # shrink-only rule applies: a new key is a new site and stays a raise.
             if (
                 key not in then
-                and not then
+                and section not in old_data
                 and section in ("G1_operation_sites", "G2_operation_sites")
             ):
                 continue

@@ -2083,7 +2083,7 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
   `file::function::name` in the new `G1_operation_sites` / `G2_operation_sites` sections.
 - **Existing counts never rise.** The new sections are separate from the command-class
   keys, so a widened scan cannot raise an existing number. `--update-baseline` and the
-  pull-request rule may fill a section that is still EMPTY on the base (the bootstrap PR);
+  pull-request rule may fill a section that is ABSENT from the base (the bootstrap PR);
   once the section carries a key, a new key is a new site and fails like any other raise.
   The graph follows only calls to functions defined in `ui/operations/` (a bare call or a
   `module.helper` call), never `ctx.save()`-style method names.
