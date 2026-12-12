@@ -867,20 +867,25 @@ cell centres, restricted to the caster's own bbox, and `_counting_sun_factor` co
 casters of the same transmittance as `t ** count` — algebraically the same as multiplying
 the overlap factors, with no partition. Presence is still the grouped union's (a per-group
 pass may not add or remove a cell against it); a union cell no count covers is a painter's
-edge or a sub-cell sliver and takes the darkest POROUS transmittance, never a distant
-opaque solid's zero. The production `HeatmapWorker` uses the exact Qt-free rasterizer, not
-the QImage twin: QImage's top-left edge rule counted 860/60 000 cells one count darker on
-the 500-light case, while the exact path agrees with the weighted path at every cell.
+edge or a sub-cell sliver and takes the nearest POROUS group's transmittance (its bbox),
+never a distant opaque solid's zero. The production `HeatmapWorker` uses the exact Qt-free
+rasterizer, not the QImage twin: QImage's top-left edge rule counted 860/60 000 cells one
+count darker on the 500-light case, while the exact path preserves the weighted union's
+presence and agrees with the weighted factor on the measured all-porous case. The opaque
+casters are unioned once and painted once, so an opaque shadow's edge cannot borrow a
+porous frame's t.
 Measured on the dev box: 500 lights at 10°, a 200 x 200 grid — weighted sweep 137 ms plus
 factor 636 ms, against grouped sweep 9 ms plus counting factor 58 ms (≈11x end to end).
 The food forest's own 300 x 200 map (139 casters, one trellis) read 2.75 s weighted against
-1.75 s counting; its opaque casters pay one boolean raster each, not a count.
+1.75 s counting (at 15 cm cells: 2.14 s against 1.90 s).
 The 2D shadow OVERLAY is unchanged: it still needs vector regions for its tones and the 3D
 drape, so it keeps `compute_weighted_shadows`. Tests:
 `tests/unit/test_counting_shade_raster.py` (the exact rasterizer against the point oracle,
 no clipper calls in the counting path, the 2x speed ratio, counting == weighted on
 overlapping casters), the `counting` row of
 `tests/integration/test_open_frame_shade.py::test_every_sample_of_a_two_region_plan_keeps_the_unions_presence`,
-and `tests/integration/test_open_frame_shade.py::test_the_map_and_a_plant_under_a_frame_collect_part_of_the_sun`.
-FR-SUN-17 carries the presence rule into the counting path; PF-CAN-71 the painter-edge
-fallback.
+`tests/integration/test_open_frame_shade.py::test_the_counting_map_keeps_a_mixed_scene_s_presence`
+(opaque solids and frames together), and
+`tests/integration/test_open_frame_shade.py::test_the_map_and_a_plant_under_a_frame_collect_part_of_the_sun`.
+FR-SUN-17 carries the presence rule into the counting path; §8.29.6 records the
+painter-edge fallback.

@@ -2082,9 +2082,11 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
   A construction or push in a function no operation reaches is a finding, keyed
   `file::function::name` in the new `G1_operation_sites` / `G2_operation_sites` sections.
 - **Existing counts never rise.** The new sections are separate from the command-class
-  keys, so a widened scan cannot raise an existing number. `--update-baseline` adds a key
-  that was never measured, and the pull-request rule allows a key absent on the base while
-  still failing any existing key that rises.
+  keys, so a widened scan cannot raise an existing number. `--update-baseline` and the
+  pull-request rule may fill a section that is still EMPTY on the base (the bootstrap PR);
+  once the section carries a key, a new key is a new site and fails like any other raise.
+  The graph follows only calls to functions defined in `ui/operations/` (a bare call or a
+  `module.helper` call), never `ctx.save()`-style method names.
 - **Measured sites (10, all GUI commit paths for now).** `curve_edits.register_curve_edit`,
   `constrained.register_live_edit_with_solve` (four sites), `objects.bed_link_command`,
   `objects.execute_combined` (two) and `records.journal_delete_commands`. They are recorded
@@ -2093,5 +2095,5 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
 - **Pinned by:** `tests/unit/test_agent_parity.py` (a plain helper is counted, an operation's
   own work and a helper it reaches are not, a helper reached only from an unreachable
   helper is still counted, a store write is counted, the named live-edit sites are in the
-  baseline, `--update-baseline` adds a new key, the PR rule allows a new key but not a
-  raised one).
+  baseline, a method name is not a helper, a nested closure reaches its helper, and
+  `--update-baseline`/the PR rule fill only an empty bootstrap section).

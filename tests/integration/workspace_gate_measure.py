@@ -478,6 +478,7 @@ def scenario_edit_latency(window: Any, args: dict[str, Any]) -> Iterator[Any]:
                   for kind in kinds},
          edits_that_reached_the_engine=sum(bool(row["sink_work"]) for row in rows),
          frames_presented=host.health().frames_presented - frames_at_edits,
+         frames_before=frames_at_edits,
          pane_px=[round(size[0]), round(size[1])],
          window_px=[window.width(), window.height()], facts=facts(window))
     yield 100

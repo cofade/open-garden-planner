@@ -27,6 +27,7 @@ from typing import NamedTuple
 import numpy as np
 
 from .shadow_geometry import (
+    CLIPPER_SCALE,
     MIN_SUN_ELEVATION_DEG,
     CasterLike,
     GroupedCaster,
@@ -35,6 +36,7 @@ from .shadow_geometry import (
     Triangle3D,
     WeightedShadowsResult,
     _clip_triangle_above_z,
+    _union_int,
     caster_transmittance,
     compute_grouped_shadows,
     compute_scene_shadows,
@@ -556,6 +558,18 @@ def count_rasterizer_exact(
     return counts
 
 
+def _union_polygons(groups: Sequence[list[Polygon]]) -> list[Polygon]:
+    """The float polygons of one union over several per-caster polygon lists."""
+    paths = [
+        [(round(x * CLIPPER_SCALE), round(y * CLIPPER_SCALE)) for x, y in polygon]
+        for group in groups for polygon in group
+    ]
+    return [
+        [(x / CLIPPER_SCALE, y / CLIPPER_SCALE) for x, y in polygon]
+        for polygon in _union_int(paths)
+    ]
+
+
 def _counting_sun_factor(
     identified: Sequence[IdentifiedCaster],
     owned_polygons: Sequence[list[Polygon]],
@@ -594,9 +608,13 @@ def _counting_sun_factor(
 
     factor = np.ones((grid.rows, grid.cols), dtype=np.float32)
     covered = np.zeros((grid.rows, grid.cols), dtype=bool)
+    # A single porous group may be one caster, whose own path is the union's presence;
+    # with more than one porous group (or any opaque casters) their painter edges can
+    # meet, so every porous group is counted exactly (the #1007 seam rule's job).
+    use_counts = len(porous_groups) > 1 or bool(opaque_groups)
     for through, groups in porous_groups.items():
         t32 = np.float32(through)
-        if len(groups) == 1:
+        if len(groups) == 1 and not use_counts:
             shaded = np.asarray(rasterize(groups[0], grid), dtype=bool)
             if shaded.any():
                 factor[shaded] *= t32
@@ -608,16 +626,35 @@ def _counting_sun_factor(
                 factor[nonzero] *= np.power(t32, counts[nonzero], dtype=np.float32)
                 covered |= nonzero
 
-    # An opaque caster needs no count: any of them shades the cell to 0. Painting each
-    # own boolean (and OR-ing) is far cheaper than counting every solid caster on the
-    # plan, which measured 2.8 s on the food forest's 139 casters against 2.7 s for
-    # the whole weighted path. Counting is only for the porous groups' t ** count.
-    opaque_mask = np.zeros((grid.rows, grid.cols), dtype=bool)
-    for polygons in opaque_groups:
-        opaque_mask |= np.asarray(rasterize(polygons, grid), dtype=bool)
-    if opaque_mask.any():
-        factor[opaque_mask] = np.float32(0.0)
-        covered |= opaque_mask
+    # An opaque caster needs no count: any of them shades the cell to 0. One union of
+    # the opaque paths is painted once, which is both cheap and the same path the
+    # weighted partition's opaque region paints (painting each caster's own boolean
+    # instead made its edge cells disagree with the weighted seam rule; #855 review).
+    opaque_union = _union_polygons(opaque_groups) if opaque_groups else []
+    if opaque_union:
+        opaque_mask = np.asarray(rasterize(opaque_union, grid), dtype=bool)
+        if opaque_mask.any():
+            # QPainter's top-left rule paints an edge cell whose centre the union's
+            # geometry excludes; resolve those boundary cells by the union itself, so
+            # a plant or a house cannot lend its 0 to a porous frame's cell (#855
+            # review, the 90 light cells on food-forest.ogp).
+            padded = np.pad(opaque_mask, 1, mode="constant", constant_values=False)
+            boundary = opaque_mask & (
+                ~padded[:-2, 1:-1] | ~padded[2:, 1:-1]
+                | ~padded[1:-1, :-2] | ~padded[1:-1, 2:]
+            )
+            boundary_rows, boundary_cols = np.nonzero(boundary)
+            if len(boundary_rows):
+                boundary_points = np.asarray(
+                    [grid.cell_center(int(row), int(col))
+                     for row, col in zip(boundary_rows, boundary_cols, strict=True)],
+                    dtype=float,
+                )
+                outside = ~points_in_polygons(opaque_union, boundary_points)
+                opaque_mask[boundary_rows[outside], boundary_cols[outside]] = False
+            if opaque_mask.any():
+                factor[opaque_mask] = np.float32(0.0)
+                covered |= opaque_mask
 
     if union_polygons is None:
         return factor
@@ -654,25 +691,29 @@ def _counting_sun_factor(
         if not hits.all():
             # A union cell no group's count covers is a painter edge (Qt's top-left
             # rule) or a sub-cell sliver. Presence is the union's - the answer the
-            # solid path gave - so it stays shaded. Its value takes the nearest POROUS
-            # group whose bbox holds the cell, else the darkest porous group: never a
-            # distant opaque solid's zero (the open-frame case that measured 8.4 min
-            # darker than its solid twin in #855's third package).
+            # solid path gave - so it stays shaded. Its value takes the nearest
+            # POROUS group whose bbox holds the cell, else the darkest porous group;
+            # a cell inside an opaque geometry was already set to 0 by the loop above.
+            # This is the open-frame case that borrowed a distant trellis's t instead
+            # of its solid twin's zero and measured 8.4 min in #855's third package.
+            def in_box(polygons: list[Polygon]) -> np.ndarray:
+                xs = [point[0] for polygon in polygons for point in polygon]
+                ys = [point[1] for polygon in polygons for point in polygon]
+                if not xs:
+                    return np.zeros(len(points), dtype=bool)
+                return (
+                    (points[:, 0] >= min(xs)) & (points[:, 0] <= max(xs))
+                    & (points[:, 1] >= min(ys)) & (points[:, 1] <= max(ys))
+                )
+
             nearest = np.full(len(points), np.inf, dtype=np.float32)
             for through, groups in porous_groups.items():
                 for polygons in groups:
-                    xs = [point[0] for polygon in polygons for point in polygon]
-                    ys = [point[1] for polygon in polygons for point in polygon]
-                    if not xs:
-                        continue
-                    in_box = (
-                        (points[:, 0] >= min(xs)) & (points[:, 0] <= max(xs))
-                        & (points[:, 1] >= min(ys)) & (points[:, 1] <= max(ys))
-                    )
-                    if in_box.any():
-                        nearest[in_box] = np.minimum(nearest[in_box], np.float32(through))
+                    box = in_box(polygons)
+                    if box.any():
+                        nearest[box] = np.minimum(nearest[box], np.float32(through))
             nearest[~np.isfinite(nearest)] = np.float32(
-                min(porous_groups) if porous_groups else 0.0
+                0.0 if opaque_groups else (min(porous_groups) if porous_groups else 1.0)
             )
             values[~hits] = nearest[~hits]
         factor[rows, cols] = values

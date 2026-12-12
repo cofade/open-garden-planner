@@ -470,7 +470,10 @@ def test_the_two_named_live_edit_helpers_are_recorded_in_the_baseline() -> None:
 
 
 def test_update_baseline_adds_a_new_key_from_a_widened_scan(copy: Path) -> None:
-    """A new key measures something the baseline never counted; it is not a raise."""
+    """The bootstrap PR may fill an empty widened section; later keys may not."""
+    data = baseline(copy)
+    data["G1_operation_sites"] = {}
+    write_baseline(copy, data)
     plant(copy, "ui/operations/__init__.py", "")
     plant(
         copy, "ui/operations/planted.py",
@@ -490,6 +493,8 @@ def test_the_pr_rule_allows_a_new_key_but_not_a_raised_existing_one() -> None:
     assert compare_with_base("[]", "[]", json.dumps({section: {}}), new, [], "b") == []
     raised = json.dumps({section: {key: 2}})
     assert len(compare_with_base("[]", "[]", new, raised, [], "b")) == 1
+    occupied = json.dumps({section: {"ui/operations/old.py::g::execute": 1}})
+    assert len(compare_with_base("[]", "[]", occupied, new, [], "b")) == 1
 
 
 def test_planted_stack_push_fails(copy: Path) -> None:
@@ -2057,3 +2062,42 @@ def test_a_g7_number_raised_against_the_base_fails() -> None:
     assert compare_with_base("[]", "[]", old, lowered, [], "b") == []
     # The pull request that introduces the section has no base section to compare.
     assert compare_with_base("[]", "[]", json.dumps({}), new, [], "b") == []
+
+def test_a_method_name_is_not_followed_as_a_helper() -> None:
+    """#1176 review: ``ctx.save()`` is not a call to a helper function named save."""
+    sections, errors = _operation_counts({
+        "ui/operations/planted.py":
+            "@operation()\n"
+            "def op(ctx):\n    ctx.save()\n\n"
+            "def save(ctx, cmd):\n    ctx.command_manager.execute(cmd)\n",
+    })
+    assert errors == []
+    assert sections["G1_operation_sites"] == {
+        "ui/operations/planted.py::save::execute": 1,
+    }
+
+def test_a_nested_closure_reaches_its_helper() -> None:
+    """#1176 review: a helper called from an @operation's closure is reachable."""
+    sections, errors = _operation_counts({
+        "ui/operations/planted.py":
+            "@operation()\n"
+            "def op(ctx, cmd):\n"
+            "    def inner(value):\n        helper(ctx, value)\n"
+            "    inner(cmd)\n\n"
+            "def helper(ctx, cmd):\n    ctx.command_manager.execute(cmd)\n",
+    })
+    assert errors == []
+    assert sections["G1_operation_sites"] == {}
+
+def test_a_plain_helper_construction_and_push_are_both_counted() -> None:
+    """#1176 P1-9's planted route: a construction and its push in one plain helper."""
+    sections, errors = _operation_counts({
+        "ui/operations/planted.py":
+            "def sparkle(ctx, item):\n"
+            "    ctx.command_manager.execute(CreateItemCommand(ctx.scene, item, 'x'))\n",
+    })
+    assert errors == []
+    assert sections["G1_operation_sites"] == {
+        "ui/operations/planted.py::sparkle::CreateItemCommand": 1,
+        "ui/operations/planted.py::sparkle::execute": 1,
+    }

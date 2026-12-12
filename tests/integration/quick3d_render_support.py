@@ -288,7 +288,7 @@ def render_env(scratch: Path, *, share_cache: bool = True, **extra: str) -> dict
     otherwise), and ``qt.rhi.general`` debug output is on, so that the adapter is
     named — all without a line of Python on Qt's render thread.
     """
-    env = isolated_env(scratch)
+    env = isolated_env(scratch, share_cache=share_cache)
     env.pop("QT_QPA_PLATFORM", None)
     if sys.platform.startswith("linux"):
         env["QT_QPA_PLATFORM"] = "xcb"

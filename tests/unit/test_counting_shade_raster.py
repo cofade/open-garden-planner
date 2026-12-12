@@ -64,7 +64,7 @@ def test_counting_sun_factor_matches_weighted_partition_on_overlapping_casters()
         150.0,
         grid,
         point_rasterizer_reference,
-        count_rasterizer_reference,
+        count_rasterizer_exact,
         union,
     )
     np.testing.assert_allclose(actual, expected, atol=1e-5)
@@ -184,12 +184,12 @@ def test_the_counting_path_never_runs_the_pairwise_clipper(monkeypatch: Any) -> 
     assert calls == {"diff": 0, "intersect": 0}, calls
 
 @pytest.mark.perf
-def test_the_counting_path_is_at_least_twice_as_fast_as_the_weighted_path() -> None:
-    """#855's speed gate, a RATIO (ADR-058): 500 lights at a 10 deg sun.
+def test_the_counting_path_is_at_least_twice_as_fast_as_the_weighted_path(qtbot: Any) -> None:
+    """#855's speed gate, a RATIO (ADR-058): 500 lights at a 10 deg sun, end to end.
 
-    The measured runs on the dev box read 58 ms for the counting factor against
-    656 ms for the weighted one; the bound is deliberately loose so a slower machine
-    fails only when the mechanism regressed, not when it drifts.
+    The measured runs on the dev box read 67 ms (grouped sweep + counting factor)
+    against 773 ms (weighted sweep + factor); the bound is deliberately loose so a
+    slower machine fails only when the mechanism regressed, not when it drifts.
     """
     grid = HeatmapGrid.for_rect(0.0, 0.0, 2000.0, 2000.0, cell_cm=10.0)
     casters = [
@@ -204,11 +204,20 @@ def test_the_counting_path_is_at_least_twice_as_fast_as_the_weighted_path() -> N
         GroupedCaster(c.footprints, c.height_cm, c.base_cm, transmittance=c.transmittance)
         for c in casters
     ]
-    grouped_result = compute_grouped_shadows(grouped, 10.0, 100.0)
-    assert grouped_result is not None
-    union, owned = grouped_result
-    weighted = compute_weighted_shadows(grouped, 10.0, 100.0)
-    assert weighted is not None
+
+    def counting_action() -> None:
+        grouped_result = compute_grouped_shadows(grouped, 10.0, 100.0)
+        assert grouped_result is not None
+        union, owned = grouped_result
+        _counting_sun_factor(
+            casters, owned, 10.0, 100.0, grid, rasterize_polygons_qimage,
+            count_rasterizer_exact, union,
+        )
+
+    def weighted_action() -> None:
+        weighted = compute_weighted_shadows(grouped, 10.0, 100.0)
+        assert weighted is not None
+        _weighted_sun_factor(weighted, grid, rasterize_polygons_qimage)
 
     def median_ms(action: Any, runs: int = 3) -> float:
         times = []
@@ -218,11 +227,6 @@ def test_the_counting_path_is_at_least_twice_as_fast_as_the_weighted_path() -> N
             times.append((time.perf_counter() - started) * 1000.0)
         return float(np.median(times))
 
-    counting_ms = median_ms(lambda: _counting_sun_factor(
-        casters, owned, 10.0, 100.0, grid, rasterize_polygons_qimage,
-        count_rasterizer_exact, union,
-    ))
-    weighted_ms = median_ms(lambda: _weighted_sun_factor(
-        weighted, grid, rasterize_polygons_qimage,
-    ))
+    counting_ms = median_ms(counting_action)
+    weighted_ms = median_ms(weighted_action)
     assert counting_ms <= weighted_ms * 0.5, (counting_ms, weighted_ms)

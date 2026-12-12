@@ -459,39 +459,51 @@ def _exempted(
 def _reached_operation_functions(tree: Tree) -> set[str]:
     """Functions under ``ui/operations/`` reachable from an ``@operation`` (#1176 P1-9).
 
-    A call graph by name inside the package: the roots are the decorated functions, and
-    a callee is followed when a reachable function calls it. Names are resolved without
-    qualification, so two same-named helpers over-approximate reachability (a site is
-    exempted, never invented); a helper no operation reaches stays counted.
+    A call graph by name inside ``ui/operations/``: the roots are the decorated
+    functions, and a call is followed only when its tail names a function DEFINED there
+    (``execute``/``save``/``update`` method calls are not helpers). A closure belongs to
+    its enclosing function. Names are resolved without qualification, so two same-named
+    helpers over-approximate reachability (a site is exempted, never invented); a helper
+    no operation reaches stays counted.
 
     ``ui/operations/binding.py`` declares GUI wiring and constructs no command; it has
     no function in the graph and its imports are not counted as sites.
     """
+    defined = {fn for module in tree.operations() for fn in module.function_names}
+    by_tail: dict[str, set[str]] = {}
+    for function in defined:
+        by_tail.setdefault(function.rsplit(".", 1)[-1], set()).add(function)
+    # A nested function (``plan_vertex_edit.release``) is part of its enclosing
+    # function's body: a reachable operation reaches its closures too.
+    children: dict[str, set[str]] = {}
+    for function in defined:
+        parent, _, _ = function.rpartition(".")
+        if parent:
+            children.setdefault(parent, set()).add(function)
     edges: dict[str, set[str]] = {}
     reached: set[str] = set()
+    module_stems = {module.rel.rsplit("/", 1)[-1].removesuffix(".py")
+                    for module in tree.operations()}
     for module in tree.operations():
         reached.update(module.operation_functions)
         for site in module.calls:
-            if site.function and site.function not in edges:
-                edges[site.function] = set()
-            if site.function:
-                edges[site.function].add(site.name)
+            if not site.function:
+                continue
+            # A bare call is a helper; ``module.helper`` is one too. ``ctx.save()`` is
+            # a method on an object, not a helper named save (the 1,354-name pollution
+            # the #1176 review measured).
+            if site.receiver is not None and site.receiver not in module_stems:
+                continue
+            targets = by_tail.get(site.name)
+            if targets:
+                edges.setdefault(site.function, set()).update(targets)
     frontier = list(reached)
     while frontier:
         caller = frontier.pop()
-        for callee in edges.get(caller, ()):
+        for callee in (*edges.get(caller, ()), *children.get(caller, ())):
             if callee not in reached:
                 reached.add(callee)
                 frontier.append(callee)
-    # A nested function (``plan_vertex_edit.release``) is part of its enclosing
-    # function's body: a reachable operation reaches its closures too.
-    changed = True
-    while changed:
-        changed = False
-        for function in list(edges):
-            if function not in reached and function.rsplit(".", 1)[0] in reached:
-                reached.add(function)
-                changed = True
     return reached
 
 
@@ -1008,10 +1020,10 @@ def _compare(
             if now > then:
                 if (
                     allow_new
-                    and key not in allowed
+                    and not allowed
                     and section in ("G1_operation_sites", "G2_operation_sites")
                 ):
-                    continue  # a key the widened scan has never carried
+                    continue  # bootstrap: the widened section has no key yet
                 sites = counts.sites[(section, key)]
                 if not asked:
                     base_counts, asked = base(), True
@@ -1169,9 +1181,14 @@ def compare_with_base(
         if not (isinstance(then, dict) and isinstance(now, dict)):
             continue
         for key in sorted(now):
-            # A new key of the widened scan (#1176) is not a raised number. An ordinary
-            # section's new key is a new site and stays a raise against its 0 base.
-            if key not in then and section in ("G1_operation_sites", "G2_operation_sites"):
+            # A new key of the widened scan (#1176) is allowed only while its section is
+            # still empty on the base (the bootstrap PR). Once it carries a key, the
+            # shrink-only rule applies: a new key is a new site and stays a raise.
+            if (
+                key not in then
+                and not then
+                and section in ("G1_operation_sites", "G2_operation_sites")
+            ):
                 continue
             before = then.get(key, 0)
             after = now[key]

@@ -8,14 +8,21 @@ below drive the coordinator with a fake controller whose reads complete out of o
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
 from PyQt6.QtCore import QObject, pyqtSignal
 from PyQt6.QtWidgets import QWidget
 
+from open_garden_planner.core.plant_art import SpriteRef
+from open_garden_planner.core.plant_forge import LOD1, LOD2, ForgeCache
+from open_garden_planner.core.scene3d import RecordingSink
+from open_garden_planner.ui.view3d.forge_worker import ForgeWorker
 from open_garden_planner.ui.view3d.sync_controller import SceneDiff, TickReport
 from open_garden_planner.ui.view3d.workspace_capture import WorkspaceCaptureCoordinator
+from tests.unit.test_forge_lod_hysteresis import _lod
+from tests.unit.test_plant_forge_l31 import _tree_record
 
 OWNER_DATE = date(2026, 6, 21)
 TOUR_DATE = date(2026, 3, 1)
@@ -92,12 +99,16 @@ def test_the_flight_waits_for_the_restored_date_read_not_an_older_tour_read(
     qtbot.wait(20)  # the immediate check (QTimer.singleShot(0)) has run
     assert flights == [], "the older pre-tour snapshot ended the flight"
 
-    # The tour-date pass completes first, out of order. It must not end the flight.
+    # The tour-date pass completes first, out of order; its own snapshot is installed.
+    controller.last_snapshot_tick = _tick(TOUR_DATE, 2)
     controller.applied.emit(_tick(TOUR_DATE, 2))
     qtbot.wait(20)
     assert flights == [], "the tour's grown date ended the flight"
 
-    # A camera-only pass in between writes no date and must not end it either.
+    # A camera-only pass in between writes no date and must not end it either. The
+    # worker's live-band side is pinned by test_forge_lod_hysteresis::
+    # test_a_date_tour_leaves_the_views_own_lod_after_it_ends; keeping the flight
+    # active here is what keeps the grown record out of that band.
     controller.applied.emit(TickReport(SceneDiff(), False, 1, 0.0, 0.0))
     qtbot.wait(20)
     assert flights == []
@@ -119,3 +130,29 @@ def test_the_flight_ends_at_once_when_the_owner_date_is_already_current(
     capture._end_flight_after_restore()
     qtbot.waitUntil(lambda: flights == [None], timeout=1000)
     assert capture._flight_end_token is None
+def test_a_camera_update_does_not_write_the_grown_record_into_the_live_band() -> None:
+    """#1226's fourth ask: while the flight is active, an in-between camera update
+    must not let the tour's grown record become the owner's live LOD memory."""
+    sink = RecordingSink()
+    worker = ForgeWorker(sink, cache=ForgeCache(max_entries=8))
+    record = _tree_record(SpriteRef("species", "apple_tree"), 300.0, item_id="tree")
+    sink.begin()
+    sink.add(record.item_id, (), record.transform, record.material)
+    sink.commit()
+    worker.submit_snapshot([record], camera_pos=(5_700.0, 0.0, 150.0))
+    worker.drain()
+    assert _lod(worker) == LOD2
+    worker.fly_path([(5_700.0, 0.0, 150.0)], heights_cm={"tree": (300.0, 500.0)})
+    worker.drain()
+    assert _lod(worker) == LOD1
+    worker.submit_snapshot([replace(record, height_cm=500.0)])
+    worker.drain()
+    worker.update_camera((5_600.0, 0.0, 150.0))
+    worker.drain()
+    assert _lod(worker) == LOD1, "the live band took the tour's grown record"
+    worker.submit_snapshot([record])
+    worker.drain()
+    worker.fly_path(None)
+    worker.drain()
+    assert _lod(worker) == LOD2
+    worker.shutdown()
