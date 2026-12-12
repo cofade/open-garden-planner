@@ -1148,7 +1148,7 @@ class WorkspaceCaptureCoordinator(QObject):
             last = getattr(controller, "last_snapshot_tick", None)
             if last is None or getattr(last, "pass_date", None) != now.plan_date:
                 return False
-            return getattr(last, "serial", 0) >= controller.snapshot_serial
+            return int(getattr(last, "serial", 0)) >= int(controller.snapshot_serial)
 
         def finish_if_current(report: Any = None) -> None:
             target = current_date()
