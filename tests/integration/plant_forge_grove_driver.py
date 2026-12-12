@@ -1,8 +1,9 @@
 """Real-engine evidence for #1225: a dense mature palm grove at the plan's overview.
 
-An 8x8 grove of 30.5 m date palms at 16 m spacing, each at the LOD ``select_lod`` picks
-for the camera, is rendered through the production sink. Writes ``result.json`` (the LODs,
-the triangle total, grab times) and three PNGs beside it.
+An 8x8 grove of 30.5 m date palms at 16 m spacing, selected by the production
+``ForgeWorker`` from a camera 60 m above its centre (46-91 m to the palms' midpoints),
+then rendered from a three-quarter view that shows the whole grove. Writes ``result.json``
+(the LODs, the triangle total, grab times) and three PNGs beside it.
 
 The review's concern: the old 40 % LOD0 reach gave 64 palms full detail (1.4 M
 triangles). The rule now keeps LOD1 for this overview (64 x the 6,000 budget at most).
@@ -20,8 +21,7 @@ import numpy as np
 
 
 def main(out: Path) -> int:
-    from open_garden_planner.core.plant_forge import ForgeCache, forge_record
-    from open_garden_planner.core.plant_forge.lod import select_lod
+    from open_garden_planner.core.plant_forge import ForgeCache
     from open_garden_planner.core.scene3d import (
         GroundSpec,
         Material,
@@ -32,6 +32,7 @@ def main(out: Path) -> int:
     )
     from open_garden_planner.core.scene3d.builders import production_registry
     from open_garden_planner.core.scene3d.sync import SceneSync
+    from open_garden_planner.ui.view3d.forge_worker import ForgeWorker
     from open_garden_planner.ui.view3d.quick3d.adapter import Quick3DSink
     from open_garden_planner.ui.view3d.quick3d.host import Quick3DHost
     from open_garden_planner.ui.view3d.quick3d.offscreen import ensure_application
@@ -40,8 +41,8 @@ def main(out: Path) -> int:
     _app = ensure_application()
     out.mkdir(parents=True, exist_ok=True)
     height_cm, radius_cm = 3_050.0, 762.0
-    sqrt_two = math.sqrt(2.0)
-    eye = (0.0, -16_000.0 / sqrt_two, 16_000.0 / sqrt_two)
+    select_eye = (0.0, 0.0, 6_000.0)
+    shot_eye = (0.0, -11_313.7, 11_313.7)
     target = (0.0, 0.0, height_cm * 0.5)
     records: dict[str, Record] = {}
     for index, east in enumerate(range(-5_600, 5_601, 1_600)):
@@ -69,35 +70,31 @@ def main(out: Path) -> int:
     host = Quick3DHost((1280, 720))
     sink = Quick3DSink(host)
     scene = SceneSync(sink, production_registry())
-    cache = ForgeCache()
+    worker = ForgeWorker(sink, cache=ForgeCache())
     result: dict[str, object] = {"plants": len(records)}
-    triangles_per_item: list[int] = []
     try:
-        scene.apply({}, ground=ground, sun=sun)
-        host.set_shot(PerspectiveShot(eye=eye, target=target))
+        scene.apply(records, ground=ground, sun=sun)
         host.show()
-        chosen: list[int] = []
-        for item_id, record in records.items():
-            centre = (record.transform.east_cm, record.transform.north_cm, height_cm * 0.5)
-            lod = select_lod(math.dist(eye, centre), height_cm=height_cm)
-            chosen.append(lod)
-            parts = forge_record(record, lod=lod, cache=cache)
-            sink.begin()
-            sink.add(item_id, parts, record.transform, record.material)
-            sink.commit()
-            triangles_per_item.append(sum(part.mesh.triangle_count for part in parts))
-        result["lods"] = sorted(set(chosen))
-        result["triangles_per_item"] = triangles_per_item
-        result["triangles"] = sum(triangles_per_item)
+        worker.submit_snapshot(records.values(), camera_pos=select_eye)
+        worker.drain()
+        result["lods"] = sorted({state[1] for state in worker._applied_state.values()})
+        per_item = [
+            (float(record.transform.east_cm), float(record.transform.north_cm),
+             sum(part.mesh.triangle_count for part in sink.item(record.item_id).parts))
+            for record in records.values()
+        ]
+        result["triangles"] = sum(count for _, _, count in per_item)
+        result["triangles_per_item"] = sorted(count for _, _, count in per_item)
+        result["items_with_parts"] = sum(1 for _, _, count in per_item if count)
         result["render_items"] = len(sink.item_ids())
         result["host_parts"] = host.part_count()
         result["distance_range_cm"] = [
-            min(math.dist(eye, (r.transform.east_cm, r.transform.north_cm, height_cm * 0.5))
-                for r in records.values()),
-            max(math.dist(eye, (r.transform.east_cm, r.transform.north_cm, height_cm * 0.5))
-                for r in records.values()),
+            min(math.dist(select_eye, (east, north, height_cm * 0.5))
+                for east, north, _ in per_item),
+            max(math.dist(select_eye, (east, north, height_cm * 0.5))
+                for east, north, _ in per_item),
         ]
-
+        host.set_shot(PerspectiveShot(eye=shot_eye, target=target))
         grabs: list[float] = []
         for frame in range(3):
             assert host.wait_ready(120.0), "the grove never became ready"
@@ -109,12 +106,13 @@ def main(out: Path) -> int:
         result["grab_ms_median"] = float(np.median(grabs))
         (out / "result.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     finally:
+        worker.shutdown()
         host.close()
     return 0
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, r"C:\Users\wienh\VSCode\open-garden-planner")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from scripts.quiet_windows import keep_windows_behind
 
     keep_windows_behind()

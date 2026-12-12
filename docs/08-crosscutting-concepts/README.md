@@ -9975,7 +9975,8 @@ in `tests/unit/test_plant_forge_cactus.py`.
 `max(18 m, 1.2 x height)` and LOD1 to `max(45 m, 18 x height)` (`lod_reaches`:
 about 114 % / 7.6 % of the viewport at the camera's 40 deg FOV, #1209, #1225), so a
 30.5 m palm keeps LOD0 to 36.6 m and LOD1 to 549 m while a 1.5 m shrub keeps the
-18 m / 45 m floors; LOD2 begins only where a tree stands below 7.6 % of the picture.
+18 m / 45 m floors; for a centred upright plant at the reference 40 deg view, LOD2 begins
+only where a tree stands below 7.6 % of the picture (a narrow-FOV shot can show it larger).
 The height is the forge's own (`resolved_plant_height_cm`, including the 4 m estimate
 of a record without one), and the rule is a heuristic for a centred, upright plant at
 that FOV - a narrow-FOV agent shot or a wide, low canopy can show a plant larger. The

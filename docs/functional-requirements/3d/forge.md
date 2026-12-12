@@ -42,9 +42,12 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   view's camera takes the finer level at the plant's own reach (FR-3D-FORGE-02) and
   gives it up only 10 % beyond it (`lod.LOD_HOLD_BAND`), so a camera moving to and fro
   across a threshold swaps the mesh once, not on every move; an agent's picture and a
-  tour's flight keep the exact size-aware rule. A date tour freezes each plant's tallest
-  height over its range (`growth_heights_cm` and `ForgeWorker.fly_path(heights_cm=...)`),
-  so growth under fixed eyes cannot swap a crown mid-recording. A plant whose flowers
+  tour's flight keep the exact size-aware rule. A date tour freezes each plant's
+  (shortest, tallest) height over its range (`growth_heights_cm` and
+  `ForgeWorker.fly_path(heights_cm=...)`): the tallest gives the reach, the shortest
+  midpoint the closest point, and the live camera's hysteresis keeps the current height -
+  so growth under fixed eyes cannot swap a crown mid-recording and the flight's finer
+  level is not held after it ends. A plant whose flowers
   stand on its wood
   keeps LOD0 to 24 m while it blooms (a bloom band: from bloom 0.15 to below 0.05), and
   for a whole flight bloom or not, so its blossom cloud never drops to LOD1's crown

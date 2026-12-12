@@ -462,7 +462,7 @@ class TestDiffMatrix:
         grown = snapshot_records(stage.scene, date(2040, 1, 1))[stage.id].height_cm
         heights = growth_heights_cm(stage.scene, JUNE, date(2040, 1, 1))
         assert young is not None and grown is not None and grown > young
-        assert heights[stage.id] == grown
+        assert heights[stage.id] == (young, grown)
 
     def test_the_date_changes_only_dated_plants_and_a_lawn_s_season(
             self, undated_stage: Stage) -> None:

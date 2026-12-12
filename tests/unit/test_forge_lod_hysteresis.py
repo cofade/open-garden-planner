@@ -171,7 +171,48 @@ def test_a_date_tour_holds_the_height_it_was_given_so_growth_cannot_swap() -> No
     worker.shutdown()
 
 
-def test_a_tree_without_a_stored_height_uses_the_forge_estimate_for_its_reach() -> None:
+def test_a_date_tour_leaves_the_views_own_lod_after_it_ends() -> None:
+    """#1225 review round 6, P1: the frozen flight height must not enter the live camera's
+    hold-band memory. A 3 m tree at 57 m is LOD2; the flight's 5 m height makes it LOD1.
+    After the flight the view must be LOD2 again, not a held LOD1 from the tour."""
+    sink = RecordingSink()
+    worker = ForgeWorker(sink, cache=ForgeCache(max_entries=8))
+    record = _tree_record(SpriteRef("species", "apple_tree"), 300.0, item_id="tree")
+    sink.begin()
+    sink.add(record.item_id, (), record.transform, record.material)
+    sink.commit()
+    worker.submit_snapshot([record], camera_pos=(5_700.0, 0.0, 150.0))
+    worker.drain()
+    assert _lod(worker) == LOD2
+    worker.fly_path([(5_700.0, 0.0, 150.0)], heights_cm={"tree": (300.0, 500.0)})
+    worker.drain()
+    assert _lod(worker) == LOD1
+    worker.fly_path(None)
+    worker.drain()
+    assert _lod(worker) == LOD2, "the flight left its finer level held in the live camera"
+    worker.shutdown()
+
+
+def test_a_flight_measures_from_the_closest_midpoint_of_its_height_span() -> None:
+    """#1225 review round 6, P2: a 3 m tree that grows to 9 m stands 17.9 m from an eye at
+    its young midpoint (LOD0) but 18.15 m at its grown midpoint (LOD1). The flight keeps
+    the tallest height for the reach and the closest midpoint for the distance."""
+    sink = RecordingSink()
+    worker = ForgeWorker(sink, cache=ForgeCache(max_entries=8))
+    record = _tree_record(SpriteRef("species", "apple_tree"), 300.0, item_id="tree")
+    sink.begin()
+    sink.add(record.item_id, (), record.transform, record.material)
+    sink.commit()
+    worker.submit_snapshot([record], camera_pos=(20_000.0, 0.0, 150.0))
+    worker.drain()
+    assert _lod(worker) == LOD2
+    worker.fly_path([(1_790.0, 0.0, 150.0)], heights_cm={"tree": (300.0, 900.0)})
+    worker.drain()
+    assert _lod(worker) == LOD0, "the grown midpoint must not lose the young one's LOD0"
+    worker.shutdown()
+
+
+
     """#1225 review, P2a: a record with no height forges at the 4 m tree estimate, so its
     LOD reach must use that same number - scoring it as 0 m kept LOD2 at 50 m."""
     sink = RecordingSink()

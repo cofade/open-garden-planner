@@ -2205,8 +2205,9 @@ class Workspace(QWidget):
         if worker.pending_count and self._engine_serving():
             self._forge_timer.start(10)
 
-    def _flight_heights(self, spec: Any) -> dict[str, float]:
-        """The tallest height per plant over a tour's date range, frozen for its flight.
+    def _flight_heights(self, spec: Any) -> dict[str, tuple[float, float]]:
+        """The (shortest, tallest) height per plant over a tour's date range, frozen for
+        its flight.
 
         A date tour regrows its plants under fixed eyes; the LOD must not follow that
         growth mid-recording (#1225 review). Only a date range can grow a plant - a time

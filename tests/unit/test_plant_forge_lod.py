@@ -71,7 +71,7 @@ def test_the_selector_passes_the_plant_height_to_the_camera_flight_and_agent() -
         height_cm=palm, path_eyes=[(3_000.0, 0.0, 0.0)],
     ) == LOD0
     # ... and an agent's eye 20 m away needs the plant's height to reach LOD0 (20 m is
-    # inside the 45.75 m size reach, but outside the 18 m floor)
+    # inside the 36.6 m size reach, but outside the 18 m floor)
     assert sel.select(
         "palm", 100_000.0, (0.0, 0.0, 0.0), blossoms_on_wood=False, bloom=0.0,
         height_cm=palm, agent_eyes=[(2_000.0, 0.0, 0.0)],

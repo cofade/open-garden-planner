@@ -233,7 +233,7 @@ class WorkspaceCaptureCoordinator(QObject):
                  view_state: Callable[[], str], ground_point: Callable[[float, float], Any],
                  default_path: Callable[[str], str], fly_path: Callable[..., None],
                  is_walking: Callable[[], bool], parent: QWidget,
-                 flight_heights: Callable[[Any], Mapping[str, float]] | None = None,
+                 flight_heights: Callable[[Any], Mapping[str, float | tuple[float, float]]] | None = None,
                  aim_lamps: Callable[[Any], None] | None = None,
                  serve_agent: Callable[[], str | None] | None = None,
                  agent_eyes: Callable[[Any], None] | None = None,
@@ -260,7 +260,9 @@ class WorkspaceCaptureCoordinator(QObject):
         self._fly_path = fly_path
         #: #1225 review: each plant's tallest height over a date tour's range, so the LOD
         #: does not follow growth under fixed eyes (``Workspace._flight_heights``)
-        self._flight_heights: Callable[[Any], Mapping[str, float]] = (
+        self._flight_heights: Callable[
+            [Any], Mapping[str, float | tuple[float, float]]
+        ] = (
             flight_heights or (lambda _spec: {}))
         #: The garden lights that light follow a picture's own camera target (#687;
         #: ``WorkspaceLivingCoordinator.aim_lamps``); None gives the view's back.

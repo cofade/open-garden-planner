@@ -260,11 +260,20 @@ class LodSelector:
         height_cm: float = 0.0,
         force_lod: int | None = None,
         path_eyes: Iterable[Iterable[float]] | None = None,
+        path_point_xyz: tuple[float, float, float] | None = None,
+        path_height_cm: float | None = None,
         agent_eyes: Iterable[Iterable[float]] | None = None,
         path_min_dist_cm: float | None = None,
         agent_min_dist_cm: float | None = None,
     ) -> int:
-        """Choose the target LOD for *item_id*, updating camera hysteresis memory."""
+        """Choose the target LOD for *item_id*, updating camera hysteresis memory.
+
+        ``point_xyz``/``height_cm`` are the LIVE plant (the view camera's own memory and an
+        agent's eyes). A flight may pass its own pair: ``path_height_cm`` is the tallest
+        height over the tour's dates (the reach must cover every date) and
+        ``path_point_xyz`` the plant's midpoint at the *shortest* silhouette (the closest
+        point on the date range's midpoint span, so the flight never loses the detail of
+        the date that stood nearest an eye). Defaults: the live pair."""
         if force_lod is not None:
             return force_lod
         reach = self.lod0_reach(
@@ -277,20 +286,22 @@ class LodSelector:
             lod0_max_cm=reach,
         )
         self._camera_lod[item_id] = camera_lod
+        path_height = height_cm if path_height_cm is None else path_height_cm
+        path_point = point_xyz if path_point_xyz is None else path_point_xyz
         if path_min_dist_cm is not None:
             lod = select_lod(
                 path_min_dist_cm,
-                height_cm=height_cm,
+                height_cm=path_height,
                 lod0_max_cm=self.flight_reach(
-                    blossoms_on_wood=blossoms_on_wood, height_cm=height_cm
+                    blossoms_on_wood=blossoms_on_wood, height_cm=path_height
                 ),
             )
         elif path_eyes is not None:
             lod = select_lod(
-                _min_eye_distance(path_eyes, point_xyz),
-                height_cm=height_cm,
+                _min_eye_distance(path_eyes, path_point),
+                height_cm=path_height,
                 lod0_max_cm=self.flight_reach(
-                    blossoms_on_wood=blossoms_on_wood, height_cm=height_cm
+                    blossoms_on_wood=blossoms_on_wood, height_cm=path_height
                 ),
             )
         else:

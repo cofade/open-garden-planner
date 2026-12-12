@@ -1317,7 +1317,7 @@ def scenario_agent_detail(out: Path) -> dict[str, Any]:
         def wanted(name: str) -> int:
             place = records[name].transform
             centre = (place.east_cm, place.north_cm,
-                      place.base_cm + float(records[name].height_cm or 0.0) * 0.5)
+                      place.base_cm + _plant_height_cm(records[name]) * 0.5)
             # the plant's own reach for an agent's camera (#971: a blossom plant in bloom);
             # where the bloom band leaves it open, the coarser answer is the floor
             return select_lod(
@@ -1356,7 +1356,7 @@ def scenario_agent_detail(out: Path) -> dict[str, Any]:
         def owner_band(name: str) -> tuple[int, int]:
             place = records[name].transform
             centre = (place.east_cm, place.north_cm,
-                      place.base_cm + float(records[name].height_cm or 0.0) * 0.5)
+                      place.base_cm + _plant_height_cm(records[name]) * 0.5)
             distance = math.dist(centre, owner_eye)
             narrow, wide = _reach_bounds(records[name], bloom(name))
             height = _plant_height_cm(records[name])
