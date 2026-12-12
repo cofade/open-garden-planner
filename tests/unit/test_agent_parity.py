@@ -470,7 +470,7 @@ def test_the_two_named_live_edit_helpers_are_recorded_in_the_baseline() -> None:
 
 
 def test_update_baseline_adds_a_new_key_from_a_widened_scan(copy: Path) -> None:
-    """The bootstrap PR may fill an empty widened section; later keys may not."""
+    """Only a section ABSENT from the baseline is bootstrapable; a present one is not."""
     data = baseline(copy)
     data.pop("G1_operation_sites", None)
     write_baseline(copy, data)
@@ -484,6 +484,28 @@ def test_update_baseline_adds_a_new_key_from_a_widened_scan(copy: Path) -> None:
     assert count(copy, "G1_operation_sites",
                  "ui/operations/planted.py::sparkle::execute") == 1
     assert check(copy) == []
+
+
+def test_update_baseline_refuses_a_present_empty_or_occupied_widened_section(
+    copy: Path,
+) -> None:
+    """#1176 round 4: present-empty and occupied sections must fail, not bootstrap."""
+    plant(
+        copy, "ui/operations/planted.py",
+        "def sparkle(ctx, cmd):\n    ctx.command_manager.execute(cmd)\n",
+    )
+    for section_value in (
+        {},
+        {"ui/operations/records.py::journal_delete_commands::DeleteJournalNoteCommand": 1},
+    ):
+        data = baseline(copy)
+        data["G1_operation_sites"] = section_value
+        write_baseline(copy, data)
+        before = (copy / BASELINE).read_text(encoding="utf-8")
+        problems, written = update_baseline(copy)
+        assert not written and problems, section_value
+        assert any("G1_operation_sites" in problem or "G1:" in problem for problem in problems)
+        assert (copy / BASELINE).read_text(encoding="utf-8") == before
 
 
 def test_the_pr_rule_allows_a_new_key_but_not_a_raised_existing_one() -> None:

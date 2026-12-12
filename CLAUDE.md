@@ -285,7 +285,7 @@ powershell -File smoke.ps1
 - The 3D palm/agent package (#1209, #1135, #1225) shipped in v1.55.2 (PR #1224).
   A render truth & resilience package is under review: #1226, #1083, #1084 and
   P1-9 of #1176, PR #TBD; #1176's P1-11, P1-12 and P1-10 remain.
-- Open follow-ups: #855 (mixed-plan counting path; prototype rejected in review), #1144,
+- Open follow-ups: #855 (counting prototype rejected in review; open), #1144,
   #1061, #1223, #804, #1109. Owner calls wait on #806, #809, #831, #1012 and #1198.
 - Live decisions that constrain the next change:
   - A palm's 3D crown is pinnate (#1209, ADR-064 add. 6, FR-3D-PLANT-09); a type

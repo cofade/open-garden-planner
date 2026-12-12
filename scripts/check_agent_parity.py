@@ -472,7 +472,10 @@ def _reached_operation_functions(tree: Tree) -> set[str]:
     defined = {fn for module in tree.operations() for fn in module.function_names}
     by_tail: dict[str, set[str]] = {}
     for function in defined:
-        by_tail.setdefault(function.rsplit(".", 1)[-1], set()).add(function)
+        # A nested function is reached through its parent below, never by a bare
+        # call from another function; only module-level helpers are by name.
+        if "." not in function:
+            by_tail.setdefault(function, set()).add(function)
     # A nested function (``plan_vertex_edit.release``) is part of its enclosing
     # function's body: a reachable operation reaches its closures too.
     children: dict[str, set[str]] = {}

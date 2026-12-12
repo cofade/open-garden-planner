@@ -1042,6 +1042,8 @@ def test_render_env_share_cache_false_uses_a_private_profile(
         assert Path(cold["HOME"]) == profile / "home"
         assert Path(cold["XDG_CACHE_HOME"]) == profile / "cache"
     assert not (tmp_path / "shared").exists(), "the cold profile linked the shared cache"
+    with pytest.raises(ValueError):
+        support.profile_dirs(share_cache=False)
     shared = support.render_env(tmp_path / "other", share_cache=True)
     if sys.platform == "win32":
         assert Path(shared["USERPROFILE"]) == Path(support.profile_dirs()["USERPROFILE"])

@@ -2841,8 +2841,9 @@ the same test read p50 487.9 / p95 531.3 ms asleep and passed awake. `test_an_ed
 skips with the measured p95 and the adapter when `frames_presented` is 0 AND the view had
 presented at most one frame before the edits (a sleeping display); if it presented more and
 then stopped, the test fails as a regression. Run it with the display awake. The WARP ground soak's
-`frames_per_cycle[0]` is the warm-up and may present nothing within the pass's 0.5 s timeout
-(CI's llvmpipe reads 0 there on every run); only the steady cycles assert retired uploads.
+`frames_per_cycle[0]` is the first measured cycle after the driver's own warm-up and may
+present nothing within the pass's 0.5 s timeout (CI's llvmpipe reads 0 there on every run);
+only the steady cycles assert retired uploads.
 
 **The forge driver keeps a cold Qt cache (#1084).** `render_env(..., share_cache=False)` gives
 the plant-forge and flower-budget drivers a private profile instead of the runner's shared

@@ -161,6 +161,9 @@ def profile_dirs(*, share_cache: bool = True, root: Path | None = None) -> dict[
     for code that reads the variable. Elsewhere: ``HOME`` — what every XDG location
     without a variable of its own falls back to (the state directory, Documents) —
     and ``XDG_CACHE_HOME`` (the data and config homes are per test: ``private_dirs``).
+    ``share_cache=False`` uses ``root/profile`` instead (a private Qt cache for the
+    forge driver, #1084) and requires ``root``; ``share_cache=True`` keeps the session
+    profile and may link its cache.
     """
     if not share_cache and root is None:
         raise ValueError("share_cache=False needs a per-run root for its private profile")

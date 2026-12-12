@@ -130,6 +130,8 @@ def test_the_flight_ends_at_once_when_the_owner_date_is_already_current(
     capture._end_flight_after_restore()
     qtbot.waitUntil(lambda: flights == [None], timeout=1000)
     assert capture._flight_end_token is None
+
+
 def test_a_camera_update_does_not_write_the_grown_record_into_the_live_band() -> None:
     """#1226's fourth ask: while the flight is active, an in-between camera update
     must not let the tour's grown record become the owner's live LOD memory."""
