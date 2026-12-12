@@ -27,7 +27,6 @@ from typing import NamedTuple
 import numpy as np
 
 from .shadow_geometry import (
-    CLIPPER_SCALE,
     MIN_SUN_ELEVATION_DEG,
     CasterLike,
     GroupedCaster,
@@ -36,7 +35,6 @@ from .shadow_geometry import (
     Triangle3D,
     WeightedShadowsResult,
     _clip_triangle_above_z,
-    _union_int,
     caster_transmittance,
     compute_grouped_shadows,
     compute_scene_shadows,
@@ -521,55 +519,6 @@ def count_rasterizer_reference(
     return counts
 
 
-def count_rasterizer_exact(
-    groups: Sequence[list[Polygon]], grid: HeatmapGrid
-) -> np.ndarray:
-    """Exact additive counting, restricted to each caster's own bbox (#855).
-
-    The production counting path: ``points_in_polygons`` at cell centres is the same
-    even-odd rule ``_weighted_sun_factor`` uses for a seam, and every caster is tested
-    only on the cells its shadow can touch. Measured 500 garden lights at 10 deg on a
-    200 x 200 grid: 57 ms, against 278 ms for the full-grid reference and 636 ms for
-    the weighted day path. It counts no cell Qt's painter claims on an edge (the QImage
-    twin is 2.9 ms but measured 860/60 000 cells one count darker), so the map keeps the
-    geometry's answer.
-    """
-    counts = np.zeros((grid.rows, grid.cols), dtype=np.int32)
-    for polygons in groups:
-        if not polygons:
-            continue
-        xs = [point[0] for polygon in polygons for point in polygon]
-        ys = [point[1] for polygon in polygons for point in polygon]
-        if not xs:
-            continue
-        first_col = max(0, int(math.floor((min(xs) - grid.x0_cm) / grid.cell_cm)))
-        last_col = min(grid.cols - 1, int(math.floor((max(xs) - grid.x0_cm) / grid.cell_cm)))
-        first_row = max(0, int(math.floor((min(ys) - grid.y0_cm) / grid.cell_cm)))
-        last_row = min(grid.rows - 1, int(math.floor((max(ys) - grid.y0_cm) / grid.cell_cm)))
-        if last_col < first_col or last_row < first_row:
-            continue
-        cx = grid.x0_cm + (np.arange(first_col, last_col + 1) + 0.5) * grid.cell_cm
-        cy = grid.y0_cm + (np.arange(first_row, last_row + 1) + 0.5) * grid.cell_cm
-        gx, gy = np.meshgrid(cx, cy)
-        inside = points_in_polygons(polygons, np.column_stack((gx.ravel(), gy.ravel())))
-        counts[first_row:last_row + 1, first_col:last_col + 1] += inside.reshape(
-            last_row - first_row + 1, last_col - first_col + 1
-        )
-    return counts
-
-
-def _union_polygons(groups: Sequence[list[Polygon]]) -> list[Polygon]:
-    """The float polygons of one union over several per-caster polygon lists."""
-    paths = [
-        [(round(x * CLIPPER_SCALE), round(y * CLIPPER_SCALE)) for x, y in polygon]
-        for group in groups for polygon in group
-    ]
-    return [
-        [(x / CLIPPER_SCALE, y / CLIPPER_SCALE) for x, y in polygon]
-        for polygon in _union_int(paths)
-    ]
-
-
 def _counting_sun_factor(
     identified: Sequence[IdentifiedCaster],
     owned_polygons: Sequence[list[Polygon]],
@@ -578,7 +527,6 @@ def _counting_sun_factor(
     grid: HeatmapGrid,
     rasterize: Rasterizer,
     count_rasterize: CountingRasterizer,
-    union_polygons: Sequence[Polygon] | None = None,
 ) -> np.ndarray:
     """Per-cell sunlight fraction via additive counting per transmittance group (#855).
 
@@ -586,12 +534,6 @@ def _counting_sun_factor(
     for plans with many open-frame casters at grazing sun angles: casters sharing
     a transmittance ``t`` are counted in one additive raster pass and combined as
     ``t ** count`` (mathematically identical to multiplicative overlap).
-
-    ``union_polygons`` is the whole-scene union the solid sweep paints. When given,
-    presence is taken from it (#1007): a per-group pass may neither add nor remove a
-    cell against the union, and a cell the union shades but no group's count covers is
-    settled by the even-odd point-in-polygon rule at its centre. Without it (a direct
-    caller measuring one group) presence is the counts' own.
     """
     opaque_groups: list[list[Polygon]] = []
     porous_groups: dict[float, list[list[Polygon]]] = {}
@@ -607,125 +549,24 @@ def _counting_sun_factor(
             porous_groups.setdefault(float(through), []).append(owned)
 
     factor = np.ones((grid.rows, grid.cols), dtype=np.float32)
-    covered = np.zeros((grid.rows, grid.cols), dtype=bool)
-    # A single porous group may be one caster, whose own path is the union's presence;
-    # with more than one porous group (or any opaque casters) their painter edges can
-    # meet, so every porous group is counted exactly (the #1007 seam rule's job).
-    use_counts = len(porous_groups) > 1 or bool(opaque_groups)
     for through, groups in porous_groups.items():
         t32 = np.float32(through)
-        if len(groups) == 1 and not use_counts:
+        if len(groups) == 1:
             shaded = np.asarray(rasterize(groups[0], grid), dtype=bool)
             if shaded.any():
                 factor[shaded] *= t32
-                covered |= shaded
         else:
             counts = np.asarray(count_rasterize(groups, grid), dtype=np.int32)
             nonzero = counts > 0
             if nonzero.any():
                 factor[nonzero] *= np.power(t32, counts[nonzero], dtype=np.float32)
-                covered |= nonzero
 
-    # An opaque caster needs no count: any of them shades the cell to 0. One union of
-    # the opaque paths is painted once, which is both cheap and the same path the
-    # weighted partition's opaque region paints (painting each caster's own boolean
-    # instead made its edge cells disagree with the weighted seam rule; #855 review).
-    opaque_union = _union_polygons(opaque_groups) if opaque_groups else []
-    opaque_painted = np.zeros((grid.rows, grid.cols), dtype=bool)
-    if opaque_union:
-        opaque_painted = np.asarray(rasterize(opaque_union, grid), dtype=bool)
-        opaque_mask = opaque_painted.copy()
-        if opaque_mask.any():
-            # QPainter's top-left rule paints an edge cell whose centre the union's
-            # geometry excludes; strip it from the MASK (so the value can be resolved),
-            # but remember it in opaque_painted: it still belongs to the opaque shade.
-            padded = np.pad(opaque_mask, 1, mode="constant", constant_values=False)
-            boundary = opaque_mask & (
-                ~padded[:-2, 1:-1] | ~padded[2:, 1:-1]
-                | ~padded[1:-1, :-2] | ~padded[1:-1, 2:]
-            )
-            boundary_rows, boundary_cols = np.nonzero(boundary)
-            if len(boundary_rows):
-                boundary_points = np.asarray(
-                    [grid.cell_center(int(row), int(col))
-                     for row, col in zip(boundary_rows, boundary_cols, strict=True)],
-                    dtype=float,
-                )
-                outside = ~points_in_polygons(opaque_union, boundary_points)
-                opaque_mask[boundary_rows[outside], boundary_cols[outside]] = False
-            if opaque_mask.any():
-                factor[opaque_mask] = np.float32(0.0)
-                covered |= opaque_mask
-
-    if union_polygons is None:
-        return factor
-    union_paths = list(union_polygons)
-    union = (
-        np.asarray(rasterize(union_paths, grid), dtype=bool)
-        if union_paths
-        else np.zeros((grid.rows, grid.cols), dtype=bool)
-    )
-    # #1007: the union's presence is the answer the solid path gave; a per-group pass
-    # must not add a cell against it (a painter's edge) or remove one (a sliver no
-    # count covered). Outside the union the cell is sunny.
-    factor[np.logical_not(union)] = np.float32(1.0)
-    unresolved = np.logical_and(union, np.logical_not(covered))
-    if unresolved.any():
-        rows, cols = np.nonzero(unresolved)
-        points = np.asarray(
-            [grid.cell_center(int(row), int(col)) for row, col in zip(rows, cols, strict=True)],
-            dtype=float,
-        )
-        values = np.ones(len(points), dtype=np.float32)
-        hits = np.zeros(len(points), dtype=bool)
-        for through, groups in porous_groups.items():
-            for polygons in groups:
-                inside = points_in_polygons(polygons, points)
-                if inside.any():
-                    values[inside] *= np.float32(through)
-                    hits |= inside
-        if not hits.all():
-            # A union cell no group's count covers is a painter edge (Qt's top-left
-            # rule) or a sub-cell sliver. Presence is the union's - the answer the
-            # solid path gave - so it stays shaded. A cell the OPAQUE painter claimed
-            # belongs to the opaque shade (0.0 even when its centre is just outside the
-            # geometry); any other cell takes the nearest POROUS group's bbox, expanded
-            # by one cell because QPainter's edge can sit up to half a cell outside it.
-            # No path here may borrow an opaque 0 for a porous cell or a porous t for
-            # an opaque one (#855 review round 2).
-            edge = np.asarray(opaque_painted[rows, cols], dtype=bool) | points_in_polygons(
-                opaque_union, points
-            )
-            remaining = ~hits
-            if edge.any():
-                values[edge] = np.float32(0.0)
-                remaining &= ~edge
-
-            def in_box(polygons: list[Polygon]) -> np.ndarray:
-                xs = [point[0] for polygon in polygons for point in polygon]
-                ys = [point[1] for polygon in polygons for point in polygon]
-                if not xs:
-                    return np.zeros(len(points), dtype=bool)
-                margin = grid.cell_cm
-                return (
-                    (points[:, 0] >= min(xs) - margin) & (points[:, 0] <= max(xs) + margin)
-                    & (points[:, 1] >= min(ys) - margin) & (points[:, 1] <= max(ys) + margin)
-                )
-
-            nearest = np.full(len(points), np.inf, dtype=np.float32)
-            for through, groups in porous_groups.items():
-                for polygons in groups:
-                    box = in_box(polygons) & remaining
-                    if box.any():
-                        nearest[box] = np.minimum(nearest[box], np.float32(through))
-            # No porous bbox owns this union sliver: the weighted path's darkest
-            # region decides, so an opaque caster's 0 stands. A porous edge cell is
-            # caught by the expanded bbox above and keeps its own t.
-            nearest[~np.isfinite(nearest)] = np.float32(
-                0.0 if opaque_groups else (min(porous_groups) if porous_groups else 1.0)
-            )
-            values[remaining] = nearest[remaining]
-        factor[rows, cols] = values
+    if len(opaque_groups) == 1:
+        opaque_mask = np.asarray(rasterize(opaque_groups[0], grid), dtype=bool)
+        factor[opaque_mask] = np.float32(0.0)
+    elif opaque_groups:
+        opaque_counts = np.asarray(count_rasterize(opaque_groups, grid), dtype=np.int32)
+        factor[opaque_counts > 0] = np.float32(0.0)
     return factor
 
 
@@ -1084,38 +925,17 @@ def _aggregate_day(
             return None
         sample_elev = max(sample.elevation_deg, MIN_SUN_ELEVATION_DEG)
         owned_polygons: list[list[Polygon]] = []
-        counting_identified: Sequence[IdentifiedCaster] = identified
         weighted: WeightedShadowsResult | None = None
         if has_porous and identified and count_rasterize is not None:
             # #855: counting-raster path skips the O(N^2) pairwise clipper partition
             # while preserving exact multiplicative transmittance t**count per cell.
-            # A caster that lets all the sun through must not enter the union: the
-            # weighted path skips it too (compute_weighted_shadows), and a transparent
-            # shadow in the union would become an unresolved 0.
-            active_flags = [
-                caster_transmittance(caster, sample_elev, sample.azimuth_deg) < 1.0
-                for caster in identified
-            ]
-            active_grouped = [
-                grouped for grouped, active in zip(ground_grouped, active_flags, strict=True)
-                if active
-            ]
-            if active_grouped:
-                shadows = compute_grouped_shadows(
-                    active_grouped,
-                    sample_elev, sample.azimuth_deg, should_cancel,
-                )
-                if shadows is None:
-                    return None
-                polygons, active_owned = shadows
-                # Keep one entry per identified caster (an inactive one has no
-                # shadow): the plant-cell factors and the receiver loop index by it.
-                owned_iter = iter(active_owned)
-                owned_polygons = [
-                    next(owned_iter) if active else [] for active in active_flags
-                ]
-            else:
-                polygons, owned_polygons = [], [[] for _ in identified]
+            shadows = compute_grouped_shadows(
+                ground_grouped,
+                sample_elev, sample.azimuth_deg, should_cancel,
+            )
+            if shadows is None:
+                return None
+            polygons, owned_polygons = shadows
         elif has_porous and identified:
             # ONE sweep of the casters for a plan with a weighted shade (#698): the
             # weighted result holds every owner's own shadow too — the very polygons
@@ -1141,8 +961,8 @@ def _aggregate_day(
                 casters, sample_elev, sample.azimuth_deg)
         if has_porous and identified and count_rasterize is not None:
             sun_factor = _counting_sun_factor(
-                counting_identified, owned_polygons, sample_elev, sample.azimuth_deg,
-                grid, rasterize, count_rasterize, polygons,
+                identified, owned_polygons, sample_elev, sample.azimuth_deg,
+                grid, rasterize, count_rasterize,
             )
         elif weighted is not None:
             sun_factor = _weighted_sun_factor(weighted, grid, rasterize)

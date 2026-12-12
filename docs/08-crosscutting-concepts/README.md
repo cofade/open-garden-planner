@@ -9079,20 +9079,6 @@ rule a new object kind has to be placed under:
   transmittance is measured against that trimmed prism, so its tip is the frame's while
   the frame's own shadow is spread over the smaller prism. The table's reach column is
   0.0 cm for the four frames whose top is their far member and -0.8 cm for the pergola.
-- **The all-porous day map counts; mixed plans stay weighted (#855 Part 1).** On a plan
-  with no solid caster, `HeatmapWorker` passes `count_rasterize=count_rasterizer_exact`:
-  each caster's own shadow is counted at the cell centres inside its bbox, and casters
-  sharing a transmittance combine as `t ** count`, so the O(N²) pairwise clipper partition
-  never runs. The grouped union supplies presence (a per-group pass may not add or remove
-  a cell against it); a union cell no count covers takes the nearest porous group's
-  transmittance (its bbox). Measured 500 lights at 10°: 58 ms against 656 ms for the
-  weighted factor. A plan with any solid caster (a plant, a house, a tree) keeps the
-  weighted path: the mixed prototype's opaque/porous painter edges still disagree in a
-  few cells (food-forest.ogp: 16 per-sample cells, up to 11.6 minutes), so that half is
-  not shipped and #855 stays open. The 2D shadow overlay still needs vector regions for
-  its tones and the 3D drape, so it keeps `compute_weighted_shadows`; the QImage counting
-  twin is faster (2.9 ms) but counted 860/60 000 cells one count darker, so the all-porous
-  path uses the exact Qt-free rasterizer.
 - **One hook**: the caster walk sets `IdentifiedCaster.frame` (an `OpenFrame`: the members in
   the item's OWN coordinates, its turn beside them); the overlay, the 3D drape, the
   hours-of-sun grid and the plant estimates read `caster_transmittance`. A consumer that asks

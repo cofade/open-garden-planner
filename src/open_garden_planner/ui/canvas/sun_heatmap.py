@@ -583,19 +583,9 @@ class HeatmapWorker(QThread):
         self._cancelled = True
 
     def run(self) -> None:  # worker thread
-        # #855, partial: the exact counting rasterizer collapses the O(N^2) partition
-        # on an ALL-POROUS plan (500 garden lights at 10 deg: 58 ms against 656 ms for
-        # the weighted factor). A plan with any solid caster keeps the weighted path:
-        # the mixed prototype's opaque/porous painter edges still disagree with the
-        # weighted seam rule in a few cells, so #855 stays open for that half.
-        from open_garden_planner.core.shade_aggregation import count_rasterizer_exact
-
-        has_solid = any(
-            caster.frame is None
-            and caster.fence_style is None
-            and (caster.transmittance is None or caster.transmittance <= 0.0)
-            for caster in self._casters
-        )
+        # #855: keep the production day map on the FR-SUN-16 seam-verified path
+        # until the seam integration test and food-forest before/after timings
+        # validate enabling ``count_rasterize_polygons_qimage`` by default.
         result = compute_sun_exposure(
             self._casters,
             self._receivers,
@@ -604,7 +594,6 @@ class HeatmapWorker(QThread):
             self._day,
             self._grid,
             rasterize_polygons_qimage,
-            count_rasterize=None if has_solid else count_rasterizer_exact,
             include_sample_masks=self._include_sample_masks,
             north_angle_deg=self._north_angle_deg,
             progress=lambda done, total: self.progress.emit(done, total),
