@@ -857,3 +857,28 @@ same 8 corners per butterfly. Pinned by `tests/unit/test_scene3d_particles.py`
 hover and orbit numbers). FR-3D-LIVE-04, §8 (the particles), `ogp-lush-cinematic`
 references 010 and 026.
 
+
+**Addendum (issue #855, 2026-12-12): the day map counts instead of partitioning.**
+The weighted sweep above still pays the pairwise clipper partition (`_diff_int` /
+`_intersect_int`) to find every transmittance region; at 500 garden lights and a 10° sun
+that is 137 ms a sample, and the weighted factor's #1007 seam pass is another 636 ms.
+`core.shade_aggregation.count_rasterizer_exact` now counts each caster's own shadow at the
+cell centres, restricted to the caster's own bbox, and `_counting_sun_factor` combines
+casters of the same transmittance as `t ** count` — algebraically the same as multiplying
+the overlap factors, with no partition. Presence is still the grouped union's (a per-group
+pass may not add or remove a cell against it); a union cell no count covers is a painter's
+edge or a sub-cell sliver and takes the darkest POROUS transmittance, never a distant
+opaque solid's zero. The production `HeatmapWorker` uses the exact Qt-free rasterizer, not
+the QImage twin: QImage's top-left edge rule counted 860/60 000 cells one count darker on
+the 500-light case, while the exact path agrees with the weighted path at every cell.
+Measured on the dev box: 500 lights at 10°, a 200 x 200 grid — weighted sweep 137 ms plus
+factor 636 ms, against grouped sweep 9 ms plus counting factor 58 ms (≈11x end to end).
+The 2D shadow OVERLAY is unchanged: it still needs vector regions for its tones and the 3D
+drape, so it keeps `compute_weighted_shadows`. Tests:
+`tests/unit/test_counting_shade_raster.py` (the exact rasterizer against the point oracle,
+no clipper calls in the counting path, the 2x speed ratio, counting == weighted on
+overlapping casters), the `counting` row of
+`tests/integration/test_open_frame_shade.py::test_every_sample_of_a_two_region_plan_keeps_the_unions_presence`,
+and `tests/integration/test_open_frame_shade.py::test_the_map_and_a_plant_under_a_frame_collect_part_of_the_sun`.
+FR-SUN-17 carries the presence rule into the counting path; PF-CAN-71 the painter-edge
+fallback.

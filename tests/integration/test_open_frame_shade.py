@@ -608,16 +608,23 @@ def test_placing_a_pergola_shades_the_plant_under_it_and_undo_takes_it_back(qtbo
     assert plants_redone[identity] == pytest.approx(under, abs=1e-3)
 
 
-def test_every_sample_of_a_two_region_plan_keeps_the_unions_presence() -> None:
+@pytest.mark.parametrize("counting", [False, True], ids=["weighted", "counting"])
+def test_every_sample_of_a_two_region_plan_keeps_the_unions_presence(counting: bool) -> None:
     """#1007: two frames side by side, their prisms touching at y = 650, so the
     weighted partition's seam crosses the grid. For every sample of the day the
     per-region map must shade exactly the cells the union shades - one path, the
     answer the solid sweep gave before #440 - and settle the value inside the
     union by the region that owns each cell. The seam used to paint a cell the
-    union left open (one sample darker) or miss one the union shaded."""
+    union left open (one sample darker) or miss one the union shaded.
+
+    The counting path (#855) must keep the same presence: it is the production day
+    map now, and its per-group counts are clipped to the union with a geometric
+    fallback for a union cell no count covers.
+    """
     from open_garden_planner.core.shade_aggregation import (
         HeatmapGrid,
         compute_sun_exposure,
+        count_rasterizer_reference,
         daylight_samples,
     )
     from open_garden_planner.core.shadow_geometry import compute_weighted_shadows
@@ -632,6 +639,7 @@ def test_every_sample_of_a_two_region_plan_keeps_the_unions_presence() -> None:
     result = compute_sun_exposure(
         casters, (), BERLIN["latitude"], BERLIN["longitude"], SUMMER, grid,
         rasterize_polygons_qimage, include_sample_masks=True,
+        count_rasterize=count_rasterizer_reference if counting else None,
     )
     assert result is not None and result.sample_transmittance is not None
     samples = daylight_samples(BERLIN["latitude"], BERLIN["longitude"], SUMMER,

@@ -98,7 +98,7 @@ def test_a_garden_in_flower_costs_the_engine_little_more_than_out_of_flower(tmp_
         pytest.skip(reason)
     driver = Path(__file__).with_name("plant_forge_bloom_perf_driver.py")
     proc = subprocess.run([sys.executable, str(driver), str(tmp_path)],
-                          cwd=REPO, env=render_env(tmp_path), capture_output=True,
+                          cwd=REPO, env=render_env(tmp_path, share_cache=False), capture_output=True,
                           text=True, timeout=600)
     assert proc.returncode == 0, proc.stdout[-1500:] + proc.stderr[-3000:]
     result = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))

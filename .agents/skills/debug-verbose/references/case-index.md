@@ -310,3 +310,4 @@
 | Case study: a cactus sprite still forged a leaf rosette (#1196 follow-up) | [Read](310-case-study-a-cactus-sprite-still-forged-a-rosette-1196.md) |
 | Case study: a palm's crown was a handful of random leaf cards (#1209) | [Read](311-case-study-a-palm-crown-was-random-leaf-cards-1209.md) |
 | Case study: a palm crown was still a flat umbrella (#1209 manual test) | [Read](312-case-study-a-palm-crown-was-still-a-flat-umbrella-1209.md) |
+| Case study: the counting map borrowed a distant plant's shade (#855) | [Read](313-case-study-counting-map-borrowed-a-distant-shade-855.md) |

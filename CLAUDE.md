@@ -282,12 +282,11 @@ powershell -File smoke.ps1
   "Current work" section, then `git status` and `git log --oneline -20`.
 - Current release: **v1.55.2** (2026-12-12). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- The 3D palm/agent package (#1209, #1135, #1225) shipped in v1.55.2 (PR #1224);
-  no package is under review. The follow-ups #1084, #1144 and #1061 stay open.
-- Open follow-ups: #1084 (the prescribed full phase-B 20/20), #1144 (the owner's RTX
-  3090 confirmation of the #1178 pan fix), #1061 (carried-state registry, memory split,
-  night fog gate, second-GPU evidence), #1223 (the opening view crops a tall plant),
-  #804, #855, #1109. Owner calls wait on #806, #809, #831, #1012 and #1198.
+- The 3D palm/agent package (#1209, #1135, #1225) shipped in v1.55.2 (PR #1224).
+  A render truth & resilience package is under review: #1226, #855, #1083, #1084 and
+  P1-9 of #1176, PR #TBD; #1176's P1-11, P1-12 and P1-10 remain.
+- Open follow-ups: #1144, #1061, #1223, #804, #1109. Owner calls wait on #806, #809,
+  #831, #1012 and #1198.
 - Live decisions that constrain the next change:
   - A palm's 3D crown is pinnate (#1209, ADR-064 add. 6, FR-3D-PLANT-09); a type
     change reports `relinked_plant_ids` (#1135, ADR-037/084 addenda).

@@ -379,6 +379,9 @@ class ModuleFacts:
     #: ``(function, variable, callee)`` for each ``variable = Callee(...)`` inside a
     #: function: what a local name was constructed from.
     local_ctors: tuple[tuple[str, str, str], ...] = ()
+    #: Qualified names of the functions decorated ``@operation`` (#1176 P1-9). G1/G2
+    #: exempt code under ``ui/operations/`` only when one of these reaches it.
+    operation_functions: tuple[str, ...] = ()
 
 
 def tail(node: ast.AST) -> str:
@@ -388,6 +391,11 @@ def tail(node: ast.AST) -> str:
     if isinstance(node, ast.Name):
         return node.id
     return ""
+
+
+def _decorator_tail(node: ast.expr) -> str:
+    """Trailing name of a decorator: ``operation`` for ``@operation`` and ``@operation(...)``."""
+    return tail(node.func if isinstance(node, ast.Call) else node)
 
 
 def receiver_key(node: ast.expr) -> str:
@@ -493,6 +501,9 @@ class _Walker:
         self.dialog_refs: list[tuple[int, str]] = []
         self.persistence: list[tuple[int, str]] = []
         self.surface_refs: list[tuple[int, str]] = []
+        #: #1176 P1-9: a helper under ui/operations/ is exempt only when an @operation
+        #: reaches it; these are the roots of that call graph.
+        self.operation_functions: list[str] = []
         self.visit(tree, (), (), "")
         aliases = _resolved(self.raw_aliases)
         self.aliases = aliases
@@ -555,6 +566,10 @@ class _Walker:
                 self.visit(statement, inner, scope, ".".join(scope))
             return
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            if any(_decorator_tail(decorator) == "operation" for decorator in node.decorator_list):
+                self.operation_functions.append(
+                    ".".join((*(functions or classes), node.name))
+                )
             for decorator in node.decorator_list:
                 self.visit(decorator, classes, functions, function)
             arguments = node.args
@@ -726,6 +741,7 @@ def module_facts(rel: str, text: str) -> ModuleFacts:
         writes=tuple(walker.writes),
         surface_refs=tuple(sorted(set(walker.surface_refs))),
         local_ctors=tuple(walker.local_ctors),
+        operation_functions=tuple(walker.operation_functions),
     )
     _CACHE[key] = facts
     return facts

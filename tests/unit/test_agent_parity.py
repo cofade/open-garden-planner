@@ -396,9 +396,100 @@ def test_the_same_construction_inside_an_operation_is_not_counted(copy: Path) ->
     plant(
         copy, "ui/operations/planted.py",
         "from open_garden_planner.core.commands import CreateItemCommand\n\n"
+        "@operation()\n"
         "def add(ctx, item):\n    ctx.command_manager.execute(CreateItemCommand(ctx.scene, item, 'x'))\n",
     )
+    # G4 is a different gate (a new operation needs a tool); this test is G1's rule.
+    counts, errors = _count(sources.scan(copy), [])
+    assert errors == []
+    assert "ui/operations/planted.py::add::execute" not in counts.sections["G1_operation_sites"], (
+        "an @operation's own construction must stay exempt"
+    )
+
+
+def _operation_counts(modules: dict[str, str]) -> tuple[dict[str, dict[str, int]], list[str]]:
+    counts, errors = _count(tree_of(modules), [])
+    return counts.sections, errors
+
+
+def test_a_plain_helper_under_the_operations_directory_is_counted() -> None:
+    """#1176 P1-9: the directory is not an exemption; an @operation is."""
+    sections, errors = _operation_counts({
+        "ui/operations/planted.py":
+            "def sparkle(ctx, cmd):\n    ctx.command_manager.execute(cmd)\n",
+    })
+    assert errors == []
+    assert sections["G1_operation_sites"] == {
+        "ui/operations/planted.py::sparkle::execute": 1,
+    }
+    assert sections["G1_stack_calls"] == {}, "the site must not enter the outside count"
+
+
+def test_a_helper_reached_by_an_operation_is_not_counted() -> None:
+    sections, errors = _operation_counts({
+        "ui/operations/planted.py":
+            "@operation()\n"
+            "def sparkle(ctx, cmd):\n    helper(ctx, cmd)\n\n"
+            "def helper(ctx, cmd):\n    ctx.command_manager.execute(cmd)\n",
+    })
+    assert errors == [] and sections["G1_operation_sites"] == {}
+
+
+def test_a_helper_reached_only_from_an_unreachable_helper_is_still_counted() -> None:
+    sections, errors = _operation_counts({
+        "ui/operations/planted.py":
+            "def sparkle(ctx, cmd):\n    helper(ctx, cmd)\n\n"
+            "def helper(ctx, cmd):\n    ctx.command_manager.execute(cmd)\n",
+    })
+    assert errors == []
+    assert sections["G1_operation_sites"] == {
+        "ui/operations/planted.py::helper::execute": 1,
+    }, "reachability must start at @operation, not at any function"
+
+
+def test_a_plain_helper_under_the_operations_directory_writing_a_store_is_counted() -> None:
+    sections, errors = _operation_counts({
+        "core/project.py":
+            "class ProjectManager:\n    def set_location(self, location): ...\n",
+        "ui/operations/planted.py":
+            "def write(ctx):\n    ctx.project_manager.set_location({})\n",
+    })
+    assert errors == []
+    assert sections["G2_operation_sites"] == {
+        "ui/operations/planted.py::write::ProjectManager.set_location": 1,
+    }
+
+
+def test_the_two_named_live_edit_helpers_are_recorded_in_the_baseline() -> None:
+    """The sites #1176 names, plus the other GUI-only helpers the wider scan found."""
+    keys = set(baseline(REPO)["G1_operation_sites"])
+    assert {
+        "ui/operations/curve_edits.py::register_curve_edit::SetCurveGeometryCommand",
+        "ui/operations/constrained.py::register_live_edit_with_solve::CompoundCommand",
+    } <= keys
+
+
+def test_update_baseline_adds_a_new_key_from_a_widened_scan(copy: Path) -> None:
+    """A new key measures something the baseline never counted; it is not a raise."""
+    plant(copy, "ui/operations/__init__.py", "")
+    plant(
+        copy, "ui/operations/planted.py",
+        "def sparkle(ctx, cmd):\n    ctx.command_manager.execute(cmd)\n",
+    )
+    assert check(copy) != []
+    assert update_baseline(copy) == ([], True)
+    assert count(copy, "G1_operation_sites",
+                 "ui/operations/planted.py::sparkle::execute") == 1
     assert check(copy) == []
+
+
+def test_the_pr_rule_allows_a_new_key_but_not_a_raised_existing_one() -> None:
+    section = "G1_operation_sites"
+    key = "ui/operations/x.py::f::execute"
+    new = json.dumps({section: {key: 1}})
+    assert compare_with_base("[]", "[]", json.dumps({section: {}}), new, [], "b") == []
+    raised = json.dumps({section: {key: 2}})
+    assert len(compare_with_base("[]", "[]", new, raised, [], "b")) == 1
 
 
 def test_planted_stack_push_fails(copy: Path) -> None:
@@ -1043,10 +1134,19 @@ def test_a_live_preview_exception_holds_once_an_operation_pushes_it(copy: Path) 
     plant(
         copy, "ui/operations/planted.py",
         f"from open_garden_planner.core.commands import {UNPUSHED}\n\n"
+        "@operation()\n"
         "def resize(ctx, item, old, new, apply):\n"
         f"    ctx.command_manager.execute({UNPUSHED}(item, old, new, apply))\n",
     )
-    assert check(copy) == []
+    # The live-preview rule only needs the command to be pushed by an operation; G4
+    # (a tool for every operation) is a different gate and not what this test proves.
+    tree = sources.scan(copy)
+    entries = baseline(copy)["live_preview_exceptions"]
+    valid, errors = _live_preview(tree, entries, tree.command_classes(), copy)
+    assert errors == [] and len(valid) == len(entries)
+    counts, count_errors = _count(tree, valid)
+    assert count_errors == []
+    assert "ui/operations/planted.py::resize::execute" not in counts.sections["G1_operation_sites"]
 
 
 def test_observed_scenario_commands_also_validate_an_exception(copy: Path) -> None:
@@ -1076,6 +1176,7 @@ def test_a_live_preview_exception_exempts_only_its_own_command(
     plant(
         copy, "ui/operations/planted.py",
         f"from open_garden_planner.core.commands import {UNPUSHED}\n\n"
+        "@operation()\n"
         "def resize(ctx, item, old, new, apply):\n"
         f"    ctx.command_manager.execute({UNPUSHED}(item, old, new, apply))\n",
     )
@@ -1085,12 +1186,17 @@ def test_a_live_preview_exception_exempts_only_its_own_command(
     )
     text = "from open_garden_planner.core.commands import CreateItemCommand\n" + text + push
     path.write_text(text, encoding="utf-8")
-    errors = check(copy)
-    assert any(
-        f"G1: execute is called {before + 1} times outside ui/operations/, baseline {before}" in e
-        for e in errors
-    ), (label, errors)
-    assert all("register_applied is called" not in e for e in errors), (label, errors)
+    tree = sources.scan(copy)
+    entries = baseline(copy)["live_preview_exceptions"]
+    valid, live_errors = _live_preview(tree, entries, tree.command_classes(), copy)
+    assert live_errors == [], (label, live_errors)
+    counts, errors = _count(tree, valid)
+    assert errors == [], (label, errors)
+    assert counts.sections["G1_stack_calls"].get("execute", 0) == before + 1, (label, counts.sections)
+    assert not any(
+        key.startswith("ui/operations/planted.py::resize::")
+        for key in counts.sections["G1_operation_sites"]
+    ), (label, counts.sections["G1_operation_sites"])
 
 
 def test_a_dead_live_preview_exception_fails(copy: Path) -> None:
@@ -1184,6 +1290,7 @@ def test_a_baseline_number_raised_against_the_base_fails_whatever_the_labels() -
     assert errors == [
         f"{BASELINE}: G1_constructions.CreateItemCommand is 3 here and 2 on origin/master. A "
         "baseline number is never raised; build the change inside an operation",
+        # A NEW key of an ordinary section is a new site, not a widened scan's key.
         f"{BASELINE}: G1_constructions.MoveItemsCommand is 1 here and 0 on origin/master. A "
         "baseline number is never raised; build the change inside an operation",
     ]

@@ -302,6 +302,14 @@ def test_an_edit_is_in_a_finished_frame_within_50_ms_on_the_small_plan(scratch: 
     if _software(run.qt["adapter"]):
         pytest.skip(f"G2's bound is for a real GPU; measured on {run.qt['adapter']}: "
                     f"p95 {numbers['total_ms']['p95']} ms")
+    if step.get("frames_presented") == 0:
+        # #1083: a sleeping display presents no frame while the edits run; the readback
+        # then measures the paced window (~500 ms), not the product. Running this gate
+        # with the display awake is the documented precondition (Section 8.10.8).
+        pytest.skip(f"G2 measures the product only while the display presents frames; "
+                    f"none were presented during the edits (p95 "
+                    f"{numbers['total_ms']['p95']} ms, adapter {run.qt['adapter']}). "
+                    f"Run with the display awake.")
     assert numbers["total_ms"]["p95"] <= EDIT_TO_FRAME_P95_MS, numbers["total_ms"]
 
 

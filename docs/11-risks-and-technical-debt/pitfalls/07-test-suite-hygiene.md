@@ -620,3 +620,17 @@ A non-strict platform xfail accepted pytest-timeout's Failed exception and hid 2
 - **Legacy:** none (new entry)
 
 The old Linux xfails hid two faulty oracles: an alpha-215 tag changed threshold-green area when its background became white, and identical renders changed eleven antialiased pixels by up to four channel levels. The controls now measure overlapped full-coverage tag pixels and an excluded label with a >90-ink positive control. See §8.10.18.
+
+### PF-TST-45
+
+- **Rule:** A render driver that reuses a shared Qt shader/pipeline cache can die with `0xC000041D` before it renders (a callback exception, not a product bug); measure the same driver with a cold cache before blaming product code, and give a driver that crashes only on reuse a private cache (`render_env(..., share_cache=False)`).
+- **Pinned by:** `tests/integration/quick3d_render_support.py`; `tests/integration/test_plant_forge_workspace.py`; `tests/integration/test_plant_forge_flower_budget.py`
+- **Source:** #1084 (reproduced 2026-12-12 on the dev box).
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+The forge driver exited with 3221226525 after `Seeded bytecode cache with 113 shaders` in one of
+twenty runs on the render tier's shared cache; twenty cold runs passed. The same driver's
+twenty shared-cache runs cost 23.5 s each against 37.0 s cold, so the private cache is a
+deliberate ~13 s for the crash-free path. A retry would hide the Qt cache reuse defect; the
+cold cache removes the file the next process reads.

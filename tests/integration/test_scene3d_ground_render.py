@@ -607,7 +607,12 @@ def soak(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactor
     assert "Basic Render" in str(result["qt_messages"]["adapter"]), result["qt_messages"]["adapter"]
     for scenario in result["scenarios"].values():
         assert scenario.get("warmup_frames", 0) >= 1, "WARP warm-up must present at least one frame"
-        assert min(scenario["frames_per_cycle"]) >= 2, "WARP samples require retired uploads"
+        # #1083: cycle 0 is the warm-up and may present nothing within the pass's 0.5 s
+        # timeout - CI's llvmpipe reads 0 there on every run, and the dev box's WARP does
+        # too when the display is asleep. The steady cycles are what proves retired
+        # uploads; asserting on a warm-up frame made the whole module error 4 of 4 runs.
+        steady = scenario["frames_per_cycle"][1:]
+        assert steady and min(steady) >= 2, "WARP samples require retired uploads"
     return dict(result["scenarios"])
 
 

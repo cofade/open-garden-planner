@@ -583,9 +583,14 @@ class HeatmapWorker(QThread):
         self._cancelled = True
 
     def run(self) -> None:  # worker thread
-        # #855: keep the production day map on the FR-SUN-16 seam-verified path
-        # until the seam integration test and food-forest before/after timings
-        # validate enabling ``count_rasterize_polygons_qimage`` by default.
+        # #855: the exact counting rasterizer collapses the O(N^2) partition at a
+        # grazing sun. It is Qt-free and geometry-true at cell centres (the QImage twin
+        # includes an edge pixel Qt's top-left rule claims, measured 860/60 000 cells
+        # one count darker); the seam fallback in ``_counting_sun_factor`` restores the
+        # union's presence. Measured 500 lights at 10 deg: 57 ms against 136 ms for the
+        # pairwise sweep and 702 ms for the weighted day path.
+        from open_garden_planner.core.shade_aggregation import count_rasterizer_exact
+
         result = compute_sun_exposure(
             self._casters,
             self._receivers,
@@ -594,6 +599,7 @@ class HeatmapWorker(QThread):
             self._day,
             self._grid,
             rasterize_polygons_qimage,
+            count_rasterize=count_rasterizer_exact,
             include_sample_masks=self._include_sample_masks,
             north_angle_deg=self._north_angle_deg,
             progress=lambda done, total: self.progress.emit(done, total),

@@ -418,6 +418,11 @@ def scenario_edit_latency(window: Any, args: dict[str, Any]) -> Iterator[Any]:
     script = _edits(window, int(args.get("edits", 120)))
     rows: list[dict[str, Any]] = []
     misses = 0
+    # #1083: how many frames the window presented during the measured edits. A sleeping
+    # display presents its first frame and no more (PF-E3D-06), and the readback then
+    # waits on a paced window instead of measuring the product; the test reports it so
+    # that the run cannot be mistaken for a product regression.
+    frames_at_edits = host.health().frames_presented
     armed: dict[str, Any] = {}
 
     def on_pass(report: Any) -> None:
@@ -472,6 +477,7 @@ def scenario_edit_latency(window: Any, args: dict[str, Any]) -> Iterator[Any]:
          by_kind={kind: _summary([row["total"] for row in rows if row["kind"] == kind])
                   for kind in kinds},
          edits_that_reached_the_engine=sum(bool(row["sink_work"]) for row in rows),
+         frames_presented=host.health().frames_presented - frames_at_edits,
          pane_px=[round(size[0]), round(size[1])],
          window_px=[window.width(), window.height()], facts=facts(window))
     yield 100
