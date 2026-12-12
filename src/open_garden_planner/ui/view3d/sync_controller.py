@@ -368,6 +368,9 @@ class TickReport:
     #: The plan date its records were read at (#1225 review round 10): a report emitted
     #: after a newer read started still names its own pass's date.
     pass_date: date | None = None
+    #: The read serial of the snapshot this report applied (#1225 review round 12): the
+    #: capture ends a tour's flight only when no newer read is in progress.
+    serial: int = 0
 
     @property
     def total_ms(self) -> float:
@@ -407,7 +410,6 @@ class _Ticket:
     #: an older ticket still in the geometry lane is dropped instead of rewinding the
     #: scene under the owner's restored date.
     serial: int = 0
-
 
 def _outline_vertices(record: Record) -> int:
     """How many vertices a record's outline holds — the work its builder pays first."""
@@ -710,6 +712,12 @@ class Scene3DController(QObject):
         growth jump's after-picture waits for the pass that read ITS date (L2.3). The lawns
         of that pass may show an earlier date's colour (``season_date``, SEASON PLAYBACK)."""
         return self._pass_date
+
+    @property
+    def snapshot_serial(self) -> int:
+        """The serial of the newest snapshot read (#1225 review round 12): a report with a
+        smaller serial has a newer read on its way and must not end a tour's flight."""
+        return self._snapshot_serial
 
     @property
     def last_error(self) -> str | None:
@@ -1584,7 +1592,8 @@ class Scene3DController(QObject):
         self._retired_seen = self._sync.sink.items_retired
         self._done(TickReport(changes, True, len(records), snapshot_ms,
                               (time.perf_counter() - started) * 1000.0, recovered, retired,
-                              ticket.reconciling, pass_date=ticket.pass_date))
+                              ticket.reconciling, pass_date=ticket.pass_date,
+                              serial=ticket.serial))
         if self._document_pending:
             self._document_pending = False
             self.document_shown.emit()

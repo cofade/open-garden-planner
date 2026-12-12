@@ -1134,6 +1134,15 @@ class WorkspaceCaptureCoordinator(QObject):
             now = self._get_clock()
             return None if now is None else now.plan_date
 
+        def restored_snapshot_current() -> bool:
+            now = self._get_clock()
+            if now is None:
+                return True
+            last = getattr(controller, "last_snapshot_tick", None)
+            if last is None or getattr(last, "pass_date", None) != now.plan_date:
+                return False
+            return getattr(last, "serial", 0) >= controller.snapshot_serial
+
         def finish_if_current(report: Any = None) -> None:
             target = current_date()
             if target is None:
@@ -1144,10 +1153,10 @@ class WorkspaceCaptureCoordinator(QObject):
                     return
                 if getattr(report, "pass_date", None) != target:
                     return
-            else:
-                last = getattr(controller, "last_snapshot_tick", None)
-                if last is None or getattr(last, "pass_date", None) != target:
-                    return
+                if getattr(report, "serial", 0) < controller.snapshot_serial:
+                    return  # a newer read is on its way; wait for its report
+            elif not restored_snapshot_current():
+                return
             finish()
 
         self._flight_end_check = finish_if_current
@@ -1157,6 +1166,18 @@ class WorkspaceCaptureCoordinator(QObject):
     def _finish_flight_now(self, token: object) -> None:
         if self._flight_end_token is not token:
             return
+        controller, clock = self._get_controller(), self._get_clock()
+        last = getattr(controller, "last_snapshot_tick", None) if controller is not None else None
+        if controller is not None and clock is not None:
+            current = (
+                last is not None
+                and getattr(last, "pass_date", None) == clock.plan_date
+                and getattr(last, "serial", 0) >= controller.snapshot_serial
+            )
+            if not current:
+                # a newer read/ticket can still apply: keep the flight and wait for it
+                self._end_flight_after_restore()
+                return
         self._flight_end_token = None
         self._disconnect_flight_check()
         self._fly_path(None)
