@@ -9972,15 +9972,20 @@ Barrel (100 × 50 cm) 1155/528/220, Saguaro (1500 × 75 cm) 3223/1936/572; the f
 in `tests/unit/test_plant_forge_cactus.py`.
 
 `lod.py` caps total triangles at 25,000 / 6,000 / 800. A plant keeps LOD0 to
-`max(18 m, 3.4 x height)` and LOD1 to `max(45 m, 18 x height)` (`lod_reaches`:
-40 % / 7.6 % of the viewport at the camera's 40 deg FOV, #1209, #1225), so a 30.5 m palm
-keeps LOD0 to 103.7 m and LOD1 to 549 m while a 1.5 m shrub keeps the 18 m / 45 m
-floors; LOD2 begins only where a tree stands below 7.6 % of the picture. The view's
-own camera holds a finer level 10 % beyond each reach (`select_lod_held`, #808): it
-remembers its last choice per plant (`ForgeWorker._camera_lod`) and is never coarser
+`max(18 m, 1.2 x height)` and LOD1 to `max(45 m, 18 x height)` (`lod_reaches`:
+about 114 % / 7.6 % of the viewport at the camera's 40 deg FOV, #1209, #1225), so a
+30.5 m palm keeps LOD0 to 36.6 m and LOD1 to 549 m while a 1.5 m shrub keeps the
+18 m / 45 m floors; LOD2 begins only where a tree stands below 7.6 % of the picture.
+The height is the forge's own (`resolved_plant_height_cm`, including the 4 m estimate
+of a record without one), and the rule is a heuristic for a centred, upright plant at
+that FOV - a narrow-FOV agent shot or a wide, low canopy can show a plant larger. The
+view's own camera holds a finer level 10 % beyond each reach (`select_lod_held`, #808):
+it remembers its last choice per plant (`ForgeWorker._camera_lod`) and is never coarser
 than `select_lod`. The memory is the view camera's alone - an agent's eyes (#736) and a
 tour's flight take the exact size-aware rule and leave nothing held, so a recording or
-an agent's picture never depends on where the view's camera was before it. A plant whose
+an agent's picture never depends on where the view's camera was before it. A date tour
+freezes each plant's tallest height over its range (`growth_heights_cm`), so growth under
+fixed eyes cannot swap a crown mid-recording. A plant whose
 flowers stand on its wood (`Traits3D.flowers_on_wood`: the blossom trees, magnolia,
 forsythia) keeps LOD0 to 24 m (`BLOSSOM_LOD0_MAX_DISTANCE_CM`) while it blooms, by a
 bloom band (`blossom_reach_held`: taken at bloom 0.15, given up below 0.05, remembered

@@ -287,7 +287,8 @@ unchanged; the flowers of the blossom species moved. FR-3D-FORGE-05/06/08,
 
 **Status**: Proposed (branch `pkg3d/polish-808`); awaiting the 3D review and owner acceptance.
 
-**Context**: `select_lod` switches at hard 18 m / 45 m. The 3D promo survey (#808) found
+**Context**: `select_lod` switched at hard 18 m / 45 m (the floors of addendum 8 now).
+The 3D promo survey (#808) found
 that a live camera moving near a threshold swapped a plant's mesh on every move across
 it (a recorded orbit had 0 pops in 171 frames: only live motion is affected). Measured
 on one apple tree: 20 round trips of +-2 % across either threshold swapped the mesh 40
@@ -504,24 +505,44 @@ tall tree in the plan look coarser than its screen size warranted.
 
 **Decision**:
 1. **The reach scales with the plant.** `lod.lod_reaches(height_cm)` returns
-   `(max(18 m, 3.4 x height), max(45 m, 18 x height))`: LOD0 while the plant's top still
-   stands 40 % of the viewport high, LOD1 while it stands 7.6 % (the workspace camera's
-   40 deg vertical FOV). The floors keep every plant at least as fine as before, so a
+   `(max(18 m, 1.2 x height), max(45 m, 18 x height))`: LOD0 while the plant's top still
+   stands about 114 % of the viewport high (it overfills the frame), LOD1 while it stands
+   7.6 % (the workspace
+   camera's 40 deg vertical FOV). LOD0 is deliberately close: an 8x8 grove of mature palms
+   at a plan's overview is LOD1 (64 x 6,000 budget = 384 k triangles) rather than 64
+   full-detail meshes (1.4 M at the review's 40 % reach), and LOD1's crown is what the
+   owner's 50 m palm needed. The floors keep every plant at least as fine as before, so a
    small shrub's switch does not move in. `select_lod` and `select_lod_held` take
-   `height_cm`; `ForgeWorker._score_record` passes `record.height_cm`.
+   `height_cm`; `ForgeWorker._score_record` uses `resolved_plant_height_cm` - the forge's
+   own height, including the 4 m illustrative estimate - for both the midpoint and the
+   reach. The rule is a height-and-distance heuristic calibrated for a centred, upright
+   plant at the workspace's 40 deg FOV; it is not a pixel guarantee (a narrow-FOV agent
+   shot or a wide, low canopy can show a plant larger than its height/distance ratio).
 2. **Every camera surface uses the same reach**: the view's camera, an agent's eyes and a
    tour's flight; the hold band (addendum 4) applies beyond the plant's own reach. A
    blossom plant's 24 m floor is still a floor - the size reach can only lengthen it.
-3. **Measured consequences**: the 30.5 m date palm keeps LOD0 to 103.7 m and LOD1 to
-   549 m (it was LOD2 beyond 45 m); a 4.2 m tree keeps LOD1 to 75.6 m (it was LOD2 beyond
-   45 m); a 1.5 m shrub keeps 18 m / 45 m. LOD2 now begins only where a tree stands below
-   7.6 % of the viewport. The cost is the existing LOD1 budget (5,418 triangles for the
-   palm against 744 at LOD2) for a plant large enough to show it; the per-plant caps and
-   the cache are unchanged, and the 300-model scrub test (forced LOD2) is unaffected.
+3. **A recording freezes the height.** A date tour regrows its plants under fixed eyes;
+   reading each frame's grown height swapped a 3 m tree's crown from LOD2 to LOD1 at 60 m
+   mid-recording (review round 5). `snapshot.growth_heights_cm` reads the growth model at
+   the date range's two ends (linear to maturity, so the taller end bounds it),
+   `Workspace._flight_heights` passes that map, and `ForgeWorker.fly_path(heights_cm=...)`
+   uses it for the flight; a plant not named there uses its current height.
+4. **Measured consequences**: the 30.5 m date palm keeps LOD0 to 36.6 m and LOD1 to
+   549 m (it was LOD2 beyond 45 m; now LOD2 begins only beyond 549 m); a 4.2 m
+   tree keeps LOD1 to 75.6 m (it was LOD2 beyond 45 m); a 1.5 m shrub keeps 18 m / 45 m.
+   LOD2 now begins only where a tree stands below 7.6 % of the viewport. The cost is the
+   existing LOD1 budget (5,418 triangles for the palm against 744 at LOD2) for a plant
+   large enough to show it; the per-plant caps and the cache are unchanged, and the
+   300-model scrub test (forced LOD2) is unaffected.
 
-**Pinned by** `tests/unit/test_plant_forge_lod.py` (a 30.5 m palm at 50 m is LOD0, at its
+**Pinned by** `tests/unit/test_plant_forge_lod.py` (a 30.5 m palm at 50 m is LOD1, at its
 own LOD0/LOD1 reaches and one centimetre beyond; a 1.5 m plant keeps the floors; the
-selector gives the height to the camera, flight and agent) and
+selector gives the height to the camera, flight and agent),
 `tests/unit/test_forge_lod_hysteresis.py` (a 4.2 m tree at 50 m keeps LOD1 where the old
-45 m floor dropped it to LOD2; the band is one-sided and idempotent with a height).
+45 m floor dropped it to LOD2; a date tour's frozen height keeps LOD1 while the geometry
+grows 3 m -> 5 m; a record without a stored height uses the forge's 4 m estimate; the band
+is one-sided and idempotent with a height),
+`tests/integration/test_scene3d_snapshot.py::test_a_tour_s_height_bound_is_the_taller_end_of_its_range`
+and `tests/integration/test_plant_forge_workspace.py::test_a_mature_palm_grove_at_plan_overview_keeps_lod1_and_a_bounded_mesh`
+(the 8x8 grove in the engine: 64 LOD1, 346,752 triangles).
 FR-3D-FORGE-02/03, §8.29.11.

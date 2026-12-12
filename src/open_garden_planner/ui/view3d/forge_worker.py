@@ -38,6 +38,7 @@ from ...core.plant_forge import (
     forge_record,
     recipe_traits,
     record_forge_spec,
+    resolved_plant_height_cm,
     validate_lod,
 )
 from ...core.plant_forge.lod import LodSelector
@@ -83,6 +84,9 @@ class ForgeWorker:
         self._camera_forward: tuple[float, float, float] | None = None
         self._force_lod: int | None = None
         self._path_eyes: NDArray[np.float64] | None = None
+        #: #1225 review: a date tour's tallest height per plant, frozen for the flight, so
+        #: growth under fixed eyes cannot swap a mesh mid-recording (``fly_path``).
+        self._flight_heights: dict[str, float] = {}
         #: #736: the cameras of an agent's pictures - each plant may take the finer
         #: detail one of them asks for, never a coarser one (``agent_eyes``)
         self._agent_eyes: NDArray[np.float64] | None = None
@@ -186,7 +190,10 @@ class ForgeWorker:
         cx, cy, cz = self._camera_pos
         px = float(record.transform.east_cm)
         py = float(record.transform.north_cm)
-        pz = float(record.transform.base_cm) + float(record.height_cm or 0.0) * 0.5
+        height_cm = self._flight_heights.get(record.item_id)
+        if height_cm is None:
+            height_cm = resolved_plant_height_cm(record) or 0.0
+        pz = float(record.transform.base_cm) + height_cm * 0.5
         dx = px - cx
         dy = py - cy
         dz = pz - cz
@@ -224,7 +231,7 @@ class ForgeWorker:
             (px, py, pz),
             blossoms_on_wood=self._blossoms_on_wood(record),
             bloom=bloom,
-            height_cm=float(record.height_cm or 0.0),
+            height_cm=height_cm,
             force_lod=None,
             path_min_dist_cm=path_min,
             agent_min_dist_cm=agent_min,
@@ -510,16 +517,38 @@ class ForgeWorker:
         for record in list(self._latest_records.values()):
             self.submit_record(record, lod=self._force_lod)
 
-    def fly_path(self, eyes: Sequence[tuple[float, float, float]] | None) -> None:
+    def fly_path(
+        self,
+        eyes: Sequence[tuple[float, float, float]] | None,
+        *,
+        heights_cm: Mapping[str, float] | None = None,
+    ) -> None:
         """A recording is about to fly past ``eyes`` (L6, ADR-072): each plant takes the finest
         detail any of them asks for and keeps it, so that a frame shows what the view would from
         there and no plant changes its leaves in mid-flight. ``None``: the camera decides again.
+
+        ``heights_cm`` (#1225 review) is each plant's tallest height over the tour's date
+        range: a date tour regrows its plants under fixed eyes, and selecting from each
+        frame's grown height would swap a mesh mid-recording (a 3 m tree growing to 5 m at
+        60 m crossed LOD2 -> LOD1 without the camera moving). The capture computes the
+        bound from the growth model's two ends; a plant not named here uses its current
+        height.
 
         Ending a flight also drops the flight's own in-flight build (``_epoch``): its LOD came
         from a camera that has gone, and applying it would leave that one plant fine until the
         camera next moved (#738)."""
         ending = not eyes
         self._path_eyes = np.asarray(eyes, dtype=np.float64) if eyes else None
+        held: dict[str, float] = {}
+        if not ending and heights_cm:
+            for item_id, value in heights_cm.items():
+                try:
+                    height = float(value)
+                except (TypeError, ValueError):
+                    continue
+                if math.isfinite(height) and height > 0.0:
+                    held[str(item_id)] = height
+        self._flight_heights = held
         if ending:
             self._epoch += 1   # an in-flight flight job no longer belongs to this scene
         for record in list(self._latest_records.values()):

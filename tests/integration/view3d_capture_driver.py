@@ -835,6 +835,13 @@ def _blossom_tree(record: Any) -> bool:
     return sprite is not None and traits_for(sprite).flowers_on_wood
 
 
+def _plant_height_cm(record: Any) -> float:
+    """The height the forge and the worker use for ``record`` (#1225: an estimate counts)."""
+    from open_garden_planner.core.plant_forge import resolved_plant_height_cm
+
+    return resolved_plant_height_cm(record) or 0.0
+
+
 def _reach_bounds(record: Any, bloom: float | None) -> tuple[float, float]:
     """(narrowest, widest) LOD0 reach the view's or an agent's camera may give ``record``
     at ``bloom`` (#971), from the stated rule: a blossom tree keeps 24 m from a bloom
@@ -848,7 +855,7 @@ def _reach_bounds(record: Any, bloom: float | None) -> tuple[float, float]:
         lod_reaches,
     )
 
-    size_reach = lod_reaches(float(record.height_cm or 0.0))[0]
+    size_reach = lod_reaches(_plant_height_cm(record))[0]
     narrow = max(LOD0_MAX_DISTANCE_CM, size_reach)
     if not _blossom_tree(record) or bloom is None or bloom < BLOSSOM_BLOOM_LEAVE:
         return narrow, narrow
@@ -887,13 +894,13 @@ def scenario_detail(out: Path) -> dict[str, Any]:
             for name in lods():
                 place = records[name].transform
                 centre = (place.east_cm, place.north_cm,
-                          place.base_cm + float(records[name].height_cm or 0.0) * 0.5)
+                          place.base_cm + _plant_height_cm(records[name]) * 0.5)
                 # a flight's own reach (#971): a blossom plant keeps LOD0 to 24 m, bloom or not
                 reach = (BLOSSOM_LOD0_MAX_DISTANCE_CM if _blossom_tree(records[name])
                          else LOD0_MAX_DISTANCE_CM)
                 answer[name] = select_lod(
                     min(math.dist(centre, eye) for eye in eyes),
-                    height_cm=float(records[name].height_cm or 0.0),
+                    height_cm=_plant_height_cm(records[name]),
                     lod0_max_cm=reach,
                 )
             return answer
@@ -1315,7 +1322,7 @@ def scenario_agent_detail(out: Path) -> dict[str, Any]:
             # where the bloom band leaves it open, the coarser answer is the floor
             return select_lod(
                 math.dist(centre, eye),
-                height_cm=float(records[name].height_cm or 0.0),
+                height_cm=_plant_height_cm(records[name]),
                 lod0_max_cm=_reach_bounds(records[name], bloom(name))[0],
             )
 
@@ -1352,7 +1359,7 @@ def scenario_agent_detail(out: Path) -> dict[str, Any]:
                       place.base_cm + float(records[name].height_cm or 0.0) * 0.5)
             distance = math.dist(centre, owner_eye)
             narrow, wide = _reach_bounds(records[name], bloom(name))
-            height = float(records[name].height_cm or 0.0)
+            height = _plant_height_cm(records[name])
             return (
                 select_lod(
                     distance / (1.0 + LOD_HOLD_BAND), height_cm=height, lod0_max_cm=wide

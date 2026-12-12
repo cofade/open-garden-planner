@@ -38,12 +38,14 @@ LOD_TRIANGLE_BUDGETS: Final[dict[int, int]] = {
 LOD0_MAX_DISTANCE_CM: Final[float] = 1_800.0
 LOD1_MAX_DISTANCE_CM: Final[float] = 4_500.0
 #: A plant keeps LOD0 while the camera is no farther than this many times its own height
-#: (40 % of the viewport's height at the workspace camera's 40 deg vertical FOV), and
-#: LOD1 while no farther than 18 times its height (7.6 %). A plant below the floors keeps
-#: 18 m / 45 m, so small plants are exactly as before; only a plant large on screen earns
-#: the finer mesh farther out (#1209 owner report, #1225: the 3D plan looked far coarser
-#: than it needed to).
-LOD0_REACH_PLANT_HEIGHTS: Final[float] = 3.4
+#: (about 114 % of the viewport's height at the workspace camera's 40 deg vertical FOV:
+#: the plant overfills the frame), and LOD1 while no farther than 18 times its height
+#: (7.6 %). A plant below the floors keeps 18 m / 45 m, so small plants are exactly as
+#: before; only a plant large on screen earns the finer mesh farther out (#1209 owner
+#: report, #1225). LOD0 is deliberately close: an 8x8 grove of mature palms at a plan's
+#: overview is LOD1, not 64 full-detail meshes (the review measured 1.4 M triangles at a
+#: 40 % LOD0 reach against 347 k at LOD1).
+LOD0_REACH_PLANT_HEIGHTS: Final[float] = 1.2
 LOD1_REACH_PLANT_HEIGHTS: Final[float] = 18.0
 #: #971 (3D review of the 3D backlog package): a plant whose flowers stand on its wood
 #: (``Traits3D.flowers_on_wood``: the blossom trees, magnolia, forsythia) keeps its full

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from open_garden_planner.core.plant_forge.lod import (
     BLOSSOM_BLOOM_ENTER,
     BLOSSOM_BLOOM_LEAVE,
@@ -12,6 +14,7 @@ from open_garden_planner.core.plant_forge.lod import (
     LOD1,
     LOD1_MAX_DISTANCE_CM,
     LOD1_REACH_PLANT_HEIGHTS,
+    LOD1_TRIANGLE_BUDGET,
     LOD2,
     LodSelector,
     lod_reaches,
@@ -21,14 +24,16 @@ from open_garden_planner.core.plant_forge.lod import (
 
 def test_a_large_plant_keeps_lod0_and_lod1_farther_than_the_floors() -> None:
     """#1209 owner report: the plan switched to the coarse tree too early. A plant large on
-    screen keeps its finer mesh farther (40 % / 7.6 % of the viewport at the camera's 40
-    deg FOV); small plants keep the 18 m / 45 m floors."""
+    screen keeps its finer mesh farther (LOD0 while it overfills the view ~114 % / LOD1 to
+    7.6 % of the viewport at the camera's 40 deg FOV); small plants keep the 18 m / 45 m
+    floors."""
     palm = 3_050.0
     lod0, lod1 = lod_reaches(palm)
     assert lod0 == LOD0_REACH_PLANT_HEIGHTS * palm
     assert lod1 == LOD1_REACH_PLANT_HEIGHTS * palm
-    # the owner's 30.5 m date palm: at 50 m it is half the picture, not a LOD2 crown
-    assert select_lod(5_000.0, height_cm=palm) == LOD0
+    # the owner's 30.5 m date palm: at 50 m it is half the picture and LOD1, not the LOD2
+    # crown with the coarse interior tuft
+    assert select_lod(5_200.0, height_cm=palm) == LOD1
     assert select_lod(lod0, height_cm=palm) == LOD0
     assert select_lod(lod0 + 1.0, height_cm=palm) == LOD1
     assert select_lod(lod1, height_cm=palm) == LOD1
@@ -47,7 +52,7 @@ def test_the_selector_passes_the_plant_height_to_the_camera_flight_and_agent() -
     palm = 3_050.0
     sel = LodSelector()
     assert sel.select(
-        "palm", 5_000.0, (0.0, 0.0, 0.0), blossoms_on_wood=False, bloom=0.0,
+        "palm", 3_000.0, (0.0, 0.0, 0.0), blossoms_on_wood=False, bloom=0.0,
         height_cm=palm,
     ) == LOD0
     assert sel.lod0_reach(
@@ -56,15 +61,38 @@ def test_the_selector_passes_the_plant_height_to_the_camera_flight_and_agent() -
     assert LodSelector.flight_reach(
         blossoms_on_wood=False, height_cm=palm,
     ) == LOD0_REACH_PLANT_HEIGHTS * palm
-    # a 30 m palm at 120 m: LOD1 for the camera, and a flight eye 50 m away refines it
+    # a 30 m palm at 120 m: LOD1 for the camera; a flight eye 30 m away refines it
     assert sel.select(
         "palm", 12_000.0, (0.0, 0.0, 0.0), blossoms_on_wood=False, bloom=0.0,
         height_cm=palm,
     ) == LOD1
     assert sel.select(
         "palm", 12_000.0, (0.0, 0.0, 0.0), blossoms_on_wood=False, bloom=0.0,
-        height_cm=palm, path_eyes=[(5_000.0, 0.0, 0.0)],
+        height_cm=palm, path_eyes=[(3_000.0, 0.0, 0.0)],
     ) == LOD0
+    # ... and an agent's eye 20 m away needs the plant's height to reach LOD0 (20 m is
+    # inside the 45.75 m size reach, but outside the 18 m floor)
+    assert sel.select(
+        "palm", 100_000.0, (0.0, 0.0, 0.0), blossoms_on_wood=False, bloom=0.0,
+        height_cm=palm, agent_eyes=[(2_000.0, 0.0, 0.0)],
+    ) == LOD0
+
+
+def test_a_dense_mature_palm_grove_at_plan_overview_is_lod1_not_lod0() -> None:
+    """#1225 review, P2c: the reach must not turn a plan's palm grove into 64 full-detail
+    meshes. An 8x8 grove of 30.5 m palms at 16 m spacing, seen from 60 m above its centre,
+    lies 46-91 m from the eye: every palm is LOD1 (the review measured 1.4 M triangles at
+    a 40 % LOD0 reach against 64 x the 6,000 budget here)."""
+    palm = 3_050.0
+    eye = (0.0, 0.0, 6_000.0)
+    distances = [
+        math.dist(eye, (float(east), float(north), palm * 0.5))
+        for east in range(-5_600, 5_601, 1_600)
+        for north in range(-5_600, 5_601, 1_600)
+    ]
+    assert len(distances) == 64
+    assert {select_lod(distance, height_cm=palm) for distance in distances} == {LOD1}
+    assert 64 * LOD1_TRIANGLE_BUDGET <= 384_000
 
 
 def test_lod_selector_camera_hysteresis_hold_band() -> None:

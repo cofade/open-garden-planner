@@ -23,8 +23,10 @@ shows the rest poses only.
 
 ## The LOD hold band (ADR-064 addendum 4, PF-L3D-45)
 
-`select_lod_held` keeps a finer level up to 10 % beyond 18 m / 45 m and takes it at the
-nominal threshold. Measured: 20 round trips of ±2 % across a threshold swapped the mesh
+`select_lod_held` keeps a finer level up to 10 % beyond the plant's own reach and takes
+it at the nominal threshold. The 18 m / 45 m floors remain for a small plant; since #1225
+a large plant's reach grows with its height (`lod_reaches`), and the band follows it.
+Measured: 20 round trips of ±2 % across a threshold swapped the mesh
 40 times, now once. The memory is the VIEW camera's own (`ForgeWorker._camera_lod`); an
 agent's eyes and a tour's flight take the exact rule. Cost on the bench plan: 0–8 of 61
 plants in a held ring per board camera.

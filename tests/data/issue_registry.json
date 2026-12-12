@@ -274,6 +274,11 @@
     "state": "OPEN",
     "title": "feat(package): 3D palm form, type-change result and render-tier truth (#1209, #1135)"
   },
+  "1225": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D plant LOD switches to the coarse mesh far too early (coarse inner palm crown at plan distance)"
+  },
   "16": {
     "is_pr": true,
     "state": "MERGED",

@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import date, datetime
 from datetime import time as day_time
@@ -231,8 +231,9 @@ class WorkspaceCaptureCoordinator(QObject):
                  get_camera: Callable[[], Any], get_camera_now: Callable[[], tuple[Any, Any, float]],
                  forge_pending: Callable[[], int], is_pane_showing: Callable[[], bool],
                  view_state: Callable[[], str], ground_point: Callable[[float, float], Any],
-                 default_path: Callable[[str], str], fly_path: Callable[[Any], None],
+                 default_path: Callable[[str], str], fly_path: Callable[..., None],
                  is_walking: Callable[[], bool], parent: QWidget,
+                 flight_heights: Callable[[Any], Mapping[str, float]] | None = None,
                  aim_lamps: Callable[[Any], None] | None = None,
                  serve_agent: Callable[[], str | None] | None = None,
                  agent_eyes: Callable[[Any], None] | None = None,
@@ -257,6 +258,10 @@ class WorkspaceCaptureCoordinator(QObject):
         self._is_walking = is_walking
         self.default_path = default_path
         self._fly_path = fly_path
+        #: #1225 review: each plant's tallest height over a date tour's range, so the LOD
+        #: does not follow growth under fixed eyes (``Workspace._flight_heights``)
+        self._flight_heights: Callable[[Any], Mapping[str, float]] = (
+            flight_heights or (lambda _spec: {}))
         #: The garden lights that light follow a picture's own camera target (#687;
         #: ``WorkspaceLivingCoordinator.aim_lamps``); None gives the view's back.
         self._aim_lamps: Callable[[Any], None] = aim_lamps or (lambda _target: None)
@@ -961,7 +966,7 @@ class WorkspaceCaptureCoordinator(QObject):
         self._last_tour = None
         self.tour_state_changed.emit()
         if not realtime:   # a preview shows how the tour moves, and does not wait for leaves
-            self._fly_path(path_eyes(spec))
+            self._fly_path(path_eyes(spec), self._flight_heights(spec))
         return recorder
 
     def _on_tour_progress(self, done: int, total: int, _image: object) -> None:

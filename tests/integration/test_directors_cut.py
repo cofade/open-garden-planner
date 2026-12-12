@@ -433,7 +433,8 @@ def test_a_recording_gives_the_plants_its_flight_and_takes_it_back_and_a_preview
     rig.open_3d()
     capture = rig.workspace.capture
     flights: list[Any] = []
-    monkeypatch.setattr(capture, "_fly_path", flights.append)
+    monkeypatch.setattr(capture, "_fly_path",
+                        lambda eyes, _heights=None: flights.append(eyes))
     key = CameraKey((0.0, 0.0, 500.0), (10.0, 10.0, 0.0))
     spec = TourSpec(HeldCamera(key), 1.0, 24)
     assert run_tour(rig, spec).ok
@@ -449,7 +450,7 @@ def test_the_flight_reaches_the_forge_and_its_work_starts(
         pending_count = 3
         flights: list[Any] = []
 
-        def fly_path(self, eyes: Any) -> None:
+        def fly_path(self, eyes: Any, heights_cm: Any = None) -> None:
             self.flights.append(eyes)
 
         def step(self, max_items: int = 1) -> list[str]:
@@ -1149,7 +1150,7 @@ def test_a_clock_that_refuses_at_the_end_of_a_tour_still_lets_the_preset_go(rig:
         get_clock=Clock, get_camera=lambda: None,
         get_camera_now=lambda: ((0.0, 0.0, 500.0), (0.0, 0.0, 0.0), 40.0),
         forge_pending=lambda: 0, is_pane_showing=lambda: True, view_state=lambda: "running",
-        ground_point=lambda _x, _y: None, default_path=str, fly_path=lambda _eyes: None,
+        ground_point=lambda _x, _y: None, default_path=str, fly_path=lambda _eyes, _heights=None: None,
         is_walking=lambda: False, parent=rig.window)
     capture._clock_hold = datetime(2026, 6, 21, 12, 0)
     capture._on_tour_finished(TourResult(ok=True, cancelled=False, frames=3))
@@ -1541,7 +1542,7 @@ def test_a_frame_waits_for_the_pipeline_before_it_is_captured(rig: Rig) -> None:
             get_clock=lambda: None, get_camera=lambda: None,
             get_camera_now=lambda: ((0.0, 0.0, 500.0), (0.0, 0.0, 0.0), 40.0),
             forge_pending=pending, is_pane_showing=lambda: True, view_state=lambda: "running",
-            ground_point=lambda _x, _y: None, default_path=str, fly_path=lambda _eyes: None,
+            ground_point=lambda _x, _y: None, default_path=str, fly_path=lambda _eyes, _heights=None: None,
             is_walking=lambda: False, parent=rig.window)
 
     pending = {"n": 0}
@@ -1567,7 +1568,7 @@ def test_a_years_time_lapse_holds_utc_across_both_clock_changes(rig: Rig) -> Non
         get_clock=lambda: clock, get_camera=lambda: None,
         get_camera_now=lambda: ((0.0, 0.0, 500.0), (0.0, 0.0, 0.0), 40.0),
         forge_pending=lambda: 0, is_pane_showing=lambda: True, view_state=lambda: "running",
-        ground_point=lambda _x, _y: None, default_path=str, fly_path=lambda _eyes: None,
+        ground_point=lambda _x, _y: None, default_path=str, fly_path=lambda _eyes, _heights=None: None,
         is_walking=lambda: False, parent=rig.window)
     capture._tour_holds_utc = True
     days = [date(2026, 3, 1), date(2026, 3, 28), date(2026, 3, 30),
@@ -1592,7 +1593,7 @@ def test_a_years_time_lapse_holds_utc_through_the_repeated_autumn_hour(rig: Rig)
         get_clock=lambda: clock, get_camera=lambda: None,
         get_camera_now=lambda: ((0.0, 0.0, 500.0), (0.0, 0.0, 0.0), 40.0),
         forge_pending=lambda: 0, is_pane_showing=lambda: True, view_state=lambda: "running",
-        ground_point=lambda _x, _y: None, default_path=str, fly_path=lambda _eyes: None,
+        ground_point=lambda _x, _y: None, default_path=str, fly_path=lambda _eyes, _heights=None: None,
         is_walking=lambda: False, parent=rig.window)
     capture._tour_holds_utc = True
     moments = []
@@ -1619,7 +1620,7 @@ def test_a_year_time_lapse_repeating_a_change_day_keeps_the_instant(rig: Rig) ->
         get_clock=lambda: clock, get_camera=lambda: None,
         get_camera_now=lambda: ((0.0, 0.0, 500.0), (0.0, 0.0, 0.0), 40.0),
         forge_pending=lambda: 0, is_pane_showing=lambda: True, view_state=lambda: "running",
-        ground_point=lambda _x, _y: None, default_path=str, fly_path=lambda _eyes: None,
+        ground_point=lambda _x, _y: None, default_path=str, fly_path=lambda _eyes, _heights=None: None,
         is_walking=lambda: False, parent=rig.window)
     capture._tour_holds_utc = True
     spec = TourSpec(HeldCamera(CameraKey((0.0, 0.0, 500.0), (0.0, 0.0, 0.0))),
@@ -1916,7 +1917,7 @@ def test_a_spring_tour_holds_utc_across_the_gap(rig: Rig) -> None:
         get_clock=lambda: clock, get_camera=lambda: None,
         get_camera_now=lambda: ((0.0, 0.0, 500.0), (0.0, 0.0, 0.0), 40.0),
         forge_pending=lambda: 0, is_pane_showing=lambda: True, view_state=lambda: "running",
-        ground_point=lambda _x, _y: None, default_path=str, fly_path=lambda _eyes: None,
+        ground_point=lambda _x, _y: None, default_path=str, fly_path=lambda _eyes, _heights=None: None,
         is_walking=lambda: False, parent=rig.window)
     capture._tour_holds_utc = True
     moments = []
@@ -1939,7 +1940,7 @@ def test_a_tour_started_near_midnight_keeps_its_dates(rig: Rig) -> None:
         get_clock=lambda: clock, get_camera=lambda: None,
         get_camera_now=lambda: ((0.0, 0.0, 500.0), (0.0, 0.0, 0.0), 40.0),
         forge_pending=lambda: 0, is_pane_showing=lambda: True, view_state=lambda: "running",
-        ground_point=lambda _x, _y: None, default_path=str, fly_path=lambda _eyes: None,
+        ground_point=lambda _x, _y: None, default_path=str, fly_path=lambda _eyes, _heights=None: None,
         is_walking=lambda: False, parent=rig.window)
     capture._tour_holds_utc = True
     moments = []
@@ -1992,7 +1993,7 @@ def test_a_tour_started_at_half_past_midnight_keeps_its_exact_instants(rig: Rig)
         get_clock=lambda: clock, get_camera=lambda: None,
         get_camera_now=lambda: ((0.0, 0.0, 500.0), (0.0, 0.0, 0.0), 40.0),
         forge_pending=lambda: 0, is_pane_showing=lambda: True, view_state=lambda: "running",
-        ground_point=lambda _x, _y: None, default_path=str, fly_path=lambda _eyes: None,
+        ground_point=lambda _x, _y: None, default_path=str, fly_path=lambda _eyes, _heights=None: None,
         is_walking=lambda: False, parent=rig.window)
     capture._tour_holds_utc = True
     moments = []
@@ -2014,7 +2015,7 @@ def test_a_tour_started_in_the_spring_gap_holds_utc(rig: Rig) -> None:
         get_clock=lambda: clock, get_camera=lambda: None,
         get_camera_now=lambda: ((0.0, 0.0, 500.0), (0.0, 0.0, 0.0), 40.0),
         forge_pending=lambda: 0, is_pane_showing=lambda: True, view_state=lambda: "running",
-        ground_point=lambda _x, _y: None, default_path=str, fly_path=lambda _eyes: None,
+        ground_point=lambda _x, _y: None, default_path=str, fly_path=lambda _eyes, _heights=None: None,
         is_walking=lambda: False, parent=rig.window)
     capture._tour_holds_utc = True
     moments = []

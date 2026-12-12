@@ -13,6 +13,8 @@ keep their exact, history-free ``select_lod`` and leave nothing held behind them
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from open_garden_planner.core.plant_art import SpriteRef
@@ -28,7 +30,7 @@ from open_garden_planner.core.plant_forge.lod import (
     select_lod,
     select_lod_held,
 )
-from open_garden_planner.core.scene3d import RecordingSink
+from open_garden_planner.core.scene3d import Params, RecordingSink
 from open_garden_planner.ui.view3d.forge_worker import ForgeWorker
 from tests.unit.test_plant_forge_l31 import _tree_record
 
@@ -111,11 +113,11 @@ def test_a_plant_at_50_m_keeps_lod1_where_the_old_floor_dropped_it() -> None:
     assert _lod(worker) == LOD2
 
 
-def test_the_owners_date_palm_at_plan_distance_is_lod0_not_lod2() -> None:
+def test_the_owners_date_palm_at_plan_distance_is_lod1_not_lod2() -> None:
     """#1225: the exact manual-test case. The 30.5 m date palm at 50 m (half the picture)
     was LOD2, whose interior tuft read as a coarse tree crown inside the palm. The worker
-    now sizes the reach from the record's own height: LOD0 at 50 m and 150 m, LOD1 at
-    300 m, LOD2 only past its 549 m LOD1 reach (and the hold band)."""
+    now sizes the reach from the record's own height: LOD0 within 36.6 m, LOD1 at 50 m
+    through 300 m, LOD2 only past its 549 m LOD1 reach (and the hold band)."""
     sink = RecordingSink()
     worker = ForgeWorker(sink, cache=ForgeCache(max_entries=4))
     palm = _tree_record(SpriteRef("categories", "palm"), 3_050.0, 762.0, item_id="palm")
@@ -123,17 +125,73 @@ def test_the_owners_date_palm_at_plan_distance_is_lod0_not_lod2() -> None:
     sink.add(palm.item_id, (), palm.transform, palm.material)
     sink.commit()
     eye_z = 3_050.0 * 0.5
-    worker.submit_snapshot([palm], camera_pos=(5_000.0, 0.0, eye_z))
+    worker.submit_snapshot([palm], camera_pos=(3_000.0, 0.0, eye_z))
     worker.drain()
     assert worker._applied_state["palm"][1] == LOD0
-    for east, expected in ((15_000.0, LOD1), (30_000.0, LOD1), (65_000.0, LOD2)):
+    for east, expected in ((5_200.0, LOD1), (15_000.0, LOD1), (30_000.0, LOD1),
+                           (65_000.0, LOD2)):
         worker.update_camera((east, 0.0, eye_z))
         worker.drain()
         assert worker._applied_state["palm"][1] == expected, east
     worker.shutdown()
 
 
-def test_the_held_detail_is_never_coarser_than_the_threshold_rule() -> None:
+def test_a_date_tour_holds_the_height_it_was_given_so_growth_cannot_swap() -> None:
+    """#1225 review, P1: a date tour regrows a plant under fixed eyes. A 3 m tree at 60 m
+    is LOD2; grown to 5 m it is LOD1 - and with the LOD reading each frame's height the
+    crown swapped mid-recording. The capture freezes the tour's tallest height per plant,
+    so the LOD stays put while the geometry grows."""
+    sink = RecordingSink()
+    worker = ForgeWorker(sink, cache=ForgeCache(max_entries=8))
+    record = _tree_record(SpriteRef("species", "apple_tree"), 300.0, item_id="tree")
+    sink.begin()
+    sink.add(record.item_id, (), record.transform, record.material)
+    sink.commit()
+    # the control: without a frozen height, growth 3 m -> 5 m crosses LOD2 -> LOD1
+    worker.submit_snapshot([record], camera_pos=(6_000.0, 0.0, 150.0))
+    worker.drain()
+    assert _lod(worker) == LOD2
+    worker.submit_snapshot([replace(record, height_cm=500.0)])
+    worker.drain()
+    assert _lod(worker) == LOD1, "the control must show the swap the flight height prevents"
+    # the tour: the capture passes the range's tallest height; every date keeps LOD1
+    worker.submit_snapshot([record])
+    worker.drain()
+    assert _lod(worker) == LOD2
+    worker.fly_path([(6_000.0, 0.0, 150.0)], heights_cm={"tree": 500.0})
+    worker.drain()
+    assert _lod(worker) == LOD1
+    for height in (350.0, 420.0, 500.0):
+        worker.submit_snapshot([replace(record, height_cm=height)])
+        worker.drain()
+        assert _lod(worker) == LOD1, height
+    worker.fly_path(None)
+    worker.drain()
+    assert _lod(worker) == LOD1, "after the flight the current height decides"
+    worker.shutdown()
+
+
+def test_a_tree_without_a_stored_height_uses_the_forge_estimate_for_its_reach() -> None:
+    """#1225 review, P2a: a record with no height forges at the 4 m tree estimate, so its
+    LOD reach must use that same number - scoring it as 0 m kept LOD2 at 50 m."""
+    sink = RecordingSink()
+    worker = ForgeWorker(sink, cache=ForgeCache(max_entries=4))
+    record = _tree_record(SpriteRef("species", "apple_tree"), 420.0, item_id="tree")
+    record = replace(
+        record,
+        height_cm=None,
+        params=Params({**record.params, "estimated_height_cm": 400.0}),
+    )
+    sink.begin()
+    sink.add(record.item_id, (), record.transform, record.material)
+    sink.commit()
+    worker.submit_snapshot([record], camera_pos=(5_000.0, 0.0, 200.0))
+    worker.drain()
+    assert _lod(worker) == LOD1, "the estimated 4 m tree keeps LOD1 to 72 m"
+    worker.shutdown()
+
+
+
     """One-sided: anything ``select_lod`` would make finer becomes finer at once."""
     for height in (0.0, 3_050.0):
         for previous in (None, LOD0, LOD1, LOD2):

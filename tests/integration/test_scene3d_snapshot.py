@@ -102,6 +102,7 @@ from open_garden_planner.ui.view3d import snapshot as snapshot_module
 from open_garden_planner.ui.view3d.snapshot import (
     SkippedItem,
     SkipReason,
+    growth_heights_cm,
     snapshot_records,
 )
 
@@ -450,6 +451,18 @@ class TestDiffMatrix:
         assert grown.height_cm == 500.0 and young.height_cm < 500.0  # type: ignore[operator]
         assert grown.params["radius_cm"] == 200.0 > young.params["radius_cm"]  # type: ignore[operator]
         assert grown.transform == young.transform
+
+    def test_a_tour_s_height_bound_is_the_taller_end_of_its_range(
+            self, canvas: CanvasView) -> None:
+        """#1225 review: a date tour freezes each plant's tallest height for the flight, so
+        growth under fixed eyes cannot swap the LOD mid-recording. The growth model is
+        linear to maturity, so the range's end bounds it."""
+        stage = Stage(canvas, "plant")
+        young = snapshot_records(stage.scene, JUNE)[stage.id].height_cm
+        grown = snapshot_records(stage.scene, date(2040, 1, 1))[stage.id].height_cm
+        heights = growth_heights_cm(stage.scene, JUNE, date(2040, 1, 1))
+        assert young is not None and grown is not None and grown > young
+        assert heights[stage.id] == grown
 
     def test_the_date_changes_only_dated_plants_and_a_lawn_s_season(
             self, undated_stage: Stage) -> None:
