@@ -263,6 +263,10 @@ _PALM_CORE_BLADES: Final[dict[int, int]] = {
     2: 32,
 }
 
+#: The #1209 LOD1 tuft's blade count, kept only to replay its random draws so a seed's
+#: LOD1 wood stays identical after the tuft removal (#1225 review).
+_REMOVED_LOD1_CORE_BLADES: Final = 54
+
 #: Bundled categories/palm default trunk_share (traits3d.py); custom overrides bypass automatic placement.
 _PALM_DEFAULT_TRUNK_SHARE: Final = 0.62
 
@@ -1124,6 +1128,18 @@ def build_forged_palm(
                 base_az=base_az,
                 rng=rng,
             )
+        )
+    elif lod == LOD1:
+        # Advance the shared generator exactly as the removed tuft did, so the wood is unchanged.
+        _palm_crown_core_geo(
+            boot_z0,
+            boot_h,
+            radius_cm,
+            top_r,
+            n_blades=_REMOVED_LOD1_CORE_BLADES,
+            traits=traits,
+            base_az=base_az,
+            rng=rng,
         )
     foliage = concat_geo([part for part in frond_parts if part.vertex_count > 0])
     if foliage.vertex_count > 0:

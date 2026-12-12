@@ -536,13 +536,13 @@ tall tree in the plan look coarser than its screen size warranted.
    uses its current height. The live camera's hold band stays per plant
    (`LodSelector._camera_lod`); a ticket older than the last applied snapshot is dropped
    (`_Ticket.serial`), so a late grown record cannot rewind the restored scene.
-4. **Measured consequences**: the 30.5 m date palm keeps LOD0 to 36.6 m and LOD1 to
-   549 m (it was LOD2 beyond 45 m; now LOD2 begins only beyond 549 m); a 4.2 m
+4. **Measured consequences**: the 30.5 m date palm keeps LOD0 to 36.6 m and LOD1
+   nominally to 549 m (the view's hold band can keep it to 603.9 m outbound; it was
+   LOD2 beyond 45 m, now LOD2 begins only beyond 549 m); a 4.2 m
    tree keeps LOD1 to 75.6 m (it was LOD2 beyond 45 m); a 1.5 m shrub keeps 18 m / 45 m.
    LOD2 now begins, for a centred upright plant at the reference 40 deg view, only where
    a tree stands below 7.6 % of the viewport (a narrow-FOV shot can show it larger). The
-   cost is the
-   existing LOD1 budget (5,310 triangles for the palm against 744 at LOD2) for a plant
+   cost is the LOD1 mesh (5,310 triangles for the palm against 744 at LOD2) for a plant
    large enough to show it; the per-plant caps and the cache are unchanged, and the
    300-model scrub test (forced LOD2) is unaffected.
 5. **The LOD1 interior tuft is gone.** The owner's second manual test found the 54 blades

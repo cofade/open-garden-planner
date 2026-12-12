@@ -347,6 +347,7 @@ class TestL32ConifersPalmsShrubsHedges:
 
                 # P1-2: Emitted LOD2 interior tuft roots lie strictly inside the emitted boot
                 if core_blades > 0:
+                    assert core_blades * 2 == 64
                     bot_pts = tri_pts[boot_bottom_caps].reshape(-1, 3)
                     boot_z_lo = float(bot_pts[:, 2].mean())
                     boot_axis = bot_pts[:, :2].mean(axis=0)
@@ -397,9 +398,34 @@ class TestL32ConifersPalmsShrubsHedges:
         parts = build_forged_palm(traits, 3050.0, 762.0, seed=101, lod=LOD1)
         wood = next(p.mesh for p in parts if p.name == PART_WOOD)
         fol = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+        assert wood.triangle_count == 612
+        assert fol.triangle_count == 4_698
         total = wood.triangle_count + fol.triangle_count
-        assert 5_000 < total <= 5_400, total
+        assert total == 5_310
         assert total <= LOD1_TRIANGLE_BUDGET, total
+
+    def test_the_lod1_wood_is_unchanged_by_the_removed_tuft(self) -> None:
+        """#1225 review: removing the LOD1 tuft replays its RNG draws so a seed's
+        LOD1 wood mesh stays bit-identical."""
+        from open_garden_planner.core.plant_forge.woody import (
+            _PALM_CORE_BLADES,
+            _REMOVED_LOD1_CORE_BLADES,
+        )
+
+        traits = traits_for(SpriteRef("categories", "palm"))
+        without_tuft = build_forged_palm(traits, 3050.0, 762.0, seed=101, lod=LOD1)
+        wood_without = next(p.mesh for p in without_tuft if p.name == PART_WOOD)
+
+        saved = _PALM_CORE_BLADES[LOD1]
+        _PALM_CORE_BLADES[LOD1] = _REMOVED_LOD1_CORE_BLADES
+        try:
+            with_tuft = build_forged_palm(traits, 3050.0, 762.0, seed=101, lod=LOD1)
+        finally:
+            _PALM_CORE_BLADES[LOD1] = saved
+        wood_with = next(p.mesh for p in with_tuft if p.name == PART_WOOD)
+
+        np.testing.assert_array_equal(wood_without.positions, wood_with.positions)
+        np.testing.assert_array_equal(wood_without.colors, wood_with.colors)
 
     def test_palm_custom_bark_color_and_shade_drive_trunk_color(self) -> None:
         """P1-3: saved bark_color and bark_shade visibly recolour the palm trunk."""
