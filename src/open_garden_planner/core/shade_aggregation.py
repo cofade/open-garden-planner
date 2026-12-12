@@ -608,14 +608,16 @@ def _counting_sun_factor(
                 factor[nonzero] *= np.power(t32, counts[nonzero], dtype=np.float32)
                 covered |= nonzero
 
-    if len(opaque_groups) == 1:
-        opaque_mask = np.asarray(rasterize(opaque_groups[0], grid), dtype=bool)
+    # An opaque caster needs no count: any of them shades the cell to 0. Painting each
+    # own boolean (and OR-ing) is far cheaper than counting every solid caster on the
+    # plan, which measured 2.8 s on the food forest's 139 casters against 2.7 s for
+    # the whole weighted path. Counting is only for the porous groups' t ** count.
+    opaque_mask = np.zeros((grid.rows, grid.cols), dtype=bool)
+    for polygons in opaque_groups:
+        opaque_mask |= np.asarray(rasterize(polygons, grid), dtype=bool)
+    if opaque_mask.any():
         factor[opaque_mask] = np.float32(0.0)
         covered |= opaque_mask
-    elif opaque_groups:
-        opaque_counts = np.asarray(count_rasterize(opaque_groups, grid), dtype=np.int32)
-        covered |= opaque_counts > 0
-        factor[opaque_counts > 0] = np.float32(0.0)
 
     if union_polygons is None:
         return factor

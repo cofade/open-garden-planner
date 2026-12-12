@@ -873,6 +873,8 @@ the QImage twin: QImage's top-left edge rule counted 860/60 000 cells one count 
 the 500-light case, while the exact path agrees with the weighted path at every cell.
 Measured on the dev box: 500 lights at 10°, a 200 x 200 grid — weighted sweep 137 ms plus
 factor 636 ms, against grouped sweep 9 ms plus counting factor 58 ms (≈11x end to end).
+The food forest's own 300 x 200 map (139 casters, one trellis) read 2.75 s weighted against
+1.75 s counting; its opaque casters pay one boolean raster each, not a count.
 The 2D shadow OVERLAY is unchanged: it still needs vector regions for its tones and the 3D
 drape, so it keeps `compute_weighted_shadows`. Tests:
 `tests/unit/test_counting_shade_raster.py` (the exact rasterizer against the point oracle,
