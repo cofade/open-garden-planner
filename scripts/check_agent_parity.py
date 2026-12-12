@@ -891,10 +891,14 @@ def _known_key(
         module = tree.modules.get(rel)
         if module is None or not function or not name:
             return False
-        if not any(
-            site.function == function or site.function.startswith(function + ".")
-            for site in (*module.calls, *module.stores)
-        ):
+        if function == "<module>":
+            present = any(not site.function for site in (*module.calls, *module.stores))
+        else:
+            present = any(
+                site.function == function or site.function.startswith(function + ".")
+                for site in (*module.calls, *module.stores)
+            )
+        if not present:
             return False
         if section == "G1_operation_sites":
             return name in commands or name in (*STACK_METHODS, STACK_HELPER)
