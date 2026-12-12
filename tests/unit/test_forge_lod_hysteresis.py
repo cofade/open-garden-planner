@@ -1,6 +1,7 @@
 """#808: a plant's level of detail does not flip back and forth at a threshold.
 
-``select_lod`` switches at hard 18 m / 45 m. A view camera orbiting a plant that stands
+``select_lod`` gives up a level at a plant's own reach: the 18 m / 45 m floors, or
+farther for a plant large on screen (#1209). A view camera orbiting a plant that stands
 near one of them swapped its mesh on every small move across it - a "pop" each time
 (the 3D promo survey, #808). The view's camera now decides with a one-sided band
 (``core.plant_forge.lod.select_lod_held``): a plant takes the finer detail at the
@@ -17,13 +18,16 @@ import pytest
 from open_garden_planner.core.plant_art import SpriteRef
 from open_garden_planner.core.plant_forge import (
     LOD0,
-    LOD0_MAX_DISTANCE_CM,
     LOD1,
-    LOD1_MAX_DISTANCE_CM,
     LOD2,
     ForgeCache,
 )
-from open_garden_planner.core.plant_forge.lod import LOD_HOLD_BAND, select_lod, select_lod_held
+from open_garden_planner.core.plant_forge.lod import (
+    LOD_HOLD_BAND,
+    lod_reaches,
+    select_lod,
+    select_lod_held,
+)
 from open_garden_planner.core.scene3d import RecordingSink
 from open_garden_planner.ui.view3d.forge_worker import ForgeWorker
 from tests.unit.test_plant_forge_l31 import _tree_record
@@ -31,6 +35,8 @@ from tests.unit.test_plant_forge_l31 import _tree_record
 HEIGHT_CM = 420.0
 #: the camera at the height of the plant's centre: its distance is its offset in east
 EYE_Z = HEIGHT_CM * 0.5
+#: the 4.2 m apple's own reaches: LOD0 18 m, LOD1 max(45 m, 18 x 4.2 m)
+LOD0_REACH_CM, LOD1_REACH_CM = lod_reaches(HEIGHT_CM)
 
 
 class _CountingSink(RecordingSink):
@@ -62,10 +68,11 @@ def _lod(worker: ForgeWorker) -> int:
     return worker._applied_state["tree"][1]
 
 
-@pytest.mark.parametrize("threshold", [LOD0_MAX_DISTANCE_CM, LOD1_MAX_DISTANCE_CM])
+@pytest.mark.parametrize("threshold", [LOD0_REACH_CM, LOD1_REACH_CM])
 def test_a_camera_walking_to_and_fro_across_a_threshold_switches_once(threshold: float) -> None:
-    """The survey's case: small camera moves either side of 18 m (and 45 m). 20 round trips
-    of +-2 % swapped the mesh 40 times before #808; now once - the first crossing in."""
+    """The survey's case: small camera moves either side of the plant's own reach (18 m
+    and max(45 m, 18 x its height)). 20 round trips of +-2 % swapped the mesh 40 times
+    before #808; now once - the first crossing in."""
     worker, sink = _worker(threshold * 1.02)
     start = _lod(worker)
     for _ in range(20):
@@ -79,43 +86,82 @@ def test_a_camera_walking_to_and_fro_across_a_threshold_switches_once(threshold:
 def test_a_real_crossing_still_switches_both_ways() -> None:
     """The band holds a plant only near the threshold: walking right through it, the
     detail follows the camera in and out."""
-    worker, sink = _worker(LOD0_MAX_DISTANCE_CM * 1.5)
+    worker, sink = _worker(LOD0_REACH_CM * 1.5)
     assert _lod(worker) == LOD1
-    worker.update_camera((LOD0_MAX_DISTANCE_CM * 0.9, 0.0, EYE_Z))
+    worker.update_camera((LOD0_REACH_CM * 0.9, 0.0, EYE_Z))
     worker.drain()
     assert _lod(worker) == LOD0
-    worker.update_camera((LOD0_MAX_DISTANCE_CM * (1.0 + LOD_HOLD_BAND) * 1.01, 0.0, EYE_Z))
+    worker.update_camera((LOD0_REACH_CM * (1.0 + LOD_HOLD_BAND) * 1.01, 0.0, EYE_Z))
     worker.drain()
     assert _lod(worker) == LOD1
-    worker.update_camera((LOD1_MAX_DISTANCE_CM * (1.0 + LOD_HOLD_BAND) * 1.01, 0.0, EYE_Z))
+    worker.update_camera((LOD1_REACH_CM * (1.0 + LOD_HOLD_BAND) * 1.01, 0.0, EYE_Z))
     worker.drain()
     assert _lod(worker) == LOD2
     assert sink.swaps == 3
 
 
+def test_a_plant_at_50_m_keeps_lod1_where_the_old_floor_dropped_it() -> None:
+    """#1209 owner report: a 4.2 m tree at 50 m was LOD2 - the coarse tree the plan kept
+    switching to. It now keeps LOD1 to 18 x its height, and only a camera past that (plus
+    the hold band) takes LOD2."""
+    worker, _sink = _worker(5_000.0)
+    assert _lod(worker) == LOD1
+    worker.update_camera((LOD1_REACH_CM * (1.0 + LOD_HOLD_BAND) * 1.01, 0.0, EYE_Z))
+    worker.drain()
+    assert _lod(worker) == LOD2
+
+
+def test_the_owners_date_palm_at_plan_distance_is_lod0_not_lod2() -> None:
+    """#1225: the exact manual-test case. The 30.5 m date palm at 50 m (half the picture)
+    was LOD2, whose interior tuft read as a coarse tree crown inside the palm. The worker
+    now sizes the reach from the record's own height: LOD0 at 50 m and 150 m, LOD1 at
+    300 m, LOD2 only past its 549 m LOD1 reach (and the hold band)."""
+    sink = RecordingSink()
+    worker = ForgeWorker(sink, cache=ForgeCache(max_entries=4))
+    palm = _tree_record(SpriteRef("categories", "palm"), 3_050.0, 762.0, item_id="palm")
+    sink.begin()
+    sink.add(palm.item_id, (), palm.transform, palm.material)
+    sink.commit()
+    eye_z = 3_050.0 * 0.5
+    worker.submit_snapshot([palm], camera_pos=(5_000.0, 0.0, eye_z))
+    worker.drain()
+    assert worker._applied_state["palm"][1] == LOD0
+    for east, expected in ((15_000.0, LOD1), (30_000.0, LOD1), (65_000.0, LOD2)):
+        worker.update_camera((east, 0.0, eye_z))
+        worker.drain()
+        assert worker._applied_state["palm"][1] == expected, east
+    worker.shutdown()
+
+
 def test_the_held_detail_is_never_coarser_than_the_threshold_rule() -> None:
     """One-sided: anything ``select_lod`` would make finer becomes finer at once."""
-    for previous in (None, LOD0, LOD1, LOD2):
-        for distance in range(0, 6_000, 25):
-            held = select_lod_held(float(distance), previous)
-            assert held <= select_lod(float(distance)), (distance, previous)
-            assert held >= select_lod(float(distance) / (1.0 + LOD_HOLD_BAND)), (distance, previous)
+    for height in (0.0, 3_050.0):
+        for previous in (None, LOD0, LOD1, LOD2):
+            for distance in range(0, 60_000, 250):
+                held = select_lod_held(float(distance), previous, height_cm=height)
+                assert held <= select_lod(float(distance), height_cm=height), (
+                    height, distance, previous,
+                )
+                assert held >= select_lod(
+                    float(distance) / (1.0 + LOD_HOLD_BAND), height_cm=height
+                ), (height, distance, previous)
 
 
 def test_the_hold_is_idempotent() -> None:
     """``_score_record`` runs from ``prepare_for_sync`` and ``submit_record`` alike: asking
     twice with the same camera gives the same answer."""
-    for previous in (None, LOD0, LOD1, LOD2):
-        for distance in range(0, 6_000, 25):
-            once = select_lod_held(float(distance), previous)
-            assert select_lod_held(float(distance), once) == once
+    for height in (0.0, 3_050.0):
+        for previous in (None, LOD0, LOD1, LOD2):
+            for distance in range(0, 60_000, 250):
+                once = select_lod_held(float(distance), previous, height_cm=height)
+                assert select_lod_held(float(distance), once, height_cm=height) == once
 
 
 def test_an_agents_upgrade_is_not_held_by_the_band() -> None:
     """A plant at 19 m is held at LOD0 only if the VIEW took it there. An agent's close eye
     made it LOD0; when the agent is done the view's own camera decides - LOD1 at 19 m - and
     the band does not keep the agent's detail (#736: tidied up by the normal pass)."""
-    worker, _sink = _worker(LOD0_MAX_DISTANCE_CM * 1.06)
+    worker, _sink = _worker(LOD0_REACH_CM * 1.06)
     assert _lod(worker) == LOD1
     worker.agent_eyes([(200.0, 0.0, EYE_Z)])
     worker.drain()
@@ -128,8 +174,8 @@ def test_an_agents_upgrade_is_not_held_by_the_band() -> None:
 def test_a_flights_detail_is_not_held_by_the_band() -> None:
     """The same for a recorded tour (``fly_path``): its frames take the exact rule from the
     flight's eyes, and after it the plant returns to the view's own detail."""
-    worker, _sink = _worker(LOD0_MAX_DISTANCE_CM * 1.06)
-    worker.fly_path([(200.0, 0.0, EYE_Z), (LOD0_MAX_DISTANCE_CM * 1.06, 0.0, EYE_Z)])
+    worker, _sink = _worker(LOD0_REACH_CM * 1.06)
+    worker.fly_path([(200.0, 0.0, EYE_Z), (LOD0_REACH_CM * 1.06, 0.0, EYE_Z)])
     worker.drain()
     assert _lod(worker) == LOD0
     worker.fly_path(None)
@@ -140,11 +186,11 @@ def test_a_flights_detail_is_not_held_by_the_band() -> None:
 def test_a_flight_takes_the_exact_rule_not_the_views_band() -> None:
     """A tour's frames do not depend on where the view's camera was before it: a flight
     that stays at 19 m from the plant gives LOD1 even if the view held LOD0 there."""
-    worker, _sink = _worker(LOD0_MAX_DISTANCE_CM * 0.9)
-    worker.update_camera((LOD0_MAX_DISTANCE_CM * 1.06, 0.0, EYE_Z))
+    worker, _sink = _worker(LOD0_REACH_CM * 0.9)
+    worker.update_camera((LOD0_REACH_CM * 1.06, 0.0, EYE_Z))
     worker.drain()
     assert _lod(worker) == LOD0, "the view holds it in the band"
-    worker.fly_path([(LOD0_MAX_DISTANCE_CM * 1.06, 0.0, EYE_Z)])
+    worker.fly_path([(LOD0_REACH_CM * 1.06, 0.0, EYE_Z)])
     worker.drain()
     assert _lod(worker) == LOD1
     worker.fly_path(None)
@@ -153,7 +199,7 @@ def test_a_flight_takes_the_exact_rule_not_the_views_band() -> None:
 
 
 def test_a_forced_lod_ignores_the_band() -> None:
-    worker, _sink = _worker(LOD0_MAX_DISTANCE_CM * 0.9)
-    worker.update_camera((LOD0_MAX_DISTANCE_CM * 1.06, 0.0, EYE_Z), force_lod=LOD2)
+    worker, _sink = _worker(LOD0_REACH_CM * 0.9)
+    worker.update_camera((LOD0_REACH_CM * 1.06, 0.0, EYE_Z), force_lod=LOD2)
     worker.drain()
     assert _lod(worker) == LOD2

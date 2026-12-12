@@ -17,9 +17,13 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   crocus and daffodil from February, tulip from March - keep
   leaves only to early summer and are gone after it, their leaf window fading in
   and out over 14 days (#963); the other `grass`/`allium` recipes stay evergreen.
-- **FR-3D-FORGE-02**: Total triangle caps are 25,000/6,000/800 at distance LODs
-  up to 18 m / up to 45 m / beyond 45 m. A 256-entry, 64 MiB LRU bounds mesh
-  storage. The cache keys its meshes by 2% geometric size buckets and stretches a
+- **FR-3D-FORGE-02**: Total triangle caps are 25,000/6,000/800 at distance LODs.
+  A plant keeps LOD0 to `max(18 m, 3.4 x height)` and LOD1 to `max(45 m, 18 x height)`
+  (`lod.lod_reaches`): 40 % / 7.6 % of the viewport at the workspace camera's 40 deg
+  vertical FOV, so the switch follows the plant's size on screen (#1209, #1225). The 18 m / 45 m
+  floors keep small plants exactly as before; the 30.5 m Date Palm keeps LOD0 to 103.7 m
+  and LOD1 to 549 m, and a 4.2 m tree keeps LOD1 to 75.6 m. A 256-entry, 64 MiB LRU
+  bounds mesh storage. The cache keys its meshes by 2% geometric size buckets and stretches a
   hit to the exact height and the exact scale (the post-fit pin keeps the spread
   within 1.04 of the diameter), so a tree that grows a little every day
   keeps one shape through a bucket instead of being re-forged and re-randomised
@@ -31,10 +35,10 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   worker builds the new bucket, and forges a dated plant that first crosses its
   planting date into an already-forged scene directly; #995). Camera
   movement updates LOD without an edit, with a one-sided hold band (#808): the
-  view's camera takes the finer level at 18 m / 45 m and gives it up only beyond
-  19.8 m / 49.5 m (`lod.LOD_HOLD_BAND` 0.10), so a camera moving to and fro across
-  a threshold swaps the mesh once, not on every move; an agent's picture and a
-  tour's flight keep the exact thresholds. A plant whose flowers stand on its wood
+  view's camera takes the finer level at the plant's own reach (FR-3D-FORGE-02) and
+  gives it up only 10 % beyond it (`lod.LOD_HOLD_BAND`), so a camera moving to and fro
+  across a threshold swaps the mesh once, not on every move; an agent's picture and a
+  tour's flight keep the exact size-aware rule. A plant whose flowers stand on its wood
   keeps LOD0 to 24 m while it blooms (a bloom band: from bloom 0.15 to below 0.05), and
   for a whole flight bloom or not, so its blossom cloud never drops to LOD1's crown
   (ADR-064 addendum 4). Stale document/geometry completions are

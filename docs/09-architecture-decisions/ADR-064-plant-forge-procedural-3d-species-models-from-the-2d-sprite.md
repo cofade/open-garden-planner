@@ -28,7 +28,8 @@ incorrect and are replaced here by executable contracts.
    space-colonisation skeletons, parallel-transport tubes, geometric micro-leaves,
    tiered conifers, palms, shrubs, hedges, herbaceous forms and climbers. Total
    triangle caps are 25,000 / 6,000 / 800 at LOD0/1/2, as issue #387 requires;
-   distance thresholds are 18/45 m. Foliage counts derive from crown area with
+   distance floors are 18/45 m, and a plant large on screen keeps its level farther
+   (`lod_reaches`, addendum 8). Foliage counts derive from crown area with
    target coverage 1.6; capped distant crowns receive larger leaves. Deciduous
    structural wood keeps its base and full height independently of foliage.
 3. **Bounded instance cache.** The LRU stores fully sized, seeded immutable meshes,
@@ -472,8 +473,9 @@ each rachis node carries a shared dorsal normal (`node_up`, averaged from adjace
 segment `tangent x side` normals) assigned uniformly to the start/end rings meeting at
 that joint, and each pinna root interpolates those same rachis node normals at its `s`
 with `uv.y = 0`, so normal-aligned flutter moves adjacent stem segments and leaflet roots
-together with zero joint separation and without inflating/inverting the thin tube (~1 Hz
-stem blink).
+together with their joint centres at zero separation (a bent joint's own rim vertices can
+still differ by about 1 cm at rest at LOD2), and without inflating/inverting the thin tube
+(~1 Hz stem blink).
 
 **Pinned by** `tests/unit/test_plant_forge_l32.py::test_palm_crown_is_layered_volume_with_short_pinnae_and_ringed_trunk`
 (deep layered volume, widest band above low band, uniform per-ring dorsal rachis and upward
@@ -489,3 +491,37 @@ older palm tests: `test_a_palm_crown_is_pinnate_feathers_not_a_few_cards`,
 catalog Date Palm integration test. The renders that judged it are `palm_hero_lod0/1/2.png`,
 `palm_low_lod0/1/2.png`, `palm_side_lod0.png`, `palm_top_lod0.png` and wind-time capture
 sequences from the scratch forge driver (not committed).
+
+
+## ADR-064 addendum 8: a plant's LOD follows its size on screen (#1209 manual test, #1225)
+
+**Context**: the owner's manual test of the rebuilt date palm found the coarse interior
+crown inside the crown. The view's orbit stood close enough that the 30.5 m palm was
+`LOD2` - 14+3 fronds and the 32-blade interior tuft - while it filled half the picture:
+a plant 40 % of the viewport high was drawn with the far-distance mesh. The fixed 18 m /
+45 m thresholds suit a 2 m shrub, not a 30 m palm; the same too-early switch made every
+tall tree in the plan look coarser than its screen size warranted.
+
+**Decision**:
+1. **The reach scales with the plant.** `lod.lod_reaches(height_cm)` returns
+   `(max(18 m, 3.4 x height), max(45 m, 18 x height))`: LOD0 while the plant's top still
+   stands 40 % of the viewport high, LOD1 while it stands 7.6 % (the workspace camera's
+   40 deg vertical FOV). The floors keep every plant at least as fine as before, so a
+   small shrub's switch does not move in. `select_lod` and `select_lod_held` take
+   `height_cm`; `ForgeWorker._score_record` passes `record.height_cm`.
+2. **Every camera surface uses the same reach**: the view's camera, an agent's eyes and a
+   tour's flight; the hold band (addendum 4) applies beyond the plant's own reach. A
+   blossom plant's 24 m floor is still a floor - the size reach can only lengthen it.
+3. **Measured consequences**: the 30.5 m date palm keeps LOD0 to 103.7 m and LOD1 to
+   549 m (it was LOD2 beyond 45 m); a 4.2 m tree keeps LOD1 to 75.6 m (it was LOD2 beyond
+   45 m); a 1.5 m shrub keeps 18 m / 45 m. LOD2 now begins only where a tree stands below
+   7.6 % of the viewport. The cost is the existing LOD1 budget (5,418 triangles for the
+   palm against 744 at LOD2) for a plant large enough to show it; the per-plant caps and
+   the cache are unchanged, and the 300-model scrub test (forced LOD2) is unaffected.
+
+**Pinned by** `tests/unit/test_plant_forge_lod.py` (a 30.5 m palm at 50 m is LOD0, at its
+own LOD0/LOD1 reaches and one centimetre beyond; a 1.5 m plant keeps the floors; the
+selector gives the height to the camera, flight and agent) and
+`tests/unit/test_forge_lod_hysteresis.py` (a 4.2 m tree at 50 m keeps LOD1 where the old
+45 m floor dropped it to LOD2; the band is one-sided and idempotent with a height).
+FR-3D-FORGE-02/03, §8.29.11.

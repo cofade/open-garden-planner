@@ -218,6 +218,8 @@ class TestL31BroadleafTreesAndBudgets:
         assert float(wood.colors[:, :3].max()) <= 0.65
 
     def test_select_lod_distance_thresholds(self) -> None:
+        # The floors for a plant of unknown (zero) height; ``lod_reaches`` moves them out
+        # for a plant large on screen (#1209, tests/unit/test_plant_forge_lod.py).
         assert select_lod(0.0) == LOD0
         assert select_lod(LOD0_MAX_DISTANCE_CM) == LOD0
         assert select_lod(LOD0_MAX_DISTANCE_CM + 1.0) == LOD1

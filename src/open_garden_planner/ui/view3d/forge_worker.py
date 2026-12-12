@@ -224,6 +224,7 @@ class ForgeWorker:
             (px, py, pz),
             blossoms_on_wood=self._blossoms_on_wood(record),
             bloom=bloom,
+            height_cm=float(record.height_cm or 0.0),
             force_lod=None,
             path_min_dist_cm=path_min,
             agent_min_dist_cm=agent_min,

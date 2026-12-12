@@ -9971,24 +9971,28 @@ Measured at LOD0/1/2: Prickly Pear (500 × 200 cm) 2189/1232/396 triangles, Gold
 Barrel (100 × 50 cm) 1155/528/220, Saguaro (1500 × 75 cm) 3223/1936/572; the form is
 in `tests/unit/test_plant_forge_cactus.py`.
 
-`lod.py` caps total triangles at 25,000 / 6,000 / 800. Camera distances up to
-18 m use LOD0, up to 45 m use LOD1, beyond that LOD2. The view's own camera holds
-a finer level 10 % beyond each threshold (`select_lod_held`, #808): it remembers its
-last choice per plant (`ForgeWorker._camera_lod`) and is never coarser than
-`select_lod`. The memory is the view camera's alone - an agent's eyes (#736) and a
-tour's flight take the exact rule and leave nothing held, so a recording or an agent's
-picture never depends on where the view's camera was before it. A plant whose flowers
-stand on its wood (`Traits3D.flowers_on_wood`: the blossom trees, magnolia, forsythia)
-keeps LOD0 to 24 m (`BLOSSOM_LOD0_MAX_DISTANCE_CM`) while it blooms, by a bloom band
-(`blossom_reach_held`: taken at bloom 0.15, given up below 0.05, remembered per plant in
-`ForgeWorker._blossom_held`) - LOD1 cannot carry its blossom cloud. A flight takes the
-24 m reach for every such plant, bloom or not, so a date tour under fixed eyes never
-swaps a crown mid-flight. Cost: +10-18k triangles per plant in the 18-24 m ring (cherry
-24.0k against 5.9k, magnolia 16.1k against 5.9k, forsythia 14.1k against 3.9k); the
-spring garden's seven blossom plants, all in the ring at once, +87k. On the bench plan
-the held rings hold 0-8 of 61 plants per board camera: at most +51k triangles on
-178k (December camera, if the camera came from inside every ring), +0-17k on the
-other cameras. `ForgeCache` holds seeded
+`lod.py` caps total triangles at 25,000 / 6,000 / 800. A plant keeps LOD0 to
+`max(18 m, 3.4 x height)` and LOD1 to `max(45 m, 18 x height)` (`lod_reaches`:
+40 % / 7.6 % of the viewport at the camera's 40 deg FOV, #1209, #1225), so a 30.5 m palm
+keeps LOD0 to 103.7 m and LOD1 to 549 m while a 1.5 m shrub keeps the 18 m / 45 m
+floors; LOD2 begins only where a tree stands below 7.6 % of the picture. The view's
+own camera holds a finer level 10 % beyond each reach (`select_lod_held`, #808): it
+remembers its last choice per plant (`ForgeWorker._camera_lod`) and is never coarser
+than `select_lod`. The memory is the view camera's alone - an agent's eyes (#736) and a
+tour's flight take the exact size-aware rule and leave nothing held, so a recording or
+an agent's picture never depends on where the view's camera was before it. A plant whose
+flowers stand on its wood (`Traits3D.flowers_on_wood`: the blossom trees, magnolia,
+forsythia) keeps LOD0 to 24 m (`BLOSSOM_LOD0_MAX_DISTANCE_CM`) while it blooms, by a
+bloom band (`blossom_reach_held`: taken at bloom 0.15, given up below 0.05, remembered
+per plant in `ForgeWorker._blossom_held`) - LOD1 cannot carry its blossom cloud. The
+blossom reach is a floor: a large blossom tree's size reach can only lengthen it. A
+flight takes the 24 m reach for every such plant, bloom or not, so a date tour under
+fixed eyes never swaps a crown mid-flight. Cost: +10-18k triangles per plant in the
+18-24 m ring (cherry 24.0k against 5.9k, magnolia 16.1k against 5.9k, forsythia 14.1k
+against 3.9k); the spring garden's seven blossom plants, all in the ring at once, +87k.
+On the bench plan the held rings hold 0-8 of 61 plants per board camera: at most +51k
+triangles on 178k (December camera, if the camera came from inside every ring), +0-17k
+on the other cameras. `ForgeCache` holds seeded
 meshes at most 256 entries and 64 MiB of array data, keyed by 2 % geometric size
 buckets (`cache.QUANT_STEP`); a hit is scaled to the requested height and spread
 (`Mesh.scaled`, inverse-transpose normals), so a tree that grows a little every

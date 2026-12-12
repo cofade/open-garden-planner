@@ -36,8 +36,9 @@ green and the crown's depth/width measured 0.50.
   with 42/26/11 pairs per side, shared per-node dorsal normals (`node_up`, averaged from
   adjacent segment `tangent x side` normals) assigned uniformly per rachis ring and
   interpolated onto each pinna root at its `s` so `foliage.vert`'s normal-aligned flutter
-  moves adjacent stem segments and leaflet roots together with zero joint separation and
-  without inflating/inverting the thin stems (~1 Hz blink), folded at LOD0,
+  moves adjacent stem segments and leaflet roots together with their joint centres at
+  zero separation (a bent joint's own rim vertices can differ by about 1 cm at rest at
+  LOD2) and without inflating/inverting the thin stems (~1 Hz blink), folded at LOD0,
   diamonds plus a 54-blade dark interior tuft at LOD1, serrated plumes plus a 32-blade
   dark interior tuft at LOD2 (emitted tuft roots anchored inside the emitted boot's
   inscribed radius). The crown is recentred before the trunk, so the fit's 18 %-height
