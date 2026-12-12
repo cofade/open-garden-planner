@@ -87,14 +87,6 @@ class ForgeWorker:
         #: #1225 review: a date tour's (shortest, tallest) height per plant, frozen for the
         #: flight, so growth under fixed eyes cannot swap a mesh mid-recording (``fly_path``).
         self._flight_heights: dict[str, tuple[float, float]] = {}
-        #: #1225 review round 7: the view camera's LOD memory as it stood before a flight;
-        #: the grown dates of a date tour must not change the owner's own view.
-        self._camera_lod_saved: dict[str, int] | None = None
-        self._restoring_flight = False
-        #: #1225 review round 8: no live-band write until the restored-date snapshot
-        #: arrives, so a camera move between the cleanup and that snapshot cannot record
-        #: the tour's grown height in the owner's view.
-        self._await_restored_snapshot = False
         #: #736: the cameras of an agent's pictures - each plant may take the finer
         #: detail one of them asks for, never a coarser one (``agent_eyes``)
         self._agent_eyes: NDArray[np.float64] | None = None
@@ -262,11 +254,7 @@ class ForgeWorker:
             blossoms_on_wood=self._blossoms_on_wood(record),
             bloom=bloom,
             height_cm=current_height,
-            record_camera=(
-                not has_path
-                and not self._restoring_flight
-                and not self._await_restored_snapshot
-            ),
+            record_camera=not has_path,
             force_lod=None,
             path_point_xyz=(px, py, path_z),
             path_height_cm=path_height,
@@ -483,7 +471,6 @@ class ForgeWorker:
         if force_lod is not None:
             self._force_lod = validate_lod(force_lod)
 
-        self._await_restored_snapshot = False
         self._plan_date = plan_date
         self._latitude_deg = float(latitude_deg)
 
@@ -522,7 +509,10 @@ class ForgeWorker:
                 self._lod.forget(stale_id)
                 self._sync_forged.discard(stale_id)
                 self._pending.pop(stale_id, None)
-        self._lod.prune(plant_records)
+        # A date tour's frames can omit a plant outside its planting window; its live LOD
+        # memory must survive until the owner's own date is back (#1225 review round 9).
+        if self._path_eyes is None:
+            self._lod.prune(plant_records)
 
         for record in plant_records.values():
             self.submit_record(record, lod=self._force_lod)
@@ -577,8 +567,6 @@ class ForgeWorker:
         from a camera that has gone, and applying it would leave that one plant fine until the
         camera next moved (#738)."""
         ending = not eyes
-        if not ending and self._camera_lod_saved is None:
-            self._camera_lod_saved = self._lod.camera_lod_snapshot()
         self._path_eyes = np.asarray(eyes, dtype=np.float64) if eyes else None
         held: dict[str, tuple[float, float]] = {}
         if not ending and heights_cm:
@@ -596,18 +584,8 @@ class ForgeWorker:
         self._flight_heights = held
         if ending:
             self._epoch += 1   # an in-flight flight job no longer belongs to this scene
-            # the grown dates of a date tour are not the owner's view: put its own LOD
-            # memory back, and re-score this pass without writing it (#1225 round 7)
-            self._restoring_flight = True
-            if self._camera_lod_saved is not None:
-                self._lod.restore_camera_lod(self._camera_lod_saved)
-                self._camera_lod_saved = None
         for record in list(self._latest_records.values()):
             self.submit_record(record, lod=self._force_lod)
-        self._restoring_flight = False
-        if ending:
-            # no live-band write until the restored-date snapshot is admitted (#1225 r8)
-            self._await_restored_snapshot = True
 
     def agent_eyes(self, eyes: Sequence[tuple[float, float, float]] | None) -> None:
         """An agent's picture is to be taken from ``eyes`` (#736, ADR-034 addendum): each

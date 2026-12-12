@@ -25,6 +25,7 @@ and every edit it makes is ONE undo step through the operations an agent's tour 
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import math
 from collections.abc import Callable, Mapping
@@ -289,6 +290,12 @@ class WorkspaceCaptureCoordinator(QObject):
         self._recording_file = False
         self._tour_progress: tuple[int, int] | None = None
         self._last_tour: tuple[bool, bool, int, int, str] | None = None
+        #: A date tour's clock restore needs one more scene pass before the flight may
+        #: end: until then the owner's live LOD memory must not see the tour's dates
+        #: (#1225 review round 9).
+        self._tour_date_range: tuple[Any, Any] | None = None
+        self._flight_end_check: Callable[[Any], None] | None = None
+        self._flight_end_token: object | None = None
         #: The run waits for a view that gives no frame (the pane is hidden), and the
         #: run's last frame is out (too late to cancel) - what the notice and an agent read.
         self._tour_paused = False
@@ -952,6 +959,8 @@ class WorkspaceCaptureCoordinator(QObject):
         self._clock_hold = None
         self._tour_utc_time = None
         self._tour_holds_utc = spec.date_range is not None and spec.time_range is None
+        self._tour_date_range = spec.date_range
+        self._cancel_pending_flight_end()
         if spec.date_range is not None or spec.time_range is not None:
             self._clock_hold = clock.wall if clock is not None else None
         if look is not None:
@@ -1051,6 +1060,8 @@ class WorkspaceCaptureCoordinator(QObject):
         if recorder is not None:
             recorder.deleteLater()
         moment = self._clock_hold
+        date_tour = self._tour_date_range is not None
+        self._tour_date_range = None
         self._tour_utc_time = None
         self._tour_holds_utc = False
         controller = self._get_controller()
@@ -1059,7 +1070,6 @@ class WorkspaceCaptureCoordinator(QObject):
         try:
             try:
                 self._aim_lamps(None)   # the view's own lamps again (#687)
-                self._fly_path(None)
                 host = self._get_host()
                 if host is not None:
                     host.end_captures()   # its render targets go; a 4K tour holds about 600 MB
@@ -1077,9 +1087,67 @@ class WorkspaceCaptureCoordinator(QObject):
             look = self._get_look()
             if look is not None:
                 look.hold_preset(False)
+        if date_tour:
+            self._end_flight_after_restore()
+        else:
+            self._fly_path(None)
         _LOG.info("Camera tour: ok=%s cancelled=%s frames=%d unsettled=%d", result.ok,
                   result.cancelled, result.frames, result.unsettled)
         self.tour_state_changed.emit()
+
+    def _disconnect_flight_check(self) -> None:
+        check, self._flight_end_check = self._flight_end_check, None
+        controller = self._get_controller()
+        if check is not None and controller is not None:
+            with contextlib.suppress(TypeError, RuntimeError):
+                controller.applied.disconnect(check)
+
+    def _cancel_pending_flight_end(self) -> None:
+        """Drop a restore waiter from an earlier tour (a new run owns the flight now)."""
+        self._disconnect_flight_check()
+        self._flight_end_token = None
+
+    def _end_flight_after_restore(self) -> None:
+        """End a date tour's flight only after the restored-date scene pass is applied.
+
+        The tour's grown dates must never write the owner's live LOD memory; keeping the
+        flight (whose snapshots are read-only for that memory) active until the restored
+        pass is admitted makes the ordered cleanup unnecessary (#1225 review round 9)."""
+        from PyQt6.QtCore import QTimer
+
+        controller, clock = self._get_controller(), self._get_clock()
+        if controller is None or clock is None:
+            self._fly_path(None)
+            return
+        target = clock.plan_date
+        self._cancel_pending_flight_end()
+        token = object()
+        self._flight_end_token = token
+
+        def finish(_report: Any = None) -> None:
+            if self._flight_end_token is not token:
+                return
+            self._disconnect_flight_check()
+            # after this pass's own slots (the forge's snapshot is admitted first)
+            QTimer.singleShot(0, lambda: self._finish_flight_now(token))
+
+        def check(report: Any) -> None:
+            if not getattr(report, "snapshot", False):
+                return
+            if controller.pass_date == target:
+                finish()
+
+        self._flight_end_check = check
+        controller.applied.connect(check)
+        if controller.pass_date == target and not controller.capturing:
+            QTimer.singleShot(0, finish)
+
+    def _finish_flight_now(self, token: object) -> None:
+        if self._flight_end_token is not token:
+            return
+        self._flight_end_token = None
+        self._disconnect_flight_check()
+        self._fly_path(None)
 
     def shutdown(self, timeout_s: float = 2.5) -> None:
         """The window is closing: end a recording and wait for its file to close.
@@ -1089,6 +1157,7 @@ class WorkspaceCaptureCoordinator(QObject):
         file instead of a ``.part.mp4`` left beside the user's video (issue #731). If the
         encoder does not close in time, the path is reported: the file may stay, and the
         user is told where."""
+        self._cancel_pending_flight_end()
         recorder = self._recorder
         if recorder is None:
             return

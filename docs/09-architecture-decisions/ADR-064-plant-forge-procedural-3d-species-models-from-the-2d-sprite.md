@@ -527,8 +527,9 @@ tall tree in the plan look coarser than its screen size warranted.
    the date range's two ends as `(shortest, tallest)` (linear to maturity, so the two ends
    bound every frame); the flight uses the tallest for the reach and each eye's height
    clamped into the midpoint span as the closest point it comes to that eye, and the LIVE
-   camera's hysteresis is neither written by the flight nor by the tour's grown snapshots
-   - its pre-tour memory is restored when the flight ends (rounds 6-7).
+   camera's hysteresis is never written by the flight or by the tour's grown snapshots:
+   the flight stays active until the restored-date pass is applied, then ends
+   (rounds 6-9).
    `Workspace._flight_heights` passes the map, and
    `ForgeWorker.fly_path(heights_cm=...)` uses it for the flight; a plant not named there
    uses its current height.
@@ -547,9 +548,10 @@ own LOD0/LOD1 reaches and one centimetre beyond; a 1.5 m plant keeps the floors;
 selector gives the height to the camera, flight and agent),
 `tests/unit/test_forge_lod_hysteresis.py` (a 4.2 m tree at 50 m keeps LOD1 where the old
 45 m floor dropped it to LOD2; a date tour's frozen height keeps LOD1 while the geometry
-grows 3 m -> 5 m and leaves the view's own LOD after it ends; a flight measures from the
-closest midpoint of its height span; a record without a stored height uses the forge's
-4 m estimate; the band is one-sided and idempotent with a height),
+grows 3 m -> 5 m and leaves the view's own LOD after the restored pass; an undated flight
+keeps the band's hysteresis; a flight does not prune the live blossom hold; a flight
+measures from the closest midpoint of its height span; a record without a stored height
+uses the forge's 4 m estimate; the band is one-sided and idempotent with a height),
 `tests/integration/test_scene3d_snapshot.py::test_a_tour_s_height_bound_is_the_taller_end_of_its_range`
 and `tests/integration/test_plant_forge_workspace.py::test_a_mature_palm_grove_at_plan_overview_keeps_lod1_and_a_bounded_mesh`
 (the 8x8 grove in the engine: 64 LOD1, 346,752 triangles).

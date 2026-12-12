@@ -46,9 +46,9 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   (shortest, tallest) height over its range (`growth_heights_cm` and
   `ForgeWorker.fly_path(heights_cm=...)`): the tallest gives the reach, each eye's height
   clamped into the midpoint span gives the closest point, and the live camera's hysteresis
-  is untouched during the flight and restored from its pre-tour memory at the end - so
-  growth under fixed eyes cannot swap a crown mid-recording and neither the flight nor its
-  grown dates are held in the owner's view. A plant whose flowers
+  is untouched: the flight stays active until the restored-date pass is applied, then
+  ends - so growth under fixed eyes cannot swap a crown mid-recording and neither the
+  flight nor its grown dates are held in the owner's view. A plant whose flowers
   stand on its wood
   keeps LOD0 to 24 m while it blooms (a bloom band: from bloom 0.15 to below 0.05), and
   for a whole flight bloom or not, so its blossom cloud never drops to LOD1's crown

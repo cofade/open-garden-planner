@@ -208,15 +208,6 @@ class LodSelector:
         """Read-only view of the last LOD chosen by the view camera per plant."""
         return MappingProxyType(self._camera_lod)
 
-    def camera_lod_snapshot(self) -> dict[str, int]:
-        """A copy of the view camera's per-plant memory (a flight saves and restores it)."""
-        return dict(self._camera_lod)
-
-    def restore_camera_lod(self, saved: Mapping[str, int]) -> None:
-        """Put the view camera's per-plant memory back (a flight's grown dates did not
-        happen to the owner's view; #1225 review round 7)."""
-        self._camera_lod = dict(saved)
-
     def clear(self) -> None:
         """Reset all remembered per-plant LOD and blossom-reach state."""
         self._camera_lod.clear()
@@ -286,9 +277,9 @@ class LodSelector:
         ``point_xyz``/``height_cm`` are the LIVE plant (the view camera's own memory and an
         agent's eyes). A flight may pass its own pair: ``path_height_cm`` is the tallest
         height over the tour's dates (the reach must cover every date) and
-        ``path_point_xyz`` the plant's midpoint at the *shortest* silhouette (the closest
-        point on the date range's midpoint span, so the flight never loses the detail of
-        the date that stood nearest an eye). Defaults: the live pair."""
+        ``path_point_xyz`` the fallback point. ``path_min_dist_cm`` is preferred: the
+        worker computes it by clamping each eye's height into the plant's midpoint span
+        (the closest point the plant ever stands to that eye)."""
         if force_lod is not None:
             return force_lod
         reach = self.lod0_reach(

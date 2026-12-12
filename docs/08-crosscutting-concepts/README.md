@@ -9986,9 +9986,9 @@ tour's flight take the exact size-aware rule and leave nothing held, so a record
 an agent's picture never depends on where the view's camera was before it. A date tour
 freezes each plant's (shortest, tallest) height over its range (`growth_heights_cm`): the
 tallest gives the reach, each eye's height clamped into the midpoint span the closest
-point, and the live camera's memory is neither written by the flight nor by its grown
-dates and is restored from its pre-tour state at the end - so growth under fixed eyes
-cannot swap a crown mid-recording or leave a finer level in the owner's view. A plant whose
+point, and the live camera's memory is never written by the flight or its grown dates (the
+flight ends only after the restored-date pass) - so growth under fixed eyes cannot swap a
+crown mid-recording or leave a finer level in the owner's view. A plant whose
 flowers stand on its wood (`Traits3D.flowers_on_wood`: the blossom trees, magnolia,
 forsythia) keeps LOD0 to 24 m (`BLOSSOM_LOD0_MAX_DISTANCE_CM`) while it blooms, by a
 bloom band (`blossom_reach_held`: taken at bloom 0.15, given up below 0.05, remembered

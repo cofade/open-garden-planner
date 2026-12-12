@@ -193,16 +193,63 @@ def test_a_date_tour_leaves_the_views_own_lod_after_it_ends() -> None:
     worker.submit_snapshot([replace(record, height_cm=500.0)])
     worker.drain()
     assert _lod(worker) == LOD1
-    worker.fly_path(None)
-    worker.drain()
-    # a camera move between the cleanup and the restored-date snapshot must not write the
-    # grown record into the live band either
-    worker.update_camera((5_700.0, 0.0, 150.0))
-    worker.drain()
-    # the clock is restored to the original date: the view returns to its own LOD2
+    # the capture restores the clock and admits the restored-date scene BEFORE it ends
+    # the flight (workspace_capture._end_flight_after_restore)
     worker.submit_snapshot([record])
     worker.drain()
+    assert _lod(worker) == LOD1, "still the flight's pinned detail"
+    worker.fly_path(None)
+    worker.drain()
     assert _lod(worker) == LOD2, "the tour left its grown date's LOD held in the live camera"
+    worker.shutdown()
+
+
+def test_an_undated_flight_keeps_the_bands_hysteresis_after_it_ends() -> None:
+    """#1225 review round 9, P1: a camera-only tour moves no date, so no restore snapshot
+    is due; ending it must leave the view's hold band working at once."""
+    worker, _sink = _worker(1_900.0)
+    assert _lod(worker) == LOD1
+    worker.fly_path([(1_900.0, 0.0, EYE_Z)])
+    worker.drain()
+    worker.fly_path(None)
+    worker.drain()
+    worker.update_camera((1_700.0, 0.0, EYE_Z))
+    worker.drain()
+    assert _lod(worker) == LOD0
+    worker.update_camera((1_900.0, 0.0, EYE_Z))
+    worker.drain()
+    assert _lod(worker) == LOD0, "an undated flight disabled the live hold band"
+    worker.shutdown()
+
+
+def test_a_flight_does_not_prune_the_live_blossom_hold() -> None:
+    """#1225 review round 9, P1: a date tour can omit a plant outside its planting window;
+    pruning must not erase the live blossom hold the owner's date had taken."""
+    from tests.unit.test_forge_blossom_lod import _bloom_days
+
+    bare, inside, past = _bloom_days("cherry_tree")
+    sink = RecordingSink()
+    worker = ForgeWorker(sink, cache=ForgeCache(max_entries=8))
+    record = _tree_record(SpriteRef("species", "cherry_tree"), 420.0, item_id="tree")
+    sink.begin()
+    sink.add(record.item_id, (), record.transform, record.material)
+    sink.commit()
+    eye_z = 210.0
+    worker.submit_snapshot([record], camera_pos=(2_200.0, 0.0, eye_z), plan_date=past)
+    worker.drain()
+    assert _lod(worker) == LOD0
+    worker.submit_snapshot([record], camera_pos=(2_200.0, 0.0, eye_z), plan_date=inside)
+    worker.drain()
+    assert _lod(worker) == LOD0, "the band keeps the 24 m reach inside the bloom band"
+    worker.fly_path([(2_200.0, 0.0, eye_z)])
+    worker.drain()
+    worker.submit_snapshot([], plan_date=bare)        # the tour's outside-window frame
+    worker.drain()
+    worker.submit_snapshot([record], camera_pos=(2_200.0, 0.0, eye_z), plan_date=inside)
+    worker.drain()
+    assert _lod(worker) == LOD0, "the flight pruned the live blossom hold"
+    worker.fly_path(None)
+    worker.drain()
     worker.shutdown()
 
 
