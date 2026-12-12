@@ -9980,8 +9980,7 @@ The height is the forge's own (`resolved_plant_height_cm`, including the 4 m est
 of a record without one), and the rule is a heuristic for a centred, upright plant at
 that FOV - a narrow-FOV agent shot or a wide, low canopy can show a plant larger. The
 view's own camera holds a finer level 10 % beyond each reach (`select_lod_held`, #808):
-it remembers its last choice per plant and 50 cm height bucket (`LodSelector.camera_lod`)
-and is never coarser
+it remembers its last choice per plant (`LodSelector.camera_lod`) and is never coarser
 than `select_lod`. The memory is the view camera's alone - an agent's eyes (#736) and a
 tour's flight take the exact size-aware rule and leave nothing held, so a recording or
 an agent's picture never depends on where the view's camera was before it. A date tour

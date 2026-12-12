@@ -95,22 +95,23 @@ def test_a_dense_mature_palm_grove_at_plan_overview_is_lod1_not_lod0() -> None:
     assert 64 * LOD1_TRIANGLE_BUDGET <= 384_000
 
 
-def test_the_camera_memory_is_per_plant_and_height_bucket() -> None:
-    """#1225 review round 10: a date tour's grown record must not overwrite the owner's
-    own height's history. The hold band is kept per 50 cm height bucket."""
+def test_the_camera_memory_holds_across_a_height_change() -> None:
+    """#1225 review round 11, P2: the live hold is per plant, not per height bucket. A
+    3.49 m tree that took LOD0 at 17 m holds it at 19 m; growing 1 cm must not reset it
+    (its LOD0 reach is still 18 m)."""
     sel = LodSelector()
     assert sel.select(
         "oak", 1_700.0, (0.0, 0.0, 0.0), blossoms_on_wood=False, bloom=0.0,
-        height_cm=300.0,
+        height_cm=349.0,
     ) == LOD0
     assert sel.select(
         "oak", 1_900.0, (0.0, 0.0, 0.0), blossoms_on_wood=False, bloom=0.0,
-        height_cm=300.0,
-    ) == LOD0, "the 3 m record's band holds"
+        height_cm=349.0,
+    ) == LOD0, "the 3.49 m record's band holds"
     assert sel.select(
         "oak", 1_900.0, (0.0, 0.0, 0.0), blossoms_on_wood=False, bloom=0.0,
-        height_cm=500.0,
-    ) == LOD1, "the 5 m record has its own memory, not the 3 m band"
+        height_cm=350.0,
+    ) == LOD0, "one centimetre reset the live hold"
 
 
 def test_lod_selector_camera_hysteresis_hold_band() -> None:

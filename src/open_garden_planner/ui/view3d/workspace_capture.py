@@ -1145,7 +1145,7 @@ class WorkspaceCaptureCoordinator(QObject):
                 if getattr(report, "pass_date", None) != target:
                     return
             else:
-                last = getattr(controller, "last_tick", None)
+                last = getattr(controller, "last_snapshot_tick", None)
                 if last is None or getattr(last, "pass_date", None) != target:
                     return
             finish()
