@@ -35,7 +35,7 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.tools import ToolType
 from open_garden_planner.ui.library_actions import add_to_list, toggle_favorite
-from open_garden_planner.ui.operations.binding import bind_action, bind_signal
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal, declare_event
 from open_garden_planner.ui.theme import set_text_role
 from open_garden_planner.ui.widgets.elided_label import ElidedLabel
 from open_garden_planner.ui.widgets.gallery_data import (
@@ -270,6 +270,8 @@ class _ThumbnailButton(QToolButton):
         self._thumb_label.setPixmap(scaled)
 
     def mousePressEvent(self, event) -> None:
+        declare_event("_ThumbnailButton.mousePressEvent",
+                      view_only="records the press position for a drag; the drop path is what acts")
         if event.button() == Qt.MouseButton.LeftButton:
             self._drag_start_pos = event.pos()
         super().mousePressEvent(event)

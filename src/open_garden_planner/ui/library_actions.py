@@ -59,7 +59,7 @@ def toggle_favorite(
     try:
         libraries.set_favorite(
             _context(store, widget), favorite=not store.is_favorite(species),
-            species=species.to_dict(),
+            species_record_data=species.to_dict(),
         )
     except OperationRefused as refused:
         if not show_write_failed_warning(widget, refused.code):

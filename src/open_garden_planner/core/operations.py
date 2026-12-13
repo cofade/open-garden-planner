@@ -79,7 +79,6 @@ GUI_ONLY_KWARGS: dict[str, str] = {
     "kit_levels": "edit_lab_soil_test: the Soil Test dialog's Kit page levels, changed in the same History edit",
     "previous_opacity": "set_layer_property: a live slider's start value, for its undo",
     "while_busy": "save_3d_photo: the photo dialog's own save while it renders",
-    "prompts": "CanvasView.set_active_tool: arming a tool from the GUI may open its prompt",
     "hide_recording": "set_view_state: the owner's own shortcuts during a recording",
     "zoom_at_cursor": "set_view_state: the View menu's zoom keeps the view's anchor",
     "merge_into_last": "apply_custom_species: a panel spin drag's ticks fold into one undo step",
@@ -93,6 +92,9 @@ GUI_ONLY_KWARGS: dict[str, str] = {
     "species_record": "create_plant_grid, place_plant: the search/drop record, an online one too",
     "tour_spec": "record_3d_tour: the Camera Tour dialog's pre-built TourSpec",
     "on_started": "record_3d_tour: callback for the Camera Tour dialog to bind progress/cancel to the live TourRecorder",
+    "species_record_data": "add_plant_list_entry, set_favorite: the GUI passes its finished species record (a search result or a plant's snapshot); the agent tools name a species_key or an item_id, so no tool has a record to pass",
+    "delete_contained_plants": "delete_object: the delete dialog's answer; a programmatic delete cannot ask, so it keeps plants (a follow-up may expose the choice to tools)",
+    "preserve_pending_walk": "set_3d_walk: the toolbar's own leave-walk action keeps a pending walk instead of cancelling it",
 }
 # Not listed, though a tool leaves them out: ``species`` (add_plant_list_entry and
 # set_favorite take the GUI's finished record under a name other tools pass as an

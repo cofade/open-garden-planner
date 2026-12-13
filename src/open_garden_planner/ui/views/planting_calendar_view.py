@@ -58,7 +58,7 @@ from open_garden_planner.services.task_status import effective_status
 from open_garden_planner.services.weather_service import WeatherForecast, get_frost_alerts
 from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.icons import get_icon, get_pixmap
-from open_garden_planner.ui.operations.binding import bind_signal
+from open_garden_planner.ui.operations.binding import bind_signal, declare_event
 from open_garden_planner.ui.theme import (
     URGENCY_TOKENS,
     is_dark_theme,
@@ -637,6 +637,8 @@ class _GanttWidget(QWidget):
             self.update()
 
     def mousePressEvent(self, event) -> None:
+        declare_event("_GanttWidget.mousePressEvent",
+                      view_only="selects a calendar row and emits row_clicked; plan data is unchanged")
         if event.button() == Qt.MouseButton.LeftButton:
             row = self._row_at(event.pos().y())
             new_sel = row if row != self._selected else -1

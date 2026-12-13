@@ -340,6 +340,52 @@ def check_g4(surface: Surface, exemptions: Any) -> list[str]:
                 f"quality/agent-parity-exemptions.json: {name} is exempted but {users} "
                 "reaches it; drop the dead exemption"
             )
+    if not any(f"{GUI_ONLY_NAME} not found" in error for error in surface.errors):
+        errors += _every_parameter_reached(ops, reached, surface.gui_only)
+    return errors
+
+
+def _every_parameter_reached(
+    ops: Mapping[str, OpDecl],
+    reached: Mapping[str, list[Handler]],
+    gui_only: frozenset[str],
+) -> list[str]:
+    """Every operation parameter is passed by a tool or listed GUI-only (#1176 P1-10).
+
+    The rule the owner decided: a parameter no tool passes and ``GUI_ONLY_KWARGS`` does
+    not list is an undeclared GUI-only reach — the most ordinary way a feature grows, and
+    previously invisible to G4. A call that spreads ``**kwargs`` cannot be read; it
+    covers the operation and the hole is documented in section 8.38.
+    """
+    errors: list[str] = []
+    used: set[str] = set()
+    for name, spec in sorted(ops.items()):
+        handlers = reached.get(name, [])
+        if not handlers:
+            continue  # the no-tool finding above already says it
+        passed: set[str] = set()
+        spread = False
+        for handler in handlers:
+            for call in handler.calls:
+                if call.operation != name:
+                    continue
+                passed |= set(call.keywords)
+                spread = spread or call.star
+        used |= {param.name for param in spec.params}
+        for param in spec.params:
+            if param.name in passed or param.name in gui_only or spread:
+                continue
+            errors.append(
+                f"{PACKAGE}/{spec.rel}:{spec.line}: G4: the operation {name} takes "
+                f"{param.name}=, which no tool passes and {PACKAGE}/{GUI_ONLY_MODULE} "
+                f"{GUI_ONLY_NAME} does not list. Fix: pass it from a tool, or list it in "
+                f"{GUI_ONLY_NAME} with the GUI reach it keeps (name -> reason)"
+            )
+    for keyword in sorted(gui_only - used):
+        errors.append(
+            f"{PACKAGE}/{GUI_ONLY_MODULE}: G4: {GUI_ONLY_NAME} lists {keyword}, which no "
+            "operation parameter uses; drop the dead entry"
+        )
     return errors
 
 

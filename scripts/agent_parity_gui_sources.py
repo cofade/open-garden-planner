@@ -42,9 +42,18 @@ What is counted (``src/open_garden_planner`` only, the helper module excluded):
     Qt.Key.Key_X``, a ``QKeySequence(Qt.Key.Key_X)``); a key table outside a function
     counts under its variable's name. A key declared with ``declare_key(handler,
     key, ...)`` is not counted for that handler.
+``event:<Class.method>``
+    one entry per override of :data:`EVENT_METHODS` (``mousePressEvent``,
+    ``mouseReleaseEvent``, ``mouseDoubleClickEvent``, ``dropEvent``, ``wheelEvent``),
+    unless ``declare_event("Class.method", ...)`` declares it (#1176 P1-11).
 ``qml_input``
     input handlers in ``.qml`` files (``MouseArea``, ``TapHandler``, ``Keys.on...``,
     ``onClicked:`` and similar), by text search with comments stripped.
+
+The remaining holes are documented in section 8.38: an aliased import, a signal kept in a
+variable, a custom signal that re-emits a click, a key read by ``event.text()`` or
+``nativeVirtualKey()``, a dialog one call away (G6 is lexical), and a write that no
+chokepoint names (a direct ``setattr``, a computed attribute name).
 
 Standard library only: the scanner runs in CI's stdlib-only "Agent context parity"
 job as well as in the "Test" job.
@@ -82,6 +91,34 @@ INPUT_SIGNALS: tuple[str, ...] = (
     "dateChanged",
     "timeChanged",
     "sliderReleased",
+    # #1176 P1-11: the common Qt 6 input signals the first list missed. A button wired
+    # with ``pressed`` was invisible to G7, and Qt 6.7 renamed ``stateChanged`` to
+    # ``checkStateChanged`` on check boxes.
+    "pressed",
+    "released",
+    "returnPressed",
+    "textChanged",
+    "itemClicked",
+    "itemDoubleClicked",
+    "itemChanged",
+    "itemActivated",
+    "idClicked",
+    "checkStateChanged",
+    "currentRowChanged",
+    "currentItemChanged",
+    "selectionChanged",
+    "doubleClicked",
+)
+
+#: Widget event overrides that are a user input path: they can change plan data without a
+#: signal, so G7 counts one entry per method unless it is declared with
+#: ``declare_event("Class.method", ...)`` (#1176 P1-11).
+EVENT_METHODS: tuple[str, ...] = (
+    "mousePressEvent",
+    "mouseReleaseEvent",
+    "mouseDoubleClickEvent",
+    "dropEvent",
+    "wheelEvent",
 )
 
 #: The package G7 scans, relative to the repository root.
@@ -99,7 +136,9 @@ REGISTRY_MODULE = PACKAGE / "core/operations.py"
 OPERATIONS_PACKAGE = PACKAGE / "ui/operations"
 
 #: The declaring helpers and the keyword each one needs.
-HELPERS: frozenset[str] = frozenset({"bind_action", "bind_signal", "declare_key"})
+HELPERS: frozenset[str] = frozenset(
+    {"bind_action", "bind_signal", "declare_key", "declare_event"}
+)
 
 #: Calls that build a ``QAction``; a local bound to one is an action object.
 ACTION_FACTORIES: frozenset[str] = frozenset({"QAction", "bind_action", "addAction"})
@@ -117,8 +156,9 @@ QML_COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
 #: The hint every finding ends with.
 HOW_TO_FIX = (
     "How to fix: build the entry through ui/operations/binding.py (bind_action, "
-    "bind_signal, declare_key) with op=<operation name> or view_only=<reason>; "
-    "never raise the baseline (docs/08-crosscutting-concepts/README.md section 8.9.23)."
+    "bind_signal, declare_key, declare_event) with op=<operation name> or "
+    "view_only=<reason>; never raise the baseline "
+    "(docs/08-crosscutting-concepts/README.md section 8.9.23)."
 )
 #: The same words gates G1-G3 use, which ``check_agent_parity.update_baseline`` reads
 #: as "a lowering, not a blocking finding".
@@ -259,6 +299,9 @@ class _Visitor(ast.NodeVisitor):
     def _visit_function(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         self.names.append(node.name)
         self.scan.handlers.add(self._qualname())
+        if node.name in EVENT_METHODS and self.names[:-1]:
+            # #1176 P1-11: an event override is a user input path even without a signal.
+            self._site(f"event:{self._qualname()}", node, node.name)
         self.scopes.append(_FunctionScope(node))
         self.generic_visit(node)
         self.scopes.pop()
@@ -359,23 +402,29 @@ class _Visitor(ast.NodeVisitor):
             )
             return
         handler = key = None
-        if helper == "declare_key":
+        if helper in {"declare_key", "declare_event"}:
             handler_node = node.args[0] if node.args else keywords.get("handler_name")
-            key_node = node.args[1] if len(node.args) > 1 else keywords.get("key")
-            key = _is_key_reference(key_node) if key_node is not None else None
             if not (
                 isinstance(handler_node, ast.Constant)
                 and isinstance(handler_node.value, str)
                 and handler_node.value
-            ) or key is None:
+            ):
                 self.scan.problems.append(
-                    f"{where}: declare_key needs a literal handler name ('Class.method') "
-                    "and a Qt.Key.Key_* key"
+                    f"{where}: {helper} needs a literal handler name ('Class.method')"
                 )
                 return
             handler = handler_node.value
-            assert key_node is not None
-            self.declared_keys.add(id(key_node))
+            if helper == "declare_key":
+                key_node = node.args[1] if len(node.args) > 1 else keywords.get("key")
+                key = _is_key_reference(key_node) if key_node is not None else None
+                if key is None:
+                    self.scan.problems.append(
+                        f"{where}: declare_key needs a literal handler name ('Class.method') "
+                    "and a Qt.Key.Key_* key"
+                    )
+                    return
+                assert key_node is not None
+                self.declared_keys.add(id(key_node))
         self.scan.declarations.append(
             Declaration(helper, self.file, node.lineno, op, view_only, handler, key)
         )
@@ -449,11 +498,16 @@ def counts(result: Scan) -> dict[str, Any]:
     ``key:<handler>``."""
     numbers: dict[str, Any] = dict.fromkeys(COUNT_KEYS, 0)
     handlers: dict[str, set[str]] = {}
-    declared = {(f"key:{d.handler}", d.key) for d in result.declarations if d.handler}
+    declared = {(f"key:{d.handler}", d.key) for d in result.declarations if d.key}
+    declared_events = {
+        f"event:{d.handler}" for d in result.declarations if d.handler and d.key is None
+    }
     for site in result.sites:
         if site.key.startswith("key:"):
             if (site.key, site.detail) not in declared:
                 handlers.setdefault(site.key, set()).add(site.detail)
+        elif site.key in declared_events:
+            continue
         else:
             numbers[site.key] = numbers.get(site.key, 0) + 1
     for key in sorted(handlers):
@@ -476,7 +530,10 @@ def load_baseline(root: Path) -> dict[str, Any]:
     return section
 
 
-def compare(current: Mapping[str, Any], baseline: Mapping[str, Any], result: Scan) -> list[str]:
+def compare(
+    current: Mapping[str, Any], baseline: Mapping[str, Any], result: Scan,
+    *, allow_new: bool = False,
+) -> list[str]:
     """Every difference between ``current`` and ``baseline``, as findings."""
     errors: list[str] = []
     sites_by_key: dict[str, list[Site]] = {}
@@ -502,6 +559,8 @@ def compare(current: Mapping[str, Any], baseline: Mapping[str, Any], result: Sca
                 )
             continue
         now_n, then_n = int(now or 0), int(then or 0)
+        if allow_new and key not in baseline:
+            continue  # a new measurement from a widened scan; --update-baseline writes it
         if now_n > then_n:
             errors.append(
                 f"{BASELINE.as_posix()}: G7 {key}: {now_n} undeclared site(s), baseline "
@@ -551,7 +610,9 @@ def unknown_operations(result: Scan, known: set[str]) -> list[str]:
     ]
 
 
-def check_g7(root: Path, baseline: Mapping[str, Any] | None = None) -> list[str]:
+def check_g7(
+    root: Path, baseline: Mapping[str, Any] | None = None, *, allow_new: bool = False
+) -> list[str]:
     """Every G7 finding for the tree at ``root``; empty when the gate passes.
 
     ``baseline`` is the counts section; by default it is the ``g7`` section of
@@ -566,7 +627,7 @@ def check_g7(root: Path, baseline: Mapping[str, Any] | None = None) -> list[str]
         errors.extend(unknown_operations(result, known))
     if baseline is None:
         baseline = load_baseline(root)
-    errors.extend(compare(counts(result), baseline, result))
+    errors.extend(compare(counts(result), baseline, result, allow_new=allow_new))
     return errors
 
 
@@ -586,6 +647,8 @@ def lower_g7(
             raised = sorted(set(now or ()) - set(then or ()))
             if raised:
                 refusals.append(f"{key}: would add {', '.join(raised)}")
+        elif key not in baseline:
+            continue  # a new key from a widened scan; the pull request records it
         elif int(now or 0) > int(then or 0):
             refusals.append(f"{key}: would raise {then or 0} to {now}")
     if refusals:
