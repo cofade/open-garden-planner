@@ -12135,33 +12135,52 @@ owner's `agent-parity-exemption` label in PR mode.
 (`box_dx`, `box_dy`); the GUI has no handles for it. That is recorded here as accepted, not
 as a missing tool.
 
-**Gestures that are one step on both paths (2026-12-13).** Three sites finished their
-parity work in this package, and each leaves a test behind rather than a comment:
+**The owner's five answers, where each lives.** Answer 1 (the GUI-only-by-design list) is
+the paragraph above with its guard test; answer 2 (`GUI_ONLY_KWARGS` all stay) is the table
+itself in `core/operations.py`, reason per entry; answer 3 (`render_3d_view` stays
+token-free) is section 8.19's "Read-only and token-free"; answer 4 (inline suppressions
+count as raised allowances) is section 8.11.9's shrink-only baseline gate, whose current
+floor the script prints (`# type: ignore` 263, `# pragma: no cover` 4, `# noqa` 140,
+`# nosec` 2); answer 5 (the 219-tool budget) is TD-046, closed 2026-12-02.
+
+**What this package measured, and what it changed (2026-12-13).** Two operations
+finished their parity work, and each leaves a test behind rather than a comment:
 
 - **`delete_object`'s contained plants (#1252).** The tool now takes
   `delete_contained_plants: bool = False`, so the GUI's "Delete bed and plants" answer is
   reachable by an agent; the default keeps today's behaviour (plants detached, not
-  deleted), and both paths are one undo step (`tests/integration/test_delete_one_undo_step.py`).
+  deleted), and both paths are one undo step
+  (`tests/integration/test_delete_one_undo_step.py`). The refusal path is pinned too: a
+  bed holding a plant on a locked layer is refused and changes nothing
+  (`tests/parity/scenarios/objects.py`, the second `delete_object` refusal).
 - **A drawn polyline and its snap constraints (#1259).** `PolylineTool._finish_polyline`
-  now hands the finished points and its snap contexts to the `create_object` operation
-  — the same one the agent's tool runs — and `commands_for_polyline` builds the
+  hands the finished points and its snap contexts to the `create_object` operation — the
+  same one the agent's tool runs — and `commands_for_polyline` builds the
   `AddConstraintCommand`s without running them, so the create and its constraints are ONE
   `CompoundCommand`. Before this, each emitted constraint was an extra undo step; the
   regression test measured depth 2 before and 1 after
-  (`tests/integration/test_auto_constraint_emit.py`).
-- **A drawn shape and `create_object` (#1258).** The rectangle, ellipse and circle tools
-  and `create_object` build the same object type, the same stored geometry and the same
-  serialised record, one undo step each
-  (`tests/integration/test_drawing_creation_parity.py`); the house, whose ridge used to
-  be a second step, is pinned by
-  `test_drawn_house_is_one_undo_step_and_matches_create_object`. The handover
-  (`CanvasView.add_item`) stays the tools' own seam on purpose: routing it would replace
-  each tool's live item with a spec round-trip mid-gesture for no observable difference.
-- **The drag, the nudge and `move_object` (#1256).** All three already run the operation's
-  own body — `contained_plants`, `bed_child_move_delta`, `bed_link_command`,
-  `move_command`, `require_carried_children_unlocked` — and
-  `tests/integration/test_move_shared_body.py` drives each path to the same outcome,
-  membership and undo depth.
+  (`tests/integration/test_auto_constraint_emit.py`). A drawn polyline is also no longer
+  clamped onto the canvas, because a clamp would leave its just-emitted constraints
+  unsatisfied.
+
+**Accepted asymmetry: a drawn polyline's snaps (#1259).** The tool passes
+`snap_contexts`, and no MCP tool can: the value is a list of live `SnapCandidate`s holding
+`QGraphicsItem` references, which is not data an agent can send. An agent that wants the
+same result creates the polyline with `create_object(points=...)` and then adds each
+constraint with `add_constraint` — two calls, two undo steps. That is recorded here as
+accepted, not as a missing tool; the alternative (a serialisable snap description) is a
+new data model, not a parameter.
+
+**Measured, not changed.** The remaining drawing tools still hand their built item to
+`CanvasView.add_item`, and the Properties panel's Position/Size/align fields still build
+their own commands. Both are the audit's group-D state, with the per-site reasons in
+`docs/11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md`; the
+outcome they owe — one object, one geometry, one undo step, GUI and tool alike — is
+pinned by test (`tests/integration/test_drawing_creation_parity.py` for the rectangle,
+ellipse and circle, `tests/integration/test_backlog_package_workflows.py` for the house,
+`tests/integration/test_move_shared_body.py` for the drag, the nudge and the agent's
+move). Whether to rebuild every tool's item through a spec anyway is an owner decision,
+tracked on #1258 and #1255.
 
 **save_plan's prune (#1177 P2 #12).** `save_plan` prunes stale shopping-list prices as
 maintenance. It is the one plan-data change a save makes, it pushes no undo step, and the

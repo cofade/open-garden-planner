@@ -580,7 +580,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             object and all of the above together. A helper (construction) line or
             circle, an arc or a bezier curve is deleted the same way.
 
-            Fails if the object is a journal pin - use delete_journal_note instead - or
+            Fails if the object is a journal pin — use delete_journal_note instead — or
             if a plant that would be deleted with its bed sits on a locked layer (unlock
             it first); a refusal changes nothing.
 

@@ -220,19 +220,25 @@ class PolylineTool(BaseTool):
             self.cancel()
 
     def _finish_polyline(self) -> None:
-        """Finalize the polyline."""
+        """Finalize the polyline, through the ``create_object`` operation (#1259).
+
+        The polyline and the constraints its snaps emitted are ONE undo step because
+        the operation builds both. Two things this method must keep doing: reset the
+        tool whatever happened (a stale point list draws the next polyline from the
+        previous one's vertices), and say WHY a refusal happened — the operation's
+        codes map to translated texts, as the nudge's status table does, so the lock
+        message is not swallowed by a generic one.
+        """
         self._cleanup_preview()
 
-        if len(self._points) >= 2:
-            from open_garden_planner.core.operations import OperationRefused
-            from open_garden_planner.ui.operations.objects import create_object
+        try:
+            if len(self._points) >= 2:
+                from open_garden_planner.ui.operations.objects import create_object
 
-            # #1259 / #1258: the finished polyline goes through `create_object` — the
-            # SAME operation the agent's tool runs — with the snap engagements this
-            # gesture collected. One call, one undo step: the polyline and the
-            # constraints its snaps emitted. Before this, each emitted constraint was
-            # an extra entry on the stack.
-            try:
+                # The operation is the ONE path the agent's tool also runs. It raises
+                # OperationRefused for a plan refusal and plain ValueError for a shape
+                # it cannot build (a degenerate point list, a failed load), so both are
+                # caught here: an exception escaping a Qt slot ends the app.
                 create_object(
                     self._view.operation_context,
                     object_type=self._object_type.name,
@@ -246,14 +252,26 @@ class PolylineTool(BaseTool):
                     points=[[point.x(), point.y()] for point in self._points],
                     snap_contexts=list(self._snap_contexts),
                 )
-            except OperationRefused:
-                self._view.set_status_message(
-                    QCoreApplication.translate(
-                        "PolylineTool", "Could not draw the polyline here."
-                    )
-                )
+        except ValueError as refused:
+            self._view.set_status_message(self._refusal_text(refused))
+        finally:
+            self._reset_state()
 
-        self._reset_state()
+    def _refusal_text(self, refused: ValueError) -> str:
+        """The status text for a refusal ``create_object`` raised, by its code.
+
+        Only ``locked_layer`` has a text of its own, matching the polygon tool's, so a
+        locked active layer reads the same whichever tool the user armed. Every other
+        code (and a plain shape ``ValueError``, which has no code) gets the generic
+        sentence; the operation's own English sentence names tools and never goes to
+        the GUI (section 8.19, "A refusal in the GUI").
+        """
+        code = getattr(refused, "code", None)
+        if code == "locked_layer":
+            return QCoreApplication.translate(
+                "PolylineTool", "The active layer is locked; unlock it before drawing."
+            )
+        return QCoreApplication.translate("PolylineTool", "Could not draw the polyline here.")
 
     def _cleanup_preview(self) -> None:
         """Remove all preview items from scene."""

@@ -5,6 +5,7 @@ from __future__ import annotations
 TRANSLATIONS: dict[str, dict[str, str]] = {
     "PolylineTool": {
         "Could not draw the polyline here.": "Impossible de dessiner la polyligne ici.",
+        "The active layer is locked; unlock it before drawing.": "Le calque actif est verrouillé ; déverrouillez-le avant de dessiner.",
     },
     "GroupItem": {
         "A constrained member cannot be rotated with the group": "Un membre contraint ne peut pas être tourné avec le groupe",

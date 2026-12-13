@@ -181,7 +181,12 @@ def create_object(
     # stays Qt-free — the clamp is applied here, where the live bounding
     # rects are available, and uses the same shared math the GUI drag path
     # does (core/canvas_bounds).
-    clamp_items_to_canvas(ctx, items)
+    #
+    # A DRAWN polyline (snap_contexts) is not clamped (#1259): the user put every
+    # vertex where they wanted it, and moving the item afterwards would leave the
+    # constraints its snaps just emitted unsatisfied, with no solve to fix them.
+    if not snap_contexts:
+        clamp_items_to_canvas(ctx, items)
 
     if linked_items:
         create_cmd: Command = CreateItemsCommand(ctx.scene, items, "objects")

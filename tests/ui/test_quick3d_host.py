@@ -2562,6 +2562,12 @@ class TestHealth:
         former form of this assertion failed on the suite's order rather than on the
         host (#1262). Qt's answer to "which handler is installed?" is what is asked
         here: pass ``None`` and put the answer back.
+
+        Note what this does NOT do: it never INSTALLS a Python handler beside a shown
+        host. That arrangement deadlocks on a real platform (see the module header and
+        the render tier's control), so the handler it finds here is whatever the
+        process already had - pytest-qt's capture or none - and the test only proves
+        the host left it in place.
         """
         from PyQt6.QtCore import qInstallMessageHandler
 
@@ -2575,37 +2581,6 @@ class TestHealth:
             "building and showing a host must not install a Qt message handler; "
             f"it replaced {before!r} with {during!r}"
         )
-
-    def test_an_already_installed_handler_survives_a_host(self) -> None:
-        """#1262: the serial-order condition, installed on purpose.
-
-        A full serial run already has pytest-qt's capture in place when this file
-        runs, which is what made the assertion above order-dependent. A sentinel
-        handler reproduces that state deterministically, so the property is pinned
-        by this test instead of by an ordering accident.
-        """
-        from PyQt6.QtCore import qInstallMessageHandler
-
-        seen: list[str] = []
-
-        def sentinel(mode: object, context: object, message: str) -> None:
-            seen.append(message)
-
-        previous = qInstallMessageHandler(sentinel)
-        try:
-            made = _new_host((320, 240))
-            try:
-                made.show()
-                assert made.wait_ready(5.0)
-            finally:
-                made.close()
-            current = qInstallMessageHandler(None)
-            qInstallMessageHandler(current)
-            assert current is sentinel, (
-                "the host replaced an already installed Qt message handler"
-            )
-        finally:
-            qInstallMessageHandler(previous)
 
     def test_the_host_installs_no_qt_message_handler_and_offers_no_watch(self, host) -> None:
         """Structural: the removed API stays removed, in the host and in its module."""
@@ -2697,11 +2672,10 @@ class TestHealth:
 
 
 def test_no_test_here_installs_a_python_handler_beside_a_shown_host() -> None:
-    """The header's claim, checked (review round 3, P2-3; #1262). Three tests of this file
-    call ``qInstallMessageHandler``: two only ASK Qt which handler is installed (they pass
-    ``None`` and put the answer back, and the second one installs a sentinel first so the
-    serial-run condition is deterministic), the third installs a Python handler — and
-    that one neither takes a host nor shows one."""
+    """The header's claim, checked (review round 3, P2-3; #1262). Two tests of this file
+    call ``qInstallMessageHandler``: one only ASKS Qt which handler is installed (it
+    passes ``None`` and puts the answer back) and takes a host, the other INSTALLS a
+    Python handler - and takes no host, so the deadlock arrangement is never built."""
     tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
     callers: dict[str, ast.FunctionDef] = {}
     for function in (node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)):
@@ -2709,17 +2683,12 @@ def test_no_test_here_installs_a_python_handler_beside_a_shown_host() -> None:
                and node.func.id == "qInstallMessageHandler" for node in ast.walk(function)):
             callers[function.name] = function
     asks = "test_showing_a_host_leaves_the_installed_message_handler_alone"
-    sentinel = "test_an_already_installed_handler_survives_a_host"
     installs = "test_render_records_refuses_and_leaves_the_process_as_it_found_it"
-    assert set(callers) == {asks, sentinel, installs}
+    assert set(callers) == {asks, installs}
     passed = [ast.unparse(node.args[0]) for node in ast.walk(callers[asks])
               if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
               and node.func.id == "qInstallMessageHandler"]
     assert passed == ["None", "before", "None", "during"], "it only asks, and puts back"
-    pinned = [ast.unparse(node.args[0]) for node in ast.walk(callers[sentinel])
-              if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-              and node.func.id == "qInstallMessageHandler"]
-    assert pinned == ["sentinel", "None", "current", "previous"], "sentinel in, sentinel out"
     lonely = callers[installs]
     assert "host" not in {argument.arg for argument in lonely.args.args}
     assert not any(isinstance(node, ast.Attribute) and node.attr in ("show", "container")

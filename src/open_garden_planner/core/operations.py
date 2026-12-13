@@ -97,7 +97,11 @@ GUI_ONLY_KWARGS: dict[str, str] = {
 # Not listed, though a tool leaves them out: ``species`` (add_plant_list_entry and
 # set_favorite take the GUI's finished record under a name other tools pass as an
 # agent's species name). ``delete_object``'s ``delete_contained_plants`` used to be a
-# parity gap (#817) and its tool now passes it (#1252).
+# parity gap (#817) and its tool now passes it (#1252). ``create_object``'s
+# ``snap_contexts`` is the drawing tools' own reach and no tool passes it either: the
+# ``SnapCandidate | None`` list a PolylineTool collected, which turns the snaps into
+# constraints in the same undo step (#1259). Its reason lives on the parameter itself,
+# because what it carries is a live GUI object rather than an option a tool declines.
 
 #: How long the dispatcher waits for the main thread by default, in seconds. The
 #: same default as ``agent_api.bridge.DEFAULT_TIMEOUT_S``.

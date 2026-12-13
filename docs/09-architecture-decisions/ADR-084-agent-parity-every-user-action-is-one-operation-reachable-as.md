@@ -2164,14 +2164,26 @@ and the measured numbers remain on #1176 for a PR that carries the label or a ne
   emitter is deleted; the regression test measured `undo_depth` 2 before the change and
   1 after. A GUI-only operation parameter carries the contexts: no tool passes
   `snap_contexts`, and G4 allows an optional parameter a tool leaves out.
+- **Accepted asymmetry: a drawn polyline's snap contexts.** `snap_contexts` is a list of
+  live `SnapCandidate`s (each holding a `QGraphicsItem`), so no MCP tool can send it and
+  the keyword is not in `GUI_ONLY_KWARGS`: it is an optional operation parameter a tool
+  leaves out, which G4 allows, and the reason lives on the parameter and in the comment
+  block of `core/operations.py`. An agent reaches the same result in two calls
+  (`create_object(points=...)`, then `add_constraint` per snap) — recorded in section
+  8.38 as accepted rather than as a missing tool.
 - **Not changed, and why.** The Properties panel's Position/Size/align fields (#1255) still
   build their own commands: their body carries four earned behaviours the operation does not
   have (`#552` FIXED refusal with a translated status text, `#1044/#1119` clamp with spin
   write-back, `#771` drill-down frame mapping, `#670` EDGE_LENGTH refusal), and the audit
   moved the site to group D by owner decision. Routing it is a rewrite of that handler, not
-  a call swap, and it is tracked on #1255.
-- **Pinned by:** `tests/parity/scenarios/objects.py` (the `delete_contained_plants` variant,
-  with the plant gone and one undo restoring it), `tests/integration/test_delete_one_undo_step.py`,
-  `tests/integration/test_auto_constraint_emit.py::test_a_snapped_polyline_and_its_constraint_are_one_undo_step`,
-  `tests/integration/test_drawing_creation_parity.py` (#1258) and
-  `tests/integration/test_move_shared_body.py` (#1256).
+  a call swap, and it is tracked on #1255. The drawing tools' `CanvasView.add_item`
+  handover (#1258) is the same shape: group D, with the outcome pinned by test and the
+  owner decision on #1258.
+- **Two GUI behaviour changes this brought, both stated.** A polyline drawn while the
+  active layer is locked is now REFUSED with the polygon tool's own sentence (it used to
+  draw there), and a drawn polyline is no longer clamped onto the canvas (its just-emitted
+  constraints would be left unsatisfied). Both are recorded in section 8.38.
+- **Pinned by:** `tests/parity/scenarios/objects.py` (the `delete_contained_plants` variant
+  with the plant gone and one undo restoring it, and the locked-plant refusal),
+  `tests/integration/test_delete_one_undo_step.py`,
+  `tests/integration/test_auto_constraint_emit.py::test_a_snapped_polyline_and_its_constraint_are_one_undo_step`.

@@ -1,4 +1,4 @@
-﻿"""Drawing tools and ``create_object`` build the same object (#1258, part of #826).
+"""Drawing tools and ``create_object`` build the same object (#1258, part of #826).
 
 The drawing tools build their QGraphicsItem directly and hand it to
 ``CanvasView.add_item``; the agent's ``create_object`` builds it from a spec through

@@ -12,6 +12,7 @@ from tests.parity.scenarios._common import (
     locked_partner,
     locked_rect,
     make,
+    new_layer,
     plant,
     polygon,
     rectangle,
@@ -113,9 +114,22 @@ def _check_bed_and_plants_deleted(h: Harness, bag: Bag, result: Result) -> None:
     exactly; this says WHICH objects the step took, so a delete that silently kept the
     plant (the default behaviour) cannot pass under the new flag.
     """
-    gone = _ids_on_the_plan(h)
-    assert bag["bed"] not in gone, "the bed survived the delete"
-    assert bag["plant"] not in gone, "delete_contained_plants=true left the plant behind"
+    present = _ids_on_the_plan(h)
+    assert bag["bed"] not in present, "the bed survived the delete"
+    assert bag["plant"] not in present, "delete_contained_plants=true left the plant behind"
+
+
+def _bed_with_a_locked_plant(h: Harness, bag: Bag) -> None:
+    """A bed holding a plant on a LOCKED second layer (#1252's refusal path).
+
+    Deleting the plants with the bed would delete a plant the lock protects, which
+    ``require_deleted_children_unlocked`` must refuse before anything changes.
+    """
+    bed(h, bag)
+    plant(h, bag)
+    plant_layer = new_layer(h, bag, "plant_layer", name="Plants")
+    h.setup("set_objects_layer", {"item_ids": [bag["plant"]], "layer_id": plant_layer})
+    h.setup("set_layer_property", {"layer_id": plant_layer, "locked": True})
 
 
 # --- site measurements and heights (#1043): reads of the snapshot -------------
@@ -304,7 +318,17 @@ SCENARIOS: dict[str, Scenario] = {
                 check=_check_bed_and_plants_deleted,
             ),
         ),
-        refusals=(Refusal({"item_id": UNKNOWN}, NO_OBJECT),),
+        refusals=(
+            Refusal({"item_id": UNKNOWN}, NO_OBJECT),
+            # #1252: the flag must not reach a plant the lock protects. The refusal is
+            # the delete path's own sentence, and the harness proves the plan, both
+            # stacks and the pushes are unchanged.
+            Refusal(
+                lambda bag: {"item_id": bag["bed"], "delete_contained_plants": True},
+                "or choose to keep the plants",
+                setup=_bed_with_a_locked_plant,
+            ),
+        ),
     ),
     "arrange_object": Scenario(
         setup=_two_overlapping,

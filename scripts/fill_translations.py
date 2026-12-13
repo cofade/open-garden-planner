@@ -1618,6 +1618,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
     "PolylineTool": {
         "Polyline": "Polylinie",
         "Could not draw the polyline here.": "Die Polylinie kann hier nicht gezeichnet werden.",
+        "The active layer is locked; unlock it before drawing.": "Die aktive Ebene ist gesperrt; entsperren Sie sie vor dem Zeichnen.",
     },
 
     # ── PlantingCalendarView ──
