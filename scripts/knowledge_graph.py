@@ -37,6 +37,7 @@ Usage::
     python scripts/knowledge_graph.py dangling
     python scripts/knowledge_graph.py orphans
     python scripts/knowledge_graph.py build --json .cache/knowledge-graph/index.json
+    # ... and one Obsidian-readable page per ID under .cache/knowledge-graph/pages/
     python scripts/knowledge_graph.py --check
     python scripts/knowledge_graph.py --check --refresh-issues
 
@@ -152,9 +153,31 @@ class Graph:
         ]
 
     def orphans(self) -> list[str]:
-        """Defined IDs no file outside their definition mentions."""
-        mentioned = set(self.mentions())
-        return sorted(key for key in self.definitions() if key not in mentioned)
+        """Defined IDs no file outside their own definition mentions.
+
+        The defining file always contains its own id (the heading, the bullet itself), so
+        a self-mention does not count as a reference; otherwise every definition would
+        look referenced and the command would be useless.
+        """
+        out: list[str] = []
+        for key, definitions in self.definitions().items():
+            paths = {site.path for site in definitions}
+            referenced = any(
+                site.path not in paths for site in self.mentions().get(key, [])
+            )
+            if not referenced:
+                out.append(key)
+        return sorted(out)
+
+    def outgoing(self, key: str) -> dict[str, int]:
+        """The IDs the definition files of ``key`` mention in turn."""
+        paths = {site.path for site in self.definitions().get(key, [])}
+        counts: dict[str, int] = {}
+        for site in self.sites:
+            if site.edge != "mention" or site.path not in paths or site.id == key:
+                continue
+            counts[site.id] = counts.get(site.id, 0) + 1
+        return dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
 
     def pins(self) -> list[Site]:
         return [site for site in self.sites if site.edge == "pin"]
@@ -238,12 +261,12 @@ def _pitfall_sites(root: Path, path: Path, text: str) -> list[Site]:
             continue
         body = pin.group(1).strip()
         if body.lower().startswith("none"):
-            continue  # the reason is in the sentence; test_pitfall_catalogue.py checks it
+            continue  # the reason is checked by the gate (see _pin_line_problem)
         for token in BACKTICKED.findall(body):
             target = token.split("::", 1)[0]
             if target.startswith("tests/"):
                 sites.append(
-                    Site(key, "pitfall", relative, _line_of(text, match.start() + pin.start()),
+                    Site(key, "pitfall", relative, _line_of(text, match.end() + pin.start()),
                          "pin", token)
                 )
     return sites
@@ -328,14 +351,17 @@ def _refresh_issue_titles(root: Path, path: Path) -> dict[str, str]:
         return {}
     titles: dict[str, str] = {}
     try:
-        result = subprocess.run(
-            [gh, "issue", "list", "--state", "all", "--limit", "2000",
-             "--json", "number,title,state"],
-            cwd=root, capture_output=True, text=True, timeout=120, check=False,
-        )
-        if result.returncode == 0:
-            for item in json.loads(result.stdout or "[]"):
-                titles[str(item["number"])] = f"{item['title']} ({item['state'].lower()})"
+        for kind in ("issue", "pr"):
+            result = subprocess.run(
+                [gh, kind, "list", "--state", "all", "--limit", "2000",
+                 "--json", "number,title,state"],
+                cwd=root, capture_output=True, text=True, timeout=120, check=False,
+            )
+            if result.returncode == 0:
+                for item in json.loads(result.stdout or "[]"):
+                    titles[str(item["number"])] = (
+                        f"{item['title']} ({kind}, {item['state'].lower()})"
+                    )
     except (OSError, subprocess.SubprocessError, ValueError):
         return {}
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -417,14 +443,16 @@ def load_allow_list(root: Path) -> tuple[dict[str, str], list[str]]:
     return allowed, errors
 
 
-def check(root: Path = ROOT, *, anti_vacuity: bool = True) -> list[str]:
+def check(
+    root: Path = ROOT, *, anti_vacuity: bool = True, graph: Graph | None = None
+) -> list[str]:
     """Every gate finding for the tree at ``root``; empty when the gate passes.
 
     ``anti_vacuity`` is on for the real repository (a scan that found too little is a
     broken gate, not a clean tree); synthetic ``tmp_path`` trees in the unit tests turn
     it off, because a fixture has three files, not the whole corpus.
     """
-    graph = build(root)
+    graph = graph if graph is not None else build(root)
     errors: list[str] = []
     if anti_vacuity and len(graph.paths) < 200:
         errors.append(
@@ -466,15 +494,34 @@ def check(root: Path = ROOT, *, anti_vacuity: bool = True) -> list[str]:
             )
     pinned = {site.id for site in graph.pins()}
     for key, sites in sorted(definitions.items()):
-        if sites[0].kind != "pitfall" or key in pinned:
+        if sites[0].kind != "pitfall":
             continue
         entry = _pitfall_entry_text(root, sites[0])
-        if "**Pinned by:**" not in entry:
-            errors.append(
-                f"{sites[0].path}:{sites[0].line}: {key} has no 'Pinned by:' line; name the "
-                "test that pins it, or 'none' with the reason"
-            )
+        problem = _pin_line_problem(entry, key in pinned)
+        if problem is not None:
+            errors.append(f"{sites[0].path}:{sites[0].line}: {key} {problem}")
     return errors
+
+
+def _pin_line_problem(entry: str, has_test_pin: bool) -> str | None:
+    """Why a pitfall entry's ``Pinned by:`` line is unusable, or ``None``."""
+    pin = PIN_LINE.search(entry)
+    if pin is None:
+        return (
+            "has no 'Pinned by:' line; name the test that pins it, or 'none' with the "
+            "reason"
+        )
+    body = pin.group(1).strip()
+    if body.lower().startswith("none"):
+        reason = body[4:].lstrip(" -:;,").strip()
+        if not reason:
+            return "says 'none' with no reason; say why no test pins it"
+        return None
+    if not has_test_pin:
+        return (
+            "names no backticked tests/... test; name the test, or 'none' with the reason"
+        )
+    return None
 
 
 def _pitfall_entry_text(root: Path, site: Site) -> str:
@@ -491,6 +538,59 @@ def _pitfall_entry_text(root: Path, site: Site) -> str:
 # --------------------------------------------------------------------------- output
 
 
+#: Obsidian-readable pages, one per defined ID; local and git-ignored (ADR-090 item 7).
+PAGES_DIR = CACHE_DIR / "pages"
+
+
+def write_pages(graph: Graph, root: Path, directory: Path | None = None) -> Path:
+    """Write one Markdown page per defined ID, for Obsidian's graph and backlinks.
+
+    The pages are a local reading surface, not a committed artifact: they live under the
+    git-ignored cache and are regenerated on demand. Each page links its definition, every
+    mention and its pins, and uses ``[[ID]]`` wikilinks for the IDs the graph defines.
+    """
+    target = directory or (root / PAGES_DIR)
+    target.mkdir(parents=True, exist_ok=True)
+    definitions = graph.definitions()
+    defined = set(definitions)
+    for key, sites in sorted(definitions.items()):
+        filename = "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in key) + ".md"
+        lines = [f"# {key}", ""]
+        lines.append("## Defined in")
+        for site in sites:
+            lines.append(f"- [{site.path}:{site.line}]({_page_link(target, root, site.path)})")
+        mentions = [s for s in graph.mentions().get(key, []) if s.path not in {x.path for x in sites}]
+        lines.append("")
+        lines.append(f"## Mentioned in ({len(mentions)})")
+        for site in mentions[:200]:
+            lines.append(f"- [{site.path}:{site.line}]({_page_link(target, root, site.path)})")
+        pins = [s for s in graph.pins() if s.id == key]
+        if pins:
+            lines.append("")
+            lines.append("## Pinned by")
+            for site in pins:
+                lines.append(f"- `{site.detail}`")
+        outgoing = graph.outgoing(key)
+        if outgoing:
+            lines.append("")
+            lines.append("## Mentions in its own file(s)")
+            for name, count in list(outgoing.items())[:100]:
+                label = f"[[{name}]]" if name in defined else name
+                lines.append(f"- {label} ({count})")
+        (target / filename).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return target
+
+
+def _page_link(pages: Path, root: Path, path: str) -> str:
+    """A relative link from a page to a repository file."""
+    try:
+        relative = Path(path).resolve().relative_to(root.resolve())
+    except ValueError:
+        relative = Path(path)
+    up = "../" * len(pages.resolve().relative_to(root.resolve()).parts)
+    return (up + relative.as_posix()).replace("\\", "/")
+
+
 def _print_refs(graph: Graph, key: str) -> int:
     sites = graph.refs(key)
     if not sites:
@@ -500,6 +600,8 @@ def _print_refs(graph: Graph, key: str) -> int:
     mentions = [s for s in sites if s.edge == "mention"]
     pins = [s for s in sites if s.edge == "pin"]
     links = [s for s in sites if s.edge == "link"]
+    if key.startswith("#") and key[1:] in graph.issue_titles:
+        print(f"{key}: {graph.issue_titles[key[1:]]}")
     if definitions:
         print(f"{key} is defined in:")
         for site in definitions:
@@ -508,6 +610,13 @@ def _print_refs(graph: Graph, key: str) -> int:
         print("pinned by:")
         for site in pins:
             print(f"  {site.detail}  ({site.path}:{site.line})")
+    outgoing = graph.outgoing(key)
+    if outgoing:
+        print("mentions in its own file(s):")
+        for name, count in list(outgoing.items())[:30]:
+            print(f"  {name}  ({count})")
+        if len(outgoing) > 30:
+            print(f"  ... {len(outgoing) - 30} more")
     print(f"mentioned {len(mentions)} time(s):")
     for site in mentions[:40]:
         print(f"  {site.path}:{site.line}")
@@ -656,9 +765,10 @@ def main(argv: list[str] | None = None) -> int:
         ],
     }
     destination.write_text(json.dumps(payload, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    pages = write_pages(graph, root, destination.parent / "pages")
     print(
         f"wrote {destination} ({len(graph.sites)} sites, {len(graph.paths)} files, "
-        f"{len(graph.definitions())} definitions)"
+        f"{len(graph.definitions())} definitions) and {pages}"
     )
     return 0
 

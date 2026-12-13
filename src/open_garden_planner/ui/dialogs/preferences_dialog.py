@@ -94,6 +94,7 @@ class PreferencesDialog(QDialog):
         self._api_test_timer = QTimer(self)
         self._api_test_timer.setInterval(100)
         self._api_test_timer.timeout.connect(self._poll_api_test)
+        self.finished.connect(self._finish_api_test)
         #: The app's operation context; the unit choice is saved through
         #: ``set_app_setting`` with it (#826). None: the app's, found through the parent.
         self._operation_context = operation_context
@@ -948,6 +949,8 @@ class PreferencesDialog(QDialog):
             else:
                 return
 
+            if self._api_test_future is not None:
+                self._finish_api_test()  # a second click replaces the first call
             future: Future[bool] = Future()
             self._api_test_future = future
             self._api_test_client_name = client.name
@@ -1013,10 +1016,16 @@ class PreferencesDialog(QDialog):
                 ).format(api=self._api_test_client_name),
             )
 
-    def closeEvent(self, event: Any) -> None:
-        """Stop polling; a running network call cannot touch the closed dialog."""
+    def _finish_api_test(self) -> None:
+        """Stop polling and cancel the call when the dialog is accepted, rejected or closed."""
         self._api_test_timer.stop()
         future = self._api_test_future
+        self._api_test_future = None
+        self.unsetCursor()
         if future is not None and not future.done():
             future.cancel()
+
+    def closeEvent(self, event: Any) -> None:
+        """Stop polling; a running network call cannot touch the closed dialog."""
+        self._finish_api_test()
         super().closeEvent(event)

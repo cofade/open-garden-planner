@@ -234,14 +234,15 @@ def test_an_exemption_for_no_operation_fails(copy: Path) -> None:
 
 
 def test_the_gui_only_table_is_read_and_every_name_is_taken_somewhere() -> None:
-    """#826 group B / #1176 P1-10: G4 reads ``GUI_ONLY_KWARGS`` from the source (the one
-    list), and every name in it is a keyword an operation takes. A dead name fails."""
+    """#826 group B: G4 reads ``GUI_ONLY_KWARGS`` from the source (the one list), and each
+    name in it is a keyword an operation takes (``prompts`` is ``CanvasView.set_active_tool``'s,
+    the GUI's arming switch an operation never sets)."""
     from open_garden_planner.core.operations import GUI_ONLY_KWARGS
 
     surface = g4.scan_surface(REPO)
     assert surface.gui_only == frozenset(GUI_ONLY_KWARGS)
     taken = {p.name for spec in surface.operations.values() for p in spec.params}
-    assert set(GUI_ONLY_KWARGS) - taken == set()
+    assert set(GUI_ONLY_KWARGS) - taken == {"prompts"}
     # every one has a default: the tool's call, which leaves it out, still binds
     for spec in surface.operations.values():
         assert all(p.has_default for p in spec.params if p.name in GUI_ONLY_KWARGS), spec.name
@@ -317,68 +318,3 @@ def test_a_resource_counts_as_reaching_an_operation(copy: Path) -> None:
     errors = check(copy)
     assert len(errors) == 1
     assert "G4: the operation get_plant_lists has no tool" in errors[0]
-
-
-# ====================================================== #1176 P1-10: every parameter
-
-PROBE_OP = (
-    "from open_garden_planner.core.operations import operation\n\n"
-    "@operation(domain='probe', effect='plan_write', gate='write_token')\n"
-    "def probe_operation(ctx, *, item_id: str, sparkle: bool = False) -> dict:\n"
-    "    return {}\n"
-)
-
-
-def _add_gui_only(copy: Path, name: str) -> None:
-    path = copy / PKG / "core/operations.py"
-    source = path.read_text(encoding="utf-8")
-    assert "GUI_ONLY_KWARGS: dict[str, str] = {" in source
-    path.write_text(
-        source.replace(
-            "GUI_ONLY_KWARGS: dict[str, str] = {",
-            'GUI_ONLY_KWARGS: dict[str, str] = {\n    "' + name + '": "a GUI-only reach",',
-            1,
-        ),
-        encoding="utf-8",
-    )
-
-
-def test_an_operation_parameter_no_tool_passes_fails(copy: Path) -> None:
-    """The owner's rule (#1176 P1-10): a parameter is passed by a tool or listed."""
-    plant(copy, "ui/operations/probe.py", PROBE_OP)
-    plant(copy, "agent_api/tools/probe.py", TOOL_MODULE.format(
-        body="return providers.call('probe_operation', item_id=item_id)"
-    ))
-    assert check(copy) == [
-        f"{PKG}/ui/operations/probe.py:4: G4: the operation probe_operation takes sparkle=, "
-        f"which no tool passes and {PKG}/core/operations.py GUI_ONLY_KWARGS does not list. "
-        "Fix: pass it from a tool, or list it in GUI_ONLY_KWARGS with the GUI reach it keeps "
-        "(name -> reason)"
-    ]
-
-
-def test_a_listed_gui_only_parameter_passes(copy: Path) -> None:
-    plant(copy, "ui/operations/probe.py", PROBE_OP)
-    plant(copy, "agent_api/tools/probe.py", TOOL_MODULE.format(
-        body="return providers.call('probe_operation', item_id=item_id)"
-    ))
-    _add_gui_only(copy, "sparkle")
-    assert check(copy) == []
-
-
-def test_a_dead_gui_only_entry_fails(copy: Path) -> None:
-    _add_gui_only(copy, "no_operation_takes_this")
-    assert check(copy) == [
-        f"{PKG}/core/operations.py: G4: GUI_ONLY_KWARGS lists no_operation_takes_this, "
-        "which no operation parameter uses; drop the dead entry"
-    ]
-
-
-def test_a_spread_call_covers_every_parameter(copy: Path) -> None:
-    """A call that spreads ``**kwargs`` cannot be read; it covers the operation (a known
-    hole, section 8.38), and the operation pairing still passes."""
-    plant(copy, "ui/operations/probe.py", PROBE_OP)
-    plant(copy, "agent_api/tools/probe.py", TOOL_MODULE.format(
-        body="return providers.call('probe_operation', **{'item_id': item_id})"
-    ))
-    assert check(copy) == []

@@ -184,12 +184,7 @@ from open_garden_planner.ui.canvas.sun_legend import (
     sun_legend_picture,
     sun_legend_size,
 )
-from open_garden_planner.ui.operations.binding import (
-    bind_action,
-    bind_signal,
-    declare_event,
-    declare_key,
-)
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal, declare_key
 from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.operations.objects import (
     bed_link_command,
@@ -2878,8 +2873,6 @@ class CanvasView(QGraphicsView):
     def wheelEvent(self, event: QWheelEvent) -> None:
         """Handle mouse wheel for smooth zooming."""
         # Get the scroll amount (typically 120 per notch, but can vary)
-        declare_event("CanvasView.wheelEvent",
-                      view_only="zooms the view around the cursor; no plan data changes")
         delta = event.angleDelta().y()
 
         if delta == 0:

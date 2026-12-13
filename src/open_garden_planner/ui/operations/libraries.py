@@ -337,17 +337,17 @@ def add_plant_list_entry(
     list_id: str,
     species_key: str | None = None,
     item_id: str | None = None,
-    species_record_data: dict[str, Any] | None = None,
+    species: dict[str, Any] | None = None,
     note: str = "",
 ) -> dict[str, Any]:
     """Add a species to a plant list.
 
     Exactly one source names the species: ``species_key`` (the catalogue: the bundled
-    species and the custom plants), ``item_id`` (a plant in the plan) or
-    ``species_record_data`` (a finished species record, which the GUI passes from a search
-    result or a plant's snapshot; the agent tool never does)."""
+    species and the custom plants), ``item_id`` (a plant in the plan) or ``species`` (a
+    finished species record, which the GUI passes from a search result or a plant's
+    snapshot; the agent tool never does)."""
     found = _require_list(ctx, list_id)
-    given = [x for x in (species_key, item_id, species_record_data) if x is not None]
+    given = [x for x in (species_key, item_id, species) if x is not None]
     if len(given) != 1:
         raise OperationRefused(
             "one_source",
@@ -366,7 +366,7 @@ def add_plant_list_entry(
     elif item_id is not None:
         record = _species_of_plant(ctx, item_id, "add_plant_list_entry")
     else:
-        record = _species_from_argument(species_record_data)
+        record = _species_from_argument(species)
     from open_garden_planner.models.plant_lists import _get_species_key
 
     key = _get_species_key(record)
@@ -507,25 +507,25 @@ def set_favorite(
     *,
     favorite: bool,
     species_key: str | None = None,
-    species_record_data: dict[str, Any] | None = None,
+    species: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Put a species on the favourites list, or take it off.
 
     ``species_key`` names it in the catalogue (or, to unfavourite, by an entry that is
-    already a favourite); ``species_record_data`` is the finished record the GUI passes
-    (a search result, the Plant Details panel's plant)."""
+    already a favourite); ``species`` is the finished record the GUI passes (a search
+    result, the Plant Details panel's plant)."""
     from open_garden_planner.models.plant_lists import _get_species_key
 
     store = ctx.plant_list_store
     if not isinstance(favorite, bool):
         raise OperationRefused("not_a_boolean", "favorite must be true or false.")
-    if (species_key is None) == (species_record_data is None):
+    if (species_key is None) == (species is None):
         raise OperationRefused(
             "one_source", "Pass exactly one of species_key or a species record."
         )
     record: PlantSpeciesData | None
-    if species_record_data is not None:
-        record = _species_from_argument(species_record_data)
+    if species is not None:
+        record = _species_from_argument(species)
     else:
         record = species_record(ctx, _text(species_key, "species_key", limit=MAX_NAME))
         if record is None and not favorite:

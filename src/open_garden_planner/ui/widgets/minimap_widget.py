@@ -17,7 +17,7 @@ from PyQt6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer
 from PyQt6.QtGui import QBrush, QColor, QMouseEvent, QPainter, QPen, QPixmap, QTransform
 from PyQt6.QtWidgets import QGraphicsItem, QWidget
 
-from open_garden_planner.ui.operations.binding import bind_signal, declare_event
+from open_garden_planner.ui.operations.binding import bind_signal
 
 if TYPE_CHECKING:
     from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
@@ -462,8 +462,6 @@ class MinimapWidget(QWidget):
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         """Click to pan or start dragging the viewport rectangle."""
-        declare_event("MinimapWidget.mousePressEvent",
-                      view_only="pans the canvas by centring the view; no plan data changes")
         if event.button() != Qt.MouseButton.LeftButton:
             return
 
@@ -494,8 +492,6 @@ class MinimapWidget(QWidget):
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         """End viewport rectangle drag."""
-        declare_event("MinimapWidget.mouseReleaseEvent",
-                      view_only="ends the minimap viewport drag; no plan data changes")
         if event.button() == Qt.MouseButton.LeftButton:
             self._dragging = False
             event.accept()

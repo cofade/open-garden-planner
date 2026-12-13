@@ -18,7 +18,7 @@ from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QImage, QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPen
 from PyQt6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
-from open_garden_planner.ui.operations.binding import bind_signal, declare_event, declare_key
+from open_garden_planner.ui.operations.binding import bind_signal, declare_key
 
 #: Where the divider starts (share of the width).
 START_SPLIT: Final = 0.5
@@ -150,8 +150,6 @@ class BeforeAfterWipe(QWidget):
             self.set_split((x - target.left()) / target.width())
 
     def mousePressEvent(self, event: QMouseEvent | None) -> None:  # noqa: N802 - Qt's name
-        declare_event("BeforeAfterWipe.mousePressEvent",
-                      view_only="moves the before/after wipe line; a view-only split of the picture")
         if event is not None and event.button() == Qt.MouseButton.LeftButton:
             self._split_at(event.position().x())
             event.accept()

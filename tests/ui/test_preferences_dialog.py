@@ -289,11 +289,13 @@ class TestAgentApiTokenField:
 
     def test_an_api_test_does_not_block_the_main_thread(self, qtbot, monkeypatch) -> None:
         """#1177 P2 #15: a slow API test runs off the main thread."""
-        import time
+        import threading
 
         from PyQt6.QtWidgets import QMessageBox
 
         from open_garden_planner.services.plant_api import trefle_client
+
+        release = threading.Event()
 
         class SlowClient:
             name = "Trefle"
@@ -302,7 +304,7 @@ class TestAgentApiTokenField:
                 self.api_token = api_token
 
             def is_available(self) -> bool:
-                time.sleep(0.5)
+                release.wait(timeout=5)
                 return True
 
         monkeypatch.setattr(trefle_client, "TrefleClient", SlowClient)
@@ -314,10 +316,13 @@ class TestAgentApiTokenField:
         qtbot.addWidget(dialog)
         dialog._trefle_token.setText("a-token")
 
-        started = time.perf_counter()
         dialog._test_api("trefle")
-        elapsed = time.perf_counter() - started
-        assert elapsed < 0.2, "the network call ran on the main thread"
+        # The call returned while the fake client is still blocked: it is off the main
+        # thread, and the timer has not shown a result yet.
+        assert not release.is_set()
+        assert dialog._api_test_future is not None and not dialog._api_test_future.done()
+        assert shown == []
 
+        release.set()
         qtbot.waitUntil(lambda: bool(shown), timeout=5000)
         assert dialog._api_test_future is None

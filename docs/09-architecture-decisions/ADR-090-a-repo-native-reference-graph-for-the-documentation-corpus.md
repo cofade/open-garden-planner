@@ -67,9 +67,10 @@ references had no such gate.
 
 7. **Stages 2 and 3 wait for evidence.** Semantic search needs a new dependency and is
    planned only if everyday use of Stage 1 shows a search-by-meaning gap. MCP exposure
-   comes only if CLI use shows it is worth it; the CLI is the interface. The
-   Obsidian-readable index pages stay local and git-ignored until the owner judges that
-   they add real value.
+   comes only if CLI use shows it is worth it; the CLI is the interface. `build` also writes
+   one Markdown page per defined ID under the git-ignored cache (`pages/`), linking the
+   definition, its mentions, its pins and its outgoing references, so an Obsidian vault can
+   show the ID-level graph without a committed artifact.
 
 **Consequences**:
 

@@ -167,32 +167,6 @@ Citations written before ADR-061 used the numbered form. Each resolves through t
 
 **Feature Requests**: Open to community input, pivots, and voting. The goal is to avoid a dead project — community engagement is welcome.
 
-### Package lessons (#1034, #1037, #1109, #1176, #1177, #1182, #1198, #375; 2026-12-13)
-
-- **Walk explicit roots, not the repository.** `Path.rglob` from the checkout descended into
-  `.claude/worktrees/` (dozens of agent worktrees, 41,971 matching files) and `venv/`, so the
-  first knowledge-graph build appeared to hang. The graph reads `docs/`, `.claude/skills/`,
-  `src/open_garden_planner/`, `tests/` and the two root agent files; a scratch folder or a
-  worktree copy cannot enter it. The same shape will bite any new corpus-wide scanner.
-- **A baseline widening is two records, not one.** `--update-baseline` accepts a key that is
-  absent from the committed baseline (a new measurement), and the pull-request rule accepts
-  it only when `widened_scan_keys` lists it. Running `--update-baseline` a second time
-  recomputes that record against the *already updated* baseline and empties it; regenerate it
-  against `origin/master` before opening the PR. Existing numbers still never rise.
-- **The G5 plan comparison shares the harness's volatile keys.** A raw `snapshot_dict` hash
-  includes `agent_meta.is_dirty`, the snapshot time, the shared plan clock and the active
-  layer, so every view operation "changed the plan". The plan check uses the same stripped
-  snapshot as the undo/redo checks, and the accepted exceptions (`save_plan`'s prune,
-  `create_season`) are named in one place.
-- **A timed-out bridge call needs a cancelled future.** `MainThreadBridge.run_on_main` now
-  cancels a call that has not started when the wait expires, so a write cannot land after
-  the caller was told the app was busy; a call already running finishes and its result is
-  discarded (section 8.19). The queued slot's existing `future.done()` check is the
-  cancelled flag, so no second state was introduced.
-- **Two gates can except the same retired ID for different reasons.** The citation gate and
-  the knowledge graph both carry an exception for FR-SYMBOL-08 (retired with Smart Symbols,
-  #1009); removing it from one made the other fail. Keep the reason aligned in both places.
-
 **Contribution Model**:
 - GitHub Issues for bug reports and feature requests
 - Pull requests welcome with review process

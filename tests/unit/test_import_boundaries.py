@@ -19,6 +19,8 @@ from scripts.check_import_boundaries import (
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "open_garden_planner"
 
+pytestmark = pytest.mark.guard
+
 
 @pytest.mark.parametrize(
     "module",

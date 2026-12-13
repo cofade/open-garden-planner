@@ -218,7 +218,7 @@
         {
           "path": ".agents/skills/debug-verbose/references/042-case-study-early-return-inside-a-paint-branch-silently-bypasses-later-draws-us-12-10-.md",
           "sha256": "aa0af451300d7c02f6267e1439be0c036f39510104adfa9729fe84b7efc4956c",
-          "current_sha256": "c64a2d035242ff3caa01ffecf2af5c2cae6c49731850c39d780e607c8d611b42"
+          "current_sha256": "c95a68d598b5285b09b6e54327810ea800338174eb719cf18e51a1651caaabcd"
         },
         {
           "path": ".agents/skills/debug-verbose/references/043-case-study-outer-dialog-ok-appends-a-duplicate-after-sub-dialog-edit-us-12-10-f2-6c-f.md",
@@ -1618,7 +1618,7 @@
         {
           "path": ".claude/skills/debug-verbose/references/042-case-study-early-return-inside-a-paint-branch-silently-bypasses-later-draws-us-12-10-.md",
           "sha256": "aa0af451300d7c02f6267e1439be0c036f39510104adfa9729fe84b7efc4956c",
-          "current_sha256": "c64a2d035242ff3caa01ffecf2af5c2cae6c49731850c39d780e607c8d611b42"
+          "current_sha256": "c95a68d598b5285b09b6e54327810ea800338174eb719cf18e51a1651caaabcd"
         },
         {
           "path": ".claude/skills/debug-verbose/references/043-case-study-outer-dialog-ok-appends-a-duplicate-after-sub-dialog-edit-us-12-10-f2-6c-f.md",
@@ -3057,7 +3057,7 @@
     },
     {
       "pr": 902,
-      "reason": "PR #902 (#827) adds the sanctioned one-way OFF the stack to invariant 3: CommandManager.discard, plus the CreateItemCommand hand-back from CanvasView.add_item. Master in the same window refreshed the execute/register_applied citations in the same row, so the merged row carries both edits; current_sha256 is recomputed from the merged fragment and the original migration hashes are preserved. The same branch adds 6 lines to CanvasView.add_item, which pushed the debug-verbose case study 049 soil citation past the +/-20 window (1426 -> 1448) in both libraries; current_sha256 refreshed for those two twins, original migration hashes preserved. The same PR adds debug-verbose case study 234 (a ghost undo entry that outlived its annotation, #827) and its case-index row in both libraries — a new file, not a migrated fragment, so no extra hash is tracked.",
+      "reason": "PR #902 (#827) adds the sanctioned one-way OFF the stack to invariant 3: CommandManager.discard, plus the CreateItemCommand hand-back from CanvasView.add_item. Master in the same window refreshed the execute/register_applied citations in the same row, so the merged row carries both edits; current_sha256 is recomputed from the merged fragment and the original migration hashes are preserved. The same branch adds 6 lines to CanvasView.add_item, which pushed the debug-verbose case study 049 soil citation past the +/-20 window (1426 -> 1448) in both libraries; current_sha256 refreshed for those two twins, original migration hashes preserved. The same PR adds debug-verbose case study 234 (a ghost undo entry that outlived its annotation, #827) and its case-index row in both libraries \u2014 a new file, not a migrated fragment, so no extra hash is tracked.",
       "fragments": [
         ".agents/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
         ".claude/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",

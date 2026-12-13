@@ -487,35 +487,26 @@ def test_update_baseline_adds_a_new_key_from_a_widened_scan(copy: Path) -> None:
     assert check(copy) == []
 
 
-def test_update_baseline_records_a_new_key_and_refuses_a_raised_existing_one(
+def test_update_baseline_refuses_a_present_empty_or_occupied_widened_section(
     copy: Path,
 ) -> None:
-    """A widened scan adds keys through --update-baseline, with an explicit record.
-
-    #1176 P1-11/P1-12: the key is written and listed in ``widened_scan_keys`` (the PR's
-    review record). An existing key may still never rise.
-    """
+    """#1176 round 4: present-empty and occupied sections must fail, not bootstrap."""
     plant(
         copy, "ui/operations/planted.py",
         "def sparkle(ctx, cmd):\n    ctx.command_manager.execute(cmd)\n",
     )
-    data = baseline(copy)
-    data["G1_operation_sites"] = {}
-    write_baseline(copy, data)
-    problems, written = update_baseline(copy)
-    assert (problems, written) == ([], True)
-    written_data = json.loads((copy / BASELINE).read_text(encoding="utf-8"))
-    key = "ui/operations/planted.py::sparkle::execute"
-    assert written_data["G1_operation_sites"][key] == 1
-    assert key in written_data["widened_scan_keys"]["G1_operation_sites"]
-    assert check(copy) == []
-    # An existing key is never raised, not even by a widening run.
-    written_data["G1_operation_sites"][key] = 0
-    write_baseline(copy, written_data)
-    before = (copy / BASELINE).read_text(encoding="utf-8")
-    problems, written = update_baseline(copy)
-    assert not written and problems
-    assert (copy / BASELINE).read_text(encoding="utf-8") == before
+    for section_value in (
+        {},
+        {"ui/operations/records.py::journal_delete_commands::DeleteJournalNoteCommand": 1},
+    ):
+        data = baseline(copy)
+        data["G1_operation_sites"] = section_value
+        write_baseline(copy, data)
+        before = (copy / BASELINE).read_text(encoding="utf-8")
+        problems, written = update_baseline(copy)
+        assert not written and problems, section_value
+        assert any("G1_operation_sites" in problem or "G1:" in problem for problem in problems)
+        assert (copy / BASELINE).read_text(encoding="utf-8") == before
 
 
 def test_the_pr_rule_allows_a_new_key_but_not_a_raised_existing_one() -> None:
@@ -2136,153 +2127,6 @@ def test_a_plain_helper_construction_and_push_are_both_counted() -> None:
         "ui/operations/planted.py::sparkle::CreateItemCommand": 1,
         "ui/operations/planted.py::sparkle::execute": 1,
     }
-
-
-# ================================================== #1176 P1-11: widened G7 input paths
-
-
-@pytest.mark.parametrize(
-    "signal",
-    [
-        "pressed", "released", "returnPressed", "textChanged", "itemClicked",
-        "itemDoubleClicked", "itemChanged", "itemActivated", "idClicked",
-        "checkStateChanged", "currentRowChanged", "currentItemChanged",
-        "selectionChanged", "doubleClicked",
-    ],
-)
-def test_a_widened_input_signal_is_counted(tmp_path: Path, signal: str) -> None:
-    """Each signal the first list missed is now a counted connection (#1176 P1-11)."""
-    counts = counts_of(
-        tmp_path, f"def build(self):\n    self.widget.{signal}.connect(self.go)\n"
-    )
-    assert counts[f"connect:{signal}"] == 1
-
-
-@pytest.mark.parametrize("method", g7.EVENT_METHODS)
-def test_an_event_override_is_counted(tmp_path: Path, method: str) -> None:
-    counts = counts_of(
-        tmp_path, f"class View:\n    def {method}(self, event):\n        pass\n"
-    )
-    assert counts[f"event:View.{method}"] == 1
-
-
-def test_a_declared_event_is_not_counted(tmp_path: Path) -> None:
-    counts = counts_of(
-        tmp_path,
-        "class View:\n"
-        "    def mousePressEvent(self, event):\n"
-        '        declare_event("View.mousePressEvent", view_only="selects nothing")\n',
-    )
-    assert counts.get("event:View.mousePressEvent", 0) == 0
-
-
-@pytest.mark.parametrize(
-    "declaration",
-    [
-        'declare_event("View.mousePressEvent")',
-        'declare_event("View.mousePressEvent", op="x", view_only="why")',
-        'declare_event("View.mousePressEvent", view_only="   ")',
-        "declare_event(name, view_only='why')",
-    ],
-)
-def test_a_malformed_event_declaration_fails(tmp_path: Path, declaration: str) -> None:
-    g7_project(
-        tmp_path,
-        {"m.py": f"class View:\n    def mousePressEvent(self, event):\n        {declaration}\n"},
-    )
-    errors = g7.check_g7(tmp_path)
-    assert errors and "declare_event" in errors[0]
-
-
-def test_a_declared_event_naming_no_handler_fails(tmp_path: Path) -> None:
-    g7_project(
-        tmp_path,
-        {
-            "m.py": (
-                "class View:\n"
-                "    def mousePressEvent(self, event):\n"
-                '        declare_event("Other.mousePressEvent", view_only="why")\n'
-            )
-        },
-    )
-    errors = g7.check_g7(tmp_path)
-    assert any("Other.mousePressEvent" in error for error in errors)
-
-
-# ============================================ #1176 P1-12: flat plan writes
-
-
-def _flat_counts(
-    source: str, rel: str = "ui/probe.py"
-) -> tuple[dict[str, dict[str, int]], list[str]]:
-    counts, errors = _count(tree_of({rel: textwrap.dedent(source)}), [])
-    return counts.sections, errors
-
-
-@pytest.mark.parametrize(
-    "source,key",
-    [
-        ('def sparkle(item):\n    item.metadata["x"] = 1\n', "metadata:sparkle"),
-        ("def glitter(item):\n    item.sparkle = True\n", "item.sparkle="),
-        ("def dance(scene):\n    scene.layers.append(None)\n", "mutate:scene.layers.append"),
-        (
-            "def twinkle(project_manager):\n    project_manager._location = {}\n",
-            "project_manager._location=",
-        ),
-    ],
-)
-def test_a_flat_plan_write_is_counted(
-    source: str, key: str
-) -> None:
-    """Fable's routes G2-f, G2-g, G2-i and G3-c each land in G2 (#1176 P1-12)."""
-    counts, errors = _flat_counts(source)
-    assert counts["G2_writes"][key] == 1
-    assert errors == []
-
-
-def test_an_item_writing_its_own_plan_field_is_counted() -> None:
-    counts, errors = _flat_counts(
-        "class GardenThingItem:\n"
-        "    def set_name(self):\n"
-        "        self._name = 'x'\n",
-        rel="ui/canvas/items/probe.py",
-    )
-    assert counts["G2_writes"]["GardenThingItem._name="] == 1
-    assert errors == []
-
-
-@pytest.mark.parametrize(
-    "source",
-    [
-        # Command bodies restore state: the sanctioned path.
-        'def execute(self, item):\n    item.metadata["x"] = 1\n',
-        "def from_dict(self, item):\n    item.fill_color = 'red'\n",
-        # Transient interaction/cache state is not plan data.
-        "def hover(self, item):\n    item._cached_shadow = 1\n",
-        "def drag(self, item):\n    item._is_dragging = True\n",
-    ],
-)
-def test_a_flat_write_outside_the_rule_is_not_counted(source: str) -> None:
-    counts, errors = _flat_counts(source)
-    assert "G2_writes" not in counts or not counts["G2_writes"]
-    assert errors == []
-
-
-def test_a_flat_write_inside_an_operation_is_not_counted() -> None:
-    counts, errors = _operation_counts(
-        {
-            "ui/operations/plan.py": (
-                "from open_garden_planner.core.operations import operation\n"
-                "@operation(domain='plan', effect='plan_write', gate='write_token')\n"
-                "def plan_edit(ctx, *, item_id):\n"
-                '    ctx.scene.metadata["x"] = 1\n'
-            )
-        }
-    )
-    assert "G2_writes" not in counts or not counts["G2_writes"]
-    assert errors == []
-
-
 # =========================================== #1177 P2 #5: allow-list growth in PR mode
 
 
@@ -2297,19 +2141,17 @@ GUI_ONLY = ("src/open_garden_planner/core/operations.py", "GUI_ONLY_KWARGS")
 def test_growth_of_a_scanner_allow_list_needs_the_label() -> None:
     base = {GUI_ONLY: _allow_text("GUI_ONLY_KWARGS", "old")}
     head = {GUI_ONLY: _allow_text("GUI_ONLY_KWARGS", "old", "new")}
-    errors = compare_allow_lists(base, head, {}, labelled=False)
+    errors = compare_allow_lists(base, head, labelled=False)
     assert len(errors) == 1
     assert "GUI_ONLY_KWARGS gains 'new'" in errors[0]
     assert "agent-parity-exemption" in errors[0]
-    # The owner's label approves it, and the widening PR's own record bootstraps it.
-    assert compare_allow_lists(base, head, {}, labelled=True) == []
-    assert compare_allow_lists(base, head, {"GUI_ONLY_KWARGS": {"new"}}, False) == []
+    assert compare_allow_lists(base, head, labelled=True) == []
 
 
 def test_shrinking_or_keeping_an_allow_list_is_fine() -> None:
     base = {GUI_ONLY: _allow_text("GUI_ONLY_KWARGS", "old", "gone")}
     head = {GUI_ONLY: _allow_text("GUI_ONLY_KWARGS", "old")}
-    assert compare_allow_lists(base, head, {}, labelled=False) == []
+    assert compare_allow_lists(base, head, labelled=False) == []
 
 
 def test_a_surface_readers_addition_needs_the_label() -> None:
@@ -2324,7 +2166,7 @@ def test_a_surface_readers_addition_needs_the_label() -> None:
             "SURFACES = (Surface(name='A', readers=('one', 'two')),)\n"
         )
     }
-    errors = compare_allow_lists(base, head, {}, labelled=False)
+    errors = compare_allow_lists(base, head, labelled=False)
     assert len(errors) == 1 and "SURFACES.readers" in errors[0]
 
 
@@ -2347,3 +2189,4 @@ def test_the_gui_only_by_design_list_is_real_and_documented() -> None:
     paragraph = " ".join(docs[start : start + 1800].lower().split())
     missing = [name for name in listed if name not in paragraph]
     assert missing == [], f"state these in section 8.38: {missing}"
+

@@ -121,6 +121,16 @@ def not_undoable_but_pushes(fn: Callable[..., Any]) -> Callable[..., Any]:
     return body
 
 
+def not_undoable_but_changes_the_plan(fn: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(fn)  # bind() reads the parameters through __wrapped__
+    def body(ctx: Any, **params: Any) -> Any:
+        result = fn(ctx, **params)
+        ctx.scene.layers[0].name = "Changed behind a view operation"
+        return result
+
+    return body
+
+
 def leaves_the_document_clean(fn: Callable[..., Any]) -> Callable[..., Any]:
     @functools.wraps(fn)  # bind() reads the parameters through __wrapped__
     def body(ctx: Any, **params: Any) -> Any:
@@ -146,6 +156,9 @@ CASES = [
     ("a one-step call that leaves the document clean", "rename_layer",
      leaves_the_document_clean, "rename_layer", RENAME,
      "the one-step call left the document clean"),
+    ("a view operation that changes the plan", "set_active_layer",
+     not_undoable_but_changes_the_plan, "set_active_layer", ACTIVATE,
+     "changed garden://plan/raw"),
 ]
 
 

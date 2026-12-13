@@ -92,7 +92,7 @@ def save_plan(ctx: OpContext, *, file_path: str | None) -> dict[str, Any]:
 
     Saving also prunes stale shopping-list prices as maintenance (owner decision
     2026-12-02 on #1177 P2 #12, ADR-084). It is the one plan-data change a save makes,
-    and it pushes no undo step; the tool description states it."""
+    and it pushes no undo step."""
     try:
         result = _writing(lambda: save_plan_file(
             ctx.scene, ctx.project_manager, ctx.soil_service, file_path))

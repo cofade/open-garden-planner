@@ -122,8 +122,14 @@ class MainThreadBridge(QObject):
 
     def _on_invoke(self, fn: Callable[[], Any], future: Future[Any]) -> None:
         """Run a queued callable on the main thread and resolve its future."""
-        if future.done():
-            return  # aborted (abort_pending) before we got here
+        # Claim the future atomically: it returns False when the caller's timeout or
+        # abort_pending already cancelled/finished it (#1177 P2 #16). Without this, a
+        # timeout racing between a done() check and fn() could still run the call.
+        try:
+            if not future.set_running_or_notify_cancel():
+                return
+        except RuntimeError:
+            return  # already finished (an abort set its exception before we got here)
         try:
             result = fn()
         except BaseException as exc:

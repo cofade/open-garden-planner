@@ -89,10 +89,20 @@
     "state": "CLOSED",
     "title": "Allow ungrouping a turned group by baking the turn into its members"
   },
+  "1034": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Proposal: repo-native knowledge layer (reference graph + local semantic search) for agents"
+  },
   "1036": {
     "is_pr": false,
     "state": "CLOSED",
     "title": "Restructure functional requirements into prefix-keyed topic files (after #1035)"
+  },
+  "1037": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Proposal: evaluate one file per pitfall entry (follow-up of #1035)"
   },
   "1041": {
     "is_pr": false,
@@ -239,6 +249,11 @@
     "state": "CLOSED",
     "title": "Inline suppressions: remove them from files new to epic #810 and gate their growth (owner decision on #1177)"
   },
+  "1182": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent API: on-demand toolbox — an agent first sees only 'there is an Open Garden Planner toolbox' (planning, owner-gated)"
+  },
   "1185": {
     "is_pr": true,
     "state": "MERGED",
@@ -279,10 +294,15 @@
     "state": "CLOSED",
     "title": "3D plant LOD switches to the coarse mesh far too early (coarse inner palm crown at plan distance)"
   },
-  "1228": {
-    "is_pr": true,
-    "state": "MERGED",
-    "title": "fix(package): render truth and resilience (#1226, #1083, #1084; #1176 P1-9)"
+  "1249": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Regions data: frost anchors, first-frost availability and the Arizona calendars (ADR-091, #1198)"
+  },
+  "1252": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent API: delete_object cannot choose what happens to a bed's contained plants (#1176 P1-10 follow-up)"
   },
   "16": {
     "is_pr": true,

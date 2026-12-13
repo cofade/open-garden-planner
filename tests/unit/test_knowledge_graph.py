@@ -18,7 +18,10 @@ from scripts.knowledge_graph import (
     build,
     check,
     load_allow_list,
+    write_pages,
 )
+
+pytestmark = pytest.mark.guard
 
 
 def _write(path: Path, text: str) -> Path:
@@ -141,3 +144,51 @@ def test_allow_list_has_no_reasonless_entry() -> None:
     allowed, errors = load_allow_list(ROOT)
     assert errors == []
     assert all(reason.strip() for reason in allowed.values())
+
+
+def test_orphans_need_a_mention_outside_the_defining_file(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    graph = build(root)
+    # ADR-002 is defined but only in its own file; ADR-001 is named in docs/guide.md.
+    assert "ADR-002" in graph.orphans()
+    assert "ADR-001" not in graph.orphans()
+    _write(root / "docs/other.md", "See ADR-002.\n")
+    assert "ADR-002" not in build(root).orphans()
+
+
+def test_outgoing_lists_what_the_defining_file_mentions(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    _write(
+        root / "docs/09-architecture-decisions/ADR-001-an-example.md",
+        "# ADR-001: An example\n\nSee ADR-002.\n",
+    )
+    graph = build(root)
+    assert graph.outgoing("ADR-001").get("ADR-002") == 1
+
+
+def test_a_none_pin_without_a_reason_fails(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    _write(
+        root / "docs/11-risks-and-technical-debt/pitfalls/01-canvas.md",
+        "### PF-CAN-01\n\n- **Pinned by:** none\n",
+    )
+    errors = check(root, anti_vacuity=False)
+    assert any("no reason" in error for error in errors)
+
+
+def test_a_pin_without_a_backticked_test_fails(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    _write(
+        root / "docs/11-risks-and-technical-debt/pitfalls/01-canvas.md",
+        "### PF-CAN-01\n\n- **Pinned by:** tests/unit/test_example.py\n",
+    )
+    errors = check(root, anti_vacuity=False)
+    assert any("no backticked" in error for error in errors)
+
+
+def test_build_writes_one_obsidian_page_per_definition(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    pages = write_pages(build(root), root, tmp_path / "pages")
+    names = {page.name for page in pages.glob("*.md")}
+    assert {"ADR-001.md", "FR-PLANT-01.md", "PF-CAN-01.md"} <= names
+    assert "## Defined in" in (pages / "ADR-001.md").read_text(encoding="utf-8")

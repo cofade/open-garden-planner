@@ -2098,76 +2098,46 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
   baseline, a method name is not a helper, a nested closure reaches its helper, and
   `--update-baseline`/the PR rule fill only a bootstrap section ABSENT from the baseline).
 
-## ADR-084 addendum: the widened gates, the completeness rule and the harness's plan hash (#1176 P1-10/11/12, #1177)
+## ADR-084 addendum: the allow-list label gate and the P2 notes (#1177, #1176 P1-9)
 
-- **G7 counts the input paths an ordinary developer uses (#1176 P1-11).** The signal list
-  grew from 13 to 27: `pressed`, `released`, `returnPressed`, `textChanged`, `itemClicked`,
-  `itemDoubleClicked`, `itemChanged`, `itemActivated`, `idClicked`, `checkStateChanged`
-  (Qt 6.7's replacement for the listed `stateChanged` on check boxes), `currentRowChanged`,
-  `currentItemChanged`, `selectionChanged` and `doubleClicked`. The five widget event
-  overrides `mousePressEvent`, `mouseReleaseEvent`, `mouseDoubleClickEvent`, `dropEvent` and
-  `wheelEvent` are counted one per method unless declared with the new
-  `declare_event("Class.method", view_only=...)` helper, which changes nothing at run time.
-  The widening measured **42 new keys** (14 signal families and 28 event overrides). Ten
-  obviously view-only handlers are declared (canvas zoom, minimap pan and release,
-  calibration points, the ignored date-field wheel, the wipe line, calendar row selection,
-  the gallery thumbnail press, the panel header pin); every handler that writes data stays
-  counted in the baseline for a later routing issue. The remaining holes (an aliased import,
-  a signal held in a variable, a custom signal that re-emits a click, `event.text()` and
-  `nativeVirtualKey()`) are listed once in section 8.38, and the ADR points there.
-- **G2 counts flat plan writes (#1176 P1-12).** A new sub-scan counts an attribute store on
-  `item`, `self._item`, `self._current_plant_item`, `scene`, `self._scene`,
-  `project_manager`, `self._project_manager` or `pm`; a `.metadata[...]` subscript store; a
-  collection mutator (`append`/`extend`/`insert`/`pop`/`remove`/`clear`) on a scene or
-  project-manager list; and `self.<field>` inside a class whose name ends with `Item` under
-  `ui/canvas/items/`. Construction, the command lifecycle (`execute`, `undo`, `redo`,
-  `_apply`, `apply_state`, `from_dict`), the command modules, reached operations and a
-  documented transient/cache prefix list are excluded. The rule errs towards counting. The
-  widening measured **116 keys**; they are recorded, not routed, and the audit's new
-  section lists them. The dead `_show_properties_dialog` methods were checked for callers
-  and left alone only where a caller exists (none did).
-- **Every operation parameter is reachable or declared GUI-only (#1176 P1-10).** G4 now
-  requires that each parameter of every `@operation` is passed by at least one tool or listed
-  in `core.operations.GUI_ONLY_KWARGS` with its reason, and that every listed name is a
-  parameter some operation takes. The check found four undeclared parameters and one dead
-  entry: `add_plant_list_entry`/`set_favorite` took a finished species record under `species`
-  (the name other tools pass as an agent's species name), renamed to `species_record_data`
-  and listed; `delete_object`'s `delete_contained_plants` (the delete dialog's answer) and
-  `set_3d_walk`'s `preserve_pending_walk` (the toolbar's leave-walk state) are listed with
-  their reasons; the dead `prompts` entry was removed. The agent-side gap for
-  `delete_contained_plants` (the tool should be able to choose) is #1252. Section 8.38 and the
-  `ogp-agent-parity` skill state that adding to the table is a visible review change.
-- **Scanner allow-lists are label-gated (#1177 P2 #5).** `NOT_A_CHOICE`,
-  `GUI_ONLY_KWARGS`, `NOT_MANAGER_RECEIVERS`, `FOREIGN_RECEIVERS`, `NOT_STORE_MODULES` and
-  each surface's `readers` may not grow against the base without the owner's
-  `agent-parity-exemption` label. The PR that introduces the rule records its own entries
-  under `introduced_allow_list_entries` in the baseline, with the reason in the PR body; a
-  later addition fails until the label is applied.
-- **A widened scan's new keys are a review record, not a raise (#1176).** A key absent from
-  the base is accepted by the pull-request rule only when `widened_scan_keys` lists it, and
-  `--update-baseline` writes that record. Existing numbers still never rise.
-- **G5 asserts the plan hash, not only the undo depth (#1177 P2 #8).** A not-undoable
-  operation whose effect is not `plan_write` must leave the plan unchanged; a read must leave
-  the plan, the app-wide libraries and every stored setting unchanged. Two accepted
-  exceptions: `save_plan` prunes stale prices as maintenance (owner decision 2026-12-02;
-  the operation's reason says so) and `create_season` links the new season file. The plan
-  comparison ignores `agent_meta.is_dirty`, `metadata.modified`, `agent_meta.as_of_date` (the
-  shared clock, ADR-053) and `agent_meta.active_layer_id` (a view choice persisted for
-  reopening), each with its reason in the harness.
-- **The remaining P2 items in this change.** The Preferences API "Test" buttons run the
-  network call on a daemon thread polled by a timer (#15, no 10 s freeze). A bridge call that
-  times out **before it starts** is cancelled, so a write cannot land after its caller was
-  told the app was busy; a call already running finishes and its result is discarded (#16,
-  section 8.19). `scripts/check_import_boundaries.py` counts function-level cross-layer
-  imports under a shrink-only budget of **350** today, after the double-counting of nested
-  functions was removed (#17). The Linux-only mypy allowance for
-  `services/agent/render.py` was removed after the file came out clean (#18).
-- **Pinned by:** `tests/unit/test_agent_parity.py` (each widened signal, each event override,
-  `declare_event` and its malformed forms, the four flat-write routes, the exclusions, the
-  widening record, the allow-list label gate, the GUI-only-by-design list),
-  `tests/unit/test_agent_parity_tools.py` (an undeclared parameter fails, a listed one
-  passes, a dead entry fails, a spread call covers the operation),
-  `tests/unit/test_agent_api_bridge.py` (a timed-out call never runs later),
-  `tests/ui/test_preferences_dialog.py` (the main thread is not blocked),
-  `tests/unit/test_import_boundaries.py` (function-level counts and the shrink-only budget),
-  and `tests/parity/` (the plan, library and settings assertions).
+- **Scanner allow-lists are label-gated (P2 #5).** `NOT_A_CHOICE`, `GUI_ONLY_KWARGS`,
+  `NOT_MANAGER_RECEIVERS`, `FOREIGN_RECEIVERS`, `NOT_STORE_MODULES`, each surface's
+  `readers` and the new `GUI_ONLY_BY_DESIGN` list may not grow against the base without the
+  owner's `agent-parity-exemption` label. `compare_allow_lists` reads the **base and head
+  source** (never a file in the pull request's baseline), so a PR cannot approve its own
+  entries; a list absent on the base is a new file, reviewed once, then gated.
+- **G5 asserts the plan hash, not only the undo depth (P2 #8).** A not-undoable operation
+  whose effect is not `plan_write` must leave the plan unchanged; a read must leave the
+  plan, the app-wide libraries and every stored setting unchanged. Two accepted exceptions:
+  `save_plan` prunes stale prices as maintenance (owner decision 2026-12-02; the operation's
+  reason says so) and `create_season` links the new season file. The plan comparison ignores
+  `agent_meta.is_dirty`, `metadata.modified`, `agent_meta.as_of_date` (the shared clock,
+  ADR-053) and `agent_meta.active_layer_id` (a view choice persisted for reopening), each
+  with its reason in the harness.
+- **The Preferences API "Test" buttons run the network call on a daemon thread polled by a
+  timer (P2 #15).** No 10-second freeze; the dialog cleans up on close, accept and reject,
+  and a second click does not start a second call.
+- **A bridge call that times out before it starts is cancelled (P2 #16).** The queued slot
+  claims the future with `set_running_or_notify_cancel()` before running the callable, so a
+  timed-out write cannot land later; a call already running finishes and its result is
+  discarded. Section 8.19 states the boundary.
+- **Function-level cross-layer imports have a shrink-only budget (P2 #17).**
+  `scripts/check_import_boundaries.py` counts them (350 today, in
+  `quality/import-boundaries-baseline.json`); `--count` lists the per-file counts and
+  `--update-baseline` only lowers the total.
+- **The Linux-only mypy allowance for `services/agent/render.py` is removed (P2 #18)** after
+  the file came out clean.
+- **The documentation-only P2 notes:** the GUI-only-by-design list (§8.38), the accepted
+  callout asymmetry (`box_dx`/`box_dy`), the remaining gate holes in one place, and
+  `save_plan`'s prune in the operation's reason.
+- **Pinned by:** `tests/unit/test_agent_parity.py` (allow-list growth needs the label, a
+  shrink passes, the GUI-only-by-design list), `tests/unit/test_agent_api_bridge.py` (a
+  timed-out call never runs later), `tests/ui/test_preferences_dialog.py` (the main thread is
+  not blocked and a closed dialog is not touched), `tests/unit/test_import_boundaries.py`
+  (the function-level count and the shrink-only budget), and `tests/parity/` (the plan,
+  library and settings assertions).
+
+The wider gate work of #1176 (P1-10, P1-11, P1-12) is NOT part of this change: the
+pull-request rule refuses new keys in a present baseline section without the owner's label,
+and the issue's instruction is to stop and report rather than weaken the gate. The findings
+and the measured numbers remain on #1176 for a PR that carries the label or a new section.

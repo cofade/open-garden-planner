@@ -28,10 +28,9 @@ own frost dates. This ADR records that model and the rejected alternatives.
 **Decision**:
 
 1. **Visibility is advisory, never a default filter.** Every record stays visible and
-   findable in the catalogue, the gallery and search. A record whose `regions` is non-empty
-   and does not match the plan's region carries an informational badge that names the
-   region. Records without `regions`, custom species and online-sourced species are
-   unbadged. One rule serves every surface.
+   findable in the catalogue, the gallery and search. A record with a non-empty `regions` shows
+   its region as an informational badge; records without `regions`, custom species and
+   online-sourced species are unbadged. One rule serves every surface.
 2. **An opt-in "my region only" filter**, off by default, narrows the catalogue and gallery
    search. Its state is UI state, not plan data. With it off, no record is filtered out.
 3. **A plan's region is a derived suggestion with an explicit override.** Persist `region`

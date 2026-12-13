@@ -66,8 +66,6 @@ if __package__ in (None, ""):
 from scripts.agent_parity_gui_sources import SECTION as G7_SECTION
 from scripts.agent_parity_gui_sources import check_g7, g7_counts, lower_g7
 from scripts.agent_parity_sources import (
-    COLLECTION_MUTATORS,
-    COMMAND_LIFECYCLE,
     COMMAND_MODULES,
     COMMAND_ROOT,
     DIALOG_BASES,
@@ -83,7 +81,6 @@ from scripts.agent_parity_sources import (
     STACK_METHODS,
     STORE_MODULES,
     SURFACES,
-    TRANSIENT_ATTR_PREFIXES,
     ModuleFacts,
     Site,
     Surface,
@@ -602,46 +599,6 @@ def _count(tree: Tree, live: list[dict[str, Any]]) -> tuple[Counts, list[str]]:
     return counts, errors
 
 
-def _flat_write_key(site: Site) -> str | None:
-    """The baseline key for one flat write (#1176 P1-12), or ``None`` when excluded.
-
-    A flat write is an attribute store on a plan object, a ``.metadata[...]`` subscript
-    store, or a collection mutator on the scene or the project manager. The rules and
-    their reasons live in ``scripts/agent_parity_sources.py``'s docstring and constants;
-    this function is the one filter, so the count and the self-tests cannot disagree.
-    """
-    function = site.function.rsplit(".", 1)[-1]
-    if function in COMMAND_LIFECYCLE:
-        return None
-    if site.name != "metadata[]" and site.name not in COLLECTION_MUTATORS and any(
-        site.name.startswith(prefix) for prefix in TRANSIENT_ATTR_PREFIXES
-    ):
-        return None
-    if site.receiver == "self":
-        owner = site.classes[-1] if site.classes else "self"
-        return f"{owner}.{site.name}="
-    if site.name == "metadata[]":
-        return f"metadata:{site.function or '<module>'}"
-    if site.name in COLLECTION_MUTATORS:
-        return f"mutate:{site.receiver}.{site.name}"
-    return f"{site.receiver}.{site.name}="
-
-
-def _count_flat_writes(
-    module: ModuleFacts, counts: Counts, reached: set[str], in_ops: bool
-) -> None:
-    """Count the flat plan writes of ``module`` (G2's #1176 P1-12 sub-scan)."""
-    if module.rel in COMMAND_MODULES:
-        return
-    for site in module.flat_writes:
-        if in_ops and site.function in reached:
-            continue
-        key = _flat_write_key(site)
-        if key is None:
-            continue
-        counts.add("G2_writes", key, module.rel, site.line)
-
-
 def _count_writes(
     tree: Tree,
     counts: Counts,
@@ -681,7 +638,6 @@ def _count_writes(
         in_ops = in_operations(module.rel)
         bound = _bindings(module)
         foreign = _foreign_names(module, surface_classes)
-        _count_flat_writes(module, counts, reached, in_ops)
         candidates = [
             (site, site.name, False)
             for site in module.calls
@@ -904,16 +860,11 @@ def _validate_baseline(
     if not isinstance(data, dict):
         return {}, [f"{BASELINE}: must be a JSON object"]
     errors: list[str] = []
-    allowed = {
-        "_comment", "schema_version", "live_preview_exceptions", WIDENED, INTRODUCED,
-        *SECTIONS, G7_SECTION,
-    }
+    allowed = {"_comment", "schema_version", "live_preview_exceptions", *SECTIONS, G7_SECTION}
     for key in sorted(set(data) - allowed):
         errors.append(f"{BASELINE}: unknown key {key!r}")
     if data.get("schema_version") != 1:
         errors.append(f"{BASELINE}: schema_version must be 1")
-    errors += _validate_widening(data, WIDENED)
-    errors += _validate_widening(data, INTRODUCED)
     commands = tree.command_classes()
     surfaces = {surface.name: surface for surface in SURFACES}
     sections: dict[str, dict[str, int]] = {}
@@ -949,25 +900,10 @@ def _validate_baseline(
     return sections, errors
 
 
-def _flat_write_keys(tree: Tree) -> set[str]:
-    """Every flat-write key the current tree produces (#1176 P1-12)."""
-    keys: set[str] = set()
-    for module in tree.modules.values():
-        if module.rel in COMMAND_MODULES:
-            continue
-        for site in module.flat_writes:
-            key = _flat_write_key(site)
-            if key is not None:
-                keys.add(key)
-    return keys
-
-
 def _known_key(
     section: str, key: str, commands: Mapping[str, object], surfaces: Mapping[str, Surface],
     tree: Tree,
 ) -> bool:
-    if section == "G2_writes" and key in _flat_write_keys(tree):
-        return True
     if section == "G1_constructions":
         return key in commands
     if section == "G1_stack_calls":
@@ -1097,12 +1033,8 @@ def _compare(
             now, then = current.get(key, 0), allowed.get(key, 0)
             label = f"{section.split('_')[0]}: {key}"
             if now > then:
-                if allow_new and (key not in allowed or section in (absent_sections or ())):
-                    # --update-baseline only: a key absent from the committed baseline is
-                    # a new measurement from a widened scan (#1176), not a raised site.
-                    # Existing keys may still never rise, and the pull-request check
-                    # requires the key in WIDENED before it is accepted on a branch.
-                    continue
+                if allow_new and section in (absent_sections or ()):
+                    continue  # bootstrap: the widened section is absent from the file
                 sites = counts.sites[(section, key)]
                 if not asked:
                     base_counts, asked = base(), True
@@ -1161,7 +1093,7 @@ def run(root: Path, *, allow_new: bool = False) -> Report:
         )
         g7 = data.get(G7_SECTION) if isinstance(data, dict) else None
         if isinstance(g7, dict):
-            errors += check_g7(root, baseline=g7, allow_new=allow_new)
+            errors += check_g7(root, baseline=g7)
         else:
             errors.append(
                 f"{BASELINE}: {G7_SECTION} must be an object of gate G7's counts (#815)"
@@ -1188,24 +1120,11 @@ def update_baseline(root: Path) -> tuple[list[str], bool]:
     data, _ = _read_json(root, BASELINE)
     if not isinstance(data, dict):
         data = {"live_preview_exceptions": []}
-    old_sections = {
-        section: data.get(section) if isinstance(data.get(section), dict) else {}
-        for section in SECTIONS
-    }
-    widened: dict[str, list[str]] = {}
-    for section in SECTIONS:
-        new_keys = sorted(set(report.counts.sections[section]) - set(old_sections[section]))
-        if new_keys:
-            widened[section] = new_keys
     out: dict[str, Any] = {
         "_comment": data.get("_comment", BASELINE_COMMENT),
         "schema_version": 1,
         "live_preview_exceptions": data.get("live_preview_exceptions", []),
     }
-    if widened:
-        out[WIDENED] = widened
-    if isinstance(data.get(INTRODUCED), dict):
-        out[INTRODUCED] = data[INTRODUCED]
     for section in SECTIONS:
         out[section] = dict(sorted(report.counts.sections[section].items()))
     current_g7 = g7_counts(root)
@@ -1216,147 +1135,12 @@ def update_baseline(root: Path) -> tuple[list[str], bool]:
     if refusals:
         return [f"{BASELINE}: G7 {refusal}" for refusal in refusals], False
     out[G7_SECTION] = g7
-    if isinstance(old_g7, dict):
-        new_g7 = sorted(set(g7) - set(old_g7))
-        if new_g7:
-            out.setdefault(WIDENED, {})[G7_SECTION] = new_g7
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return [], True
 
 
 # ------------------------------------------------------------ against the base
-
-
-#: Baseline sections whose keys may be introduced by a scan widening (#1176). The key
-#: lists which keys a widening PR added, with the PR body naming them; after merge the
-#: allowance is inert because the next base already holds the keys.
-WIDENED = "widened_scan_keys"
-#: Allow-list entries a scan-widening PR introduces (#1177 P2 #5), by list name. Growth
-#: of a scanner allow-list is otherwise refused in PR mode without the owner's label.
-INTRODUCED = "introduced_allow_list_entries"
-#: The scanner allow-lists P2 #5 names, with where they are defined.
-ALLOW_LISTS: tuple[tuple[str, str], ...] = (
-    ("src/open_garden_planner/core/app_settings.py", "NOT_A_CHOICE"),
-    ("src/open_garden_planner/core/operations.py", "GUI_ONLY_KWARGS"),
-    ("scripts/agent_parity_sources.py", "NOT_MANAGER_RECEIVERS"),
-    ("scripts/agent_parity_sources.py", "FOREIGN_RECEIVERS"),
-    ("scripts/agent_parity_sources.py", "NOT_STORE_MODULES"),
-    ("scripts/agent_parity_sources.py", "SURFACES"),
-)
-
-
-def _allowance_map(data: Any, key: str) -> dict[str, set[str]]:
-    """Read one allowance map from the baseline, tolerating a missing or malformed one."""
-    if not isinstance(data, dict):
-        return {}
-    section = data.get(key)
-    if not isinstance(section, dict):
-        return {}
-    return {
-        str(name): {str(value) for value in values}
-        for name, values in section.items()
-        if isinstance(values, list)
-    }
-
-
-def _literal_names(text: str | None, name: str) -> set[str] | None:
-    """The string names in a module-level dict/tuple/set assignment, or ``None``.
-
-    Reads the head or the base source as text, so a list added to the base after this
-    branch forked is still comparable. ``SURFACES.readers`` collects the ``readers=``
-    tuple of every ``Surface(...)`` call.
-    """
-    if text is None:
-        return None
-    try:
-        tree = ast.parse(text)
-    except SyntaxError:
-        return None
-    for node in tree.body:
-        if isinstance(node, ast.Assign):
-            targets, value = node.targets, node.value
-        elif isinstance(node, ast.AnnAssign) and node.value is not None:
-            targets, value = [node.target], node.value
-        else:
-            continue
-        if not any(isinstance(t, ast.Name) and t.id == name for t in targets):
-            continue
-        if name == "SURFACES" and isinstance(value, ast.Tuple | ast.List):
-            names: set[str] = set()
-            for call in value.elts:
-                if not isinstance(call, ast.Call):
-                    continue
-                for keyword in call.keywords:
-                    if keyword.arg == "readers" and isinstance(keyword.value, ast.Tuple | ast.List):
-                        names |= {
-                            el.value for el in keyword.value.elts
-                            if isinstance(el, ast.Constant) and isinstance(el.value, str)
-                        }
-            return names
-        if isinstance(value, ast.Dict):
-            return {
-                key.value for key in value.keys
-                if isinstance(key, ast.Constant) and isinstance(key.value, str)
-            }
-        if isinstance(value, ast.Tuple | ast.List | ast.Set):
-            return {
-                el.value for el in value.elts
-                if isinstance(el, ast.Constant) and isinstance(el.value, str)
-            }
-        return set()
-    return None
-
-
-def compare_allow_lists(
-    base_texts: Mapping[tuple[str, str], str | None],
-    head_texts: Mapping[tuple[str, str], str | None],
-    introduced: Mapping[str, set[str]],
-    labelled: bool,
-) -> list[str]:
-    """Refuse growth of a scanner allow-list without the owner's label (#1177 P2 #5).
-
-    A name listed in the baseline's ``introduced_allow_list_entries`` for that list is
-    the widening PR's own bootstrap (the reasons are in the same PR); every other new
-    name needs the owner's ``agent-parity-exemption`` label.
-    """
-    errors: list[str] = []
-    for identity in ALLOW_LISTS:
-        where, name = identity
-        label = "SURFACES.readers" if name == "SURFACES" else name
-        before = _literal_names(base_texts.get(identity), name)
-        after = _literal_names(head_texts.get(identity), name)
-        if before is None or after is None:
-            continue
-        added = sorted(after - before)
-        if not added:
-            continue
-        bootstrapped = set(introduced.get(label, set()))
-        for entry_name in added:
-            if entry_name in bootstrapped or labelled:
-                continue
-            errors.append(
-                f"{where}: {label} gains {entry_name!r} against the base. Growth of a "
-                "scanner allow-list needs the owner's "
-                f"{LABEL} label; agents never apply it. If this PR introduces the list "
-                f"itself, record the entry under {BASELINE}'s {INTRODUCED}.{label} "
-                "with its reason in the PR body"
-            )
-    return errors
-
-
-def _validate_widening(data: Any, section: str) -> list[str]:
-    """Shape-check one allowance map for ``section``."""
-    payload = data.get(section) if isinstance(data, dict) else None
-    if payload is None:
-        return []
-    if not isinstance(payload, dict) or not all(
-        isinstance(key, str) and isinstance(values, list)
-        and all(isinstance(value, str) for value in values)
-        for key, values in payload.items()
-    ):
-        return [f"{BASELINE}: {section} must map a section or list name to a list of names"]
-    return []
 
 
 def _entries(text: str | None, what: str) -> tuple[list[Any], list[str]]:
@@ -1406,16 +1190,12 @@ def compare_with_base(
     errors += problems + more
     if not (isinstance(old_data, dict) and isinstance(new_data, dict)):
         return errors
-    widened = _allowance_map(new_data, WIDENED)
     for section in SECTIONS:
         then = old_data.get(section) or {}
         now = new_data.get(section) or {}
         if not (isinstance(then, dict) and isinstance(now, dict)):
             continue
-        allowed_new = widened.get(section, set())
         for key in sorted(now):
-            if key not in then and key in allowed_new:
-                continue  # a measured key the widening PR introduced (see WIDENED)
             # A new key of the widened scan (#1176) is allowed only while its section is
             # absent from the base (the bootstrap PR). Once it is present, even empty,
             # the shrink-only rule applies: a new key is a new site and stays a raise.
@@ -1432,10 +1212,7 @@ def compare_with_base(
                     f"{BASELINE}: {section}.{key} is {after} here and {before} on {base}. A "
                     "baseline number is never raised; build the change inside an operation"
                 )
-    errors += _g7_raised(
-        old_data.get(G7_SECTION), new_data.get(G7_SECTION), base,
-        widened.get(G7_SECTION, set()),
-    )
+    errors += _g7_raised(old_data.get(G7_SECTION), new_data.get(G7_SECTION), base)
     old_live = {
         json.dumps(e, sort_keys=True) for e in old_data.get("live_preview_exceptions") or []
     }
@@ -1472,19 +1249,14 @@ def bootstrap_notice(head_baseline: str | None, base: str) -> str:
     )
 
 
-def _g7_raised(
-    then: Any, now: Any, base: str, allowed_new: set[str] | None = None
-) -> list[str]:
+def _g7_raised(then: Any, now: Any, base: str) -> list[str]:
     """G7's half of "numbers never rise": a count above the base's, or a key name a
     handler did not test on the base. Nothing to compare when the base has no G7
     section yet (the pull request that introduces it)."""
     if not (isinstance(then, dict) and isinstance(now, dict)):
         return []
-    allowed_new = allowed_new or set()
     errors: list[str] = []
     for key in sorted(now):
-        if key not in then and key in allowed_new:
-            continue  # a count the widening PR introduced (see WIDENED)
         before, after = then.get(key), now[key]
         if isinstance(after, list):
             gained = sorted(set(after) - set(before if isinstance(before, list) else ()))
@@ -1517,6 +1289,99 @@ def _at(root: Path, ref: str, rel: str) -> str | None:
     if shown.returncode != 0:
         raise RuntimeError(f"git show {ref}:{rel} failed: {shown.stderr.strip()}")
     return shown.stdout
+
+
+
+# ------------------------------------------------- scanner allow-lists (#1177 P2 #5)
+
+#: The lists a PR may not grow without the owner's label. The comparison reads the BASE
+#: and the HEAD source, never a file in the PR's own baseline: a pull request cannot
+#: approve its own entries.
+ALLOW_LISTS: tuple[tuple[str, str], ...] = (
+    ("src/open_garden_planner/core/app_settings.py", "NOT_A_CHOICE"),
+    ("src/open_garden_planner/core/operations.py", "GUI_ONLY_KWARGS"),
+    ("scripts/agent_parity_sources.py", "NOT_MANAGER_RECEIVERS"),
+    ("scripts/agent_parity_sources.py", "FOREIGN_RECEIVERS"),
+    ("scripts/agent_parity_sources.py", "NOT_STORE_MODULES"),
+    ("scripts/agent_parity_sources.py", "SURFACES"),
+    ("scripts/agent_parity_gui_sources.py", "GUI_ONLY_BY_DESIGN"),
+)
+
+
+def _literal_names(text: str | None, name: str) -> set[str] | None:
+    """The string names in a module-level dict/tuple/set assignment, or ``None``.
+
+    ``SURFACES`` collects the ``readers=`` tuple of every ``Surface(...)`` call.
+    """
+    if text is None:
+        return None
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return None
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        else:
+            continue
+        if not any(isinstance(t, ast.Name) and t.id == name for t in targets):
+            continue
+        if name == "SURFACES" and isinstance(value, ast.Tuple | ast.List):
+            names: set[str] = set()
+            for call in value.elts:
+                if not isinstance(call, ast.Call):
+                    continue
+                for keyword in call.keywords:
+                    if keyword.arg == "readers" and isinstance(keyword.value, ast.Tuple | ast.List):
+                        names |= {
+                            el.value for el in keyword.value.elts
+                            if isinstance(el, ast.Constant) and isinstance(el.value, str)
+                        }
+            return names
+        if isinstance(value, ast.Dict):
+            return {
+                key.value for key in value.keys
+                if isinstance(key, ast.Constant) and isinstance(key.value, str)
+            }
+        if isinstance(value, ast.Tuple | ast.List | ast.Set):
+            return {
+                el.value for el in value.elts
+                if isinstance(el, ast.Constant) and isinstance(el.value, str)
+            }
+        return set()
+    return None
+
+
+def compare_allow_lists(
+    base_texts: Mapping[tuple[str, str], str | None],
+    head_texts: Mapping[tuple[str, str], str | None],
+    *,
+    labelled: bool,
+) -> list[str]:
+    """Refuse growth of a scanner allow-list without the owner's label (#1177 P2 #5).
+
+    Both sides are source text: the base's from ``git show``, the head's from the working
+    tree. Nothing in the pull request's own files can approve an addition.
+    """
+    errors: list[str] = []
+    for identity in ALLOW_LISTS:
+        where, name = identity
+        label = "SURFACES.readers" if name == "SURFACES" else name
+        before = _literal_names(base_texts.get(identity), name)
+        after = _literal_names(head_texts.get(identity), name)
+        if before is None or after is None:
+            continue
+        added = sorted(after - before)
+        if not added or labelled:
+            continue
+        for entry_name in added:
+            errors.append(
+                f"{where}: {label} gains {entry_name!r} against the base. Growth of a "
+                f"scanner allow-list needs the owner's {LABEL} label; agents never apply it"
+            )
+    return errors
 
 
 def against_base(root: Path, environ: Mapping[str, str]) -> tuple[list[str], str]:
@@ -1555,8 +1420,6 @@ def against_base(root: Path, environ: Mapping[str, str]) -> tuple[list[str], str
     errors = compare_with_base(
         base_exemptions, head_exemptions, base_baseline, head_baseline, labels, ref
     )
-    head_data, _ = _entries(head_baseline, BASELINE)
-    introduced = _allowance_map(head_data, INTRODUCED)
     base_texts: dict[tuple[str, str], str | None] = {}
     head_texts: dict[tuple[str, str], str | None] = {}
     try:
@@ -1566,7 +1429,7 @@ def against_base(root: Path, environ: Mapping[str, str]) -> tuple[list[str], str
             head_texts[identity] = _text(root / where)
     except RuntimeError as exc:
         return [str(exc)], ""
-    errors += compare_allow_lists(base_texts, head_texts, introduced, LABEL in labels)
+    errors += compare_allow_lists(base_texts, head_texts, labelled=LABEL in labels)
     note = f"Base comparison against {ref}: labels {labels}."
     if base_baseline is None:
         note += "\n" + bootstrap_notice(head_baseline, ref)

@@ -1,0 +1,46 @@
+"""The two measurement scripts of #1109 and #1182 answer without a live client."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import scripts.measure_agent_tool_context as context
+import scripts.measure_coverage_map_selection as replay
+
+
+def test_the_surface_measurement_counts_definitions_and_names(tmp_path: Path) -> None:
+    surface = tmp_path / "surface.json"
+    surface.write_text(
+        json.dumps(
+            {
+                "configurations": {
+                    "full": {
+                        "tools": [
+                            {"name": "one", "description": "a", "inputSchema": {}},
+                            {"name": "two", "description": "b", "inputSchema": {}},
+                        ]
+                    },
+                    "read": {
+                        "tools": [{"name": "one", "description": "a", "inputSchema": {}}]
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    measured = context.measure(surface)
+    assert measured["full"]["tools"] == 2
+    assert measured["read"]["tools"] == 1
+    assert measured["full"]["definition_chars"] > measured["full"]["name_chars"] > 0
+    assert measured["full"]["definition_tokens_est"] == (
+        measured["full"]["definition_chars"] // context.CHARS_PER_TOKEN
+    )
+
+
+def test_the_replay_reports_no_rows_without_merged_prs(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(replay, "merged_prs", lambda _root, _count: [])
+    result = replay.measure(tmp_path, 0, None)
+    assert result["prs"] == 0
+    assert result["rows"] == []
+    assert result["map_used"] is False
