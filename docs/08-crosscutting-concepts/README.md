@@ -1537,16 +1537,11 @@ the operation it triggers, or why it changes no data. Build it through
 | `menu.addAction(self.tr("Go"))` | `menu.addAction(bind_action(self.tr("Go"), op="go", parent=menu, triggered=...))` |
 | `self.button.clicked.connect(self._zoom)` | `bind_signal(self.button.clicked, self._zoom, view_only="Zooms the view.")` |
 | `if event.key() == Qt.Key.Key_F:` in a handler | `if event.key() == declare_key("View.keyPressEvent", Qt.Key.Key_F, view_only="Frames the selection."):` |
-| `def wheelEvent(self, event): ...` that changes no data | `def wheelEvent(self, event): declare_event("View.wheelEvent", view_only="Zooms the view.")` |
 
 - **Exactly one of `op=` or `view_only=`, as a string literal.** `op` names an operation in
   `core.operations.OPERATIONS` (a test checks it); `view_only` is a non-empty English reason
   for reviewers, never translated. Both, neither, a blank reason or a computed value fails the
-  gate. G7 counts 27 input signals and the five widget event overrides
-  (`mousePressEvent`, `mouseReleaseEvent`, `mouseDoubleClickEvent`, `dropEvent`, `wheelEvent`);
-  a handler that writes nothing may call `declare_event("Class.method", view_only=...)` as its
-  first statement, and a handler that writes plan data stays counted until its write is routed
-  through an operation (#1176 P1-11). An entry that opens a window is view-only when the window's writes are declared or
+  gate. An entry that opens a window is view-only when the window's writes are declared or
   counted at its own controls (Preferences: its Save is the counted write). Arming a tool is
   view-only only for a tool that does not prompt on activation: Fillet and Chamfer open a
   prompt that writes the tool's memory, so their buttons stay counted

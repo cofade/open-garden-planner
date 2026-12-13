@@ -26,19 +26,14 @@ input and calls the SAME operation by name. There is never a second copy of the 
 one stack (`CommandManager`); only `execute(cmd)` or `register_applied(cmd)` add one.
 *Scene frame*: centimetres, origin south-west, x east, **y north**.
 
-**What G1-G7 count since #1176/#1177.** G7 counts 27 input signals and the five widget
-event overrides (`mousePressEvent`, `mouseReleaseEvent`, `mouseDoubleClickEvent`,
-`dropEvent`, `wheelEvent`); a handler that writes nothing declares
-`declare_event("Class.method", view_only="...")`, a data-changing one stays counted. G2 counts
-flat plan writes too: an attribute store on `item`/`scene`/`project_manager`, a
-`.metadata[...]` store, a collection mutator on a plan list, and an item writing its own field
-(the documented transient prefixes and the command lifecycle are excluded). G4 requires every
-operation parameter to be passed by a tool or listed in `GUI_ONLY_KWARGS` with its reason, and
-refuses a dead entry there. A widened scan records its new keys under `widened_scan_keys` in
-the baseline; growth of a scanner allow-list needs the owner's `agent-parity-exemption` label.
-G5 also asserts that a not-undoable view/file/app-data operation leaves the plan unchanged and
-that a read leaves the libraries and settings unchanged. The full rules: section 8.38 and the
-ADR-084 addendum.
+**What changed since #1177.** Growth of a scanner allow-list (`GUI_ONLY_KWARGS`,
+`NOT_A_CHOICE`, `NOT_MANAGER_RECEIVERS`, `FOREIGN_RECEIVERS`, `NOT_STORE_MODULES`, a
+surface's `readers`, `GUI_ONLY_BY_DESIGN`) needs the owner's `agent-parity-exemption` label;
+the comparison reads the base and head source, so a PR cannot approve its own entries. G5
+also asserts that a not-undoable view/file/app-data operation leaves the plan unchanged and
+that a read leaves the libraries and settings unchanged. #1176's widened G7/G2/G4 scans are
+not in the tree yet: new keys in a present baseline section need the label. The full rules:
+section 8.38 and the ADR-084 addendum.
 
 **How a call travels.** Tool handler -> `providers.call("name", param=value, ...)` (named
 arguments only; a positional value is a `TypeError`; `providers` is the app's
