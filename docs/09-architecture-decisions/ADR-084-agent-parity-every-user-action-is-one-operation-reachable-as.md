@@ -2134,7 +2134,8 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
   (the name other tools pass as an agent's species name), renamed to `species_record_data`
   and listed; `delete_object`'s `delete_contained_plants` (the delete dialog's answer) and
   `set_3d_walk`'s `preserve_pending_walk` (the toolbar's leave-walk state) are listed with
-  their reasons; the dead `prompts` entry was removed. Section 8.38 and the
+  their reasons; the dead `prompts` entry was removed. The agent-side gap for
+  `delete_contained_plants` (the tool should be able to choose) is #1252. Section 8.38 and the
   `ogp-agent-parity` skill state that adding to the table is a visible review change.
 - **Scanner allow-lists are label-gated (#1177 P2 #5).** `NOT_A_CHOICE`,
   `GUI_ONLY_KWARGS`, `NOT_MANAGER_RECEIVERS`, `FOREIGN_RECEIVERS`, `NOT_STORE_MODULES` and
