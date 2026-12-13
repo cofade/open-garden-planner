@@ -995,7 +995,7 @@ class PreferencesDialog(QDialog):
                 self,
                 self.tr("Test Error"),
                 self.tr("Error testing {api}: {error}").format(
-                    api=self._api_test_client_name.capitalize(), error=str(error)
+                    api=self._api_test_client_name, error=str(error)
                 ),
             )
             return

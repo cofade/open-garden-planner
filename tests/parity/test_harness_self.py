@@ -198,6 +198,7 @@ def test_every_break_names_a_registered_operation_of_the_declared_kind() -> None
     assert OPERATIONS["rename_layer"].undo == "one_step"
     assert OPERATIONS["create_layer"].undo == "one_step"
     assert OPERATIONS["set_active_layer"].undo == "not_undoable"
+    assert OPERATIONS["snapshot"].effect == "read"
 
 
 def test_the_harness_fails_on_every_planted_break(

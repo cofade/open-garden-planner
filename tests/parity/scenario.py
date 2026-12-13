@@ -193,7 +193,7 @@ def _succeed(
             and not (set(specs_names) & DOCUMENT_BOUNDARY_TOOLS)
         ):
             # #1177 P2 #8: a view, file, app-data or network operation must not change
-            # the plan behind an undo step. ``save_plan`` is the one declared exception:
+            # the plan behind an undo step. The two document-boundary tools are the declared
             # it prunes stale prices as maintenance (owner decision 2026-12-02 on P2
             # #12, recorded in ADR-084 and the operation's reason).
             changed = plan_diff(
