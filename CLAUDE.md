@@ -101,6 +101,7 @@ Architecture documentation follows arc42 in `docs/`. This project uses **continu
 | Functional requirements (FR-*) | `docs/functional-requirements/` (generated index) |
 | Architecture decisions (ADRs) | `docs/09-architecture-decisions/` |
 | Glossary | `docs/12-glossary/README.md` |
+| ID → definition, pinning test and code chain | `scripts/knowledge_graph.py refs <ID>` / `chain PF-...` (ADR-090) |
 | GitHub wiki sources and publication | `docs/wiki/README.md` (sources in `docs/wiki/`; separate checkout `../open-garden-planner.wiki/`) |
 
 ### Skill Library (`.claude/skills/` and `.agents/skills/`)

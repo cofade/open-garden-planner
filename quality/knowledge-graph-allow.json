@@ -1,0 +1,34 @@
+[
+  {
+    "id": "ADR-099",
+    "reason": "A deliberate fake ADR in tests/unit/test_skill_citations.py's planted-violation test: it proves the citation gate detects a reference to an ADR that does not exist. It is never a real decision record."
+  },
+  {
+    "id": "ADR-999",
+    "reason": "A deliberate fake ADR in tests/unit/test_skill_citations.py's planted-violation test, as ADR-099. It must not resolve."
+  },
+  {
+    "id": "FR-OTHER-01",
+    "reason": "A fixture requirement in tests/unit/test_fr_topic_files.py's temporary topic tree. The test builds its own docs/functional-requirements directory; the id is not part of the shipped catalogue."
+  },
+  {
+    "id": "FR-OTHER-02",
+    "reason": "A fixture requirement in tests/unit/test_fr_topic_files.py, written in the file to prove a nested bullet is refused. Test data, not a product requirement."
+  },
+  {
+    "id": "FR-OTHER-1",
+    "reason": "A fixture requirement id without the two-digit suffix in tests/unit/test_fr_topic_files.py, written to prove the id format is enforced. Test data, not a product requirement."
+  },
+  {
+    "id": "FR-SYMBOL-08",
+    "reason": "The Smart Symbol format requirement, retired with Smart Symbols in #1009 and deliberately not renumbered. ADR-032 keeps the historical reference to the requirement that described the format it removed; the capability no longer exists, so no definition belongs in today's catalogue."
+  },
+  {
+    "id": "ADR-777",
+    "reason": "A deliberate fake ADR in tests/unit/test_knowledge_graph.py, which plants it in a temporary docs tree to prove the gate reports a mention without a definition. It must not resolve."
+  },
+  {
+    "id": "PF-CAN-99",
+    "reason": "A fake pitfall id in tests/unit/test_pitfall_catalogue.py's planted-violation test, used to prove the area-index row check fails. It is not a catalogue entry."
+  }
+]
