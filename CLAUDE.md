@@ -283,12 +283,11 @@ powershell -File smoke.ps1
   "Current work" section, then `git status` and `git log --oneline -20`.
 - Current release: **v1.55.4** (2026-12-13). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- Backlog truth & tooling shipped in v1.55.4 (PR #1253): #1034/#1037 (ADR-090),
-  #1198 (ADR-091), #1177's P2 notes, parts of #1109/#1182/#375.
-- Next: #1177 is split into #1254 (owner decisions) and #1255-#1260 (routing/descriptions);
-  #1176 waits on the owner's gate choice (a new baseline section per widened scan, or a gate
-  change); #1109's numbers follow the first `coverage-map.yml` run on master; #1182 is
-  to be measured with opencode, codex and agy.
+- Backlog truth & tooling shipped in v1.55.4: #1034/#1037 (ADR-090), #1198 (ADR-091),
+  #1177's P2 notes, parts of #1109/#1182/#375.
+- Next: #1177 is split into #1254 (owner decisions) and #1255-#1260; #1176 waits on the
+  owner's gate choice (new baseline section per scan, or a gate change); #1109's numbers
+  follow the first `coverage-map.yml` run; #1182 is to be measured with opencode, codex, agy.
 - Open follow-ups: #855, #1144, #1061, #1223, #804, #1109, #1182, #375, #1176, #1177.
   Owner calls wait on #806, #809, #831 and #1012. New: #1249-#1252, #1254-#1260.
 - Live decisions that constrain the next change:
