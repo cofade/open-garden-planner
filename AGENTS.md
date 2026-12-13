@@ -283,13 +283,13 @@ powershell -File smoke.ps1
   "Current work" section, then `git status` and `git log --oneline -20`.
 - Current release: **v1.55.4** (2026-12-13). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- Backlog truth & tooling shipped in v1.55.4: #1034/#1037 (ADR-090), #1198 (ADR-091),
-  #1177's P2 notes, parts of #1109/#1182/#375.
-- Next: #1177 is split into #1254 (owner decisions) and #1255-#1260; #1176 waits on the
-  owner's gate choice (new baseline section per scan, or a gate change); #1109's numbers
-  follow the first `coverage-map.yml` run; #1182 is to be measured with opencode, codex, agy.
-- Open follow-ups: #855, #1144, #1061, #1223, #804, #1109, #1182, #375, #1176, #1177.
-  Owner calls wait on #806, #809, #831 and #1012. New: #1249-#1252, #1254-#1260.
+- Agent-parity routing package (PR #1263) added `delete_object(delete_contained_plants)`
+  (#1252) and made a drawn polyline one undo step through `create_object` (#1259);
+  #1254/#1256/#1258/#1260 were verified as already satisfied and left for the owner.
+- Next: #1176's two PRs (P1-9/11/12, then P1-10); #1262's plant-lists teardown;
+  #1255's Properties Position routing (design on the issue).
+- Open follow-ups: #855, #1144, #1061, #1223, #804, #1182, #375, #1176, #1177, #1262, #1255.
+  Owner calls wait on #806, #809, #831 and #1012. #1182's option pick is the one open one.
 - Live decisions that constrain the next change:
   - A palm's 3D crown is pinnate (#1209, ADR-064 add. 6, FR-3D-PLANT-09); a type
     change reports `relinked_plant_ids` (#1135, ADR-037/084 addenda).
