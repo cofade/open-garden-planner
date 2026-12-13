@@ -133,6 +133,50 @@ class TestPolylineAutoConstraint:
         assert matches[0].anchor_c is not None
         assert matches[0].anchor_c.item_id == rect.item_id
 
+    def test_a_snapped_polyline_and_its_constraint_are_one_undo_step(
+        self, canvas: CanvasView
+    ) -> None:
+        """#1259: the drawn polyline and the constraint its snap emitted undo together.
+
+        The polyline and its auto-constraints are one gesture, so they are one entry
+        on the stack: a first Ctrl+Z removes both, a redo puts both back. Before
+        #1259 each emitted constraint was an extra step of its own.
+        """
+        rect = RectangleItem(0, 0, 200, 100)
+        canvas.scene().addItem(rect)
+        snap = SnapCandidate(
+            point=QPointF(50, 0),
+            kind=SnapCandidateKind.NEAREST,
+            priority=45,
+            item=rect,
+            source_edge_index=0,
+        )
+        manager = canvas.command_manager
+        depth = manager.undo_depth
+
+        poly = _commit_polyline_with_snap_on_second_vertex(
+            canvas, snap, QPointF(500, 500), QPointF(50, 0)
+        )
+
+        graph = canvas.scene().constraint_graph
+        emitted = [
+            c for c in graph.constraints.values() if c.anchor_a.item_id == poly.item_id
+        ]
+        assert emitted, "the snap emitted no constraint, so this test proves nothing"
+        assert manager.undo_depth == depth + 1, "one gesture is exactly one undo step"
+
+        manager.undo()
+        assert poly.scene() is None, "one undo must remove the polyline too"
+        assert not [
+            c for c in graph.constraints.values() if c.anchor_a.item_id == poly.item_id
+        ], "one undo must remove the constraint too"
+
+        manager.redo()
+        assert poly.scene() is canvas.scene()
+        assert [
+            c for c in graph.constraints.values() if c.anchor_a.item_id == poly.item_id
+        ], "the redo restores the constraint with the polyline"
+
     def test_nearest_snap_on_circle_emits_point_on_circle(
         self, canvas: CanvasView
     ) -> None:

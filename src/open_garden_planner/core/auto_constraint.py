@@ -84,18 +84,47 @@ def emit_for_polyline(
     expressed as a constraint (unsupported source type, missing edge index,
     no previous vertex for a tangent line) are skipped silently.
     """
+    cmds = commands_for_polyline(view, polyline_item, snap_contexts)
+    cmd_manager = getattr(view, "command_manager", None)
+    for cmd in cmds:
+        if cmd_manager is not None:
+            cmd_manager.execute(cmd)
+        else:
+            cmd.execute()
+    if cmds and hasattr(view, "update_dimension_lines"):
+        # The snapped geometry already satisfies every emitted constraint (the
+        # vertex was placed at the snap point), so no solve is needed at
+        # creation — running one would only risk moving geometry off the undo
+        # stack. Just refresh the dimension-line overlay so the new constraints
+        # are visible immediately.
+        view.update_dimension_lines()
+    return len(cmds)
+
+
+def commands_for_polyline(
+    view: CanvasView,
+    polyline_item: QGraphicsItem,
+    snap_contexts: list[SnapCandidate | None],
+) -> list[Any]:
+    """The constraint commands ``emit_for_polyline`` would run, built but NOT run (#1259).
+
+    A drawing tool that places the polyline AND its snap constraints in one gesture
+    must push them as ONE undo step, so it builds ``CreateItemCommand`` and these
+    together in a ``CompoundCommand``. Construction copies no scene state: the
+    anchors are the items' own ``AnchorRef``s, so building them before the polyline
+    is in the scene is safe (the create command runs first).
+    """
     from open_garden_planner.core.commands import AddConstraintCommand
     from open_garden_planner.ui.canvas.items.group_item import is_group_member
 
     graph = _constraint_graph(view)
     if graph is None or not snap_contexts:
-        return 0
+        return []
     polyline_id = getattr(polyline_item, "item_id", None)
     if polyline_id is None or is_group_member(polyline_item):
-        return 0
+        return []
 
-    cmd_manager = getattr(view, "command_manager", None)
-    added = 0
+    commands: list[Any] = []
     for vertex_idx, snap in enumerate(snap_contexts):
         if snap is None or snap.item is None:
             continue
@@ -106,28 +135,17 @@ def emit_for_polyline(
         for ctype, anchor_a, anchor_b, anchor_c, target in _constraints_for_snap(
             snap, source_id, polyline_item, vertex_idx
         ):
-            cmd = AddConstraintCommand(
-                graph=graph,
-                anchor_a=anchor_a,
-                anchor_b=anchor_b,
-                target_distance=target,
-                constraint_type=ctype,
-                anchor_c=anchor_c,
+            commands.append(
+                AddConstraintCommand(
+                    graph=graph,
+                    anchor_a=anchor_a,
+                    anchor_b=anchor_b,
+                    target_distance=target,
+                    constraint_type=ctype,
+                    anchor_c=anchor_c,
+                )
             )
-            if cmd_manager is not None:
-                cmd_manager.execute(cmd)
-            else:
-                cmd.execute()
-            added += 1
-
-    if added > 0 and hasattr(view, "update_dimension_lines"):
-        # The snapped geometry already satisfies every emitted constraint (the
-        # vertex was placed at the snap point), so no solve is needed at
-        # creation — running one would only risk moving geometry off the undo
-        # stack. Just refresh the dimension-line overlay so the new constraints
-        # are visible immediately.
-        view.update_dimension_lines()
-    return added
+    return commands
 
 
 def _constraints_for_snap(
