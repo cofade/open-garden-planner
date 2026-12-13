@@ -116,7 +116,8 @@ current layout if navigation works well.
 |---|---|
 | Pitfall entries | 414 |
 | Body files holding them | 16 |
-| Largest body file | 48 entries, 63.1 KB (`01-canvas-geometry.md`) |
+| Most entries in one body file | 48 (`01-canvas-geometry.md`) |
+| Largest body file by bytes | 63.1 KiB, 45 entries (`07-test-suite-hygiene.md`) |
 | Pinning tests | 736 pins resolving to 313 distinct test files |
 | Nodes the graph exposes per entry | one `PF-*` node, regardless of the body file |
 | Navigation cost of one entry | one `refs PF-…` or `chain PF-…` command |

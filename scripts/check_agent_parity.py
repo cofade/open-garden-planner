@@ -1311,7 +1311,10 @@ ALLOW_LISTS: tuple[tuple[str, str], ...] = (
 def _literal_names(text: str | None, name: str) -> set[str] | None:
     """The string names in a module-level dict/tuple/set assignment, or ``None``.
 
-    ``SURFACES`` collects the ``readers=`` tuple of every ``Surface(...)`` call.
+    ``SURFACES`` collects every ``Surface(name=..., readers=(...))`` pair, qualified by
+    the surface's name (a reader added to another surface is a change even when the word
+    already exists elsewhere). Anything the reader cannot enumerate as string literals
+    returns ``{"<unparseable>"}``: the growth check fails closed instead of skipping.
     """
     if text is None:
         return None
@@ -1328,36 +1331,58 @@ def _literal_names(text: str | None, name: str) -> set[str] | None:
             continue
         if not any(isinstance(t, ast.Name) and t.id == name for t in targets):
             continue
-        if name == "SURFACES" and isinstance(value, ast.Tuple | ast.List):
+        if name == "SURFACES":
+            if not isinstance(value, ast.Tuple | ast.List):
+                return {"<unparseable>"}
             names: set[str] = set()
             for call in value.elts:
-                if not isinstance(call, ast.Call):
-                    continue
-                surface = next(
-                    (
-                        kw.value.value for kw in call.keywords
-                        if kw.arg == "name" and isinstance(kw.value, ast.Constant)
-                    ),
-                    "?",
-                )
+                if not isinstance(call, ast.Call) or call.args:
+                    return {"<unparseable>"}
+                surface: str | None = None
+                readers: ast.expr | None = None
                 for keyword in call.keywords:
-                    if keyword.arg == "readers" and isinstance(keyword.value, ast.Tuple | ast.List):
-                        names |= {
-                            f"{surface}:{el.value}" for el in keyword.value.elts
-                            if isinstance(el, ast.Constant) and isinstance(el.value, str)
-                        }
+                    if keyword.arg is None:
+                        return {"<unparseable>"}
+                    if keyword.arg == "name":
+                        if not (
+                            isinstance(keyword.value, ast.Constant)
+                            and isinstance(keyword.value.value, str)
+                        ):
+                            return {"<unparseable>"}
+                        surface = keyword.value.value
+                    elif keyword.arg == "readers":
+                        readers = keyword.value
+                if surface is None:
+                    return {"<unparseable>"}
+                if readers is None:
+                    continue
+                if not isinstance(readers, ast.Tuple | ast.List):
+                    return {"<unparseable>"}
+                for element in readers.elts:
+                    if not (
+                        isinstance(element, ast.Constant)
+                        and isinstance(element.value, str)
+                    ):
+                        return {"<unparseable>"}
+                    names.add(f"{surface}:{element.value}")
             return names
         if isinstance(value, ast.Dict):
-            return {
-                key.value for key in value.keys
-                if isinstance(key, ast.Constant) and isinstance(key.value, str)
-            }
+            keys: set[str] = set()
+            for key in value.keys:
+                if not (isinstance(key, ast.Constant) and isinstance(key.value, str)):
+                    return {"<unparseable>"}
+                keys.add(key.value)
+            return keys
         if isinstance(value, ast.Tuple | ast.List | ast.Set):
-            return {
-                el.value for el in value.elts
-                if isinstance(el, ast.Constant) and isinstance(el.value, str)
-            }
-        return {"<unparseable>"}  # fail closed: a growth check cannot be skipped
+            elements: set[str] = set()
+            for element in value.elts:
+                if not (
+                    isinstance(element, ast.Constant) and isinstance(element.value, str)
+                ):
+                    return {"<unparseable>"}
+                elements.add(element.value)
+            return elements
+        return {"<unparseable>"}  # a computed RHS cannot be checked
     return None
 
 
@@ -1378,7 +1403,13 @@ def compare_allow_lists(
         label = "SURFACES.readers" if name == "SURFACES" else name
         before = _literal_names(base_texts.get(identity), name)
         after = _literal_names(head_texts.get(identity), name)
-        if before is None or after is None:
+        if before is None:
+            continue  # a new list; reviewed as a new file once, gated after that
+        if after is None:
+            errors.append(
+                f"{where}: {label} is no longer a literal assignment at the head; the "
+                "growth check cannot run. Fix: keep it a literal dict/tuple/set of names"
+            )
             continue
         added = sorted(after - before)
         if not added or labelled:

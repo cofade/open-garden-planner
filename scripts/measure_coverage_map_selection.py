@@ -46,6 +46,21 @@ def _gh(root: Path, *args: str) -> str:
     return result.stdout
 
 
+def _effective(selection: object, total_tests: int) -> int:
+    """The number of test files this selection really puts in front of a developer.
+
+    ``HARNESS`` runs the whole suite (``FULL_COMMAND``) even though ``selected`` is empty;
+    ``CLOSURE`` runs ``direct``, not ``selected``. Counting ``selected`` for either would
+    report 0 % for a full run, which is the opposite of the truth.
+    """
+    level = getattr(selection, "level", None)
+    if level == "harness":
+        return total_tests
+    if level == "closure":
+        return len(getattr(selection, "direct", ()))
+    return len(getattr(selection, "selected", ()))
+
+
 def merged_prs(root: Path, count: int) -> list[dict[str, object]]:
     payload = _gh(
         root, "pr", "list", "--state", "merged", "--base", "master", "--limit", str(count),
@@ -65,6 +80,7 @@ def measure(root: Path, prs: int, map_path: Path | None) -> dict[str, object]:
         static = select(repo, files)
         unioned = select(repo, files, coverage_map=coverage)
         extra = sorted(set(unioned.selected) - set(static.selected))
+        total = max(1, len(repo.tests))
         rows.append(
             {
                 "number": pr["number"],
@@ -72,13 +88,18 @@ def measure(root: Path, prs: int, map_path: Path | None) -> dict[str, object]:
                 "files": len(files),
                 "static_selected": len(static.selected),
                 "union_selected": len(unioned.selected),
-                "extra": extra,
+                "static_direct": len(static.direct),
+                "union_direct": len(unioned.direct),
+                "static_effective": _effective(static, total),
+                "union_effective": _effective(unioned, total),
                 "static_level": static.level,
+                "union_level": unioned.level,
+                "extra": extra,
             }
         )
     total_tests = max(1, len(repo.tests))
-    shares = [row["union_selected"] / total_tests for row in rows]
-    statics = [row["static_selected"] / total_tests for row in rows]
+    shares = [row["union_effective"] / total_tests for row in rows]
+    statics = [row["static_effective"] / total_tests for row in rows]
     return {
         "repository_tests": total_tests,
         "prs": len(rows),

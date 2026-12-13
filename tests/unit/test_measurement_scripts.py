@@ -57,3 +57,41 @@ def test_the_replay_help_runs_as_documented() -> None:
     )
     assert result.returncode == 0, result.stderr
     assert "--prs" in result.stdout
+
+def test_the_replay_counts_a_harness_pr_as_the_whole_suite(tmp_path: Path, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        replay, "merged_prs",
+        lambda _root, _count: [
+            {"number": 1, "title": "x", "files": [{"path": "pyproject.toml"}]}
+        ],
+    )
+    monkeypatch.setattr(
+        replay, "select",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            level="harness", selected=[], direct=[], commands=["pytest tests/ -v"]
+        ),
+    )
+    result = replay.measure(tmp_path, 1, None)
+    assert result["rows"][0]["union_effective"] == result["repository_tests"]
+    assert result["mean_union_share"] == 1.0
+
+
+def test_the_replay_counts_a_closure_pr_by_its_direct_set(tmp_path: Path, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        replay, "merged_prs",
+        lambda _root, _count: [
+            {"number": 2, "title": "y", "files": [{"path": "src/x.py"}]}
+        ],
+    )
+    monkeypatch.setattr(
+        replay, "select",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            level="closure", selected=["a.py", "b.py"], direct=["a.py"], commands=[]
+        ),
+    )
+    result = replay.measure(tmp_path, 1, None)
+    assert result["rows"][0]["union_effective"] == 1

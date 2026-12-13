@@ -234,20 +234,24 @@ def coverage(scenarios: Mapping[str, Scenario], tools: set[str]) -> list[str]:
     ]
     return problems
 
-#: Not-undoable view tools whose own metadata the plan persists (the shared clock, the
-#: active layer, the growth preview). Their plan check ignores exactly those keys.
-VIEW_STATE_TOOLS = frozenset({"set_sun_clock", "set_active_layer", "set_3d_years_ahead"})
-VIEW_STATE_KEYS = (("agent_meta", "as_of_date"), ("agent_meta", "active_layer_id"))
+#: Not-undoable view tools and the one persisted view key each owns. Their plan check
+#: ignores that key only: a mutation to the other key is still a finding.
+VIEW_STATE_KEYS: dict[str, tuple[tuple[str, str], ...]] = {
+    "set_sun_clock": (("agent_meta", "as_of_date"),),
+    "set_3d_years_ahead": (("agent_meta", "as_of_date"),),
+    "set_active_layer": (("agent_meta", "active_layer_id"),),
+}
 
 
 def _comparable_plan(plan: dict[str, Any], tools: list[str]) -> dict[str, Any]:
-    """A deep copy of ``plan`` without the view keys the called tool owns."""
-    if not set(tools) & VIEW_STATE_TOOLS:
+    """A deep copy of ``plan`` without the view keys the called tools own."""
+    keys = [key for tool in tools for key in VIEW_STATE_KEYS.get(tool, ())]
+    if not keys:
         return plan
     import copy
 
     result = copy.deepcopy(plan)
-    for path in VIEW_STATE_KEYS:
+    for path in keys:
         node = result
         for key in path[:-1]:
             node = node.get(key, {})

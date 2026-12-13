@@ -445,20 +445,21 @@ def build(root: Path = ROOT, *, refresh_issues: bool = False) -> Graph:
 
 def _resolve_pin(root: Path, token: str) -> str | None:
     """Why a ``Pinned by`` token does not resolve, or ``None`` when it does."""
-    target, _, name = token.partition("::")
+    parts = token.split("::")
+    target = parts[0]
+    names = parts[1:]
     path = root / target
     if not path.is_file():
         return f"{target} does not exist"
     if not target.endswith(".py"):
         return None
-    if not name:
-        return None
     text = path.read_text(encoding="utf-8", errors="replace")
-    pattern = re.compile(
-        rf"^(?:\s*)(?:async\s+)?(?:def|class)\s+{re.escape(name)}\b", re.MULTILINE
-    )
-    if pattern.search(text) is None:
-        return f"{target} defines no {name}"
+    for name in names:
+        pattern = re.compile(
+            rf"^(?:\s*)(?:async\s+)?(?:def|class)\s+{re.escape(name)}\b", re.MULTILINE
+        )
+        if pattern.search(text) is None:
+            return f"{target} defines no {name}"
     return None
 
 
@@ -624,7 +625,7 @@ def write_pages(graph: Graph, root: Path, directory: Path | None = None) -> Path
         outgoing = graph.outgoing(key)
         if outgoing:
             lines.append("")
-            lines.append("## Mentions in its own file(s)")
+            lines.append("## Mentions in its entry")
             for name, count in list(outgoing.items())[:100]:
                 label = f"[[{name}]]" if name in defined else name
                 lines.append(f"- {label} ({count})")
@@ -664,7 +665,7 @@ def _print_refs(graph: Graph, key: str) -> int:
             print(f"  {site.detail}  ({site.path}:{site.line})")
     outgoing = graph.outgoing(key)
     if outgoing:
-        print("mentions in its own file(s):")
+        print("mentions in its entry:")
         for name, count in list(outgoing.items())[:30]:
             print(f"  {name}  ({count})")
         if len(outgoing) > 30:

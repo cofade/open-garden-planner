@@ -5045,8 +5045,8 @@ in-flight hop immediately so the handler returns and the join completes fast.
 call is still queued, `run_on_main` cancels its future and the queued slot's
 `set_running_or_notify_cancel()` returns false, so the callable never runs: a write cannot
 land after the caller was told the app was busy. A call the slot had already claimed
-continues on the main thread and its result is discarded; `main-thread work is not
-pre-emptible`, and that is the boundary. The busy error names the wait
+continues on the main thread and its result is discarded; main-thread work is not
+pre-emptible, and that is the boundary. The busy error names the wait
 (`busy_message`), never an empty message (#1139).
 
 **Read model (ADR-034).** Reads go through `ProjectManager.snapshot_dict()` — an
@@ -12063,9 +12063,8 @@ unchanged, and one refusal per domain runs with a step on the redo stack. The pl
 ignores `agent_meta.is_dirty`, `metadata.modified`, `agent_meta.as_of_date` (the shared clock,
 ADR-053) and `agent_meta.active_layer_id`, each with its reason. A refusal's match is a phrase of the
 operation's own sentence, three words or more. `tests/parity/test_harness_self.py` breaks a real
-operation once per assertion and proves the harness fails. Four snapshot keys are ignored, each with its reason (`agent_meta.is_dirty`,
-`metadata.modified`, `agent_meta.as_of_date`, `agent_meta.active_layer_id`); the last two
-only for the view operations that own them. The Command classes each tool pushed are compared with the committed
+operation once per assertion and proves the harness fails. Four snapshot keys are ignored, each with its reason (`agent_meta.is_dirty` and
+`metadata.modified` globally; `agent_meta.as_of_date` only for the view tools that own it). The Command classes each tool pushed are compared with the committed
 `tests/parity/observed_commands.json`; regenerate it with
 `python -m tests.parity.regenerate_observed` and review the diff. Why one app per domain test
 and not per session: the root conftest deletes every top-level widget after each test and
@@ -12128,9 +12127,9 @@ Exit, About, Keyboard Shortcuts, Connect AI Assistant, the update bar's Download
 autosave recovery at start-up, the Preferences "Test" buttons, print page setup, the 3D
 software/hardware flag, the split divider and the before/after wipe line. A test checks that
 none of them is an operation and that none overlaps `NOT_A_CHOICE`, and that each is stated
-here; it does **not** inspect the G7 declarations per entry (this list is the record of the
-owner's decision, and a new entry needs the owner's `agent-parity-exemption` label in PR
-mode).
+here; it does **not** inspect the G7 declarations per entry (that per-entry check is
+open on #1177). This list is the record of the owner's decision, and a new entry needs the
+owner's `agent-parity-exemption` label in PR mode.
 
 **Accepted asymmetry (#1177 P2 #4).** An agent can place a callout's text box
 (`box_dx`, `box_dy`); the GUI has no handles for it. That is recorded here as accepted, not
@@ -12140,9 +12139,11 @@ as a missing tool.
 maintenance. It is the one plan-data change a save makes, it pushes no undo step, and the
 operation's reason says so (ADR-084 addendum, owner decision 2026-12-02).
 
-**Known holes.** Each is planted as an `xfail(strict=True)` test in
-`tests/unit/test_agent_parity.py`; the day one closes, its test fails and this list is updated
-(it is the only copy; the ADR-084 #814 addendum links here).
+**Known holes.** The original list is planted as an `xfail(strict=True)` test in
+`tests/unit/test_agent_parity.py`; the day one closes, its test fails and this list is updated.
+The entries marked *(documented only)* were found by later reviews and have no planted test
+yet (they are candidates for the next gate PR). The list is the only copy; the ADR-084 #814
+addendum links here.
 
 - a command class held in a dict and called through it (`KINDS["move"](...)`);
 - `setattr(...)` writes, `setattr(get_settings(), "language", ...)` among them;
@@ -12165,13 +12166,13 @@ operation's reason says so (ADR-084 addendum, owner decision 2026-12-02).
   through `nativeVirtualKey()`: G7 sees neither a counted nor a declared key. The canvas's
   bare-letter tool shortcuts (`CanvasView.keyPressEvent`, each tool's `shortcut` against the
   typed letter) are such keys;
-- an aliased import (`from ... import binding as b; b.bind_signal(...)`) or a signal kept in a
+- *(documented only)* an aliased import (`from ... import binding as b; b.bind_signal(...)`) or a signal kept in a
   variable before `.connect`: G7 reads the name written at the call;
 - a custom signal that re-emits a click: G7 counts the connection, not the intent;
-- a command executed and never pushed (G1-e), `_undo_stack.append` (G1-f),
+- *(documented only)* a command executed and never pushed (G1-e), `_undo_stack.append` (G1-f),
   `get_settings()._settings.setValue` (G2-b3), a store whose path comes from another module
   (G2-e), and a dialog opened one call away from an operation (G6-c/G6-d/G6-g);
-- a direct `setattr(item, "x", v)` or a computed attribute name: no chokepoint names it.
+- *(documented only)* a direct `setattr(item, "x", v)` or a computed attribute name: no chokepoint names it.
 
 **Runtime.** Serial (`-n 0`, one Windows machine, 2026-11-30, after #816): the two parity unit
 files take about 66 s (216 tests and 14 strict xfails; 322 s before G7 cached its per-file scan
