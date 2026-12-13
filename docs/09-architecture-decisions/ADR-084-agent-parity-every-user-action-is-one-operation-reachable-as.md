@@ -39,7 +39,7 @@ checks rather than reviewer memory to keep it that way.
 | Operations layer | Every user action is an **operation**: one plain function that receives ids and values, performs the change as exactly one undo step, and returns a result. It never reads the current selection and never opens a window. The registry of operations is the Qt-free module `core/operations.py`. The bodies live in `ui/operations/<domain>.py`: they need the scene, so they cannot be in `agent_api` (which may not import `ui`), and GUI code must call them, so they cannot be in `app`. A GUI handler collects input from the selection or a dialog and calls the operation; an MCP tool checks its input and calls the same operation. Because `agent_api` may not import `ui`, a tool reaches the operation by its id in the `core/operations.py` registry, and `app/agent_host.py`, shrunk to a dispatcher, runs the registered body on the main thread. Issue #813 builds this path once; no tool gets a private route. |
 | Tool metadata | Every tool has two separate fields: **`effect`** (read / plan write / app data / view / file / network) and **`gate`** (open / write token). They are separate because the effect does not determine the gate: today some tools write files without the token. Every tool also carries MCP `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so a client can ask the user before a risky call. `tests/unit/test_agent_api_sdk_contract.py` pins that the installed SDK accepts them. |
 | Naming | `verb_noun`. A plural noun means the tool takes `item_ids` and is still one undo step. `set_...` tools are idempotent (superseded by the #812 addendum below: idempotency is declared per tool, not read off the name). Parameters are flat and optional; no `oneOf` unions. |
-| Tool budget | About **110 tools** in total (confirmed by the owner, 2026-11-09). One table-driven tool (`set_object_properties`, `set_app_setting`, `set_view_state`) is preferred over many near-identical ones; elsewhere one tool per shape of parameters. (The built surface is 218 tools with writes on; the close-out addendum (#826) proposes amending this row, owner decision pending, TD-046.) |
+| Tool budget | **No fixed number: the toolset is the unit** (amended by the owner on 2026-12-02; TD-046 closed). A client loads only the toolsets it needs (`?toolsets=core,garden`), and with writes off it sees only the read surface. The earlier 'about 110 tools' budget is superseded. One table-driven tool (`set_object_properties`, `set_app_setting`, `set_view_state`) is preferred over many near-identical ones; elsewhere one tool per shape of parameters. (The built surface is 218 tools with writes on; the close-out addendum (#826) proposes amending this row, owner decision pending, TD-046.) |
 | Toolsets | Tools belong to named groups: **core, cad, garden, library, files, view, settings** (names confirmed by the owner, 2026-11-09). A client may ask for a subset in its connect URL; the default is all tools. This is a convenience for small clients, **not a security boundary**. |
 | Gates | Seven gates, each a test in the required "Test" check, each with a test proving it fails on a planted violation. **G1**: commands are constructed and pushed onto the undo stack only inside `ui/operations/`; old sites are counted and the count may only go down. **G2**: the same for changes that bypass the undo stack (`ProjectManager` setters, `mark_dirty`, writes to app-wide libraries and to settings). **G3**: the generic property command (`ChangePropertyCommand`) is constructed in one module only, the property table's applicator (a path rule since #816; see that addendum). **G4**: every operation has an MCP tool or a listed exemption; every tool's operation exists; unused exemptions fail. **G5**: every tool has a scenario run through a real MCP client; for writes the harness checks one undo step, that undo restores the plan, that redo re-applies it, and which commands really ran. **G6**: operations never reference dialogs or message boxes. **G7**: new menu entries, buttons, widget connections and key handlers declare the operation they trigger, or state that they are view-only and why; old undeclared sites are counted and the count may only go down. |
 | Limits of the gates | G1 to G6 anchor on where data **changes**, a small countable set of places, so they catch the ordinary mistake of shipping a data change without a tool. They **catch mistakes, not deliberate evasion**: the scan reads names, not types, and its known holes are listed in §8.38. An action that only changes the view (zoom, an overlay, the 3D camera) has no such chokepoint: **G7 only forces a declaration, it cannot prove the declaration true.** |
@@ -1582,7 +1582,7 @@ operations layer:
 ## ADR-084 addendum: the close-out (#826)
 
 Issue #826 removes the scaffolding #813 kept, records the measured state and proposes an
-amendment to the tool budget (owner decision pending, TD-046). The close-out is in progress: its acceptance row "every G1, G2 and G7 count is
+amendment to the tool budget, which the owner accepted on 2026-12-02 (TD-046 closed). The close-out is in progress: its acceptance row "every G1, G2 and G7 count is
 zero" is not met (G1 60 constructions and 66 pushes, G2 48 writes, G7 378 connections and 57
 key tables; TD-043). It supersedes the statements of the #813 addendum that describe the adapter
 (`AgentProviders`, `STATIC_READS`, "#826 removes the adapter") and the shims; those
@@ -1630,22 +1630,17 @@ addenda stay as the record of what was built then.
   the move (the context next to the shims' owner) is gone, and the move would have rewritten
   about forty GUI call sites (`self._agent_host.op_context`) and the tests that read it for no
   change in behaviour. It remains possible as a later rename.
-- **Tool budget: a proposed amendment, owner decision pending (TD-046).** The "Tool budget" row said about 110 tools. The built surface is
-  **209 tools, 7 resources and 6 prompts** with writes on (61 tools with writes off), measured
-  from `tests/data/agent_api_surface.json`. The epic started from 58 tools; the domain issues
-  each brought the GUI's actions over one tool per shape of parameters, as the row's own
-  second sentence asks: `reorder_layers` (#813), 5 property tools (#816), 10 site-measurement
-  and height tools (#1043, merged in), 7 multi-object tools (#817), 12 copy-and-repeat tools
-  (#832), 12 drawing-board tools (#818), 7 constraint tools (#819), 15 garden-record tools
-  (#820), 9 plan-data tools (#821), 22 library and guild tools (#822), 11 File-menu tools
-  (#823), 15 plan-setup tools (#833), 5 network tools (#834), 9 settings, view-state,
-  selection and sun-clock tools (#824) and 11 3D workspace tools (#835). Folding them further
-  into table-driven tools would have made parameters depend on each other (the `oneOf`
-  unions the "Naming" row rules out). Proposed: the budget becomes the measured count; the
-  owner has not decided (TD-046), so the row's "about 110" stands until then. The proposed
-  mitigation for a client with a tool-list limit is the toolset filter of the connect URL
-  (`?toolsets=core,garden`, #812): core 56, cad 35, garden 59, library 20, files 17, view 20,
-  settings 2. A toolset is a convenience, never a permission.
+- **Tool budget: amended by the owner (2026-12-02; TD-046 closed).** The "Tool budget" row
+  said about 110 tools. The owner accepted the measured surface instead: **there is no fixed
+  number, and the toolset is the unit**; a client loads only the toolsets it needs
+  (`?toolsets=core,garden`, #812), and with writes off it sees only the read tools. The
+  surface at the close-out was 209 tools, 7 resources and 6 prompts with writes on (61 read
+  tools); the live count is `tests/data/agent_api_surface.json`, and the README states it
+  (237 / 67 at the time of writing). The epic started from 58 tools; each domain issue brought
+  the GUI's actions over, one tool per shape of parameters, as the row's second sentence
+  asks. Folding them further into table-driven tools would have made parameters depend on each
+  other (the `oneOf` unions the "Naming" row rules out). A toolset is a convenience, never a
+  permission.
 - **The measured state** (parity baselines, the empty exemption list, one scenario per tool, the
   allowances) is recorded in §8.38 and in the dated snapshot
   [agent-parity-baseline-2026-12.md](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md);
@@ -1744,8 +1739,10 @@ Details, the canvas items' menus and the species helpers) and B3 (the arrow-key 
 CSV exports, Attach Photo). Each handler runs its operation through the app's `OpContext`
 and maps the refusal codes to translated text (`message_for`, never `str(refused)`).
 
-**The coordinator's policy calls.** They were made under the owner's authorisation of the
-autonomous #826 run; the owner may overrule each.
+**The policy calls (owner-confirmed on 2026-12-02).** They were made under the owner's
+authorisation of the autonomous #826 run, and the owner confirmed calls 1 to 13 on
+2026-12-02 (#1177's owner comment: "Group B policy calls 1 to 13: all confirmed as
+implemented. Record them as owner-confirmed in the ADR-084 group-B addendum").
 
 - **A locked layer is not deleted, in the GUI or by the agent.** Deleting a layer moves its
   objects, which the lock protects; `delete_layer` already refused it, and the Layers panel
