@@ -288,9 +288,9 @@ powershell -File smoke.ps1
 - Next: #1177 is split into #1254 (owner decisions) and #1255-#1260 (routing/descriptions);
   #1176 waits on the owner's gate choice (a new baseline section per widened scan, or a gate
   change); #1109's numbers follow the first `coverage-map.yml` run on master; #1182 is
-  measured with opencode, codex and agy.
+  to be measured with opencode, codex and agy.
 - Open follow-ups: #855, #1144, #1061, #1223, #804, #1109, #1182, #375, #1176, #1177.
-  Owner calls wait on #806, #809, #831 and #1012. New: #1249-#1260.
+  Owner calls wait on #806, #809, #831 and #1012. New: #1249-#1252, #1254-#1260.
 - Live decisions that constrain the next change:
   - A palm's 3D crown is pinnate (#1209, ADR-064 add. 6, FR-3D-PLANT-09); a type
     change reports `relinked_plant_ids` (#1135, ADR-037/084 addenda).
