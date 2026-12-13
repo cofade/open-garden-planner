@@ -566,22 +566,35 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
         @r.tool(effect="plan_write", gate="write_token", toolset="core",
                 additive=False, idempotent=True)
-        async def delete_object(item_id: str) -> WriteResult:
+        async def delete_object(
+            item_id: str, delete_contained_plants: bool = False
+        ) -> WriteResult:
             """Delete one object from the plan (one undoable step).
 
-            Deleting a bed/container detaches its contained plants (kept, not
-            deleted); a HOUSE's linked roof ridge is deleted along with it; any
-            geometric constraint referencing the object is removed. Undo
-            restores the object and all of the above together. A helper
-            (construction) line or circle, an arc or a bezier curve is deleted the same way.
+            Deleting a bed/container detaches its contained plants by default: they are
+            KEPT on the plan and only the bed goes. Pass delete_contained_plants=true to
+            delete the plants with it (the GUI's "Delete bed and plants" answer); they
+            go in the SAME undo step, so one Ctrl+Z restores the bed and its plants
+            together. A HOUSE's linked roof ridge is deleted along with it; any
+            geometric constraint referencing the object is removed. Undo restores the
+            object and all of the above together. A helper (construction) line or
+            circle, an arc or a bezier curve is deleted the same way.
 
-            Fails if the object is a journal pin — use delete_journal_note instead.
+            Fails if the object is a journal pin - use delete_journal_note instead - or
+            if a plant that would be deleted with its bed sits on a locked layer (unlock
+            it first); a refusal changes nothing.
 
             Args:
                 item_id: The object's stable UUID (from list_objects/get_object).
+                delete_contained_plants: true also deletes the plants a bed contains,
+                    false (the default) keeps them and detaches them from the bed.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.call("delete_object", item_id=item_id)
+                lambda: providers.call(
+                    "delete_object",
+                    item_id=item_id,
+                    delete_contained_plants=delete_contained_plants,
+                )
             )
             return WriteResult(**result)
 

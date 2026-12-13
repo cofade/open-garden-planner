@@ -96,8 +96,8 @@ GUI_ONLY_KWARGS: dict[str, str] = {
 }
 # Not listed, though a tool leaves them out: ``species`` (add_plant_list_entry and
 # set_favorite take the GUI's finished record under a name other tools pass as an
-# agent's species name) and ``delete_object``'s ``delete_contained_plants`` (a parity
-# gap tracked by #817, not a GUI-only reach).
+# agent's species name). ``delete_object``'s ``delete_contained_plants`` used to be a
+# parity gap (#817) and its tool now passes it (#1252).
 
 #: How long the dispatcher waits for the main thread by default, in seconds. The
 #: same default as ``agent_api.bridge.DEFAULT_TIMEOUT_S``.

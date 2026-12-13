@@ -101,6 +101,23 @@ def _check_created(h: Harness, bag: Bag, result: Result) -> None:
     assert result.value()["action"] == "create"
 
 
+def _ids_on_the_plan(h: Harness) -> set[str]:
+    rows = h.setup("list_objects", {})
+    return {row["item_id"] for row in rows}
+
+
+def _check_bed_and_plants_deleted(h: Harness, bag: Bag, result: Result) -> None:
+    """#1252: ``delete_contained_plants=True`` takes the bed AND the plant in one step.
+
+    The generic harness already proved one push and that one undo restores the plan
+    exactly; this says WHICH objects the step took, so a delete that silently kept the
+    plant (the default behaviour) cannot pass under the new flag.
+    """
+    gone = _ids_on_the_plan(h)
+    assert bag["bed"] not in gone, "the bed survived the delete"
+    assert bag["plant"] not in gone, "delete_contained_plants=true left the plant behind"
+
+
 # --- site measurements and heights (#1043): reads of the snapshot -------------
 
 
@@ -280,6 +297,12 @@ SCENARIOS: dict[str, Scenario] = {
             Variant(lambda bag: {"item_id": bag["poly"]}, setup=_shapes),
             # #813's owner decision: the delete and its constraints are ONE undo step.
             Variant(lambda bag: {"item_id": bag["a"]}, setup=constrained_pair),
+            # #1252: the GUI's "Delete bed and plants" answer, reachable by the tool.
+            Variant(
+                lambda bag: {"item_id": bag["bed"], "delete_contained_plants": True},
+                setup=_bed_with_plant,
+                check=_check_bed_and_plants_deleted,
+            ),
         ),
         refusals=(Refusal({"item_id": UNKNOWN}, NO_OBJECT),),
     ),
