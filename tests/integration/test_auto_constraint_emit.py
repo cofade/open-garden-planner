@@ -400,6 +400,60 @@ def _tangent_state(poly: object, circle: object) -> tuple[float, float, float]:
     return cross / elen, contact_dist, elen
 
 
+
+class TestThePolylineHandover:
+    """The three paths #1259 added: a refusal, a shape the operation cannot build, and
+    the clamp rule a drawn polyline keeps."""
+
+    def test_a_locked_active_layer_refuses_and_resets_the_tool(
+        self, canvas: CanvasView
+    ) -> None:
+        layer = canvas.scene().active_layer
+        canvas.run_operation("set_layer_property", layer_id=str(layer.id), locked=True)
+        canvas.set_active_tool(ToolType.FENCE)
+        tool = canvas.tool_manager.active_tool
+        messages: list[str] = []
+        canvas.status_message.connect(messages.append)
+        depth = canvas.command_manager.undo_depth
+
+        tool.mouse_press(_left_click_event(), QPointF(200, 200))
+        tool.mouse_press(_left_click_event(), QPointF(400, 200))
+        from PyQt6.QtGui import QKeyEvent
+
+        enter = MagicMock(spec=QKeyEvent)
+        enter.key.return_value = Qt.Key.Key_Return
+        tool.key_press(enter)
+
+        assert messages == [
+            "The active layer is locked; unlock it before drawing."
+        ], messages
+        assert not [i for i in canvas.scene().items() if isinstance(i, PolylineItem)]
+        assert canvas.command_manager.undo_depth == depth
+        assert tool._points == [], "the tool kept the refused gesture's vertices"
+
+    def test_a_degenerate_polyline_is_refused_and_resets_the_tool(
+        self, canvas: CanvasView
+    ) -> None:
+        canvas.set_active_tool(ToolType.FENCE)
+        tool = canvas.tool_manager.active_tool
+        messages: list[str] = []
+        canvas.status_message.connect(messages.append)
+        depth = canvas.command_manager.undo_depth
+
+        same = QPointF(300, 300)
+        tool.mouse_press(_left_click_event(), same)
+        tool.mouse_press(_left_click_event(), same)
+        from PyQt6.QtGui import QKeyEvent
+
+        enter = MagicMock(spec=QKeyEvent)
+        enter.key.return_value = Qt.Key.Key_Return
+        tool.key_press(enter)
+
+        assert messages == ["Could not draw the polyline here."], messages
+        assert not [i for i in canvas.scene().items() if isinstance(i, PolylineItem)]
+        assert canvas.command_manager.undo_depth == depth
+        assert tool._points == [], "a refused gesture must not seed the next polyline"
+
 class TestTangentDragHolds:
     """When the circle moves, the contact must stay welded to the rim AND the
     edge must stay tangent — on the drawn side (no flip). This is the

@@ -2179,10 +2179,12 @@ and the measured numbers remain on #1176 for a PR that carries the label or a ne
   a call swap, and it is tracked on #1255. The drawing tools' `CanvasView.add_item`
   handover (#1258) is the same shape: group D, with the outcome pinned by test and the
   owner decision on #1258.
-- **Two GUI behaviour changes this brought, both stated.** A polyline drawn while the
-  active layer is locked is now REFUSED with the polygon tool's own sentence (it used to
-  draw there), and a drawn polyline is no longer clamped onto the canvas (its just-emitted
-  constraints would be left unsatisfied). Both are recorded in section 8.38.
+- **One GUI behaviour change, and one invariant kept.** A polyline drawn while the active
+  layer is locked is now REFUSED with the polygon tool's own sentence (it used to draw
+  there; the tool runs the operation that refuses a locked active layer). The canvas clamp
+  is unchanged: measured, `clamp_items_to_canvas` does not move a polyline's vertices, so
+  a drawn polyline keeps its vertices and its constraints stay satisfiable - which is why
+  no `drawn` special case exists in `create_object`. Both are recorded in section 8.38.
 - **Pinned by:** `tests/parity/scenarios/objects.py` (the `delete_contained_plants` variant
   with the plant gone and one undo restoring it, and the locked-plant refusal),
   `tests/integration/test_delete_one_undo_step.py`,

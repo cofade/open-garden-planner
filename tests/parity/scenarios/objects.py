@@ -132,6 +132,21 @@ def _bed_with_a_locked_plant(h: Harness, bag: Bag) -> None:
     h.setup("set_layer_property", {"layer_id": plant_layer, "locked": True})
 
 
+def _check_bed_deleted_plant_kept(h: Harness, bag: Bag, result: Result) -> None:
+    """The DEFAULT answer (#1252): the bed goes, the plant stays, the link is dropped.
+
+    The harness's generic assertions cannot see this: a delete that silently flipped
+    the default to "delete the plants too" would still be one push and still undo.
+    """
+    present = _ids_on_the_plan(h)
+    assert bag["bed"] not in present, "the bed survived the delete"
+    assert bag["plant"] in present, "the default must KEEP the contained plant"
+    rows = {row["item_id"]: row for row in h.setup("list_objects", {})}
+    assert rows[bag["plant"]].get("parent_bed_id") in (None, ""), (
+        "the kept plant is still linked to the deleted bed"
+    )
+
+
 # --- site measurements and heights (#1043): reads of the snapshot -------------
 
 
@@ -305,12 +320,22 @@ SCENARIOS: dict[str, Scenario] = {
     "delete_object": Scenario(
         setup=_bed_with_plant,
         call=lambda bag: {"item_id": bag["bed"]},
+        # The DEFAULT answer: the bed goes, the plant stays and is detached. Without
+        # this check a silent flip of the default would still pass (one push, undo
+        # restores), which is exactly the regression #1252 closes.
+        check=_check_bed_deleted_plant_kept,
         variants=(
             Variant(lambda bag: {"item_id": bag["plant"]}, setup=_bed_with_plant),
             Variant(lambda bag: {"item_id": bag["house"]}, setup=_house),
             Variant(lambda bag: {"item_id": bag["poly"]}, setup=_shapes),
             # #813's owner decision: the delete and its constraints are ONE undo step.
             Variant(lambda bag: {"item_id": bag["a"]}, setup=constrained_pair),
+            # #1252: the answer stated explicitly, the same contract as the default.
+            Variant(
+                lambda bag: {"item_id": bag["bed"], "delete_contained_plants": False},
+                setup=_bed_with_plant,
+                check=_check_bed_deleted_plant_kept,
+            ),
             # #1252: the GUI's "Delete bed and plants" answer, reachable by the tool.
             Variant(
                 lambda bag: {"item_id": bag["bed"], "delete_contained_plants": True},

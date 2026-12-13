@@ -182,17 +182,14 @@ def create_object(
     # rects are available, and uses the same shared math the GUI drag path
     # does (core/canvas_bounds).
     #
-    # A DRAWN polyline (snap_contexts) is not clamped (#1259): the user put every
-    # vertex where they wanted it, and moving the item afterwards would leave the
-    # constraints its snaps just emitted unsatisfied, with no solve to fix them.
-    if not snap_contexts:
-        clamp_items_to_canvas(ctx, items)
+    # The clamp moves an item whose frame lies off the canvas onto it. Measured for a
+    # polyline (#1259): it does NOT move a polyline's vertices, whichever way the call
+    # came in, so a drawn polyline keeps the geometry the user gave it and the
+    # constraints its snaps emitted stay satisfiable. No special case is needed here.
+    clamp_items_to_canvas(ctx, items)
 
-    if linked_items:
-        create_cmd: Command = CreateItemsCommand(ctx.scene, items, "objects")
-    else:
-        create_cmd = CreateItemCommand(ctx.scene, item)
-    if snap_contexts:
+    constraints: list[Any] = []
+    if snap_contexts is not None:
         # #1259: a drawn polyline and the constraints its snaps emitted are ONE
         # gesture, so they are ONE undo step. `commands_for_polyline` builds the
         # AddConstraintCommands without running them; the create runs first, the
@@ -200,16 +197,25 @@ def create_object(
         from open_garden_planner.core.auto_constraint import commands_for_polyline
 
         constraints = commands_for_polyline(ctx.view, item, snap_contexts)
-        if constraints:
-            from open_garden_planner.core.commands import CompoundCommand
 
-            create_cmd = CompoundCommand(
-                [create_cmd, *constraints],
-                create_cmd.description,
-                english_description=create_cmd.english_description,
-            )
+    if linked_items:
+        create_cmd: Command = CreateItemsCommand(ctx.scene, items, "objects")
+    elif snap_contexts is not None:
+        # The same Edit > Undo label `CanvasView.add_item(item, "polyline")` gave it
+        # before the tool ran through this operation.
+        create_cmd = CreateItemCommand(ctx.scene, item, "polyline")
+    else:
+        create_cmd = CreateItemCommand(ctx.scene, item)
+    if constraints:
+        from open_garden_planner.core.commands import CompoundCommand
+
+        create_cmd = CompoundCommand(
+            [create_cmd, *constraints],
+            create_cmd.description,
+            english_description=create_cmd.english_description,
+        )
     ctx.command_manager.execute(create_cmd)
-    if snap_contexts:
+    if constraints:
         view = ctx.view
         if hasattr(view, "update_dimension_lines"):
             # The snapped geometry already satisfies every emitted constraint; a

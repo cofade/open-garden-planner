@@ -126,6 +126,15 @@ def _bed_with_plant(win: GardenPlannerApp) -> tuple[Any, Any]:
     return bed, plant
 
 
+def _plant_on_a_locked_layer(win: GardenPlannerApp) -> tuple[Any, Any]:
+    """A bed holding a plant on a second, LOCKED layer (#1252's refusal path)."""
+    bed, plant = _bed_with_plant(win)
+    layer_id = call_op(win, "create_layer", name="Locked plants")["layer_id"]
+    call_op(win, "set_objects_layer", item_ids=[str(plant.item_id)], layer_id=layer_id)
+    call_op(win, "set_layer_property", layer_id=layer_id, locked=True)
+    return bed, plant
+
+
 def _answer(monkeypatch: pytest.MonkeyPatch, label: str | None) -> None:
     """Answer the view's bed question with the button labelled ``label`` (None: Cancel)."""
     monkeypatch.setattr(QMessageBox, "exec", lambda _self: 0)
@@ -184,6 +193,38 @@ def test_delete_object_takes_the_answer_as_a_parameter(window: GardenPlannerApp)
     window.canvas_view.command_manager.undo()
     bed.setSelected(False)
 
+    call_op(window, "delete_object", item_id=str(bed.item_id))
+    assert bed.scene() is None and plant.scene() is window.canvas_scene
+    assert plant.parent_bed_id is None
+
+
+def test_delete_object_with_the_plants_refuses_a_locked_contained_plant(
+    window: GardenPlannerApp,
+) -> None:
+    """#1252's refusal path: the flag never deletes what the lock protects.
+
+    The plan, the undo depth and both stacks must be exactly as they were, and the
+    refusal must be the delete path's own sentence (not a generic one).
+    """
+    bed, plant = _plant_on_a_locked_layer(window)
+    manager = window.canvas_view.command_manager
+    depth = manager.undo_depth
+    undo_before = list(manager._undo_stack)
+    redo_before = list(manager._redo_stack)
+
+    with pytest.raises(ValueError) as refused:
+        call_op(window, "delete_object", item_id=str(bed.item_id),
+                delete_contained_plants=True)
+
+    assert "or choose to keep the plants" in str(refused.value)
+    assert bed.scene() is window.canvas_scene, "the refused delete removed the bed"
+    assert plant.scene() is window.canvas_scene, "the refused delete removed the plant"
+    assert plant.parent_bed_id == bed.item_id, "the refused delete broke the link"
+    assert manager.undo_depth == depth
+    assert list(manager._undo_stack) == undo_before
+    assert list(manager._redo_stack) == redo_before
+
+    # And the "keep" answer still works on the same plan: the lock permits detaching.
     call_op(window, "delete_object", item_id=str(bed.item_id))
     assert bed.scene() is None and plant.scene() is window.canvas_scene
     assert plant.parent_bed_id is None

@@ -2552,35 +2552,45 @@ class TestHealth:
         host.close()
         assert host.health().frames_presented >= 1, "health() answers on a closed host"
 
-    def test_showing_a_host_leaves_the_installed_message_handler_alone(self, host) -> None:
-        """The host installs none, and replaces none that is already there.
+    def test_showing_a_host_leaves_the_installed_message_handler_alone(self, qtbot) -> None:  # noqa: ARG002
+        """A host is built and shown without installing or replacing a Qt message handler.
 
-        What this file can answer is a question about the HOST, not about the process.
-        "Is a Python handler installed?" is answered by the suite's order, because
+        The question this file can answer is about the HOST, not about the process.
+        "Is any Python handler installed?" is answered by the suite's order, because
         pytest-qt installs its own capture the first time a test uses ``qt_log``; in a
         serial full-suite run that has already happened when this file runs, so the
         former form of this assertion failed on the suite's order rather than on the
-        host (#1262). Qt's answer to "which handler is installed?" is what is asked
-        here: pass ``None`` and put the answer back.
+        host (#1262). So the handler is sampled BEFORE any host exists, it must be
+        nothing or pytest-qt's own capture, and after building and showing a host it
+        must be the very same object.
 
         Note what this does NOT do: it never INSTALLS a Python handler beside a shown
         host. That arrangement deadlocks on a real platform (see the module header and
-        the render tier's control), so the handler it finds here is whatever the
-        process already had - pytest-qt's capture or none - and the test only proves
-        the host left it in place.
+        the render tier's control), so the handler found here is whatever the process
+        already had - pytest-qt's capture or none.
         """
         from PyQt6.QtCore import qInstallMessageHandler
 
         before = qInstallMessageHandler(None)
         qInstallMessageHandler(before)
-        host.show()
-        assert host.wait_ready(5.0)
-        during = qInstallMessageHandler(None)
-        qInstallMessageHandler(during)
-        assert during is before, (
-            "building and showing a host must not install a Qt message handler; "
-            f"it replaced {before!r} with {during!r}"
+        owner = getattr(before, "__self__", None)
+        module = type(owner).__module__ if owner is not None else getattr(before, "__module__", "")
+        assert before is None or module.startswith("pytestqt"), (
+            "a Python Qt message handler from outside this test process is installed "
+            f"before any host exists: {before!r} ({module})"
         )
+        made = _new_host((320, 240))
+        try:
+            made.show()
+            assert made.wait_ready(5.0)
+            during = qInstallMessageHandler(None)
+            qInstallMessageHandler(during)
+            assert during is before, (
+                "building and showing a host must not install a Qt message handler; "
+                f"it replaced {before!r} with {during!r}"
+            )
+        finally:
+            made.close()
 
     def test_the_host_installs_no_qt_message_handler_and_offers_no_watch(self, host) -> None:
         """Structural: the removed API stays removed, in the host and in its module."""

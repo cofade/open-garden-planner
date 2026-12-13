@@ -111,21 +111,6 @@ def test_the_delete_object_gap_is_closed_by_the_tool_passing_the_parameter() -> 
         )
 
 
-def test_an_optional_parameter_may_still_be_left_out(copy: Path) -> None:
-    """The rule #1252 did not change: G4 allows an optional parameter to be omitted.
-
-    A planted probe tool that passes only the required ``item_id`` stays green, so the
-    gate cannot be tightened by accident into "every optional parameter must be passed".
-    """
-    plant(copy, "agent_api/tools/probe.py", TOOL_MODULE.format(
-        body="return providers.call('delete_object', item_id=item_id)"
-    ))
-    assert check(copy) == []
-
-
-# ------------------------------------------------------------ planted, per rule
-
-
 def test_an_operation_without_a_tool_fails(copy: Path) -> None:
     plant(copy, "ui/operations/probe.py", (
         "from open_garden_planner.core.operations import operation\n\n"

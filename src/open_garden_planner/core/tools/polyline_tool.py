@@ -116,7 +116,12 @@ class PolylineTool(BaseTool):
             self.cancel()
             return True
         if (
-            event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+            event.key() in (
+                # The gesture finishes through `create_object` since #1259, so the key
+                # declares that operation (gate G7) instead of being a counted site.
+                declare_key("PolylineTool.key_press", Qt.Key.Key_Return, op="create_object"),
+                declare_key("PolylineTool.key_press", Qt.Key.Key_Enter, op="create_object"),
+            )
             and self._is_drawing
             and len(self._points) >= 2
         ):

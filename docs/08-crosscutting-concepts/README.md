@@ -12139,9 +12139,9 @@ as a missing tool.
 the paragraph above with its guard test; answer 2 (`GUI_ONLY_KWARGS` all stay) is the table
 itself in `core/operations.py`, reason per entry; answer 3 (`render_3d_view` stays
 token-free) is section 8.19's "Read-only and token-free"; answer 4 (inline suppressions
-count as raised allowances) is section 8.11.9's shrink-only baseline gate, whose current
-floor the script prints (`# type: ignore` 263, `# pragma: no cover` 4, `# noqa` 140,
-`# nosec` 2); answer 5 (the 219-tool budget) is TD-046, closed 2026-12-02.
+count as raised allowances) is section 8.11.9's shrink-only baseline gate, whose floor is
+`quality/inline-suppressions-baseline.json` and never restated here; answer 5 (the
+219-tool budget) is TD-046, closed 2026-12-02.
 
 **What this package measured, and what it changed (2026-12-13).** Two operations
 finished their parity work, and each leaves a test behind rather than a comment:
@@ -12159,9 +12159,14 @@ finished their parity work, and each leaves a test behind rather than a comment:
   `AddConstraintCommand`s without running them, so the create and its constraints are ONE
   `CompoundCommand`. Before this, each emitted constraint was an extra undo step; the
   regression test measured depth 2 before and 1 after
-  (`tests/integration/test_auto_constraint_emit.py`). A drawn polyline is also no longer
-  clamped onto the canvas, because a clamp would leave its just-emitted constraints
-  unsatisfied.
+  (`tests/integration/test_auto_constraint_emit.py`). Two consequences worth knowing:
+  drawing a polyline while the active layer is LOCKED is now refused with the polygon
+  tool's own sentence (it used to draw there, because the tool now runs the operation that
+  refuses a locked active layer), and the canvas clamp is unchanged — measured,
+  `clamp_items_to_canvas` does not move a polyline's vertices, so a drawn polyline keeps
+  the geometry the user gave it and its constraints stay satisfiable. Both branches are
+  pinned in the same file (`test_a_locked_active_layer_refuses_and_resets_the_tool`, and
+  `test_a_degenerate_polyline_is_refused_and_resets_the_tool`).
 
 **Accepted asymmetry: a drawn polyline's snaps (#1259).** The tool passes
 `snap_contexts`, and no MCP tool can: the value is a list of live `SnapCandidate`s holding

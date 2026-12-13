@@ -10,19 +10,18 @@ what can be checked today:
   type, the same stored geometry and the same serialised record; and
 * each is exactly ONE undo step, and one undo removes exactly what that step added.
 
-The named regression of #1258 â€” a HOUSE drawn in the GUI used to be TWO undo steps â€”
+The named regression of #1258 - a HOUSE drawn in the GUI used to be TWO undo steps -
 is pinned by
 ``tests/integration/test_backlog_package_workflows.py::test_drawn_house_is_one_undo_step_and_matches_create_object``
 (#1179). This file extends the same proof to the rectangle, ellipse and circle tools
 and to the plain (non-plant) object types, which is where a quiet divergence would
 otherwise survive.
 
-Why a test instead of the routing itself: the routing (making every tool call
-``create_object``) would replace each tool's live item with a spec round-trip
-mid-gesture. The property that matters â€” one object, one undo step, identical result â€”
-is what is asserted here, and the audit row in
-``docs/11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md``
-records the machinery as shared, not duplicated.
+Two construction paths still exist for these shapes, and that is on purpose: routing
+every tool through ``create_object`` would replace each tool's live item with a spec
+round-trip mid-gesture. What must not drift is the RESULT - one object, one undo step,
+identical stored geometry - and that is what this file asserts. The audit row records the
+handover as the group-D state (#1258), not as routed.
 """
 
 from __future__ import annotations

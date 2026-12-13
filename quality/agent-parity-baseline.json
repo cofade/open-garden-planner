@@ -159,10 +159,6 @@
       "Key_Enter",
       "Key_Return"
     ],
-    "key:PolylineTool.key_press": [
-      "Key_Enter",
-      "Key_Return"
-    ],
     "key:TextItem.keyPressEvent": [
       "Key_Escape"
     ],
