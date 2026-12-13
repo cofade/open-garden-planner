@@ -77,10 +77,13 @@ class TestPermapeopleTestButton:
             ) as mock_critical,
         ):
             qtbot.mouseClick(_permapeople_test_button(dialog), Qt.MouseButton.LeftButton)
-
-        mock_info.assert_called_once()
-        mock_warn.assert_not_called()
-        mock_critical.assert_not_called()
+            qtbot.waitUntil(
+                lambda: mock_info.called or mock_warn.called or mock_critical.called,
+                timeout=10000,
+            )
+            mock_info.assert_called_once()
+            mock_warn.assert_not_called()
+            mock_critical.assert_not_called()
 
     def test_invalid_credentials_report_failure(
         self, dialog: PreferencesDialog, monkeypatch: pytest.MonkeyPatch, qtbot
@@ -104,14 +107,17 @@ class TestPermapeopleTestButton:
             ) as mock_critical,
         ):
             qtbot.mouseClick(_permapeople_test_button(dialog), Qt.MouseButton.LeftButton)
-
-        # Bound, not just patched: proves the click actually reached the HTTP
-        # layer rather than short-circuiting on the dialog's own field-empty
-        # check (which also routes through QMessageBox.warning).
-        mock_get.assert_called_once()
-        mock_warn.assert_called_once()
-        mock_info.assert_not_called()
-        mock_critical.assert_not_called()
+            qtbot.waitUntil(
+                lambda: mock_info.called or mock_warn.called or mock_critical.called,
+                timeout=10000,
+            )
+            # Bound, not just patched: proves the click actually reached the HTTP
+            # layer rather than short-circuiting on the dialog's own field-empty
+            # check (which also routes through QMessageBox.warning).
+            mock_get.assert_called_once()
+            mock_warn.assert_called_once()
+            mock_info.assert_not_called()
+            mock_critical.assert_not_called()
 
     def test_network_timeout_reports_error_not_credentials_failure(
         self, dialog: PreferencesDialog, monkeypatch: pytest.MonkeyPatch, qtbot
@@ -140,10 +146,13 @@ class TestPermapeopleTestButton:
             ) as mock_critical,
         ):
             qtbot.mouseClick(_permapeople_test_button(dialog), Qt.MouseButton.LeftButton)
-
-        mock_critical.assert_called_once()
-        mock_warn.assert_not_called()
-        mock_info.assert_not_called()
+            qtbot.waitUntil(
+                lambda: mock_info.called or mock_warn.called or mock_critical.called,
+                timeout=10000,
+            )
+            mock_critical.assert_called_once()
+            mock_warn.assert_not_called()
+            mock_info.assert_not_called()
 
     def test_server_error_reports_error_not_credentials_failure(
         self, dialog: PreferencesDialog, monkeypatch: pytest.MonkeyPatch, qtbot
@@ -170,7 +179,10 @@ class TestPermapeopleTestButton:
             ) as mock_critical,
         ):
             qtbot.mouseClick(_permapeople_test_button(dialog), Qt.MouseButton.LeftButton)
-
-        mock_critical.assert_called_once()
-        mock_warn.assert_not_called()
-        mock_info.assert_not_called()
+            qtbot.waitUntil(
+                lambda: mock_info.called or mock_warn.called or mock_critical.called,
+                timeout=10000,
+            )
+            mock_critical.assert_called_once()
+            mock_warn.assert_not_called()
+            mock_info.assert_not_called()
