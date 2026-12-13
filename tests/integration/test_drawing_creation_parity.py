@@ -212,7 +212,8 @@ def test_a_drawn_shape_matches_create_object(shape: str, qtbot: Any) -> None:
 
     # Each step removes only its own object: the created one sits on top of the drawn one.
     manager.undo()
-    assert scene.find_item_by_id(result["item_id"]) is None
+    assert created.scene() is None, "create_object's own undo did not remove the item"
+    assert scene.find_item_by_id(UUID(result["item_id"])) is None
     assert drawn[0].scene() is scene
     manager.undo()
     assert drawn[0].scene() is None

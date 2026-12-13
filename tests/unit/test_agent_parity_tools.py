@@ -111,6 +111,24 @@ def test_the_delete_object_gap_is_closed_by_the_tool_passing_the_parameter() -> 
         )
 
 
+def test_no_tool_passes_the_polyline_only_snap_contexts() -> None:
+    """#1259: ``snap_contexts`` is the drawing tools' reach, never an agent's.
+
+    It sits outside ``GUI_ONLY_KWARGS`` on purpose - adding a keyword there is growth
+    the allow-list label gate wants an owner to approve (#1177 P2 #5) - so G4 cannot
+    catch a tool that passes it. This test is that guard.
+    """
+    surface = g4.scan_surface(REPO)
+    calls = [
+        call for handler in surface.tools() for call in handler.calls
+        if call.operation == "create_object"
+    ]
+    assert calls, "no tool reaches create_object"
+    assert all("snap_contexts" not in call.keywords for call in calls), (
+        "a tool passes create_object's GUI-only snap_contexts"
+    )
+
+
 def test_an_operation_without_a_tool_fails(copy: Path) -> None:
     plant(copy, "ui/operations/probe.py", (
         "from open_garden_planner.core.operations import operation\n\n"

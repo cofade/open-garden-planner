@@ -102,10 +102,11 @@ def create_object(
     ``snap_contexts`` is the drawing tools' own reach and no tool passes it: the
     ``SnapCandidate | None`` list a PolylineTool collected while drawing, one entry
     per vertex. With it, the constraints those snaps emitted ride in the create
-    step's ONE undo step (#1259) instead of following it as extra stack entries. The
-    GUI-only keyword table does not list it because no tool reaches it and G4 allows
-    an optional parameter a tool leaves out; the reason lives here, where the
-    parameter is.
+    step's ONE undo step (#1259) instead of following it as extra stack entries. It is
+    deliberately outside `GUI_ONLY_KWARGS` - adding a keyword there needs the owner's
+    allow-list label (#1177 P2 #5) - so the guard is
+    `tests/unit/test_agent_parity_tools.py::test_no_tool_passes_the_polyline_only_snap_contexts`,
+    and listing it is an owner decision recorded on #1259.
     """
 
     from open_garden_planner.core.agent import creates
