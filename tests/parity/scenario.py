@@ -18,6 +18,11 @@ from typing import Any
 
 from tests.parity.harness import Harness, Result, plan_diff
 
+#: Not-undoable operations that replace or write the document itself: their plan
+#: changes are the point, not a hidden plan edit (#1177 P2 #8). `save_plan` prunes stale
+#: prices; `create_season` links the new season file into the plan.
+DOCUMENT_BOUNDARY_TOOLS = frozenset({"save_plan", "create_season"})
+
 #: The values a set-up stores for the call: ``bag["bed"]`` is an object id, and so on.
 Bag = dict[str, Any]
 Args = Mapping[str, Any] | Callable[[Bag], Mapping[str, Any]]
@@ -143,6 +148,9 @@ def _succeed(
         # operations are all one_step: new_plan reports whether the plan was dirty.
         h.project.mark_clean()
     before, depth = h.plan(), h.depth()
+    raw_before = before
+    libraries_before = h.app_data_hash()
+    settings_before = h.settings_hash()
     result = h.call(tool, resolve(args, bag))
     label = tool_label
     assert not result.is_error, f"{label}: the call was refused: {result.text}"
@@ -150,6 +158,7 @@ def _succeed(
     if dispatched is not None:
         dispatched.update(result.operations)
     specs = [OPERATIONS[name] for name in result.operations]
+    specs_names = list(result.operations)
     one_step = [spec for spec in specs if spec.undo == "one_step"]
     if check is not None:
         check(h, bag, result)
@@ -173,6 +182,29 @@ def _succeed(
         if all(spec.effect == "read" for spec in specs):
             assert h.depth() == depth, f"{label}: a read changed the undo depth"
             _same(h, before, f"{label}: a read changed the plan")
+            assert h.app_data_hash() == libraries_before, (
+                f"{label}: a read changed the app-wide libraries"
+            )
+            assert h.settings_hash() == settings_before, (
+                f"{label}: a read changed a stored setting"
+            )
+        elif (
+            not any(spec.effect == "plan_write" for spec in specs)
+            and not (set(specs_names) & DOCUMENT_BOUNDARY_TOOLS)
+        ):
+            # #1177 P2 #8: a view, file, app-data or network operation must not change
+            # the plan behind an undo step. The two document-boundary tools are the declared
+            # it prunes stale prices as maintenance (owner decision 2026-12-02 on P2
+            # #12, recorded in ADR-084 and the operation's reason).
+            changed = plan_diff(
+                _comparable_plan(raw_before, specs_names),
+                _comparable_plan(h.plan(), specs_names),
+            )
+            assert not changed, (
+                f"{label}: a not-undoable {', '.join(spec.effect for spec in specs)} "
+                f"operation changed garden://plan/raw without an undo step: "
+                f"{changed[:6]}"
+            )
     return list(result.commands)
 
 
@@ -202,3 +234,27 @@ def coverage(scenarios: Mapping[str, Scenario], tools: set[str]) -> list[str]:
         for name in sorted(set(scenarios) - tools)
     ]
     return problems
+
+#: Not-undoable view tools and the one persisted view key each owns. Their plan check
+#: ignores that key only: a mutation to the other key is still a finding.
+VIEW_STATE_KEYS: dict[str, tuple[tuple[str, str], ...]] = {
+    "set_sun_clock": (("agent_meta", "as_of_date"),),
+    "set_3d_years_ahead": (("agent_meta", "as_of_date"),),
+    "set_active_layer": (("agent_meta", "active_layer_id"),),
+}
+
+
+def _comparable_plan(plan: dict[str, Any], tools: list[str]) -> dict[str, Any]:
+    """A deep copy of ``plan`` without the view keys the called tools own."""
+    keys = [key for tool in tools for key in VIEW_STATE_KEYS.get(tool, ())]
+    if not keys:
+        return plan
+    import copy
+
+    result = copy.deepcopy(plan)
+    for path in keys:
+        node = result
+        for key in path[:-1]:
+            node = node.get(key, {})
+        node.pop(path[-1], None)
+    return result

@@ -136,11 +136,22 @@ can then work with the plan that is open on screen.
 - **Without editing** (the default), an assistant gets 67 tools that read: the plan,
   objects, geometry, measurements, diagnostics, garden data and pictures of the 2D and 3D
   views. Reads need no token.
-- **With "Allow AI assistants to edit the plan"** switched on in Preferences, 232 tools
+- **With "Allow AI assistants to edit the plan"** switched on in Preferences, 237 tools
   are registered, and every non-read call must carry the secret token. A plan edit is one undo
   step on the same history as your own, so Ctrl+Z takes it back.
 - Tools come in toolsets (`core`, `cad`, `garden`, `library`, `files`, `view`,
   `settings`); a client can list only some of them with `?toolsets=` in the connect URL.
+- **Keep the context small.** Every tool definition a client lists is context it pays for in
+  every session, used or not. Measured from the published surface
+  (`python scripts/measure_agent_tool_context.py`): the write-enabled surface is 237 tools,
+  1,021,876 characters (about 255,000 tokens at 4 characters per token); read-only is 67
+  tools, 218,379 characters (about 54,600 tokens); the names alone are 961 and 270 tokens.
+  So configure the server **in the project** that needs it, not globally; connect with
+  editing off when you only want reads; and use a client that defers large tool sets (Claude
+  Code shows deferred tools by name, which is the 961- or 270-token column). A client's own
+  system prompt is separate from these figures. To measure a real Claude Code session, run
+  `claude -p "Reply with exactly: OK" --output-format json` once with the server configured
+  and once without and compare `usage.input_tokens`.
 - **Never exposed** to any tool: the Agent API switch, its port, the editing switch, the
   token, and every stored API key (Google Maps, Trefle, Perenual, Permapeople ID and
   secret).

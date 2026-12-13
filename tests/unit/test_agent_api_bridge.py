@@ -82,6 +82,29 @@ class TestMainThreadBridge:
         assert str(captured["timeout"]) == busy_message(0.1)
         assert "busy for 0.1 s" in str(captured["timeout"])
 
+    def test_a_timed_out_call_never_runs_later(self, qtbot: Any) -> None:
+        """#1177 P2 #16: the queued callable is cancelled, so a write cannot land after
+        its caller was told the app was busy."""
+        bridge = MainThreadBridge()
+        captured: dict[str, Any] = {}
+        ran: list[int] = []
+
+        def worker() -> None:
+            try:
+                bridge.run_on_main(lambda: ran.append(1), timeout=0.1)
+            except FutureTimeoutError as exc:
+                captured["timeout"] = exc
+
+        thread = threading.Thread(target=worker)
+        thread.start()
+        thread.join(timeout=5.0)
+        assert "timeout" in captured
+
+        # Deliver the queued invoke: _on_invoke sees a cancelled future and skips it.
+        qtbot.wait(200)
+        assert ran == []
+        assert bridge._pending == set()
+
     def test_callable_raising_own_timeout_preserves_original_message(self, qtbot: Any) -> None:
         """A TimeoutError raised by fn itself must not be overwritten by the bridge timeout."""
         bridge = MainThreadBridge()

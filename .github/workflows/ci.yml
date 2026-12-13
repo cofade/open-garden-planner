@@ -37,6 +37,9 @@ jobs:
       - name: Check import boundaries
         run: python scripts/check_import_boundaries.py
 
+      - name: Check the reference graph (dangling ids and pitfall pins)
+        run: python scripts/knowledge_graph.py --check
+
       - name: Check external action pins
         run: python scripts/check_action_pins.py
 

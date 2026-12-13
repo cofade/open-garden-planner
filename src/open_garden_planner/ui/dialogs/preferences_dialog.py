@@ -1,10 +1,13 @@
 """Preferences dialog for application settings."""
 
+import contextlib
 import logging
 import os
+import threading
+from concurrent.futures import Future, InvalidStateError
 from typing import Any
 
-from PyQt6.QtCore import QSignalBlocker, Qt, QUrl
+from PyQt6.QtCore import QSignalBlocker, Qt, QTimer, QUrl
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (
     QApplication,
@@ -84,6 +87,14 @@ class PreferencesDialog(QDialog):
         self, parent: QWidget | None = None, *, operation_context: Any = None
     ) -> None:
         super().__init__(parent)
+        # #1177 P2 #15: an API test is a network call (up to 10 s). It runs on a
+        # daemon thread and a timer polls it, so the dialog never freezes.
+        self._api_test_future: Future[bool] | None = None
+        self._api_test_client_name = ""
+        self._api_test_timer = QTimer(self)
+        self._api_test_timer.setInterval(100)
+        self._api_test_timer.timeout.connect(self._poll_api_test)
+        self.finished.connect(self._finish_api_test)
         #: The app's operation context; the unit choice is saved through
         #: ``set_app_setting`` with it (#826). None: the app's, found through the parent.
         self._operation_context = operation_context
@@ -938,25 +949,25 @@ class PreferencesDialog(QDialog):
             else:
                 return
 
-            self.setCursor(Qt.CursorShape.WaitCursor)
-            available = client.is_available()
-            self.unsetCursor()
+            if self._api_test_future is not None:
+                self._finish_api_test()  # a second click replaces the first call
+            future: Future[bool] = Future()
+            self._api_test_future = future
+            self._api_test_client_name = client.name
 
-            if available:
-                QMessageBox.information(
-                    self,
-                    self.tr("Test Successful"),
-                    self.tr("Connection to {api} is working.").format(api=client.name),
-                )
-            else:
-                QMessageBox.warning(
-                    self,
-                    self.tr("Test Failed"),
-                    self.tr(
-                        "Could not connect to {api}. "
-                        "Please check your credentials."
-                    ).format(api=client.name),
-                )
+            def work() -> None:
+                try:
+                    result = client.is_available()
+                except BaseException as exc:  # surfaced on the main thread by the poll
+                    with contextlib.suppress(InvalidStateError):
+                        future.set_exception(exc)
+                else:
+                    with contextlib.suppress(InvalidStateError):
+                        future.set_result(result)
+
+            self.setCursor(Qt.CursorShape.WaitCursor)
+            threading.Thread(target=work, name="api-test", daemon=True).start()
+            self._api_test_timer.start()
         except Exception as e:
             self.unsetCursor()
             logger.warning(f"API test failed for {api_name}: {e}")
@@ -967,3 +978,54 @@ class PreferencesDialog(QDialog):
                     api=api_name.capitalize(), error=str(e)
                 ),
             )
+
+    def _poll_api_test(self) -> None:
+        """Show the result of the background API test once it has finished."""
+        future = self._api_test_future
+        if future is None or not future.done():
+            return
+        self._api_test_timer.stop()
+        self._api_test_future = None
+        self.unsetCursor()
+        try:
+            available = future.result()
+        except Exception as error:  # the network call failed
+            logger.warning(f"API test failed: {error}")
+            QMessageBox.critical(
+                self,
+                self.tr("Test Error"),
+                self.tr("Error testing {api}: {error}").format(
+                    api=self._api_test_client_name, error=str(error)
+                ),
+            )
+            return
+        if available:
+            QMessageBox.information(
+                self,
+                self.tr("Test Successful"),
+                self.tr("Connection to {api} is working.").format(
+                    api=self._api_test_client_name
+                ),
+            )
+        else:
+            QMessageBox.warning(
+                self,
+                self.tr("Test Failed"),
+                self.tr(
+                    "Could not connect to {api}. Please check your credentials."
+                ).format(api=self._api_test_client_name),
+            )
+
+    def _finish_api_test(self) -> None:
+        """Stop polling and cancel the call when the dialog is accepted, rejected or closed."""
+        self._api_test_timer.stop()
+        future = self._api_test_future
+        self._api_test_future = None
+        self.unsetCursor()
+        if future is not None and not future.done():
+            future.cancel()
+
+    def closeEvent(self, event: Any) -> None:
+        """Stop polling; a running network call cannot touch the closed dialog."""
+        self._finish_api_test()
+        super().closeEvent(event)

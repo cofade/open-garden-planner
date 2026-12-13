@@ -55,6 +55,7 @@ read, not run, and is labeled). Paths are repo-relative from
 | "Why does this geometry come out wrong?" | headless numeric tracing | §6 |
 | "Does the export actually render correctly?" | `validate_exports.py` + `svg_preview.py` (browser, not QSvgRenderer) | §3 |
 | "When/why did this behavior change?" | git pickaxe / squash-merge trails | §7 |
+| "How does this ADR / pitfall / FR connect to a test and to code?" | knowledge graph: `scripts/knowledge_graph.py refs <ID>` / `chain PF-...` | §3 |
 | "Does the frozen build even start?" | exe smoke (`timeout 8`, exit 124) | §8 |
 | "Is this code pattern insecure?" | bandit | §2 |
 | "Is this annotation/type claim true?" | mypy strict | §2 |
@@ -145,6 +146,9 @@ All six read in full 2026-07-04. "Stdlib" = runs without PyQt6.
 | `generate_asset_forge_textures.py` | numpy + Pillow | The texture forge (#264 → #309): regenerates ALL 24 tileable 256 px fill textures in `resources/textures/` with a seeded numpy torus painter; `--check` compares the committed PNGs' decoded pixels with a fresh render (pixel-exact gate), `--only <names>` for a subset; only changed files are rewritten. |
 | `check_texture_tileability.py` | numpy + Pillow | Seam-vs-98th-percentile tileability metric (threshold 1.6) for one or all textures; exit 1 on any seam. |
 | `check_inline_suppressions.py` | stdlib | Tokenizes `src/` for `# noqa`, `# type: ignore`, `# nosec`, and `# pragma: no cover` and enforces the shrink-only `quality/inline-suppressions-baseline.json` gate (#1180, §8.11.9). `--update-baseline` refreshes counts after removals. |
+| `measure_agent_tool_context.py` | stdlib | #1182: the characters and estimated tokens of every published Agent API tool surface (write-enabled, read-only, names only). Reads `tests/data/agent_api_surface.json`; it sizes the surface, not a live client's whole context. |
+| `measure_coverage_map_selection.py` | stdlib + `gh` | #1109: replays the last N merged PRs through `affected_tests.py` with and without a coverage map and reports the selected share and the tests the map adds. Read-only; no tests run. |
+| `knowledge_graph.py` | stdlib | Builds the reference graph of ADR-090: `refs <ID>`, `chain PF-...`, `dangling`, `orphans`, `build` (git-ignored JSON) and `--check` (the CI gate). No network; `--refresh-issues` only caches issue/PR titles through `gh`. |
 
 ```bash
 # The canonical translation refresh (AGENTS.md quick ref):

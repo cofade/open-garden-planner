@@ -48,6 +48,7 @@ environment). No flag, variable or marker switches a gate off.
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import shutil
@@ -1290,6 +1291,149 @@ def _at(root: Path, ref: str, rel: str) -> str | None:
     return shown.stdout
 
 
+
+# ------------------------------------------------- scanner allow-lists (#1177 P2 #5)
+
+#: The lists a PR may not grow without the owner's label. The comparison reads the BASE
+#: and the HEAD source, never a file in the PR's own baseline: a pull request cannot
+#: approve its own entries.
+ALLOW_LISTS: tuple[tuple[str, str], ...] = (
+    ("src/open_garden_planner/core/app_settings.py", "NOT_A_CHOICE"),
+    ("src/open_garden_planner/core/operations.py", "GUI_ONLY_KWARGS"),
+    ("scripts/agent_parity_sources.py", "NOT_MANAGER_RECEIVERS"),
+    ("scripts/agent_parity_sources.py", "FOREIGN_RECEIVERS"),
+    ("scripts/agent_parity_sources.py", "NOT_STORE_MODULES"),
+    ("scripts/agent_parity_sources.py", "SURFACES"),
+    ("scripts/agent_parity_gui_sources.py", "GUI_ONLY_BY_DESIGN"),
+)
+
+
+def _literal_names(text: str | None, name: str) -> set[str] | None:
+    """The string names in a module-level dict/tuple/set assignment, or ``None``.
+
+    ``SURFACES`` collects every ``Surface(name=..., readers=(...))`` pair, qualified by
+    the surface's name (a reader added to another surface is a change even when the word
+    already exists elsewhere). Anything the reader cannot enumerate as string literals
+    returns ``{"<unparseable>"}``: the growth check fails closed instead of skipping. Two
+    assignments to the same name fail closed too: the last one wins at run time.
+    """
+    if text is None:
+        return None
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return None
+
+    def targets(node: ast.AST) -> list[ast.expr] | None:
+        if isinstance(node, ast.Assign):
+            return node.targets
+        if isinstance(node, ast.AnnAssign) and node.value is not None:
+            return [node.target]
+        return None
+
+    matches = [
+        node for node in tree.body
+        if (names := targets(node)) is not None
+        and any(isinstance(t, ast.Name) and t.id == name for t in names)
+    ]
+    if not matches:
+        return None
+    if len(matches) > 1:
+        return {"<unparseable>"}
+    node = matches[0]
+    assert isinstance(node, ast.Assign | ast.AnnAssign)
+    value = node.value
+    if value is None:
+        return {"<unparseable>"}
+    if name == "SURFACES":
+        if not isinstance(value, ast.Tuple | ast.List):
+            return {"<unparseable>"}
+        names_: set[str] = set()
+        for call in value.elts:
+            if not isinstance(call, ast.Call) or call.args:
+                return {"<unparseable>"}
+            surface: str | None = None
+            readers: ast.expr | None = None
+            for keyword in call.keywords:
+                if keyword.arg is None:
+                    return {"<unparseable>"}
+                if keyword.arg == "name":
+                    if not (
+                        isinstance(keyword.value, ast.Constant)
+                        and isinstance(keyword.value.value, str)
+                    ):
+                        return {"<unparseable>"}
+                    surface = keyword.value.value
+                elif keyword.arg == "readers":
+                    readers = keyword.value
+            if surface is None:
+                return {"<unparseable>"}
+            if readers is None:
+                continue
+            if not isinstance(readers, ast.Tuple | ast.List):
+                return {"<unparseable>"}
+            for element in readers.elts:
+                if not (
+                    isinstance(element, ast.Constant) and isinstance(element.value, str)
+                ):
+                    return {"<unparseable>"}
+                names_.add(f"{surface}:{element.value}")
+        return names_
+    if isinstance(value, ast.Dict):
+        keys: set[str] = set()
+        for key in value.keys:
+            if not (isinstance(key, ast.Constant) and isinstance(key.value, str)):
+                return {"<unparseable>"}
+            keys.add(key.value)
+        return keys
+    if isinstance(value, ast.Tuple | ast.List | ast.Set):
+        elements: set[str] = set()
+        for element in value.elts:
+            if not (
+                isinstance(element, ast.Constant) and isinstance(element.value, str)
+            ):
+                return {"<unparseable>"}
+            elements.add(element.value)
+        return elements
+    return {"<unparseable>"}
+
+
+def compare_allow_lists(
+    base_texts: Mapping[tuple[str, str], str | None],
+    head_texts: Mapping[tuple[str, str], str | None],
+    *,
+    labelled: bool,
+) -> list[str]:
+    """Refuse growth of a scanner allow-list without the owner's label (#1177 P2 #5).
+
+    Both sides are source text: the base's from ``git show``, the head's from the working
+    tree. Nothing in the pull request's own files can approve an addition.
+    """
+    errors: list[str] = []
+    for identity in ALLOW_LISTS:
+        where, name = identity
+        label = "SURFACES.readers" if name == "SURFACES" else name
+        before = _literal_names(base_texts.get(identity), name)
+        after = _literal_names(head_texts.get(identity), name)
+        if before is None:
+            continue  # a new list; reviewed as a new file once, gated after that
+        if after is None:
+            errors.append(
+                f"{where}: {label} is no longer a literal assignment at the head; the "
+                "growth check cannot run. Fix: keep it a literal dict/tuple/set of names"
+            )
+            continue
+        added = sorted(after - before)
+        if not added or labelled:
+            continue
+        for entry_name in added:
+            errors.append(
+                f"{where}: {label} gains {entry_name!r} against the base. Growth of a "
+                f"scanner allow-list needs the owner's {LABEL} label; agents never apply it"
+            )
+    return errors
+
+
 def against_base(root: Path, environ: Mapping[str, str]) -> tuple[list[str], str]:
     """Read the pull request's context from the environment and compare.
 
@@ -1326,6 +1470,16 @@ def against_base(root: Path, environ: Mapping[str, str]) -> tuple[list[str], str
     errors = compare_with_base(
         base_exemptions, head_exemptions, base_baseline, head_baseline, labels, ref
     )
+    base_texts: dict[tuple[str, str], str | None] = {}
+    head_texts: dict[tuple[str, str], str | None] = {}
+    try:
+        for identity in ALLOW_LISTS:
+            where, _name = identity
+            base_texts[identity] = _at(root, ref, where)
+            head_texts[identity] = _text(root / where)
+    except RuntimeError as exc:
+        return [str(exc)], ""
+    errors += compare_allow_lists(base_texts, head_texts, labelled=LABEL in labels)
     note = f"Base comparison against {ref}: labels {labels}."
     if base_baseline is None:
         note += "\n" + bootstrap_notice(head_baseline, ref)

@@ -94,6 +94,11 @@ class MainThreadBridge(QObject):
             # empty text an agent saw ("Error executing tool get_3d_state: ").
             done, _ = _wait_futures((future,), timeout=timeout)
             if future not in done:
+                # #1177 P2 #16: a call that has not started yet is cancelled, so a
+                # timed-out write cannot land later. A call already running on the main
+                # thread finishes (cancel() returns False there); its result is
+                # discarded, and section 8.19 states that limit.
+                future.cancel()
                 raise TimeoutError(busy_message(timeout))
             return future.result()
         finally:
@@ -117,8 +122,14 @@ class MainThreadBridge(QObject):
 
     def _on_invoke(self, fn: Callable[[], Any], future: Future[Any]) -> None:
         """Run a queued callable on the main thread and resolve its future."""
-        if future.done():
-            return  # aborted (abort_pending) before we got here
+        # Claim the future atomically: it returns False when the caller's timeout or
+        # abort_pending already cancelled/finished it (#1177 P2 #16). Without this, a
+        # timeout racing between a done() check and fn() could still run the call.
+        try:
+            if not future.set_running_or_notify_cancel():
+                return
+        except RuntimeError:
+            return  # already finished (an abort set its exception before we got here)
         try:
             result = fn()
         except BaseException as exc:

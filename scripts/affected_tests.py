@@ -66,6 +66,7 @@ import argparse
 import ast
 import json
 import re
+import shutil
 import sqlite3
 import subprocess  # nosec B404 - fixed git commands, no shell
 import sys
@@ -888,6 +889,50 @@ def report(selection: Selection) -> str:
     return "\n".join(lines)
 
 
+
+
+#: The CI workflow that publishes the compact map (#1109) and its artifact name.
+COVERAGE_MAP_WORKFLOW = "coverage-map.yml"
+COVERAGE_MAP_ARTIFACT = "coverage-map"
+COVERAGE_MAP_CACHE = Path(".cache/coverage-map")
+
+
+def fetch_coverage_map(
+    root: Path, *, workflow: str = COVERAGE_MAP_WORKFLOW, branch: str = "master"
+) -> Path | None:
+    """Download the newest ``coverage-map`` artifact from ``branch``; never fatal.
+
+    The trial's map is published by ``.github/workflows/coverage-map.yml``. A checkout
+    without ``gh``, or with no successful run, falls back to the cached copy (if any), so
+    the selection keeps working offline and the static graph remains the floor.
+    """
+    cache = root / COVERAGE_MAP_CACHE
+    cached = cache / "coverage-map.json"
+    gh = shutil.which("gh")
+    if gh is None:
+        return cached if cached.is_file() else None
+    try:
+        listed = subprocess.run(  # nosec B603 - fixed argv, no shell
+            [gh, "run", "list", "--workflow", workflow, "--branch", branch,
+             "--status", "success", "--limit", "1", "--json", "databaseId"],
+            cwd=root, capture_output=True, text=True, timeout=60, check=False,
+        )
+        runs = json.loads(listed.stdout or "[]") if listed.returncode == 0 else []
+        if not runs:
+            return cached if cached.is_file() else None
+        run_id = str(runs[0]["databaseId"])
+        cache.mkdir(parents=True, exist_ok=True)
+        downloaded = subprocess.run(  # nosec B603 - fixed argv, no shell
+            [gh, "run", "download", run_id, "--name", COVERAGE_MAP_ARTIFACT,
+             "--dir", str(cache)],
+            cwd=root, capture_output=True, text=True, timeout=300, check=False,
+        )
+        if downloaded.returncode != 0 or not cached.is_file():
+            return cached if cached.is_file() else None
+        return cached
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        return cached if cached.is_file() else None
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--base", default="origin/master", help="the ref to diff against")
@@ -899,6 +944,11 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         default=None,
         help="optional per-test coverage map (JSON or .coverage SQLite DB) to union with the static graph (#1109)",
+    )
+    parser.add_argument(
+        "--fetch-coverage-map",
+        action="store_true",
+        help="download the newest coverage map published by the coverage-map workflow and use it (#1109)",
     )
     parser.add_argument(
         "--build-coverage-map",
@@ -925,7 +975,16 @@ def main(argv: list[str] | None = None) -> int:
     if not (root / "tests").is_dir():
         parser.error(f"{root} has no tests/ folder")
     files = [f.replace("\\", "/") for f in args.files] if args.files else changed_files(root, args.base)
-    cov_map = load_coverage_map(args.coverage_map, root) if args.coverage_map is not None else None
+    map_path = args.coverage_map
+    if map_path is None and args.fetch_coverage_map:
+        map_path = fetch_coverage_map(root)
+        if map_path is None:
+            print(
+                "No coverage map is available (gh missing, no successful coverage-map run, "
+                "or no cached copy); using the static import graph only.",
+                file=sys.stderr,
+            )
+    cov_map = load_coverage_map(map_path, root) if map_path is not None else None
     repo = Repository.scan(root)
     selection = select(repo, files, coverage_map=cov_map)
     print(json.dumps(as_json(selection, repo), indent=2) if args.json else report(selection))

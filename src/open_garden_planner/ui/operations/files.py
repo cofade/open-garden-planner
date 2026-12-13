@@ -55,6 +55,13 @@ DOCUMENT_REASON = "It replaces the open document, which resets the undo stack."
 PRINT_REASON = "It sends a job to a printer and does not change the plan."
 #: Why the recent list pushes no undo step.
 RECENT_REASON = "The recent list is an app-wide setting, not part of the plan."
+#: Why a save pushes no undo step, including its one plan-data change (owner decision
+#: 2026-12-02 on #1177 P2 #12, ADR-084): the save path prunes stale shopping-list prices.
+SAVE_REASON = (
+    "It writes the plan to disk. The save path also prunes stale shopping-list prices "
+    "as maintenance; that is the one plan-data change a save makes, and it has no undo "
+    "step (ADR-084)."
+)
 
 #: The years File > New Project offers for a garden year.
 GARDEN_YEAR_RANGE = (2000, 2100)
@@ -76,12 +83,16 @@ def _writing(call: Callable[[], T]) -> T:
 
 
 @operation(domain="files", effect="file", gate="write_token",
-           undo="not_undoable", reason=FILE_REASON)
+           undo="not_undoable", reason=SAVE_REASON)
 def save_plan(ctx: OpContext, *, file_path: str | None) -> dict[str, Any]:
     """Save the live plan to its ``.ogp`` file, or to ``file_path`` (Save As).
 
     File > Save and Save As run it too (#826 group B): ``ProjectManager.save`` gives every
-    file the ``.ogp`` suffix, so the dialog's name and the agent's are treated alike."""
+    file the ``.ogp`` suffix, so the dialog's name and the agent's are treated alike.
+
+    Saving also prunes stale shopping-list prices as maintenance (owner decision
+    2026-12-02 on #1177 P2 #12, ADR-084). It is the one plan-data change a save makes,
+    and it pushes no undo step."""
     try:
         result = _writing(lambda: save_plan_file(
             ctx.scene, ctx.project_manager, ctx.soil_service, file_path))

@@ -42,6 +42,7 @@ from scripts.check_agent_parity import (
     _live_preview,
     against_base,
     check,
+    compare_allow_lists,
     compare_with_base,
     main,
     run,
@@ -2126,3 +2127,99 @@ def test_a_plain_helper_construction_and_push_are_both_counted() -> None:
         "ui/operations/planted.py::sparkle::CreateItemCommand": 1,
         "ui/operations/planted.py::sparkle::execute": 1,
     }
+# =========================================== #1177 P2 #5: allow-list growth in PR mode
+
+
+def _allow_text(name: str, *entries: str) -> str:
+    body = "".join(f'    "{entry}": "reason",\n' for entry in entries)
+    return f"{name}: dict[str, str] = {{\n{body}}}\n"
+
+
+GUI_ONLY = ("src/open_garden_planner/core/operations.py", "GUI_ONLY_KWARGS")
+
+
+def test_growth_of_a_scanner_allow_list_needs_the_label() -> None:
+    base = {GUI_ONLY: _allow_text("GUI_ONLY_KWARGS", "old")}
+    head = {GUI_ONLY: _allow_text("GUI_ONLY_KWARGS", "old", "new")}
+    errors = compare_allow_lists(base, head, labelled=False)
+    assert len(errors) == 1
+    assert "GUI_ONLY_KWARGS gains 'new'" in errors[0]
+    assert "agent-parity-exemption" in errors[0]
+    assert compare_allow_lists(base, head, labelled=True) == []
+
+
+def test_shrinking_or_keeping_an_allow_list_is_fine() -> None:
+    base = {GUI_ONLY: _allow_text("GUI_ONLY_KWARGS", "old", "gone")}
+    head = {GUI_ONLY: _allow_text("GUI_ONLY_KWARGS", "old")}
+    assert compare_allow_lists(base, head, labelled=False) == []
+
+
+def test_a_surface_readers_addition_needs_the_label() -> None:
+    identity = ("scripts/agent_parity_sources.py", "SURFACES")
+    base = {
+        identity: (
+            "SURFACES = (Surface(name='A', readers=('one',)),)\n"
+        )
+    }
+    head = {
+        identity: (
+            "SURFACES = (Surface(name='A', readers=('one', 'two')),)\n"
+        )
+    }
+    errors = compare_allow_lists(base, head, labelled=False)
+    assert len(errors) == 1 and "SURFACES.readers" in errors[0]
+
+
+# ======================================== #1177 P2 #1: GUI-only actions by design
+
+
+def test_the_gui_only_by_design_list_is_real_and_documented() -> None:
+    """Exit, About, ... are GUI-only on purpose; the list cannot drift silently."""
+    from open_garden_planner.core.app_settings import NOT_A_CHOICE
+    from open_garden_planner.core.operations import OPERATIONS
+
+    listed = set(g7.GUI_ONLY_BY_DESIGN)
+    assert listed
+    # A GUI-only action is not an agent action.
+    assert not (listed & set(OPERATIONS))
+    # And it is not one of the settings that are "not a choice" (the other category).
+    assert not (listed & set(NOT_A_CHOICE))
+    docs = (REPO / "docs/08-crosscutting-concepts/README.md").read_text(encoding="utf-8")
+    start = docs.index("GUI-only by design")
+    paragraph = " ".join(docs[start : start + 1800].lower().split())
+    missing = [name for name in listed if name not in paragraph]
+    assert missing == [], f"state these in section 8.38: {missing}"
+
+def test_a_surface_reader_added_to_another_surface_is_still_growth() -> None:
+    identity = ("scripts/agent_parity_sources.py", "SURFACES")
+    base = {identity: "SURFACES = (Surface(name='A', readers=('one',)),)\n"}
+    head = {
+        identity: (
+            "SURFACES = (Surface(name='A', readers=('one',)),"
+            " Surface(name='B', readers=('one',)))\n"
+        )
+    }
+    errors = compare_allow_lists(base, head, labelled=False)
+    assert len(errors) == 1 and "B:one" in errors[0]
+
+
+def test_an_unparseable_allow_list_fails_closed() -> None:
+    base = {GUI_ONLY: _allow_text("GUI_ONLY_KWARGS", "old")}
+    head = {GUI_ONLY: "GUI_ONLY_KWARGS = dict(old='reason')\n"}
+    errors = compare_allow_lists(base, head, labelled=False)
+    assert len(errors) == 1 and "<unparseable>" in errors[0]
+
+def test_a_disappearing_allow_list_fails_closed() -> None:
+    base = {GUI_ONLY: _allow_text("GUI_ONLY_KWARGS", "old")}
+    head = {GUI_ONLY: "X = 1\n"}
+    errors = compare_allow_lists(base, head, labelled=False)
+    assert len(errors) == 1 and "no longer a literal" in errors[0]
+
+def test_a_second_allow_list_assignment_fails_closed() -> None:
+    base = {GUI_ONLY: _allow_text("GUI_ONLY_KWARGS", "old")}
+    head = {
+        GUI_ONLY: _allow_text("GUI_ONLY_KWARGS", "old")
+        + "GUI_ONLY_KWARGS = {'new': 'reason'}\n"
+    }
+    errors = compare_allow_lists(base, head, labelled=False)
+    assert len(errors) == 1 and "<unparseable>" in errors[0]

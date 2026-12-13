@@ -101,6 +101,7 @@ Architecture documentation follows arc42 in `docs/`. This project uses **continu
 | Functional requirements (FR-*) | `docs/functional-requirements/` (generated index) |
 | Architecture decisions (ADRs) | `docs/09-architecture-decisions/` |
 | Glossary | `docs/12-glossary/README.md` |
+| ID → definition, pinning test and code chain | `scripts/knowledge_graph.py refs <ID>` / `chain PF-...` (ADR-090) |
 | GitHub wiki sources and publication | `docs/wiki/README.md` (sources in `docs/wiki/`; separate checkout `../open-garden-planner.wiki/`) |
 
 ### Skill Library (`.claude/skills/` and `.agents/skills/`)
@@ -282,9 +283,11 @@ powershell -File smoke.ps1
   "Current work" section, then `git status` and `git log --oneline -20`.
 - Current release: **v1.55.3** (2026-12-12). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- Open follow-ups: #855 (counting prototype rejected in review; open), #1144,
-  #1061, #1223, #804, #1109. Owner calls wait on #806, #809, #831, #1012 and #1198.
-  #1176 stays open for P1-11, P1-12 and P1-10 (P1-9 shipped in v1.55.3, PR #1228).
+- Backlog truth & tooling package (draft PR): #1034/#1037 (reference graph, ADR-090),
+  #1198 (regions, ADR-091), and #1177's P2 notes; parts of #1109/#1182/#375. #1176
+  (P1-10/11/12) and #1177's step 2 stay open with the measured findings.
+- Open follow-ups: #855, #1144, #1061, #1223, #804, #1109, #1182, #375, #1176, #1177.
+  Owner calls wait on #806, #809, #831 and #1012. New: #1249-#1252.
 - Live decisions that constrain the next change:
   - A palm's 3D crown is pinnate (#1209, ADR-064 add. 6, FR-3D-PLANT-09); a type
     change reports `relinked_plant_ids` (#1135, ADR-037/084 addenda).

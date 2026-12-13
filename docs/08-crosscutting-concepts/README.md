@@ -4860,7 +4860,7 @@ the `garden://plant-lists` resource reads the library store itself) and `plan_da
 `plan-my-week` prompt's default date; else today). The app has both capabilities; a stub has
 one only when it answers that operation.
 
-The registered surface with editing on is **232 tools, 7 resources and 6 prompts** (67 tools
+The registered surface with editing on is **237 tools, 7 resources and 6 prompts** (67 tools
 with the write gate off, all of them `open`; `tests/data/agent_api_surface.json` is the exact
 record):
 
@@ -5040,6 +5040,14 @@ calling `run_on_main` would block the uvicorn loop on `future.result()`.
 the Qt loop (it's in `stop()`'s `join`), so an in-flight `run_on_main` could hang.
 `MainThreadBridge.abort_pending()` (called *before* `server.stop()`) fails any
 in-flight hop immediately so the handler returns and the join completes fast.
+
+**A timed-out hop is cancelled before it starts.** If the worker's wait expires while the
+call is still queued, `run_on_main` cancels its future and the queued slot's
+`set_running_or_notify_cancel()` returns false, so the callable never runs: a write cannot
+land after the caller was told the app was busy. A call the slot had already claimed
+continues on the main thread and its result is discarded; main-thread work is not
+pre-emptible, and that is the boundary. The busy error names the wait
+(`busy_message`), never an empty message (#1139).
 
 **Read model (ADR-034).** Reads go through `ProjectManager.snapshot_dict()` — an
 in-memory, read-only `.ogp`-shaped dict (it does NOT run the journal-pin sync that
@@ -11999,7 +12007,14 @@ number. A **new** key is different only while its widened section is ABSENT from
 baseline: the bootstrap PR that first adds `G1_operation_sites`/`G2_operation_sites` may
 fill them, and `--update-baseline` and the pull-request rule (`--exemptions-vs-base`) allow
 that. Once the section is present (even empty), a new key is a new site: it fails like any
-other raise (#1176). **A burn-down PR lowers the blind-scan floor it crosses**, in the same change:
+other raise (#1176).
+
+**Scanner allow-lists are label-gated (#1177 P2 #5).** `NOT_A_CHOICE`, `GUI_ONLY_KWARGS`,
+`NOT_MANAGER_RECEIVERS`, `FOREIGN_RECEIVERS`, `NOT_STORE_MODULES`, each surface's
+`readers` and `GUI_ONLY_BY_DESIGN` may not grow against the base without the owner's
+`agent-parity-exemption` label. The comparison reads the **base and head source**; a pull
+request cannot approve its own entries. A list that does not exist on the base is reviewed
+as a new file once, then gated. Agents never apply the label. **A burn-down PR lowers the blind-scan floor it crosses**, in the same change:
 `tests/unit/test_agent_parity.py::test_the_scan_is_not_blind` holds per-family floors near the
 measured G7 counts (and a raw floor), so a scanner that stops seeing a family fails; a PR that
 declares sites lowers only the floor its declarations take it below, never by more. The same
@@ -12039,12 +12054,17 @@ MCP client session in one thread. Each scenario (set-up, call, checks, declared 
 optional variants) states only what is particular to its tool; the harness asserts what the
 operation's declaration implies: for `one_step`, one push, depth +1, the document (marked clean
 just before) dirty, one undo restores the `ProjectManager.snapshot_dict` plan and one redo
-reapplies it; for `not_undoable`, no push (a read also leaves the plan and depth alone); for a
-refusal, the plan, both stacks (command by command) and the pushes are unchanged, and one
-refusal per domain runs with a step on the redo stack. A refusal's match is a phrase of the
-operation's own sentence, three words or more. `tests/parity/test_harness_self.py` breaks a real
-operation once per assertion and proves the harness fails. Two snapshot keys are ignored, each with its reason (`agent_meta.is_dirty`,
-`metadata.modified`). The Command classes each tool pushed are compared with the committed
+reapplies it; for `not_undoable`, no push; a read also leaves the plan, the depth, the app-wide
+libraries and every stored setting alone; a not-undoable operation whose effect is not
+`plan_write` (view, app-data, file, network) must leave the plan unchanged too, except the
+document-boundary tools `save_plan` (its stale-price prune, P2 #12) and `create_season`
+(#1177 P2 #8); for a refusal, the plan, both stacks (command by command) and the pushes are
+unchanged, and one refusal per domain runs with a step on the redo stack. A refusal's match
+is a phrase of the operation's own sentence, three words or more.
+`tests/parity/test_harness_self.py` breaks a real operation once per assertion and proves the
+harness fails. Four snapshot keys are ignored, each with its scope: `agent_meta.is_dirty` and
+`metadata.modified` globally; `agent_meta.as_of_date` only for `set_sun_clock` and
+`set_3d_years_ahead`; `agent_meta.active_layer_id` only for `set_active_layer`. The Command classes each tool pushed are compared with the committed
 `tests/parity/observed_commands.json`; regenerate it with
 `python -m tests.parity.regenerate_observed` and review the diff. Why one app per domain test
 and not per session: the root conftest deletes every top-level widget after each test and
@@ -12102,9 +12122,28 @@ and B counts 42 actions and connections and 11 key tables, in the [baseline snap
   (Return in the drawing tools, Esc in the text editors), and Exit. The list with a reason per site is in the group C section of the
   [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).
 
-**Known holes.** Each is planted as an `xfail(strict=True)` test in
-`tests/unit/test_agent_parity.py`; the day one closes, its test fails and this list is updated
-(it is the only copy; the ADR-084 #814 addendum links here).
+**GUI-only by design (#1177 P2 #1).** These change no plan data and have no tool on purpose:
+Exit, About, Keyboard Shortcuts, Connect AI Assistant, the update bar's Download & Install,
+autosave recovery at start-up, the Preferences "Test" buttons, print page setup, the 3D
+software/hardware flag, the split divider and the before/after wipe line. A test checks that
+none of them is an operation and that none overlaps `NOT_A_CHOICE`, and that each is stated
+here; it does **not** inspect the G7 declarations per entry (that per-entry check is
+open on #1177). This list is the record of the owner's decision, and a new entry needs the
+owner's `agent-parity-exemption` label in PR mode.
+
+**Accepted asymmetry (#1177 P2 #4).** An agent can place a callout's text box
+(`box_dx`, `box_dy`); the GUI has no handles for it. That is recorded here as accepted, not
+as a missing tool.
+
+**save_plan's prune (#1177 P2 #12).** `save_plan` prunes stale shopping-list prices as
+maintenance. It is the one plan-data change a save makes, it pushes no undo step, and the
+operation's reason says so (ADR-084 addendum, owner decision 2026-12-02).
+
+**Known holes.** The original list is planted as an `xfail(strict=True)` test in
+`tests/unit/test_agent_parity.py`; the day one closes, its test fails and this list is updated.
+The entries marked *(documented only)* were found by later reviews and have no planted test
+yet (they are candidates for the next gate PR). The list is the only copy; the ADR-084 #814
+addendum links here.
 
 - a command class held in a dict and called through it (`KINDS["move"](...)`);
 - `setattr(...)` writes, `setattr(get_settings(), "language", ...)` among them;
@@ -12123,9 +12162,16 @@ and B counts 42 actions and connections and 11 key tables, in the [baseline snap
 - a factory parameter called as a class (`def f(cls): cls(...)`);
 - a dialog returned by a helper and opened with `show()`/`open()` inside an operation (G6
   refuses the package's dialog classes by construction or static call, and `exec()`).
-- a key compared by its typed text (`event.text()`) instead of a `Qt.Key` name: G7 sees
-  neither a counted nor a declared key. The canvas's bare-letter tool shortcuts
-  (`CanvasView.keyPressEvent`, each tool's `shortcut` against the typed letter) are such keys.
+- a key compared by its typed text (`event.text()`) instead of a `Qt.Key` name, or read
+  through `nativeVirtualKey()`: G7 sees neither a counted nor a declared key. The canvas's
+  bare-letter tool shortcuts (`CanvasView.keyPressEvent`, each tool's `shortcut` against the
+  typed letter) are such keys;
+- *(documented only)* an aliased import (`from ... import binding as b; b.bind_signal(...)`) or a signal kept in a
+  variable before `.connect`: G7 reads the name written at the call;
+- *(documented only)* a custom signal that re-emits a click: G7 counts the connection, not the intent;
+- *(documented only)* a command executed and never pushed (G1-e), `_undo_stack.append` (G1-f),
+  `get_settings()._settings.setValue` (G2-b3), a store whose path comes from another module
+  (G2-e), and a dialog opened one call away from an operation (G6-c/G6-d/G6-g);
 
 **Runtime.** Serial (`-n 0`, one Windows machine, 2026-11-30, after #816): the two parity unit
 files take about 66 s (216 tests and 14 strict xfails; 322 s before G7 cached its per-file scan

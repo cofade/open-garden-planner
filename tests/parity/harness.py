@@ -44,6 +44,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import contextlib
+import hashlib
 import json
 import threading
 import time
@@ -287,6 +288,24 @@ class Harness:
                 node = node.get(key, {})
             node.pop(path[-1], None)
         return snapshot
+
+    def app_data_hash(self) -> str:
+        """A hash of the app-wide library files this harness isolated (#1177 P2 #8)."""
+        root = self.files / "app-data"
+        digest = hashlib.sha256()
+        for folder in (root, root / "guilds"):
+            for path in sorted(folder.glob("*.json")):
+                digest.update(path.relative_to(root).as_posix().encode("utf-8"))
+                digest.update(path.read_bytes())
+        return digest.hexdigest()
+
+    def settings_hash(self) -> str:
+        """A hash of every stored setting value (#1177 P2 #8)."""
+        from open_garden_planner.app.settings import get_settings
+
+        settings = get_settings()._settings  # the one QSettings chokepoint (ADR-041)
+        values = sorted((key, str(settings.value(key))) for key in settings.allKeys())
+        return hashlib.sha256(json.dumps(values).encode("utf-8")).hexdigest()
 
     def depth(self) -> int:
         return int(self.commands.undo_depth)

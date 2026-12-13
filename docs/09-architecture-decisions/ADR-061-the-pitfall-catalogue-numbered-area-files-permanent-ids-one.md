@@ -102,3 +102,36 @@ no rule, pin or status changed to fit. This is the remedy for an **index** that 
 `INDEX_MAX_BYTES`; a **body** file that reaches `PITFALL_MAX_BYTES` is split as the
 catalogue already does. The next file in line is a body file, `04-ui-panels-dialogs.md`
 (63,544 of 64,000), whose remedy is that body split (`04`/`04b`), not a second index.
+
+## ADR-061 addendum: the per-entry split is declined after the reference graph exists (#1037, 2026-12-13)
+
+**Context.** #1037 asked whether the pitfall catalogue should follow the ADR pattern of one
+file per entry. The owner decision of 2026-12-10 kept the area files until the Stage 1
+reference graph of #1034 existed, then asked for a concrete navigation check: keep the
+current layout if navigation works well.
+
+**Measurement** (built with `scripts/knowledge_graph.py` on 2026-12-13, ADR-090):
+
+| Measure | Value |
+|---|---|
+| Pitfall entries | 414 |
+| Body files holding them | 16 |
+| Most entries in one body file | 48 (`01-canvas-geometry.md`) |
+| Largest body file by bytes | 63.1 KiB, 45 entries (`07-test-suite-hygiene.md`) |
+| Pinning tests | 736 pins resolving to 313 distinct test files |
+| Nodes the graph exposes per entry | one `PF-*` node, regardless of the body file |
+| Navigation cost of one entry | one `refs PF-…` or `chain PF-…` command |
+
+**Finding.** The reason a per-entry split was proposed was graph granularity and diff
+isolation. The Stage 1 graph is ID-level, not file-level: every one of the 414 entries is
+already its own node with its own mentions, pins and code chain, and a merge conflict in
+one entry is still one hunk inside a 63 KB file. The area files are therefore not a
+navigation ceiling for agents; the human index already has one row per entry, and the
+64 KB body budget is the structural trigger when a file grows (the remedy the catalogue
+already uses is a body split such as `04`/`04b`, not 414 files).
+
+**Decision.** Keep the area files. Do not split the catalogue per entry. Reopen only on a
+measured navigation problem (for example, an agent session that cannot reach an entry
+through `refs`/`chain` and the index), and treat a body file at its 64 KB budget as the
+existing trigger for a body split. #1037 is closed by the change that records this
+addendum.

@@ -43,6 +43,28 @@ never accumulate reputation. The rejected-alternatives row above now reads: "not
 fix — see ADR-073"; §11.1 and §11.2 say "unfunded and evaluated; deferred, Store channel in
 preparation". The GitHub installer stays unsigned and attested exactly as this ADR describes.
 
+**The four re-evaluation triggers, verbatim from the 2026-10-24 owner decision** (they were
+referenced but never enumerated in this record, which is the one documentation item of #375
+still owed). Re-open the decision when **any one** happens:
+
+1. A new AV-vendor detection, or a visible increase in user reports on a released build.
+   (Fired on 2026-11-06: the owner's own SmartScreen wall on v1.37.6. The outcome is
+   ADR-073's Store channel.)
+2. A confirmed free or low-cost option that shows **this project's own publisher name** and
+   offers a detached-signature or independently verifiable flow.
+3. A decision to fund an OV certificate (~150–300 USD/year). The concrete shape is the
+   Certum Open Source certificate at €49–69/year, with a self-hosted or local signing step
+   as the price (ADR-073 item 8).
+4. A comparable PyInstaller project publishes a signed release with measured,
+   independently reproduced evidence that Defender / Norton detections dropped.
+
+There is no re-evaluation date: the triggers are event-based, and a date would expire while
+nothing changed. #375 stays open as the deferred tracker until the first Store version is
+live and its SmartScreen behaviour has been observed and recorded in ADR-073 (owner decision
+2026-10-24, restated 2026-11-07). Status 2026-12-09: Partner Center registration is blocked
+on Microsoft Support's investigation (HTTP 400 at the final step); the three `OGP_MSIX_*`
+repository variables are still unset, so no Store package has been submitted.
+
 ## ADR-044 addendum: the SBOM and third-party notices join the attested subjects (A2 #454, 13 October 2026)
 
 **Status**: Accepted (2026-10-13).

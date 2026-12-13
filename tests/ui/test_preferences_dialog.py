@@ -285,3 +285,120 @@ class TestAgentApiTokenField:
         # would always read False here; isHidden() reflects setVisible()
         # directly regardless of ancestor state.
         assert dialog._agent_api_token_pending_note.isHidden() is True
+
+
+class TestApiTestThreading:
+
+    def test_an_api_test_does_not_block_the_main_thread(self, qtbot, monkeypatch) -> None:
+        """#1177 P2 #15: a slow API test runs off the main thread."""
+        import threading
+
+        from PyQt6.QtWidgets import QMessageBox
+
+        from open_garden_planner.services.plant_api import trefle_client
+
+        release = threading.Event()
+
+        class SlowClient:
+            name = "Trefle"
+
+            def __init__(self, api_token: str) -> None:
+                self.api_token = api_token
+
+            def is_available(self) -> bool:
+                release.wait(timeout=5)
+                return True
+
+        monkeypatch.setattr(trefle_client, "TrefleClient", SlowClient)
+        shown: list[str] = []
+        monkeypatch.setattr(
+            QMessageBox, "information", lambda *_args, **_kwargs: shown.append("ok")
+        )
+        dialog = PreferencesDialog()
+        qtbot.addWidget(dialog)
+        dialog._trefle_token.setText("a-token")
+
+        dialog._test_api("trefle")
+        # The call returned while the fake client is still blocked: it is off the main
+        # thread, and the timer has not shown a result yet.
+        assert not release.is_set()
+        assert dialog._api_test_future is not None and not dialog._api_test_future.done()
+        assert shown == []
+
+        release.set()
+        qtbot.waitUntil(lambda: bool(shown), timeout=5000)
+        assert dialog._api_test_future is None
+
+    def test_closing_while_a_call_is_pending_discards_its_result(
+        self, qtbot, monkeypatch
+    ) -> None:
+        """#1177 P2 #15: a rejected dialog never shows the pending call's result."""
+        import threading
+
+        from PyQt6.QtWidgets import QMessageBox
+
+        from open_garden_planner.services.plant_api import trefle_client
+
+        release = threading.Event()
+
+        class SlowClient:
+            name = "Trefle"
+
+            def __init__(self, api_token: str) -> None:
+                self.api_token = api_token
+
+            def is_available(self) -> bool:
+                release.wait(timeout=5)
+                return True
+
+        monkeypatch.setattr(trefle_client, "TrefleClient", SlowClient)
+        shown: list[str] = []
+        monkeypatch.setattr(
+            QMessageBox, "information", lambda *_args, **_kwargs: shown.append("ok")
+        )
+        dialog = PreferencesDialog()
+        qtbot.addWidget(dialog)
+        dialog._trefle_token.setText("a-token")
+        dialog._test_api("trefle")
+        dialog.reject()
+        release.set()
+        qtbot.wait(200)
+        assert shown == []
+        assert dialog._api_test_future is None
+
+    def test_a_second_click_cancels_the_first_future(self, qtbot, monkeypatch) -> None:
+        import threading
+
+        from PyQt6.QtWidgets import QMessageBox
+
+        from open_garden_planner.services.plant_api import trefle_client
+
+        release = threading.Event()
+
+        class SlowClient:
+            name = "Trefle"
+
+            def __init__(self, api_token: str) -> None:
+                self.api_token = api_token
+
+            def is_available(self) -> bool:
+                release.wait(timeout=5)
+                return True
+
+        monkeypatch.setattr(trefle_client, "TrefleClient", SlowClient)
+        shown: list[str] = []
+        for name in ("information", "warning", "critical"):
+            monkeypatch.setattr(
+                QMessageBox, name,
+                lambda *_args, **_kwargs: shown.append("box"),
+            )
+        dialog = PreferencesDialog()
+        qtbot.addWidget(dialog)
+        dialog._trefle_token.setText("a-token")
+        dialog._test_api("trefle")
+        first = dialog._api_test_future
+        dialog._test_api("trefle")
+        assert first is not None and first.done()
+        assert dialog._api_test_future is not None and dialog._api_test_future is not first
+        release.set()
+        qtbot.waitUntil(lambda: dialog._api_test_future is None, timeout=5000)

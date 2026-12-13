@@ -49,6 +49,7 @@ def _layer(h: Harness, bag: Bag) -> None:
 
 RENAME = Scenario(setup=_layer, call=lambda bag: {"layer_id": bag["layer"], "name": "Herbs"})
 CREATE = Scenario(call={"name": "Vegetables"})
+READ = Scenario(call={})
 def _second_layer(h: Harness, bag: Bag) -> None:
     bag["first"] = layer_ids(h)[0]
     new_layer(h, bag)  # the new layer becomes the active one
@@ -121,6 +122,39 @@ def not_undoable_but_pushes(fn: Callable[..., Any]) -> Callable[..., Any]:
     return body
 
 
+def not_undoable_but_changes_the_plan(fn: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(fn)  # bind() reads the parameters through __wrapped__
+    def body(ctx: Any, **params: Any) -> Any:
+        result = fn(ctx, **params)
+        ctx.scene.layers[0].name = "Changed behind a view operation"
+        return result
+
+    return body
+
+
+def read_writes_a_library(fn: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(fn)  # bind() reads the parameters through __wrapped__
+    def body(ctx: Any, **params: Any) -> Any:
+        result = fn(ctx, **params)
+        ctx.plant_list_store.save()
+        return result
+
+    return body
+
+
+def read_writes_a_setting(fn: Callable[..., Any]) -> Callable[..., Any]:
+    from open_garden_planner.app.settings import get_settings
+
+    @functools.wraps(fn)  # bind() reads the parameters through __wrapped__
+    def body(ctx: Any, **params: Any) -> Any:
+        result = fn(ctx, **params)
+        settings = get_settings()
+        settings.show_scale_bar = not settings.show_scale_bar
+        return result
+
+    return body
+
+
 def leaves_the_document_clean(fn: Callable[..., Any]) -> Callable[..., Any]:
     @functools.wraps(fn)  # bind() reads the parameters through __wrapped__
     def body(ctx: Any, **params: Any) -> Any:
@@ -146,6 +180,13 @@ CASES = [
     ("a one-step call that leaves the document clean", "rename_layer",
      leaves_the_document_clean, "rename_layer", RENAME,
      "the one-step call left the document clean"),
+    ("a view operation that changes the plan", "set_active_layer",
+     not_undoable_but_changes_the_plan, "set_active_layer", ACTIVATE,
+     "changed garden://plan/raw"),
+    ("a read that writes a library", "snapshot", read_writes_a_library,
+     "list_layers", READ, "a read changed the app-wide libraries"),
+    ("a read that writes a setting", "snapshot", read_writes_a_setting,
+     "list_layers", READ, "a read changed a stored setting"),
 ]
 
 
@@ -157,6 +198,7 @@ def test_every_break_names_a_registered_operation_of_the_declared_kind() -> None
     assert OPERATIONS["rename_layer"].undo == "one_step"
     assert OPERATIONS["create_layer"].undo == "one_step"
     assert OPERATIONS["set_active_layer"].undo == "not_undoable"
+    assert OPERATIONS["snapshot"].effect == "read"
 
 
 def test_the_harness_fails_on_every_planted_break(

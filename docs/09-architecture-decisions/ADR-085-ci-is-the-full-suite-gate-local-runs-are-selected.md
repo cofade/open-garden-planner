@@ -251,3 +251,36 @@ static graph, so newly added tests are never missed and deleted test files are i
   only `''`; clearing `addopts` (`-o addopts=`) recorded all per-test contexts. Because of
   the ~19 % runtime cost and the `xdist` interaction, CI's existing `coverage` job is left
   unchanged until the owner decides whether to add a dedicated master-only map job.
+
+## ADR-085 addendum: the coverage-map trial's job and replay (#1109, 2026-12-13)
+
+The owner approved a time-limited trial on 2026-12-10: publish the compact per-test map,
+union it with the static graph, and replay the last 30 merged pull requests before deciding
+whether the map job becomes permanent.
+
+- **The job is separate and not required.** `.github/workflows/coverage-map.yml` runs on
+  master weekly and on demand. It runs the default suite serially with
+  `-o addopts= -n 0 --cov-context=test` (contexts do not reach the database under xdist),
+  builds the compact JSON with `scripts/affected_tests.py --build-coverage-map`, and uploads
+  `coverage-map.json` plus `coverage-map-stats.json` (wall time, database bytes, map bytes,
+  files mapped) for 90 days. The regular coverage jobs are unchanged, so no pull request pays
+  for the trial.
+- **The client fetches it, never replaces the graph.** `scripts/affected_tests.py
+  --fetch-coverage-map` downloads the newest successful artifact through `gh run download`,
+  caches it under `.cache/coverage-map/`, and falls back to the static graph when `gh`, the
+  network or a successful run is absent. `--coverage-map` still takes an explicit file.
+- **The replay is read-only.** `scripts/measure_coverage_map_selection.py` asks `gh` for the
+  last N merged PRs and their changed files, runs both selections locally and reports the
+  selected share and the test files the map adds. A union cannot lose a test the static graph
+  selects, so recall relative to the graph is structurally non-decreasing; what the trial
+  measures is the extra selection and the CI cost.
+- **Results so far.** The 2026-12-03 sample (3 unit files, 95 tests) measured +18.6 % wall
+  time for contexts (2.91 s to 3.45 s), a 43.9 % larger database (1.34 MB to 1.92 MB) and a
+  43.4 KB compact map covering 367 source files (44x smaller than the database). The first
+  full-suite map and its absolute cost come from this job's first run (master or dispatch);
+  the replay script then reports the selected share and the test files the map adds against
+  the last 30 merged PRs. Because the selection is a union, it cannot lose a test the static
+  graph selects: the trial is a cost decision, not a recall one.
+- **Decision.** Adoption is the owner's call on the results; until then the map is a trial
+  artifact and the static graph remains the selection of record. The job is not a required
+  check and does not join the pull-request path.

@@ -671,3 +671,44 @@ def test_coverage_map_builder_and_union_with_static_graph(tmp_path: Path) -> Non
     assert lonely.level == at.HARNESS
     assert "no test file reaches" in lonely.full[0]
     assert lonely.commands == [at.FULL_COMMAND]
+
+
+def test_fetch_coverage_map_uses_the_newest_artifact_and_falls_back(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """#1109: the trial's map is downloaded; a failure falls back to the cached copy."""
+    import subprocess
+
+    cache = tmp_path / ".cache/coverage-map"
+    cache.mkdir(parents=True)
+    cached = cache / "coverage-map.json"
+    cached.write_text('{"version": 1, "files": {}}', encoding="utf-8")
+
+    class Run:
+        def __init__(self, returncode: int, stdout: str = "") -> None:
+            self.returncode = returncode
+            self.stdout = stdout
+            self.stderr = ""
+
+    calls: list[list[str]] = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(list(argv))
+        if "list" in argv:
+            return Run(0, '[{"databaseId": 42}]')
+        return Run(0)
+
+    monkeypatch.setattr(at.shutil, "which", lambda _name: "gh")
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert at.fetch_coverage_map(tmp_path) == cached
+    assert any("download" in call and "42" in call for call in calls)
+
+    def failing_run(argv, **kwargs):
+        if "list" in argv:
+            return Run(1)
+        return Run(1)
+
+    monkeypatch.setattr(subprocess, "run", failing_run)
+    assert at.fetch_coverage_map(tmp_path) == cached
+    cached.unlink()
+    assert at.fetch_coverage_map(tmp_path) is None

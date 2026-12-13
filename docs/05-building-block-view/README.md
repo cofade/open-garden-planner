@@ -560,7 +560,7 @@ bed-reparenting behavior. All constrained geometry writes refuse at the shared
 perimeter; `get_geometry` remains the unauthenticated explanatory read.
 
 D3 adds domain adapters over companion, succession, task and soil services. With
-editing enabled, the registered surface is **232 tools, 7 resources and 6 prompts** (`reorder_layers` joined in #813,
+editing enabled, the registered surface is **237 tools, 7 resources and 6 prompts** (`reorder_layers` joined in #813,
 the five property tools of `agent_api/tools/properties.py` in #816, the ten site-measurement and
 height tools of #1043 on the merge of master, the seven multi-object tools of `agent_api/tools/selection.py` in #817,
 the twelve copy-and-repeat tools of `agent_api/tools/editing.py` in #832, the twelve drawing-board tools of #818,
@@ -856,6 +856,19 @@ The north-change fan-out is §6.8; the canvas arrow is a viewport overlay (§8.9
 
 ## Developer quality and release tooling
 
+Knowledge graph (#1034, ADR-090): `scripts/knowledge_graph.py` is a stdlib-only reference
+graph over `docs/`, `.claude/skills/`, `src/open_garden_planner/`, `tests/` and the two
+root agent files. Its nodes are ADRs, pitfall entries, functional requirements, user
+stories, issue/PR numbers, docs and skill files, source modules and test files; its edges
+are *defines*, *mentions*, *pins* (a pitfall's `Pinned by:` test) and *links*. The index is
+built on demand into the git-ignored `.cache/knowledge-graph/`, never committed; issue/PR
+titles are a local `gh` cache (titles and states only, never bodies). `refs`,
+`chain`, `dangling` and `orphans` answer the multi-hop questions grep cannot, and
+`scripts/knowledge_graph.py --check` is a required CI step in the "Agent context parity"
+job: a dangling ADR/PF/FR reference, a pitfall pin that does not resolve, or a reasonless
+allow-list entry fails the build. Deliberate fake IDs live in
+`quality/knowledge-graph-allow.json`.
+
 Translation tooling (#496): `scripts/i18n_sources.py` owns fresh source extraction and bounded bindings from `i18n_bindings.json`; `i18n_catalog.py` owns Qt-free key/state/format validation shared by the compiler and checker. `update_translations.py` explicitly updates catalog structure; `check_translations.py` reads every registered catalog, compares live keys and compiled bytes, and verifies Qt lookups. These are development tools, not new runtime dependencies. See ADR-008 and section 8.3.
 
 The shared setup-locked-env GitHub action installs the native uv lock and editable project.
@@ -865,6 +878,18 @@ lock and PEP 751 export. check_pr_checks and check_branch_protection are read-on
 verifiers. prepare_version_sync stages mechanical source/lock updates before an explicit apply.
 Versioned policy files live in quality/. These tools have subprocess integration coverage and
 remain outside application runtime dependencies. See ADR-050.
+
+Import boundaries (#1177 P2 #17): `scripts/check_import_boundaries.py` enforces the module
+layers and, separately, a shrink-only budget for imports written **inside functions** that
+cross a layer (350 today, in `quality/import-boundaries-baseline.json`). A core module that
+reaches `ui` inside a function to break a cycle is a measured debt, not a licence to grow;
+`--count` lists the per-file counts and `--update-baseline` only lowers the total.
+
+Per-test coverage map (#1109, ADR-085 addendum): `scripts/affected_tests.py --build-coverage-map`
+turns a `--cov-context=test` database into a compact `{source: [tests]}` map, and
+`--coverage-map`/`--fetch-coverage-map` union it with the static import graph (never replacing
+it, so a new test is never missed). The map is published by the separate, non-required
+`coverage-map.yml` job on master and on demand; the regular coverage jobs are unchanged.
 
 Daily download statistics (#634): `scripts/download_stats.py` and `scripts/download_stats_git.sh`
 snapshot release download counters daily onto the orphan `download-stats` branch without app

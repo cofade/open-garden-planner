@@ -169,6 +169,10 @@ htmlcov/
 # Type checking
 .mypy_cache/
 
+# Knowledge-graph index and issue-title cache (scripts/knowledge_graph.py, ADR-090).
+# Built on demand; CI builds its own copy; nothing generated is committed.
+.cache/
+
 # Distribution
 *.exe
 *.msi
