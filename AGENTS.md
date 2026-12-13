@@ -281,13 +281,16 @@ powershell -File smoke.ps1
 
 - The issue tracker is the only work list. Read the issue and the roadmap's
   "Current work" section, then `git status` and `git log --oneline -20`.
-- Current release: **v1.55.3** (2026-12-12). No roadmap phase is active.
+- Current release: **v1.55.4** (2026-12-13). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- Backlog truth & tooling package (draft PR): #1034/#1037 (reference graph, ADR-090),
-  #1198 (regions, ADR-091), and #1177's P2 notes; parts of #1109/#1182/#375. #1176
-  (P1-10/11/12) and #1177's step 2 stay open with the measured findings.
+- Backlog truth & tooling shipped in v1.55.4 (PR #1253): #1034/#1037 (ADR-090),
+  #1198 (ADR-091), #1177's P2 notes, parts of #1109/#1182/#375.
+- Next: #1177 is split into #1254 (owner decisions) and #1255-#1260 (routing/descriptions);
+  #1176 waits on the owner's gate choice (a new baseline section per widened scan, or a gate
+  change); #1109's numbers follow the first `coverage-map.yml` run on master; #1182 is
+  measured with opencode, codex and agy.
 - Open follow-ups: #855, #1144, #1061, #1223, #804, #1109, #1182, #375, #1176, #1177.
-  Owner calls wait on #806, #809, #831 and #1012. New: #1249-#1252.
+  Owner calls wait on #806, #809, #831 and #1012. New: #1249-#1260.
 - Live decisions that constrain the next change:
   - A palm's 3D crown is pinnate (#1209, ADR-064 add. 6, FR-3D-PLANT-09); a type
     change reports `relinked_plant_ids` (#1135, ADR-037/084 addenda).
