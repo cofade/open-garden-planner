@@ -233,6 +233,7 @@ class PolylineTool(BaseTool):
 
         try:
             if len(self._points) >= 2:
+                from open_garden_planner.core.operations import OperationRefused
                 from open_garden_planner.ui.operations.objects import create_object
 
                 # The operation is the ONE path the agent's tool also runs. It raises
@@ -252,26 +253,32 @@ class PolylineTool(BaseTool):
                     points=[[point.x(), point.y()] for point in self._points],
                     snap_contexts=list(self._snap_contexts),
                 )
-        except ValueError as refused:
-            self._view.set_status_message(self._refusal_text(refused))
+        except OperationRefused as refused:
+            self._view.set_status_message(self._refusal_text(refused.code))
+        except ValueError:
+            self._view.set_status_message(self._generic_refusal_text())
         finally:
             self._reset_state()
 
-    def _refusal_text(self, refused: ValueError) -> str:
-        """The status text for a refusal ``create_object`` raised, by its code.
+    def _refusal_text(self, code: str) -> str:
+        """The status text for a refusal code ``create_object`` raised.
 
         Only ``locked_layer`` has a text of its own, matching the polygon tool's, so a
         locked active layer reads the same whichever tool the user armed. Every other
-        code (and a plain shape ``ValueError``, which has no code) gets the generic
-        sentence; the operation's own English sentence names tools and never goes to
-        the GUI (section 8.19, "A refusal in the GUI").
+        code gets the generic sentence; the operation's own English sentence names tools
+        and never goes to the GUI (section 8.19, "A refusal in the GUI").
         """
-        code = getattr(refused, "code", None)
         if code == "locked_layer":
             return QCoreApplication.translate(
                 "PolylineTool", "The active layer is locked; unlock it before drawing."
             )
-        return QCoreApplication.translate("PolylineTool", "Could not draw the polyline here.")
+        return self._generic_refusal_text()
+
+    def _generic_refusal_text(self) -> str:
+        """The one sentence for a shape this tool could not hand to the operation."""
+        return QCoreApplication.translate(
+            "PolylineTool", "Could not draw the polyline here."
+        )
 
     def _cleanup_preview(self) -> None:
         """Remove all preview items from scene."""
