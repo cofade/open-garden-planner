@@ -182,11 +182,21 @@ def create_object(
     # rects are available, and uses the same shared math the GUI drag path
     # does (core/canvas_bounds).
     #
-    # The clamp moves an item whose frame lies off the canvas onto it. Measured for a
-    # polyline (#1259): it does NOT move a polyline's vertices, whichever way the call
-    # came in, so a drawn polyline keeps the geometry the user gave it and the
-    # constraints its snaps emitted stay satisfiable. No special case is needed here.
-    clamp_items_to_canvas(ctx, items)
+    # Clamp the whole creation group onto the canvas (issue #380). The GUI
+    # clamps every object it draws; before this an agent could create one
+    # entirely off-plan and it became invisible and unselectable. `creates`
+    # stays Qt-free — the clamp is applied here, where the live bounding
+    # rects are available, and uses the same shared math the GUI drag path
+    # does (core/canvas_bounds).
+    #
+    # A DRAWN polyline is NOT clamped (#1259). The clamp moves `item.pos()`, which
+    # drags every scene vertex with it: a fence snapped to the canvas edge jumped
+    # 8.17 cm inward and violated the POINT_ON_EDGE constraint the same gesture had
+    # just emitted (measured on `6c3381f`, in SCENE coordinates - the local `points`
+    # never move, which is why the first measurement of this missed it). Master's
+    # `PolylineTool` never clamped either, so skipping it here preserves that.
+    if snap_contexts is None:
+        clamp_items_to_canvas(ctx, items)
 
     constraints: list[Any] = []
     if snap_contexts is not None:

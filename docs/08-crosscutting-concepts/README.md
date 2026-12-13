@@ -12159,14 +12159,17 @@ finished their parity work, and each leaves a test behind rather than a comment:
   `AddConstraintCommand`s without running them, so the create and its constraints are ONE
   `CompoundCommand`. Before this, each emitted constraint was an extra undo step; the
   regression test measured depth 2 before and 1 after
-  (`tests/integration/test_auto_constraint_emit.py`). Two consequences worth knowing:
-  drawing a polyline while the active layer is LOCKED is now refused with the polygon
-  tool's own sentence (it used to draw there, because the tool now runs the operation that
-  refuses a locked active layer), and the canvas clamp is unchanged — measured,
-  `clamp_items_to_canvas` does not move a polyline's vertices, so a drawn polyline keeps
-  the geometry the user gave it and its constraints stay satisfiable. Both branches are
-  pinned in the same file (`test_a_locked_active_layer_refuses_and_resets_the_tool`, and
-  `test_a_degenerate_polyline_is_refused_and_resets_the_tool`).
+  (`tests/integration/test_auto_constraint_emit.py`). Two rules come with it:
+  **a drawn polyline is NOT clamped onto the canvas** — the clamp moves `item.pos()`, which
+  drags every scene vertex with it, so a fence snapped to the canvas edge jumped 8.17 cm
+  inward and violated the `POINT_ON_EDGE` constraint the same gesture had just emitted
+  (pinned by `test_a_drawn_polyline_is_not_clamped_off_its_snapped_vertices`, which reads
+  `scene_vertices`, never the local `points`: `moveBy` does not touch those, which is how
+  the first measurement of this mistake happened); and **drawing on a LOCKED active layer
+  is now refused**, with the polygon tool's own sentence, because the tool now runs
+  `create_object`, which refuses it (`test_a_locked_active_layer_refuses_and_resets_the_tool`).
+  `test_a_degenerate_polyline_is_refused_and_resets_the_tool` pins the third branch: a
+  shape `create_object` cannot build reaches the user as one sentence, and the tool resets.
 
 **Accepted asymmetry: a drawn polyline's snaps (#1259).** The tool passes
 `snap_contexts`, and no MCP tool can: the value is a list of live `SnapCandidate`s holding

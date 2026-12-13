@@ -2684,8 +2684,9 @@ class TestHealth:
 def test_no_test_here_installs_a_python_handler_beside_a_shown_host() -> None:
     """The header's claim, checked (review round 3, P2-3; #1262). Two tests of this file
     call ``qInstallMessageHandler``: one only ASKS Qt which handler is installed (it
-    passes ``None`` and puts the answer back) and takes a host, the other INSTALLS a
-    Python handler - and takes no host, so the deadlock arrangement is never built."""
+    passes ``None`` and puts the answer back) and builds its own host AFTER sampling, the
+    other INSTALLS a Python handler - and takes no host, so the deadlock arrangement is
+    never built."""
     tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
     callers: dict[str, ast.FunctionDef] = {}
     for function in (node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)):

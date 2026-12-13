@@ -2145,47 +2145,25 @@ and the measured numbers remain on #1176 for a PR that carries the label or a ne
 
 ## ADR-084 addendum: an optional parameter reached, and one gesture made one step (#1252, #1259)
 
-- **An existing tool's surface may grow only where an issue names it (#1252, P1-10
-  follow-up).** `delete_object` gained `delete_contained_plants: bool = False`; the
-  parameter already existed on the operation, the choice was listed as a known parity gap
-  (not an exemption), and this issue is the one that authorises the published change. The
-  default preserves the old behaviour exactly, so an agent that does not send the
-  parameter sees no difference. The tool passes it by name, which G4 now sees; a planted
-  probe tool that leaves an optional parameter out still passes, so the allowance was not
-  silently tightened into "every optional parameter must be passed".
-- **A drawing gesture that emits constraints is one undo step (#1259).**
-  `core.auto_constraint.emit_for_polyline` used to run one `AddConstraintCommand` per
-  snapped vertex after the `CreateItemCommand`: drawing a snapped polyline left 2..n
-  entries on the stack, and the agent's `create_object` could not produce that shape in
-  one step at all. `PolylineTool._finish_polyline` now calls the `create_object`
-  operation with its points and its snap contexts, and the operation runs the create and
-  the `commands_for_polyline` constraints as ONE `CompoundCommand` (construction copies
-  no scene state, so the anchors may be built before the item is in the scene). The
-  emitter is deleted; the regression test measured `undo_depth` 2 before the change and
-  1 after. A GUI-only operation parameter carries the contexts: no tool passes
-  `snap_contexts`, and G4 allows an optional parameter a tool leaves out.
-- **Accepted asymmetry: a drawn polyline's snap contexts.** `snap_contexts` is a list of
-  live `SnapCandidate`s (each holding a `QGraphicsItem`), so no MCP tool can send it and
-  the keyword is not in `GUI_ONLY_KWARGS`: it is an optional operation parameter a tool
-  leaves out, which G4 allows, and the reason lives on the parameter and in the comment
-  block of `core/operations.py`. An agent reaches the same result in two calls
-  (`create_object(points=...)`, then `add_constraint` per snap) — recorded in section
-  8.38 as accepted rather than as a missing tool.
-- **Not changed, and why.** The Properties panel's Position/Size/align fields (#1255) still
-  build their own commands: their body carries four earned behaviours the operation does not
-  have (`#552` FIXED refusal with a translated status text, `#1044/#1119` clamp with spin
-  write-back, `#771` drill-down frame mapping, `#670` EDGE_LENGTH refusal), and the audit
-  moved the site to group D by owner decision. Routing it is a rewrite of that handler, not
-  a call swap, and it is tracked on #1255. The drawing tools' `CanvasView.add_item`
-  handover (#1258) is the same shape: group D, with the outcome pinned by test and the
-  owner decision on #1258.
-- **One GUI behaviour change, and one invariant kept.** A polyline drawn while the active
-  layer is locked is now REFUSED with the polygon tool's own sentence (it used to draw
-  there; the tool runs the operation that refuses a locked active layer). The canvas clamp
-  is unchanged: measured, `clamp_items_to_canvas` does not move a polyline's vertices, so
-  a drawn polyline keeps its vertices and its constraints stay satisfiable - which is why
-  no `drawn` special case exists in `create_object`. Both are recorded in section 8.38.
-- **Pinned by:** `tests/parity/scenarios/objects.py` (the `delete_contained_plants` variant
-  with the plant gone and one undo restoring it, and the locked-plant refusal),
-  `tests/integration/test_delete_one_undo_step.py`,
-  `tests/integration/test_auto_constraint_emit.py::test_a_snapped_polyline_and_its_constraint_are_one_undo_step`.
+- **An existing tool's surface may grow only where an issue names it (#1252).**
+  `delete_object` gained `delete_contained_plants: bool = False`; the parameter already
+  existed on the operation, and the choice was a known parity gap rather than an exemption.
+  The default preserves the old behaviour exactly, so an agent that does not send it sees
+  no difference, and G4's optional-parameter allowance is unchanged (a planted probe proves
+  it). The rules and refusals: section 8.38, "What this package measured".
+- **A drawing gesture and its constraints are one undo step (#1259).** The polyline tool
+  runs the `create_object` operation with its snap contexts, and the operation runs the
+  create plus the `commands_for_polyline` constraints as ONE `CompoundCommand`. The two
+  rules this brought - a drawn polyline is not clamped, and a locked active layer is
+  refused - are recorded once in section 8.38; this addendum records the decision, not the
+  detail. `emit_for_polyline` is retired, and the emitter's executor role moved into the
+  operation, which is why `G1_stack_calls.execute` fell.
+- **Not changed, and why.** The Properties panel's Position/Size/align fields (#1255) and
+  the rectangle/circle/ellipse handover through `CanvasView.add_item` (#1258) are the
+  audit's group-D state, with a per-site reason; routing either is an owner decision on its
+  issue, not a rider on this one.
+- **Pinned by:** `tests/parity/scenarios/objects.py` (the `delete_contained_plants` default,
+  its explicit `False`, `True`, and the locked-plant refusal),
+  `tests/integration/test_delete_one_undo_step.py`, and
+  `tests/integration/test_auto_constraint_emit.py` (one step, the clamp, the lock, the
+  degenerate shape).

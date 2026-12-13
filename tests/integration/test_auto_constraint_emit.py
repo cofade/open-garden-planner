@@ -454,6 +454,40 @@ class TestThePolylineHandover:
         assert canvas.command_manager.undo_depth == depth
         assert tool._points == [], "a refused gesture must not seed the next polyline"
 
+    def test_a_drawn_polyline_is_not_clamped_off_its_snapped_vertices(
+        self, canvas: CanvasView
+    ) -> None:
+        """#1259: the clamp moves the ITEM, so it must not run on a drawn polyline.
+
+        `clamp_items_to_canvas` calls `moveBy`, which moves `pos()` and leaves the local
+        `points` untouched - a first measurement of this compared local points and
+        wrongly concluded the clamp was harmless. These assertions read SCENE geometry:
+        a fence snapped onto the canvas edge at y=0 must stay there. (An off-canvas
+        START is unreachable from the GUI: the tool clamps the click point itself, so
+        the snapped-edge case is the one the clamp used to break.)
+        """
+        from open_garden_planner.core.item_geometry import scene_vertices
+
+        rect = RectangleItem(0, 0, 200, 100)
+        canvas.scene().addItem(rect)
+        snap = SnapCandidate(
+            point=QPointF(50, 0),
+            kind=SnapCandidateKind.NEAREST,
+            priority=45,
+            item=rect,
+            source_edge_index=0,
+        )
+
+        poly = _commit_polyline_with_snap_on_second_vertex(
+            canvas, snap, QPointF(500, 500), QPointF(50, 0)
+        )
+
+        assert poly.pos() == QPointF(0, 0), f"the clamp moved the drawn polyline: {poly.pos()}"
+        vertices = [(round(x, 6), round(y, 6)) for x, y in (scene_vertices(poly) or [])]
+        assert vertices == [(500.0, 500.0), (50.0, 0.0)], vertices
+
+
+
 class TestTangentDragHolds:
     """When the circle moves, the contact must stay welded to the rim AND the
     edge must stay tangent — on the drawn side (no flip). This is the
