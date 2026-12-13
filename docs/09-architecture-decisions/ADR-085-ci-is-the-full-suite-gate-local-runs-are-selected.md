@@ -274,7 +274,13 @@ whether the map job becomes permanent.
   selected share and the test files the map adds. A union cannot lose a test the static graph
   selects, so recall relative to the graph is structurally non-decreasing; what the trial
   measures is the extra selection and the CI cost.
-- **Results.** __RESULTS__
+- **Results so far.** The 2026-12-03 sample (3 unit files, 95 tests) measured +18.6 % wall
+  time for contexts (2.91 s to 3.45 s), a 43.9 % larger database (1.34 MB to 1.92 MB) and a
+  43.4 KB compact map covering 367 source files (44x smaller than the database). The first
+  full-suite map and its absolute cost come from this job's first run (master or dispatch);
+  the replay script then reports the selected share and the test files the map adds against
+  the last 30 merged PRs. Because the selection is a union, it cannot lose a test the static
+  graph selects: the trial is a cost decision, not a recall one.
 - **Decision.** Adoption is the owner's call on the results; until then the map is a trial
   artifact and the static graph remains the selection of record. The job is not a required
   check and does not join the pull-request path.
