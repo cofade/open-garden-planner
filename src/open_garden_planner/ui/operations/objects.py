@@ -182,13 +182,6 @@ def create_object(
     # rects are available, and uses the same shared math the GUI drag path
     # does (core/canvas_bounds).
     #
-    # Clamp the whole creation group onto the canvas (issue #380). The GUI
-    # clamps every object it draws; before this an agent could create one
-    # entirely off-plan and it became invisible and unselectable. `creates`
-    # stays Qt-free — the clamp is applied here, where the live bounding
-    # rects are available, and uses the same shared math the GUI drag path
-    # does (core/canvas_bounds).
-    #
     # A DRAWN polyline is NOT clamped (#1259). The clamp moves `item.pos()`, which
     # drags every scene vertex with it: a fence snapped to the canvas edge jumped
     # 8.17 cm inward and violated the POINT_ON_EDGE constraint the same gesture had

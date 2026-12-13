@@ -187,10 +187,16 @@ def test_delete_object_takes_the_answer_as_a_parameter(window: GardenPlannerApp)
     """The operation's ``delete_contained_plants`` is the GUI's question; the tool's
     default is "Keep plants"."""
     bed, plant = _bed_with_plant(window)
+    manager = window.canvas_view.command_manager
+    depth = manager.undo_depth
     window._agent_host.run_operation("delete_object", item_id=str(bed.item_id),
                                      delete_contained_plants=True)
     assert bed.scene() is None and plant.scene() is None
-    window.canvas_view.command_manager.undo()
+    assert manager.undo_depth == depth + 1, "the delete is exactly ONE undo step"
+    manager.undo()
+    assert manager.undo_depth == depth
+    assert bed.scene() is window.canvas_scene and plant.scene() is window.canvas_scene
+    assert plant.parent_bed_id == bed.item_id, "one undo re-links the plant to its bed"
     bed.setSelected(False)
 
     call_op(window, "delete_object", item_id=str(bed.item_id))
