@@ -12059,12 +12059,12 @@ libraries and every stored setting alone; a not-undoable operation whose effect 
 `plan_write` (view, app-data, file, network) must leave the plan unchanged too, except the
 document-boundary tools `save_plan` (its stale-price prune, P2 #12) and `create_season`
 (#1177 P2 #8); for a refusal, the plan, both stacks (command by command) and the pushes are
-unchanged, and one refusal per domain runs with a step on the redo stack. The plan comparison
-ignores `agent_meta.is_dirty`, `metadata.modified`, `agent_meta.as_of_date` (the shared clock,
-ADR-053) and `agent_meta.active_layer_id`, each with its reason. A refusal's match is a phrase of the
-operation's own sentence, three words or more. `tests/parity/test_harness_self.py` breaks a real
-operation once per assertion and proves the harness fails. Four snapshot keys are ignored, each with its reason (`agent_meta.is_dirty` and
-`metadata.modified` globally; `agent_meta.as_of_date` only for the view tools that own it). The Command classes each tool pushed are compared with the committed
+unchanged, and one refusal per domain runs with a step on the redo stack. A refusal's match
+is a phrase of the operation's own sentence, three words or more.
+`tests/parity/test_harness_self.py` breaks a real operation once per assertion and proves the
+harness fails. Four snapshot keys are ignored, each with its scope: `agent_meta.is_dirty` and
+`metadata.modified` globally; `agent_meta.as_of_date` only for `set_sun_clock` and
+`set_3d_years_ahead`; `agent_meta.active_layer_id` only for `set_active_layer`. The Command classes each tool pushed are compared with the committed
 `tests/parity/observed_commands.json`; regenerate it with
 `python -m tests.parity.regenerate_observed` and review the diff. Why one app per domain test
 and not per session: the root conftest deletes every top-level widget after each test and
@@ -12168,11 +12168,10 @@ addendum links here.
   typed letter) are such keys;
 - *(documented only)* an aliased import (`from ... import binding as b; b.bind_signal(...)`) or a signal kept in a
   variable before `.connect`: G7 reads the name written at the call;
-- a custom signal that re-emits a click: G7 counts the connection, not the intent;
+- *(documented only)* a custom signal that re-emits a click: G7 counts the connection, not the intent;
 - *(documented only)* a command executed and never pushed (G1-e), `_undo_stack.append` (G1-f),
   `get_settings()._settings.setValue` (G2-b3), a store whose path comes from another module
   (G2-e), and a dialog opened one call away from an operation (G6-c/G6-d/G6-g);
-- *(documented only)* a direct `setattr(item, "x", v)` or a computed attribute name: no chokepoint names it.
 
 **Runtime.** Serial (`-n 0`, one Windows machine, 2026-11-30, after #816): the two parity unit
 files take about 66 s (216 tests and 14 strict xfails; 322 s before G7 cached its per-file scan

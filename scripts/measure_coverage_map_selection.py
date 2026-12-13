@@ -24,6 +24,7 @@ import shutil
 import statistics
 import subprocess  # nosec B404 - fixed gh argv, no shell
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 if __package__ in (None, ""):
@@ -46,19 +47,20 @@ def _gh(root: Path, *args: str) -> str:
     return result.stdout
 
 
-def _effective(selection: object, total_tests: int) -> int:
-    """The number of test files this selection really puts in front of a developer.
+def _effective_tests(selection: object, all_tests: Iterable[str]) -> set[str]:
+    """The test files this selection really puts in front of a developer.
 
-    ``HARNESS`` runs the whole suite (``FULL_COMMAND``) even though ``selected`` is empty;
-    ``CLOSURE`` runs ``direct``, not ``selected``. Counting ``selected`` for either would
-    report 0 % for a full run, which is the opposite of the truth.
+    ``harness`` runs the whole suite (``FULL_COMMAND``) even though ``selected`` is empty;
+    ``closure`` runs ``direct``, not ``selected``. Using ``selected`` for either reports
+    the opposite of the truth (0 % for a full run, or a map addition that lands in
+    ``direct`` but not in ``selected``).
     """
     level = getattr(selection, "level", None)
     if level == "harness":
-        return total_tests
+        return set(all_tests)
     if level == "closure":
-        return len(getattr(selection, "direct", ()))
-    return len(getattr(selection, "selected", ()))
+        return set(getattr(selection, "direct", ()))
+    return set(getattr(selection, "selected", ()))
 
 
 def merged_prs(root: Path, count: int) -> list[dict[str, object]]:
@@ -79,8 +81,9 @@ def measure(root: Path, prs: int, map_path: Path | None) -> dict[str, object]:
             continue
         static = select(repo, files)
         unioned = select(repo, files, coverage_map=coverage)
-        extra = sorted(set(unioned.selected) - set(static.selected))
-        total = max(1, len(repo.tests))
+        static_effective = _effective_tests(static, repo.tests)
+        union_effective = _effective_tests(unioned, repo.tests)
+        extra = sorted(union_effective - static_effective)
         rows.append(
             {
                 "number": pr["number"],
@@ -90,8 +93,8 @@ def measure(root: Path, prs: int, map_path: Path | None) -> dict[str, object]:
                 "union_selected": len(unioned.selected),
                 "static_direct": len(static.direct),
                 "union_direct": len(unioned.direct),
-                "static_effective": _effective(static, total),
-                "union_effective": _effective(unioned, total),
+                "static_effective": len(static_effective),
+                "union_effective": len(union_effective),
                 "static_level": static.level,
                 "union_level": unioned.level,
                 "extra": extra,
@@ -141,7 +144,8 @@ def main(argv: list[str] | None = None) -> int:
         extra = "" if not row["extra"] else f"  +{len(row['extra'])}: {', '.join(row['extra'][:3])}"
         print(
             f"  #{row['number']}: {row['files']} file(s), "
-            f"{row['static_selected']} -> {row['union_selected']}{extra}"
+            f"{row['static_effective']} -> {row['union_effective']} "
+            f"({row['union_level']}){extra}"
         )
     return 0
 

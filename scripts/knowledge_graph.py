@@ -634,14 +634,12 @@ def write_pages(graph: Graph, root: Path, directory: Path | None = None) -> Path
 
 
 def _page_link(pages: Path, root: Path, path: str) -> str:
-    """A relative link from a page to a repository file."""
-    candidate = root / path
+    """A relative link from a page to a repository file, wherever the pages live."""
+    candidate = (root / path).resolve()
     try:
-        relative = candidate.resolve().relative_to(root.resolve())
-    except (ValueError, OSError):
-        relative = Path(path)
-    up = "../" * len(pages.resolve().relative_to(root.resolve()).parts)
-    return (up + relative.as_posix()).replace("\\", "/")
+        return os.path.relpath(candidate, pages.resolve()).replace("\\", "/")
+    except ValueError:  # a different drive on Windows
+        return candidate.as_uri()
 
 
 def _print_refs(graph: Graph, key: str) -> int:

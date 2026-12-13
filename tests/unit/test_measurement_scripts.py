@@ -73,6 +73,10 @@ def test_the_replay_counts_a_harness_pr_as_the_whole_suite(tmp_path: Path, monke
             level="harness", selected=[], direct=[], commands=["pytest tests/ -v"]
         ),
     )
+    monkeypatch.setattr(
+        replay.Repository, "scan",
+        classmethod(lambda _cls, _root: SimpleNamespace(tests={"a.py", "b.py", "c.py"})),
+    )
     result = replay.measure(tmp_path, 1, None)
     assert result["rows"][0]["union_effective"] == result["repository_tests"]
     assert result["mean_union_share"] == 1.0
@@ -95,3 +99,25 @@ def test_the_replay_counts_a_closure_pr_by_its_direct_set(tmp_path: Path, monkey
     )
     result = replay.measure(tmp_path, 1, None)
     assert result["rows"][0]["union_effective"] == 1
+
+def test_a_closure_map_promotion_counts_as_an_extra(tmp_path: Path, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        replay, "merged_prs",
+        lambda _root, _count: [
+            {"number": 3, "title": "z", "files": [{"path": "src/x.py"}]}
+        ],
+    )
+    replies = iter(
+        [
+            SimpleNamespace(level="closure", selected=["a.py", "b.py"], direct=["a.py"]),
+            SimpleNamespace(level="closure", selected=["a.py", "b.py"], direct=["a.py", "b.py"]),
+        ]
+    )
+    monkeypatch.setattr(replay, "select", lambda *_args, **_kwargs: next(replies))
+    result = replay.measure(tmp_path, 1, None)
+    row = result["rows"][0]
+    assert row["static_effective"] == 1
+    assert row["union_effective"] == 2
+    assert row["extra"] == ["b.py"]

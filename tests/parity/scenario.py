@@ -19,7 +19,8 @@ from typing import Any
 from tests.parity.harness import Harness, Result, plan_diff
 
 #: Not-undoable operations that replace or write the document itself: their plan
-#: changes are the point, not a hidden plan edit (#1177 P2 #8).
+#: changes are the point, not a hidden plan edit (#1177 P2 #8). `save_plan` prunes stale
+#: prices; `create_season` links the new season file into the plan.
 DOCUMENT_BOUNDARY_TOOLS = frozenset({"save_plan", "create_season"})
 
 #: The values a set-up stores for the call: ``bag["bed"]`` is an object id, and so on.

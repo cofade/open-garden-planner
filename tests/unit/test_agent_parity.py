@@ -2214,3 +2214,12 @@ def test_a_disappearing_allow_list_fails_closed() -> None:
     head = {GUI_ONLY: "X = 1\n"}
     errors = compare_allow_lists(base, head, labelled=False)
     assert len(errors) == 1 and "no longer a literal" in errors[0]
+
+def test_a_second_allow_list_assignment_fails_closed() -> None:
+    base = {GUI_ONLY: _allow_text("GUI_ONLY_KWARGS", "old")}
+    head = {
+        GUI_ONLY: _allow_text("GUI_ONLY_KWARGS", "old")
+        + "GUI_ONLY_KWARGS = {'new': 'reason'}\n"
+    }
+    errors = compare_allow_lists(base, head, labelled=False)
+    assert len(errors) == 1 and "<unparseable>" in errors[0]

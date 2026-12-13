@@ -203,3 +203,10 @@ def test_module_and_test_nodes_are_not_orphans_or_pages(tmp_path: Path) -> None:
     pages = write_pages(graph, root, tmp_path / "pages")
     names = {page.name for page in pages.glob("*.md")}
     assert not any(name.startswith(("module_", "test_")) for name in names)
+
+def test_pages_outside_the_repository_still_link(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    outside = tmp_path / "outside-pages"
+    write_pages(build(root), root, outside)
+    page = (outside / "ADR-001.md").read_text(encoding="utf-8")
+    assert "../" in page and "docs/09-architecture-decisions/ADR-001" in page
