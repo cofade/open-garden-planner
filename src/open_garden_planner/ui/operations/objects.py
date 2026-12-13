@@ -106,7 +106,7 @@ def create_object(
     deliberately outside `GUI_ONLY_KWARGS` - adding a keyword there needs the owner's
     allow-list label (#1177 P2 #5) - so the guard is
     `tests/unit/test_agent_parity_tools.py::test_no_tool_passes_the_polyline_only_snap_contexts`,
-    and listing it is an owner decision recorded on #1259.
+    and listing it awaits an owner-labelled PR under #1177 P2 #5.
     """
 
     from open_garden_planner.core.agent import creates

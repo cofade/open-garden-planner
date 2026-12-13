@@ -105,7 +105,7 @@ GUI_ONLY_KWARGS: dict[str, str] = {
 # (#1177 P2 #5), and an agent must not smuggle one in. G4 therefore cannot see a tool
 # that passes it, so a test is the guard:
 # ``tests/unit/test_agent_parity_tools.py::test_no_tool_passes_the_polyline_only_snap_contexts``.
-# Listing it is an owner decision, recorded on #1259.
+# Listing it awaits an owner-labelled PR under #1177 P2 #5.
 
 #: How long the dispatcher waits for the main thread by default, in seconds. The
 #: same default as ``agent_api.bridge.DEFAULT_TIMEOUT_S``.
