@@ -43,15 +43,17 @@ Sources without straight edges or a circular outline (ellipses, beziers, other
 so a snap onto them emits *nothing* (a no-op, logged at debug). Extending
 coverage to those is future work.
 
-Drawing tools call `emit_for_polyline(view, item, snap_contexts)` immediately
-after creating the final item; constraints land in the project graph via the
-standard `AddConstraintCommand` so undo + dimension-line refresh fire.
+`commands_for_polyline(view, item, snap_contexts)` returns the standard
+`AddConstraintCommand`s WITHOUT running them, so the caller can run them inside the
+step that creates the item: since #1259 a drawn polyline and the constraints its snaps
+emitted are ONE undo step, built by the `create_object` operation (the drawing tool and
+the agent's tool run it) and executed as one `CompoundCommand`.
 """
 
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from PyQt6.QtCore import QLineF, QPointF
 
@@ -73,46 +75,18 @@ if TYPE_CHECKING:
 _ANCHOR_MATCH_TOL = 0.5
 
 
-def emit_for_polyline(
-    view: CanvasView,
-    polyline_item: QGraphicsItem,
-    snap_contexts: list[SnapCandidate | None],
-) -> int:
-    """Emit auto-constraints for each snapped vertex of a freshly placed polyline.
-
-    Returns the number of constraints actually added. Snaps that can't be
-    expressed as a constraint (unsupported source type, missing edge index,
-    no previous vertex for a tangent line) are skipped silently.
-    """
-    cmds = commands_for_polyline(view, polyline_item, snap_contexts)
-    cmd_manager = getattr(view, "command_manager", None)
-    for cmd in cmds:
-        if cmd_manager is not None:
-            cmd_manager.execute(cmd)
-        else:
-            cmd.execute()
-    if cmds and hasattr(view, "update_dimension_lines"):
-        # The snapped geometry already satisfies every emitted constraint (the
-        # vertex was placed at the snap point), so no solve is needed at
-        # creation — running one would only risk moving geometry off the undo
-        # stack. Just refresh the dimension-line overlay so the new constraints
-        # are visible immediately.
-        view.update_dimension_lines()
-    return len(cmds)
-
-
 def commands_for_polyline(
     view: CanvasView,
     polyline_item: QGraphicsItem,
     snap_contexts: list[SnapCandidate | None],
 ) -> list[Any]:
-    """The constraint commands ``emit_for_polyline`` would run, built but NOT run (#1259).
+    """The constraint commands a polyline's snaps emit, built but NOT run (#1259).
 
     A drawing tool that places the polyline AND its snap constraints in one gesture
-    must push them as ONE undo step, so it builds ``CreateItemCommand`` and these
-    together in a ``CompoundCommand``. Construction copies no scene state: the
-    anchors are the items' own ``AnchorRef``s, so building them before the polyline
-    is in the scene is safe (the create command runs first).
+    must push them as ONE undo step, so `create_object` builds ``CreateItemCommand``
+    and these together in a ``CompoundCommand``. Construction copies no scene state:
+    the anchors are the items' own ``AnchorRef``s, so building them before the
+    polyline is in the scene is safe (the create command runs first).
     """
     from open_garden_planner.core.commands import AddConstraintCommand
     from open_garden_planner.ui.canvas.items.group_item import is_group_member

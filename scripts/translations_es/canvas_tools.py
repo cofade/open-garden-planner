@@ -431,6 +431,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
     },
     'PolylineTool': {
         'Polyline': 'Polilínea',
+        'Could not draw the polyline here.': 'No se puede dibujar la polilínea aquí.',
     },
     'RadiusEditor': {
         'Canopy edge': 'Borde de copa',

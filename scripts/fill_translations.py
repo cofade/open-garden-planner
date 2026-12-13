@@ -1617,6 +1617,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
     # ── PolylineTool ──
     "PolylineTool": {
         "Polyline": "Polylinie",
+        "Could not draw the polyline here.": "Die Polylinie kann hier nicht gezeichnet werden.",
     },
 
     # ── PlantingCalendarView ──

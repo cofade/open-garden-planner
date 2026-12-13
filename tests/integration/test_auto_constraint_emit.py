@@ -31,10 +31,28 @@ from open_garden_planner.ui.canvas.items import (
 
 @pytest.fixture()
 def canvas(qtbot: object) -> CanvasView:
+    from types import SimpleNamespace
+
+    from open_garden_planner.core.project import ProjectManager
+    from open_garden_planner.services.soil_service import SoilService
+    from open_garden_planner.ui.operations.context import OpContext
+
     scene = CanvasScene(width_cm=5000, height_cm=3000)
     view = CanvasView(scene)
     qtbot.addWidget(view)  # type: ignore[attr-defined]
     view.set_snap_enabled(False)
+    # #1259: finishing a polyline runs `create_object`, which builds the item through
+    # the project's own loader — so the view carries the context the app gives it,
+    # with a real ProjectManager, instead of the bare-view fallback.
+    project = ProjectManager()
+    view.op_context = OpContext(
+        SimpleNamespace(
+            canvas_scene=scene,
+            canvas_view=view,
+            _project_manager=project,
+            _soil_service=SoilService(project),
+        )
+    )
     return view
 
 

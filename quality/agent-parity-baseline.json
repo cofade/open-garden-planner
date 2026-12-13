@@ -74,7 +74,7 @@
     "ResizeItemCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 9,
+    "execute": 8,
     "register_applied": 8,
     "register_applied_with_membership": 7
   },

@@ -11985,7 +11985,7 @@ mistakes, not deliberate evasion** (Known holes below).
 | G1 | `Command` constructions and `execute`/`register_applied`/`register_applied_with_membership` calls outside `ui/operations/`, counted per class and method; **and**, inside it, every construction or push in a helper no `@operation` reaches, keyed `file::function::name` (P1-9, #1176) | `scripts/check_agent_parity.py` |
 | G2 | writes that bypass the undo stack outside `ui/operations/` (`ProjectManager` mutators, `mark_dirty`, the app-wide stores, `AppSettings` setters); a new store class fails until listed; **and**, inside it, writes in a helper no `@operation` reaches, keyed `file::function::name` (`G2_operation_sites`, P1-9) | same |
 | G3 | `ChangePropertyCommand` constructions outside `ui/object_property_apply.py`, the property table's one applicator (a path rule since #816; baseline zero) | same |
-| G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; each call names only real operation parameters and every required one (an optional one left out passes: `delete_object`'s `delete_contained_plants` is a known gap, #817; a constant such as `add_manual_task`'s `task_id=None` passes too: G4 proves the name, not that the agent controls the value); a resource or prompt may reach only a read operation | `scripts/agent_parity_tools.py` |
+| G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; each call names only real operation parameters and every required one (an optional one left out passes — the gate does not force every optional parameter into the tool: `delete_object`'s `delete_contained_plants` was such a gap until #1252 passed it, and a planted probe still proves the allowance; a constant such as `add_manual_task`'s `task_id=None` passes too: G4 proves the name, not that the agent controls the value); a resource or prompt may reach only a read operation | `scripts/agent_parity_tools.py` |
 | G5 | every registered tool has a scenario that proves it over real MCP | `tests/parity/` |
 | G6 | inside `ui/operations/`: no Qt dialog class, no dialog class of the package (QDialog subclasses found by AST) and no `.exec(` | `scripts/check_agent_parity.py` |
 | G7 | new GUI entry points declare `op=` or `view_only=` (§8.9.23) | `scripts/agent_parity_gui_sources.py` |
@@ -12134,6 +12134,34 @@ owner's `agent-parity-exemption` label in PR mode.
 **Accepted asymmetry (#1177 P2 #4).** An agent can place a callout's text box
 (`box_dx`, `box_dy`); the GUI has no handles for it. That is recorded here as accepted, not
 as a missing tool.
+
+**Gestures that are one step on both paths (2026-12-13).** Three sites finished their
+parity work in this package, and each leaves a test behind rather than a comment:
+
+- **`delete_object`'s contained plants (#1252).** The tool now takes
+  `delete_contained_plants: bool = False`, so the GUI's "Delete bed and plants" answer is
+  reachable by an agent; the default keeps today's behaviour (plants detached, not
+  deleted), and both paths are one undo step (`tests/integration/test_delete_one_undo_step.py`).
+- **A drawn polyline and its snap constraints (#1259).** `PolylineTool._finish_polyline`
+  now hands the finished points and its snap contexts to the `create_object` operation
+  — the same one the agent's tool runs — and `commands_for_polyline` builds the
+  `AddConstraintCommand`s without running them, so the create and its constraints are ONE
+  `CompoundCommand`. Before this, each emitted constraint was an extra undo step; the
+  regression test measured depth 2 before and 1 after
+  (`tests/integration/test_auto_constraint_emit.py`).
+- **A drawn shape and `create_object` (#1258).** The rectangle, ellipse and circle tools
+  and `create_object` build the same object type, the same stored geometry and the same
+  serialised record, one undo step each
+  (`tests/integration/test_drawing_creation_parity.py`); the house, whose ridge used to
+  be a second step, is pinned by
+  `test_drawn_house_is_one_undo_step_and_matches_create_object`. The handover
+  (`CanvasView.add_item`) stays the tools' own seam on purpose: routing it would replace
+  each tool's live item with a spec round-trip mid-gesture for no observable difference.
+- **The drag, the nudge and `move_object` (#1256).** All three already run the operation's
+  own body — `contained_plants`, `bed_child_move_delta`, `bed_link_command`,
+  `move_command`, `require_carried_children_unlocked` — and
+  `tests/integration/test_move_shared_body.py` drives each path to the same outcome,
+  membership and undo depth.
 
 **save_plan's prune (#1177 P2 #12).** `save_plan` prunes stale shopping-list prices as
 maintenance. It is the one plan-data change a save makes, it pushes no undo step, and the

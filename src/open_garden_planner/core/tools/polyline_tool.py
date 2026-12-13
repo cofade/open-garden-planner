@@ -51,8 +51,9 @@ class PolylineTool(BaseTool):
         self._points: list[QPointF] = []
         # Per-vertex snap context (Package B follow-up) — parallel to
         # _points; each entry is the SnapCandidate that produced the
-        # vertex, or None for a free-placed click. Used by
-        # `auto_constraint.emit_for_polyline` on finalization.
+        # vertex, or None for a free-placed click. Passed to the
+        # `create_object` operation on finalization (#1259), which turns
+        # them into constraints in the same undo step.
         self._snap_contexts: list[object | None] = []
         self._preview_path: QGraphicsPathItem | None = None
         self._vertex_markers: list[QGraphicsEllipseItem] = []
@@ -223,34 +224,34 @@ class PolylineTool(BaseTool):
         self._cleanup_preview()
 
         if len(self._points) >= 2:
-            from open_garden_planner.core.auto_constraint import commands_for_polyline
-            from open_garden_planner.core.commands import CompoundCommand, CreateItemCommand
-            from open_garden_planner.ui.canvas.items import PolylineItem
-            # Get active layer from scene
-            scene = self._view.scene()
-            layer_id = scene.active_layer.id if hasattr(scene, 'active_layer') and scene.active_layer else None
-            item = PolylineItem(self._points, object_type=self._object_type, layer_id=layer_id)
-            # Auto-emit constraints for any vertex that landed on a snap
-            # (nearest / midpoint / perpendicular / tangent → POINT_ON_EDGE /
-            # COINCIDENT / POINT_ON_CIRCLE / TANGENT). See auto_constraint.
-            #
-            # #1259: the polyline and its snap constraints are ONE gesture, so they
-            # are ONE undo step. Building the constraint commands here and running
-            # them in the create step's CompoundCommand also means the agent's
-            # create_object/add_vertex tools and an interactive draw produce the
-            # same stack depth.
-            constraints = commands_for_polyline(self._view, item, self._snap_contexts)
-            create = CreateItemCommand(scene, item, "polyline")
-            if constraints:
-                self._view.command_manager.execute(CompoundCommand(
-                    [create, *constraints],
-                    create.description,
-                    english_description=create.english_description,
-                ))
-                if hasattr(self._view, "update_dimension_lines"):
-                    self._view.update_dimension_lines()
-            else:
-                self._view.command_manager.execute(create)
+            from open_garden_planner.core.operations import OperationRefused
+            from open_garden_planner.ui.operations.objects import create_object
+
+            # #1259 / #1258: the finished polyline goes through `create_object` — the
+            # SAME operation the agent's tool runs — with the snap engagements this
+            # gesture collected. One call, one undo step: the polyline and the
+            # constraints its snaps emitted. Before this, each emitted constraint was
+            # an extra entry on the stack.
+            try:
+                create_object(
+                    self._view.operation_context,
+                    object_type=self._object_type.name,
+                    x=None,
+                    y=None,
+                    width=None,
+                    height=None,
+                    radius=None,
+                    name=None,
+                    species=None,
+                    points=[[point.x(), point.y()] for point in self._points],
+                    snap_contexts=list(self._snap_contexts),
+                )
+            except OperationRefused:
+                self._view.set_status_message(
+                    QCoreApplication.translate(
+                        "PolylineTool", "Could not draw the polyline here."
+                    )
+                )
 
         self._reset_state()
 

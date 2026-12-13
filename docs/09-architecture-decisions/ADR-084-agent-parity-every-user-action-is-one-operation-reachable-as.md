@@ -2142,3 +2142,36 @@ The wider gate work of #1176 (P1-10, P1-11, P1-12) is NOT part of this change: t
 pull-request rule refuses new keys in a present baseline section without the owner's label,
 and the issue's instruction is to stop and report rather than weaken the gate. The findings
 and the measured numbers remain on #1176 for a PR that carries the label or a new section.
+
+## ADR-084 addendum: an optional parameter reached, and one gesture made one step (#1252, #1259)
+
+- **An existing tool's surface may grow only where an issue names it (#1252, P1-10
+  follow-up).** `delete_object` gained `delete_contained_plants: bool = False`; the
+  parameter already existed on the operation, the choice was listed as a known parity gap
+  (not an exemption), and this issue is the one that authorises the published change. The
+  default preserves the old behaviour exactly, so an agent that does not send the
+  parameter sees no difference. The tool passes it by name, which G4 now sees; a planted
+  probe tool that leaves an optional parameter out still passes, so the allowance was not
+  silently tightened into "every optional parameter must be passed".
+- **A drawing gesture that emits constraints is one undo step (#1259).**
+  `core.auto_constraint.emit_for_polyline` used to run one `AddConstraintCommand` per
+  snapped vertex after the `CreateItemCommand`: drawing a snapped polyline left 2..n
+  entries on the stack, and the agent's `create_object` could not produce that shape in
+  one step at all. `PolylineTool._finish_polyline` now calls the `create_object`
+  operation with its points and its snap contexts, and the operation runs the create and
+  the `commands_for_polyline` constraints as ONE `CompoundCommand` (construction copies
+  no scene state, so the anchors may be built before the item is in the scene). The
+  emitter is deleted; the regression test measured `undo_depth` 2 before the change and
+  1 after. A GUI-only operation parameter carries the contexts: no tool passes
+  `snap_contexts`, and G4 allows an optional parameter a tool leaves out.
+- **Not changed, and why.** The Properties panel's Position/Size/align fields (#1255) still
+  build their own commands: their body carries four earned behaviours the operation does not
+  have (`#552` FIXED refusal with a translated status text, `#1044/#1119` clamp with spin
+  write-back, `#771` drill-down frame mapping, `#670` EDGE_LENGTH refusal), and the audit
+  moved the site to group D by owner decision. Routing it is a rewrite of that handler, not
+  a call swap, and it is tracked on #1255.
+- **Pinned by:** `tests/parity/scenarios/objects.py` (the `delete_contained_plants` variant,
+  with the plant gone and one undo restoring it), `tests/integration/test_delete_one_undo_step.py`,
+  `tests/integration/test_auto_constraint_emit.py::test_a_snapped_polyline_and_its_constraint_are_one_undo_step`,
+  `tests/integration/test_drawing_creation_parity.py` (#1258) and
+  `tests/integration/test_move_shared_body.py` (#1256).
