@@ -285,3 +285,39 @@ class TestAgentApiTokenField:
         # would always read False here; isHidden() reflects setVisible()
         # directly regardless of ancestor state.
         assert dialog._agent_api_token_pending_note.isHidden() is True
+
+
+    def test_an_api_test_does_not_block_the_main_thread(self, qtbot, monkeypatch) -> None:
+        """#1177 P2 #15: a slow API test runs off the main thread."""
+        import time
+
+        from PyQt6.QtWidgets import QMessageBox
+
+        from open_garden_planner.services.plant_api import trefle_client
+
+        class SlowClient:
+            name = "Trefle"
+
+            def __init__(self, api_token: str) -> None:
+                self.api_token = api_token
+
+            def is_available(self) -> bool:
+                time.sleep(0.5)
+                return True
+
+        monkeypatch.setattr(trefle_client, "TrefleClient", SlowClient)
+        shown: list[str] = []
+        monkeypatch.setattr(
+            QMessageBox, "information", lambda *_args, **_kwargs: shown.append("ok")
+        )
+        dialog = PreferencesDialog()
+        qtbot.addWidget(dialog)
+        dialog._trefle_token.setText("a-token")
+
+        started = time.perf_counter()
+        dialog._test_api("trefle")
+        elapsed = time.perf_counter() - started
+        assert elapsed < 0.2, "the network call ran on the main thread"
+
+        qtbot.waitUntil(lambda: bool(shown), timeout=5000)
+        assert dialog._api_test_future is None

@@ -13,7 +13,7 @@ Dated audit snapshots: [audit-2026-10.md](audits/2026-10/audit-2026-10.md) (numb
 | ~~Qt 3D is deprecated since Qt 6.8 — which renderer carries Phase 17's "Living Garden 3D"?~~ **RESOLVED (ADR-048, 2026-10-05)** | 3D look, shadows, upgrade path past the #277 pin pair | **GO** — Qt Quick 3D replaces Qt 3D for Phase 17 (the L0 spike passed the twelve pre-committed criteria, including on the owner's GPU); `QQuickView` host chosen; the D3D11 leak half is accepted open and closes in L1.3. Evidence in ADR-048 (entry 19 = owner run). |
 | Bundled plant database source? | Offline functionality | Evaluate USDA Plants Database, consider one-time Trefle.io bulk export. **Partially resolved (ADR-014):** 118 bundled species ship with licence metadata (#311); a bulk-export source remains open. |
 | ~~AI-generated SVG quality consistency?~~ **RESOLVED (ADR-040, ADR-042)** | Visual appeal | Procedural generators replaced AI-generated SVGs. |
-| NSIS installer signing? | Trust/distribution | Unsigned initially, document for users. **Partially addressed (ADR-044, 2026-09-15):** build provenance attestation (`gh attestation verify`) proves the binary traces back to a public CI run of the public source — free, no cert needed. Releases remain unsigned. Signing options, including no-cost proposals, are under evaluation in [#375](https://github.com/cofade/open-garden-planner/issues/375); no option has been adopted, and effectiveness against these detections is unproven for this project. Reputation detections now observed from a second vendor: Norton 360 `FileRepMalware[Misc]` on the 1.27.9 installer (issue #358, 2026-09-22), same zero-reputation FP class as Defender in #356. **Decided 2026-11-06 (ADR-073):** Authenticode for the GitHub installer is *unfunded and evaluated; deferred* (Azure Artifact Signing is unavailable to an individual outside the USA/Canada; SignPath signs in its own name; the concrete funded option is a Certum Open Source certificate at €49–69/year with a self-hosted signing step). The **Microsoft Store** is adopted as a second channel: `release.yml` builds a Microsoft-signable MSIX from the same bundle; the listing is **pending** the owner's Partner Center registration. |
+| NSIS installer signing? | Trust/distribution | Unsigned initially, document for users. **Partially addressed (ADR-044, 2026-09-15):** build provenance attestation (`gh attestation verify`) proves the binary traces back to a public CI run of the public source — free, no cert needed. Releases remain unsigned. Signing options, including no-cost proposals, are under evaluation in [#375](https://github.com/cofade/open-garden-planner/issues/375); no option has been adopted, and effectiveness against these detections is unproven for this project. Reputation detections now observed from a second vendor: Norton 360 `FileRepMalware[Misc]` on the 1.27.9 installer (issue #358, 2026-09-22), same zero-reputation FP class as Defender in #356. **Decided 2026-11-06 (ADR-073):** Authenticode for the GitHub installer is *unfunded and evaluated; deferred* (the four event-based re-evaluation triggers are recorded in ADR-044's #375 addendum and ADR-073 item 8; #375 stays open until the first Store version is live and its SmartScreen behaviour is observed) (Azure Artifact Signing is unavailable to an individual outside the USA/Canada; SignPath signs in its own name; the concrete funded option is a Certum Open Source certificate at €49–69/year with a self-hosted signing step). The **Microsoft Store** is adopted as a second channel: `release.yml` builds a Microsoft-signable MSIX from the same bundle; the listing is **pending** the owner's Partner Center registration. |
 
 ## 11.2 Risks
 
@@ -166,6 +166,32 @@ Citations written before ADR-061 used the numbered form. Each resolves through t
 ## 11.5 Community and Governance
 
 **Feature Requests**: Open to community input, pivots, and voting. The goal is to avoid a dead project — community engagement is welcome.
+
+### Package lessons (#1034, #1037, #1109, #1176, #1177, #1182, #1198, #375; 2026-12-13)
+
+- **Walk explicit roots, not the repository.** `Path.rglob` from the checkout descended into
+  `.claude/worktrees/` (dozens of agent worktrees, 41,971 matching files) and `venv/`, so the
+  first knowledge-graph build appeared to hang. The graph reads `docs/`, `.claude/skills/`,
+  `src/open_garden_planner/`, `tests/` and the two root agent files; a scratch folder or a
+  worktree copy cannot enter it. The same shape will bite any new corpus-wide scanner.
+- **A baseline widening is two records, not one.** `--update-baseline` accepts a key that is
+  absent from the committed baseline (a new measurement), and the pull-request rule accepts
+  it only when `widened_scan_keys` lists it. Running `--update-baseline` a second time
+  recomputes that record against the *already updated* baseline and empties it; regenerate it
+  against `origin/master` before opening the PR. Existing numbers still never rise.
+- **The G5 plan comparison shares the harness's volatile keys.** A raw `snapshot_dict` hash
+  includes `agent_meta.is_dirty`, the snapshot time, the shared plan clock and the active
+  layer, so every view operation "changed the plan". The plan check uses the same stripped
+  snapshot as the undo/redo checks, and the accepted exceptions (`save_plan`'s prune,
+  `create_season`) are named in one place.
+- **A timed-out bridge call needs a cancelled future.** `MainThreadBridge.run_on_main` now
+  cancels a call that has not started when the wait expires, so a write cannot land after
+  the caller was told the app was busy; a call already running finishes and its result is
+  discarded (section 8.19). The queued slot's existing `future.done()` check is the
+  cancelled flag, so no second state was introduced.
+- **Two gates can except the same retired ID for different reasons.** The citation gate and
+  the knowledge graph both carry an exception for FR-SYMBOL-08 (retired with Smart Symbols,
+  #1009); removing it from one made the other fail. Keep the reason aligned in both places.
 
 **Contribution Model**:
 - GitHub Issues for bug reports and feature requests

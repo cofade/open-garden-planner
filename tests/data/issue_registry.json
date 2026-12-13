@@ -164,16 +164,6 @@
     "state": "CLOSED",
     "title": "Senior reviewer reads the requirements itself and reports coverage per requirement"
   },
-  "1083": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Render tier on the dev box: the ground's WARP soak sees 1 frame a cycle, and the workspace edit p95 reads ~500 ms (master b61eba8c)"
-  },
-  "1084": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Render tier: plant_forge_render_driver.py exited 0xC000041D once in phase B (4-worker runner run, shared Qt cache)"
-  },
   "1095": {
     "is_pr": false,
     "state": "CLOSED",
@@ -234,6 +224,11 @@
     "state": "OPEN",
     "title": "Agent parity gates: four ordinary routes add a GUI write with no tool (Fable P1-9..P1-12; epic #810)"
   },
+  "1177": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent parity: remaining G1/G2/G7 sites (Fable P1-1) and the review's 23 P2 notes (epic #810)"
+  },
   "1178": {
     "is_pr": true,
     "state": "MERGED",
@@ -279,24 +274,14 @@
     "state": "OPEN",
     "title": "3D: the opening view crops a mature tall plant's crown (a 30.5 m date palm starts above the first frame)"
   },
-  "1224": {
-    "is_pr": true,
-    "state": "MERGED",
-    "title": "feat(package): 3D palm form, type-change result and render-tier truth (#1209, #1135)"
-  },
   "1225": {
     "is_pr": false,
     "state": "CLOSED",
     "title": "3D plant LOD switches to the coarse mesh far too early (coarse inner palm crown at plan distance)"
   },
-  "1226": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "3D LOD: add the cancellation regression for a date tour's flight end (#1225 review)"
-  },
   "1228": {
     "is_pr": true,
-    "state": "OPEN",
+    "state": "MERGED",
     "title": "fix(package): render truth and resilience (#1226, #1083, #1084; #1176 P1-9)"
   },
   "16": {

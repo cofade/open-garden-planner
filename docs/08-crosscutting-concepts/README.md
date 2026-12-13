@@ -1537,11 +1537,16 @@ the operation it triggers, or why it changes no data. Build it through
 | `menu.addAction(self.tr("Go"))` | `menu.addAction(bind_action(self.tr("Go"), op="go", parent=menu, triggered=...))` |
 | `self.button.clicked.connect(self._zoom)` | `bind_signal(self.button.clicked, self._zoom, view_only="Zooms the view.")` |
 | `if event.key() == Qt.Key.Key_F:` in a handler | `if event.key() == declare_key("View.keyPressEvent", Qt.Key.Key_F, view_only="Frames the selection."):` |
+| `def wheelEvent(self, event): ...` that changes no data | `def wheelEvent(self, event): declare_event("View.wheelEvent", view_only="Zooms the view.")` |
 
 - **Exactly one of `op=` or `view_only=`, as a string literal.** `op` names an operation in
   `core.operations.OPERATIONS` (a test checks it); `view_only` is a non-empty English reason
   for reviewers, never translated. Both, neither, a blank reason or a computed value fails the
-  gate. An entry that opens a window is view-only when the window's writes are declared or
+  gate. G7 counts 27 input signals and the five widget event overrides
+  (`mousePressEvent`, `mouseReleaseEvent`, `mouseDoubleClickEvent`, `dropEvent`, `wheelEvent`);
+  a handler that writes nothing may call `declare_event("Class.method", view_only=...)` as its
+  first statement, and a handler that writes plan data stays counted until its write is routed
+  through an operation (#1176 P1-11). An entry that opens a window is view-only when the window's writes are declared or
   counted at its own controls (Preferences: its Save is the counted write). Arming a tool is
   view-only only for a tool that does not prompt on activation: Fillet and Chamfer open a
   prompt that writes the tool's memory, so their buttons stay counted
@@ -11975,12 +11980,12 @@ mistakes, not deliberate evasion** (Known holes below).
 | Gate | Checks | Where |
 |---|---|---|
 | G1 | `Command` constructions and `execute`/`register_applied`/`register_applied_with_membership` calls outside `ui/operations/`, counted per class and method; **and**, inside it, every construction or push in a helper no `@operation` reaches, keyed `file::function::name` (P1-9, #1176) | `scripts/check_agent_parity.py` |
-| G2 | writes that bypass the undo stack outside `ui/operations/` (`ProjectManager` mutators, `mark_dirty`, the app-wide stores, `AppSettings` setters); a new store class fails until listed; **and**, inside it, writes in a helper no `@operation` reaches, keyed `file::function::name` (`G2_operation_sites`, P1-9) | same |
+| G2 | writes that bypass the undo stack outside `ui/operations/` (`ProjectManager` mutators, `mark_dirty`, the app-wide stores, `AppSettings` setters); a new store class fails until listed; **and**, inside it, writes in a helper no `@operation` reaches, keyed `file::function::name` (`G2_operation_sites`, P1-9); **and** flat plan writes (`.metadata[...]`, an attribute store on `item`/`scene`/`project_manager`, a collection mutator on a plan list, an item writing its own field) keyed by receiver and name (P1-12) | same |
 | G3 | `ChangePropertyCommand` constructions outside `ui/object_property_apply.py`, the property table's one applicator (a path rule since #816; baseline zero) | same |
-| G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; each call names only real operation parameters and every required one (an optional one left out passes: `delete_object`'s `delete_contained_plants` is a known gap, #817; a constant such as `add_manual_task`'s `task_id=None` passes too: G4 proves the name, not that the agent controls the value); a resource or prompt may reach only a read operation | `scripts/agent_parity_tools.py` |
+| G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; each call names only real operation parameters and every required one; **every operation parameter is passed by some tool or listed in `GUI_ONLY_KWARGS` with its reason, and every listed name is a parameter some operation takes** (P1-10, #1176); a resource or prompt may reach only a read operation | `scripts/agent_parity_tools.py` |
 | G5 | every registered tool has a scenario that proves it over real MCP | `tests/parity/` |
 | G6 | inside `ui/operations/`: no Qt dialog class, no dialog class of the package (QDialog subclasses found by AST) and no `.exec(` | `scripts/check_agent_parity.py` |
-| G7 | new GUI entry points declare `op=` or `view_only=` (§8.9.23) | `scripts/agent_parity_gui_sources.py` |
+| G7 | new GUI entry points declare `op=` or `view_only=` (§8.9.23); counts 27 input signals (including `pressed`, `returnPressed`, `textChanged`, the item and row signals and `checkStateChanged`) and the `mousePressEvent`, `mouseReleaseEvent`, `mouseDoubleClickEvent`, `dropEvent` and `wheelEvent` overrides (P1-11, #1176) | `scripts/agent_parity_gui_sources.py` |
 
 **The idempotent convention, once.** A changing tool is declared `idempotent=True` when the
 same call repeated right after the first changes nothing more, and the usual way a write
@@ -11995,11 +12000,20 @@ moves on or accumulates on a repeat (`move_object`, `create_plant_grid`,
 old sites, keyed by class or method name, never by file (the G1/G2 operation-site sections are
 keyed `file::function::name`). A count above its number fails; a count below fails until
 `python scripts/check_agent_parity.py --update-baseline`, which never raises an **existing**
-number. A **new** key is different only while its widened section is ABSENT from the
-baseline: the bootstrap PR that first adds `G1_operation_sites`/`G2_operation_sites` may
-fill them, and `--update-baseline` and the pull-request rule (`--exemptions-vs-base`) allow
-that. Once the section is present (even empty), a new key is a new site: it fails like any
-other raise (#1176). **A burn-down PR lowers the blind-scan floor it crosses**, in the same change:
+number. A **new** key is a measurement the scan did not take before, not a raised site: a
+widened scan adds it through `--update-baseline`, which records every such key under
+`widened_scan_keys` (section -> keys). The pull-request rule (`--exemptions-vs-base`) accepts
+a key absent on the base only when that record lists it, and still refuses a raised existing
+number, so the record is the review's before/after statement (#1176 P1-11/P1-12). The
+bootstrap section rule from P1-9 (`G1_operation_sites`/`G2_operation_sites` absent on the
+base) is unchanged.
+
+**Scanner allow-lists are label-gated (#1177 P2 #5).** `NOT_A_CHOICE`, `GUI_ONLY_KWARGS`,
+`NOT_MANAGER_RECEIVERS`, `FOREIGN_RECEIVERS`, `NOT_STORE_MODULES` and each surface's
+`readers` may not grow against the base without the owner's `agent-parity-exemption` label.
+A PR that introduces the completeness rule itself records the entries it adds under
+`introduced_allow_list_entries` (list -> names), with the reason in the PR body; every later
+addition needs the label. Agents never apply it. **A burn-down PR lowers the blind-scan floor it crosses**, in the same change:
 `tests/unit/test_agent_parity.py::test_the_scan_is_not_blind` holds per-family floors near the
 measured G7 counts (and a raw floor), so a scanner that stops seeing a family fails; a PR that
 declares sites lowers only the floor its declarations take it below, never by more. The same
@@ -12039,9 +12053,14 @@ MCP client session in one thread. Each scenario (set-up, call, checks, declared 
 optional variants) states only what is particular to its tool; the harness asserts what the
 operation's declaration implies: for `one_step`, one push, depth +1, the document (marked clean
 just before) dirty, one undo restores the `ProjectManager.snapshot_dict` plan and one redo
-reapplies it; for `not_undoable`, no push (a read also leaves the plan and depth alone); for a
-refusal, the plan, both stacks (command by command) and the pushes are unchanged, and one
-refusal per domain runs with a step on the redo stack. A refusal's match is a phrase of the
+reapplies it; for `not_undoable`, no push; a read also leaves the plan, the depth, the app-wide
+libraries and every stored setting alone; a not-undoable operation whose effect is not
+`plan_write` (view, app-data, file, network) must leave the plan unchanged too, except the
+document-boundary tools `save_plan` (its stale-price prune, P2 #12) and `create_season`
+(#1177 P2 #8); for a refusal, the plan, both stacks (command by command) and the pushes are
+unchanged, and one refusal per domain runs with a step on the redo stack. The plan comparison
+ignores `agent_meta.is_dirty`, `metadata.modified`, `agent_meta.as_of_date` (the shared clock,
+ADR-053) and `agent_meta.active_layer_id`, each with its reason. A refusal's match is a phrase of the
 operation's own sentence, three words or more. `tests/parity/test_harness_self.py` breaks a real
 operation once per assertion and proves the harness fails. Two snapshot keys are ignored, each with its reason (`agent_meta.is_dirty`,
 `metadata.modified`). The Command classes each tool pushed are compared with the committed
@@ -12053,7 +12072,7 @@ tests, the harness self-tests and the guards) took 53 s under `-n 0` on 2026-11-
 package 2 (#817-#820, #832; 127 tools). Before it, 18 tests with 9 domain tests (64 tools) took
 10 s under `-n 6`; with 8 domains before #816 it took 10-18 s.
 
-**The state during the close-out (#826 in progress, measured 2026-12-02).** `check_agent_parity.py` passes;
+**The state during the close-out (#826 in progress, measured 2026-12-02; the widened scans of #1176 added 116 flat-write keys and 42 G7 keys on 2026-12-13).** `check_agent_parity.py` passes;
 `tests/parity` has one scenario per registered tool (219 at the time; 223 since
 #1169, pinned by `test_every_registered_tool_has_exactly_one_scenario`); the exemption list is empty; G3's
 baseline is zero. The other baselines are NOT zero; #826's acceptance row asks for zero (apart
@@ -12102,6 +12121,33 @@ and B counts 42 actions and connections and 11 key tables, in the [baseline snap
   (Return in the drawing tools, Esc in the text editors), and Exit. The list with a reason per site is in the group C section of the
   [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).
 
+**The widened counts, in one place (#1176 P1-11/P1-12).** G7 counts 27 input signals and the
+five widget event overrides; a handler that writes nothing may declare itself with
+`declare_event("Class.method", view_only="...")`, and a data-changing handler stays counted
+until its write is routed. G2's flat-write scan counts an attribute store on `item`,
+`self._item`, `self._current_plant_item`, `scene`, `self._scene`, `project_manager`,
+`self._project_manager`, `pm`; a `.metadata[...]` subscript store; `append`/`extend`/`insert`/
+`pop`/`remove`/`clear` on a scene or project-manager list; and `self.<field>` inside a class
+whose name ends with `Item` under `ui/canvas/items/`. Construction, the command lifecycle
+(`execute`, `undo`, `redo`, `_apply`, `apply_state`, `from_dict`), command modules, reached
+operations and the documented transient/cache attribute prefixes are excluded, and the rule
+errs towards counting: a new transient field outside those prefixes is noise, never a miss.
+
+**GUI-only by design (#1177 P2 #1).** These change no plan data and have no tool on purpose:
+Exit, About, Keyboard Shortcuts, Connect AI Assistant, the update bar's Download & Install,
+autosave recovery at start-up, the Preferences "Test" buttons, print page setup, the 3D
+software/hardware flag, the split divider and the before/after wipe line. The list is checked
+by a test against `NOT_A_CHOICE` and the G7 declarations; adding to it needs the owner's
+`agent-parity-exemption` label in PR mode.
+
+**Accepted asymmetry (#1177 P2 #4).** An agent can place a callout's text box
+(`box_dx`, `box_dy`); the GUI has no handles for it. That is recorded here as accepted, not
+as a missing tool.
+
+**save_plan's prune (#1177 P2 #12).** `save_plan` prunes stale shopping-list prices as
+maintenance. It is the one plan-data change a save makes, it pushes no undo step, and the
+operation's reason says so (ADR-084 addendum, owner decision 2026-12-02).
+
 **Known holes.** Each is planted as an `xfail(strict=True)` test in
 `tests/unit/test_agent_parity.py`; the day one closes, its test fails and this list is updated
 (it is the only copy; the ADR-084 #814 addendum links here).
@@ -12123,9 +12169,18 @@ and B counts 42 actions and connections and 11 key tables, in the [baseline snap
 - a factory parameter called as a class (`def f(cls): cls(...)`);
 - a dialog returned by a helper and opened with `show()`/`open()` inside an operation (G6
   refuses the package's dialog classes by construction or static call, and `exec()`).
-- a key compared by its typed text (`event.text()`) instead of a `Qt.Key` name: G7 sees
-  neither a counted nor a declared key. The canvas's bare-letter tool shortcuts
-  (`CanvasView.keyPressEvent`, each tool's `shortcut` against the typed letter) are such keys.
+- a key compared by its typed text (`event.text()`) instead of a `Qt.Key` name, or read
+  through `nativeVirtualKey()`: G7 sees neither a counted nor a declared key. The canvas's
+  bare-letter tool shortcuts (`CanvasView.keyPressEvent`, each tool's `shortcut` against the
+  typed letter) are such keys;
+- an aliased import (`from ... import binding as b; b.bind_signal(...)`) or a signal kept in a
+  variable before `.connect`: G7 reads the name written at the call;
+- a custom signal that re-emits a click: G7 counts the connection, not the intent;
+- a command executed and never pushed (G1-e), `_undo_stack.append` (G1-f),
+  `get_settings()._settings.setValue` (G2-b3), a store whose path comes from another module
+  (G2-e), and a dialog opened one call away from an operation (G6-c/G6-d/G6-g);
+- a direct `setattr(item, "x", v)` or a computed attribute name: the flat-write scan (P1-12)
+  reads an assignment target, not a setter call.
 
 **Runtime.** Serial (`-n 0`, one Windows machine, 2026-11-30, after #816): the two parity unit
 files take about 66 s (216 tests and 14 strict xfails; 322 s before G7 cached its per-file scan

@@ -879,6 +879,18 @@ verifiers. prepare_version_sync stages mechanical source/lock updates before an 
 Versioned policy files live in quality/. These tools have subprocess integration coverage and
 remain outside application runtime dependencies. See ADR-050.
 
+Import boundaries (#1177 P2 #17): `scripts/check_import_boundaries.py` enforces the module
+layers and, separately, a shrink-only budget for imports written **inside functions** that
+cross a layer (350 today, in `quality/import-boundaries-baseline.json`). A core module that
+reaches `ui` inside a function to break a cycle is a measured debt, not a licence to grow;
+`--count` lists the per-file counts and `--update-baseline` only lowers the total.
+
+Per-test coverage map (#1109, ADR-085 addendum): `scripts/affected_tests.py --build-coverage-map`
+turns a `--cov-context=test` database into a compact `{source: [tests]}` map, and
+`--coverage-map`/`--fetch-coverage-map` union it with the static import graph (never replacing
+it, so a new test is never missed). The map is published by the separate, non-required
+`coverage-map.yml` job on master and on demand; the regular coverage jobs are unchanged.
+
 Daily download statistics (#634): `scripts/download_stats.py` and `scripts/download_stats_git.sh`
 snapshot release download counters daily onto the orphan `download-stats` branch without app
 telemetry, deriving elapsed-hour window values and `SUMMARY.md`.

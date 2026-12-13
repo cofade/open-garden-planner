@@ -168,6 +168,25 @@ LOWER = (
 )
 
 
+#: Actions that are GUI-only **by design** (#1177 P2 #1, owner decision 2026-12-02): they
+#: change no plan data and have no tool on purpose. A test checks that none is a
+#: registered operation, none overlaps ``core.app_settings.NOT_A_CHOICE`` (a different
+#: category: stored state that is not a choice), and every name is stated in section 8.38.
+GUI_ONLY_BY_DESIGN: dict[str, str] = {
+    "exit": "closing the app is the user's own process action",
+    "about": "shows the About box; reads only",
+    "keyboard shortcuts": "opens the shortcut reference; reads only",
+    "connect ai assistant": "hands the user their own client configuration; no plan data",
+    "update bar's download & install": "downloads and starts the installer, outside the plan",
+    "autosave recovery": "a start-up question about a file, before any plan is open",
+    "preferences \"test\" buttons": "the Preferences Test buttons spend the user's own quota; no plan data",
+    "print page setup": "a printer configuration dialog; no plan data",
+    "3d software/hardware flag": "a renderer choice stored in settings, not in the plan",
+    "split divider": "a window layout control; no plan data",
+    "before/after wipe line": "moves the wipe line over a picture; view only",
+}
+
+
 @dataclass(frozen=True)
 class Site:
     """One undeclared GUI entry point: the baseline key it counts towards, and where."""

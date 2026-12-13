@@ -57,9 +57,9 @@ references had no such gate.
 
 5. **Generated indexes are metadata, not references.** The generated
    `docs/functional-requirements/README.md` lists each prefix's *next free* number; the
-   graph does not read those as mentions. A retired requirement whose historical record
-   still names it (FR-SYMBOL-08, retired with Smart Symbols in #1009) is a reasoned
-   allow-list entry, never an invented definition.
+   graph does not read those as mentions. A retired requirement is simply not defined
+   again: a document that still names one is corrected, never given an invented
+   definition.
 
 6. **GitHub titles are a local cache, never content.** `--refresh-issues` asks `gh` for
    issue/PR **titles and states only**; bodies and comments are not cached or indexed. A

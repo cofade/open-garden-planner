@@ -8,7 +8,14 @@ import sys
 from pathlib import Path
 
 import pytest
-from scripts.check_import_boundaries import QT_CORE_ONLY, check_qt_core_only, check_source
+from scripts.check_import_boundaries import (
+    QT_CORE_ONLY,
+    check_function_budget,
+    check_qt_core_only,
+    check_source,
+    function_level_counts,
+    write_function_baseline,
+)
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "open_garden_planner"
 
@@ -117,3 +124,62 @@ def test_every_compatibility_export_resolves(package, qtbot):
     assert set(module.__all__) <= set(dir(module))
     with pytest.raises(AttributeError):
         _missing = module.missing_export
+
+
+def _package(root: Path) -> Path:
+    package = root / "src/open_garden_planner"
+    (package / "core").mkdir(parents=True)
+    (package / "ui").mkdir(parents=True)
+    return package
+
+
+def test_a_function_level_cross_layer_import_is_counted(tmp_path: Path) -> None:
+    """#1177 P2 #17: a function body's import is a layer edge too."""
+    package = _package(tmp_path)
+    (package / "core/x.py").write_text(
+        "def go():\n    from open_garden_planner.ui import theme\n    return theme\n",
+        encoding="utf-8",
+    )
+    assert function_level_counts(package) == {"core/x.py": 1}
+
+
+def test_a_nested_function_import_is_counted_once(tmp_path: Path) -> None:
+    package = _package(tmp_path)
+    (package / "core/x.py").write_text(
+        "def outer():\n    def inner():\n        from open_garden_planner.ui import theme\n"
+        "    return inner\n",
+        encoding="utf-8",
+    )
+    assert function_level_counts(package) == {"core/x.py": 1}
+
+
+def test_a_same_layer_function_import_is_not_counted(tmp_path: Path) -> None:
+    package = _package(tmp_path)
+    (package / "core/x.py").write_text(
+        "def go():\n    from open_garden_planner.core import commands\n",
+        encoding="utf-8",
+    )
+    assert function_level_counts(package) == {}
+
+
+def test_the_function_budget_is_shrink_only(tmp_path: Path) -> None:
+    package = _package(tmp_path)
+    (package / "core/x.py").write_text(
+        "def go():\n    from open_garden_planner.ui import theme\n",
+        encoding="utf-8",
+    )
+    quality = tmp_path / "quality"
+    quality.mkdir()
+    baseline = quality / "import-boundaries-baseline.json"
+    baseline.write_text('{"total": 0}', encoding="utf-8")
+    errors = check_function_budget(package, tmp_path)
+    assert errors and "grew from 0 to 1" in errors[0]
+
+    baseline.write_text('{"total": 2}', encoding="utf-8")
+    errors = check_function_budget(package, tmp_path)
+    assert errors and "fell from 2 to 1" in errors[0]
+
+    total, refusals = write_function_baseline(package, tmp_path)
+    assert refusals == [] and total == 1
+    assert json.loads(baseline.read_text(encoding="utf-8")) == {"total": 1}
+    assert check_function_budget(package, tmp_path) == []

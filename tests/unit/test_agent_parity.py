@@ -2326,3 +2326,24 @@ def test_a_surface_readers_addition_needs_the_label() -> None:
     }
     errors = compare_allow_lists(base, head, {}, labelled=False)
     assert len(errors) == 1 and "SURFACES.readers" in errors[0]
+
+
+# ======================================== #1177 P2 #1: GUI-only actions by design
+
+
+def test_the_gui_only_by_design_list_is_real_and_documented() -> None:
+    """Exit, About, ... are GUI-only on purpose; the list cannot drift silently."""
+    from open_garden_planner.core.app_settings import NOT_A_CHOICE
+    from open_garden_planner.core.operations import OPERATIONS
+
+    listed = set(g7.GUI_ONLY_BY_DESIGN)
+    assert listed
+    # A GUI-only action is not an agent action.
+    assert not (listed & set(OPERATIONS))
+    # And it is not one of the settings that are "not a choice" (the other category).
+    assert not (listed & set(NOT_A_CHOICE))
+    docs = (REPO / "docs/08-crosscutting-concepts/README.md").read_text(encoding="utf-8")
+    start = docs.index("GUI-only by design")
+    paragraph = " ".join(docs[start : start + 1800].lower().split())
+    missing = [name for name in listed if name not in paragraph]
+    assert missing == [], f"state these in section 8.38: {missing}"

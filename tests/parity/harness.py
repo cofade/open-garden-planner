@@ -44,6 +44,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import contextlib
+import hashlib
 import json
 import threading
 import time
@@ -68,6 +69,14 @@ VOLATILE_KEYS: dict[tuple[str, ...], str] = {
     ),
     ("metadata", "modified"): (
         "snapshot_dict stamps the time it was taken, so two reads never agree on it"
+    ),
+    ("agent_meta", "as_of_date"): (
+        "the shared plan clock is view state (ADR-053): set_sun_clock changes the date, "
+        "and the garden content is unchanged"
+    ),
+    ("agent_meta", "active_layer_id"): (
+        "the active layer is a view choice persisted so a plan reopens on it; no object "
+        "moved or changed"
     ),
 }
 OBSERVED_PATH = Path(__file__).with_name("observed_commands.json")
@@ -287,6 +296,33 @@ class Harness:
                 node = node.get(key, {})
             node.pop(path[-1], None)
         return snapshot
+
+    def raw_plan_hash(self) -> str:
+        """A hash of the plan the ``garden://plan/raw`` resource reports (#1177 P2 #8).
+
+        The volatile keys ``plan()`` removes are left out: a view operation may update
+        the selection or a stored UI hint, and those are not plan data.
+        """
+        raw = json.dumps(self.plan(), default=str, sort_keys=True)
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def app_data_hash(self) -> str:
+        """A hash of the app-wide library files this harness isolated (#1177 P2 #8)."""
+        root = self.files / "app-data"
+        digest = hashlib.sha256()
+        for folder in (root, root / "guilds"):
+            for path in sorted(folder.glob("*.json")):
+                digest.update(path.relative_to(root).as_posix().encode("utf-8"))
+                digest.update(path.read_bytes())
+        return digest.hexdigest()
+
+    def settings_hash(self) -> str:
+        """A hash of every stored setting value (#1177 P2 #8)."""
+        from open_garden_planner.app.settings import get_settings
+
+        settings = get_settings()._settings  # the one QSettings chokepoint (ADR-041)
+        values = sorted((key, str(settings.value(key))) for key in settings.allKeys())
+        return hashlib.sha256(json.dumps(values).encode("utf-8")).hexdigest()
 
     def depth(self) -> int:
         return int(self.commands.undo_depth)

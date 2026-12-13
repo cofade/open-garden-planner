@@ -73,7 +73,7 @@ def add_to_list(
     """Add the species to a list; one that is already there stays as it is."""
     try:
         libraries.add_plant_list_entry(
-            _context(store, widget), list_id=list_id, species=species.to_dict()
+            _context(store, widget), list_id=list_id, species_record_data=species.to_dict()
         )
     except OperationRefused as refused:
         if not show_write_failed_warning(widget, refused.code) and refused.code != "already_listed":

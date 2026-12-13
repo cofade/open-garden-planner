@@ -1,0 +1,80 @@
+name: Coverage map (trial)
+
+# #1109, ADR-085 addendum: a per-test coverage map for `scripts/affected_tests.py`.
+# The owner approved a time-limited trial: this job is NOT a required check and never
+# joins the pull-request path. It runs on master (weekly) and on demand, publishes the
+# compact `coverage-map.json` artifact, and records the wall time and artifact size the
+# adoption decision needs. The regular coverage jobs are unchanged.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"  # Mondays 03:17 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-map
+  cancel-in-progress: true
+
+jobs:
+  map:
+    name: Build the per-test coverage map
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11.9"
+      - uses: ./.github/actions/setup-locked-env
+
+      # Contexts do not reach the coverage DB under xdist (ADR-085 addendum), so this
+      # runs serially with addopts cleared. It is deliberately not the PR gate.
+      - name: Run the suite with per-test contexts
+        env:
+          QT_QPA_PLATFORM: offscreen
+          COVERAGE_FILE: coverage-map.coverage
+        run: |
+          start=$(date +%s)
+          python -m pytest tests/ -o addopts= -n 0 --cov=src/open_garden_planner --cov-branch --cov-context=test
+          end=$(date +%s)
+          python - "$start" "$end" > coverage-map-stats.json <<'PY'
+          import json
+          import os
+          import sys
+
+          print(json.dumps({
+              "wall_time_s": int(sys.argv[2]) - int(sys.argv[1]),
+              "db_bytes": os.path.getsize("coverage-map.coverage"),
+          }, indent=2))
+          PY
+          cat coverage-map-stats.json
+
+      - name: Build the compact map
+        run: |
+          python scripts/affected_tests.py \
+            --build-coverage-map coverage-map.coverage \
+            --output coverage-map.json
+          python - <<'PY'
+          import json
+          import os
+
+          with open("coverage-map-stats.json", encoding="utf-8") as handle:
+              data = json.load(handle)
+          with open("coverage-map.json", encoding="utf-8") as handle:
+              payload = json.load(handle)
+          data["map_bytes"] = os.path.getsize("coverage-map.json")
+          data["files_mapped"] = len(payload["files"])
+          with open("coverage-map-stats.json", "w", encoding="utf-8") as handle:
+              json.dump(data, handle, indent=2)
+          PY
+          cat coverage-map-stats.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-map
+          path: |
+            coverage-map.json
+            coverage-map-stats.json
+          retention-days: 90

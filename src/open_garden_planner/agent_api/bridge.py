@@ -94,6 +94,11 @@ class MainThreadBridge(QObject):
             # empty text an agent saw ("Error executing tool get_3d_state: ").
             done, _ = _wait_futures((future,), timeout=timeout)
             if future not in done:
+                # #1177 P2 #16: a call that has not started yet is cancelled, so a
+                # timed-out write cannot land later. A call already running on the main
+                # thread finishes (cancel() returns False there); its result is
+                # discarded, and section 8.19 states that limit.
+                future.cancel()
                 raise TimeoutError(busy_message(timeout))
             return future.result()
         finally:

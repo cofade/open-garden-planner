@@ -27,14 +27,14 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [3d/tour.md](3d/tour.md) | Camera tours | FR-3D-TOUR | 5 |
 | [3d/walk.md](3d/walk.md) | Walkthrough | FR-3D-WALK | 3 |
 | [3d/workspace.md](3d/workspace.md) | 3D workspace | FR-3D-WS | 14 |
-| [agent-api.md](agent-api.md) | Agent API | FR-AGENT | 112 |
+| [agent-api.md](agent-api.md) | Agent API | FR-AGENT | 113 |
 | [canvas.md](canvas.md) | Canvas | FR-CANVAS, FR-GRID, FR-IMG | 22 |
 | [distribution.md](distribution.md) | Distribution | FR-STATS | 4 |
 | [editing.md](editing.md) | Drawing and editing | FR-DRAW, FR-EDIT, FR-SPLIT, FR-DRILL, FR-GROUP, FR-TOOL-ESC | 47 |
 | [files-export.md](files-export.md) | Files, export and examples | FR-FILE, FR-EXP, FR-IMP, FR-SAFETY, FR-EXAMPLE | 40 |
-| [garden-records.md](garden-records.md) | Garden records | FR-SOIL, FR-HARVEST, FR-PEST, FR-JOURNAL, FR-SHOP, FR-TASK | 56 |
+| [garden-records.md](garden-records.md) | Garden records | FR-SOIL, FR-HARVEST, FR-PEST, FR-JOURNAL, FR-SHOP, FR-TASK | 57 |
 | [objects-layers.md](objects-layers.md) | Objects and layers | FR-OBJ, FR-LAYER, FR-STACK, FR-BED, FR-CONTAINER, FR-MULCH | 47 |
-| [plants.md](plants.md) | Plants | FR-PLANT, FR-GUILD, FR-LIB, FR-TIMELINE | 43 |
+| [plants.md](plants.md) | Plants | FR-PLANT, FR-GUILD, FR-LIB, FR-TIMELINE | 44 |
 | [precision.md](precision.md) | Precision | FR-SNAP, FR-INPUT, FR-REF, FR-MEAS, FR-GEO | 43 |
 | [sun-shade.md](sun-shade.md) | Sun and shade | FR-SUN | 18 |
 | [ui-look.md](ui-look.md) | User interface and look | FR-UI, FR-UI-THEME, FR-UI-ICON, FR-UI-PREF, FR-UI-SIDEBAR, FR-ICON-3C, FR-VIS, FR-PLANT-ART, FR-OBJ-ART, FR-TEX, FR-I18N | 79 |
@@ -56,7 +56,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-3D-TOUR | [3d/tour.md](3d/tour.md) | 5 | FR-3D-TOUR-06 |
 | FR-3D-WALK | [3d/walk.md](3d/walk.md) | 3 | FR-3D-WALK-04 |
 | FR-3D-WS | [3d/workspace.md](3d/workspace.md) | 14 | FR-3D-WS-15 |
-| FR-AGENT | [agent-api.md](agent-api.md) | 112 | FR-AGENT-112 |
+| FR-AGENT | [agent-api.md](agent-api.md) | 113 | FR-AGENT-113 |
 | FR-BED | [objects-layers.md](objects-layers.md) | 5 | FR-BED-06 |
 | FR-CANVAS | [canvas.md](canvas.md) | 4 | FR-CANVAS-05 |
 | FR-CONTAINER | [objects-layers.md](objects-layers.md) | 9 | FR-CONTAINER-10 |
@@ -84,7 +84,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-OBJ | [objects-layers.md](objects-layers.md) | 9 | FR-OBJ-10 |
 | FR-OBJ-ART | [ui-look.md](ui-look.md) | 5 | FR-OBJ-ART-06 |
 | FR-PEST | [garden-records.md](garden-records.md) | 8 | FR-PEST-09 |
-| FR-PLANT | [plants.md](plants.md) | 24 | FR-PLANT-27 |
+| FR-PLANT | [plants.md](plants.md) | 25 | FR-PLANT-28 |
 | FR-PLANT-ART | [ui-look.md](ui-look.md) | 5 | FR-PLANT-ART-06 |
 | FR-RECIPE | [3d/recipes.md](3d/recipes.md) | 8 | FR-RECIPE-09 |
 | FR-REF | [precision.md](precision.md) | 6 | FR-REF-07 |
@@ -96,7 +96,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-STACK | [objects-layers.md](objects-layers.md) | 10 | FR-STACK-11 |
 | FR-STATS | [distribution.md](distribution.md) | 4 | FR-STATS-05 |
 | FR-SUN | [sun-shade.md](sun-shade.md) | 18 | FR-SUN-19 |
-| FR-TASK | [garden-records.md](garden-records.md) | 9 | FR-TASK-10 |
+| FR-TASK | [garden-records.md](garden-records.md) | 10 | FR-TASK-11 |
 | FR-TEX | [ui-look.md](ui-look.md) | 6 | FR-TEX-07 |
 | FR-TIMELINE | [plants.md](plants.md) | 7 | FR-TIMELINE-08 |
 | FR-TOOL-ESC | [editing.md](editing.md) | 1 | FR-TOOL-ESC-02 |

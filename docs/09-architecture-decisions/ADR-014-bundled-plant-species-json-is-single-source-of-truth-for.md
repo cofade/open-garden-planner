@@ -55,8 +55,10 @@ whole record, so a plant placed by that path carries them in its plan snapshot;
   record, filter the gallery or gate a calendar. Because nothing gates by region, a
   frost-relative calendar on such a record is read in every climate, so a window that
   holds only for the low desert (an autumn-sown or monsoon-sown crop, a short-day crop) is
-  left out of the record rather than shipped (its `notes` says so). Region gating would be
-  a separate decision.
+  left out of the record rather than shipped (its `notes` says so). Region gating is
+  decided in **ADR-091**: regions are advisory metadata, never a default filter; a record
+  may carry a badge and an opt-in "my region only" filter, and calendar timing is
+  frost-anchored independently of regions.
 - `uncertain_fields`: a list of field names the record's compiler flagged as uncertain. It
   is a reviewer's aid, not a confidence model; no UI or computation reads it.
 - `notes`: free text about the species (a toxicity warning, why a calendar is missing). It
