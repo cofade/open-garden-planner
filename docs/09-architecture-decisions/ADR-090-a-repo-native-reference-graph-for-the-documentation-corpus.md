@@ -100,8 +100,9 @@ references had no such gate.
 4. **Do nothing.** Grep plus routing tables works for exact terms. Rejected because the
    dangling-reference class is precisely what grep cannot find, and the pitfall pin chain
    is the project's most valuable navigational asset.
-5. **Split pitfalls into one file per entry (#1037).** Deferred: the graph measures
-   navigation after Stage 1 instead of moving 380 files on a hunch.
+5. **Split pitfalls into one file per entry (#1037).** Declined after the graph ran: the
+   ID-level nodes already give one node per entry, and the measured navigation did not
+   justify moving 414 entries (ADR-061 addendum).
 
 **References**: #1034, #1035, #1036, #1037, ADR-061, ADR-083; `scripts/knowledge_graph.py`;
 `quality/knowledge-graph-allow.json`; section 8.10 (guard tests).

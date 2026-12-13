@@ -12063,8 +12063,9 @@ unchanged, and one refusal per domain runs with a step on the redo stack. The pl
 ignores `agent_meta.is_dirty`, `metadata.modified`, `agent_meta.as_of_date` (the shared clock,
 ADR-053) and `agent_meta.active_layer_id`, each with its reason. A refusal's match is a phrase of the
 operation's own sentence, three words or more. `tests/parity/test_harness_self.py` breaks a real
-operation once per assertion and proves the harness fails. Two snapshot keys are ignored, each with its reason (`agent_meta.is_dirty`,
-`metadata.modified`). The Command classes each tool pushed are compared with the committed
+operation once per assertion and proves the harness fails. Four snapshot keys are ignored, each with its reason (`agent_meta.is_dirty`,
+`metadata.modified`, `agent_meta.as_of_date`, `agent_meta.active_layer_id`); the last two
+only for the view operations that own them. The Command classes each tool pushed are compared with the committed
 `tests/parity/observed_commands.json`; regenerate it with
 `python -m tests.parity.regenerate_observed` and review the diff. Why one app per domain test
 and not per session: the root conftest deletes every top-level widget after each test and
@@ -12125,9 +12126,11 @@ and B counts 42 actions and connections and 11 key tables, in the [baseline snap
 **GUI-only by design (#1177 P2 #1).** These change no plan data and have no tool on purpose:
 Exit, About, Keyboard Shortcuts, Connect AI Assistant, the update bar's Download & Install,
 autosave recovery at start-up, the Preferences "Test" buttons, print page setup, the 3D
-software/hardware flag, the split divider and the before/after wipe line. The list is checked
-by a test against `NOT_A_CHOICE` and the G7 declarations; adding to it needs the owner's
-`agent-parity-exemption` label in PR mode.
+software/hardware flag, the split divider and the before/after wipe line. A test checks that
+none of them is an operation and that none overlaps `NOT_A_CHOICE`, and that each is stated
+here; it does **not** inspect the G7 declarations per entry (this list is the record of the
+owner's decision, and a new entry needs the owner's `agent-parity-exemption` label in PR
+mode).
 
 **Accepted asymmetry (#1177 P2 #4).** An agent can place a callout's text box
 (`box_dx`, `box_dy`); the GUI has no handles for it. That is recorded here as accepted, not

@@ -192,3 +192,14 @@ def test_build_writes_one_obsidian_page_per_definition(tmp_path: Path) -> None:
     names = {page.name for page in pages.glob("*.md")}
     assert {"ADR-001.md", "FR-PLANT-01.md", "PF-CAN-01.md"} <= names
     assert "## Defined in" in (pages / "ADR-001.md").read_text(encoding="utf-8")
+
+def test_module_and_test_nodes_are_not_orphans_or_pages(tmp_path: Path) -> None:
+    """Synthetic module:/test: nodes serve `chain`; they are not documentation IDs."""
+    root = _tree(tmp_path)
+    _write(root / "src/open_garden_planner/core/example.py", "VALUE = 1\n")
+    _write(root / "tests/unit/test_extra.py", "def test_extra() -> None:\n    pass\n")
+    graph = build(root)
+    assert all(not key.startswith(("module:", "test:")) for key in graph.orphans())
+    pages = write_pages(graph, root, tmp_path / "pages")
+    names = {page.name for page in pages.glob("*.md")}
+    assert not any(name.startswith(("module_", "test_")) for name in names)

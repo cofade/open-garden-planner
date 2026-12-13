@@ -147,7 +147,7 @@ def _succeed(
         # operations are all one_step: new_plan reports whether the plan was dirty.
         h.project.mark_clean()
     before, depth = h.plan(), h.depth()
-    raw_before = h.plan()
+    raw_before = before
     libraries_before = h.app_data_hash()
     settings_before = h.settings_hash()
     result = h.call(tool, resolve(args, bag))
@@ -195,7 +195,10 @@ def _succeed(
             # the plan behind an undo step. ``save_plan`` is the one declared exception:
             # it prunes stale prices as maintenance (owner decision 2026-12-02 on P2
             # #12, recorded in ADR-084 and the operation's reason).
-            changed = plan_diff(raw_before, h.plan())
+            changed = plan_diff(
+                _comparable_plan(raw_before, specs_names),
+                _comparable_plan(h.plan(), specs_names),
+            )
             assert not changed, (
                 f"{label}: a not-undoable {', '.join(spec.effect for spec in specs)} "
                 f"operation changed garden://plan/raw without an undo step: "
@@ -230,3 +233,23 @@ def coverage(scenarios: Mapping[str, Scenario], tools: set[str]) -> list[str]:
         for name in sorted(set(scenarios) - tools)
     ]
     return problems
+
+#: Not-undoable view tools whose own metadata the plan persists (the shared clock, the
+#: active layer, the growth preview). Their plan check ignores exactly those keys.
+VIEW_STATE_TOOLS = frozenset({"set_sun_clock", "set_active_layer", "set_3d_years_ahead"})
+VIEW_STATE_KEYS = (("agent_meta", "as_of_date"), ("agent_meta", "active_layer_id"))
+
+
+def _comparable_plan(plan: dict[str, Any], tools: list[str]) -> dict[str, Any]:
+    """A deep copy of ``plan`` without the view keys the called tool owns."""
+    if not set(tools) & VIEW_STATE_TOOLS:
+        return plan
+    import copy
+
+    result = copy.deepcopy(plan)
+    for path in VIEW_STATE_KEYS:
+        node = result
+        for key in path[:-1]:
+            node = node.get(key, {})
+        node.pop(path[-1], None)
+    return result

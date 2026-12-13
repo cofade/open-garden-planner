@@ -121,6 +121,7 @@ class Graph:
     sites: list[Site] = field(default_factory=list)
     paths: list[str] = field(default_factory=list)
     issue_titles: dict[str, str] = field(default_factory=dict)
+    root: Path | None = None
 
     def by_id(self) -> dict[str, list[Site]]:
         grouped: dict[str, list[Site]] = defaultdict(list)
@@ -161,6 +162,8 @@ class Graph:
         """
         out: list[str] = []
         for key, definitions in self.definitions().items():
+            if definitions[0].kind not in GATED_KINDS:
+                continue
             paths = {site.path for site in definitions}
             referenced = any(
                 site.path not in paths for site in self.mentions().get(key, [])
@@ -170,14 +173,53 @@ class Graph:
         return sorted(out)
 
     def outgoing(self, key: str) -> dict[str, int]:
-        """The IDs the definition files of ``key`` mention in turn."""
-        paths = {site.path for site in self.definitions().get(key, [])}
+        """The IDs the *entry* of ``key`` mentions in turn.
+
+        A pitfall's entry is its heading's slice; a functional requirement's is its bullet
+        to the next bullet (other requirements in the same topic file are not "what this one
+        mentions"); an ADR's file is the whole file, which is one entry.
+        """
         counts: dict[str, int] = {}
-        for site in self.sites:
-            if site.edge != "mention" or site.path not in paths or site.id == key:
-                continue
-            counts[site.id] = counts.get(site.id, 0) + 1
+        for definition in self.definitions().get(key, []):
+            block = self._entry_text(definition)
+            for kind, pattern, key_of in (
+                ("adr", ADR_MENTION, lambda m: f"ADR-{m.group(1)}"),
+                ("pitfall", PITFALL_MENTION, lambda m: m.group(0)),
+                ("fr", FR_MENTION, lambda m: m.group(0)),
+                ("issue", ISSUE_MENTION, lambda m: f"#{m.group(1)}"),
+            ):
+                del kind
+                for match in pattern.finditer(block):
+                    name = key_of(match)
+                    if name != key:
+                        counts[name] = counts.get(name, 0) + 1
         return dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
+
+    def _entry_text(self, definition: Site) -> str:
+        root = self.root
+        if root is None:
+            return ""
+        path = root / definition.path
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            return ""
+        if definition.kind == "pitfall":
+            matches = list(PITFALL_DEFINITION.finditer(text))
+            for index, match in enumerate(matches):
+                if match.group(1) == definition.id:
+                    end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+                    return text[match.start():end]
+            return ""
+        if definition.kind == "fr":
+            pattern = FR_DEFINITION
+            matches = list(pattern.finditer(text))
+            for index, match in enumerate(matches):
+                if match.group(1) == definition.id:
+                    end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+                    return text[match.start():end]
+            return ""
+        return text
 
     def pins(self) -> list[Site]:
         return [site for site in self.sites if site.edge == "pin"]
@@ -351,19 +393,24 @@ def _refresh_issue_titles(root: Path, path: Path) -> dict[str, str]:
         return {}
     titles: dict[str, str] = {}
     try:
+        succeeded = False
         for kind in ("issue", "pr"):
             result = subprocess.run(
                 [gh, kind, "list", "--state", "all", "--limit", "2000",
                  "--json", "number,title,state"],
                 cwd=root, capture_output=True, text=True, timeout=120, check=False,
             )
-            if result.returncode == 0:
-                for item in json.loads(result.stdout or "[]"):
-                    titles[str(item["number"])] = (
-                        f"{item['title']} ({kind}, {item['state'].lower()})"
-                    )
+            if result.returncode != 0:
+                continue
+            succeeded = True
+            for item in json.loads(result.stdout or "[]"):
+                titles[str(item["number"])] = (
+                    f"{item['title']} ({kind}, {item['state'].lower()})"
+                )
+        if not succeeded:
+            return _load_issue_titles(path)
     except (OSError, subprocess.SubprocessError, ValueError):
-        return {}
+        return _load_issue_titles(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(titles, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return titles
@@ -381,7 +428,7 @@ def _load_issue_titles(path: Path) -> dict[str, str]:
 
 def build(root: Path = ROOT, *, refresh_issues: bool = False) -> Graph:
     """Build the graph for the tree at ``root``."""
-    graph = Graph()
+    graph = Graph(root=root)
     for path in _text_files(root):
         relative = path.relative_to(root).as_posix()
         graph.paths.append(relative)
@@ -551,9 +598,13 @@ def write_pages(graph: Graph, root: Path, directory: Path | None = None) -> Path
     """
     target = directory or (root / PAGES_DIR)
     target.mkdir(parents=True, exist_ok=True)
+    for stale in target.glob('*.md'):
+        stale.unlink()
     definitions = graph.definitions()
     defined = set(definitions)
     for key, sites in sorted(definitions.items()):
+        if sites[0].kind not in GATED_KINDS:
+            continue
         filename = "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in key) + ".md"
         lines = [f"# {key}", ""]
         lines.append("## Defined in")
@@ -583,9 +634,10 @@ def write_pages(graph: Graph, root: Path, directory: Path | None = None) -> Path
 
 def _page_link(pages: Path, root: Path, path: str) -> str:
     """A relative link from a page to a repository file."""
+    candidate = root / path
     try:
-        relative = Path(path).resolve().relative_to(root.resolve())
-    except ValueError:
+        relative = candidate.resolve().relative_to(root.resolve())
+    except (ValueError, OSError):
         relative = Path(path)
     up = "../" * len(pages.resolve().relative_to(root.resolve()).parts)
     return (up + relative.as_posix()).replace("\\", "/")
@@ -709,19 +761,21 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     root = args.root.resolve()
     if args.check:
-        errors = check(root)
+        graph = build(root)
+        errors = check(root, graph=graph)
         for error in errors:
             print(error)
         if errors:
             print(f"Knowledge graph gate failed: {len(errors)} finding(s).")
             return 1
-        graph = build(root)
         print(
             f"Knowledge graph passed: {len(graph.paths)} files, "
             f"{len(graph.definitions())} definitions, {len(graph.pins())} pins."
         )
         return 0
     graph = build(root, refresh_issues=args.refresh_issues)
+    if args.command in ("refs", "chain") and not args.id:
+        parser.error(f"{args.command} needs an ID, for example {args.command} ADR-084")
     if args.command == "refs" and args.id:
         return _print_refs(graph, args.id)
     if args.command == "chain" and args.id:

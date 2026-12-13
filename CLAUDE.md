@@ -283,13 +283,11 @@ powershell -File smoke.ps1
   "Current work" section, then `git status` and `git log --oneline -20`.
 - Current release: **v1.55.3** (2026-12-12). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- Backlog truth & tooling package (draft PR, in review): #1034/#1037 (reference graph,
-  ADR-090), #1176/#1177 (widened parity gates), #1198 (regions, ADR-091), and the delivered
-  parts of #1109 (coverage-map trial), #1182 (context-cost measurement) and #375
-  (Authenticode triggers). New follow-ups: #1249-#1252.
-- Open follow-ups: #855, #1144, #1061, #1223, #804, #1109 (owner adoption of the map),
-  #1182 (one live Claude Code number), #375 (until the first Store version is observed).
-  Owner calls wait on #806, #809, #831 and #1012.
+- Backlog truth & tooling package (draft PR): #1034/#1037 (reference graph, ADR-090),
+  #1198 (regions, ADR-091), and #1177's P2 notes; parts of #1109/#1182/#375. #1176
+  (P1-10/11/12) and #1177's step 2 stay open with the measured findings.
+- Open follow-ups: #855, #1144, #1061, #1223, #804, #1109, #1182, #375, #1176, #1177.
+  Owner calls wait on #806, #809, #831 and #1012. New: #1249-#1252.
 - Live decisions that constrain the next change:
   - A palm's 3D crown is pinnate (#1209, ADR-064 add. 6, FR-3D-PLANT-09); a type
     change reports `relinked_plant_ids` (#1135, ADR-037/084 addenda).

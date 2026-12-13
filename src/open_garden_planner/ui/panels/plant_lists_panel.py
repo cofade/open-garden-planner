@@ -736,7 +736,7 @@ class PlantListsPanel(QWidget):
                 # An entry that is already listed counts as added, as it always did.
                 self._run(
                     library_operations.add_plant_list_entry,
-                    list_id=self._current_list_id, species_record_data=species_obj.to_dict(),
+                    list_id=self._current_list_id, species=species_obj.to_dict(),
                 )
                 added_count += 1
 

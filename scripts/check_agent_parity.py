@@ -1333,10 +1333,17 @@ def _literal_names(text: str | None, name: str) -> set[str] | None:
             for call in value.elts:
                 if not isinstance(call, ast.Call):
                     continue
+                surface = next(
+                    (
+                        kw.value.value for kw in call.keywords
+                        if kw.arg == "name" and isinstance(kw.value, ast.Constant)
+                    ),
+                    "?",
+                )
                 for keyword in call.keywords:
                     if keyword.arg == "readers" and isinstance(keyword.value, ast.Tuple | ast.List):
                         names |= {
-                            el.value for el in keyword.value.elts
+                            f"{surface}:{el.value}" for el in keyword.value.elts
                             if isinstance(el, ast.Constant) and isinstance(el.value, str)
                         }
             return names
@@ -1350,7 +1357,7 @@ def _literal_names(text: str | None, name: str) -> set[str] | None:
                 el.value for el in value.elts
                 if isinstance(el, ast.Constant) and isinstance(el.value, str)
             }
-        return set()
+        return {"<unparseable>"}  # fail closed: a growth check cannot be skipped
     return None
 
 

@@ -2190,3 +2190,21 @@ def test_the_gui_only_by_design_list_is_real_and_documented() -> None:
     missing = [name for name in listed if name not in paragraph]
     assert missing == [], f"state these in section 8.38: {missing}"
 
+def test_a_surface_reader_added_to_another_surface_is_still_growth() -> None:
+    identity = ("scripts/agent_parity_sources.py", "SURFACES")
+    base = {identity: "SURFACES = (Surface(name='A', readers=('one',)),)\n"}
+    head = {
+        identity: (
+            "SURFACES = (Surface(name='A', readers=('one',)),"
+            " Surface(name='B', readers=('one',)))\n"
+        )
+    }
+    errors = compare_allow_lists(base, head, labelled=False)
+    assert len(errors) == 1 and "B:one" in errors[0]
+
+
+def test_an_unparseable_allow_list_fails_closed() -> None:
+    base = {GUI_ONLY: _allow_text("GUI_ONLY_KWARGS", "old")}
+    head = {GUI_ONLY: "GUI_ONLY_KWARGS = dict(old='reason')\n"}
+    errors = compare_allow_lists(base, head, labelled=False)
+    assert len(errors) == 1 and "<unparseable>" in errors[0]

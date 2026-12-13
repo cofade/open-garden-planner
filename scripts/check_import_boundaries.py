@@ -241,9 +241,11 @@ def load_function_baseline(root: Path) -> int:
     return total
 
 
-def check_function_budget(package_root: Path, repo_root: Path) -> list[str]:
+def check_function_budget(
+    package_root: Path, repo_root: Path, *, counts: dict[str, int] | None = None
+) -> list[str]:
     """The function-level cross-layer count against its shrink-only baseline."""
-    counts = function_level_counts(package_root)
+    counts = counts if counts is not None else function_level_counts(package_root)
     total = sum(counts.values())
     baseline = load_function_baseline(repo_root)
     if total > baseline:
@@ -315,12 +317,13 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(f"wrote {FUNCTION_BASELINE.as_posix()} ({total} function-level imports)")
         return 0
+    counts = function_level_counts(package_root)
     errors = check_repo(package_root)
-    errors += check_function_budget(package_root, repo_root)
+    errors += check_function_budget(package_root, repo_root, counts=counts)
     if errors:
         print("\n".join(errors))
         return 1
-    total = sum(function_level_counts(package_root).values())
+    total = sum(counts.values())
     print(
         f"Import boundaries passed (zero exceptions; {len(QT_CORE_ONLY)} QtCore-only "
         f"modules; {total} function-level cross-layer import(s))."

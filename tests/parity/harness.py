@@ -70,14 +70,6 @@ VOLATILE_KEYS: dict[tuple[str, ...], str] = {
     ("metadata", "modified"): (
         "snapshot_dict stamps the time it was taken, so two reads never agree on it"
     ),
-    ("agent_meta", "as_of_date"): (
-        "the shared plan clock is view state (ADR-053): set_sun_clock changes the date, "
-        "and the garden content is unchanged"
-    ),
-    ("agent_meta", "active_layer_id"): (
-        "the active layer is a view choice persisted so a plan reopens on it; no object "
-        "moved or changed"
-    ),
 }
 OBSERVED_PATH = Path(__file__).with_name("observed_commands.json")
 
@@ -296,15 +288,6 @@ class Harness:
                 node = node.get(key, {})
             node.pop(path[-1], None)
         return snapshot
-
-    def raw_plan_hash(self) -> str:
-        """A hash of the plan the ``garden://plan/raw`` resource reports (#1177 P2 #8).
-
-        The volatile keys ``plan()`` removes are left out: a view operation may update
-        the selection or a stored UI hint, and those are not plan data.
-        """
-        raw = json.dumps(self.plan(), default=str, sort_keys=True)
-        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
     def app_data_hash(self) -> str:
         """A hash of the app-wide library files this harness isolated (#1177 P2 #8)."""

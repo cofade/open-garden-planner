@@ -44,3 +44,16 @@ def test_the_replay_reports_no_rows_without_merged_prs(tmp_path: Path, monkeypat
     assert result["prs"] == 0
     assert result["rows"] == []
     assert result["map_used"] is False
+
+def test_the_replay_help_runs_as_documented() -> None:
+    """The script is documented as `python scripts/...`; its imports must resolve."""
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[2]
+    result = subprocess.run(
+        [sys.executable, "scripts/measure_coverage_map_selection.py", "--help"],
+        cwd=root, capture_output=True, text=True, timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "--prs" in result.stdout

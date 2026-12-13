@@ -2095,7 +2095,7 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
   baseline, a method name is not a helper, a nested closure reaches its helper, and
   `--update-baseline`/the PR rule fill only a bootstrap section ABSENT from the baseline).
 
-## ADR-084 addendum: the allow-list label gate and the P2 notes (#1177, #1176 P1-9)
+## ADR-084 addendum: the allow-list label gate and the P2 notes (#1177)
 
 - **Scanner allow-lists are label-gated (P2 #5).** `NOT_A_CHOICE`, `GUI_ONLY_KWARGS`,
   `NOT_MANAGER_RECEIVERS`, `FOREIGN_RECEIVERS`, `NOT_STORE_MODULES`, each surface's
@@ -2112,8 +2112,9 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
   ADR-053) and `agent_meta.active_layer_id` (a view choice persisted for reopening), each
   with its reason in the harness.
 - **The Preferences API "Test" buttons run the network call on a daemon thread polled by a
-  timer (P2 #15).** No 10-second freeze; the dialog cleans up on close, accept and reject,
-  and a second click does not start a second call.
+  timer (P2 #15).** No 10-second freeze; the dialog cleans up on close, accept and reject.
+  A second click cancels the first call's future and starts a new one; the first network
+  request may still finish in the background, and its result is discarded.
 - **A bridge call that times out before it starts is cancelled (P2 #16).** The queued slot
   claims the future with `set_running_or_notify_cancel()` before running the callable, so a
   timed-out write cannot land later; a call already running finishes and its result is
@@ -2130,7 +2131,8 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
 - **Pinned by:** `tests/unit/test_agent_parity.py` (allow-list growth needs the label, a
   shrink passes, the GUI-only-by-design list), `tests/unit/test_agent_api_bridge.py` (a
   timed-out call never runs later), `tests/ui/test_preferences_dialog.py` (the main thread is
-  not blocked and a closed dialog is not touched), `tests/unit/test_import_boundaries.py`
+  not blocked, and a dialog closed, accepted or rejected while a call is pending cannot
+  show its result), `tests/unit/test_import_boundaries.py`
   (the function-level count and the shrink-only budget), and `tests/parity/` (the plan,
   library and settings assertions).
 
