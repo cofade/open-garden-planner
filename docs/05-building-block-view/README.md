@@ -1090,7 +1090,7 @@ full suite. It imports no product code.
 ## Plant regions and frost anchors (#1249–#1251, ADR-091)
 
 Black-box view of the advisory regional metadata and the frost-anchored calendar
-timing. Concepts: §8.39 (regions), §8.31 (anchors); decisions: ADR-091 and
+timing. Concepts: §8.40 (regions), §8.31 (anchors); decisions: ADR-091 and
 ADR-014's 2026-12-14 addendum.
 
 | Building block | Responsibility | Interface (in -> out) |
@@ -1104,5 +1104,5 @@ ADR-014's 2026-12-14 addendum.
 
 | Building block | Responsibility | Interface (in -> out) |
 |---|---|---|
-| `tests/teardown_signals.py` (`drop_process_signal_connections`) | Drops the dead Qt slots a reclaimed widget graph leaves on process-wide senders in a serial suite (#1262, §8.10.20). Inspects only already-imported modules (`models.plant_lists._STORE`, `ui.units_notifier._notifier`), skips a missing/deleted sender and calls `QObject.disconnect()` in linear time, keeping sender state so later widgets connect afresh. `tests/conftest.py::_reclaim_widgets` calls it after the deferred-delete `sendPostedEvents` and `processEvents`; never create a sender for the test. | live process-wide Qt senders -> disconnected connections |
-| `tests/unit/test_teardown_signals.py` | Pins that the store sender drops dead receivers and still emits to a fresh one, that the units notifier drops both signals, that repeated connect/delete cycles leave the list empty, and (source-reading guard) that `_reclaim_widgets` calls the helper after the flush. | `pytest` |
+| `tests/teardown_signals.py` (`drop_process_signal_connections`, `reset_process_signal_state`) | Drops the dead Qt slots a reclaimed widget graph leaves on the three process-wide senders in a serial suite (#1262, §8.10.20). Inspects only already-imported modules (`models.plant_lists._STORE`, `ui.units_notifier._notifier`, `ui.plant_region_state.plant_region_state`), skips a missing/deleted sender and calls `QObject.disconnect()` in linear time, keeping sender state so later widgets connect afresh; `reset_process_signal_state()` clears the session region/filter state (#1250). `tests/conftest.py::_reclaim_widgets` calls both after the deferred-delete `sendPostedEvents` and `processEvents`; never create a sender for the test. | live process-wide Qt senders -> disconnected connections, reset region session state |
+| `tests/unit/test_teardown_signals.py` | Pins that the store sender drops dead receivers and still emits to a fresh one, that the units notifier drops both signals, that the plant-region state sender drops dead receivers and resets its session state, that repeated connect/delete cycles leave the list empty, and that source-reading guards require the cleanup after the flush and the CI serial-order regression step (`test-perf`, `-n 0`) that runs both #1262 regressed tests together with this file. | `pytest` |

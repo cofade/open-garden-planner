@@ -12397,7 +12397,7 @@ loosen.
   harness figures quoted in the ADR and pitfall docs (`test_retracted_figures.py`) all derive
   from the species count; regenerate or update them in the same change.
 
-### Plant regions: one advisory visibility rule (#1249–#1251, ADR-091, FR-PLANT-27, FR-AGENT-112)
+## 8.40 Plant regions: one advisory visibility rule (#1249–#1251, ADR-091, FR-PLANT-27, FR-AGENT-112)
 
 - **One rule, every surface.** `core/plant_regions.py` (Qt-free) owns the known region id
   (`arizona_lower_desert`), the `derived`/`user`/`unset` sources and the one visibility
@@ -12436,7 +12436,7 @@ loosen.
   load time. The Location dialog offers Automatic from location, the region itself and
   Not set; `ui/plant_region_state.py` mirrors the stored plan region at startup and on
   `location_changed`.
-- **The uncertain/unset plan region shows "Unknown region".** `plant_region_label` returns
+- **The uncertain/unset plan region shows "Unknown region".** `plan_region_label` returns
   the translated unknown label for an unset or undetermined plan region; the Location dialog
   shows the derived region name or "Unknown region" beside the automatic choice.
 - **`regions` stays catalogue-level.** `PlantSpeciesData` does not carry `regions` and no

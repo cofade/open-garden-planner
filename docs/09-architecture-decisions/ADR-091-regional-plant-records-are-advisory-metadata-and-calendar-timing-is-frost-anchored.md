@@ -125,4 +125,4 @@ No renderer rule changed in Phase 2.
 **References**: ADR-014 (the bundled catalogue and its 2026-12-06 addendum on the three
 informational keys, plus the 2026-12-14 addendum on `anchor`), ADR-049 (frost-date
 semantics), ADR-053 (plan-clock wall dates), ADR-062 (plant lifetimes on the plan date),
-ADR-084 (agent parity), #1042, #1196, #1198, #1199, #1249, #1250, #1251; section 8.39.
+ADR-084 (agent parity), #1042, #1196, #1198, #1199, #1249, #1250, #1251; section 8.40.
