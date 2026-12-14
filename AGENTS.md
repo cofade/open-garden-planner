@@ -281,13 +281,11 @@ powershell -File smoke.ps1
 
 - The issue tracker is the only work list. Read the issue and the roadmap's
   "Current work" section, then `git status` and `git log --oneline -20`.
-- Current release: **v1.55.4** (2026-12-13). No roadmap phase is active.
+- Current release: **v1.55.5** (2026-12-14). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- Agent-parity routing package (PR #1263) added `delete_object(delete_contained_plants)`
-  (#1252) and made a drawn polyline one undo step through `create_object` (#1259);
-  #1254/#1256/#1258/#1260 were verified as already satisfied and left for the owner.
-- Next: #1176's two PRs (P1-9/11/12, then P1-10); #1262's plant-lists teardown;
-  #1255's Properties Position routing (design on the issue).
+- Next: #1176's two PRs (A: P1-9/11/12, then B: P1-10, per the owner's decision);
+  #1262's plant-lists teardown; #1255's Properties Position routing (design on the issue).
+  The routing package shipped in v1.55.5 (PR #1263; see the roadmap's Completed row).
 - Open follow-ups: #855, #1144, #1061, #1223, #804, #1182, #375, #1176, #1177, #1262, #1255.
   Owner calls wait on #806, #809, #831 and #1012. #1182's option pick is the one open one.
 - Live decisions that constrain the next change:
