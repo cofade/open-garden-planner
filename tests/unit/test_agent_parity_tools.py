@@ -92,9 +92,10 @@ def test_the_static_operations_equal_the_live_registry() -> None:
         assert decl.effect == OPERATIONS[name].effect, name
 
 
-def test_the_delete_object_gap_is_a_known_gap_not_an_exemption() -> None:
-    """``delete_object`` has the optional ``delete_contained_plants`` and its tool does not
-    pass it: G4 allows an optional parameter left out, so the gap (#817) needs no table."""
+def test_the_delete_object_gap_is_closed_by_the_tool_passing_the_parameter() -> None:
+    """#1252 closed #817's gap: ``delete_object``'s optional ``delete_contained_plants``
+    is passed by its tool. G4 allows an optional parameter to be left out, so this test
+    is what pins that this one is NOT left out."""
     surface = g4.scan_surface(REPO)
     params = {p.name: p.has_default for p in surface.operations["delete_object"].params}
     assert params.get("delete_contained_plants") is True
@@ -102,10 +103,30 @@ def test_the_delete_object_gap_is_a_known_gap_not_an_exemption() -> None:
         call for handler in surface.tools() for call in handler.calls
         if call.operation == "delete_object"
     ]
-    assert calls and all("delete_contained_plants" not in c.keywords for c in calls)
+    assert calls, "no tool reaches delete_object"
+    for call in calls:
+        assert "item_id" in call.keywords, call.keywords
+        assert "delete_contained_plants" in call.keywords, (
+            "delete_object's tool must pass delete_contained_plants (#1252)"
+        )
 
 
-# ------------------------------------------------------------ planted, per rule
+def test_no_tool_passes_the_polyline_only_snap_contexts() -> None:
+    """#1259: ``snap_contexts`` is the drawing tools' reach, never an agent's.
+
+    It sits outside ``GUI_ONLY_KWARGS`` on purpose - adding a keyword there is growth
+    the allow-list label gate wants an owner to approve (#1177 P2 #5) - so G4 cannot
+    catch a tool that passes it. This test is that guard.
+    """
+    surface = g4.scan_surface(REPO)
+    calls = [
+        call for handler in surface.tools() for call in handler.calls
+        if call.operation == "create_object"
+    ]
+    assert calls, "no tool reaches create_object"
+    assert all("snap_contexts" not in call.keywords for call in calls), (
+        "a tool passes create_object's GUI-only snap_contexts"
+    )
 
 
 def test_an_operation_without_a_tool_fails(copy: Path) -> None:
@@ -198,8 +219,7 @@ def test_an_unknown_keyword_and_a_positional_argument_fail(copy: Path) -> None:
 
 
 def test_an_optional_parameter_left_out_passes(copy: Path) -> None:
-    """A tool that leaves ``delete_object``'s optional ``delete_contained_plants`` out, as
-    the real ``delete_object`` tool does."""
+    """A tool that leaves an optional parameter out is allowed (ADR-084 #814 addendum)."""
     plant(copy, "agent_api/tools/probe.py", TOOL_MODULE.format(
         body="return providers.call('delete_object', item_id=item_id)"
     ))

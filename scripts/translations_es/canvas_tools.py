@@ -431,6 +431,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
     },
     'PolylineTool': {
         'Polyline': 'Polilínea',
+        'Could not draw the polyline here.': 'No se puede dibujar la polilínea aquí.',
+        'The active layer is locked; unlock it before drawing.': 'La capa activa está bloqueada; desbloquéela antes de dibujar.',
     },
     'RadiusEditor': {
         'Canopy edge': 'Borde de copa',

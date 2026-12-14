@@ -11985,7 +11985,7 @@ mistakes, not deliberate evasion** (Known holes below).
 | G1 | `Command` constructions and `execute`/`register_applied`/`register_applied_with_membership` calls outside `ui/operations/`, counted per class and method; **and**, inside it, every construction or push in a helper no `@operation` reaches, keyed `file::function::name` (P1-9, #1176) | `scripts/check_agent_parity.py` |
 | G2 | writes that bypass the undo stack outside `ui/operations/` (`ProjectManager` mutators, `mark_dirty`, the app-wide stores, `AppSettings` setters); a new store class fails until listed; **and**, inside it, writes in a helper no `@operation` reaches, keyed `file::function::name` (`G2_operation_sites`, P1-9) | same |
 | G3 | `ChangePropertyCommand` constructions outside `ui/object_property_apply.py`, the property table's one applicator (a path rule since #816; baseline zero) | same |
-| G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; each call names only real operation parameters and every required one (an optional one left out passes: `delete_object`'s `delete_contained_plants` is a known gap, #817; a constant such as `add_manual_task`'s `task_id=None` passes too: G4 proves the name, not that the agent controls the value); a resource or prompt may reach only a read operation | `scripts/agent_parity_tools.py` |
+| G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; each call names only real operation parameters and every required one (an optional one left out passes — the gate does not force every optional parameter into the tool: `delete_object`'s `delete_contained_plants` was such a gap until #1252 passed it, and a planted probe still proves the allowance; a constant such as `add_manual_task`'s `task_id=None` passes too: G4 proves the name, not that the agent controls the value); a resource or prompt may reach only a read operation | `scripts/agent_parity_tools.py` |
 | G5 | every registered tool has a scenario that proves it over real MCP | `tests/parity/` |
 | G6 | inside `ui/operations/`: no Qt dialog class, no dialog class of the package (QDialog subclasses found by AST) and no `.exec(` | `scripts/check_agent_parity.py` |
 | G7 | new GUI entry points declare `op=` or `view_only=` (§8.9.23) | `scripts/agent_parity_gui_sources.py` |
@@ -12134,6 +12134,61 @@ owner's `agent-parity-exemption` label in PR mode.
 **Accepted asymmetry (#1177 P2 #4).** An agent can place a callout's text box
 (`box_dx`, `box_dy`); the GUI has no handles for it. That is recorded here as accepted, not
 as a missing tool.
+
+**The owner's five answers, where each lives.** Answer 1 (the GUI-only-by-design list) is
+the paragraph above with its guard test; answer 2 (`GUI_ONLY_KWARGS` all stay) is the table
+itself in `core/operations.py`, reason per entry; answer 3 (`render_3d_view` stays
+token-free) is section 8.19's "Read-only and token-free"; answer 4 (inline suppressions
+count as raised allowances) is section 8.11.9's shrink-only baseline gate, whose floor is
+`quality/inline-suppressions-baseline.json` and never restated here; answer 5 (the
+219-tool budget) is TD-046, closed 2026-12-02.
+
+**What this package measured, and what it changed (2026-12-13).** Two operations
+finished their parity work, and each leaves a test behind rather than a comment:
+
+- **`delete_object`'s contained plants (#1252).** The tool now takes
+  `delete_contained_plants: bool = False`, so the GUI's "Delete bed and plants" answer is
+  reachable by an agent; the default keeps today's behaviour (plants detached, not
+  deleted), and both paths are one undo step
+  (`tests/integration/test_delete_one_undo_step.py`). The refusal path is pinned too: a
+  bed holding a plant on a locked layer is refused and changes nothing
+  (`tests/parity/scenarios/objects.py`, the second `delete_object` refusal).
+- **A drawn polyline and its snap constraints (#1259).** `PolylineTool._finish_polyline`
+  hands the finished points and its snap contexts to the `create_object` operation — the
+  same one the agent's tool runs — and `commands_for_polyline` builds the
+  `AddConstraintCommand`s without running them, so the create and its constraints are ONE
+  `CompoundCommand`. Before this, each emitted constraint was an extra undo step; the
+  regression test measured depth 2 before and 1 after
+  (`tests/integration/test_auto_constraint_emit.py`). Two rules come with it:
+  **a drawn polyline is NOT clamped onto the canvas** — the clamp moves `item.pos()`, which
+  drags every scene vertex with it, so a fence snapped to the canvas edge jumped 8.17 cm
+  inward and violated the `POINT_ON_EDGE` constraint the same gesture had just emitted
+  (pinned by `test_a_drawn_polyline_is_not_clamped_off_its_snapped_vertices`, which reads
+  `scene_vertices`, never the local `points`: `moveBy` does not touch those, which is how
+  the first measurement of this mistake happened); and **drawing on a LOCKED active layer
+  is now refused**, with the polygon tool's own sentence, because the tool now runs
+  `create_object`, which refuses it (`test_a_locked_active_layer_refuses_and_resets_the_tool`).
+  `test_a_degenerate_polyline_is_refused_and_resets_the_tool` pins the third branch: a
+  shape `create_object` cannot build reaches the user as one sentence, and the tool resets.
+
+**Accepted asymmetry: a drawn polyline's snaps (#1259).** The tool passes
+`snap_contexts`, and no MCP tool can: the value is a list of live `SnapCandidate`s holding
+`QGraphicsItem` references, which is not data an agent can send. An agent that wants the
+same result creates the polyline with `create_object(points=...)` and then adds each
+constraint with `add_constraint` — two calls, two undo steps. That is recorded here as
+accepted, not as a missing tool; the alternative (a serialisable snap description) is a
+new data model, not a parameter.
+
+**Measured, not changed.** The remaining drawing tools still hand their built item to
+`CanvasView.add_item`, and the Properties panel's Position/Size/align fields still build
+their own commands. Both are the audit's group-D state, with the per-site reasons in
+`docs/11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md`; the
+outcome they owe — one object, one geometry, one undo step, GUI and tool alike — is
+pinned by test (`tests/integration/test_drawing_creation_parity.py` for the rectangle,
+ellipse and circle, `tests/integration/test_backlog_package_workflows.py` for the house,
+`tests/integration/test_move_shared_body.py` for the drag, the nudge and the agent's
+move). Whether to rebuild every tool's item through a spec anyway is an owner decision,
+tracked on #1258 and #1255.
 
 **save_plan's prune (#1177 P2 #12).** `save_plan` prunes stale shopping-list prices as
 maintenance. It is the one plan-data change a save makes, it pushes no undo step, and the

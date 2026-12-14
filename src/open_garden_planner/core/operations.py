@@ -96,8 +96,16 @@ GUI_ONLY_KWARGS: dict[str, str] = {
 }
 # Not listed, though a tool leaves them out: ``species`` (add_plant_list_entry and
 # set_favorite take the GUI's finished record under a name other tools pass as an
-# agent's species name) and ``delete_object``'s ``delete_contained_plants`` (a parity
-# gap tracked by #817, not a GUI-only reach).
+# agent's species name). ``delete_object``'s ``delete_contained_plants`` used to be a
+# parity gap (#817) and its tool now passes it (#1252). ``create_object``'s
+# ``snap_contexts`` is the drawing tools' own reach and no tool passes it either: the
+# ``SnapCandidate | None`` list a PolylineTool collected, which turns the snaps into
+# constraints in the same undo step (#1259). It is deliberately NOT in the table above:
+# adding a keyword there is growth the allow-list label gate wants an owner to approve
+# (#1177 P2 #5), and an agent must not smuggle one in. G4 therefore cannot see a tool
+# that passes it, so a test is the guard:
+# ``tests/unit/test_agent_parity_tools.py::test_no_tool_passes_the_polyline_only_snap_contexts``.
+# Listing it awaits an owner-labelled PR under #1177 P2 #5.
 
 #: How long the dispatcher waits for the main thread by default, in seconds. The
 #: same default as ``agent_api.bridge.DEFAULT_TIMEOUT_S``.

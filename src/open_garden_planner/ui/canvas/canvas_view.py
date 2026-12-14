@@ -417,6 +417,9 @@ class CanvasView(QGraphicsView):
         # Command manager for undo/redo
         self._command_manager = CommandManager(self)
         self._cancellable_placement: CancellablePlacement | None = None
+        #: The context a view with no app around it operates with (see
+        #: ``operation_context``); built once, on first use.
+        self._bare_operation_context: Any = None
         self._command_manager.before_history_navigation.connect(self.finish_annotation_edits)
         # the scene's plan revision moves with every executed / undone / redone command
         self._canvas_scene.set_command_manager(self._command_manager)
@@ -4151,11 +4154,29 @@ class CanvasView(QGraphicsView):
         """The context the view's operations run with (#813).
 
         The app's own context (``op_context``, set by ``GardenPlannerApp``), or, for
-        a bare view, one over this view and its scene alone.
+        a bare view, one over this view, its scene and a document of its own. The
+        fallback carries a real ``ProjectManager`` because an operation that BUILDS an
+        object does so through the file loader's factory (``create_object``), and a
+        drawing tool reaches that operation: a bare view used to hand it a namespace
+        without one and the polyline's Enter raised ``AttributeError`` (#1259's
+        first run, 13 tests). Built once per view; the app path never uses it.
         """
         if self.op_context is not None:
             return self.op_context
-        return OpContext(SimpleNamespace(canvas_scene=self._canvas_scene, canvas_view=self))
+        if self._bare_operation_context is None:
+            from open_garden_planner.core.project import ProjectManager
+            from open_garden_planner.services.soil_service import SoilService
+
+            project = ProjectManager()
+            self._bare_operation_context = OpContext(
+                SimpleNamespace(
+                    canvas_scene=self._canvas_scene,
+                    canvas_view=self,
+                    _project_manager=project,
+                    _soil_service=SoilService(project),
+                )
+            )
+        return cast("OpContext", self._bare_operation_context)
 
     def run_operation(self, name: str, **params: Any) -> dict[str, Any]:
         """Run the registered operation ``name`` with this view's context (#818).

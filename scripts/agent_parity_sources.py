@@ -54,7 +54,6 @@ STACK_HELPER = "register_applied_with_membership"
 MANAGER_RECEIVERS: dict[str, str] = {
     "command_manager": "CanvasView.command_manager and every local of that name",
     "_command_manager": "the private attribute CanvasView, the scene and AgentHost keep",
-    "cmd_manager": "a local CommandManager (core/auto_constraint.py)",
     "manager": "a local CommandManager (agent host, garden items, sun toolbar, lifetime)",
 }
 #: Receivers of a one-argument ``execute(x)`` / ``register_applied(x)`` that are

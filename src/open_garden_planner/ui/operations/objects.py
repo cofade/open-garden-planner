@@ -66,6 +66,7 @@ def create_object(
     text: str | None = None,
     box_dx: float | None = None,
     box_dy: float | None = None,
+    snap_contexts: list[Any] | None = None,
 ) -> dict[str, Any]:
     """Create one supported object — one undoable step (US-D2.1/D2.5).
 
@@ -97,6 +98,15 @@ def create_object(
     that doesn't fit the type's shape, a non-finite or non-positive extent
     (all in the Qt-free ``creates`` module), or a locked active layer — the
     GUI can't draw onto a locked layer either.
+
+    ``snap_contexts`` is the drawing tools' own reach and no tool passes it: the
+    ``SnapCandidate | None`` list a PolylineTool collected while drawing, one entry
+    per vertex. With it, the constraints those snaps emitted ride in the create
+    step's ONE undo step (#1259) instead of following it as extra stack entries. It is
+    deliberately outside `GUI_ONLY_KWARGS` - adding a keyword there needs the owner's
+    allow-list label (#1177 P2 #5) - so the guard is
+    `tests/unit/test_agent_parity_tools.py::test_no_tool_passes_the_polyline_only_snap_contexts`,
+    and listing it awaits an owner-labelled PR under #1177 P2 #5.
     """
 
     from open_garden_planner.core.agent import creates
@@ -172,13 +182,49 @@ def create_object(
     # stays Qt-free — the clamp is applied here, where the live bounding
     # rects are available, and uses the same shared math the GUI drag path
     # does (core/canvas_bounds).
-    clamp_items_to_canvas(ctx, items)
+    #
+    # A DRAWN polyline is NOT clamped (#1259). The clamp moves `item.pos()`, which
+    # drags every scene vertex with it: a fence snapped to the canvas edge jumped
+    # 8.17 cm inward and violated the POINT_ON_EDGE constraint the same gesture had
+    # just emitted (measured on `6c3381f`, in SCENE coordinates - the local `points`
+    # never move, which is why the first measurement of this missed it). Master's
+    # `PolylineTool` never clamped either, so skipping it here preserves that.
+    if snap_contexts is None:
+        clamp_items_to_canvas(ctx, items)
+
+    constraints: list[Any] = []
+    if snap_contexts is not None:
+        # #1259: a drawn polyline and the constraints its snaps emitted are ONE
+        # gesture, so they are ONE undo step. `commands_for_polyline` builds the
+        # AddConstraintCommands without running them; the create runs first, the
+        # constraints after it, and the compound undoes in reverse.
+        from open_garden_planner.core.auto_constraint import commands_for_polyline
+
+        constraints = commands_for_polyline(ctx.view, item, snap_contexts)
 
     if linked_items:
         create_cmd: Command = CreateItemsCommand(ctx.scene, items, "objects")
+    elif snap_contexts is not None:
+        # The same Edit > Undo label `CanvasView.add_item(item, "polyline")` gave it
+        # before the tool ran through this operation.
+        create_cmd = CreateItemCommand(ctx.scene, item, "polyline")
     else:
         create_cmd = CreateItemCommand(ctx.scene, item)
+    if constraints:
+        from open_garden_planner.core.commands import CompoundCommand
+
+        create_cmd = CompoundCommand(
+            [create_cmd, *constraints],
+            create_cmd.description,
+            english_description=create_cmd.english_description,
+        )
     ctx.command_manager.execute(create_cmd)
+    if constraints:
+        view = ctx.view
+        if hasattr(view, "update_dimension_lines"):
+            # The snapped geometry already satisfies every emitted constraint; a
+            # solve here would only risk moving geometry off the undo stack.
+            view.update_dimension_lines()
 
     # Read back whatever _auto_parent_plant established inside the command.
     # (See resolve.creation_target_layer for what creation validates; the

@@ -12,6 +12,7 @@ from tests.parity.scenarios._common import (
     locked_partner,
     locked_rect,
     make,
+    new_layer,
     plant,
     polygon,
     rectangle,
@@ -99,6 +100,51 @@ def _check_distance(h: Harness, bag: Bag, result: Result) -> None:
 
 def _check_created(h: Harness, bag: Bag, result: Result) -> None:
     assert result.value()["action"] == "create"
+
+
+def _ids_on_the_plan(h: Harness) -> set[str]:
+    rows = h.setup("list_objects", {})
+    return {row["item_id"] for row in rows}
+
+
+def _check_bed_and_plants_deleted(h: Harness, bag: Bag, result: Result) -> None:
+    """#1252: ``delete_contained_plants=True`` takes the bed AND the plant in one step.
+
+    The generic harness already proved one push and that one undo restores the plan
+    exactly; this says WHICH objects the step took, so a delete that silently kept the
+    plant (the default behaviour) cannot pass under the new flag.
+    """
+    present = _ids_on_the_plan(h)
+    assert bag["bed"] not in present, "the bed survived the delete"
+    assert bag["plant"] not in present, "delete_contained_plants=true left the plant behind"
+
+
+def _bed_with_a_locked_plant(h: Harness, bag: Bag) -> None:
+    """A bed holding a plant on a LOCKED second layer (#1252's refusal path).
+
+    Deleting the plants with the bed would delete a plant the lock protects, which
+    ``require_deleted_children_unlocked`` must refuse before anything changes.
+    """
+    bed(h, bag)
+    plant(h, bag)
+    plant_layer = new_layer(h, bag, "plant_layer", name="Plants")
+    h.setup("set_objects_layer", {"item_ids": [bag["plant"]], "layer_id": plant_layer})
+    h.setup("set_layer_property", {"layer_id": plant_layer, "locked": True})
+
+
+def _check_bed_deleted_plant_kept(h: Harness, bag: Bag, result: Result) -> None:
+    """The DEFAULT answer (#1252): the bed goes, the plant stays, the link is dropped.
+
+    The harness's generic assertions cannot see this: a delete that silently flipped
+    the default to "delete the plants too" would still be one push and still undo.
+    """
+    present = _ids_on_the_plan(h)
+    assert bag["bed"] not in present, "the bed survived the delete"
+    assert bag["plant"] in present, "the default must KEEP the contained plant"
+    rows = {row["item_id"]: row for row in h.setup("list_objects", {})}
+    assert rows[bag["plant"]].get("parent_bed_id") in (None, ""), (
+        "the kept plant is still linked to the deleted bed"
+    )
 
 
 # --- site measurements and heights (#1043): reads of the snapshot -------------
@@ -274,14 +320,40 @@ SCENARIOS: dict[str, Scenario] = {
     "delete_object": Scenario(
         setup=_bed_with_plant,
         call=lambda bag: {"item_id": bag["bed"]},
+        # The DEFAULT answer: the bed goes, the plant stays and is detached. Without
+        # this check a silent flip of the default would still pass (one push, undo
+        # restores), which is exactly the regression #1252 closes.
+        check=_check_bed_deleted_plant_kept,
         variants=(
             Variant(lambda bag: {"item_id": bag["plant"]}, setup=_bed_with_plant),
             Variant(lambda bag: {"item_id": bag["house"]}, setup=_house),
             Variant(lambda bag: {"item_id": bag["poly"]}, setup=_shapes),
             # #813's owner decision: the delete and its constraints are ONE undo step.
             Variant(lambda bag: {"item_id": bag["a"]}, setup=constrained_pair),
+            # #1252: the answer stated explicitly, the same contract as the default.
+            Variant(
+                lambda bag: {"item_id": bag["bed"], "delete_contained_plants": False},
+                setup=_bed_with_plant,
+                check=_check_bed_deleted_plant_kept,
+            ),
+            # #1252: the GUI's "Delete bed and plants" answer, reachable by the tool.
+            Variant(
+                lambda bag: {"item_id": bag["bed"], "delete_contained_plants": True},
+                setup=_bed_with_plant,
+                check=_check_bed_and_plants_deleted,
+            ),
         ),
-        refusals=(Refusal({"item_id": UNKNOWN}, NO_OBJECT),),
+        refusals=(
+            Refusal({"item_id": UNKNOWN}, NO_OBJECT),
+            # #1252: the flag must not reach a plant the lock protects. The refusal is
+            # the delete path's own sentence, and the harness proves the plan, both
+            # stacks and the pushes are unchanged.
+            Refusal(
+                lambda bag: {"item_id": bag["bed"], "delete_contained_plants": True},
+                "or choose to keep the plants",
+                setup=_bed_with_a_locked_plant,
+            ),
+        ),
     ),
     "arrange_object": Scenario(
         setup=_two_overlapping,

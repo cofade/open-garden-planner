@@ -28,12 +28,11 @@ What the gate checks:
   without a default) is passed.
 
 The limits, stated plainly. An optional parameter a tool does not pass is allowed
-(owner decision, ADR-084 #814 addendum: no exemption table), so a GUI-only option
-such as ``delete_object``'s ``delete_contained_plants`` passes the gate; that gap is
-a known parity gap tracked by #817, not an exemption. And G4 proves that a call
-NAMES a parameter, not that the agent controls its value: ``add_manual_task`` passes
-``task_id=None``, a constant, and passes the check. The scenarios and review cover
-the rest.
+(owner decision, ADR-084 #814 addendum: no exemption table): a tool may keep a GUI-only
+option to itself, as ``delete_object``'s ``delete_contained_plants`` did until #1252
+added it. And G4 proves that a call NAMES a parameter, not that the agent controls its
+value: ``add_manual_task`` passes ``task_id=None``, a constant, and passes the check. The
+scenarios and review cover the rest.
 """
 
 from __future__ import annotations

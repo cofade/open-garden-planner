@@ -74,7 +74,7 @@
     "ResizeItemCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 9,
+    "execute": 8,
     "register_applied": 8,
     "register_applied_with_membership": 7
   },
@@ -156,10 +156,6 @@
       "Key_R"
     ],
     "key:PolygonTool.key_press": [
-      "Key_Enter",
-      "Key_Return"
-    ],
-    "key:PolylineTool.key_press": [
       "Key_Enter",
       "Key_Return"
     ],

@@ -2142,3 +2142,28 @@ The wider gate work of #1176 (P1-10, P1-11, P1-12) is NOT part of this change: t
 pull-request rule refuses new keys in a present baseline section without the owner's label,
 and the issue's instruction is to stop and report rather than weaken the gate. The findings
 and the measured numbers remain on #1176 for a PR that carries the label or a new section.
+
+## ADR-084 addendum: an optional parameter reached, and one gesture made one step (#1252, #1259)
+
+- **An existing tool's surface may grow only where an issue names it (#1252).**
+  `delete_object` gained `delete_contained_plants: bool = False`; the parameter already
+  existed on the operation, and the choice was a known parity gap rather than an exemption.
+  The default preserves the old behaviour exactly, so an agent that does not send it sees
+  no difference, and G4's optional-parameter allowance is unchanged (a planted probe proves
+  it). The rules and refusals: section 8.38, "What this package measured".
+- **A drawing gesture and its constraints are one undo step (#1259).** The polyline tool
+  runs the `create_object` operation with its snap contexts, and the operation runs the
+  create plus the `commands_for_polyline` constraints as ONE `CompoundCommand`. The two
+  rules this brought - a drawn polyline is not clamped, and a locked active layer is
+  refused - are recorded once in section 8.38; this addendum records the decision, not the
+  detail. `emit_for_polyline` is retired, and the emitter's executor role moved into the
+  operation, which is why `G1_stack_calls.execute` fell.
+- **Not changed, and why.** The Properties panel's Position/Size/align fields (#1255) and
+  the rectangle/circle/ellipse handover through `CanvasView.add_item` (#1258) are the
+  audit's group-D state, with a per-site reason; routing either is an owner decision on its
+  issue, not a rider on this one.
+- **Pinned by:** `tests/parity/scenarios/objects.py` (the `delete_contained_plants` default,
+  its explicit `False`, `True`, and the locked-plant refusal),
+  `tests/integration/test_delete_one_undo_step.py`, and
+  `tests/integration/test_auto_constraint_emit.py` (one step, the clamp, the lock, the
+  degenerate shape).
