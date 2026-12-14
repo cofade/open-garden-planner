@@ -188,6 +188,7 @@ def build_location(
         # and no derivation is applied to this location.
         data["region_source"] = REGION_SOURCE_UNSET
     else:
+        chosen: str | None
         if supplied_region is not None:
             chosen = supplied_region.strip()
             chosen_source = source or REGION_SOURCE_USER

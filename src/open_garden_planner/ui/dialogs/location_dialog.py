@@ -409,10 +409,13 @@ class LocationDialog(QDialog):
     def _current_region_for_status(self) -> str | None:
         """The region the current choice shows: derived coordinates or the explicit one."""
         choice = self._region_combo.currentData()
-        region, source = choice if isinstance(choice, tuple) else (None, "derived")
+        if isinstance(choice, tuple):
+            region, source = choice
+        else:
+            region, source = None, "derived"
         if source == "derived":
             return derive_region(self._lat_spin.value(), self._lon_spin.value())
-        return region
+        return region if isinstance(region, str) else None
 
     def _update_region_status(self, *_args: object) -> None:
         """Show the selected/derived region, or the translated unknown label."""
