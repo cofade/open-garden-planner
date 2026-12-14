@@ -898,12 +898,13 @@ _PLANT_CHOICES: dict[str, tuple[str, ...]] = {
     "k_demand": ("high", "medium", "low", "fixer"),
 }
 #: Species fields only the app sets: provider identity, picture, the raw provider payload,
-#: the USDA symbol the importer owns, and the 3D recipe (an agent sets that through
-#: ``set_plant_recipe``, which validates it). A ``trusted=True`` GUI save preserves them -
-#: for the recipe it keeps the library's current value; an agent save refuses them.
+#: the USDA symbol the importer owns, the calendar frost anchor, and the 3D recipe (an
+#: agent sets that through ``set_plant_recipe``, which validates it). A ``trusted=True``
+#: GUI save preserves them - for the recipe it keeps the library's current value; an
+#: agent save refuses them.
 _PLANT_MANAGED = (
     "data_source", "source_id", "slug", "image_url", "thumbnail_url", "raw_data",
-    "usda_symbol", "traits3d_override",
+    "usda_symbol", "traits3d_override", "anchor",
 )
 #: Every editable species field (what ``save_custom_plant`` takes).
 PLANT_FIELDS = (

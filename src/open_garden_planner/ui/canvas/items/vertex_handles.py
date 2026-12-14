@@ -86,16 +86,6 @@ ANNOTATION_EDGE_OFFSET = 8.0  # pixels offset from edge midpoint
 MINIMUM_VERTICES = 3  # Cannot delete below this count
 
 
-def _topology_context(item: Any) -> tuple[Any, Any] | None:
-    """Return ``(graph, item_id)`` for the item's constraint graph, or None."""
-    scene = item.scene() if hasattr(item, "scene") else None
-    item_id = getattr(item, "item_id", None)
-    graph = getattr(scene, "constraint_graph", None) if scene is not None else None
-    if graph is None or item_id is None:
-        return None
-    return graph, item_id
-
-
 def vertex_menu_refusal_messages() -> dict[str, str]:
     """The status text of each code the vertex menus can meet
     (``geometry.VERTEX_MENU_CODES``; ``test_gui_refusal_messages``)."""
@@ -123,6 +113,49 @@ def vertex_menu_refusal_messages() -> dict[str, str]:
         "constraints_unsatisfiable": unkept,
         "constraint_unverifiable": QCoreApplication.translate("VertexHandle",
             "A constraint holds an object that cannot follow the change; nothing changed"
+        ),
+        "unchanged": QCoreApplication.translate("VertexHandle",
+            "The vertex is already there; nothing changed"
+        ),
+        "vertex_not_feasible": QCoreApplication.translate("VertexHandle",
+            "A constraint holds that vertex; it cannot move there"
+        ),
+    }
+
+
+def curve_handle_refusal_messages() -> dict[str, str]:
+    """The status text of each code a curve handle's drag release can meet
+    (``geometry.CURVE_GEOMETRY_CODES``; ``test_gui_refusal_messages``)."""
+    from open_garden_planner.core.tools.refusal_messages import common_messages
+
+    return {
+        **common_messages(),
+        "duplicate_uuid": QCoreApplication.translate("CurveControlHandle",
+            "Two objects of the plan share one id; nothing changed"
+        ),
+        "not_a_curve": QCoreApplication.translate("CurveControlHandle",
+            "This shape is not an arc or a bezier curve"
+        ),
+        "wrong_parameters": QCoreApplication.translate("CurveControlHandle",
+            "The curve geometry does not match its kind; nothing changed"
+        ),
+        "missing_parameters": QCoreApplication.translate("CurveControlHandle",
+            "The curve geometry is incomplete; nothing changed"
+        ),
+        "invalid_point": QCoreApplication.translate("CurveControlHandle",
+            "The control point would lie too far outside the plan"
+        ),
+        "arc_too_small": QCoreApplication.translate("CurveControlHandle",
+            "That arc would be too small to draw"
+        ),
+        "collinear": QCoreApplication.translate("CurveControlHandle",
+            "Those three points lie on one straight line, so no arc passes through them"
+        ),
+        "handle_count": QCoreApplication.translate("CurveControlHandle",
+            "The curve's handles do not match its anchors; nothing changed"
+        ),
+        "unchanged": QCoreApplication.translate("CurveControlHandle",
+            "The curve already has that shape; nothing changed"
         ),
     }
 
@@ -163,6 +196,57 @@ def run_vertex_operation(
             if callable(show):
                 show(message_for(vertex_menu_refusal_messages(), refused))
                 break
+
+
+def commit_vertex_drag(
+    item: Any,
+    vertex_index: int,
+    old_pos: QPointF,
+    new_pos: QPointF,
+) -> None:
+    """Commit a vertex handle drag through ``set_vertex`` (#1257).
+
+    The live drag has already moved the vertex to ``new_pos``. Put it back at
+    ``old_pos`` without pushing anything, then run the operation the tool runs:
+    its one command applies the new position, the constrained release
+    corrections and a bed's membership reconcile in a single undo step. A
+    refusal leaves the vertex where the drag started, shows the translated
+    status text of its code (:func:`vertex_menu_refusal_messages`) and never
+    escapes into Qt's event loop.
+    """
+    from open_garden_planner.core.tools.refusal_messages import message_for
+    from open_garden_planner.ui.operations import geometry
+    from open_garden_planner.ui.operations.context import item_context
+
+    if old_pos == new_pos:
+        return
+    scene = item.scene() if hasattr(item, "scene") else None
+    if scene is None:
+        return
+    context = item_context(None, item)
+    if context is None:
+        return
+    target = item.mapToScene(new_pos)
+    if hasattr(item, "_move_vertex_to"):
+        item._move_vertex_to(vertex_index, old_pos)
+    try:
+        geometry.set_vertex(
+            context,
+            item_id=str(item.item_id),
+            index=int(vertex_index),
+            x=float(target.x()),
+            y=float(target.y()),
+        )
+    except ValueError as refused:  # OperationRefused; a code-less one shows the generic text
+        for view in scene.views():
+            show = getattr(view, "set_status_message", None)
+            if callable(show):
+                show(message_for(vertex_menu_refusal_messages(), refused))
+                break
+        return
+    update_dimensions = getattr(scene, "update_dimension_lines", None)
+    if callable(update_dimensions):
+        update_dimensions()
 
 
 class VertexHandle(EditDecorationMixin, QGraphicsRectItem):
@@ -483,10 +567,14 @@ class MidpointHandle(EditDecorationMixin, QGraphicsEllipseItem):
             return
         if event.button() == Qt.MouseButton.LeftButton:
             if self._parent_item is not None and hasattr(self._parent_item, '_add_vertex_at_edge'):
-                # Get the current position (midpoint of the edge)
-                pos = self.pos()
-                # Insert new vertex after the edge start vertex
-                self._parent_item._add_vertex_at_edge(self._edge_index, pos)
+                # The agent's add_vertex (#826/#1257): one undo step, the same
+                # vertex and topology renumbering as the tool.
+                run_vertex_operation(
+                    self._parent_item,
+                    "add_vertex",
+                    edge=self._edge_index,
+                    at=self.pos(),
+                )
 
             event.accept()
         else:
@@ -1131,117 +1219,12 @@ class VertexEditMixin:
                 self._position_label()
 
     def _add_vertex_at_edge(self, edge_index: int, pos: QPointF) -> None:
-        """Add a new vertex at an edge position.
-
-        Args:
-            edge_index: Index of the edge (starting vertex index)
-            pos: Position for the new vertex in item coordinates
-        """
-        if not hasattr(self, 'polygon') or not hasattr(self, 'setPolygon'):
-            return
-
-        from PyQt6.QtGui import QPolygonF
-
-        polygon = self.polygon()
-        context = _topology_context(self)
-        graph = context[0] if context is not None else None
-        item_id = context[1] if context is not None else None
-        topology = None
-        if graph is not None and item_id is not None:
-            topology = (
-                graph.capture_topology_state(item_id),
-                True,
-                polygon.count(),
-            )
-
-        # Insert after edge_index
-        insert_index = edge_index + 1
-        vertices = [polygon.at(i) for i in range(polygon.count())]
-        vertices.insert(insert_index, pos)
-
-        # Update polygon
-        self.setPolygon(QPolygonF(vertices))
-        self._after_vertex_topology_change()
-
-        # Renumber indexed constraint anchors; the command reverses this on undo.
-        if topology is not None and graph is not None and item_id is not None:
-            graph.apply_vertex_insert(
-                item_id,
-                insert_index,
-                closed=topology[1],
-                vertex_count_before=topology[2],
-            )
-
-        # Recreate handles and annotations (indices changed)
-        self._create_vertex_handles()
-        self._create_midpoint_handles()
-        self._create_annotations()
-
-        # Update label position
-        if hasattr(self, '_position_label'):
-            self._position_label()
-
-        # Register undo command
-        self._on_vertex_add(insert_index, pos, topology=topology)
+        """Add a vertex at an edge through the ``add_vertex`` operation (#826/#1257)."""
+        run_vertex_operation(self, "add_vertex", edge=edge_index, at=pos)
 
     def _delete_vertex(self, index: int) -> None:
-        """Delete a vertex from the polygon.
-
-        Args:
-            index: Vertex index to delete
-        """
-        if not hasattr(self, 'polygon') or not hasattr(self, 'setPolygon'):
-            return
-
-        from PyQt6.QtGui import QPolygonF
-
-        polygon = self.polygon()
-
-        # Check minimum vertices
-        if polygon.count() <= MINIMUM_VERTICES:
-            return
-
-        # Store position for undo
-        deleted_pos = polygon.at(index)
-
-        context = _topology_context(self)
-        graph = context[0] if context is not None else None
-        item_id = context[1] if context is not None else None
-        topology = None
-        if graph is not None and item_id is not None:
-            topology = (
-                graph.capture_topology_state(item_id),
-                True,
-                polygon.count(),
-            )
-
-        # Drop the vanishing vertex/edge anchors and shift higher indices down.
-        if topology is not None and graph is not None and item_id is not None:
-            graph.apply_vertex_delete(
-                item_id,
-                index,
-                closed=topology[1],
-                vertex_count_before=topology[2],
-            )
-
-        # Remove vertex
-        vertices = [polygon.at(i) for i in range(polygon.count()) if i != index]
-
-        # Update polygon
-        self.setPolygon(QPolygonF(vertices))
-        self._after_vertex_topology_change()
-
-        # Recreate handles and annotations (indices changed)
-        self._create_vertex_handles()
-        self._create_midpoint_handles()
-        self._create_annotations()
-
-        # Update label position
-        if hasattr(self, '_position_label'):
-            self._position_label()
-
-        # Register undo command
-        self._on_vertex_delete(index, deleted_pos, topology=topology)
+        """Delete a vertex through the ``delete_vertex`` operation (#826/#1257)."""
+        run_vertex_operation(self, "delete_vertex", index=index)
 
     def _on_vertex_move_end(
         self,
@@ -1249,14 +1232,7 @@ class VertexEditMixin:
         old_pos: QPointF,
         new_pos: QPointF,
     ) -> None:
-        """Called when a vertex move operation completes. Registers undo command.
-
-        Args:
-            vertex_index: Index of the moved vertex
-            old_pos: Original position
-            new_pos: New position
-        """
-        # Don't register if position didn't change
+        """Commit a finished vertex drag through ``set_vertex`` (#1257)."""
         if old_pos == new_pos:
             return
 
@@ -1268,94 +1244,11 @@ class VertexEditMixin:
         if command_manager is None:
             return
 
-        # Canvas view may request deferred registration so it can bundle constraint
-        # corrections (ANGLE solver + PARALLEL re-alignment) into a single undo step.
         view = scene.views()[0] if scene.views() else None
         if view is not None and getattr(view, '_deferring_vertex_undo', False):
             view._deferred_vertex_move = (self, vertex_index, old_pos, new_pos)
             return
-
-        from open_garden_planner.ui.canvas.geometry_apply import (
-            build_move_vertex_command,
-        )
-
-        command = build_move_vertex_command(
-            self,  # type: ignore[arg-type]
-            vertex_index,
-            old_pos,
-            new_pos,
-        )
-
-        # Add to undo stack without executing (move already applied)
-        from open_garden_planner.core.commands import register_applied_with_membership
-
-        register_applied_with_membership(scene, command_manager, command, self)
-
-    def _on_vertex_add(
-        self, vertex_index: int, pos: QPointF, topology: object | None = None
-    ) -> None:
-        """Called when a vertex is added. Registers undo command.
-
-        Args:
-            vertex_index: Index of the new vertex
-            pos: Position of the new vertex
-        """
-        scene = getattr(self, 'scene', lambda: None)()
-        if scene is None or not hasattr(scene, 'get_command_manager'):
-            return
-
-        command_manager = scene.get_command_manager()
-        if command_manager is None:
-            return
-
-        from open_garden_planner.ui.canvas.geometry_apply import (
-            build_add_vertex_command,
-        )
-
-        command = build_add_vertex_command(
-            self,  # type: ignore[arg-type]
-            vertex_index,
-            pos,
-            topology=topology,
-        )
-
-        # Add to undo stack without executing (add already applied)
-        from open_garden_planner.core.commands import register_applied_with_membership
-
-        register_applied_with_membership(scene, command_manager, command, self)
-
-    def _on_vertex_delete(
-        self, vertex_index: int, pos: QPointF, topology: object | None = None
-    ) -> None:
-        """Called when a vertex is deleted. Registers undo command.
-
-        Args:
-            vertex_index: Index of the deleted vertex
-            pos: Position of the deleted vertex (captured before removal)
-        """
-        scene = getattr(self, 'scene', lambda: None)()
-        if scene is None or not hasattr(scene, 'get_command_manager'):
-            return
-
-        command_manager = scene.get_command_manager()
-        if command_manager is None:
-            return
-
-        from open_garden_planner.ui.canvas.geometry_apply import (
-            build_delete_vertex_command,
-        )
-
-        command = build_delete_vertex_command(
-            self,  # type: ignore[arg-type]
-            vertex_index,
-            pos,
-            topology=topology,
-        )
-
-        # Add to undo stack without executing (delete already applied)
-        from open_garden_planner.core.commands import register_applied_with_membership
-
-        register_applied_with_membership(scene, command_manager, command, self)
+        commit_vertex_drag(self, vertex_index, old_pos, new_pos)
 
     def _insert_vertex(self, index: int, pos: QPointF) -> None:
         """Insert a vertex at a specific index (for undo/redo).
@@ -2282,78 +2175,12 @@ class PolylineVertexEditMixin:
                 self._position_label()
 
     def _add_vertex_at_edge(self, edge_index: int, pos: QPointF) -> None:
-        """Add a new vertex at an edge position."""
-        if not hasattr(self, '_points'):
-            return
-
-        points = self._points
-        context = _topology_context(self)
-        graph = context[0] if context is not None else None
-        item_id = context[1] if context is not None else None
-        topology = None
-        if graph is not None and item_id is not None:
-            topology = (graph.capture_topology_state(item_id), False, len(points))
-        insert_index = edge_index + 1
-        points.insert(insert_index, pos)
-
-        # Renumber indexed anchors; the command reverses this on undo.
-        if topology is not None and graph is not None and item_id is not None:
-            graph.apply_vertex_insert(
-                item_id,
-                insert_index,
-                closed=topology[1],
-                vertex_count_before=topology[2],
-            )
-
-        self._rebuild_path()
-        self._after_vertex_topology_change()
-        self._create_vertex_handles()
-        self._create_midpoint_handles()
-        self._create_annotations()
-
-        if hasattr(self, '_position_label'):
-            self._position_label()
-
-        self._on_vertex_add(insert_index, pos, topology=topology)
+        """Add a vertex at an edge through the ``add_vertex`` operation (#826/#1257)."""
+        run_vertex_operation(self, "add_vertex", edge=edge_index, at=pos)
 
     def _delete_vertex(self, index: int) -> None:
-        """Delete a vertex from the polyline."""
-        if not hasattr(self, '_points'):
-            return
-
-        points = self._points
-        if len(points) <= MINIMUM_POLYLINE_VERTICES:
-            return
-
-        deleted_pos = QPointF(points[index])
-        context = _topology_context(self)
-        graph = context[0] if context is not None else None
-        item_id = context[1] if context is not None else None
-        topology = None
-        if graph is not None and item_id is not None:
-            topology = (graph.capture_topology_state(item_id), False, len(points))
-
-        # Drop the vanishing vertex/edge anchors and shift higher indices down.
-        if topology is not None and graph is not None and item_id is not None:
-            graph.apply_vertex_delete(
-                item_id,
-                index,
-                closed=topology[1],
-                vertex_count_before=topology[2],
-            )
-
-        del points[index]
-
-        self._rebuild_path()
-        self._after_vertex_topology_change()
-        self._create_vertex_handles()
-        self._create_midpoint_handles()
-        self._create_annotations()
-
-        if hasattr(self, '_position_label'):
-            self._position_label()
-
-        self._on_vertex_delete(index, deleted_pos, topology=topology)
+        """Delete a vertex through the ``delete_vertex`` operation (#826/#1257)."""
+        run_vertex_operation(self, "delete_vertex", index=index)
 
     def _on_vertex_move_end(
         self,
@@ -2361,7 +2188,7 @@ class PolylineVertexEditMixin:
         old_pos: QPointF,
         new_pos: QPointF,
     ) -> None:
-        """Called when a vertex move completes. Registers undo command."""
+        """Commit a finished vertex drag through ``set_vertex`` (#1257)."""
         if old_pos == new_pos:
             return
 
@@ -2373,81 +2200,11 @@ class PolylineVertexEditMixin:
         if command_manager is None:
             return
 
-        # Canvas view may request deferred registration so it can bundle constraint
-        # corrections (ANGLE solver + PARALLEL re-alignment) into a single undo step.
         view = scene.views()[0] if scene.views() else None
         if view is not None and getattr(view, '_deferring_vertex_undo', False):
             view._deferred_vertex_move = (self, vertex_index, old_pos, new_pos)
             return
-
-        from open_garden_planner.ui.canvas.geometry_apply import (
-            build_move_vertex_command,
-        )
-
-        command = build_move_vertex_command(
-            self,  # type: ignore[arg-type]
-            vertex_index,
-            old_pos,
-            new_pos,
-        )
-
-        from open_garden_planner.core.commands import register_applied_with_membership
-
-        register_applied_with_membership(scene, command_manager, command, self)
-
-    def _on_vertex_add(
-        self, vertex_index: int, pos: QPointF, topology: object | None = None
-    ) -> None:
-        """Called when a vertex is added. Registers undo command."""
-        scene = getattr(self, 'scene', lambda: None)()
-        if scene is None or not hasattr(scene, 'get_command_manager'):
-            return
-
-        command_manager = scene.get_command_manager()
-        if command_manager is None:
-            return
-
-        from open_garden_planner.ui.canvas.geometry_apply import (
-            build_add_vertex_command,
-        )
-
-        command = build_add_vertex_command(
-            self,  # type: ignore[arg-type]
-            vertex_index,
-            pos,
-            topology=topology,
-        )
-
-        from open_garden_planner.core.commands import register_applied_with_membership
-
-        register_applied_with_membership(scene, command_manager, command, self)
-
-    def _on_vertex_delete(
-        self, vertex_index: int, pos: QPointF, topology: object | None = None
-    ) -> None:
-        """Called when a vertex is deleted. Registers undo command."""
-        scene = getattr(self, 'scene', lambda: None)()
-        if scene is None or not hasattr(scene, 'get_command_manager'):
-            return
-
-        command_manager = scene.get_command_manager()
-        if command_manager is None:
-            return
-
-        from open_garden_planner.ui.canvas.geometry_apply import (
-            build_delete_vertex_command,
-        )
-
-        command = build_delete_vertex_command(
-            self,  # type: ignore[arg-type]
-            vertex_index,
-            pos,
-            topology=topology,
-        )
-
-        from open_garden_planner.core.commands import register_applied_with_membership
-
-        register_applied_with_membership(scene, command_manager, command, self)
+        commit_vertex_drag(self, vertex_index, old_pos, new_pos)
 
     def _insert_vertex(self, index: int, pos: QPointF) -> None:
         """Insert a vertex at a specific index (for undo/redo)."""
@@ -2726,6 +2483,19 @@ class CurveEditMixin(PositionLockMixin):
         self._edit_snapshot = self._capture_geometry()  # type: ignore[attr-defined]
 
     def _end_curve_edit(self) -> None:
+        """Commit a finished curve drag through ``set_curve_geometry`` (#1257).
+
+        The drag mutated the curve live. Read the new geometry in scene
+        coordinates, restore the old snapshot, then run the operation the tool
+        runs so the same ``SetCurveGeometryCommand`` applies the shape in one
+        undo step. A refusal restores the old shape, shows the translated text
+        for its code (:func:`curve_handle_refusal_messages`) and never escapes
+        into Qt's event loop.
+        """
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations import geometry
+        from open_garden_planner.ui.operations.context import item_context
+
         old = self._edit_snapshot
         self._edit_snapshot = None
         if old is None:
@@ -2736,14 +2506,48 @@ class CurveEditMixin(PositionLockMixin):
         scene = self.scene()  # type: ignore[attr-defined]
         if scene is None or not hasattr(scene, "get_command_manager"):
             return
-        command_manager = scene.get_command_manager()
-        if command_manager is None:
+        if scene.get_command_manager() is None:
             return
-        from open_garden_planner.ui.operations.curve_edits import register_curve_edit
 
-        # Geometry is already applied by the live drag — registered without re-exec;
-        # the command is built beside the agent's set_curve_geometry (#818).
-        register_curve_edit(scene, command_manager, self, old, new)
+        owner = cast(Any, self)
+        args: dict[str, Any]
+        if new[0] == "arc":
+            start = owner.mapToScene(owner._start_local())
+            through = owner.mapToScene(owner._through)
+            end = owner.mapToScene(owner._end_local())
+            args = {
+                "start": [start.x(), start.y()],
+                "through": [through.x(), through.y()],
+                "end": [end.x(), end.y()],
+            }
+        else:
+            anchors = [owner.mapToScene(QPointF(x, y)) for x, y in new[1]]
+            handles_in = [owner.mapToScene(QPointF(x, y)) for x, y in new[2]]
+            handles_out = [owner.mapToScene(QPointF(x, y)) for x, y in new[3]]
+            args = {
+                "anchors": [[p.x(), p.y()] for p in anchors],
+                "handles_in": [[p.x(), p.y()] for p in handles_in],
+                "handles_out": [[p.x(), p.y()] for p in handles_out],
+            }
+
+        context = item_context(None, self)
+        if context is None:
+            owner._restore_geometry(old)
+            return
+        owner._restore_geometry(old)
+        try:
+            geometry.set_curve_geometry(
+                context, item_id=str(owner.item_id), **args
+            )
+        except ValueError as refused:  # OperationRefused; a code-less one shows the generic text
+            code = getattr(refused, "code", None)
+            if code == "unchanged":
+                return
+            for view in scene.views():
+                show = getattr(view, "set_status_message", None)
+                if callable(show):
+                    show(message_for(curve_handle_refusal_messages(), refused))
+                    break
 
 
 # Selection dispatch and the view's dropped-grab recovery must recognise the

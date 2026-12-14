@@ -27,8 +27,10 @@ from open_garden_planner.core.plan_time import (
     plan_timezone_name,
     timezone_names,
 )
+from open_garden_planner.core.plant_regions import ARIZONA_LOWER_DESERT, plan_region
 from open_garden_planner.core.units import LengthStyle
 from open_garden_planner.ui.operations.binding import bind_signal
+from open_garden_planner.ui.plant_region_names import region_display_name
 from open_garden_planner.ui.theme import theme_color
 from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
 
@@ -193,6 +195,28 @@ class LocationDialog(QDialog):
         tz_row.addStretch()
         coords_layout.addRow(self.tr("Time zone:"), tz_row)
 
+        # Plant region (#1250): an advisory suggestion from the coordinates, which
+        # the user may override or explicitly leave unset. It is persisted in the
+        # location dict with its source; nothing is filtered out by default.
+        self._region_combo = QComboBox()
+        self._region_combo.addItem(
+            self.tr("Automatic from location"), (None, "derived")
+        )
+        self._region_combo.addItem(
+            region_display_name(ARIZONA_LOWER_DESERT), (ARIZONA_LOWER_DESERT, "user")
+        )
+        self._region_combo.addItem(self.tr("Not set"), (None, "unset"))
+        self._region_combo.setToolTip(
+            self.tr(
+                "Advisory plant region. Automatic derives it from the coordinates; "
+                "a region is shown as an information badge, never hidden by default."
+            )
+        )
+        region_row = QHBoxLayout()
+        region_row.addWidget(self._region_combo)
+        region_row.addStretch()
+        coords_layout.addRow(self.tr("Plant region:"), region_row)
+
         layout.addWidget(coords_group)
 
         # Frost dates group
@@ -333,6 +357,22 @@ class LocationDialog(QDialog):
         self._fall_frost_edit.setText(frost.get("first_fall_frost", ""))
         self._zone_edit.setText(frost.get("hardiness_zone", ""))
         self._select_timezone(plan_timezone_name(location))
+        if "region" in location or "region_source" in location:
+            region, source = plan_region(location)
+        else:
+            # A legacy location has no region keys; Automatic is the right default,
+            # not an explicit "Not set" the user never chose.
+            region, source = None, "derived"
+        self._select_region(region, source)
+
+    def _select_region(self, region: str | None, source: str) -> None:
+        """Select the stored region choice, falling back to automatic."""
+        for index in range(self._region_combo.count()):
+            item = self._region_combo.itemData(index)
+            if isinstance(item, tuple) and item[0] == region and item[1] == source:
+                self._region_combo.setCurrentIndex(index)
+                return
+        self._region_combo.setCurrentIndex(0)
 
     def _select_timezone(self, name: str | None) -> None:
         """Select a stored zone, keeping an unknown name visible for the user."""
@@ -467,11 +507,10 @@ class LocationDialog(QDialog):
         if not isinstance(frost_data, FrostData):
             return
 
-        if frost_data.last_spring_frost:
-            self._spring_frost_edit.setText(frost_data.last_spring_frost)
-
-        if frost_data.first_fall_frost:
-            self._fall_frost_edit.setText(frost_data.first_fall_frost)
+        # A lookup that found no frost date must clear any stale field text rather
+        # than leave an older/other-place value looking like this lookup's answer.
+        self._spring_frost_edit.setText(frost_data.last_spring_frost or "")
+        self._fall_frost_edit.setText(frost_data.first_fall_frost or "")
 
         if frost_data.hardiness_zone and not self._zone_edit.text().strip():
             self._zone_edit.setText(frost_data.hardiness_zone)
@@ -545,5 +584,16 @@ class LocationDialog(QDialog):
         zone_name = self._selected_timezone()
         if zone_name is not None:
             data[LOCATION_TIMEZONE_KEY] = zone_name
+        region_choice = self._region_combo.currentData()
+        region, region_source = (
+            region_choice
+            if isinstance(region_choice, tuple)
+            else (None, "derived")
+        )
+        if region_source == "unset":
+            data["region_source"] = region_source
+        else:
+            data["region"] = region
+            data["region_source"] = region_source
 
         return data

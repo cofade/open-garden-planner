@@ -97,7 +97,32 @@ own frost dates. This ADR records that model and the rejected alternatives.
 2. #1250 — UI: plan region, badge and the opt-in filter (FR-PLANT-27).
 3. #1251 — Agent API: region fields and the opt-in filter (FR-AGENT-112).
 
+**Implementation status (#1249 Phase 1, 2026-12-14)**: the record-level optional `anchor`
+key (`last_frost` default when absent, or `first_frost`) and first-frost arithmetic ship in
+the loader, calendar-window renderer, task engine, planting calendar, 3D info card and
+phenology. A `first_frost` window uses the plan's stored first-fall frost and is absent when
+the plan has no first-frost date; climate-service and manual plan location fields expose
+that date only when known. The key is recorded in ADR-014's 2026-12-14 addendum. The 41
+Arizona records are not re-anchored in Phase 1; each regains a window only after its timing
+is checked against a cited local constraint and reviewed.
+
+**Implementation status (#1249 Phase 2, 2026-12-14)**: the seven lower-desert annual
+vegetables were reviewed against cited local frost/heat constraints (details and offset
+derivations in `resources/data/PROVENANCE.md`). Three regained windows: Okra and Butternut
+Squash anchored to `last_frost` (University of Arizona Extension okra fact sheet and
+frost-timing guidance, az1005 Maricopa dates), and Mustard Greens anchored to `first_frost`
+(az1005 / az1435 autumn sowing). Four stay calendar-less with `notes` stating the limit:
+Cowpea (warm-season heat-limited window), Tepary Bean (monsoon-sown), Roselle (short-day,
+long warm season) and Jicama (long warm-season/photoperiod tuber development). Their
+windows are pinned by `tests/unit/test_arizona_species.py`,
+`tests/unit/test_calendar_anchor.py` and `tests/integration/test_arizona_prickly_pear.py`.
+No renderer rule changed in Phase 2.
+
+**Implementation status (#1250 UI, 2026-12-14)**: the plan's region ships as the additive `region` and `region_source` (`derived`, `user` or `unset`) keys of the location dict, with no `FILE_VERSION` bump; `build_location` / `set_garden_location` derive a region only from the narrow low-desert coordinate polygon (never from a USDA zone, never at load time for a template or bundled example), store an explicit choice as `user` and keep `region_source: unset` with no `region` on request. The Location dialog offers Automatic from location, the region itself and Not set. `ui/plant_region_state.py` is the session-only `QObject` state (mirrored from the stored plan region on startup and `location_changed`) holding the opt-in "My region only" switch, off by default and never written into the plan; the catalogue search dialog, gallery dropdown and global search share it. `core/plant_regions.py` is the one visibility rule for catalogue, gallery and search: scoped records (the 41 with `arizona_lower_desert`) carry the translated region name as an informational badge unless they match the plan's region; unscoped (123 temperate), custom and online records are unbadged; badges never hide a record. `ui/plant_region_names.py` holds the `QT_TR_NOOP` display names (context `PlantRegions`), never raw ids. `PlantSpeciesData` does not gain `regions` and no snapshot changes. The agent tools' additive setup fields are explained in ADR-084's #1250/#1251 addendum. Pinned by `tests/unit/test_plant_regions.py`, `tests/unit/test_plan_setup_region_persistence.py`, `tests/unit/test_garden_location_region_operation.py`, `tests/unit/test_plant_region_state.py`, `tests/unit/test_species_catalog_regions.py`, `tests/unit/test_location_dialog.py`, `tests/ui/test_location_dialog.py`, `tests/ui/test_gallery_regions.py`, `tests/ui/test_plant_search_dialog_regions.py`, `tests/ui/test_plant_search_dialog_region_param.py`, `tests/integration/test_agent_plan_setup.py` and the `set_garden_location` G5 variants in `tests/parity/scenarios/plan_setup.py`.
+
+**Implementation status (#1251 Agent API, 2026-12-14)**: `search_plant_catalog` returns each `PlantMatch` with the raw catalogue record's `regions` (empty when unscoped) and `region_match` (`null` when the plan has no region, otherwise whether the record lists the plan's region, via `region_of(ctx.project_manager.location)`). Its optional `region` parameter is an opt-in filter, off by default; when given, an unknown region is refused with `unknown_region`, and otherwise `core.plant_regions.is_region_visible(record.get("regions"), region, True)` keeps matching and unscoped records exactly as the UI's "my region only" filter does. `PlantSpeciesData` still carries no `regions`. The additive published-surface snapshot and its explanation are in ADR-084's #1251 addendum; pinned by `tests/unit/test_network_operations.py`, `tests/integration/test_agent_network_actions.py`, and the `search_plant_catalog` G5 scenario variants in `tests/parity/scenarios/network.py`.
+
 **References**: ADR-014 (the bundled catalogue and its 2026-12-06 addendum on the three
-informational keys), ADR-049 (frost-date semantics), ADR-053 (plan-clock wall dates),
-ADR-062 (plant lifetimes on the plan date), ADR-084 (agent parity), #1042, #1196, #1198,
-#1199; section 8.39.
+informational keys, plus the 2026-12-14 addendum on `anchor`), ADR-049 (frost-date
+semantics), ADR-053 (plan-clock wall dates), ADR-062 (plant lifetimes on the plan date),
+ADR-084 (agent parity), #1042, #1196, #1198, #1199, #1249, #1250, #1251; section 8.39.

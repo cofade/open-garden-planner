@@ -31,6 +31,17 @@ class PlantMatch(BaseModel):
     family: str = Field(description="The botanical family, or empty.")
     max_height_cm: float | None = Field(description="Mature height in cm, if known.")
     max_spread_cm: float | None = Field(description="Mature spread in cm, if known.")
+    regions: list[str] = Field(
+        default_factory=list,
+        description="The advisory plant region ids the catalogue record is scoped to "
+        "(for example 'arizona_lower_desert'); empty when the record is unscoped.",
+    )
+    region_match: bool | None = Field(
+        default=None,
+        description="Null when the plan has no region; otherwise true when the record "
+        "lists the plan's region and false when it does not. Advisory: it never hides "
+        "a result unless the caller passes a region filter.",
+    )
 
 
 class PlantCatalogResult(BaseModel):

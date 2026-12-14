@@ -1485,32 +1485,42 @@
     <context>
         <name>CategoryDropdown</name>
         <message>
-            <location filename="../../ui/widgets/category_dropdown.py" line="227" />
+            <location filename="../../ui/widgets/category_dropdown.py" line="258" />
             <source>Add to Favorites</source>
             <translation>Ajouter aux favoris</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/category_dropdown.py" line="236" />
+            <location filename="../../ui/widgets/category_dropdown.py" line="267" />
             <source>Add to List</source>
             <translation>Ajouter à une liste</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/category_dropdown.py" line="340" />
+            <location filename="../../ui/widgets/category_dropdown.py" line="372" />
             <source>Filter…</source>
             <translation>Filtrer…</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/category_dropdown.py" line="371" />
+            <location filename="../../ui/widgets/category_dropdown.py" line="378" />
+            <source>Hides records that belong to a different plant region. Off by default; records with no region stay visible.</source>
+            <translation>Masque les fiches qui appartiennent à une autre région de culture. Désactivé par défaut ; les fiches sans région restent visibles.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/widgets/category_dropdown.py" line="376" />
+            <source>My region only</source>
+            <translation>Ma région uniquement</translation>
+        </message>
+        <message>
+            <location filename="../../ui/widgets/category_dropdown.py" line="417" />
             <source>No matching items</source>
             <translation>Aucun élément correspondant</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/category_dropdown.py" line="221" />
+            <location filename="../../ui/widgets/category_dropdown.py" line="252" />
             <source>Remove from Favorites</source>
             <translation>Retirer des favoris</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/category_dropdown.py" line="194" />
+            <location filename="../../ui/widgets/category_dropdown.py" line="225" />
             <source>{name} (Favorite)</source>
             <translation>{name} (Favori)</translation>
         </message>
@@ -2111,7 +2121,7 @@
             <translation>Insérer une association</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/network.py" line="678" />
+            <location filename="../../ui/operations/network.py" line="718" />
             <source>Load satellite background</source>
             <translation>Charger l'arrière-plan satellite</translation>
         </message>
@@ -2148,7 +2158,7 @@
         <message>
             <location filename="../../core/commands.py" line="1837" />
             <location filename="../../ui/canvas/canvas_view.py" line="4540" />
-            <location filename="../../ui/operations/objects.py" line="435" />
+            <location filename="../../ui/operations/objects.py" line="445" />
             <source>Move item</source>
             <translation>Déplacer l’élément</translation>
         </message>
@@ -2352,8 +2362,8 @@
             <translation>visibilité de l’étiquette de surface</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/network.py" line="670" />
-            <location filename="../../ui/operations/plan_setup.py" line="343" />
+            <location filename="../../ui/operations/network.py" line="710" />
+            <location filename="../../ui/operations/plan_setup.py" line="353" />
             <source>background image</source>
             <translation>image d’arrière-plan</translation>
         </message>
@@ -2491,7 +2501,7 @@
             <translation>date de plantation</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/curve_edits.py" line="671" />
+            <location filename="../../ui/operations/curve_edits.py" line="652" />
             <source>reference point</source>
             <translation>point de référence</translation>
         </message>
@@ -3681,6 +3691,54 @@ Utiliser l’outil Contrainte (K) pour en ajouter une.</translation>
         </message>
     </context>
     <context>
+        <name>CurveControlHandle</name>
+        <message>
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="148" />
+            <source>That arc would be too small to draw</source>
+            <translation>Cet arc serait trop petit pour être dessiné</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="145" />
+            <source>The control point would lie too far outside the plan</source>
+            <translation>Le point de contrôle serait trop loin en dehors du plan</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="157" />
+            <source>The curve already has that shape; nothing changed</source>
+            <translation>La courbe a déjà cette forme ; rien n'a changé</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="139" />
+            <source>The curve geometry does not match its kind; nothing changed</source>
+            <translation>La géométrie de la courbe ne correspond pas à son type ; rien n'a changé</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="142" />
+            <source>The curve geometry is incomplete; nothing changed</source>
+            <translation>La géométrie de la courbe est incomplète ; rien n'a changé</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="154" />
+            <source>The curve's handles do not match its anchors; nothing changed</source>
+            <translation>Les poignées de la courbe ne correspondent pas à ses ancres ; rien n'a changé</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="136" />
+            <source>This shape is not an arc or a bezier curve</source>
+            <translation>Cette forme n'est pas un arc ni une courbe de Bézier</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="151" />
+            <source>Those three points lie on one straight line, so no arc passes through them</source>
+            <translation>Ces trois points sont alignés, aucun arc ne passe donc par eux</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="133" />
+            <source>Two objects of the plan share one id; nothing changed</source>
+            <translation>Deux objets du plan partagent un même identifiant ; rien n'a changé</translation>
+        </message>
+    </context>
+    <context>
         <name>CustomPlantsDialog</name>
         <message>
             <location filename="../../ui/dialogs/custom_plants_dialog.py" line="476" />
@@ -4600,7 +4658,7 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="364" />
+            <location filename="../../ui/widgets/gallery_data.py" line="379" />
             <source>Apple Tree</source>
             <translation>Pommier</translation>
         </message>
@@ -4610,7 +4668,7 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Abricotier</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="332" />
+            <location filename="../../ui/widgets/gallery_data.py" line="347" />
             <source>Arc (3-point)</source>
             <translation>Arc (3 points)</translation>
         </message>
@@ -4626,40 +4684,40 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="443" />
+            <location filename="../../ui/widgets/gallery_data.py" line="458" />
             <source>Aster</source>
             <translation>Aster</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="531" />
+            <location filename="../../ui/widgets/gallery_data.py" line="546" />
             <source>BBQ/Grill</source>
             <translation>Barbecue / Gril</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="405" />
+            <location filename="../../ui/widgets/gallery_data.py" line="420" />
             <source>Bamboo</source>
             <translation>Bambou</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="404" />
+            <location filename="../../ui/widgets/gallery_data.py" line="419" />
             <source>Barberry</source>
             <translation>Épine-vinette</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="677" />
+            <location filename="../../ui/widgets/gallery_data.py" line="692" />
             <source>Basic Shapes</source>
             <translation>Formes de base</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="480" />
+            <location filename="../../ui/widgets/gallery_data.py" line="495" />
             <source>Basil</source>
             <translation>Basilic</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="476" />
+            <location filename="../../ui/widgets/gallery_data.py" line="491" />
             <source>Bean</source>
             <translation>Haricot</translation>
         </message>
@@ -4669,7 +4727,7 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Haricot nain</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="676" />
+            <location filename="../../ui/widgets/gallery_data.py" line="691" />
             <source>Beds &amp; Surfaces</source>
             <translation>Planches et surfaces</translation>
         </message>
@@ -4679,29 +4737,29 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Betterave</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="528" />
+            <location filename="../../ui/widgets/gallery_data.py" line="543" />
             <source>Bench</source>
             <translation>Banc</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="334" />
+            <location filename="../../ui/widgets/gallery_data.py" line="349" />
             <source>Bezier</source>
             <translation>Bézier</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="370" />
+            <location filename="../../ui/widgets/gallery_data.py" line="385" />
             <source>Birch</source>
             <translation>Bouleau</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="628" />
+            <location filename="../../ui/widgets/gallery_data.py" line="643" />
             <source>Bird Bath</source>
             <translation>Bain d’oiseaux</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="399" />
+            <location filename="../../ui/widgets/gallery_data.py" line="414" />
             <source>Blackberry</source>
             <translation>Ronce à mûres</translation>
         </message>
@@ -4712,7 +4770,7 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="398" />
+            <location filename="../../ui/widgets/gallery_data.py" line="413" />
             <source>Blueberry</source>
             <translation>Myrtillier</translation>
         </message>
@@ -4728,7 +4786,7 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="397" />
+            <location filename="../../ui/widgets/gallery_data.py" line="412" />
             <source>Boxwood</source>
             <translation>Buis</translation>
         </message>
@@ -4744,7 +4802,7 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="480" />
+            <location filename="../../ui/widgets/gallery_data.py" line="495" />
             <source>Broccoli</source>
             <translation>Brocoli</translation>
         </message>
@@ -4760,19 +4818,19 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="479" />
+            <location filename="../../ui/widgets/gallery_data.py" line="494" />
             <source>Cabbage</source>
             <translation>Chou pommé</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="404" />
+            <location filename="../../ui/widgets/gallery_data.py" line="419" />
             <source>Camellia</source>
             <translation>Camélia</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="477" />
+            <location filename="../../ui/widgets/gallery_data.py" line="492" />
             <source>Carrot</source>
             <translation>Carotte</translation>
         </message>
@@ -4792,7 +4850,7 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Agave d'Amérique</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="527" />
+            <location filename="../../ui/widgets/gallery_data.py" line="542" />
             <source>Chair</source>
             <translation>Chaise</translation>
         </message>
@@ -4803,7 +4861,7 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="364" />
+            <location filename="../../ui/widgets/gallery_data.py" line="379" />
             <source>Cherry Tree</source>
             <translation>Cerisier</translation>
         </message>
@@ -4824,64 +4882,64 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="483" />
+            <location filename="../../ui/widgets/gallery_data.py" line="498" />
             <source>Chives</source>
             <translation>Ciboulette</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="443" />
+            <location filename="../../ui/widgets/gallery_data.py" line="458" />
             <source>Chrysanthemum</source>
             <translation>Chrysanthème</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="482" />
+            <location filename="../../ui/widgets/gallery_data.py" line="497" />
             <source>Cilantro</source>
             <translation>Coriandre</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="329" />
+            <location filename="../../ui/widgets/gallery_data.py" line="344" />
             <source>Circle</source>
             <translation>Cercle</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="445" />
+            <location filename="../../ui/widgets/gallery_data.py" line="460" />
             <source>Clematis</source>
             <translation>Clématite</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="429" />
+            <location filename="../../ui/widgets/gallery_data.py" line="444" />
             <source>Climbing Plant</source>
             <translation>Plante grimpante</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="586" />
+            <location filename="../../ui/widgets/gallery_data.py" line="601" />
             <source>Cold Frame</source>
             <translation>Châssis froid</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="351" />
+            <location filename="../../ui/widgets/gallery_data.py" line="366" />
             <source>Columnar Tree</source>
             <translation>Arbre colonnaire</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="388" />
+            <location filename="../../ui/widgets/gallery_data.py" line="403" />
             <source>Compact Shrub</source>
             <translation>Arbuste compact</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="622" />
+            <location filename="../../ui/widgets/gallery_data.py" line="637" />
             <source>Compost Bin</source>
             <translation>Composteur</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="353" />
+            <location filename="../../ui/widgets/gallery_data.py" line="368" />
             <source>Conifer</source>
             <translation>Conifère</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="652" />
+            <location filename="../../ui/widgets/gallery_data.py" line="667" />
             <source>Container</source>
             <translation>Bac</translation>
         </message>
@@ -4891,13 +4949,13 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Coriandre</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="476" />
+            <location filename="../../ui/widgets/gallery_data.py" line="491" />
             <source>Corn</source>
             <translation>Maïs</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="442" />
+            <location filename="../../ui/widgets/gallery_data.py" line="457" />
             <source>Cosmos</source>
             <translation>Cosmos</translation>
         </message>
@@ -4913,31 +4971,31 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="447" />
+            <location filename="../../ui/widgets/gallery_data.py" line="462" />
             <source>Crocus</source>
             <translation>Crocus</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="475" />
+            <location filename="../../ui/widgets/gallery_data.py" line="490" />
             <source>Cucumber</source>
             <translation>Concombre</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="400" />
+            <location filename="../../ui/widgets/gallery_data.py" line="415" />
             <source>Currant</source>
             <translation>Groseillier</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="439" />
+            <location filename="../../ui/widgets/gallery_data.py" line="454" />
             <source>Daffodil</source>
             <translation>Narcisse</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="439" />
+            <location filename="../../ui/widgets/gallery_data.py" line="454" />
             <source>Dahlia</source>
             <translation>Dahlia</translation>
         </message>
@@ -4958,12 +5016,12 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="482" />
+            <location filename="../../ui/widgets/gallery_data.py" line="497" />
             <source>Dill</source>
             <translation>Aneth</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="571" />
+            <location filename="../../ui/widgets/gallery_data.py" line="586" />
             <source>Driveway</source>
             <translation>Allée carrossable</translation>
         </message>
@@ -4974,18 +5032,18 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="474" />
+            <location filename="../../ui/widgets/gallery_data.py" line="489" />
             <source>Eggplant</source>
             <translation>Aubergine</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="402" />
+            <location filename="../../ui/widgets/gallery_data.py" line="417" />
             <source>Elderberry</source>
             <translation>Sureau</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="330" />
+            <location filename="../../ui/widgets/gallery_data.py" line="345" />
             <source>Ellipse</source>
             <translation>Ellipse</translation>
         </message>
@@ -4995,12 +5053,12 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Endive</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="601" />
+            <location filename="../../ui/widgets/gallery_data.py" line="616" />
             <source>Fence</source>
             <translation>Clôture</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="684" />
+            <location filename="../../ui/widgets/gallery_data.py" line="699" />
             <source>Fences &amp; Walls</source>
             <translation>Clôtures et murs</translation>
         </message>
@@ -5011,12 +5069,12 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="366" />
+            <location filename="../../ui/widgets/gallery_data.py" line="381" />
             <source>Fig Tree</source>
             <translation>Figuier</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="532" />
+            <location filename="../../ui/widgets/gallery_data.py" line="547" />
             <source>Fire Pit</source>
             <translation>Brasero</translation>
         </message>
@@ -5026,43 +5084,43 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Lin</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="426" />
+            <location filename="../../ui/widgets/gallery_data.py" line="441" />
             <source>Flowering Perennial</source>
             <translation>Vivace fleurie</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="680" />
+            <location filename="../../ui/widgets/gallery_data.py" line="695" />
             <source>Flowers &amp; Perennials</source>
             <translation>Fleurs et vivaces</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="401" />
+            <location filename="../../ui/widgets/gallery_data.py" line="416" />
             <source>Forsythia</source>
             <translation>Forsythia</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="354" />
+            <location filename="../../ui/widgets/gallery_data.py" line="369" />
             <source>Fruit Tree</source>
             <translation>Arbre fruitier</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="683" />
+            <location filename="../../ui/widgets/gallery_data.py" line="698" />
             <source>Furniture</source>
             <translation>Mobilier</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="500" />
+            <location filename="../../ui/widgets/gallery_data.py" line="515" />
             <source>Garage/Shed</source>
             <translation>Garage / Abri</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="567" />
+            <location filename="../../ui/widgets/gallery_data.py" line="582" />
             <source>Garden Bed</source>
             <translation>Planche de culture</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="541" />
+            <location filename="../../ui/widgets/gallery_data.py" line="556" />
             <source>Garden Light</source>
             <translation>Lanterne de jardin</translation>
         </message>
@@ -5073,13 +5131,13 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="478" />
+            <location filename="../../ui/widgets/gallery_data.py" line="493" />
             <source>Garlic</source>
             <translation>Ail</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="444" />
+            <location filename="../../ui/widgets/gallery_data.py" line="459" />
             <source>Geranium</source>
             <translation>Géranium</translation>
         </message>
@@ -5090,13 +5148,13 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="399" />
+            <location filename="../../ui/widgets/gallery_data.py" line="414" />
             <source>Gooseberry</source>
             <translation>Groseillier à maquereau</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="400" />
+            <location filename="../../ui/widgets/gallery_data.py" line="415" />
             <source>Grape Vine</source>
             <translation>Vigne</translation>
         </message>
@@ -5106,55 +5164,55 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Pamplemoussier</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="501" />
+            <location filename="../../ui/widgets/gallery_data.py" line="516" />
             <source>Greenhouse</source>
             <translation>Serre</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="428" />
+            <location filename="../../ui/widgets/gallery_data.py" line="443" />
             <source>Ground Cover</source>
             <translation>Couvre-sol</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="535" />
+            <location filename="../../ui/widgets/gallery_data.py" line="550" />
             <source>Hammock</source>
             <translation>Hamac</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="417" />
+            <location filename="../../ui/widgets/gallery_data.py" line="432" />
             <source>Hedge</source>
             <translation>Haie</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="465" />
+            <location filename="../../ui/widgets/gallery_data.py" line="480" />
             <source>Herb</source>
             <translation>Plante aromatique</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="447" />
+            <location filename="../../ui/widgets/gallery_data.py" line="462" />
             <source>Hibiscus</source>
             <translation>Hibiscus</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="400" />
+            <location filename="../../ui/widgets/gallery_data.py" line="415" />
             <source>Holly</source>
             <translation>Houx</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="539" />
+            <location filename="../../ui/widgets/gallery_data.py" line="554" />
             <source>Hot Tub</source>
             <translation>Bain à remous</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="499" />
+            <location filename="../../ui/widgets/gallery_data.py" line="514" />
             <source>House</source>
             <translation>Maison</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="445" />
+            <location filename="../../ui/widgets/gallery_data.py" line="460" />
             <source>Hydrangea</source>
             <translation>Hortensia</translation>
         </message>
@@ -5164,25 +5222,25 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Hysope</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="685" />
+            <location filename="../../ui/widgets/gallery_data.py" line="700" />
             <source>Infrastructure</source>
             <translation>Équipements</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="440" />
+            <location filename="../../ui/widgets/gallery_data.py" line="455" />
             <source>Iris</source>
             <translation>Iris</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="369" />
+            <location filename="../../ui/widgets/gallery_data.py" line="384" />
             <source>Japanese Maple</source>
             <translation>Érable du Japon</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="446" />
+            <location filename="../../ui/widgets/gallery_data.py" line="461" />
             <source>Jasmine</source>
             <translation>Jasmin</translation>
         </message>
@@ -5203,13 +5261,13 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="401" />
+            <location filename="../../ui/widgets/gallery_data.py" line="416" />
             <source>Juniper</source>
             <translation>Genévrier</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="479" />
+            <location filename="../../ui/widgets/gallery_data.py" line="494" />
             <source>Kale</source>
             <translation>Chou kale</translation>
         </message>
@@ -5225,12 +5283,12 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="438" />
+            <location filename="../../ui/widgets/gallery_data.py" line="453" />
             <source>Lavender</source>
             <translation>Lavande</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="568" />
+            <location filename="../../ui/widgets/gallery_data.py" line="583" />
             <source>Lawn</source>
             <translation>Pelouse</translation>
         </message>
@@ -5246,25 +5304,25 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="367" />
+            <location filename="../../ui/widgets/gallery_data.py" line="382" />
             <source>Lemon Tree</source>
             <translation>Citronnier</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="478" />
+            <location filename="../../ui/widgets/gallery_data.py" line="493" />
             <source>Lettuce</source>
             <translation>Laitue</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="402" />
+            <location filename="../../ui/widgets/gallery_data.py" line="417" />
             <source>Lilac</source>
             <translation>Lilas</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="440" />
+            <location filename="../../ui/widgets/gallery_data.py" line="455" />
             <source>Lily</source>
             <translation>Lis</translation>
         </message>
@@ -5279,13 +5337,13 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Néflier du Japon</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="530" />
+            <location filename="../../ui/widgets/gallery_data.py" line="545" />
             <source>Lounger</source>
             <translation>Chaise longue</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="370" />
+            <location filename="../../ui/widgets/gallery_data.py" line="385" />
             <source>Magnolia</source>
             <translation>Magnolia</translation>
         </message>
@@ -5296,13 +5354,13 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="369" />
+            <location filename="../../ui/widgets/gallery_data.py" line="384" />
             <source>Maple</source>
             <translation>Érable</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="441" />
+            <location filename="../../ui/widgets/gallery_data.py" line="456" />
             <source>Marigold</source>
             <translation>Œillet d’Inde</translation>
         </message>
@@ -5317,13 +5375,13 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Palmier éventail du Mexique</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="481" />
+            <location filename="../../ui/widgets/gallery_data.py" line="496" />
             <source>Mint</source>
             <translation>Menthe</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="448" />
+            <location filename="../../ui/widgets/gallery_data.py" line="463" />
             <source>Miscanthus</source>
             <translation>Miscanthus</translation>
         </message>
@@ -5333,7 +5391,7 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Moringa</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="569" />
+            <location filename="../../ui/widgets/gallery_data.py" line="584" />
             <source>Mulch</source>
             <translation>Paillis</translation>
         </message>
@@ -5354,7 +5412,7 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="369" />
+            <location filename="../../ui/widgets/gallery_data.py" line="384" />
             <source>Oak</source>
             <translation>Chêne</translation>
         </message>
@@ -5370,19 +5428,19 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="367" />
+            <location filename="../../ui/widgets/gallery_data.py" line="382" />
             <source>Olive Tree</source>
             <translation>Olivier</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="478" />
+            <location filename="../../ui/widgets/gallery_data.py" line="493" />
             <source>Onion</source>
             <translation>Oignon</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="368" />
+            <location filename="../../ui/widgets/gallery_data.py" line="383" />
             <source>Orange Tree</source>
             <translation>Oranger</translation>
         </message>
@@ -5393,28 +5451,28 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="483" />
+            <location filename="../../ui/widgets/gallery_data.py" line="498" />
             <source>Oregano</source>
             <translation>Origan</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="427" />
+            <location filename="../../ui/widgets/gallery_data.py" line="442" />
             <source>Ornamental Grass</source>
             <translation>Graminée ornementale</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="355" />
+            <location filename="../../ui/widgets/gallery_data.py" line="370" />
             <source>Palm</source>
             <translation>Palmier</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="444" />
+            <location filename="../../ui/widgets/gallery_data.py" line="459" />
             <source>Pansy</source>
             <translation>Pensée</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="529" />
+            <location filename="../../ui/widgets/gallery_data.py" line="544" />
             <source>Parasol</source>
             <translation>Parasol</translation>
         </message>
@@ -5425,7 +5483,7 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="482" />
+            <location filename="../../ui/widgets/gallery_data.py" line="497" />
             <source>Parsley</source>
             <translation>Persil</translation>
         </message>
@@ -5435,73 +5493,73 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Panais</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="603" />
+            <location filename="../../ui/widgets/gallery_data.py" line="618" />
             <source>Path</source>
             <translation>Chemin</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="476" />
+            <location filename="../../ui/widgets/gallery_data.py" line="491" />
             <source>Pea</source>
             <translation>Pois</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="366" />
+            <location filename="../../ui/widgets/gallery_data.py" line="381" />
             <source>Peach Tree</source>
             <translation>Pêcher</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="365" />
+            <location filename="../../ui/widgets/gallery_data.py" line="380" />
             <source>Pear Tree</source>
             <translation>Poirier</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="440" />
+            <location filename="../../ui/widgets/gallery_data.py" line="455" />
             <source>Peony</source>
             <translation>Pivoine</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="474" />
+            <location filename="../../ui/widgets/gallery_data.py" line="489" />
             <source>Pepper</source>
             <translation>Poivron</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="516" />
+            <location filename="../../ui/widgets/gallery_data.py" line="531" />
             <source>Pergola</source>
             <translation>Pergola</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="444" />
+            <location filename="../../ui/widgets/gallery_data.py" line="459" />
             <source>Petunia</source>
             <translation>Pétunia</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="534" />
+            <location filename="../../ui/widgets/gallery_data.py" line="549" />
             <source>Picnic Table</source>
             <translation>Table de pique-nique</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="371" />
+            <location filename="../../ui/widgets/gallery_data.py" line="386" />
             <source>Pine</source>
             <translation>Pin</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="621" />
+            <location filename="../../ui/widgets/gallery_data.py" line="636" />
             <source>Planter/Pot</source>
             <translation>Jardinière / Pot</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="365" />
+            <location filename="../../ui/widgets/gallery_data.py" line="380" />
             <source>Plum Tree</source>
             <translation>Prunier</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="328" />
+            <location filename="../../ui/widgets/gallery_data.py" line="343" />
             <source>Polygon</source>
             <translation>Polygone</translation>
         </message>
@@ -5511,19 +5569,19 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Grenadier</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="572" />
+            <location filename="../../ui/widgets/gallery_data.py" line="587" />
             <source>Pond/Pool</source>
             <translation>Bassin / Piscine</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="441" />
+            <location filename="../../ui/widgets/gallery_data.py" line="456" />
             <source>Pot Marigold</source>
             <translation>Souci</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="477" />
+            <location filename="../../ui/widgets/gallery_data.py" line="492" />
             <source>Potato</source>
             <translation>Pomme de terre</translation>
         </message>
@@ -5534,39 +5592,39 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="403" />
+            <location filename="../../ui/widgets/gallery_data.py" line="418" />
             <source>Privet</source>
             <translation>Troène</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="475" />
+            <location filename="../../ui/widgets/gallery_data.py" line="490" />
             <source>Pumpkin</source>
             <translation>Citrouille</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="477" />
+            <location filename="../../ui/widgets/gallery_data.py" line="492" />
             <source>Radish</source>
             <translation>Radis</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="623" />
+            <location filename="../../ui/widgets/gallery_data.py" line="638" />
             <source>Rain Barrel</source>
             <translation>Récupérateur d’eau</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="585" />
+            <location filename="../../ui/widgets/gallery_data.py" line="600" />
             <source>Raised Bed</source>
             <translation>Carré potager surélevé</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="398" />
+            <location filename="../../ui/widgets/gallery_data.py" line="413" />
             <source>Raspberry</source>
             <translation>Framboisier</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="327" />
+            <location filename="../../ui/widgets/gallery_data.py" line="342" />
             <source>Rectangle</source>
             <translation>Rectangle</translation>
         </message>
@@ -5582,7 +5640,7 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="397" />
+            <location filename="../../ui/widgets/gallery_data.py" line="412" />
             <source>Rhododendron</source>
             <translation>Rhododendron</translation>
         </message>
@@ -5598,7 +5656,7 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="438" />
+            <location filename="../../ui/widgets/gallery_data.py" line="453" />
             <source>Rose</source>
             <translation>Rosier</translation>
         </message>
@@ -5609,17 +5667,17 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="480" />
+            <location filename="../../ui/widgets/gallery_data.py" line="495" />
             <source>Rosemary</source>
             <translation>Romarin</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="653" />
+            <location filename="../../ui/widgets/gallery_data.py" line="668" />
             <source>Round Container</source>
             <translation>Bac rond</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="350" />
+            <location filename="../../ui/widgets/gallery_data.py" line="365" />
             <source>Round Deciduous</source>
             <translation>Feuillu à port arrondi</translation>
         </message>
@@ -5630,7 +5688,7 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="481" />
+            <location filename="../../ui/widgets/gallery_data.py" line="496" />
             <source>Sage</source>
             <translation>Sauge</translation>
         </message>
@@ -5640,12 +5698,12 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Saguaro</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="537" />
+            <location filename="../../ui/widgets/gallery_data.py" line="552" />
             <source>Sandbox</source>
             <translation>Bac à sable</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="679" />
+            <location filename="../../ui/widgets/gallery_data.py" line="694" />
             <source>Shrubs &amp; Hedges</source>
             <translation>Arbustes et haies</translation>
         </message>
@@ -5656,24 +5714,24 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="479" />
+            <location filename="../../ui/widgets/gallery_data.py" line="494" />
             <source>Spinach</source>
             <translation>Épinard</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="405" />
+            <location filename="../../ui/widgets/gallery_data.py" line="420" />
             <source>Spirea</source>
             <translation>Spirée</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="387" />
+            <location filename="../../ui/widgets/gallery_data.py" line="402" />
             <source>Spreading Shrub</source>
             <translation>Arbuste étalé</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="371" />
+            <location filename="../../ui/widgets/gallery_data.py" line="386" />
             <source>Spruce</source>
             <translation>Épicéa</translation>
         </message>
@@ -5683,18 +5741,18 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Fraisier</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="542" />
+            <location filename="../../ui/widgets/gallery_data.py" line="557" />
             <source>String Lights</source>
             <translation>Guirlande lumineuse</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="682" />
+            <location filename="../../ui/widgets/gallery_data.py" line="697" />
             <source>Structures</source>
             <translation>Constructions</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="438" />
+            <location filename="../../ui/widgets/gallery_data.py" line="453" />
             <source>Sunflower</source>
             <translation>Tournesol</translation>
         </message>
@@ -5724,17 +5782,17 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Patate douce</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="536" />
+            <location filename="../../ui/widgets/gallery_data.py" line="551" />
             <source>Swing</source>
             <translation>Balançoire</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="525" />
+            <location filename="../../ui/widgets/gallery_data.py" line="540" />
             <source>Table (Rect.)</source>
             <translation>Table rect.</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="526" />
+            <location filename="../../ui/widgets/gallery_data.py" line="541" />
             <source>Table (Round)</source>
             <translation>Table ronde</translation>
         </message>
@@ -5744,7 +5802,7 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Haricot tépari</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="570" />
+            <location filename="../../ui/widgets/gallery_data.py" line="585" />
             <source>Terrace/Patio</source>
             <translation>Terrasse / Patio</translation>
         </message>
@@ -5755,7 +5813,7 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="481" />
+            <location filename="../../ui/widgets/gallery_data.py" line="496" />
             <source>Thyme</source>
             <translation>Thym</translation>
         </message>
@@ -5766,33 +5824,33 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="474" />
+            <location filename="../../ui/widgets/gallery_data.py" line="489" />
             <source>Tomato</source>
             <translation>Tomate</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="625" />
+            <location filename="../../ui/widgets/gallery_data.py" line="640" />
             <source>Tool Shed</source>
             <translation>Abri de jardin</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="538" />
+            <location filename="../../ui/widgets/gallery_data.py" line="553" />
             <source>Trampoline</source>
             <translation>Trampoline</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="678" />
+            <location filename="../../ui/widgets/gallery_data.py" line="693" />
             <source>Trees</source>
             <translation>Arbres</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="655" />
+            <location filename="../../ui/widgets/gallery_data.py" line="670" />
             <source>Trellis</source>
             <translation>Treillage</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="439" />
+            <location filename="../../ui/widgets/gallery_data.py" line="454" />
             <source>Tulip</source>
             <translation>Tulipe</translation>
         </message>
@@ -5802,12 +5860,12 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Valériane</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="464" />
+            <location filename="../../ui/widgets/gallery_data.py" line="479" />
             <source>Vegetable</source>
             <translation>Légume</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="681" />
+            <location filename="../../ui/widgets/gallery_data.py" line="696" />
             <source>Vegetables &amp; Herbs</source>
             <translation>Légumes et aromatiques</translation>
         </message>
@@ -5817,34 +5875,34 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Mesquite velouté</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="687" />
+            <location filename="../../ui/widgets/gallery_data.py" line="702" />
             <source>Vertical &amp; Container</source>
             <translation>Culture verticale et en bac</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="403" />
+            <location filename="../../ui/widgets/gallery_data.py" line="418" />
             <source>Viburnum</source>
             <translation>Viorne</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="602" />
+            <location filename="../../ui/widgets/gallery_data.py" line="617" />
             <source>Wall</source>
             <translation>Mur</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="654" />
+            <location filename="../../ui/widgets/gallery_data.py" line="669" />
             <source>Wall Planter</source>
             <translation>Jardinière murale</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="368" />
+            <location filename="../../ui/widgets/gallery_data.py" line="383" />
             <source>Walnut Tree</source>
             <translation>Noyer</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="624" />
+            <location filename="../../ui/widgets/gallery_data.py" line="639" />
             <source>Water Tap</source>
             <translation>Robinet</translation>
         </message>
@@ -5854,24 +5912,24 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Pastèque</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="352" />
+            <location filename="../../ui/widgets/gallery_data.py" line="367" />
             <source>Weeping Tree</source>
             <translation>Arbre pleureur</translation>
         </message>
         <message>
-            <location filename="../../ui/widgets/gallery_data.py" line="627" />
+            <location filename="../../ui/widgets/gallery_data.py" line="642" />
             <source>Wheelbarrow</source>
             <translation>Brouette</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="370" />
+            <location filename="../../ui/widgets/gallery_data.py" line="385" />
             <source>Willow</source>
             <translation>Saule</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="371" />
+            <location filename="../../ui/widgets/gallery_data.py" line="386" />
             <source>Windmill Palm</source>
             <translation>Palmier de Chine</translation>
         </message>
@@ -5882,7 +5940,7 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="446" />
+            <location filename="../../ui/widgets/gallery_data.py" line="461" />
             <source>Wisteria</source>
             <translation>Glycine</translation>
         </message>
@@ -5893,13 +5951,13 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="442" />
+            <location filename="../../ui/widgets/gallery_data.py" line="457" />
             <source>Zinnia</source>
             <translation>Zinnia</translation>
         </message>
         <message>
             <location filename="../../resources/data/plant_species.json" line="1" />
-            <location filename="../../ui/widgets/gallery_data.py" line="475" />
+            <location filename="../../ui/widgets/gallery_data.py" line="490" />
             <source>Zucchini</source>
             <translation>Courgette</translation>
         </message>
@@ -5943,214 +6001,214 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
     <context>
         <name>GardenPlannerApp</name>
         <message>
-            <location filename="../../app/application.py" line="1149" />
+            <location filename="../../app/application.py" line="1153" />
             <source>&amp;3D View</source>
             <translation>Vue &amp;3D</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1528" />
+            <location filename="../../app/application.py" line="1532" />
             <source>&amp;About Open Garden Planner</source>
             <translation>À &amp;propos d’Open Garden Planner</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1452" />
+            <location filename="../../app/application.py" line="1456" />
             <source>&amp;Amendment Plan…</source>
             <translation>Plan d’&amp;amendement…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="691" />
+            <location filename="../../app/application.py" line="695" />
             <location filename="../../ui/reference_points.py" line="443" />
             <source>&amp;Copy</source>
             <translation>&amp;Copier</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1336" />
+            <location filename="../../app/application.py" line="1340" />
             <source>&amp;Dark</source>
             <translation>&amp;Sombre</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="726" />
+            <location filename="../../app/application.py" line="730" />
             <source>&amp;Delete</source>
             <translation>&amp;Supprimer</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="819" />
+            <location filename="../../app/application.py" line="823" />
             <source>&amp;Distribute Horizontal</source>
             <translation>Répartir hori&amp;zontalement</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="386" />
+            <location filename="../../app/application.py" line="390" />
             <source>&amp;Edit</source>
             <translation>&amp;Édition</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="911" />
+            <location filename="../../app/application.py" line="915" />
             <source>&amp;Enable Auto-Save</source>
             <translation>&amp;Activer l’enregistrement automatique</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="587" />
+            <location filename="../../app/application.py" line="591" />
             <source>&amp;Export</source>
             <translation>E&amp;xporter</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="382" />
+            <location filename="../../app/application.py" line="386" />
             <source>&amp;File</source>
             <translation>&amp;Fichier</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="748" />
+            <location filename="../../app/application.py" line="752" />
             <source>&amp;Find &amp;&amp; Replace…</source>
             <translation>Rechercher et remp&amp;lacer…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="982" />
+            <location filename="../../app/application.py" line="986" />
             <source>&amp;Fit to Window</source>
             <translation>Ajuster à la &amp;fenêtre</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="398" />
+            <location filename="../../app/application.py" line="402" />
             <source>&amp;Garden</source>
             <translation>&amp;Jardin</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="402" />
+            <location filename="../../app/application.py" line="406" />
             <source>&amp;Help</source>
             <translation>A&amp;ide</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="487" />
+            <location filename="../../app/application.py" line="491" />
             <source>&amp;Import Background Image...</source>
             <translation>Importer une image de &amp;fond...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1499" />
+            <location filename="../../app/application.py" line="1503" />
             <source>&amp;Keyboard Shortcuts</source>
             <translation>&amp;Raccourcis clavier</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1360" />
+            <location filename="../../app/application.py" line="1364" />
             <source>&amp;Language</source>
             <translation>&amp;Langue</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1325" />
+            <location filename="../../app/application.py" line="1329" />
             <source>&amp;Light</source>
             <translation>&amp;Clair</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1406" />
+            <location filename="../../app/application.py" line="1410" />
             <source>&amp;Manage Custom Plants...</source>
             <translation>Gérer les plantes &amp;personnelles...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="474" />
+            <location filename="../../app/application.py" line="478" />
             <source>&amp;Manage Seasons...</source>
             <translation>&amp;Gérer les saisons...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="409" />
+            <location filename="../../app/application.py" line="413" />
             <source>&amp;New Project</source>
             <translation>&amp;Nouveau projet</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="431" />
+            <location filename="../../app/application.py" line="435" />
             <source>&amp;Open...</source>
             <translation>&amp;Ouvrir...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="703" />
+            <location filename="../../app/application.py" line="707" />
             <source>&amp;Paste</source>
             <translation>C&amp;oller</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="394" />
+            <location filename="../../app/application.py" line="398" />
             <source>&amp;Plants</source>
             <translation>&amp;Plantes</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="636" />
+            <location filename="../../app/application.py" line="640" />
             <source>&amp;Print...</source>
             <translation>&amp;Imprimer...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="667" />
+            <location filename="../../app/application.py" line="671" />
             <source>&amp;Redo</source>
             <translation>&amp;Rétablir</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="447" />
+            <location filename="../../app/application.py" line="451" />
             <source>&amp;Save</source>
             <translation>&amp;Enregistrer</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1392" />
+            <location filename="../../app/application.py" line="1396" />
             <source>&amp;Search Plant Database</source>
             <translation>&amp;Rechercher dans les bases de plantes</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1438" />
+            <location filename="../../app/application.py" line="1442" />
             <source>&amp;Set default soil test…</source>
             <translation>Définir l’analyse du sol par &amp;défaut…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1017" />
+            <location filename="../../app/application.py" line="1021" />
             <source>&amp;Snap to Grid</source>
             <translation>Accrocher à la &amp;grille</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="996" />
+            <location filename="../../app/application.py" line="1000" />
             <source>&amp;Snapping</source>
             <translation>&amp;Accrochage</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1347" />
+            <location filename="../../app/application.py" line="1351" />
             <source>&amp;System</source>
             <translation>S&amp;ystème</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1319" />
+            <location filename="../../app/application.py" line="1323" />
             <source>&amp;Theme</source>
             <translation>&amp;Thème</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="657" />
+            <location filename="../../app/application.py" line="661" />
             <source>&amp;Undo</source>
             <translation>&amp;Annuler</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="390" />
+            <location filename="../../app/application.py" line="394" />
             <source>&amp;View</source>
             <translation>&amp;Affichage</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6179" />
-            <location filename="../../app/application.py" line="6181" />
+            <location filename="../../app/application.py" line="6188" />
+            <location filename="../../app/application.py" line="6190" />
             <source>1 object selected</source>
             <translation>1 objet sélectionné</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6174" />
+            <location filename="../../app/application.py" line="6183" />
             <source>1 object | Area: {area} | Perimeter: {perimeter}</source>
             <translation>1 objet | Surface : {area} | Périmètre : {perimeter}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6022" />
+            <location filename="../../app/application.py" line="6031" />
             <source>&lt;h3&gt;Data Sources &amp; Licenses&lt;/h3&gt;</source>
             <translation>&lt;h3&gt;Sources des données et licences&lt;/h3&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6044" />
+            <location filename="../../app/application.py" line="6053" />
             <source>&lt;h4&gt;Bundled data&lt;/h4&gt;</source>
             <translation>&lt;h4&gt;Données intégrées&lt;/h4&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6082" />
+            <location filename="../../app/application.py" line="6091" />
             <source>&lt;h4&gt;Icons&lt;/h4&gt;</source>
             <translation>&lt;h4&gt;Icônes&lt;/h4&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6024" />
+            <location filename="../../app/application.py" line="6033" />
             <source>&lt;h4&gt;Online plant databases&lt;/h4&gt;</source>
             <translation>&lt;h4&gt;Bases de plantes en ligne&lt;/h4&gt;</translation>
         </message>
@@ -6159,37 +6217,37 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation type="vanished">&lt;li&gt;&lt;b&gt;Espèces du bas désert d'Arizona&lt;/b&gt; — 41 fiches compilées à la main par un contributeur à partir de connaissances horticoles générales, non vérifiées par rapport à une référence citée. Les fonctions de fixation de l'azote citent leurs propres sources (documentation : PROVENANCE.md).&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6069" />
+            <location filename="../../app/application.py" line="6078" />
             <source>&lt;li&gt;&lt;b&gt;Arizona lower-desert species&lt;/b&gt; — 41 records hand-compiled by a contributor. Soil pH, hardiness zone, mature size, water, pollination and days to maturity are cited per species (University of Arizona Extension, Arizona-Sonora Desert Museum, Arizona Municipal Water Users Association, USDA PLANTS, a few other extension pages) or marked uncertain; all other fields are not verified against a cited reference. Nitrogen-fixer functions cite their own sources (docs: PROVENANCE.md).&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Espèces du bas désert d'Arizona&lt;/b&gt; — 41 fiches compilées à la main par un contributeur. Le pH du sol, la zone de rusticité, la taille adulte, les besoins en eau, la pollinisation et les jours jusqu'à maturité sont cités par espèce (University of Arizona Extension, Arizona-Sonora Desert Museum, Arizona Municipal Water Users Association, USDA PLANTS, quelques autres pages d'extension) ou marqués comme incertains ; les autres champs ne sont pas vérifiés par une source citée. Les fonctions de fixation de l'azote citent leurs propres sources (documentation : PROVENANCE.md).&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6052" />
+            <location filename="../../app/application.py" line="6061" />
             <source>&lt;li&gt;&lt;b&gt;Companion planting&lt;/b&gt; — RHS Companion Planting guide, Louise Riotte 'Carrots Love Tomatoes', Rodale's 'Companion Planting for Vegetables'&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Compagnonnage&lt;/b&gt; — guide RHS Companion Planting, « Carrots Love Tomatoes » de Louise Riotte, « Companion Planting for Vegetables » de Rodale&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6038" />
+            <location filename="../../app/application.py" line="6047" />
             <source>&lt;li&gt;&lt;b&gt;Perenual&lt;/b&gt; — &lt;a href='https://perenual.com'&gt;perenual.com&lt;/a&gt;&lt;br&gt;Free for personal and commercial use.&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Perenual&lt;/b&gt; — &lt;a href='https://perenual.com'&gt;perenual.com&lt;/a&gt;&lt;br&gt;Utilisation personnelle et commerciale gratuite.&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6026" />
+            <location filename="../../app/application.py" line="6035" />
             <source>&lt;li&gt;&lt;b&gt;Permapeople&lt;/b&gt; — &lt;a href='https://permapeople.org'&gt;permapeople.org&lt;/a&gt;&lt;br&gt;License: CC BY-SA 4.0 (Creative Commons Attribution-ShareAlike 4.0)&lt;br&gt;Data is curated from public horticultural sources and available under a share-alike license.&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Permapeople&lt;/b&gt; — &lt;a href='https://permapeople.org'&gt;permapeople.org&lt;/a&gt;&lt;br&gt;Licence : CC BY-SA 4.0 (Creative Commons Attribution - Partage dans les mêmes conditions 4.0)&lt;br&gt;Données issues de sources horticoles publiques, sous licence avec partage dans les mêmes conditions.&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6057" />
+            <location filename="../../app/application.py" line="6066" />
             <source>&lt;li&gt;&lt;b&gt;Seed viability&lt;/b&gt; — Oregon State University Extension, Johnny's Selected Seeds, Mother Earth News, RHS&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Viabilité des semences&lt;/b&gt; — Oregon State University Extension, Johnny’s Selected Seeds, Mother Earth News, RHS&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6061" />
+            <location filename="../../app/application.py" line="6070" />
             <source>&lt;li&gt;&lt;b&gt;Soil amendments&lt;/b&gt; — Rodale, RHS, USDA Extension&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Amendements du sol&lt;/b&gt; — Rodale, RHS, USDA Extension&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6046" />
+            <location filename="../../app/application.py" line="6055" />
             <source>&lt;li&gt;&lt;b&gt;Species database&lt;/b&gt; — RHS, Cornell University, Royal Botanic Gardens Kew, USDA/GRIN-Global, University of Minnesota, Oregon State University (all species except the Arizona lower-desert set below)&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Base des espèces&lt;/b&gt; — RHS, Cornell University, Royal Botanic Gardens Kew, USDA/GRIN-Global, University of Minnesota, Oregon State University (toutes les espèces sauf celles du bas désert d'Arizona, voir ci-dessous)&lt;/li&gt;</translation>
         </message>
@@ -6198,74 +6256,74 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation type="vanished">&lt;li&gt;&lt;b&gt;Base des espèces&lt;/b&gt; — RHS, Cornell University, Royal Botanic Gardens Kew, USDA/GRIN-Global, University of Minnesota, Oregon State University&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6084" />
+            <location filename="../../app/application.py" line="6093" />
             <source>&lt;li&gt;&lt;b&gt;Tabler Icons&lt;/b&gt; — MIT License&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Tabler Icons&lt;/b&gt; — licence MIT&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6033" />
+            <location filename="../../app/application.py" line="6042" />
             <source>&lt;li&gt;&lt;b&gt;Trefle&lt;/b&gt; — &lt;a href='https://trefle.io'&gt;trefle.io&lt;/a&gt;&lt;br&gt;Attribution required per their API terms of service.&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Trefle&lt;/b&gt; — &lt;a href='https://trefle.io'&gt;trefle.io&lt;/a&gt;&lt;br&gt;Attribution requise selon les conditions d’utilisation de son API.&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6085" />
+            <location filename="../../app/application.py" line="6094" />
             <source>&lt;li&gt;&lt;b&gt;UI icons&lt;/b&gt; — GPLv3 (original work)&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Icônes de l’interface&lt;/b&gt; — GPLv3 (création originale)&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6064" />
+            <location filename="../../app/application.py" line="6073" />
             <source>&lt;li&gt;&lt;b&gt;USDA PLANTS symbols&lt;/b&gt; — USDA, NRCS. The PLANTS Database, &lt;a href='https://plants.usda.gov'&gt;plants.usda.gov&lt;/a&gt;. Public domain.&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Symboles USDA PLANTS&lt;/b&gt; — USDA, NRCS. The PLANTS Database, &lt;a href='https://plants.usda.gov'&gt;plants.usda.gov&lt;/a&gt;. Domaine public.&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6087" />
+            <location filename="../../app/application.py" line="6096" />
             <source>&lt;p&gt;All bundled data files are licensed under CC BY-SA 4.0. See &lt;code&gt;resources/data/PROVENANCE.md&lt;/code&gt; for details.&lt;/p&gt;</source>
             <translation>&lt;p&gt;Tous les fichiers de données intégrés sont sous licence CC BY-SA 4.0. Voir &lt;code&gt;resources/data/PROVENANCE.md&lt;/code&gt; pour les détails.&lt;/p&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6023" />
+            <location filename="../../app/application.py" line="6032" />
             <source>&lt;p&gt;Open Garden Planner uses data from the following sources:&lt;/p&gt;</source>
             <translation>&lt;p&gt;Open Garden Planner utilise les données des sources suivantes :&lt;/p&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5971" />
+            <location filename="../../app/application.py" line="5980" />
             <source>&lt;p&gt;Precision garden planning for passionate gardeners.&lt;/p&gt;&lt;p&gt;Free and open source under GPLv3.&lt;/p&gt;</source>
             <translation>&lt;p&gt;Planification précise du jardin pour les jardiniers passionnés.&lt;/p&gt;&lt;p&gt;Logiciel libre et gratuit sous GPLv3.&lt;/p&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5967" />
+            <location filename="../../app/application.py" line="5976" />
             <source>&lt;p&gt;Version {v}&lt;/p&gt;</source>
             <translation>&lt;p&gt;Version {v}&lt;/p&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6706" />
-            <location filename="../../app/application.py" line="6708" />
+            <location filename="../../app/application.py" line="6715" />
+            <location filename="../../app/application.py" line="6717" />
             <source>A kit level is outside its scale</source>
             <translation>Un niveau du kit est hors de son échelle</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6696" />
+            <location filename="../../app/application.py" line="6705" />
             <source>A laboratory reading is not one the dialog stores</source>
             <translation>Une mesure de laboratoire n'est pas l'une de celles que le dialogue enregistre</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6698" />
-            <location filename="../../app/application.py" line="6701" />
+            <location filename="../../app/application.py" line="6707" />
+            <location filename="../../app/application.py" line="6710" />
             <source>A laboratory reading must be a number from 0 to 100000 ppm</source>
             <translation>Une mesure de laboratoire doit être un nombre de 0 à 100000 ppm</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5410" />
+            <location filename="../../app/application.py" line="5414" />
             <source>A layer name must contain at least one character</source>
             <translation>Le nom d'un calque doit contenir au moins un caractère</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5416" />
+            <location filename="../../app/application.py" line="5420" />
             <source>A plan always keeps at least one layer</source>
             <translation>Un plan conserve toujours au moins un calque</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2754" />
+            <location filename="../../app/application.py" line="2758" />
             <source>A recovery file for an unsaved project was found from {timestamp}.
 
 Would you like to recover this file?</source>
@@ -6274,7 +6332,7 @@ Would you like to recover this file?</source>
 Voulez-vous le récupérer ?</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2748" />
+            <location filename="../../app/application.py" line="2752" />
             <source>A recovery file was found from {timestamp}.
 
 Original project: {original_file}
@@ -6287,32 +6345,32 @@ Projet d’origine : {original_file}
 Voulez-vous le récupérer ?</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6290" />
+            <location filename="../../app/application.py" line="6299" />
             <source>API key missing</source>
             <translation>Clé API manquante</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1539" />
+            <location filename="../../app/application.py" line="1543" />
             <source>About &amp;Qt</source>
             <translation>À propos de &amp;Qt</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5937" />
+            <location filename="../../app/application.py" line="5946" />
             <source>About Open Garden Planner</source>
             <translation>À propos d’Open Garden Planner</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1533" />
+            <location filename="../../app/application.py" line="1537" />
             <source>About this application</source>
             <translation>À propos de cette application</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2487" />
+            <location filename="../../app/application.py" line="2491" />
             <source>Active Pest/Disease Issues</source>
             <translation>Ravageurs et maladies actifs</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1592" />
+            <location filename="../../app/application.py" line="1596" />
             <source>Active tool</source>
             <translation>Outil actif</translation>
         </message>
@@ -6332,207 +6390,207 @@ Voulez-vous le récupérer ?</translation>
             <translation>API pour agents : port {port} déjà utilisé</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="765" />
+            <location filename="../../app/application.py" line="769" />
             <source>Ali&amp;gn &amp;&amp; Distribute</source>
             <translation>Ali&amp;gner et répartir</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="793" />
+            <location filename="../../app/application.py" line="797" />
             <source>Align &amp;Bottom</source>
             <translation>Aligner en &amp;bas</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="769" />
+            <location filename="../../app/application.py" line="773" />
             <source>Align &amp;Left</source>
             <translation>Aligner à &amp;gauche</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="777" />
+            <location filename="../../app/application.py" line="781" />
             <source>Align &amp;Right</source>
             <translation>Aligner à &amp;droite</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="785" />
+            <location filename="../../app/application.py" line="789" />
             <source>Align &amp;Top</source>
             <translation>Aligner en &amp;haut</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="801" />
+            <location filename="../../app/application.py" line="805" />
             <source>Align Center &amp;Horizontally</source>
             <translation>Centrer h&amp;orizontalement</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="809" />
+            <location filename="../../app/application.py" line="813" />
             <source>Align Center &amp;Vertically</source>
             <translation>Centrer &amp;verticalement</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="804" />
+            <location filename="../../app/application.py" line="808" />
             <source>Align selected objects to horizontal center</source>
             <translation>Centrer horizontalement les objets sélectionnés</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="796" />
+            <location filename="../../app/application.py" line="800" />
             <source>Align selected objects to the bottom edge</source>
             <translation>Aligner les objets sélectionnés sur le bord inférieur</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="772" />
+            <location filename="../../app/application.py" line="776" />
             <source>Align selected objects to the left edge</source>
             <translation>Aligner les objets sélectionnés sur le bord gauche</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="780" />
+            <location filename="../../app/application.py" line="784" />
             <source>Align selected objects to the right edge</source>
             <translation>Aligner les objets sélectionnés sur le bord droit</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="788" />
+            <location filename="../../app/application.py" line="792" />
             <source>Align selected objects to the top edge</source>
             <translation>Aligner les objets sélectionnés sur le bord supérieur</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="812" />
+            <location filename="../../app/application.py" line="816" />
             <source>Align selected objects to vertical center</source>
             <translation>Centrer verticalement les objets sélectionnés</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1426" />
+            <location filename="../../app/application.py" line="1430" />
             <source>Analyse the whole plan for companion planting compatibility</source>
             <translation>Analyser la compatibilité de compagnonnage de l’ensemble du plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6270" />
+            <location filename="../../app/application.py" line="6279" />
             <source>Another plan was opened while the picture was fetched; nothing changed.</source>
             <translation>Un autre plan a été ouvert pendant la récupération de l'image ; rien n'a été modifié.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="835" />
+            <location filename="../../app/application.py" line="839" />
             <source>Arra&amp;nge</source>
             <translation>Orga&amp;niser</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="906" />
+            <location filename="../../app/application.py" line="910" />
             <source>Auto-&amp;Save</source>
             <translation>Enregistrement automati&amp;que</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4192" />
+            <location filename="../../app/application.py" line="4196" />
             <source>Auto-save disabled</source>
             <translation>Enregistrement automatique désactivé</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4190" />
+            <location filename="../../app/application.py" line="4194" />
             <source>Auto-save enabled</source>
             <translation>Enregistrement automatique activé</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2710" />
+            <location filename="../../app/application.py" line="2714" />
             <source>Auto-save failed: {error}</source>
             <translation>Échec de l’enregistrement automatique : {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4204" />
+            <location filename="../../app/application.py" line="4208" />
             <source>Auto-save interval set to {n} minute(s)</source>
             <translation>Intervalle d’enregistrement automatique : {n} minute(s)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2701" />
+            <location filename="../../app/application.py" line="2705" />
             <source>Auto-saved</source>
             <translation>Enregistré automatiquement</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="852" />
+            <location filename="../../app/application.py" line="856" />
             <source>Bring F&amp;orward</source>
             <translation>A&amp;vancer d’un plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="859" />
+            <location filename="../../app/application.py" line="863" />
             <source>Bring the selected objects one step forward</source>
             <translation>Avancer les objets sélectionnés d’un plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="846" />
+            <location filename="../../app/application.py" line="850" />
             <source>Bring the selected objects to the front of their layer</source>
             <translation>Mettre les objets sélectionnés au premier plan de leur calque</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="839" />
+            <location filename="../../app/application.py" line="843" />
             <source>Bring to &amp;Front</source>
             <translation>Mettre au &amp;premier plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3674" />
+            <location filename="../../app/application.py" line="3678" />
             <source>CSV Spreadsheet (*.csv);;All Files (*)</source>
             <translation>Tableur CSV (*.csv);;Tous les fichiers (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3878" />
+            <location filename="../../app/application.py" line="3882" />
             <source>Cancel</source>
             <translation>Annuler</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5514" />
+            <location filename="../../app/application.py" line="5518" />
             <source>Cannot delete the layer because its replacement layer is locked.</source>
             <translation>Impossible de supprimer le calque car son calque de remplacement est verrouillé.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="894" />
+            <location filename="../../app/application.py" line="898" />
             <source>Canvas Si&amp;ze...</source>
             <translation>&amp;Dimensions du plan...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3078" />
+            <location filename="../../app/application.py" line="3082" />
             <source>Canvas Size</source>
             <translation>Dimensions du plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3102" />
+            <location filename="../../app/application.py" line="3106" />
             <source>Canvas resized to {width} x {height}</source>
             <translation>Canevas redimensionné à {width} x {height}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1421" />
+            <location filename="../../app/application.py" line="1425" />
             <source>Check &amp;Companion Planting...</source>
             <translation>Vérifier le &amp;compagnonnage...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="562" />
+            <location filename="../../app/application.py" line="566" />
             <source>Clear Georeference</source>
             <translation>Effacer la géoréférence</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3379" />
+            <location filename="../../app/application.py" line="3383" />
             <source>Clear Recent Projects</source>
             <translation>Effacer les projets récents</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2468" />
+            <location filename="../../app/application.py" line="2472" />
             <source>Companion Planting</source>
             <translation>Compagnonnage</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="955" />
+            <location filename="../../app/application.py" line="959" />
             <source>Configure application settings and API keys</source>
             <translation>Configurer les réglages de l’application et les clés API</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1511" />
+            <location filename="../../app/application.py" line="1515" />
             <source>Connect AI Assistant…</source>
             <translation>Connecter un assistant IA…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2410" />
+            <location filename="../../app/application.py" line="2414" />
             <source>Constraints</source>
             <translation>Contraintes</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="697" />
+            <location filename="../../app/application.py" line="701" />
             <source>Copy selected objects</source>
             <translation>Copier les objets sélectionnés</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3204" />
+            <location filename="../../app/application.py" line="3208" />
             <source>Could not write to this location. Check that the folder is writable.
 
 Details: {error}</source>
@@ -6541,469 +6599,469 @@ Details: {error}</source>
 Détails : {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="412" />
+            <location filename="../../app/application.py" line="416" />
             <source>Create a new garden project</source>
             <translation>Créer un nouveau projet de jardin</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="479" />
+            <location filename="../../app/application.py" line="483" />
             <source>Create a new season or switch between seasons</source>
             <translation>Créer une saison ou changer de saison</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2477" />
+            <location filename="../../app/application.py" line="2481" />
             <source>Crop Rotation</source>
             <translation>Rotation des cultures</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="679" />
+            <location filename="../../app/application.py" line="683" />
             <source>Cu&amp;t</source>
             <translation>Co&amp;uper</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1610" />
-            <location filename="../../app/application.py" line="7199" />
+            <location filename="../../app/application.py" line="1614" />
+            <location filename="../../app/application.py" line="7212" />
             <source>Current season year — use File &gt; Manage Seasons to configure</source>
             <translation>Année de la saison actuelle — configurer via Fichier &gt; Gérer les saisons</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1559" />
+            <location filename="../../app/application.py" line="1563" />
             <source>Cursor position</source>
             <translation>Position du curseur</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1568" />
+            <location filename="../../app/application.py" line="1572" />
             <source>Cursor position as latitude, longitude</source>
             <translation>Position du curseur en latitude et longitude</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="685" />
+            <location filename="../../app/application.py" line="689" />
             <source>Cut selected objects</source>
             <translation>Couper les objets sélectionnés</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="827" />
+            <location filename="../../app/application.py" line="831" />
             <source>D&amp;istribute Vertical</source>
             <translation>Répartir v&amp;erticalement</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3764" />
-            <location filename="../../app/application.py" line="3819" />
+            <location filename="../../app/application.py" line="3768" />
+            <location filename="../../app/application.py" line="3823" />
             <source>DXF Files (*.dxf);;All Files (*)</source>
             <translation>Fichiers DXF (*.dxf);;Tous les fichiers (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5990" />
-            <location filename="../../app/application.py" line="6007" />
+            <location filename="../../app/application.py" line="5999" />
+            <location filename="../../app/application.py" line="6016" />
             <source>Data Sources &amp;&amp; Licenses</source>
             <translation>Sources des données et licences</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2416" />
+            <location filename="../../app/application.py" line="2420" />
             <source>Delete all constraints</source>
             <translation>Supprimer toutes les contraintes</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7021" />
+            <location filename="../../app/application.py" line="7030" />
             <source>Delete journal note</source>
             <translation>Supprimer la note du journal</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="728" />
+            <location filename="../../app/application.py" line="732" />
             <source>Delete selected objects</source>
             <translation>Supprimer les objets sélectionnés</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7022" />
+            <location filename="../../app/application.py" line="7031" />
             <source>Delete this journal note?</source>
             <translation>Supprimer cette note du journal ?</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2529" />
+            <location filename="../../app/application.py" line="2533" />
             <source>Diagnostics</source>
             <translation>Diagnostics</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="822" />
+            <location filename="../../app/application.py" line="826" />
             <source>Distribute selected objects with equal horizontal spacing</source>
             <translation>Répartir les objets sélectionnés avec un espacement horizontal égal</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="830" />
+            <location filename="../../app/application.py" line="834" />
             <source>Distribute selected objects with equal vertical spacing</source>
             <translation>Répartir les objets sélectionnés avec un espacement vertical égal</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3951" />
+            <location filename="../../app/application.py" line="3955" />
             <source>Do you want to save changes before proceeding?</source>
             <translation>Voulez-vous enregistrer les modifications avant de continuer ?</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="715" />
+            <location filename="../../app/application.py" line="719" />
             <source>Dupl&amp;icate</source>
             <translation>Dupl&amp;iquer</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="721" />
+            <location filename="../../app/application.py" line="725" />
             <source>Duplicate selected objects</source>
             <translation>Dupliquer les objets sélectionnés</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="646" />
+            <location filename="../../app/application.py" line="650" />
             <source>E&amp;xit</source>
             <translation>&amp;Quitter</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1129" />
+            <location filename="../../app/application.py" line="1133" />
             <source>Enable &amp;Dynamic Input</source>
             <translation>Activer la saisie &amp;dynamique</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="917" />
+            <location filename="../../app/application.py" line="921" />
             <source>Enable or disable automatic saving</source>
             <translation>Activer ou désactiver l’enregistrement automatique</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6733" />
+            <location filename="../../app/application.py" line="6742" />
             <source>Enter a pH or a kit level, within its scale, to save this as a kit record</source>
             <translation>Saisissez un pH ou un niveau du kit, dans son échelle, pour l'enregistrer comme relevé de kit</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6694" />
+            <location filename="../../app/application.py" line="6703" />
             <source>Enter at least one laboratory reading in ppm</source>
             <translation>Saisissez au moins une mesure de laboratoire en ppm</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2977" />
-            <location filename="../../app/application.py" line="3190" />
-            <location filename="../../app/application.py" line="3193" />
-            <location filename="../../app/application.py" line="3432" />
-            <location filename="../../app/application.py" line="3435" />
-            <location filename="../../app/application.py" line="3503" />
-            <location filename="../../app/application.py" line="3506" />
-            <location filename="../../app/application.py" line="3538" />
+            <location filename="../../app/application.py" line="2981" />
+            <location filename="../../app/application.py" line="3194" />
+            <location filename="../../app/application.py" line="3197" />
+            <location filename="../../app/application.py" line="3436" />
+            <location filename="../../app/application.py" line="3439" />
+            <location filename="../../app/application.py" line="3507" />
+            <location filename="../../app/application.py" line="3510" />
             <location filename="../../app/application.py" line="3542" />
-            <location filename="../../app/application.py" line="6248" />
-            <location filename="../../app/application.py" line="7258" />
+            <location filename="../../app/application.py" line="3546" />
+            <location filename="../../app/application.py" line="6257" />
+            <location filename="../../app/application.py" line="7271" />
             <source>Error</source>
             <translation>Erreur</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3445" />
+            <location filename="../../app/application.py" line="3449" />
             <source>Examples &amp; templates</source>
             <translation>Exemples et modèles</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="648" />
+            <location filename="../../app/application.py" line="652" />
             <source>Exit the application</source>
             <translation>Quitter l’application</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3618" />
-            <location filename="../../app/application.py" line="3623" />
-            <location filename="../../app/application.py" line="3659" />
-            <location filename="../../app/application.py" line="3664" />
-            <location filename="../../app/application.py" line="3705" />
-            <location filename="../../app/application.py" line="3712" />
-            <location filename="../../app/application.py" line="3836" />
-            <location filename="../../app/application.py" line="3843" />
-            <location filename="../../app/application.py" line="3920" />
-            <location filename="../../app/application.py" line="3928" />
+            <location filename="../../app/application.py" line="3622" />
+            <location filename="../../app/application.py" line="3627" />
+            <location filename="../../app/application.py" line="3663" />
+            <location filename="../../app/application.py" line="3668" />
+            <location filename="../../app/application.py" line="3709" />
+            <location filename="../../app/application.py" line="3716" />
+            <location filename="../../app/application.py" line="3840" />
+            <location filename="../../app/application.py" line="3847" />
+            <location filename="../../app/application.py" line="3924" />
+            <location filename="../../app/application.py" line="3932" />
             <source>Export Error</source>
             <translation>Erreur d’export</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="623" />
+            <location filename="../../app/application.py" line="627" />
             <source>Export PDF &amp;Report...</source>
             <translation>Exporter un &amp;rapport PDF...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3863" />
+            <location filename="../../app/application.py" line="3867" />
             <source>Export PDF Report</source>
             <translation>Exporter un rapport PDF</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="607" />
+            <location filename="../../app/application.py" line="611" />
             <source>Export Plant List as &amp;CSV...</source>
             <translation>Exporter la liste de plantes en &amp;CSV...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3672" />
+            <location filename="../../app/application.py" line="3676" />
             <source>Export Plant List as CSV</source>
             <translation>Exporter la liste de plantes en CSV</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="610" />
+            <location filename="../../app/application.py" line="614" />
             <source>Export all plants to a CSV spreadsheet</source>
             <translation>Exporter toutes les plantes vers un tableur CSV</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="591" />
+            <location filename="../../app/application.py" line="595" />
             <source>Export as &amp;PNG...</source>
             <translation>Exporter en &amp;PNG...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="599" />
+            <location filename="../../app/application.py" line="603" />
             <source>Export as &amp;SVG...</source>
             <translation>Exporter en &amp;SVG...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="615" />
+            <location filename="../../app/application.py" line="619" />
             <source>Export as D&amp;XF...</source>
             <translation>Exporter en D&amp;XF...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3817" />
+            <location filename="../../app/application.py" line="3821" />
             <source>Export as DXF</source>
             <translation>Exporter en DXF</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3589" />
+            <location filename="../../app/application.py" line="3593" />
             <source>Export as PNG</source>
             <translation>Exporter en PNG</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3631" />
+            <location filename="../../app/application.py" line="3635" />
             <source>Export as SVG</source>
             <translation>Exporter en SVG</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="618" />
+            <location filename="../../app/application.py" line="622" />
             <source>Export the plan as a DXF file for CAD software</source>
             <translation>Exporter le plan en fichier DXF pour un logiciel de CAO</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="594" />
+            <location filename="../../app/application.py" line="598" />
             <source>Export the plan as a PNG image</source>
             <translation>Exporter le plan en image PNG</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="602" />
+            <location filename="../../app/application.py" line="606" />
             <source>Export the plan as an SVG vector file</source>
             <translation>Exporter le plan en fichier vectoriel SVG</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3700" />
+            <location filename="../../app/application.py" line="3704" />
             <source>Exported {count} plant(s) to: {path}</source>
             <translation>{count} plante(s) exportée(s) vers : {path}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3612" />
-            <location filename="../../app/application.py" line="3653" />
-            <location filename="../../app/application.py" line="3831" />
-            <location filename="../../app/application.py" line="3913" />
+            <location filename="../../app/application.py" line="3616" />
+            <location filename="../../app/application.py" line="3657" />
+            <location filename="../../app/application.py" line="3835" />
+            <location filename="../../app/application.py" line="3917" />
             <source>Exported: {path}</source>
             <translation>Exporté : {path}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7259" />
+            <location filename="../../app/application.py" line="7272" />
             <source>Failed to create season file:
 {error}</source>
             <translation>Impossible de créer le fichier de saison :
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3837" />
-            <location filename="../../app/application.py" line="3843" />
+            <location filename="../../app/application.py" line="3841" />
+            <location filename="../../app/application.py" line="3847" />
             <source>Failed to export DXF:
 {error}</source>
             <translation>Impossible d’exporter le DXF :
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3921" />
-            <location filename="../../app/application.py" line="3929" />
+            <location filename="../../app/application.py" line="3925" />
+            <location filename="../../app/application.py" line="3933" />
             <source>Failed to export PDF report:
 {error}</source>
             <translation>Impossible d’exporter le rapport PDF :
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3618" />
-            <location filename="../../app/application.py" line="3623" />
+            <location filename="../../app/application.py" line="3622" />
+            <location filename="../../app/application.py" line="3627" />
             <source>Failed to export PNG:
 {error}</source>
             <translation>Impossible d’exporter le PNG :
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3659" />
-            <location filename="../../app/application.py" line="3664" />
+            <location filename="../../app/application.py" line="3663" />
+            <location filename="../../app/application.py" line="3668" />
             <source>Failed to export SVG:
 {error}</source>
             <translation>Impossible d’exporter le SVG :
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3706" />
-            <location filename="../../app/application.py" line="3712" />
+            <location filename="../../app/application.py" line="3710" />
+            <location filename="../../app/application.py" line="3716" />
             <source>Failed to export plant list:
 {error}</source>
             <translation>Impossible d’exporter la liste de plantes :
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3789" />
-            <location filename="../../app/application.py" line="3796" />
+            <location filename="../../app/application.py" line="3793" />
+            <location filename="../../app/application.py" line="3800" />
             <source>Failed to import DXF:
 {error}</source>
             <translation>Impossible d’importer le DXF :
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6249" />
+            <location filename="../../app/application.py" line="6258" />
             <source>Failed to import image:
 {error}</source>
             <translation>Impossible d’importer l’image :
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3190" />
-            <location filename="../../app/application.py" line="3193" />
-            <location filename="../../app/application.py" line="3433" />
-            <location filename="../../app/application.py" line="3436" />
+            <location filename="../../app/application.py" line="3194" />
+            <location filename="../../app/application.py" line="3197" />
+            <location filename="../../app/application.py" line="3437" />
+            <location filename="../../app/application.py" line="3440" />
             <source>Failed to open file:
 {error}</source>
             <translation>Impossible d’ouvrir le fichier :
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3751" />
+            <location filename="../../app/application.py" line="3755" />
             <source>Failed to print:
 {error}</source>
             <translation>Échec de l’impression :
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2826" />
+            <location filename="../../app/application.py" line="2830" />
             <source>Failed to recover from auto-save:
 {error}</source>
             <translation>Impossible de récupérer la sauvegarde automatique :
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3504" />
-            <location filename="../../app/application.py" line="3507" />
-            <location filename="../../app/application.py" line="3538" />
+            <location filename="../../app/application.py" line="3508" />
+            <location filename="../../app/application.py" line="3511" />
             <location filename="../../app/application.py" line="3542" />
+            <location filename="../../app/application.py" line="3546" />
             <source>Failed to save file:
 {error}</source>
             <translation>Impossible d’enregistrer le fichier :
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3371" />
+            <location filename="../../app/application.py" line="3375" />
             <source>File not found: {path}</source>
             <translation>Fichier introuvable : {path}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2435" />
+            <location filename="../../app/application.py" line="2439" />
             <source>Find Plants</source>
             <translation>Rechercher des plantes</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="757" />
+            <location filename="../../app/application.py" line="761" />
             <source>Find and replace objects by name, type, layer or species</source>
             <translation>Rechercher et remplacer les objets par nom, type, calque ou espèce</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7175" />
+            <location filename="../../app/application.py" line="7188" />
             <source>First fall frost</source>
             <translation>Première gelée d’automne</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="986" />
+            <location filename="../../app/application.py" line="990" />
             <source>Fit the entire canvas in the window</source>
             <translation>Ajuster l’ensemble du plan à la fenêtre</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1353" />
+            <location filename="../../app/application.py" line="1357" />
             <source>Follow system color scheme preference</source>
             <translation>Suivre le thème de couleurs du système</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2148" />
+            <location filename="../../app/application.py" line="2152" />
             <source>Frost alert — click to view details in Planting Calendar</source>
             <translation>Alerte gel : cliquer pour les détails du calendrier de plantation</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1304" />
+            <location filename="../../app/application.py" line="1308" />
             <source>Fullscreen &amp;Preview</source>
             <translation>Aperçu plein é&amp;cran</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6138" />
+            <location filename="../../app/application.py" line="6147" />
             <source>GPS: {position}</source>
             <translation>GPS : {position}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1602" />
-            <location filename="../../app/application.py" line="7154" />
+            <location filename="../../app/application.py" line="1606" />
+            <location filename="../../app/application.py" line="7167" />
             <source>Garden GPS location — use File &gt; Set Garden Location to configure</source>
             <translation>Position GPS du jardin — configurer via Fichier &gt; Définir la position du jardin</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2497" />
+            <location filename="../../app/application.py" line="2501" />
             <source>Garden Journal</source>
             <translation>Journal du jardin</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2062" />
+            <location filename="../../app/application.py" line="2066" />
             <source>Garden Plan</source>
             <translation>Plan du jardin</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1599" />
+            <location filename="../../app/application.py" line="1603" />
             <source>Garden location</source>
             <translation>Position du jardin</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6408" />
+            <location filename="../../app/application.py" line="6417" />
             <source>Garden location updated</source>
             <translation>Position du jardin mise à jour</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="626" />
+            <location filename="../../app/application.py" line="630" />
             <source>Generate a multi-page PDF report of the garden plan</source>
             <translation>Générer un rapport PDF de plusieurs pages du plan du jardin</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1477" />
+            <location filename="../../app/application.py" line="1481" />
             <source>Generate a shopping list of plants, seeds, and materials</source>
             <translation>Générer une liste d’achats de plantes, semences et matériaux</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3878" />
+            <location filename="../../app/application.py" line="3882" />
             <source>Generating PDF…</source>
             <translation>Génération du PDF…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6502" />
+            <location filename="../../app/application.py" line="6511" />
             <source>Georeference cleared</source>
             <translation>Géoréférence effacée</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6482" />
+            <location filename="../../app/application.py" line="6491" />
             <source>Georeference set</source>
             <translation>Géoréférence définie</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2098" />
+            <location filename="../../app/application.py" line="2102" />
             <source>Harvest</source>
             <translation>Récolte</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6815" />
+            <location filename="../../app/application.py" line="6824" />
             <source>Harvest recorded</source>
             <translation>Récolte enregistrée</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1233" />
+            <location filename="../../app/application.py" line="1237" />
             <source>Highlight compatible and incompatible plants near the selected plant</source>
             <translation>Mettre en évidence les plantes compatibles et incompatibles à proximité de la plante sélectionnée</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6224" />
+            <location filename="../../app/application.py" line="6233" />
             <source>Images (*.png *.jpg *.jpeg *.tif *.tiff *.bmp);;All Files (*)</source>
             <translation>Images (*.png *.jpg *.jpeg *.tif *.tiff *.bmp);;Tous les fichiers (*)</translation>
         </message>
@@ -7012,63 +7070,63 @@ Détails : {error}</translation>
             <translation type="vanished">Images (*.png *.jpg *.jpeg *.tiff *.bmp);;Tous les fichiers (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="513" />
+            <location filename="../../app/application.py" line="517" />
             <source>Import &amp;DXF...</source>
             <translation>Importer un &amp;DXF...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6222" />
+            <location filename="../../app/application.py" line="6231" />
             <source>Import Background Image</source>
             <translation>Importer une image de fond</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3762" />
+            <location filename="../../app/application.py" line="3766" />
             <source>Import DXF</source>
             <translation>Importer un DXF</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3789" />
-            <location filename="../../app/application.py" line="3796" />
+            <location filename="../../app/application.py" line="3793" />
+            <location filename="../../app/application.py" line="3800" />
             <source>Import Error</source>
             <translation>Erreur d’import</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="516" />
+            <location filename="../../app/application.py" line="520" />
             <source>Import a DXF CAD file onto the canvas</source>
             <translation>Importer un fichier CAO DXF dans le plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="492" />
+            <location filename="../../app/application.py" line="496" />
             <source>Import a background image (satellite photo, etc.)</source>
             <translation>Importer une image de fond (photo satellite, etc.)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3802" />
+            <location filename="../../app/application.py" line="3806" />
             <source>Imported {n} item(s) from DXF.</source>
             <translation>{n} élément(s) importé(s) depuis le DXF.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6252" />
+            <location filename="../../app/application.py" line="6261" />
             <source>Imported: {path}</source>
             <translation>Importé : {path}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1383" />
+            <location filename="../../app/application.py" line="1387" />
             <source>Insert guild…</source>
             <translation>Insérer une association…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6978" />
+            <location filename="../../app/application.py" line="6987" />
             <source>Journal note added</source>
             <translation>Note ajoutée au journal</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5318" />
+            <location filename="../../app/application.py" line="5322" />
             <source>Language Changed</source>
             <translation>Langue modifiée</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5319" />
+            <location filename="../../app/application.py" line="5323" />
             <source>Language has been set to {language}.
 
 Please restart the application for the change to take effect.</source>
@@ -7077,203 +7135,203 @@ Please restart the application for the change to take effect.</source>
 Redémarrer l’application pour appliquer la modification.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7173" />
+            <location filename="../../app/application.py" line="7186" />
             <source>Last spring frost</source>
             <translation>Dernière gelée de printemps</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7166" />
+            <location filename="../../app/application.py" line="7179" />
             <source>Latitude: {lat}, Longitude: {lon}</source>
             <translation>Latitude : {lat}, longitude : {lon}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2391" />
+            <location filename="../../app/application.py" line="2395" />
             <source>Layers</source>
             <translation>Calques</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="498" />
+            <location filename="../../app/application.py" line="502" />
             <source>Load Sa&amp;tellite Background...</source>
             <translation>Charger un fond sa&amp;tellite...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6372" />
+            <location filename="../../app/application.py" line="6381" />
             <source>Loaded satellite background (captured map view, zoom {zoom}) — canvas resized to {w_m} x {h_m}</source>
             <translation>Fond satellite chargé (vue cartographique capturée, zoom {zoom}) — canevas redimensionné à {w_m} x {h_m}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6383" />
+            <location filename="../../app/application.py" line="6392" />
             <source>Loaded satellite background ({cols}x{rows} tiles, zoom {zoom}) — canvas resized to {w_m} x {h_m}</source>
             <translation>Fond satellite chargé ({cols}x{rows} tuiles, zoom {zoom}) — canevas redimensionné à {w_m} x {h_m}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7267" />
+            <location filename="../../app/application.py" line="7280" />
             <source>New Season Created</source>
             <translation>Nouvelle saison créée</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="417" />
+            <location filename="../../app/application.py" line="421" />
             <source>New from example...</source>
             <translation>Nouveau à partir d’un exemple...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3460" />
-            <location filename="../../app/application.py" line="423" />
+            <location filename="../../app/application.py" line="3464" />
+            <location filename="../../app/application.py" line="427" />
             <source>New from template...</source>
             <translation>Nouveau à partir d’un modèle...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3060" />
+            <location filename="../../app/application.py" line="3064" />
             <source>New project created: {width} x {height}</source>
             <translation>Nouveau projet créé : {width} x {height}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4305" />
+            <location filename="../../app/application.py" line="4309" />
             <source>Night — the sun is below the horizon</source>
             <translation>Nuit — le soleil est sous l’horizon</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4491" />
+            <location filename="../../app/application.py" line="4495" />
             <source>Nitrogen (N)</source>
             <translation>Azote (N)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3696" />
+            <location filename="../../app/application.py" line="3700" />
             <source>No Plants Found</source>
             <translation>Aucune plante trouvée</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6676" />
+            <location filename="../../app/application.py" line="6685" />
             <source>No changes</source>
             <translation>Aucune modification</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1601" />
-            <location filename="../../app/application.py" line="7152" />
+            <location filename="../../app/application.py" line="1605" />
+            <location filename="../../app/application.py" line="7165" />
             <source>No location set</source>
             <translation>Aucune position définie</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3697" />
+            <location filename="../../app/application.py" line="3701" />
             <source>No plants found in the project. The CSV file will be empty.</source>
             <translation>Aucune plante dans le projet. Le fichier CSV sera vide.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3348" />
+            <location filename="../../app/application.py" line="3352" />
             <source>No recent projects</source>
             <translation>Aucun projet récent</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1587" />
-            <location filename="../../app/application.py" line="6163" />
+            <location filename="../../app/application.py" line="1591" />
+            <location filename="../../app/application.py" line="6172" />
             <source>No selection</source>
             <translation>Aucune sélection</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3785" />
+            <location filename="../../app/application.py" line="3789" />
             <source>No supported entities found in the selected layers.</source>
             <translation>Aucune entité prise en charge dans les calques sélectionnés.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6527" />
+            <location filename="../../app/application.py" line="6536" />
             <source>North orientation set to {angle}°</source>
             <translation>Orientation du nord définie à {angle}°</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3784" />
+            <location filename="../../app/application.py" line="3788" />
             <source>Nothing Imported</source>
             <translation>Aucun élément importé</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4133" />
+            <location filename="../../app/application.py" line="4137" />
             <source>Nothing to redo</source>
             <translation>Rien à rétablir</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4111" />
+            <location filename="../../app/application.py" line="4115" />
             <source>Nothing to undo</source>
             <translation>Rien à annuler</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="998" />
+            <location filename="../../app/application.py" line="1002" />
             <source>O&amp;verlays</source>
             <translation>Super&amp;positions</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="439" />
+            <location filename="../../app/application.py" line="443" />
             <source>Open &amp;Recent</source>
             <translation>Projets &amp;récents</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3158" />
-            <location filename="../../app/application.py" line="3461" />
-            <location filename="../../app/application.py" line="3483" />
-            <location filename="../../app/application.py" line="3516" />
+            <location filename="../../app/application.py" line="3162" />
+            <location filename="../../app/application.py" line="3465" />
+            <location filename="../../app/application.py" line="3487" />
+            <location filename="../../app/application.py" line="3520" />
             <source>Open Garden Planner (*.ogp);;All Files (*)</source>
             <translation>Open Garden Planner (*.ogp);;Tous les fichiers (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3156" />
+            <location filename="../../app/application.py" line="3160" />
             <source>Open Project</source>
             <translation>Ouvrir un projet</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="434" />
+            <location filename="../../app/application.py" line="438" />
             <source>Open an existing project</source>
             <translation>Ouvrir un projet existant</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3281" />
+            <location filename="../../app/application.py" line="3285" />
             <source>Opened as an untitled copy: {name}</source>
             <translation>Ouvert comme copie sans titre : {name}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3283" />
+            <location filename="../../app/application.py" line="3287" />
             <source>Opened: {name}</source>
             <translation>Ouvert : {name}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4489" />
+            <location filename="../../app/application.py" line="4493" />
             <source>Overall</source>
             <translation>Global</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1295" />
+            <location filename="../../app/application.py" line="1299" />
             <source>Overlay ghosted plant positions from the previous season</source>
             <translation>Superposer en transparence les positions des plantes de la saison précédente</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7317" />
+            <location filename="../../app/application.py" line="7330" />
             <source>Overlay {year} season plants (ghosted)</source>
             <translation>Superposer les plantes de la saison {year} (en transparence)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3865" />
+            <location filename="../../app/application.py" line="3869" />
             <source>PDF Files (*.pdf);;All Files (*)</source>
             <translation>Fichiers PDF (*.pdf);;Tous les fichiers (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3591" />
+            <location filename="../../app/application.py" line="3595" />
             <source>PNG Image (*.png);;All Files (*)</source>
             <translation>Image PNG (*.png);;Tous les fichiers (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="709" />
+            <location filename="../../app/application.py" line="713" />
             <source>Paste objects from clipboard</source>
             <translation>Coller les objets du presse-papiers</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6774" />
+            <location filename="../../app/application.py" line="6783" />
             <source>Pest/disease log recorded</source>
             <translation>Relevé de ravageur ou maladie enregistré</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4492" />
+            <location filename="../../app/application.py" line="4496" />
             <source>Phosphorus (P)</source>
             <translation>Phosphore (P)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5683" />
+            <location filename="../../app/application.py" line="5687" />
             <source>Pick an area on Google Maps and load it as a true-to-scale satellite background</source>
             <translation>Choisir une zone sur Google Maps et la charger comme fond satellite à l’échelle</translation>
         </message>
@@ -7283,97 +7341,97 @@ Redémarrer l’application pour appliquer la modification.</translation>
             <translation>Valeur par défaut du plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2457" />
+            <location filename="../../app/application.py" line="2461" />
             <source>Plant Details</source>
             <translation>Détails de la plante</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2441" />
+            <location filename="../../app/application.py" line="2445" />
             <source>Plant Lists</source>
             <translation>Listes de plantes</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2077" />
+            <location filename="../../app/application.py" line="2081" />
             <source>Planting Calendar</source>
             <translation>Calendrier de plantation</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="539" />
+            <location filename="../../app/application.py" line="543" />
             <source>Point true north on the plan without rotating the drawing</source>
             <translation>Indique le nord géographique sur le plan sans faire pivoter le dessin</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4493" />
+            <location filename="../../app/application.py" line="4497" />
             <source>Potassium (K)</source>
             <translation>Potassium (K)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="947" />
+            <location filename="../../app/application.py" line="951" />
             <source>Pr&amp;eferences...</source>
             <translation>Pré&amp;férences...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3750" />
+            <location filename="../../app/application.py" line="3754" />
             <source>Print Error</source>
             <translation>Erreur d’impression</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="639" />
+            <location filename="../../app/application.py" line="643" />
             <source>Print the garden plan</source>
             <translation>Imprimer le plan du jardin</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2353" />
+            <location filename="../../app/application.py" line="2357" />
             <source>Properties</source>
             <translation>Propriétés</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1629" />
+            <location filename="../../app/application.py" line="1633" />
             <source>Ready</source>
             <translation>Prêt</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3401" />
+            <location filename="../../app/application.py" line="3405" />
             <source>Recent projects list cleared</source>
             <translation>Liste des projets récents effacée</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2761" />
+            <location filename="../../app/application.py" line="2765" />
             <source>Recover Auto-Save</source>
             <translation>Récupérer une sauvegarde automatique</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2813" />
+            <location filename="../../app/application.py" line="2817" />
             <source>Recovered from auto-save. Remember to save your work!</source>
             <translation>Sauvegarde automatique récupérée. Penser à enregistrer votre travail !</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2816" />
+            <location filename="../../app/application.py" line="2820" />
             <source>Recovery Complete</source>
             <translation>Récupération terminée</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2825" />
+            <location filename="../../app/application.py" line="2829" />
             <source>Recovery Failed</source>
             <translation>Échec de la récupération</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4126" />
+            <location filename="../../app/application.py" line="4130" />
             <source>Redo refused: {desc} could not be applied. Nothing changed.</source>
             <translation>Rétablissement refusé : {desc} n’a pas pu être appliqué. Rien n’a changé.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="670" />
+            <location filename="../../app/application.py" line="674" />
             <source>Redo the last undone action</source>
             <translation>Rétablir la dernière action annulée</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4131" />
+            <location filename="../../app/application.py" line="4135" />
             <source>Redo: {desc}</source>
             <translation>Rétablir : {desc}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1519" />
+            <location filename="../../app/application.py" line="1523" />
             <source>Register this plan's MCP server with your AI assistant</source>
             <translation>Enregistrer le serveur MCP de ce plan auprès de l’assistant IA</translation>
         </message>
@@ -7382,84 +7440,84 @@ Redémarrer l’application pour appliquer la modification.</translation>
             <translation type="vanished">Supprimer l’analyse du sol</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="568" />
+            <location filename="../../app/application.py" line="572" />
             <source>Remove the plan's georeference (its GPS anchor and calibration); a satellite background keeps its own centre coordinates. Undo restores it.</source>
             <translation>Supprimer la géoréférence du plan (son ancre GPS et son étalonnage) ; un fond satellite garde les coordonnées de son propre centre. Annuler la rétablit.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="899" />
+            <location filename="../../app/application.py" line="903" />
             <source>Resize the canvas dimensions</source>
             <translation>Redimensionner le plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1468" />
+            <location filename="../../app/application.py" line="1472" />
             <source>S&amp;hopping List…</source>
             <translation>Liste d’ac&amp;hats…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3633" />
+            <location filename="../../app/application.py" line="3637" />
             <source>SVG Vector (*.svg);;All Files (*)</source>
             <translation>Fichier vectoriel SVG (*.svg);;Tous les fichiers (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6360" />
+            <location filename="../../app/application.py" line="6369" />
             <source>Satellite background</source>
             <translation>Arrière-plan satellite</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="456" />
+            <location filename="../../app/application.py" line="460" />
             <source>Save &amp;As...</source>
             <translation>Enregistrer &amp;sous...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3514" />
+            <location filename="../../app/application.py" line="3518" />
             <source>Save Project As</source>
             <translation>Enregistrer le projet sous</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3476" />
-            <location filename="../../app/application.py" line="3481" />
-            <location filename="../../app/application.py" line="464" />
+            <location filename="../../app/application.py" line="3480" />
+            <location filename="../../app/application.py" line="3485" />
+            <location filename="../../app/application.py" line="468" />
             <source>Save as template...</source>
             <translation>Enregistrer comme modèle...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="450" />
+            <location filename="../../app/application.py" line="454" />
             <source>Save the current project</source>
             <translation>Enregistrer le projet actuel</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="459" />
+            <location filename="../../app/application.py" line="463" />
             <source>Save the project with a new name</source>
             <translation>Enregistrer le projet sous un nouveau nom</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3547" />
+            <location filename="../../app/application.py" line="3551" />
             <source>Saved: {path}</source>
             <translation>Enregistré : {path}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3566" />
+            <location filename="../../app/application.py" line="3570" />
             <source>Saved: {path}. The plan now follows your own date and time, no longer the example's.</source>
             <translation>Enregistré : {path}. Le plan suit désormais votre propre date et heure, plus celles de l’exemple.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="553" />
+            <location filename="../../app/application.py" line="557" />
             <source>Say which GPS position a point of the plan lies at, and its scale</source>
             <translation>Indiquer à quelle position GPS se trouve un point du plan, et son échelle</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1398" />
+            <location filename="../../app/application.py" line="1402" />
             <source>Search for plant species in online databases</source>
             <translation>Rechercher des espèces dans les bases de plantes en ligne</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1607" />
+            <location filename="../../app/application.py" line="1611" />
             <source>Season</source>
             <translation>Saison</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7268" />
+            <location filename="../../app/application.py" line="7281" />
             <source>Season {year} has been created.
 
 Open the new season now?</source>
@@ -7468,272 +7526,272 @@ Open the new season now?</source>
 Ouvrir la nouvelle saison maintenant ?</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7204" />
+            <location filename="../../app/application.py" line="7217" />
             <source>Season {year} — use File &gt; Manage Seasons to manage seasons</source>
             <translation>Saison {year} — gérer les saisons via Fichier &gt; Gérer les saisons</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7202" />
+            <location filename="../../app/application.py" line="7215" />
             <source>Season: {year}</source>
             <translation>Saison : {year}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1609" />
-            <location filename="../../app/application.py" line="7197" />
+            <location filename="../../app/application.py" line="1613" />
+            <location filename="../../app/application.py" line="7210" />
             <source>Season: —</source>
             <translation>Saison : —</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2083" />
+            <location filename="../../app/application.py" line="2087" />
             <source>Seed Inventory</source>
             <translation>Stock de semences</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1594" />
-            <location filename="../../app/application.py" line="2258" />
+            <location filename="../../app/application.py" line="1598" />
+            <location filename="../../app/application.py" line="2262" />
             <source>Select</source>
             <translation>Sélectionner</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="736" />
+            <location filename="../../app/application.py" line="740" />
             <source>Select &amp;All</source>
             <translation>Sélectionner &amp;tout</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5790" />
-            <location filename="../../app/application.py" line="5804" />
+            <location filename="../../app/application.py" line="5799" />
+            <location filename="../../app/application.py" line="5813" />
             <location filename="../../ui/panels/plant_database_panel.py" line="2278" />
             <source>Select a plant object (tree, shrub, or perennial) to assign species data</source>
             <translation>Sélectionner une plante (arbre, arbuste ou vivace) pour lui associer les données d’une espèce</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="742" />
+            <location filename="../../app/application.py" line="746" />
             <source>Select all objects</source>
             <translation>Sélectionner tous les objets</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4164" />
+            <location filename="../../app/application.py" line="4168" />
             <source>Selected {count} object(s)</source>
             <translation>{count} objet(s) sélectionné(s)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1585" />
+            <location filename="../../app/application.py" line="1589" />
             <source>Selection</source>
             <translation>Sélection</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="865" />
+            <location filename="../../app/application.py" line="869" />
             <source>Send Back&amp;ward</source>
             <translation>Re&amp;culer d’un plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="872" />
+            <location filename="../../app/application.py" line="876" />
             <source>Send the selected objects one step backward</source>
             <translation>Reculer les objets sélectionnés d’un plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="885" />
+            <location filename="../../app/application.py" line="889" />
             <source>Send the selected objects to the back of their layer</source>
             <translation>Mettre les objets sélectionnés à l’arrière-plan de leur calque</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="878" />
+            <location filename="../../app/application.py" line="882" />
             <source>Send to &amp;Back</source>
             <translation>Mettre à l’&amp;arrière-plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="547" />
+            <location filename="../../app/application.py" line="551" />
             <source>Set &amp;Georeference...</source>
             <translation>Définir la géoréférence...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="527" />
+            <location filename="../../app/application.py" line="531" />
             <source>Set GPS coordinates and frost dates for planting calendar</source>
             <translation>Définir les coordonnées GPS et les dates de gel pour le calendrier de plantation</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="522" />
+            <location filename="../../app/application.py" line="526" />
             <source>Set Garden &amp;Location...</source>
             <translation>Définir la &amp;position du jardin...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="533" />
+            <location filename="../../app/application.py" line="537" />
             <source>Set North Orientation...</source>
             <translation>Définir l’orientation du nord...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5688" />
+            <location filename="../../app/application.py" line="5692" />
             <source>Set a Google Maps API key in Preferences or OGP_GOOGLE_MAPS_KEY in your .env file to enable satellite background loading</source>
             <translation>Renseigner une clé API Google Maps dans les Préférences ou OGP_GOOGLE_MAPS_KEY dans le fichier .env pour charger un fond satellite</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6291" />
+            <location filename="../../app/application.py" line="6300" />
             <source>Set a Google Maps API key in Preferences or OGP_GOOGLE_MAPS_KEY in your .env file to enable satellite background loading.</source>
             <translation>Renseigner une clé API Google Maps dans les Préférences ou OGP_GOOGLE_MAPS_KEY dans le fichier .env pour charger un fond satellite.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1444" />
+            <location filename="../../app/application.py" line="1448" />
             <source>Set a project-wide soil test used when individual beds have none</source>
             <translation>Définir une analyse du sol par défaut pour les planches qui n’en ont pas</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4301" />
+            <location filename="../../app/application.py" line="4305" />
             <source>Set garden location first: File → Set Garden Location…</source>
             <translation>Définir d’abord la position du jardin : Fichier → Définir la position du jardin…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1185" />
+            <location filename="../../app/application.py" line="1189" />
             <source>Show &amp;Constraints</source>
             <translation>Afficher les &amp;contraintes</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1003" />
+            <location filename="../../app/application.py" line="1007" />
             <source>Show &amp;Grid</source>
             <translation>Afficher la gri&amp;lle</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1211" />
+            <location filename="../../app/application.py" line="1215" />
             <source>Show &amp;Guide Lines</source>
             <translation>Afficher les lignes &amp;guides</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1172" />
+            <location filename="../../app/application.py" line="1176" />
             <source>Show &amp;Labels</source>
             <translation>Afficher les éti&amp;quettes</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1271" />
+            <location filename="../../app/application.py" line="1275" />
             <source>Show &amp;Minimap</source>
             <translation>Afficher la &amp;mini-carte</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1198" />
+            <location filename="../../app/application.py" line="1202" />
             <source>Show C&amp;onstruction Geometry</source>
             <translation>Afficher la géométrie de c&amp;onstruction</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1225" />
+            <location filename="../../app/application.py" line="1229" />
             <source>Show Companion &amp;Warnings</source>
             <translation>Afficher les &amp;alertes de compagnonnage</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1286" />
+            <location filename="../../app/application.py" line="1290" />
             <source>Show P&amp;revious Season Overlay</source>
             <translation>Afficher la saison p&amp;récédente</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1240" />
+            <location filename="../../app/application.py" line="1244" />
             <source>Show S&amp;pacing Circles</source>
             <translation>Afficher les cercles d’es&amp;pacement</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1159" />
+            <location filename="../../app/application.py" line="1163" />
             <source>Show Scale &amp;Bar</source>
             <translation>Afficher la &amp;barre d’échelle</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1279" />
+            <location filename="../../app/application.py" line="1283" />
             <source>Show a minimap overview for quick navigation</source>
             <translation>Afficher une mini-carte pour naviguer rapidement</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1505" />
+            <location filename="../../app/application.py" line="1509" />
             <source>Show keyboard shortcuts reference</source>
             <translation>Afficher la liste des raccourcis clavier</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1248" />
+            <location filename="../../app/application.py" line="1252" />
             <source>Show recommended spacing zones around plants</source>
             <translation>Afficher les zones d’espacement recommandées autour des plantes</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1152" />
+            <location filename="../../app/application.py" line="1156" />
             <source>Show the garden in 3D beside the plan, lit by the simulated sun</source>
             <translation>Afficher le jardin en 3D à côté du plan, éclairé par le soleil simulé</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3805" />
+            <location filename="../../app/application.py" line="3809" />
             <source>Skipped {k} unsupported entity/entities ({types}).</source>
             <translation>{k} entité(s) non prise(s) en charge ignorée(s) ({types}).</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1092" />
+            <location filename="../../app/application.py" line="1096" />
             <source>Snap &amp;Perpendicular</source>
             <translation>Accrochage &amp;perpendiculaire</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1111" />
+            <location filename="../../app/application.py" line="1115" />
             <source>Snap &amp;Tangent</source>
             <translation>Accrochage &amp;tangent</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1059" />
+            <location filename="../../app/application.py" line="1063" />
             <source>Snap to &amp;Intersections</source>
             <translation>Accrocher aux &amp;intersections</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1044" />
+            <location filename="../../app/application.py" line="1048" />
             <source>Snap to &amp;Midpoints</source>
             <translation>Accrocher aux &amp;milieux</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1075" />
+            <location filename="../../app/application.py" line="1079" />
             <source>Snap to &amp;Nearest Point</source>
             <translation>Accrocher au point le plus p&amp;roche</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1031" />
+            <location filename="../../app/application.py" line="1035" />
             <source>Snap to &amp;Objects</source>
             <translation>Accrocher aux &amp;objets</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1255" />
+            <location filename="../../app/application.py" line="1259" />
             <source>Soil &amp;Health Overlay</source>
             <translation>Superposition de la &amp;santé du sol</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4484" />
+            <location filename="../../app/application.py" line="4488" />
             <source>Soil Health Overlay</source>
             <translation>Superposition de la santé du sol</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4481" />
+            <location filename="../../app/application.py" line="4485" />
             <source>Soil Overlay</source>
             <translation>Superposition du sol</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4485" />
+            <location filename="../../app/application.py" line="4489" />
             <source>Soil parameter:</source>
             <translation>Paramètre du sol :</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6675" />
+            <location filename="../../app/application.py" line="6684" />
             <source>Soil test recorded</source>
             <translation>Analyse du sol enregistrée</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6867" />
+            <location filename="../../app/application.py" line="6876" />
             <source>Succession plan saved</source>
             <translation>Plan de succession enregistré</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1617" />
+            <location filename="../../app/application.py" line="1621" />
             <source>Sun &amp; shade simulation</source>
             <translation>Simulation d’ensoleillement et d’ombre</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2091" />
+            <location filename="../../app/application.py" line="2095" />
             <source>Tasks</source>
             <translation>Tâches</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3469" />
+            <location filename="../../app/application.py" line="3473" />
             <source>Templates remove location, journal notes and pins, harvest and pest logs, soil tests, season links and year, crop history, seed inventory, propagation overrides, manual tasks and task states, shopping data and amendment preferences, background images, photos and absolute paths. Geometry, species, layers, guilds, constraints and succession plans stay. Review names and free-form text before sharing.</source>
             <translation>Les modèles suppriment l’emplacement, les notes et épingles du journal, les journaux de récolte et de ravageurs, les analyses de sol, les liens de saison et l’année, l’historique des cultures, l’inventaire des graines, les remplacements de propagation, les tâches manuelles et les états des tâches, les données d’achat et les préférences d’amendement, les images de fond, les photos et les chemins absolus. La géométrie, les espèces, les calques, les guildes, les contraintes et les plans de succession restent. Vérifiez les noms et les textes libres avant de partager.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6688" />
-            <location filename="../../app/application.py" line="6690" />
+            <location filename="../../app/application.py" line="6697" />
+            <location filename="../../app/application.py" line="6699" />
             <source>That bed is no longer in the plan</source>
             <translation>Cette parcelle n'est plus dans le plan</translation>
         </message>
@@ -7742,347 +7800,347 @@ Ouvrir la nouvelle saison maintenant ?</translation>
             <translation type="vanished">Ce test de sol est un test de kit, pas un rapport de laboratoire</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6729" />
+            <location filename="../../app/application.py" line="6738" />
             <source>That soil test is a laboratory record</source>
             <translation>Cette analyse de sol est un relevé de laboratoire</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6731" />
+            <location filename="../../app/application.py" line="6740" />
             <source>That soil test is no longer a laboratory record</source>
             <translation>Cette analyse de sol n'est plus un relevé de laboratoire</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6718" />
+            <location filename="../../app/application.py" line="6727" />
             <source>That soil test is no longer in the plan</source>
             <translation>Ce test de sol n'est plus dans le plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6946" />
+            <location filename="../../app/application.py" line="6955" />
             <source>The active layer is locked; unlock it to add a journal note</source>
             <translation>Le calque actif est verrouillé ; déverrouillez-le pour ajouter une note de journal</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6862" />
+            <location filename="../../app/application.py" line="6871" />
             <source>The bed is no longer in the plan</source>
             <translation>La plate-bande n'est plus dans le plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3211" />
+            <location filename="../../app/application.py" line="3215" />
             <source>The canvas dimension at {field} must be between 50 and 100000 cm.</source>
             <translation>La dimension du plan {field} doit être comprise entre 50 et 100000 cm.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5811" />
+            <location filename="../../app/application.py" line="5820" />
             <location filename="../../ui/panels/plant_database_panel.py" line="2291" />
             <source>The custom plant no longer exists</source>
             <translation>La plante personnelle n'existe plus</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6722" />
+            <location filename="../../app/application.py" line="6731" />
             <source>The date is empty</source>
             <translation>La date est vide</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6724" />
+            <location filename="../../app/application.py" line="6733" />
             <source>The date is in the future</source>
             <translation>La date est dans le futur</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6712" />
+            <location filename="../../app/application.py" line="6721" />
             <source>The date is not a valid date</source>
             <translation>La date n'est pas une date valide</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6714" />
+            <location filename="../../app/application.py" line="6723" />
             <source>The date is outside the plan's supported range</source>
             <translation>La date est hors de la plage prise en charge par le plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6265" />
+            <location filename="../../app/application.py" line="6274" />
             <source>The fetched picture is larger than a plan's canvas can be; nothing changed. Choose a smaller area.</source>
             <translation>L'image récupérée est plus grande que ce que peut être le canevas d'un plan ; rien n'a été modifié. Choisissez une zone plus petite.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6261" />
+            <location filename="../../app/application.py" line="6270" />
             <source>The fetched satellite picture could not be loaded; nothing changed.</source>
             <translation>L'image satellite récupérée n'a pas pu être chargée ; rien n'a été modifié.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6473" />
+            <location filename="../../app/application.py" line="6482" />
             <source>The georeference values are not valid; nothing changed.</source>
             <translation>Les valeurs de la géoréférence ne sont pas valides ; rien n'a changé.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5752" />
+            <location filename="../../app/application.py" line="5756" />
             <source>The guild was not inserted; the plan changed meanwhile</source>
             <translation>La guilde n'a pas été insérée ; le plan a changé entre-temps</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6974" />
+            <location filename="../../app/application.py" line="6983" />
             <source>The journal note could not be added; nothing changed</source>
             <translation>La note du journal n’a pas pu être ajoutée ; rien n’a changé</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7009" />
+            <location filename="../../app/application.py" line="7018" />
             <source>The journal note could not be saved; nothing changed</source>
             <translation>La note du journal n'a pas pu être enregistrée ; rien n'a changé</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5412" />
+            <location filename="../../app/application.py" line="5416" />
             <source>The layer already looks like that</source>
             <translation>Le calque est déjà ainsi</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5414" />
+            <location filename="../../app/application.py" line="5418" />
             <source>The layer is locked; unlock it before deleting it</source>
             <translation>Le calque est verrouillé ; déverrouillez-le avant de le supprimer</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5405" />
+            <location filename="../../app/application.py" line="5409" />
             <source>The layer is no longer in the plan</source>
             <translation>Le calque n'est plus dans le plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6716" />
+            <location filename="../../app/application.py" line="6725" />
             <source>The notes must be text</source>
             <translation>Les notes doivent être du texte</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6692" />
+            <location filename="../../app/application.py" line="6701" />
             <source>The object no longer holds soil</source>
             <translation>L'objet ne contient plus de sol</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6704" />
+            <location filename="../../app/application.py" line="6713" />
             <source>The pH must be between 0 and 14</source>
             <translation>Le pH doit être compris entre 0 et 14</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3210" />
+            <location filename="../../app/application.py" line="3214" />
             <source>The plan contains an invalid or non-finite number at {field}.</source>
             <translation>Le plan contient un nombre non valide ou non fini dans {field}.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3213" />
+            <location filename="../../app/application.py" line="3217" />
             <source>The plan uses an unsupported group transform at {field}.</source>
             <translation>Le plan utilise une transformation de groupe non prise en charge dans {field}.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3212" />
+            <location filename="../../app/application.py" line="3216" />
             <source>The plan value at {field} must be positive.</source>
             <translation>La valeur du plan {field} doit être positive.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6457" />
+            <location filename="../../app/application.py" line="6466" />
             <source>The plan's georeference changed while the dialog was open; nothing was saved. Open Set Georeference again.</source>
             <translation>La géoréférence du plan a changé pendant que la boîte de dialogue était ouverte ; rien n'a été enregistré. Rouvrez « Définir la géoréférence ».</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5808" />
+            <location filename="../../app/application.py" line="5817" />
             <location filename="../../ui/panels/plant_database_panel.py" line="2282" />
             <source>The plant already has this species data</source>
             <translation>La plante a déjà ces données d'espèce</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6720" />
+            <location filename="../../app/application.py" line="6729" />
             <source>The soil test already has those values</source>
             <translation>Le test de sol a déjà ces valeurs</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6710" />
+            <location filename="../../app/application.py" line="6719" />
             <source>The soil texture is not one the dialog offers</source>
             <translation>La texture du sol n'est pas l'une de celles proposées par le dialogue</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5809" />
-            <location filename="../../app/application.py" line="5810" />
+            <location filename="../../app/application.py" line="5818" />
+            <location filename="../../app/application.py" line="5819" />
             <location filename="../../ui/panels/plant_database_panel.py" line="2285" />
             <location filename="../../ui/panels/plant_database_panel.py" line="2288" />
             <source>The species record is incomplete</source>
             <translation>La fiche de l'espèce est incomplète</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5292" />
+            <location filename="../../app/application.py" line="5296" />
             <source>Theme changed to {theme}</source>
             <translation>Thème changé : {theme}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7035" />
+            <location filename="../../app/application.py" line="7044" />
             <source>This journal pin is on a locked layer; unlock the layer first</source>
             <translation>Cette épingle de journal se trouve sur un calque verrouillé ; déverrouillez d'abord le calque</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7033" />
+            <location filename="../../app/application.py" line="7042" />
             <source>This journal pin is part of a group; ungroup it first</source>
             <translation>Cette épingle de journal fait partie d'un groupe ; dissociez-la d'abord</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6312" />
+            <location filename="../../app/application.py" line="6321" />
             <source>This plan already has a georeference. Importing this satellite picture replaces it with the picture's location. Import anyway?</source>
             <translation>Ce plan a déjà une géoréférence. L’import de cette image satellite la remplace par l’emplacement de l’image. Importer quand même ?</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6274" />
+            <location filename="../../app/application.py" line="6283" />
             <source>This plan already has a georeference; nothing changed.</source>
             <translation>Ce plan a déjà une géoréférence ; rien n’a changé.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6726" />
+            <location filename="../../app/application.py" line="6735" />
             <source>This soil test changed while the editor was open. Close it and open the test again.</source>
             <translation>Cette analyse de sol a été modifiée pendant que l'éditeur était ouvert. Fermez-le et rouvrez l'analyse.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1264" />
+            <location filename="../../app/application.py" line="1268" />
             <source>Tint beds by soil-health rating (excluded from exports)</source>
             <translation>Colorer les planches selon la santé du sol (exclu des exports)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1192" />
+            <location filename="../../app/application.py" line="1196" />
             <source>Toggle constraint dimension lines on the canvas</source>
             <translation>Afficher ou masquer les cotes des contraintes sur le plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1205" />
+            <location filename="../../app/application.py" line="1209" />
             <source>Toggle construction geometry visibility (excluded from exports)</source>
             <translation>Afficher ou masquer la géométrie de construction (exclue des exports)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1312" />
+            <location filename="../../app/application.py" line="1316" />
             <source>Toggle fullscreen preview mode (hides all UI)</source>
             <translation>Activer ou désactiver l’aperçu plein écran (masque l’interface)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1011" />
+            <location filename="../../app/application.py" line="1015" />
             <source>Toggle grid visibility</source>
             <translation>Afficher ou masquer la grille</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1179" />
+            <location filename="../../app/application.py" line="1183" />
             <source>Toggle object labels on the canvas</source>
             <translation>Afficher ou masquer les étiquettes des objets</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1219" />
+            <location filename="../../app/application.py" line="1223" />
             <source>Toggle ruler and guide lines (drag from ruler to create)</source>
             <translation>Afficher ou masquer la règle et les guides (glisser depuis la règle pour en créer)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1025" />
+            <location filename="../../app/application.py" line="1029" />
             <source>Toggle snap to grid</source>
             <translation>Activer ou désactiver l’accrochage à la grille</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1067" />
+            <location filename="../../app/application.py" line="1071" />
             <source>Toggle snap to intersections of straight edges</source>
             <translation>Activer ou désactiver l’accrochage aux intersections de côtés droits</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1038" />
+            <location filename="../../app/application.py" line="1042" />
             <source>Toggle snap to object edges and centers</source>
             <translation>Activer ou désactiver l’accrochage aux côtés et aux centres des objets</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1083" />
+            <location filename="../../app/application.py" line="1087" />
             <source>Toggle snap to the closest point on any visible edge or curve</source>
             <translation>Activer ou désactiver l’accrochage au point le plus proche d’un côté ou d’une courbe visible</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1052" />
+            <location filename="../../app/application.py" line="1056" />
             <source>Toggle snap to the midpoint of any straight edge</source>
             <translation>Activer ou désactiver l’accrochage au milieu d’un côté droit</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1100" />
+            <location filename="../../app/application.py" line="1104" />
             <source>Toggle snap to the perpendicular foot from the last drawn point onto the nearest edge</source>
             <translation>Activer ou désactiver l’accrochage à la projection perpendiculaire du dernier point tracé sur le côté le plus proche</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1119" />
+            <location filename="../../app/application.py" line="1123" />
             <source>Toggle snap to the tangent point on a circle or arc from the last drawn point</source>
             <translation>Activer ou désactiver l’accrochage au point de tangence d’un cercle ou d’un arc depuis le dernier point tracé</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1166" />
+            <location filename="../../app/application.py" line="1170" />
             <source>Toggle the scale bar overlay on the canvas</source>
             <translation>Afficher ou masquer la barre d’échelle sur le plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1137" />
+            <location filename="../../app/application.py" line="1141" />
             <source>Toggle typed distance/angle input next to the cursor and in the status bar</source>
             <translation>Afficher ou masquer la saisie de distance et d’angle près du curseur et dans la barre d’état</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1691" />
+            <location filename="../../app/application.py" line="1695" />
             <source>Typed coordinate input</source>
             <translation>Saisie de coordonnées</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4104" />
+            <location filename="../../app/application.py" line="4108" />
             <source>Undo refused: {desc} could not be reverted. Nothing changed.</source>
             <translation>Annulation refusée : {desc} n’a pas pu être annulé. Rien n’a changé.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="660" />
+            <location filename="../../app/application.py" line="664" />
             <source>Undo the last action</source>
             <translation>Annuler la dernière action</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4109" />
+            <location filename="../../app/application.py" line="4113" />
             <source>Undo: {desc}</source>
             <translation>Annuler : {desc}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3950" />
+            <location filename="../../app/application.py" line="3954" />
             <source>Unsaved Changes</source>
             <translation>Modifications non enregistrées</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6311" />
+            <location filename="../../app/application.py" line="6320" />
             <source>Update georeference?</source>
             <translation>Mettre à jour la géoréférence ?</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5877" />
+            <location filename="../../app/application.py" line="5886" />
             <source>Updated plant with species: {name}</source>
             <translation>Plante mise à jour avec l’espèce : {name}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1342" />
+            <location filename="../../app/application.py" line="1346" />
             <source>Use dark color scheme</source>
             <translation>Utiliser le thème sombre</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1331" />
+            <location filename="../../app/application.py" line="1335" />
             <source>Use light color scheme</source>
             <translation>Utiliser le thème clair</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1461" />
+            <location filename="../../app/application.py" line="1465" />
             <source>View amendment recommendations for deficient beds</source>
             <translation>Afficher les amendements recommandés pour les planches carencées</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1413" />
+            <location filename="../../app/application.py" line="1417" />
             <source>View, edit, and delete your custom plant species</source>
             <translation>Afficher, modifier et supprimer les espèces personnelles</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3273" />
+            <location filename="../../app/application.py" line="3277" />
             <source>Warning: {count} camera tour(s) could not be read and were skipped.</source>
             <translation>Avertissement : {count} visite(s) de caméra n’ont pas pu être lues et ont été ignorées.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3269" />
+            <location filename="../../app/application.py" line="3273" />
             <source>Warning: {count} unrecognized item(s) could not be loaded and were skipped.</source>
             <translation>Attention : {count} élément(s) non reconnu(s) n’ont pas pu être chargés et ont été ignorés.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6114" />
+            <location filename="../../app/application.py" line="6123" />
             <source>X: {x}  Y: {y}</source>
             <translation>X : {x}  Y : {y}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2817" />
+            <location filename="../../app/application.py" line="2821" />
             <source>Your work has been recovered from the auto-save file.
 
 Please save your project to a permanent location.</source>
@@ -8091,68 +8149,68 @@ Please save your project to a permanent location.</source>
 Enregistrer le projet dans un emplacement permanent.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7169" />
+            <location filename="../../app/application.py" line="7182" />
             <source>Zone</source>
             <translation>Zone</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="964" />
+            <location filename="../../app/application.py" line="968" />
             <source>Zoom &amp;In</source>
             <translation>Zoom a&amp;vant</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="973" />
+            <location filename="../../app/application.py" line="977" />
             <source>Zoom &amp;Out</source>
             <translation>Zoom a&amp;rrière</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="967" />
+            <location filename="../../app/application.py" line="971" />
             <source>Zoom in on the canvas</source>
             <translation>Agrandir le plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1578" />
+            <location filename="../../app/application.py" line="1582" />
             <source>Zoom level</source>
             <translation>Niveau de zoom</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="976" />
+            <location filename="../../app/application.py" line="980" />
             <source>Zoom out on the canvas</source>
             <translation>Réduire le plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7386" />
+            <location filename="../../app/application.py" line="7399" />
             <source>frost alert</source>
             <translation>alerte gel</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7386" />
+            <location filename="../../app/application.py" line="7399" />
             <source>frost alerts</source>
             <translation>alertes gel</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4490" />
+            <location filename="../../app/application.py" line="4494" />
             <source>pH</source>
             <translation>pH</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6206" />
-            <location filename="../../app/application.py" line="6208" />
+            <location filename="../../app/application.py" line="6215" />
+            <location filename="../../app/application.py" line="6217" />
             <source>{count} objects selected</source>
             <translation>{count} objets sélectionnés</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6201" />
+            <location filename="../../app/application.py" line="6210" />
             <source>{count} objects | Total Area: {area} | Total Perimeter: {perimeter}</source>
             <translation>{count} objets | Surface totale : {area} | Périmètre total : {perimeter}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3368" />
+            <location filename="../../app/application.py" line="3372" />
             <source>{name} (not found)</source>
             <translation>{name} (introuvable)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="928" />
+            <location filename="../../app/application.py" line="932" />
             <source>{n} minute(s)</source>
             <translation>{n} minute(s)</translation>
         </message>
@@ -8377,8 +8435,8 @@ Enregistrer le projet dans un emplacement permanent.</translation>
     <context>
         <name>GlobalSearchField</name>
         <message>
-            <location filename="../../ui/widgets/global_search.py" line="115" />
             <location filename="../../ui/widgets/global_search.py" line="116" />
+            <location filename="../../ui/widgets/global_search.py" line="117" />
             <source>Search object…</source>
             <translation>Rechercher un objet…</translation>
         </message>
@@ -9571,17 +9629,27 @@ Enregistrer le projet dans un emplacement permanent.</translation>
     <context>
         <name>LocationDialog</name>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="150" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="152" />
             <source>(−180 to 180, E positive)</source>
             <translation>(−180 à 180, E positif)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="135" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="137" />
             <source>(−90 to 90, N positive)</source>
             <translation>(−90 à 90, N positif)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="494" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="210" />
+            <source>Advisory plant region. Automatic derives it from the coordinates; a region is shown as an information badge, never hidden by default.</source>
+            <translation>Région de culture indicative. « Automatique » la déduit des coordonnées ; une région s'affiche sous forme de badge informatif et n'est jamais masquée par défaut.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/location_dialog.py" line="203" />
+            <source>Automatic from location</source>
+            <translation>Automatique d'après la localisation</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/location_dialog.py" line="533" />
             <source>Data source: {source}</source>
             <translation>Source des données : {source}</translation>
         </message>
@@ -9590,7 +9658,7 @@ Enregistrer le projet dans un emplacement permanent.</translation>
             <translation type="vanished">Date de la première gelée d’automne prévue (format MM-JJ)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="234" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="258" />
             <source>Date of first expected fall frost, month-day (MM-DD)</source>
             <translation>Date de la première gelée d'automne prévue, mois-jour (MM-JJ)</translation>
         </message>
@@ -9599,7 +9667,7 @@ Enregistrer le projet dans un emplacement permanent.</translation>
             <translation type="vanished">Date de la dernière gelée de printemps prévue (format MM-JJ)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="214" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="238" />
             <source>Date of last expected spring frost, month-day (MM-DD)</source>
             <translation>Date de la dernière gelée de printemps prévue, mois-jour (MM-JJ)</translation>
         </message>
@@ -9608,24 +9676,24 @@ Enregistrer le projet dans un emplacement permanent.</translation>
             <translation type="vanished">Les dates sont au format mois-jour (MM-JJ) : 04-15 correspond au 15 avril, pas au 4 décembre. L'aperçu à côté de chaque champ indique la date dans votre langue.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="249" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="273" />
             <source>Dates are month-day (MM-DD): 10-12 is 12 October, not 10 December. The preview beside each field states the date in your language.</source>
             <translation>Les dates sont au format mois-jour (MM-JJ) : 10-12 correspond au 12 octobre, pas au 10 décembre. L'aperçu à côté de chaque champ indique la date dans votre langue.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="168" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="170" />
             <source>Elevation (optional):</source>
             <translation>Altitude (facultative) :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="286" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="310" />
             <source>Fetch frost dates automatically from the Open-Meteo ERA5 climate archive using the coordinates entered above.
 Results are cached locally for one year.</source>
             <translation>Rechercher automatiquement les dates de gel dans les archives climatiques ERA5 d’Open-Meteo à partir des coordonnées ci-dessus.
 Les résultats sont conservés localement pendant un an.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="246" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="270" />
             <source>First fall frost (month-day):</source>
             <translation>Première gelée d'automne (mois-jour) :</translation>
         </message>
@@ -9634,22 +9702,22 @@ Les résultats sont conservés localement pendant un an.</translation>
             <translation type="vanished">Première gelée d’automne :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="199" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="223" />
             <source>Frost Dates &amp; Hardiness Zone</source>
             <translation>Dates de gel et zone de rusticité</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="121" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="123" />
             <source>GPS Coordinates</source>
             <translation>Coordonnées GPS</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="280" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="304" />
             <source>Hardiness zone:</source>
             <translation>Zone de rusticité :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="226" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="250" />
             <source>Last spring frost (month-day):</source>
             <translation>Dernière gelée de printemps (mois-jour) :</translation>
         </message>
@@ -9658,27 +9726,27 @@ Les résultats sont conservés localement pendant un an.</translation>
             <translation type="vanished">Dernière gelée de printemps :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="137" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="139" />
             <source>Latitude:</source>
             <translation>Latitude :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="152" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="154" />
             <source>Longitude:</source>
             <translation>Longitude :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="454" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="494" />
             <source>Looking up frost dates…</source>
             <translation>Recherche des dates de gel…</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="503" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="542" />
             <source>Lookup failed: {error}</source>
             <translation>Échec de la recherche : {error}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="284" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="308" />
             <source>Lookup from Coordinates</source>
             <translation>Rechercher à partir des coordonnées</translation>
         </message>
@@ -9691,27 +9759,28 @@ Les résultats sont conservés localement pendant un an.</translation>
             <translation type="vanished">MM-JJ, p. ex. 10-20</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="485" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="524" />
             <source>No frost data found — this location may be in a frost-free zone.</source>
             <translation>Aucune donnée de gel : cette position se trouve peut-être dans une zone sans gel.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="164" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="166" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="208" />
             <source>Not set</source>
             <translation>Non défini</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="492" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="531" />
             <source>Open-Meteo ERA5</source>
             <translation>Open-Meteo ERA5</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="490" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="529" />
             <source>Open-Meteo ERA5 (cached)</source>
             <translation>Open-Meteo ERA5 (en cache)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="264" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="288" />
             <source>Plant hardiness zone — indicates the coldest winter temperatures your garden experiences. Used to determine which perennial plants can survive your winters.
 
 Common formats:
@@ -9736,52 +9805,57 @@ Rechercher votre zone pour tout pays sur :
 (descendre pour choisir le pays, puis trouver votre secteur sur la carte)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="183" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="218" />
+            <source>Plant region:</source>
+            <translation>Région de culture :</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/location_dialog.py" line="185" />
             <source>Same as this computer</source>
             <translation>Comme cet ordinateur</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="81" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="83" />
             <source>Set Garden Location</source>
             <translation>Définir la position du jardin</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="177" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="179" />
             <source>The garden's time zone. The plan's clock, its sun and a camera tour's time range use it. Leave it on the computer's zone when the garden is where this computer is.</source>
             <translation>Fuseau horaire du jardin. L’horloge du plan, son soleil et la plage horaire d’une visite de caméra l’utilisent. Laissez celui de l’ordinateur lorsque le jardin se trouve là où se trouve cet ordinateur.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="201" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="225" />
             <source>These are used for planting calendar calculations. Leave blank if unknown — use the Lookup button to auto-detect.</source>
             <translation>Ces dates servent aux calculs du calendrier de plantation. Laisser vide si elles sont inconnues ; utiliser le bouton de recherche pour les obtenir automatiquement.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="194" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="196" />
             <source>Time zone:</source>
             <translation>Fuseau horaire :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="437" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="477" />
             <source>Unknown time zone</source>
             <translation>Fuseau horaire inconnu</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="261" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="285" />
             <source>e.g. 7b or H3</source>
             <translation>p. ex. 7b ou H3</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="211" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="235" />
             <source>month-day, e.g. 04-15</source>
             <translation>mois-jour, p. ex. 04-15</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="231" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="255" />
             <source>month-day, e.g. 10-20</source>
             <translation>mois-jour, p. ex. 10-20</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/location_dialog.py" line="438" />
+            <location filename="../../ui/dialogs/location_dialog.py" line="478" />
             <source>{name} is not a known time zone.</source>
             <translation>{name} n’est pas un fuseau horaire connu.</translation>
         </message>
@@ -10049,12 +10123,12 @@ Vous pouvez capturer directement la vue satellite depuis la carte ci-dessous.</t
     <context>
         <name>MidpointHandle</name>
         <message>
-            <location filename="../../ui/canvas/items/vertex_handles.py" line="505" />
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="593" />
             <source>Add Vertex Here</source>
             <translation>Ajouter un sommet ici</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/vertex_handles.py" line="439" />
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="523" />
             <source>Click to add a vertex</source>
             <translation>Cliquer pour ajouter un sommet</translation>
         </message>
@@ -11394,78 +11468,78 @@ Vous pouvez capturer directement la vue satellite depuis la carte ci-dessous.</t
     <context>
         <name>PlanSetup</name>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="737" />
+            <location filename="../../ui/operations/plan_setup.py" line="747" />
             <source>A season needs its own file; choose a different name</source>
             <translation>Une saison a besoin de son propre fichier ; choisissez un autre nom</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="729" />
+            <location filename="../../ui/operations/plan_setup.py" line="739" />
             <source>Distance must be positive</source>
             <translation>La distance doit être positive</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="736" />
+            <location filename="../../ui/operations/plan_setup.py" line="746" />
             <source>Pick two different points</source>
             <translation>Choisissez deux points différents</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="727" />
+            <location filename="../../ui/operations/plan_setup.py" line="737" />
             <source>That is not a file</source>
             <translation>Ce n’est pas un fichier</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="720" />
+            <location filename="../../ui/operations/plan_setup.py" line="730" />
             <source>The canvas size must be between {low} and {high}</source>
             <translation>Les dimensions du plan doivent être comprises entre {low} et {high}</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="726" />
+            <location filename="../../ui/operations/plan_setup.py" line="736" />
             <source>The file no longer exists</source>
             <translation>Le fichier n’existe plus</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="740" />
+            <location filename="../../ui/operations/plan_setup.py" line="750" />
             <source>The folder does not exist</source>
             <translation>Le dossier n’existe pas</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="728" />
+            <location filename="../../ui/operations/plan_setup.py" line="738" />
             <source>The image could not be loaded</source>
             <translation>L’image n’a pas pu être chargée</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="733" />
+            <location filename="../../ui/operations/plan_setup.py" line="743" />
             <source>The image is locked; unlock it before moving it</source>
             <translation>L’image est verrouillée ; déverrouillez-la avant de la déplacer</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="732" />
+            <location filename="../../ui/operations/plan_setup.py" line="742" />
             <source>The image is no longer in the plan</source>
             <translation>L’image n’est plus dans le plan</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="741" />
+            <location filename="../../ui/operations/plan_setup.py" line="751" />
             <source>The season file could not be written</source>
             <translation>Le fichier de la saison n’a pas pu être écrit</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="742" />
+            <location filename="../../ui/operations/plan_setup.py" line="752" />
             <source>The season year must be between {low} and {high}</source>
             <translation>L’année de la saison doit être comprise entre {low} et {high}</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="730" />
-            <location filename="../../ui/operations/plan_setup.py" line="731" />
+            <location filename="../../ui/operations/plan_setup.py" line="740" />
+            <location filename="../../ui/operations/plan_setup.py" line="741" />
             <source>The value is not a usable number</source>
             <translation>La valeur n’est pas un nombre utilisable</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="745" />
+            <location filename="../../ui/operations/plan_setup.py" line="755" />
             <source>This plan is, or already links, a season of that year in another file</source>
             <translation>Ce plan est déjà la saison de cette année ou la lie déjà dans un autre fichier</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="723" />
+            <location filename="../../ui/operations/plan_setup.py" line="733" />
             <source>Use a PNG, JPG, TIFF or BMP image</source>
             <translation>Utilisez une image PNG, JPG, TIFF ou BMP</translation>
         </message>
@@ -12428,55 +12502,68 @@ Utiliser « Créer une plante » pour en ajouter, ou gérer la bibliothèque per
         </message>
     </context>
     <context>
+        <name>PlantRegions</name>
+        <message>
+            <location filename="../../ui/plant_region_names.py" line="17" />
+            <source>Arizona lower desert</source>
+            <translation>Bas désert d'Arizona</translation>
+        </message>
+        <message>
+            <location filename="../../ui/plant_region_names.py" line="31" />
+            <source>Unknown region</source>
+            <translation>Région inconnue</translation>
+        </message>
+    </context>
+    <context>
         <name>PlantSearchDialog</name>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="253" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="302" />
             <source>({sources} unavailable — check Preferences.)</source>
             <translation>({sources} indisponible — vérifier les Préférences.)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="165" />
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="356" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="190" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="420" />
             <source>Add to Favorites</source>
             <translation>Ajouter aux favoris</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="443" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="517" />
             <source>Attributes</source>
             <translation>Attributs</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="395" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="469" />
             <source>Botanical Classification</source>
             <translation>Classification botanique</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="667" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="741" />
             <source>Could not load full details for {name} from {source}. The plant will be added with basic information only (sun, water, pH, and foliage data may be missing).</source>
             <translation>Impossible de charger les détails complets de {name} depuis {source}. La plante sera ajoutée avec les informations de base uniquement (ensoleillement, eau, pH et feuillage peuvent manquer).</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="418" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="492" />
             <source>Cycle:</source>
             <translation>Cycle :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="445" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="519" />
             <source>Edible:</source>
             <translation>Comestible :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="135" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="160" />
             <source>Enter a plant name to search</source>
             <translation>Saisir un nom de plante à rechercher</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="106" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="114" />
             <source>Enter plant common or scientific name...</source>
             <translation>Saisir le nom commun ou scientifique d’une plante...</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="258" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="307" />
             <source>Failed to search plant database:
 {error}
 
@@ -12487,222 +12574,241 @@ Please check your internet connection and API credentials.</source>
 Vérifier la connexion Internet et les identifiants API.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="397" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="471" />
             <source>Family:</source>
             <translation>Famille :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="450" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="524" />
             <source>Flowering:</source>
             <translation>Floraison :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="292" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="341" />
             <source>Found {count} results</source>
             <translation>{count} résultats trouvés</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="409" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="483" />
             <source>Full Shade</source>
             <translation>Ombre</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="406" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="480" />
             <source>Full Sun</source>
             <translation>Plein soleil</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="399" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="473" />
             <source>Genus:</source>
             <translation>Genre :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="417" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="491" />
             <source>Growing Requirements</source>
             <translation>Conditions de culture</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="425" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="499" />
             <source>Hardiness Zone:</source>
             <translation>Zone de rusticité :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="423" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="497" />
             <source>Hardiness Zones:</source>
             <translation>Zones de rusticité :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="415" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="138" />
+            <source>Hides records that belong to a different plant region. Off by default; records with no region stay visible.</source>
+            <translation>Masque les fiches qui appartiennent à une autre région de culture. Désactivé par défaut ; les fiches sans région restent visibles.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="489" />
             <source>High</source>
             <translation>Élevée</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="666" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="740" />
             <source>Limited Plant Data</source>
             <translation>Données de plante limitées</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="501" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="575" />
             <source>Loading species details…</source>
             <translation>Chargement des détails de l’espèce…</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="413" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="487" />
             <source>Low</source>
             <translation>Faible</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="436" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="510" />
             <source>Max Height:</source>
             <translation>Hauteur maximale :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="438" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="512" />
             <source>Max Spread:</source>
             <translation>Envergure maximale :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="414" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="488" />
             <source>Medium</source>
             <translation>Moyenne</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="490" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="136" />
+            <source>My region only</source>
+            <translation>Ma région uniquement</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="564" />
             <source>No Selection</source>
             <translation>Aucune sélection</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="294" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="343" />
             <source>No matches with these filters.</source>
             <translation>Aucun résultat avec ces filtres.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="296" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="345" />
             <source>No matches.</source>
             <translation>Aucun résultat.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="224" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="273" />
             <source>No plant databases are configured. Add API credentials in Preferences to search online.</source>
             <translation>Aucune base de plantes configurée. Ajouter les identifiants API dans les Préférences pour rechercher en ligne.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="250" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="299" />
             <source>No plants matched '{query}'. Try another spelling or the scientific name.</source>
             <translation>Aucune plante ne correspond à « {query} ». Essayer une autre orthographe ou le nom scientifique.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="408" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="482" />
             <source>Partial Shade</source>
             <translation>Mi-ombre</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="407" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="481" />
             <source>Partial Sun</source>
             <translation>Soleil partiel</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="155" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="180" />
             <source>Plant Details:</source>
             <translation>Détails de la plante :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="491" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="565" />
             <source>Please select a plant from the search results.</source>
             <translation>Sélectionner une plante dans les résultats.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="356" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="438" />
+            <source>Region: {regions}</source>
+            <translation>Région : {regions}</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="420" />
             <source>Remove from Favorites</source>
             <translation>Retirer des favoris</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="144" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="169" />
             <source>Results:</source>
             <translation>Résultats :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="110" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="118" />
             <source>Search</source>
             <translation>Rechercher</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="258" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="307" />
             <source>Search Failed</source>
             <translation>Échec de la recherche</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="86" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="93" />
             <source>Search Plant Species</source>
             <translation>Rechercher des espèces de plantes</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="256" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="305" />
             <source>Search failed: {error}</source>
             <translation>Échec de la recherche : {error}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="121" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="129" />
             <source>Search online</source>
             <translation>Rechercher en ligne</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="104" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="112" />
             <source>Search:</source>
             <translation>Recherche :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="227" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="276" />
             <source>Searching for '{query}'...</source>
             <translation>Recherche de « {query} »...</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="175" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="200" />
             <source>Select a plant to view details</source>
             <translation>Sélectionner une plante pour afficher ses détails</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="434" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="508" />
             <source>Size</source>
             <translation>Taille</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="428" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="502" />
             <source>Soil:</source>
             <translation>Sol :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="458" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="532" />
             <source>Source: {source}</source>
             <translation>Source : {source}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="419" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="493" />
             <source>Sun:</source>
             <translation>Soleil :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="403" />
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="405" />
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="412" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="477" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="479" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="486" />
             <source>Unknown</source>
             <translation>Inconnu</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="420" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="494" />
             <source>Water:</source>
             <translation>Eau :</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="445" />
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="450" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="519" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="524" />
             <source>Yes</source>
             <translation>Oui</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/plant_search_dialog.py" line="310" />
+            <location filename="../../ui/dialogs/plant_search_dialog.py" line="371" />
             <source>{name} ({scientific}) — {source}</source>
             <translation>{name} ({scientific}) — {source}</translation>
+        </message>
+        <message>
+            <source>{text}  ·  {regions}</source>
+            <translation type="vanished" />
         </message>
     </context>
     <context>
@@ -12747,7 +12853,7 @@ Vérifier la connexion Internet et les identifiants API.</translation>
     <context>
         <name>PlantingCalendarView</name>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="2125" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="2129" />
             <source>Clear {name} from {bed} (succession)</source>
             <translation>Retirer {name} de {bed} (succession)</translation>
         </message>
@@ -12757,17 +12863,17 @@ Vérifier la connexion Internet et les identifiants API.</translation>
             <translation>Semis direct</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1607" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1611" />
             <source>First frost</source>
             <translation>Première gelée</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1608" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1612" />
             <source>Germination</source>
             <translation>Germination</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1610" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1614" />
             <source>Harden off</source>
             <translation>Acclimatation</translation>
         </message>
@@ -12782,18 +12888,18 @@ Vérifier la connexion Internet et les identifiants API.</translation>
             <translation>Semis à l’intérieur</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1606" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1610" />
             <source>Last frost</source>
             <translation>Dernière gelée</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1723" />
-            <location filename="../../ui/views/planting_calendar_view.py" line="1875" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1727" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1879" />
             <source>No detailed data available</source>
             <translation>Aucune donnée détaillée disponible</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1619" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1623" />
             <source>No location set.
 Use File › Set Garden Location to configure frost dates
 before the planting calendar can be shown.</source>
@@ -12802,7 +12908,7 @@ Configurer les dates de gel via Fichier › Définir la position du jardin
 pour afficher le calendrier de plantation.</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1627" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1631" />
             <source>No plants with calendar data found.
 Place plants on the canvas and use Search Plant Database
 to assign species data.</source>
@@ -12811,7 +12917,7 @@ Placer des plantes sur le plan et utiliser Rechercher dans les bases de plantes
 pour leur associer les données d’une espèce.</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1609" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1613" />
             <source>Prick out</source>
             <translation>Repiquage</translation>
         </message>
@@ -12821,28 +12927,28 @@ pour leur associer les données d’une espèce.</translation>
             <translation>Afficher les étapes de multiplication</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="2123" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="2127" />
             <source>Sow {name} in {bed} (succession)</source>
             <translation>Semer {name} dans {bed} (succession)</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1846" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1850" />
             <source>The end date of a propagation step cannot be before its start date — the step was not changed.</source>
             <translation>La date de fin d’une étape de multiplication ne peut pas précéder son début : l’étape n’a pas été modifiée.</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1605" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1609" />
             <source>Today</source>
             <translation>Aujourd’hui</translation>
         </message>
         <message>
             <location filename="../../ui/views/planting_calendar_view.py" line="1416" />
-            <location filename="../../ui/views/planting_calendar_view.py" line="1611" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1615" />
             <source>Transplant</source>
             <translation>Transplantation</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="2131" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="2135" />
             <source>{title} — {names}</source>
             <translation>{title} — {names}</translation>
         </message>
@@ -12990,7 +13096,7 @@ pour leur associer les données d’une espèce.</translation>
     <context>
         <name>PolylineTool</name>
         <message>
-            <location filename="../../core/tools/polyline_tool.py" line="274" />
+            <location filename="../../core/tools/polyline_tool.py" line="284" />
             <source>Could not draw the polyline here.</source>
             <translation>Impossible de dessiner la polyligne ici.</translation>
         </message>
@@ -13001,7 +13107,7 @@ pour leur associer les données d’une espèce.</translation>
             <translation>Polyligne</translation>
         </message>
         <message>
-            <location filename="../../core/tools/polyline_tool.py" line="271" />
+            <location filename="../../core/tools/polyline_tool.py" line="277" />
             <source>The active layer is locked; unlock it before drawing.</source>
             <translation>Le calque actif est verrouillé ; déverrouillez-le avant de dessiner.</translation>
         </message>
@@ -14709,7 +14815,7 @@ coché = toujours protéger, décoché = ne jamais protéger, indéterminé = va
             <translation>Sur le contour de : {name}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1484" />
+            <location filename="../../app/application.py" line="1488" />
             <location filename="../../core/tools/reference_point_tool.py" line="15" />
             <location filename="../../core/tools/reference_point_tool.py" line="22" />
             <location filename="../../ui/reference_points.py" line="118" />
@@ -17014,7 +17120,7 @@ L’inventaire vous appartient, pas à un plan : chaque plan ouvert affiche les 
     <context>
         <name>Tasks</name>
         <message>
-            <location filename="../../services/task_generator.py" line="397" />
+            <location filename="../../services/task_generator.py" line="415" />
             <source>Frost {temp}</source>
             <translation>Gel {temp}</translation>
         </message>
@@ -17023,7 +17129,7 @@ L’inventaire vous appartient, pas à un plan : chaque plan ouvert affiche les 
             <translation type="vanished">Gel {temp}°C</translation>
         </message>
         <message>
-            <location filename="../../services/task_generator.py" line="360" />
+            <location filename="../../services/task_generator.py" line="378" />
             <source>Soil mismatch in {bed}: {plants}</source>
             <translation>Sol inadapté dans {bed} : {plants}</translation>
         </message>
@@ -17876,74 +17982,84 @@ Continuer ?</translation>
     <context>
         <name>VertexHandle</name>
         <message>
-            <location filename="../../ui/canvas/items/vertex_handles.py" line="124" />
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="114" />
             <source>A constraint holds an object that cannot follow the change; nothing changed</source>
             <translation>Une contrainte retient un objet qui ne peut pas suivre la modification ; rien n'a changé</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/vertex_handles.py" line="110" />
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="120" />
+            <source>A constraint holds that vertex; it cannot move there</source>
+            <translation>Une contrainte retient ce sommet ; il ne peut pas s'y déplacer</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="100" />
             <source>A constraint reaches into a group; remove it or ungroup first. Nothing changed</source>
             <translation>Une contrainte atteint l'intérieur d'un groupe ; supprimez-la ou dégroupez d'abord. Rien n'a changé</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/vertex_handles.py" line="357" />
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="441" />
             <source>Delete Vertex</source>
             <translation>Supprimer le sommet</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/vertex_handles.py" line="351" />
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="435" />
             <source>Insert Vertex After</source>
             <translation>Insérer un sommet après</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/vertex_handles.py" line="346" />
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="430" />
             <source>Insert Vertex Before</source>
             <translation>Insérer un sommet avant</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/vertex_handles.py" line="116" />
-            <location filename="../../ui/canvas/items/vertex_handles.py" line="117" />
-            <location filename="../../ui/canvas/items/vertex_handles.py" line="119" />
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="106" />
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="107" />
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="109" />
             <source>That vertex is no longer on the shape</source>
             <translation>Ce sommet ne fait plus partie de la forme</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/vertex_handles.py" line="118" />
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="108" />
             <source>The action was refused and nothing changed</source>
             <translation>L'action a été refusée et rien n'a changé</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/vertex_handles.py" line="106" />
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="96" />
             <source>The change would break a constraint that cannot be kept; nothing changed</source>
             <translation>La modification romprait une contrainte qui ne peut pas être maintenue ; rien n'a changé</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/vertex_handles.py" line="121" />
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="111" />
             <source>The new vertex would lie too far outside the plan</source>
             <translation>Le nouveau sommet serait trop loin en dehors du plan</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/vertex_handles.py" line="115" />
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="105" />
             <source>The shape already has as many vertices as it can take</source>
             <translation>La forme a déjà autant de sommets qu'elle peut en avoir</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/vertex_handles.py" line="120" />
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="110" />
             <source>The shape cannot lose another vertex</source>
             <translation>La forme ne peut pas perdre un sommet de plus</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/vertex_handles.py" line="113" />
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="103" />
             <source>The shape is locked in place; unlock it to edit its vertices</source>
             <translation>La forme est fixée ; déverrouillez-la pour modifier ses sommets</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/vertex_handles.py" line="114" />
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="117" />
+            <source>The vertex is already there; nothing changed</source>
+            <translation>Le sommet est déjà à cet endroit ; rien n'a changé</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="104" />
             <source>This shape has no vertices to edit</source>
             <translation>Cette forme n'a pas de sommets à modifier</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/vertex_handles.py" line="109" />
+            <location filename="../../ui/canvas/items/vertex_handles.py" line="99" />
             <source>Two objects of the plan share one id; nothing changed</source>
             <translation>Deux objets du plan partagent un même identifiant ; rien n'a changé</translation>
         </message>
@@ -17972,184 +18088,184 @@ Continuer ?</translation>
     <context>
         <name>View3DInfoCard</name>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="454" />
+            <location filename="../../ui/view3d/info_card.py" line="473" />
             <source>Area:</source>
             <translation>Surface :</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="356" />
+            <location filename="../../ui/view3d/info_card.py" line="375" />
             <source>Bed:</source>
             <translation>Massif :</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="436" />
+            <location filename="../../ui/view3d/info_card.py" line="455" />
             <source>Canopy diameter:</source>
             <translation>Diamètre de la couronne :</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="246" />
+            <location filename="../../ui/view3d/info_card.py" line="265" />
             <source>Centre the plan on this object</source>
             <translation>Centrer le plan sur cet objet</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="446" />
+            <location filename="../../ui/view3d/info_card.py" line="465" />
             <source>Diameter:</source>
             <translation>Diamètre :</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="464" />
+            <location filename="../../ui/view3d/info_card.py" line="483" />
             <source>Drawn on the ground in 3D: the plan gives it no height.</source>
             <translation>Dessiné au sol en 3D : le plan ne lui donne aucune hauteur.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="388" />
+            <location filename="../../ui/view3d/info_card.py" line="407" />
             <source>Group</source>
             <translation>Groupe</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="438" />
+            <location filename="../../ui/view3d/info_card.py" line="457" />
             <source>Growth:</source>
             <translation>Croissance :</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="372" />
+            <location filename="../../ui/view3d/info_card.py" line="391" />
             <source>Harvest:</source>
             <translation>Récolte :</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="411" />
-            <location filename="../../ui/view3d/info_card.py" line="413" />
-            <location filename="../../ui/view3d/info_card.py" line="418" />
+            <location filename="../../ui/view3d/info_card.py" line="430" />
+            <location filename="../../ui/view3d/info_card.py" line="432" />
+            <location filename="../../ui/view3d/info_card.py" line="437" />
             <source>Height:</source>
             <translation>Hauteur :</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="448" />
+            <location filename="../../ui/view3d/info_card.py" line="467" />
             <source>Length:</source>
             <translation>Longueur :</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="463" />
+            <location filename="../../ui/view3d/info_card.py" line="482" />
             <source>Not shown in 3D: this kind of object has no 3D form.</source>
             <translation>Non affiché en 3D : ce type d’objet n’a pas de forme 3D.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="461" />
+            <location filename="../../ui/view3d/info_card.py" line="480" />
             <source>Not shown in 3D: {reason}.</source>
             <translation>Non affiché en 3D : {reason}.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="389" />
+            <location filename="../../ui/view3d/info_card.py" line="408" />
             <source>Object</source>
             <translation>Objet</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="403" />
+            <location filename="../../ui/view3d/info_card.py" line="422" />
             <source>Scientific name:</source>
             <translation>Nom scientifique :</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="245" />
+            <location filename="../../ui/view3d/info_card.py" line="264" />
             <source>Show in Plan</source>
             <translation>Afficher dans le plan</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="451" />
+            <location filename="../../ui/view3d/info_card.py" line="470" />
             <source>Size:</source>
             <translation>Taille :</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="358" />
+            <location filename="../../ui/view3d/info_card.py" line="377" />
             <source>Sizes on:</source>
             <translation>Dimensions selon :</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="371" />
+            <location filename="../../ui/view3d/info_card.py" line="390" />
             <source>Sow indoors:</source>
             <translation>Semis à l’intérieur :</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="371" />
+            <location filename="../../ui/view3d/info_card.py" line="390" />
             <source>Sow outdoors:</source>
             <translation>Semis en pleine terre :</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="401" />
+            <location filename="../../ui/view3d/info_card.py" line="420" />
             <source>Species:</source>
             <translation>Espèce :</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="368" />
+            <location filename="../../ui/view3d/info_card.py" line="387" />
             <source>Sun:</source>
             <translation>Soleil :</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="344" />
+            <location filename="../../ui/view3d/info_card.py" line="363" />
             <source>Type:</source>
             <translation>Type :</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="424" />
+            <location filename="../../ui/view3d/info_card.py" line="443" />
             <source>as measured</source>
             <translation>tel que mesuré</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="427" />
+            <location filename="../../ui/view3d/info_card.py" line="446" />
             <source>fill height</source>
             <translation>hauteur de remplissage</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="423" />
+            <location filename="../../ui/view3d/info_card.py" line="442" />
             <source>grown to the plan date</source>
             <translation>crû jusqu’à la date du plan</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="413" />
+            <location filename="../../ui/view3d/info_card.py" line="432" />
             <source>not known</source>
             <translation>inconnu</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="426" />
+            <location filename="../../ui/view3d/info_card.py" line="445" />
             <source>set on the object</source>
             <translation>défini sur l’objet</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="425" />
+            <location filename="../../ui/view3d/info_card.py" line="444" />
             <source>species maximum</source>
             <translation>maximum de l’espèce</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="428" />
+            <location filename="../../ui/view3d/info_card.py" line="447" />
             <source>usual for the type</source>
             <translation>habituel pour le type</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="411" />
+            <location filename="../../ui/view3d/info_card.py" line="430" />
             <source>{height} (estimated)</source>
             <translation>{height} (estimé)</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="417" />
+            <location filename="../../ui/view3d/info_card.py" line="436" />
             <source>{height} ({source})</source>
             <translation>{height} ({source})</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="368" />
+            <location filename="../../ui/view3d/info_card.py" line="387" />
             <source>{hours} h on {date} — {band}</source>
             <translation>{hours} h le {date} — {band}</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="438" />
+            <location filename="../../ui/view3d/info_card.py" line="457" />
             <source>{percent} % of the way to full size</source>
             <translation>{percent} % de la taille adulte</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="374" />
+            <location filename="../../ui/view3d/info_card.py" line="393" />
             <source>{start} – {end}</source>
             <translation>{start} – {end}</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/info_card.py" line="451" />
+            <location filename="../../ui/view3d/info_card.py" line="470" />
             <source>{width} × {depth}</source>
             <translation>{width} × {depth}</translation>
         </message>

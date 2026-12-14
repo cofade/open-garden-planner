@@ -312,7 +312,7 @@ class TestDocumentsOnlyQuoteFiguresTheHarnessesProduce:
 
     @pytest.mark.slow_ok(reason=(
         "runs the committed task-window sweep twice as a child process (the default and the "
-        "--wide sweep, 1,836 and 17,884 cases); no other test repeats that work"
+        "--wide sweep, 1,878 and 18,289 cases); no other test repeats that work"
     ))
     def test_no_document_quotes_an_unmeasured_sweep_count(self) -> None:
         """The ``1,849`` / ``18,007`` class, in the shape documents use it in.
@@ -326,7 +326,7 @@ class TestDocumentsOnlyQuoteFiguresTheHarnessesProduce:
         # cache would still duplicate the wide sweep if its consumers land on
         # different workers. The invariant and the prose lint share these runs.
         counts: set[int] = set()
-        for args, expected in (((), 1836), (("--wide",), 17884)):
+        for args, expected in (((), 1878), (("--wide",), 18289)):
             output = _run(SWEEP, *args)
             missed = _figure(output, "missed by the GUI now")
             surplus = _figure(output, "listed now but not by the agent")

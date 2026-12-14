@@ -93,6 +93,11 @@ from open_garden_planner.core.scene3d import (
     SHAPE_RECTANGLE,
     Record,
 )
+from open_garden_planner.models.plant_data import (
+    FROST_ANCHOR_FIRST,
+    FROST_ANCHOR_LAST,
+    frost_anchor_of,
+)
 from open_garden_planner.services.sun_mismatch_service import band_of
 from open_garden_planner.services.task_generator import calendar_windows
 from open_garden_planner.ui.operations.binding import bind_signal
@@ -168,11 +173,25 @@ def card_facts(item: Any, record: Record | None, plan_date: date | None,
     species = (metadata or {}).get("plant_species")
     frosts = (location or {}).get("frost_dates") if isinstance(location, Mapping) else None
     frost = frosts.get("last_spring_frost") if isinstance(frosts, Mapping) else None
-    if plan_date is not None and isinstance(species, Mapping) and isinstance(frost, str):
-        last_frost = parse_frost(frost, plan_date.year)
-        if last_frost is not None:
-            windows = tuple(window for window in calendar_windows(
-                lambda field: _offset(species.get(field)), last_frost) if window[0] in CARD_WINDOWS)
+    first_frost_mmdd = frosts.get("first_fall_frost") if isinstance(frosts, Mapping) else None
+    if plan_date is not None and isinstance(species, Mapping):
+        try:
+            anchor = frost_anchor_of(species)
+        except ValueError:
+            # Malformed metadata is refused as no calendar source, never read as last frost.
+            anchor = None
+        if anchor is not None:
+            anchor_mmdd = first_frost_mmdd if anchor == FROST_ANCHOR_FIRST else frost
+            anchor_date = (
+                parse_frost(anchor_mmdd, plan_date.year) if isinstance(anchor_mmdd, str) else None
+            )
+            if anchor_date is not None:
+                windows = tuple(window for window in calendar_windows(
+                    lambda field: _offset(species.get(field)),
+                    anchor_date if anchor == FROST_ANCHOR_LAST else None,
+                    first_frost=anchor_date if anchor == FROST_ANCHOR_FIRST else None,
+                    anchor=anchor,
+                ) if window[0] in CARD_WINDOWS)
     return CardFacts(basis, growth, sun, windows)
 #: Between two facts of the paragraph.
 FACT_SEPARATOR: Final = "  \u00b7  "

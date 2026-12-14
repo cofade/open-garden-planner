@@ -21,6 +21,7 @@ from PyQt6.QtGui import (
     QShowEvent,
 )
 from PyQt6.QtWidgets import (
+    QCheckBox,
     QGridLayout,
     QLabel,
     QLineEdit,
@@ -33,9 +34,12 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from open_garden_planner.core.plant_regions import badge_regions
 from open_garden_planner.core.tools import ToolType
 from open_garden_planner.ui.library_actions import add_to_list, toggle_favorite
 from open_garden_planner.ui.operations.binding import bind_action, bind_signal
+from open_garden_planner.ui.plant_region_names import region_display_name
+from open_garden_planner.ui.plant_region_state import plant_region_state
 from open_garden_planner.ui.theme import set_text_role
 from open_garden_planner.ui.widgets.elided_label import ElidedLabel
 from open_garden_planner.ui.widgets.gallery_data import (
@@ -53,7 +57,7 @@ if TYPE_CHECKING:
 GRID_COLS = 3
 DRAG_THRESHOLD = 10
 TILE_WIDTH = THUMB_SIZE + 16
-TILE_HEIGHT = THUMB_SIZE + 24
+TILE_HEIGHT = THUMB_SIZE + 38
 TILE_SPACING = 4
 RESULT_GUTTER = 36  # Popup margins and room for the scrollbar.
 
@@ -114,7 +118,17 @@ class _ThumbnailButton(QToolButton):
         name_label.setMaximumHeight(20)
         layout.addWidget(name_label)
 
+        self._region_label = QLabel()
+        self._region_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._region_label.setWordWrap(True)
+        self._region_label.setStyleSheet("font-size: 7px;")
+        self._region_label.setMaximumHeight(16)
+        self._region_label.setVisible(False)
+        layout.addWidget(self._region_label)
+
         self._update_favorite_state()
+        self._update_region_badge()
+        plant_region_state.changed.connect(self._update_region_badge)
 
         # Styled by theme.py's #CategoryDropdown QToolButton rules — the old
         # palette()-based QSS tracked the OS palette, not our theme.
@@ -168,6 +182,23 @@ class _ThumbnailButton(QToolButton):
             scientific_name=self._item.species,
             common_name=self._item.name,
         )
+
+    def _update_region_badge(self) -> None:
+        """Show the advisory region name on a scoped, non-matching tile (#1250)."""
+        from open_garden_planner.services.bundled_species_db import lookup_species
+
+        record = lookup_species(self._item.species) or lookup_species(self._item.name) or {}
+        badges = badge_regions(
+            record.get("regions"), plant_region_state.plan_region
+        )
+        if not badges:
+            self._region_label.clear()
+            self._region_label.setVisible(False)
+            return
+        text = ", ".join(region_display_name(region) for region in badges)
+        self._region_label.setText(text)
+        self._region_label.setToolTip(text)
+        self._region_label.setVisible(True)
 
     def _update_favorite_state(self) -> None:
         """Update button star badge and tooltip if item is favorited."""
@@ -319,6 +350,7 @@ class CategoryDropdown(QWidget):
         self._buttons: list[_ThumbnailButton] = []
         self._columns = GRID_COLS
         self._setup_ui()
+        plant_region_state.changed.connect(self._on_region_state_changed)
 
     def _setup_ui(self) -> None:
         self.setObjectName("CategoryDropdown")
@@ -341,6 +373,20 @@ class CategoryDropdown(QWidget):
         self._search_box.setClearButtonEnabled(True)
         self._search_box.textChanged.connect(self._apply_filter)
         layout.addWidget(self._search_box)
+        self._region_filter = QCheckBox(self.tr("My region only"))
+        self._region_filter.setToolTip(
+            self.tr(
+                "Hides records that belong to a different plant region. "
+                "Off by default; records with no region stay visible."
+            )
+        )
+        self._region_filter.setChecked(plant_region_state.my_region_only)
+        bind_signal(
+            self._region_filter.toggled,
+            self._on_region_filter_toggled,
+            view_only="Filters the visible gallery records; nothing is written.",
+        )
+        layout.addWidget(self._region_filter)
         from open_garden_planner.ui.widgets.trait_filters import TraitFilters
 
         self.trait_filters = TraitFilters()
@@ -382,6 +428,16 @@ class CategoryDropdown(QWidget):
         self.item_selected.emit(item)
         self.close()
 
+    def _on_region_filter_toggled(self, checked: bool) -> None:
+        plant_region_state.set_my_region_only(checked)
+
+    def _on_region_state_changed(self) -> None:
+        with QSignalBlocker(self._region_filter):
+            self._region_filter.setChecked(plant_region_state.my_region_only)
+        self._apply_filter(self._search_box.text())
+        for btn in self._buttons:
+            btn._update_region_badge()
+
     def _apply_filter(self, text: str) -> None:
         needle = text.strip().lower()
         layers = self.trait_filters.layers
@@ -389,7 +445,14 @@ class CategoryDropdown(QWidget):
         index = 0
         for btn in self._buttons:
             self._grid.removeWidget(btn)
-            visible = gallery_matches(btn.item, needle, layers=layers, functions=functions)
+            visible = gallery_matches(
+                btn.item,
+                needle,
+                layers=layers,
+                functions=functions,
+                plan_region=plant_region_state.plan_region,
+                my_region_only=plant_region_state.my_region_only,
+            )
             if visible:
                 row, column = divmod(index, self._columns)
                 self._grid.addWidget(btn, row, column)

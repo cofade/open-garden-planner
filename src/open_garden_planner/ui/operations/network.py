@@ -86,25 +86,65 @@ def _limit(value: Any, highest: int) -> int:
 
 
 @operation(domain="network", effect="read", gate="open")
-def search_plant_catalog(ctx: OpContext, *, text: str, limit: int = 20) -> dict[str, Any]:
+def search_plant_catalog(
+    ctx: OpContext, *, text: str, limit: int = 20, region: str | None = None
+) -> dict[str, Any]:
     """Search the bundled species and the user's custom plants, offline (#834).
 
     The first step of Plants > Search Plant Database, which searches offline before it
     offers an online search (``species_catalog.search_offline``). Matches the text in
     scientific names, common names and aliases.
+
+    ``region`` is an optional opt-in filter, off by default (ADR-091, FR-AGENT-112):
+    when given, only records scoped to that known region and unscoped records remain,
+    through the same ``is_region_visible`` rule as the UI's "my region only" filter.
+    An unknown region is refused. Each result carries the catalogue record's
+    ``regions`` and whether it matches the plan's own region (``region_match``; None
+    when the plan has no region). Neither the plan's region nor ``region`` is carried
+    into ``PlantSpeciesData``.
     """
+    from open_garden_planner.core.plant_regions import (
+        KNOWN_REGIONS,
+        normalise_record_regions,
+        region_match,
+        region_of,
+    )
+    from open_garden_planner.models.plant_data import species_key
     from open_garden_planner.services.network_fetch import plant_match
-    from open_garden_planner.services.species_catalog import search_offline
+    from open_garden_planner.services.species_catalog import (
+        offline_catalog,
+        search_offline,
+    )
 
     query = _text(text, "text", "empty_text")
     count = _limit(limit, MAX_CATALOG_LIMIT)
+    region_filter: str | None = None
+    if region is not None:
+        if not isinstance(region, str) or region.strip() not in KNOWN_REGIONS:
+            raise OperationRefused(
+                "unknown_region",
+                f"region must be one of {', '.join(KNOWN_REGIONS)}, got {region!r}.",
+            )
+        region_filter = region.strip()
     # The context's custom plants (the app's library, or the one a test injects).
-    records = search_offline(query, library=ctx.plant_library)
-    return {
-        "text": query,
-        "total": len(records),
-        "results": [plant_match(record) for record in records[:count]],
-    }
+    raw_records = offline_catalog(ctx.plant_library)
+    records = search_offline(
+        query,
+        library=ctx.plant_library,
+        plan_region=region_filter,
+        my_region_only=region_filter is not None,
+    )
+    plan_region = region_of(ctx.project_manager.location)
+    results: list[dict[str, Any]] = []
+    for record in records[:count]:
+        raw = raw_records.get(species_key(record.to_dict()), {})
+        raw_regions = raw.get("regions")
+        results.append(plant_match(
+            record,
+            regions=list(normalise_record_regions(raw_regions)),
+            region_match=region_match(raw_regions, plan_region),
+        ))
+    return {"text": query, "total": len(records), "results": results}
 
 
 @operation(

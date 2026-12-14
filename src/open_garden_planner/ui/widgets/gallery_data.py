@@ -50,8 +50,21 @@ from open_garden_planner.ui.theme import theme_qcolor
 THUMB_SIZE = 64
 
 
-def gallery_matches(item: Any, text: str = "", *, layers: set[str] | None = None, functions: set[str] | None = None) -> bool:
-    """Artwork categories never supply botanical traits; use catalog aliases."""
+def gallery_matches(
+    item: Any,
+    text: str = "",
+    *,
+    layers: set[str] | None = None,
+    functions: set[str] | None = None,
+    plan_region: str | None = None,
+    my_region_only: bool = False,
+) -> bool:
+    """Artwork categories never supply botanical traits; use catalog aliases.
+
+    ``plan_region``/``my_region_only`` apply the one plant-region visibility rule
+    (#1250, ADR-091); the filter is off by default.
+    """
+    from open_garden_planner.core.plant_regions import is_region_visible
     from open_garden_planner.services.bundled_species_db import lookup_species
     from open_garden_planner.services.permaculture import matches_traits
 
@@ -60,6 +73,8 @@ def gallery_matches(item: Any, text: str = "", *, layers: set[str] | None = None
             return False
         return not text or text.casefold() in item.name.casefold()
     record = lookup_species(item.species) or lookup_species(item.name) or {}
+    if not is_region_visible(record.get("regions"), plan_region, my_region_only):
+        return False
     text_matches = not text or text.casefold() in item.name.casefold() or matches_traits(record, text)
     return text_matches and matches_traits(record, layers=layers, functions=functions)
 

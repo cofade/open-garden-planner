@@ -62,6 +62,31 @@ DE = {
             "Diese Form hat keine Eckpunkte zum Bearbeiten",
         "Two objects of the plan share one id; nothing changed":
             "Zwei Objekte des Plans haben dieselbe ID; nichts wurde geändert",
+        # #1257: the midpoint click and vertex drag release run set_vertex.
+        "The vertex is already there; nothing changed":
+            "Der Eckpunkt liegt bereits dort; nichts wurde geändert",
+        "A constraint holds that vertex; it cannot move there":
+            "Eine Bedingung hält diesen Eckpunkt; er kann sich nicht dorthin bewegen",
+    },
+    "CurveControlHandle": {
+        "Two objects of the plan share one id; nothing changed":
+            "Zwei Objekte des Plans haben dieselbe ID; nichts wurde geändert",
+        "This shape is not an arc or a bezier curve":
+            "Diese Form ist kein Bogen und keine Bezierkurve",
+        "The curve geometry does not match its kind; nothing changed":
+            "Die Kurvengeometrie passt nicht zu ihrem Typ; nichts wurde geändert",
+        "The curve geometry is incomplete; nothing changed":
+            "Die Kurvengeometrie ist unvollständig; nichts wurde geändert",
+        "The control point would lie too far outside the plan":
+            "Der Kontrollpunkt läge zu weit außerhalb des Plans",
+        "That arc would be too small to draw":
+            "Dieser Bogen wäre zu klein zum Zeichnen",
+        "Those three points lie on one straight line, so no arc passes through them":
+            "Diese drei Punkte liegen auf einer Geraden, daher verläuft kein Bogen durch sie",
+        "The curve's handles do not match its anchors; nothing changed":
+            "Die Griffe der Kurve passen nicht zu ihren Ankerpunkten; nichts wurde geändert",
+        "The curve already has that shape; nothing changed":
+            "Die Kurve hat bereits diese Form; nichts wurde geändert",
     },
     "CanvasView": {
         'The bed or container holds a plant on a locked layer; unlock the layer first. Nothing was moved': 'Das Beet oder der Behälter enthält eine Pflanze auf einer gesperrten Ebene; entsperren Sie die Ebene zuerst. Nichts wurde verschoben',
@@ -124,6 +149,31 @@ ES = {
             "Esta forma no tiene vértices que editar",
         "Two objects of the plan share one id; nothing changed":
             "Dos objetos del plano comparten un id; no se cambió nada",
+        # #1257: the midpoint click and vertex drag release run set_vertex.
+        "The vertex is already there; nothing changed":
+            "El vértice ya está ahí; no se cambió nada",
+        "A constraint holds that vertex; it cannot move there":
+            "Una restricción sujeta ese vértice; no puede moverse allí",
+    },
+    "CurveControlHandle": {
+        "Two objects of the plan share one id; nothing changed":
+            "Dos objetos del plano comparten un id; no se cambió nada",
+        "This shape is not an arc or a bezier curve":
+            "Esta forma no es un arco ni una curva Bézier",
+        "The curve geometry does not match its kind; nothing changed":
+            "La geometría de la curva no coincide con su tipo; no se cambió nada",
+        "The curve geometry is incomplete; nothing changed":
+            "La geometría de la curva está incompleta; no se cambió nada",
+        "The control point would lie too far outside the plan":
+            "El punto de control quedaría demasiado lejos fuera del plano",
+        "That arc would be too small to draw":
+            "Ese arco sería demasiado pequeño para dibujarlo",
+        "Those three points lie on one straight line, so no arc passes through them":
+            "Esos tres puntos están en una línea recta, así que ningún arco pasa por ellos",
+        "The curve's handles do not match its anchors; nothing changed":
+            "Los manejadores de la curva no coinciden con sus anclas; no se cambió nada",
+        "The curve already has that shape; nothing changed":
+            "La curva ya tiene esa forma; no se cambió nada",
     },
     "CanvasView": {
         'The bed or container holds a plant on a locked layer; unlock the layer first. Nothing was moved': 'El bancal o contenedor contiene una planta en una capa bloqueada; desbloquea la capa primero. No se movió nada',
@@ -186,6 +236,31 @@ FR = {
             "Cette forme n'a pas de sommets à modifier",
         "Two objects of the plan share one id; nothing changed":
             "Deux objets du plan partagent un même identifiant ; rien n'a changé",
+        # #1257: the midpoint click and vertex drag release run set_vertex.
+        "The vertex is already there; nothing changed":
+            "Le sommet est déjà à cet endroit ; rien n'a changé",
+        "A constraint holds that vertex; it cannot move there":
+            "Une contrainte retient ce sommet ; il ne peut pas s'y déplacer",
+    },
+    "CurveControlHandle": {
+        "Two objects of the plan share one id; nothing changed":
+            "Deux objets du plan partagent un même identifiant ; rien n'a changé",
+        "This shape is not an arc or a bezier curve":
+            "Cette forme n'est pas un arc ni une courbe de Bézier",
+        "The curve geometry does not match its kind; nothing changed":
+            "La géométrie de la courbe ne correspond pas à son type ; rien n'a changé",
+        "The curve geometry is incomplete; nothing changed":
+            "La géométrie de la courbe est incomplète ; rien n'a changé",
+        "The control point would lie too far outside the plan":
+            "Le point de contrôle serait trop loin en dehors du plan",
+        "That arc would be too small to draw":
+            "Cet arc serait trop petit pour être dessiné",
+        "Those three points lie on one straight line, so no arc passes through them":
+            "Ces trois points sont alignés, aucun arc ne passe donc par eux",
+        "The curve's handles do not match its anchors; nothing changed":
+            "Les poignées de la courbe ne correspondent pas à ses ancres ; rien n'a changé",
+        "The curve already has that shape; nothing changed":
+            "La courbe a déjà cette forme ; rien n'a changé",
     },
     "CanvasView": {
         'The bed or container holds a plant on a locked layer; unlock the layer first. Nothing was moved': 'Le bancal ou le contenant contient une plante sur un calque verrouillé ; déverrouillez le calque d’abord. Rien n’a été déplacé',
@@ -248,6 +323,31 @@ RU = {
             "У этой фигуры нет вершин для редактирования",
         "Two objects of the plan share one id; nothing changed":
             "Два объекта плана имеют один и тот же идентификатор; ничего не изменено",
+        # #1257: the midpoint click and vertex drag release run set_vertex.
+        "The vertex is already there; nothing changed":
+            "Вершина уже находится здесь; ничего не изменено",
+        "A constraint holds that vertex; it cannot move there":
+            "Ограничение удерживает эту вершину; она не может переместиться туда",
+    },
+    "CurveControlHandle": {
+        "Two objects of the plan share one id; nothing changed":
+            "Два объекта плана имеют один и тот же идентификатор; ничего не изменено",
+        "This shape is not an arc or a bezier curve":
+            "Эта фигура не дуга и не кривая Безье",
+        "The curve geometry does not match its kind; nothing changed":
+            "Геометрия кривой не соответствует её типу; ничего не изменено",
+        "The curve geometry is incomplete; nothing changed":
+            "Геометрия кривой неполна; ничего не изменено",
+        "The control point would lie too far outside the plan":
+            "Контрольная точка оказалась бы слишком далеко за пределами плана",
+        "That arc would be too small to draw":
+            "Эта дуга была бы слишком мала для рисования",
+        "Those three points lie on one straight line, so no arc passes through them":
+            "Эти три точки лежат на одной прямой, поэтому дуга через них не проходит",
+        "The curve's handles do not match its anchors; nothing changed":
+            "Маркеры кривой не соответствуют её опорным точкам; ничего не изменено",
+        "The curve already has that shape; nothing changed":
+            "Кривая уже имеет такую форму; ничего не изменено",
     },
     "CanvasView": {
         'The bed or container holds a plant on a locked layer; unlock the layer first. Nothing was moved': 'Грядка или контейнер содержит растение на заблокированном слое; сначала разблокируйте слой. Ничего не перемещено',

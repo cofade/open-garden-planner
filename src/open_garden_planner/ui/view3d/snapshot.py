@@ -76,6 +76,7 @@ from open_garden_planner.core.roof_style import (
     roof_style,
 )
 from open_garden_planner.core.scene3d import (
+    PARAM_CALENDAR_ANCHOR,
     PARAM_CONTAINER_MATERIAL,
     PARAM_PATH_STYLE,
     PARAM_PLANT_CATEGORY,
@@ -139,7 +140,7 @@ from open_garden_planner.core.shadow_geometry import (
     polyline_bevel_footprint,
     polyline_footprint,
 )
-from open_garden_planner.models.plant_data import species_key
+from open_garden_planner.models.plant_data import FROST_ANCHOR_FIRST, species_key
 from open_garden_planner.ui.canvas.footprints import (
     OUTLINE_CIRCLE,
     OUTLINE_POLYGON,
@@ -1092,6 +1093,10 @@ def _record_of(item: Any, object_type: Any, item_id: str, at_date: date | None,
             if (isinstance(value, (int, float)) and not isinstance(value, bool)
                     and math.isfinite(value)):
                 params[field] = value
+        # A first-frost-anchored harvest window must carry its anchor into phenology;
+        # the default last_frost writes nothing, so existing record digests stay put.
+        if species.get("anchor") == FROST_ANCHOR_FIRST:
+            params[PARAM_CALENDAR_ANCHOR] = FROST_ANCHOR_FIRST
     species_name = (species_name or str(getattr(item, "plant_species", "") or "")).strip()
     if species_name:
         params[PARAM_SPECIES_NAME] = species_name

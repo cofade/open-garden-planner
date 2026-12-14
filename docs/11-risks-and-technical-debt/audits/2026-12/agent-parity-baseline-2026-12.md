@@ -28,6 +28,17 @@ operations (see the group B section).
 | Live-preview exceptions | 6 (resize and rotate handles, listed in the baseline file) | 6 | 6 | 6 |
 | Exemptions | 0 (`quality/agent-parity-exemptions.json` is empty) | 0 | 0 | 0 |
 
+**Routed by #1257 (2026-12-14):** the vertex handles (drag release, midpoint click, vertex
+menus) and the curve control-point handles now run `set_vertex`, `add_vertex`,
+`delete_vertex` and `set_curve_geometry`; the drag release restores the pre-drag geometry
+and lets the operation apply the change, the constrained release corrections and a bed's
+membership reconcile as ONE undo step, and `curve_edits.register_curve_edit` is gone.
+Against the baseline of `master` (measured: G1 constructions 32 of 20 classes, G1 stack
+calls 23, G1 operation sites 10, G2 writes 33 of 27 keys, G7 unchanged), the updated
+baseline holds **G1 constructions 31 (19 classes), G1 stack calls 16 (`execute` 8,
+`register_applied` 8), G1 operation sites 8, G2 writes 33, exemptions 0**; the six
+live-preview exceptions are unchanged.
+
 ## Groups
 
 | Group | Sites |
@@ -260,13 +271,14 @@ Sites moved to group D or left counted, each waiting for a decision:
     objects onto one (the panel checks it); closing that gap changes an existing tool.
 
 24. The live-edit commit helpers under `ui/operations/` that no `@operation` reaches (P1-9,
-    #1176; the baseline's `G1_operation_sites`): `curve_edits.register_curve_edit` (the
-    `SetCurveGeometryCommand` and its push), `constrained.register_live_edit_with_solve`
+    #1176; the baseline's `G1_operation_sites`): `constrained.register_live_edit_with_solve`
     (`ConstraintFollowCommand`, `CompoundCommand`, and its two pushes), `objects.bed_link_command`
     (`SetParentBedCommand`), `objects.execute_combined` (`CompoundCommand` and its push) and
     `records.journal_delete_commands` (`DeleteJournalNoteCommand`). Each is a GUI-only commit
     path today; routing it means giving the GUI's drag or live edit an operation parameter or
-    a shared builder. The owner decides. Nested closures are part of their enclosing function
+    a shared builder. The owner decides. `curve_edits.register_curve_edit` was the other named
+    helper: **routed and deleted by #1257** (the curve handle now runs `set_curve_geometry`).
+    Nested closures are part of their enclosing function
     for the scan (`plan_vertex_edit.release`, `_library_writer.write`), so they are not sites.
 
 `build_species_command` (B2), the builder `set_species`, `apply_species_record` and
@@ -432,17 +444,17 @@ Moved here by group B3 (#826; owner decision items, the agent's call under the a
 - `ui/canvas/canvas_view.py:4429` G1 `execute` in `CanvasView._update_plant_bed_relationships`: live drag (bed links at release)
 - `ui/canvas/canvas_view.py:5729` G1 `execute` in `CanvasView._finish_drill_down_drag`: live drag
 - `ui/canvas/canvas_view.py:5730` G1 `MoveItemsCommand` in `CanvasView._finish_drill_down_drag`: live drag
-- `ui/canvas/drag_constraints.py:549` G1 `MultiVertexMoveCommand` in `DragConstraints._enforce_after_vertex_drag`: live drag
-- `ui/canvas/drag_constraints.py:554` G1 `register_applied_with_membership` in `DragConstraints._enforce_after_vertex_drag`: live drag
+- `ui/canvas/drag_constraints.py:549` G1 `MultiVertexMoveCommand` in `DragConstraints._enforce_after_vertex_drag`: live drag. **Routed (#1257):** `_enforce_after_vertex_drag` now calls `commit_vertex_drag` → `set_vertex`; the construction and push are gone.
+- `ui/canvas/drag_constraints.py:554` G1 `register_applied_with_membership` in `DragConstraints._enforce_after_vertex_drag`: live drag. **Routed (#1257):** as above.
 - `ui/canvas/geometry_apply.py:436` G1 `MoveVertexCommand` in `build_move_vertex_command`: shared builder (set_vertex)
 - `ui/canvas/geometry_apply.py:464` G1 `AddVertexCommand` in `build_add_vertex_command`: shared builder (add_vertex)
 - `ui/canvas/geometry_apply.py:504` G1 `DeleteVertexCommand` in `build_delete_vertex_command`: shared builder (delete_vertex)
-- `ui/canvas/items/vertex_handles.py:1204` G1 `register_applied_with_membership` in `VertexEditMixin._on_vertex_move_end`: live drag
-- `ui/canvas/items/vertex_handles.py:1237` G1 `register_applied_with_membership` in `VertexEditMixin._on_vertex_add`: live handle edit
-- `ui/canvas/items/vertex_handles.py:1270` G1 `register_applied_with_membership` in `VertexEditMixin._on_vertex_delete`: live handle edit
-- `ui/canvas/items/vertex_handles.py:2308` G1 `register_applied_with_membership` in `PolylineVertexEditMixin._on_vertex_move_end`: live drag
-- `ui/canvas/items/vertex_handles.py:2335` G1 `register_applied_with_membership` in `PolylineVertexEditMixin._on_vertex_add`: live handle edit
-- `ui/canvas/items/vertex_handles.py:2362` G1 `register_applied_with_membership` in `PolylineVertexEditMixin._on_vertex_delete`: live handle edit
+- `ui/canvas/items/vertex_handles.py:1204` G1 `register_applied_with_membership` in `VertexEditMixin._on_vertex_move_end`: live drag. **Routed (#1257):** the drag release runs `set_vertex`.
+- `ui/canvas/items/vertex_handles.py:1237` G1 `register_applied_with_membership` in `VertexEditMixin._on_vertex_add`: live handle edit. **Routed (#1257):** the midpoint click and menu run `add_vertex`.
+- `ui/canvas/items/vertex_handles.py:1270` G1 `register_applied_with_membership` in `VertexEditMixin._on_vertex_delete`: live handle edit. **Routed (#1257):** the menu runs `delete_vertex`.
+- `ui/canvas/items/vertex_handles.py:2308` G1 `register_applied_with_membership` in `PolylineVertexEditMixin._on_vertex_move_end`: live drag. **Routed (#1257):** as above.
+- `ui/canvas/items/vertex_handles.py:2335` G1 `register_applied_with_membership` in `PolylineVertexEditMixin._on_vertex_add`: live handle edit. **Routed (#1257):** as above.
+- `ui/canvas/items/vertex_handles.py:2362` G1 `register_applied_with_membership` in `PolylineVertexEditMixin._on_vertex_delete`: live handle edit. **Routed (#1257):** as above.
 - `ui/canvas/plant_grid_tool.py:140` G2 `AppSettings.plant_grid_dimensions=` in `PlantGridTool._edit_dimensions`: tool memory (NOT_A_CHOICE)
 - `ui/dialogs/preferences_dialog.py:677` G2 `AppSettings.regenerate_agent_api_token` in `PreferencesDialog._on_regenerate_agent_api_token`: never exposed
 - `ui/dialogs/preferences_dialog.py:733` G2 `AppSettings.trefle_api_token=` in `PreferencesDialog._save_and_accept`: never exposed

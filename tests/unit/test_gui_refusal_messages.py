@@ -343,16 +343,18 @@ def test_the_layers_panel_has_a_text_for_every_code(qtbot: Any) -> None:
 
 
 def test_the_vertex_menus_have_a_text_for_every_code(qtbot: Any) -> None:
-    """#826 group B: the vertex handles' Insert, Delete and Add Vertex entries run
-    ``add_vertex`` / ``delete_vertex``; every code those bodies raise is declared in
-    ``geometry.VERTEX_MENU_CODES`` and has its own text."""
+    """#826 group B, #1257: the vertex handles' Insert, Delete, Add Vertex Here, midpoint
+    click and vertex drag release run ``add_vertex`` / ``delete_vertex`` / ``set_vertex``;
+    every code those bodies raise is declared in ``geometry.VERTEX_MENU_CODES`` and has
+    its own text."""
     from open_garden_planner.core.agent import edits
     from open_garden_planner.ui.canvas.items.vertex_handles import vertex_menu_refusal_messages
     from open_garden_planner.ui.operations import constrained, geometry
 
     raised = literal_codes(
-        geometry.add_vertex, geometry.delete_vertex, geometry.resolve_vertex_item,
-        geometry.validate_vertex_point, geometry.execute_vertex_command,
+        geometry.add_vertex, geometry.delete_vertex, geometry.set_vertex,
+        geometry.resolve_vertex_item, geometry.validate_vertex_point,
+        geometry.require_feasible_vertex, geometry.execute_vertex_command,
         geometry.plan_vertex_edit, geometry.require_constrained_edit,
         constrained.require_not_fixed, constrained.require_outside_groups,
         constrained.plan_constrained, resolve.resolve_item, resolve.require_unique_items,
@@ -361,6 +363,25 @@ def test_the_vertex_menus_have_a_text_for_every_code(qtbot: Any) -> None:
     assert raised - geometry.VERTEX_MENU_CODES == set(), "raised but not declared"
     messages = vertex_menu_refusal_messages()
     assert geometry.VERTEX_MENU_CODES - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())
+
+
+def test_the_curve_handles_have_a_text_for_every_code(qtbot: Any) -> None:
+    """#1257: the curve control handles' drag release runs ``set_curve_geometry``;
+    every code its body (and the builders it calls) can raise is declared in
+    ``geometry.CURVE_GEOMETRY_CODES`` and has its own text."""
+    from open_garden_planner.ui.canvas.items.vertex_handles import curve_handle_refusal_messages
+    from open_garden_planner.ui.operations import curve_edits, geometry
+
+    raised = literal_codes(
+        geometry.set_curve_geometry, curve_edits.curve_kind, curve_edits.build_curve_state,
+        curve_edits._bezier_points, curve_edits.solve_arc, curve_edits.set_curve_geometry,
+        curve_edits._point, resolve.resolve_item, resolve.require_unique_items,
+        resolve.require_unconstrained, resolve.ensure_item_editable,
+    )
+    assert raised - geometry.CURVE_GEOMETRY_CODES == set(), "raised but not declared"
+    messages = curve_handle_refusal_messages()
+    assert geometry.CURVE_GEOMETRY_CODES - set(messages) == set()
     assert all(isinstance(text, str) and text for text in messages.values())
 
 

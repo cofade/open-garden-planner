@@ -83,7 +83,7 @@ def test_the_search_names_the_one_database_that_answered(fake: FakeServices) -> 
     assert online[0] == {
         "source": "trefle", "plant_id": "101", "scientific_name": "Malus domestica",
         "common_name": "Apple", "family": "Rosaceae", "max_height_cm": 800.0,
-        "max_spread_cm": 600.0,
+        "max_spread_cm": 600.0, "regions": [], "region_match": None,
     }
     assert not any(c.startswith("permapeople") for c in fake.calls), "stops at the first"
 

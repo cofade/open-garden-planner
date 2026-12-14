@@ -530,18 +530,26 @@ def test_get_geometry_now_reads_an_arc_by_id(ctx: OpContext) -> None:
     assert curve["center"] == {"x_cm": pytest.approx(500.0), "y_cm": pytest.approx(500.0)}
 
 
-def test_a_drag_registered_by_the_curve_handles_is_one_undo_step(ctx: OpContext) -> None:
-    """The GUI's drag-release path builds its command in the operations layer too."""
-    from open_garden_planner.ui.operations.curve_edits import register_curve_edit
-
+def test_a_drag_released_by_the_curve_handles_runs_set_curve_geometry(
+    ctx: OpContext,
+) -> None:
+    """The GUI's drag release runs the tool's ``set_curve_geometry`` (#1257)."""
     item_id = _arc(ctx)
     (arc,) = _items(ctx, ArcItem)
     old = arc._capture_geometry()
     depth = ctx.command_manager.undo_depth
-    arc._restore_geometry(("arc", 0.0, 0.0, 50.0, 0.0, 90.0, 35.0, 35.0))  # the live drag
-    new = arc._capture_geometry()
-    register_curve_edit(ctx.scene, ctx.command_manager, arc, old, new)
+    arc._begin_curve_edit()
+    through = 50.0 * math.sqrt(0.5)
+    arc._restore_geometry(("arc", 0.0, 0.0, 50.0, 0.0, 90.0, through, through))
+    arc._end_curve_edit()
     assert ctx.command_manager.undo_depth == depth + 1
+    applied = arc._capture_geometry()
+    assert applied != old
+    assert applied[1] == pytest.approx(0.0, abs=1e-6)
+    assert applied[2] == pytest.approx(0.0, abs=1e-6)
+    assert applied[3] == pytest.approx(50.0, abs=1e-6)
     ctx.command_manager.undo()
     assert arc._capture_geometry() == old
+    ctx.command_manager.redo()
+    assert arc._capture_geometry() == applied
     assert str(arc.item_id) == item_id

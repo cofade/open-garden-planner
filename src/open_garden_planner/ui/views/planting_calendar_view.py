@@ -1499,8 +1499,9 @@ class PlantingCalendarView(QWidget):
     def _build_propagation_plans(
         self,
         rows: list[_PlantRow],
-        last_frost: datetime.date,
+        last_frost: datetime.date | None,
         seed_links: dict[str, str] | None = None,
+        first_fall: datetime.date | None = None,
     ) -> dict[str, PropagationPlan]:
         """Build PropagationPlan for each plant that supports pre-cultivation."""
         from open_garden_planner.models.seed_inventory import get_seed_inventory
@@ -1511,6 +1512,7 @@ class PlantingCalendarView(QWidget):
         return build_propagation_plans(
             {row.species_key: row.species for row in rows}, last_frost,
             self._project_manager.propagation_overrides, packets,
+            first_frost=first_fall,
         )
 
     # ── refresh ────────────────────────────────────────────────────────────────
@@ -1592,8 +1594,10 @@ class PlantingCalendarView(QWidget):
         # one anchored on the current year's frost (#414); the other anchors are
         # drawn on the chart and listed by the dashboard/agent, but not edited,
         # because the detail panel edits exactly one plan per species.
-        if last_frost is not None and rows:
-            self._prop_plans = self._build_propagation_plans(rows, last_frost, seed_links)
+        if (last_frost is not None or first_fall is not None) and rows:
+            self._prop_plans = self._build_propagation_plans(
+                rows, last_frost, seed_links, first_fall,
+            )
         else:
             self._prop_plans = {}
 
@@ -1610,7 +1614,7 @@ class PlantingCalendarView(QWidget):
         self._gantt.label_harden_off = self.tr("Harden off")
         self._gantt.label_transplant = self.tr("Transplant")
 
-        no_location = last_frost is None
+        no_location = last_frost is None and first_fall is None
         if not rows or no_location:
             self._scroll.hide()
             self._detail.hide()
@@ -1656,7 +1660,7 @@ class PlantingCalendarView(QWidget):
         windows: dict[str, list[_GanttWindow]] = {}
         prop_steps: dict[str, list[_PropStepWindow]] = {}
         state = self._plan_state
-        if state is None or state.last_frost is None:
+        if state is None or (state.last_frost is None and state.first_frost is None):
             return windows, prop_steps
 
         year_start = datetime.date(year, 1, 1)

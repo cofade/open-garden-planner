@@ -7,9 +7,10 @@ result and drops it on the canvas. What the plan then holds is pinned end to end
 - the bundled record behind the plant (scientific name, importer-set USDA symbol, region);
 - the picture it draws: its own cactus sprite (the barrel), never the pear tree the
   old substring rule gave a "prickly PEAR";
-- the task list: the Arizona records carry no calendar (the weeks count from a last
-  frost that means nothing in the lower desert), so the temperate last-frost date of
-  the plan yields no sow or harvest task for them. A tomato placed the same way does.
+- the task list: the calendar-less Arizona records make no sow or harvest task; the
+  re-anchored desert vegetables follow the reviewed frost anchor (Okra after last frost;
+  Mustard Greens only with a first-fall frost), so the plan's frost dates decide their
+  tasks. A tomato placed the same way does.
 """
 
 from __future__ import annotations
@@ -112,9 +113,12 @@ def _drop_search_result(view: CanvasView, plant) -> CircleItem:
     return items[0]
 
 
-def _tasks(view: CanvasView) -> list:
+def _tasks(view: CanvasView, *, first_frost: str | None = None) -> list:
     pm = ProjectManager()
-    pm.set_location({"frost_dates": {"last_spring_frost": LAST_FROST}})
+    frost_dates = {"last_spring_frost": LAST_FROST}
+    if first_frost is not None:
+        frost_dates["first_fall_frost"] = first_frost
+    pm.set_location({"frost_dates": frost_dates})
     state = build_plan_state(
         view.scene(), pm, frost_alerts=[], soil_service=None, today=TODAY, actionable_only=False,
     )
@@ -167,12 +171,39 @@ def test_prickly_pear_from_search_to_canvas_under_german_ui(qtbot, canvas, germa
     assert i18n.current_language() == "de"
 
 
-@pytest.mark.parametrize("query", ["Okra", "Mustard Greens"])
-def test_other_arizona_vegetables_make_no_sow_tasks(qtbot, canvas, query: str) -> None:
+@pytest.mark.parametrize("query", ["Cowpea", "Tepary Bean", "Roselle", "Jicama"])
+def test_calendar_less_arizona_vegetables_make_no_sow_tasks(qtbot, canvas, query: str) -> None:
     plant = _search_and_pick(qtbot, query)
     assert "arizona_lower_desert" in get_species_entry(plant.scientific_name)["regions"]
     _drop_search_result(canvas, plant)
     assert _sow_or_harvest(_tasks(canvas)) == []
+    assert _sow_or_harvest(_tasks(canvas, first_frost="10-15")) == []
+
+
+@pytest.mark.parametrize("query", ["Okra", "Mustard Greens"])
+def test_reanchored_arizona_vegetables_follow_their_frost_anchor(
+    qtbot, canvas, query: str
+) -> None:
+    plant = _search_and_pick(qtbot, query)
+    _drop_search_result(canvas, plant)
+    if query == "Okra":
+        tasks = _sow_or_harvest(_tasks(canvas))
+        assert any(
+            t.task_type == "direct_sow" and t.start_date == datetime.date(2026, 5, 9)
+            for t in tasks
+        )
+        assert any(t.task_type == "harvest" for t in tasks)
+    else:
+        # Mustard Greens is first-frost anchored: absent until the plan has one.
+        assert _sow_or_harvest(_tasks(canvas)) == []
+        tasks = _sow_or_harvest(_tasks(canvas, first_frost="10-15"))
+        assert any(
+            t.task_type == "direct_sow"
+            and t.start_date == datetime.date(2026, 7, 30)
+            and t.end_date < datetime.date(2026, 10, 15)
+            for t in tasks
+        )
+        assert any(t.task_type == "harvest" for t in tasks)
 
 
 def test_a_tomato_placed_the_same_way_does_make_calendar_tasks(qtbot, canvas) -> None:

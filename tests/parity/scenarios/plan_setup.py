@@ -14,6 +14,7 @@ from pathlib import Path
 
 from PyQt6.QtGui import QColor, QImage
 
+from open_garden_planner.core.plant_regions import ARIZONA_LOWER_DESERT
 from tests.parity.harness import Harness, Result
 from tests.parity.scenario import Bag, Refusal, Scenario, Variant
 
@@ -26,6 +27,15 @@ BERLIN = {
     "first_fall_frost": "10-15",
     "hardiness_zone": "7b",
     "timezone": "Europe/Berlin",
+}
+#: The flat get_garden_location view of BERLIN: the additive region keys read unset.
+BERLIN_VIEW = {**BERLIN, "region": None, "region_source": "unset"}
+PHOENIX_USER = {
+    **BERLIN,
+    "latitude": 33.4484,
+    "longitude": -112.074,
+    "region": ARIZONA_LOWER_DESERT,
+    "region_source": "user",
 }
 VERTICAL = {"orientation": "vertical", "position_cm": 200.0}
 HORIZONTAL = {"orientation": "horizontal", "position_cm": 100.0}
@@ -97,12 +107,17 @@ def _check_no_location(h: Harness, bag: Bag, result: Result) -> None:
 
 
 def _check_berlin(h: Harness, bag: Bag, result: Result) -> None:
-    assert result.value()["location"] == BERLIN
+    assert result.value()["location"] == BERLIN_VIEW
 
 
 def _check_stored(h: Harness, bag: Bag, result: Result) -> None:
     assert h.project.location["latitude"] == 52.52
     assert h.project.location["frost_dates"]["last_spring_frost"] == "05-10"
+
+
+def _check_phoenix_user_region(h: Harness, bag: Bag, result: Result) -> None:
+    assert h.project.location["region"] == ARIZONA_LOWER_DESERT
+    assert h.project.location["region_source"] == "user"
 
 
 def _check_cleared(h: Harness, bag: Bag, result: Result) -> None:
@@ -244,12 +259,15 @@ SCENARIOS: dict[str, Scenario] = {
         check=_check_stored,
         variants=(
             Variant({"latitude": -33.9, "longitude": 151.2}, setup=_berlin),
+            Variant(PHOENIX_USER, check=_check_phoenix_user_region),
         ),
         refusals=(
             Refusal({**BERLIN, "latitude": 91.0}, "latitude must be between -90 and 90",
                     redo=True),
             Refusal({**BERLIN, "last_spring_frost": "02-30"}, "is not a calendar date in"),
             Refusal({**BERLIN, "timezone": "Mars/Olympus"}, "is not a known time zone"),
+            Refusal({**BERLIN, "region": "moon"}, "region must be one of"),
+            Refusal({**BERLIN, "region_source": "guessed"}, "region_source must be"),
             Refusal(BERLIN, "The garden location is already exactly that", setup=_berlin),
         ),
     ),

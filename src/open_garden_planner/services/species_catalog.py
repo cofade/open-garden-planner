@@ -32,11 +32,21 @@ def offline_catalog(
 
 def search_offline(text: str = "", *, layers: set[str] | None = None,
                    functions: set[str] | None = None, limit: int | None = None,
+                   plan_region: str | None = None, my_region_only: bool = False,
                    library: plant_library.PlantLibrary | None = None) -> list[PlantSpeciesData]:
     """Filter the entire catalog before imposing a presentation limit.
 
     ``library`` is the custom plants to search (``offline_catalog``'s); the app-wide
-    library when omitted."""
-    records = [PlantSpeciesData.from_dict(r) for r in offline_catalog(library).values()
-               if matches_traits(r, text, layers=layers, functions=functions)]
+    library when omitted. ``plan_region`` and ``my_region_only`` apply the same one
+    visibility rule as the gallery and the Agent API (#1250, ADR-091)."""
+    from open_garden_planner.core.plant_regions import is_region_visible
+
+    records: list[PlantSpeciesData] = []
+    for record in offline_catalog(library).values():
+        if not is_region_visible(
+            record.get("regions"), plan_region, my_region_only
+        ):
+            continue
+        if matches_traits(record, text, layers=layers, functions=functions):
+            records.append(PlantSpeciesData.from_dict(record))
     return records if limit is None else records[:limit]

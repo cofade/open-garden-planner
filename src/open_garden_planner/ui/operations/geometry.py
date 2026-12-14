@@ -634,15 +634,26 @@ def require_rotatable(ctx: OpContext, item: Any, item_id: str) -> None:
     )
 
 
-#: The refusal codes the vertex handles' menu entries can meet (Insert Before/After,
-#: Delete Vertex, Add Vertex Here run ``add_vertex`` / ``delete_vertex``, #826 group B);
+#: The refusal codes the vertex handles can meet: the menus (Insert Before/After,
+#: Delete Vertex, Add Vertex Here run ``add_vertex`` / ``delete_vertex``, #826 group B),
+#: the midpoint click and the vertex drag release (``set_vertex``, #1257);
 #: ``vertex_handles.vertex_menu_refusal_messages`` maps each to a translated text.
 VERTEX_MENU_CODES = frozenset({
     "invalid_id", "unknown_object", "group_member", "journal_pin", "locked_layer",
     "duplicate_uuid", "constrained_group_member", "fixed", "not_vertex_editable",
     "vertex_limit", "invalid_index", "invalid_vertex_count", "unknown_vertex_operation",
     "index_out_of_range", "too_few_vertices", "invalid_point", "constraint_broken",
-    "constraints_unsatisfiable", "constraint_unverifiable",
+    "constraints_unsatisfiable", "constraint_unverifiable", "unchanged",
+    "vertex_not_feasible",
+})
+
+#: The refusal codes ``set_curve_geometry`` can meet from a curve handle release
+#: (#1257); ``vertex_handles.curve_handle_refusal_messages`` maps each to a text.
+CURVE_GEOMETRY_CODES = frozenset({
+    "invalid_id", "unknown_object", "group_member", "journal_pin", "locked_layer",
+    "duplicate_uuid", "not_a_curve", "constrained", "invalid_value",
+    "wrong_parameters", "missing_parameters", "invalid_point", "arc_too_small",
+    "collinear", "handle_count", "unchanged",
 })
 
 

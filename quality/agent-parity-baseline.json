@@ -67,7 +67,6 @@
     "InsertGuildCommand": 1,
     "MoveItemsCommand": 2,
     "MoveVertexCommand": 1,
-    "MultiVertexMoveCommand": 1,
     "PlantInstanceEditCommand": 1,
     "ReconcileBedMembershipCommand": 2,
     "RemoveConstraintCommand": 1,
@@ -75,8 +74,7 @@
   },
   "G1_stack_calls": {
     "execute": 8,
-    "register_applied": 8,
-    "register_applied_with_membership": 7
+    "register_applied": 8
   },
   "G2_writes": {
     "AppSettings.add_recent_file": 2,
@@ -113,8 +111,6 @@
     "ui/operations/constrained.py::register_live_edit_with_solve::ConstraintFollowCommand": 1,
     "ui/operations/constrained.py::register_live_edit_with_solve::register_applied": 1,
     "ui/operations/constrained.py::register_live_edit_with_solve::register_applied_with_membership": 1,
-    "ui/operations/curve_edits.py::register_curve_edit::SetCurveGeometryCommand": 1,
-    "ui/operations/curve_edits.py::register_curve_edit::register_applied_with_membership": 1,
     "ui/operations/objects.py::bed_link_command::SetParentBedCommand": 1,
     "ui/operations/objects.py::execute_combined::CompoundCommand": 1,
     "ui/operations/objects.py::execute_combined::execute": 1,

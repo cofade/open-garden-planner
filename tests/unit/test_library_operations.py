@@ -495,6 +495,24 @@ def test_a_trusted_save_keeps_the_import_owned_usda_symbol(
     assert libs.plants.stored_record(made["plant_id"])["usda_symbol"] == "SOLY2"
 
 
+def test_a_trusted_save_preserves_the_records_frost_anchor(
+    ctx: OpContext, libs: Libraries
+) -> None:
+    """The GUI's trusted save carries the record's ``anchor`` through (#1249)."""
+    made = ops.save_custom_plant(
+        ctx,
+        fields={
+            "common_name": "Desert X",
+            "scientific_name": "Desertus x",
+            "anchor": "first_frost",
+        },
+        trusted=True,
+    )
+    plant = libs.plants.get_plant(made["plant_id"])
+    assert plant is not None and plant.anchor == "first_frost"
+    assert libs.plants.stored_record(made["plant_id"])["anchor"] == "first_frost"
+
+
 @pytest.mark.parametrize("trusted", [False, True])
 def test_a_renamed_custom_plant_drops_the_previous_usda_symbol(
     ctx: OpContext, libs: Libraries, trusted: bool

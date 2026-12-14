@@ -16,10 +16,10 @@ anchored on another year's frost appeared in the agent and on no GUI surface:
 
 The measurement itself is **not** this file. It is
 `scripts/measure_task_window_sweep.py`, which prints every figure quoted in ADR-029, §11.4, the roadmap and
-CLAUDE.md/AGENTS.md: over the 64 bundled species that carry calendar offsets x 6
-frost dates x every 10th day of 2026 (222 cases), **1,849 missed (task, frost
+CLAUDE.md/AGENTS.md: over the 67 bundled species that carry calendar offsets x 6
+frost dates x every 10th day of 2026 (222 cases), **1,878 missed (task, frost
 date, day) cases before the fix, 0 after, with 0 listed that the agent did not
-list**. The absolute count is harness-dependent — all 118 species on every day of 2026 (2,190 cases) gives 18,007 before / 0 after — so quote the harness with the number.
+list**. The absolute count is harness-dependent — all 164 species on every day of 2026 (2,190 cases) gives 18,289 before / 0 after — so quote the harness with the number.
 
 What THIS file pins is the invariant, on a smaller fixture: `agent <= gui` and
 `gui <= agent` over two hand-written species (GARLIC, TOMATO) x 6 frost dates x
@@ -156,7 +156,7 @@ class TestGuiNeverListsLessThanTheAgent:
     actionable yet, and the GUI must not be blamed for that.
 
     The committed harness is `scripts/measure_task_window_sweep.py`: on master it
-    found **1,849 missed (task, frost-date, day) cases over the 6 frost dates it
+    found **1,878 missed (task, frost-date, day) cases over the 6 frost dates it
     uses, on every 10th day of 2026 (222 cases)**. Its `--wide` mode, over all 118
     species on every day of 2026, gives **18,007**. Both give 0 after the fix, with
     0 surplus.
@@ -318,3 +318,40 @@ class TestManualTasksSurviveTheSurfaceFilter:
         state = self._state(datetime.date(2026, 6, 1))
         before = {t.task_id for t in generate_all(state) if t.source == "manual"}
         assert before <= _gui_ids(state)
+
+
+class TestFirstFrostAnchorYearExpansion:
+    def test_a_first_frost_window_crossing_new_year_finds_its_anchor_year(self) -> None:
+        """A first-frost window anchored in 2026 can land in January 2027.
+
+        ``frost_anchor_years`` must derive its years from the species' own
+        first-frost offsets too, not only from last-frost rows (#1249).
+        """
+        row = PlantRowInput(
+            display_name="Desert X",
+            species_key="desertus x",
+            harvest_start=12,
+            harvest_end=16,
+            anchor="first_frost",
+        )
+        state = PlanState(
+            today=datetime.date(2027, 1, 15),
+            year=2027,
+            last_frost=datetime.date(2027, 4, 15),
+            last_frost_mmdd="04-15",
+            first_frost=datetime.date(2027, 10, 15),
+            first_frost_mmdd="10-15",
+            plant_rows=(row,),
+            actionable_only=False,
+        )
+        tasks = generate_for_date_window(
+            state, datetime.date(2027, 1, 1), datetime.date(2027, 1, 31)
+        )
+        harvest = [t for t in tasks if t.source == "calendar"]
+        assert [(t.task_id, t.start_date, t.end_date) for t in harvest] == [
+            (
+                "desertus x:harvest:2026",
+                datetime.date(2027, 1, 7),
+                datetime.date(2027, 2, 4),
+            )
+        ]

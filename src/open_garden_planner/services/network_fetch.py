@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import io
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -93,8 +93,19 @@ class PlantSearchRequest:
     configured_sources: tuple[str, ...]
 
 
-def plant_match(record: PlantSpeciesData) -> dict[str, Any]:
-    """One search hit as a plain dict: where it came from and the id to apply it by."""
+def plant_match(
+    record: PlantSpeciesData,
+    *,
+    regions: Sequence[str] = (),
+    region_match: bool | None = None,
+) -> dict[str, Any]:
+    """One search hit as a plain dict: where it came from and the id to apply it by.
+
+    ``regions`` and ``region_match`` are the catalogue record's advisory region
+    metadata (ADR-091): the ids the record is scoped to (empty when unscoped) and
+    whether it lists the plan's region (None when the plan has no region). Online
+    results carry no catalogue regions, so their defaults are empty and None.
+    """
     return {
         "source": _clean_text(record.data_source).lower(),
         "plant_id": _clean_text(record.source_id),
@@ -103,6 +114,8 @@ def plant_match(record: PlantSpeciesData) -> dict[str, Any]:
         "family": _clean_text(record.family),
         "max_height_cm": _clean_number(record.max_height_cm),
         "max_spread_cm": _clean_number(record.max_spread_cm),
+        "regions": list(regions),
+        "region_match": region_match,
     }
 
 

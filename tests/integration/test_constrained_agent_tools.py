@@ -711,8 +711,34 @@ def test_a_refused_vertex_delete_keeps_the_constraint_order(ctx: OpContext) -> N
 
 
 def test_the_gui_vertex_delete_undo_keeps_the_constraint_order(ctx: OpContext) -> None:
-    """The same order on the GUI's own Delete Vertex: one undo gives back the saved
-    constraint list exactly (GUI behaviour change of #825's review)."""
+    """The GUI's Delete Vertex now runs ``delete_vertex`` (#1257): a deletion that drops
+    its own edge constraint succeeds in one step, and undo gives back the saved
+    constraint list exactly."""
+    from open_garden_planner.ui.operations import constraints as constraint_ops
+
+    poly = _spike(ctx)
+    anchors = constraint_ops.list_anchors(ctx, item_id=str(poly.item_id))["anchors"]
+    edge = next(a for a in anchors if a["anchor_type"].startswith("EDGE")
+                and a["anchor_index"] == 0)
+    constraint_ops.add_constraint(
+        ctx, constraint_type="EDGE_LENGTH", a_item_id=str(poly.item_id),
+        a_anchor_type=edge["anchor_type"], a_anchor_index=0, value=180.0)
+    before = ctx.scene.constraint_graph.to_list()
+    depth = ctx.command_manager.undo_depth
+    poly._delete_vertex(1)
+    assert ctx.command_manager.undo_depth == depth + 1
+    assert len(ctx.scene.constraint_graph.to_list()) == len(before) - 1
+    ctx.command_manager.undo()
+    assert ctx.scene.constraint_graph.to_list() == before
+    ctx.command_manager.redo()
+    assert len(ctx.scene.constraint_graph.to_list()) == len(before) - 1
+
+
+def test_the_gui_vertex_delete_refuses_a_constraint_breaking_drop_like_the_tool(
+    ctx: OpContext,
+) -> None:
+    """#1257: the GUI handle and ``delete_vertex`` share one body, so a deletion that
+    would break the surviving DISTANCE is refused on both paths, changing nothing."""
     from open_garden_planner.ui.operations import constraints as constraint_ops
 
     poly = _spike(ctx)
@@ -723,11 +749,9 @@ def test_the_gui_vertex_delete_undo_keeps_the_constraint_order(ctx: OpContext) -
         ctx, constraint_type="EDGE_LENGTH", a_item_id=str(poly.item_id),
         a_anchor_type=edge["anchor_type"], a_anchor_index=0, value=180.0)
     _held_to(ctx, poly)
-    before = ctx.scene.constraint_graph.to_list()
+    before = plan_state(ctx)
     poly._delete_vertex(1)
-    assert len(ctx.scene.constraint_graph.to_list()) == len(before) - 1
-    ctx.command_manager.undo()
-    assert ctx.scene.constraint_graph.to_list() == before
+    assert plan_state(ctx) == before
 
 
 @pytest.mark.parametrize("tool", ["move_objects", "move_object"])

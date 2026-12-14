@@ -689,9 +689,22 @@ def _reclaim_widgets(qtbot: object):
 
     `sendPostedEvents` must name `QEvent.Type.DeferredDelete` explicitly. Passing
     `None, 0` flushes no deferred deletions, as Qt requires the specific event type.
+
+    **The dead slots left on process-wide senders (#1262).** Deleting the widgets is
+    not the end of the reclaim: Qt keeps each destroyed receiver's slot in its sender's
+    connection list as a dead entry until that list is compacted later, and compacting
+    it is quadratic in the number of dead entries. An app connects ~94 widgets to
+    `PlantListStore.changed` and ~12 objects to `UnitsNotifier.profile_changed`; in the
+    serial full suite the lists reached hundreds of thousands of dead entries and the
+    first receiver deletion after an emit took minutes inside `sendPostedEvents` (the
+    timeout landed in `test_plant_lists.py`). `tests/teardown_signals.py` disconnects
+    the two process-wide senders after the flush, in linear time, so each test starts
+    with a clean list; the senders themselves and their state stay as they were.
     """
     from PyQt6.QtCore import QCoreApplication, QEvent
     from PyQt6.QtWidgets import QApplication
+
+    from tests.teardown_signals import drop_process_signal_connections
 
     if os.environ.get("OGP_TEST_MEASURE_WIDGET_LEAK") == "1":
         # #515: the probe needs the RAW leak this fixture reclaims, so it can measure the
@@ -715,6 +728,7 @@ def _reclaim_widgets(qtbot: object):
     app.processEvents()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     app.processEvents()
+    drop_process_signal_connections()
 
 
 @pytest.fixture(autouse=True, scope="session")

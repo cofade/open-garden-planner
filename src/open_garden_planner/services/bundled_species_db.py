@@ -13,6 +13,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from open_garden_planner.models.plant_data import frost_anchor_of
+
 _DATA_DIR = Path(__file__).parent.parent / "resources" / "data"
 
 
@@ -25,6 +27,7 @@ _CALENDAR_FIELDS = (
     "transplant_end",
     "harvest_start",
     "harvest_end",
+    "anchor",
     "days_to_germination_min",
     "days_to_germination_max",
     "days_to_maturity_min",
@@ -64,6 +67,9 @@ def _load_species_db() -> tuple[
         return by_scientific, by_common, by_alias
 
     for entry in parsed.get("plants", []):
+        if "anchor" in entry:
+            # Refuse a present blank/unknown anchor; an absent key stays last_frost.
+            frost_anchor_of(entry)
         sci = entry.get("scientific_name", "").lower()
         if sci:
             by_scientific[sci] = entry

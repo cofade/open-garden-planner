@@ -40,7 +40,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the network tools on ``r``."""
 
     @r.tool(effect="read", gate="open", toolset="library")
-    async def search_plant_catalog(text: str, limit: int = 20) -> PlantCatalogResult:
+    async def search_plant_catalog(
+        text: str, limit: int = 20, region: str | None = None
+    ) -> PlantCatalogResult:
         """Search the app's bundled species and the user's custom plants (offline).
 
         The first step of Plants > Search Plant Database: no network, no key, no
@@ -49,15 +51,32 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         scientific_name; for plants the catalog does not know, search_plants_online
         asks the online databases.
 
-        Fails if text is empty or limit is outside 1 to 200.
+        Each result carries the catalogue record's advisory region metadata: regions
+        (empty when the record is unscoped) and region_match (null when the plan has
+        no region, otherwise whether the record lists the plan's region).
+
+        The region filter is opt-in and off by default: leave region out (or null)
+        and every matching record is returned, exactly as before. When region is
+        given, only records scoped to that region are returned, plus every unscoped
+        record: a record without regions is never filtered out. The result set is
+        the same as the UI's "my region only" filter for that region. The value is
+        a known region id such as 'arizona_lower_desert', the same value the plan's
+        location carries in its region field (read it with get_garden_location).
+
+        Fails if text is empty, limit is outside 1 to 200, or region is not a known
+        region id.
 
         Args:
             text: What to look for (part of a scientific or common name).
             limit: The most results to return (1 to 200); total reports how many
                 matched.
+            region: Optional region id to filter by; omit it (null) to keep the
+                filter off and return every matching record.
         """
         result = await anyio.to_thread.run_sync(
-            lambda: providers.call("search_plant_catalog", text=text, limit=limit)
+            lambda: providers.call(
+                "search_plant_catalog", text=text, limit=limit, region=region
+            )
         )
         return PlantCatalogResult(**result)
 

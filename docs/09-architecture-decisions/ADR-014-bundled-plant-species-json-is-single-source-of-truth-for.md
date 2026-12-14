@@ -66,3 +66,23 @@ whole record, so a plant placed by that path carries them in its plan snapshot;
 Records without these keys are unchanged. Their provenance (hand-compiled; the warning-driving fields are cited per species or marked uncertain, the rest uncited, #1199) is
 stated in `resources/data/PROVENANCE.md` and in the file's top-level `sources` and
 `attribution`.
+
+**Addendum (2026-12-14, #1249 — `anchor` is the frost anchor of a record's calendar windows).**
+A species record may carry the optional key `anchor`, declaring which of the plan's own
+frost dates its week offsets (`indoor_sow_*`, `direct_sow_*`, `transplant_*`, `harvest_*`)
+are measured from (ADR-091, FR-TASK-10). The only valid values are `"last_frost"` (the
+last spring frost) and `"first_frost"` (the first fall frost). A record without the key
+reads as `"last_frost"`, so every record written before the key keeps its dates
+byte-identically; an explicitly blank, null or unknown value is refused by the loader and
+by the catalogue schema test rather than silently read as the default. `PlantSpeciesData`
+keeps the key as `anchor` (default `"last_frost"`) so a placed plant's snapshot carries it
+into the task engine and phenology; the key is additive, older files load without it and
+no `FILE_VERSION` bump is needed. A `first_frost` window measures from the plan's stored
+`first_fall_frost` date only and is absent when the plan has none — it is never measured
+from the last spring frost. Phase 1 adds the schema and first-frost arithmetic only; the
+Arizona records are not re-anchored here (that timing review is a separate step of #1249).
+Phase 2 re-anchored three of the seven affected records (Okra and Butternut Squash on
+`last_frost`; Mustard Greens on `first_frost`) and left four heat-, short-day- or
+monsoon-limited records calendar-less with `notes` saying why; the citations and offset
+derivations are in `resources/data/PROVENANCE.md`.
+The key is per record and applies to all of that record's calendar windows.

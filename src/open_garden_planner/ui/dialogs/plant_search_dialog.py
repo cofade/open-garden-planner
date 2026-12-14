@@ -6,9 +6,10 @@ from dataclasses import MISSING, fields, replace
 from html import escape
 from typing import Any
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import QSignalBlocker, Qt, QTimer
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
+    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QHBoxLayout,
@@ -26,6 +27,7 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.measurement_display import length_text
 from open_garden_planner.core.plant_cycle_label import plant_cycle_label
+from open_garden_planner.core.plant_regions import badge_regions
 from open_garden_planner.core.units import LengthStyle
 from open_garden_planner.models.plant_data import PlantSpeciesData
 from open_garden_planner.services.plant_api import (
@@ -35,6 +37,8 @@ from open_garden_planner.services.plant_api import (
 from open_garden_planner.ui.edible_parts import display_edible_parts
 from open_garden_planner.ui.library_actions import toggle_favorite
 from open_garden_planner.ui.operations.binding import bind_signal
+from open_garden_planner.ui.plant_region_names import region_display_name
+from open_garden_planner.ui.plant_region_state import plant_region_state
 from open_garden_planner.ui.plant_species_assignment import plant_source_label
 from open_garden_planner.ui.theme import set_text_role, theme_color
 
@@ -54,16 +58,19 @@ class PlantSearchDialog(QDialog):
         self,
         api_manager: PlantAPIManager,
         parent: QWidget | None = None,
+        plan_region: str | None = None,
     ) -> None:
         """Initialize the plant search dialog.
 
         Args:
             api_manager: PlantAPIManager instance for searching
             parent: Parent widget
+            plan_region: The plan's advisory plant region id, or ``None`` when unset
         """
         super().__init__(parent)
 
         self._api_manager = api_manager
+        self._plan_region = plan_region
         self._selected_plant: PlantSpeciesData | None = None
         self._generation = 0
         self._closed = False
@@ -93,6 +100,7 @@ class PlantSearchDialog(QDialog):
         self._list_store.changed.connect(self._on_list_store_changed)
 
         self._setup_ui()
+        plant_region_state.changed.connect(self._on_region_state_changed)
         self._perform_search()
 
     def _setup_ui(self) -> None:
@@ -125,6 +133,23 @@ class PlantSearchDialog(QDialog):
             view_only="Searches the online plant databases and lists the results; nothing is written.",
         )
         search_layout.addWidget(self.online_button)
+        self.region_filter = QCheckBox(self.tr("My region only"))
+        self.region_filter.setToolTip(
+            self.tr(
+                "Hides records that belong to a different plant region. "
+                "Off by default; records with no region stay visible."
+            )
+        )
+        self.region_filter.setChecked(False)
+        bind_signal(
+            self.region_filter.toggled,
+            self._on_region_filter_toggled,
+            view_only=(
+                "Shows or hides search results by plant region; session UI state "
+                "only, nothing is written."
+            ),
+        )
+        layout.addWidget(self.region_filter)
         from open_garden_planner.ui.widgets.trait_filters import TraitFilters
 
         self.trait_filters = TraitFilters(self)
@@ -194,6 +219,25 @@ class PlantSearchDialog(QDialog):
         # Focus on search input
         self.search_input.setFocus()
 
+    def _active_plan_region(self) -> str | None:
+        """The explicit plan region, else the shared session region."""
+        return (
+            self._plan_region
+            if self._plan_region is not None
+            else plant_region_state.plan_region
+        )
+
+    def _on_region_filter_toggled(self, checked: bool) -> None:
+        if plant_region_state.my_region_only == checked:
+            self._perform_search()
+        else:
+            plant_region_state.set_my_region_only(checked)
+
+    def _on_region_state_changed(self) -> None:
+        with QSignalBlocker(self.region_filter):
+            self.region_filter.setChecked(plant_region_state.my_region_only)
+        self._perform_search()
+
     def _on_search_text_changed(self, text: str) -> None:
         """Handle search text changes with debouncing.
 
@@ -215,8 +259,13 @@ class PlantSearchDialog(QDialog):
         self._search_timer.stop()
         self._generation += 1
         query = self.search_input.text().strip()
-        local = search_offline(query, layers=self.trait_filters.layers,
-                               functions=self.trait_filters.functions)
+        local = search_offline(
+            query,
+            layers=self.trait_filters.layers,
+            functions=self.trait_filters.functions,
+            plan_region=self._active_plan_region(),
+            my_region_only=self.region_filter.isChecked(),
+        )
         self._show_results(local)
         if not query or (local and not online):
             return
@@ -305,13 +354,28 @@ class PlantSearchDialog(QDialog):
         self._executor.shutdown(wait=False, cancel_futures=True)
         super().done(result)
 
+    def _region_badge_names(self, plant_data: PlantSpeciesData) -> list[str]:
+        """Translated display names of the regions this result should badge."""
+        from open_garden_planner.services.bundled_species_db import lookup_species
+
+        record = lookup_species(plant_data.scientific_name) or lookup_species(
+            plant_data.common_name
+        )
+        badges = badge_regions(
+            (record or {}).get("regions"), self._active_plan_region()
+        )
+        return [region_display_name(region) for region in badges]
+
     def _format_result_text(self, plant_data: PlantSpeciesData) -> str:
-        """Format a search result list entry label."""
-        return self.tr("{name} ({scientific}) — {source}").format(
+        """Format a search result list entry label, including a region badge."""
+        text = self.tr("{name} ({scientific}) — {source}").format(
             name=plant_data.common_name,
             scientific=plant_data.scientific_name,
             source=plant_source_label(plant_data.data_source),
         )
+        for region_name in self._region_badge_names(plant_data):
+            text = f"{text} · {region_name}"
+        return text
 
     def _on_selection_changed(self) -> None:
         """Handle result selection change."""
@@ -367,7 +431,17 @@ class PlantSearchDialog(QDialog):
             if item is not None:
                 pdata = item.data(Qt.ItemDataRole.UserRole)
                 if pdata:
-                    item.setText(self._format_result_text(pdata))
+                    text = self._format_result_text(pdata)
+                    item.setText(text)
+                    badge_names = self._region_badge_names(pdata)
+                    item.setToolTip(
+                        self.tr("Region: {regions}").format(
+                            regions=" · ".join(badge_names)
+                        )
+                        + f"\n{text}"
+                        if badge_names
+                        else ""
+                    )
                     if self._list_store.is_favorite(pdata) and s_icon is not None:
                         item.setIcon(s_icon)
                     else:
