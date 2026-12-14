@@ -89,20 +89,10 @@
     "state": "CLOSED",
     "title": "Allow ungrouping a turned group by baking the turn into its members"
   },
-  "1034": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Proposal: repo-native knowledge layer (reference graph + local semantic search) for agents"
-  },
   "1036": {
     "is_pr": false,
     "state": "CLOSED",
     "title": "Restructure functional requirements into prefix-keyed topic files (after #1035)"
-  },
-  "1037": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Proposal: evaluate one file per pitfall entry (follow-up of #1035)"
   },
   "1041": {
     "is_pr": false,
@@ -181,7 +171,7 @@
   },
   "1109": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "affected_tests: use a per-test coverage map (--cov-context=test) next to the static import graph"
   },
   "1112": {
@@ -269,11 +259,6 @@
     "state": "MERGED",
     "title": "feat: 41 Arizona lower-desert species on the USDA importer (part 2 of #1042)"
   },
-  "1198": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Decide how regions gates records, calendars and the gallery"
-  },
   "12": {
     "is_pr": true,
     "state": "MERGED",
@@ -294,11 +279,6 @@
     "state": "CLOSED",
     "title": "3D plant LOD switches to the coarse mesh far too early (coarse inner palm crown at plan distance)"
   },
-  "1249": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Regions data: frost anchors, first-frost availability and the Arizona calendars (ADR-091, #1198)"
-  },
   "1252": {
     "is_pr": false,
     "state": "OPEN",
@@ -314,10 +294,35 @@
     "state": "OPEN",
     "title": "Agent parity: the Properties panel's Position/Size/align fields bypass set_object_position (step 2a)"
   },
+  "1256": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent parity: route the mouse-drag move and the drill-down nudge through move_object (step 2b)"
+  },
+  "1258": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent parity: the drawing tools and the plant drop create through create_object (step 2d, fixes the house's two undo steps)"
+  },
+  "1259": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent parity: route the polyline auto-constraints (step 2e)"
+  },
   "1260": {
     "is_pr": false,
     "state": "OPEN",
     "title": "Agent API: name the eight unit settings, the undocumented refusals and the view-state/new_plan wording (P2 #10, #13, #23, #4)"
+  },
+  "1262": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Two order-dependent tests fail in a serial full-suite run (pytest-qt message handler, plant-lists timeout)"
+  },
+  "1263": {
+    "is_pr": true,
+    "state": "OPEN",
+    "title": "feat(package): agent-parity routing and test health (#1252, #1259; verified #1254, #1256, #1258, #1260)"
   },
   "16": {
     "is_pr": true,
