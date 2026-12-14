@@ -40,26 +40,37 @@ builds, the first `PlantDatabasePanel` creation + `toggle_favorite` emit + delet
 `_reclaim_widgets` took **2.0 s**; with `disconnect()` called after each app's reclaim it
 took **0.015 s**. The serial integration run builds thousands of apps before
 `test_plant_lists.py`; its two tests are the first there to emit the global
-`PlantListStore.changed` and then delete a receiver connected to it.
+`PlantListStore.changed` and then delete a receiver connected to it. The same review
+round found that the new plant-region session sender `PlantRegionState.changed` had to join the
+cleanup too: it was connected by every gallery dropdown (reduced from one connection
+per
+thumbnail tile to one per `CategoryDropdown`), the global search field and each open
+search dialog, and its session region/filter state had to be reset after each test.
 
 **Root cause.** Qt 6.12 marks a destroyed receiver's slot dead but leaves it in the
 sender's connection list until the list is compacted later, and the compaction triggered
 by a receiver deletion after an emit is quadratic in the number of dead entries. The
 test harness's `_reclaim_widgets` deleted every top-level widget after every test, but
-the process-wide singleton senders (`PlantListStore`, `UnitsNotifier`) accumulated the
-dead slots across the serial suite; the first test to emit one and delete a receiver
-paid the whole backlog inside `sendPostedEvents`, crossing the 180 s hang guard.
+the process-wide singleton senders (`PlantListStore`, `UnitsNotifier`, and the session
+`PlantRegionState` session state) accumulated the dead slots across the serial
+suite; the first test to emit one and delete a receiver paid the whole backlog inside
+`sendPostedEvents`, crossing the 180 s hang guard.
 
 **Fix.** `tests/teardown_signals.py` (`drop_process_signal_connections()`) disconnects
-the two live process-wide senders after `_reclaim_widgets` flushes the deferred deletes.
-Disconnecting all their connections is linear, leaves the singleton objects and their
-state in place, and later widgets connect afresh; the dead-slot list never exceeds one
-test's handful of connections. Pinned by `tests/unit/test_teardown_signals.py`: the store
-sender drops dead receivers and still emits to a fresh one, the units notifier drops both
-signals, repeated connect/delete cycles leave the list empty, and a guard reads
-`tests/conftest.py` to require the cleanup after the `sendPostedEvents` call. The
-message-handler half of the issue was the already-fixed pytest-qt capture assertion and
-its source-reading meta-test now carries `guard`.
+the live process-wide senders after `_reclaim_widgets` flushes the deferred deletes,
+and `reset_process_signal_state()` resets the plant-region session state so it cannot
+leak across tests. Gallery tiles connect through their one `CategoryDropdown`, not one
+connection per tile. Disconnecting all their connections is linear, leaves the singleton
+objects and their state in place, and later widgets connect afresh; the dead-slot list
+never exceeds one test's handful of connections. Pinned by
+`tests/unit/test_teardown_signals.py`: the store sender drops dead receivers and still
+emits to a fresh one, the units notifier drops both signals, the plant-region state
+sender is cleaned and reset, repeated connect/delete cycles leave the list empty, and
+guards read `tests/conftest.py` to require the cleanup after the `sendPostedEvents` call
+and `.github/workflows/ci.yml` to require the serial-order CI step that runs both
+originally failing tests together with the teardown tests. The message-handler half of
+the issue was the already-fixed pytest-qt capture assertion and its source-reading
+meta-test now carries `guard`.
 
 **Lesson.** A `sendPostedEvents(DeferredDelete)` hang whose duration overshoots the hang
 guard by the time the call finally returns is a slow C++ destructor, not an event-loop or

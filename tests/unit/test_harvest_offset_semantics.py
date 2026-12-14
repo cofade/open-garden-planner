@@ -8,13 +8,13 @@ fruit window. This file pins the semantics that the code actually implements.
 
 It also records, as data rather than as a silent assumption, how far the bundled
 rows diverge from ``days_to_maturity``. The measurement is committed as
-``scripts/measure_harvest_offsets.py`` (118 species, 64 with both harvest offsets
+``scripts/measure_harvest_offsets.py`` (164 species, 67 with both harvest offsets
 and a maturity range):
 
 * reading **A** — frost-relative, ``harvest_start x 7`` inside the maturity range,
-  which is what every reader actually implements: **38 fit / 26 miss**;
+  which is what every reader actually implements: **39 fit / 28 miss**;
 * reading **B** — planting-relative, ``(harvest_start - planting_offset) x 7``
-  inside the range ± 15 %: **45 fit / 19 miss**;
+  inside the range ± 15 %: **49 fit / 18 miss**;
 * **11 species fit neither** (basil, bush bean, Brussels sprouts, echinacea,
   oregano, radish, rocket, rosemary, spinach, sweet pea, zucchini).
 

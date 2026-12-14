@@ -157,8 +157,8 @@ class TestGuiNeverListsLessThanTheAgent:
 
     The committed harness is `scripts/measure_task_window_sweep.py`: on master it
     found **1,878 missed (task, frost-date, day) cases over the 6 frost dates it
-    uses, on every 10th day of 2026 (222 cases)**. Its `--wide` mode, over all 118
-    species on every day of 2026, gives **18,007**. Both give 0 after the fix, with
+    uses, on every 10th day of 2026 (222 cases)**. Its `--wide` mode, over all 164
+    species on every day of 2026, gives **18,289**. Both give 0 after the fix, with
     0 surplus.
 
     Quote the harness with the number. (This docstring previously said "177,393 over

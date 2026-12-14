@@ -2310,9 +2310,13 @@ class ApplySpeciesCommand(Command):
         """
         self._item = item
         # Defensive copies so later mutations of the source dicts can't alias
-        # the undo state.
+        # the undo state. Catalogue-only region metadata never enters a
+        # placed plant's snapshot (#1250, ADR-091).
         self._old_species = deepcopy(old_species)
         self._new_species = deepcopy(new_species)
+        if isinstance(self._new_species, dict):
+            # Catalogue-only region metadata never enters a placed-plant snapshot (#1250).
+            self._new_species.pop("regions", None)
         self._old_spacing_override = old_spacing_override
         self._new_spacing_override = new_spacing_override
         self._old_radius = old_radius
@@ -2662,6 +2666,8 @@ class PlantSpeciesEditCommand(Command):
         self._item = item
         self._old_species = deepcopy(old_species)
         self._new_species = deepcopy(new_species)
+        if isinstance(self._new_species, dict):
+            self._new_species.pop("regions", None)
         self._old_radius = old_radius
         self._new_radius = new_radius
         self._old_spacing_override = old_spacing_override

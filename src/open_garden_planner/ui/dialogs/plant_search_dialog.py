@@ -2,6 +2,7 @@
 
 import logging
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import suppress
 from dataclasses import MISSING, fields, replace
 from html import escape
 from typing import Any
@@ -140,7 +141,7 @@ class PlantSearchDialog(QDialog):
                 "Off by default; records with no region stay visible."
             )
         )
-        self.region_filter.setChecked(False)
+        self.region_filter.setChecked(plant_region_state.my_region_only)
         bind_signal(
             self.region_filter.toggled,
             self._on_region_filter_toggled,
@@ -234,6 +235,8 @@ class PlantSearchDialog(QDialog):
             plant_region_state.set_my_region_only(checked)
 
     def _on_region_state_changed(self) -> None:
+        if self._closed:
+            return
         with QSignalBlocker(self.region_filter):
             self.region_filter.setChecked(plant_region_state.my_region_only)
         self._perform_search()
@@ -264,7 +267,7 @@ class PlantSearchDialog(QDialog):
             layers=self.trait_filters.layers,
             functions=self.trait_filters.functions,
             plan_region=self._active_plan_region(),
-            my_region_only=self.region_filter.isChecked(),
+            my_region_only=plant_region_state.my_region_only,
         )
         self._show_results(local)
         if not query or (local and not online):
@@ -351,11 +354,20 @@ class PlantSearchDialog(QDialog):
         self._poll_timer.stop()
         self._closed = True
         self._generation += 1
+        with suppress(TypeError, RuntimeError):
+            plant_region_state.changed.disconnect(self._on_region_state_changed)
         self._executor.shutdown(wait=False, cancel_futures=True)
         super().done(result)
 
     def _region_badge_names(self, plant_data: PlantSpeciesData) -> list[str]:
-        """Translated display names of the regions this result should badge."""
+        """Translated display names of the regions this result should badge.
+
+        Only bundled records carry catalogue region metadata; custom plants and
+        online-sourced species stay unbadged even when their name matches a
+        bundled species (#1250, FR-PLANT-27).
+        """
+        if (plant_data.data_source or "").strip().lower() != "bundled":
+            return []
         from open_garden_planner.services.bundled_species_db import lookup_species
 
         record = lookup_species(plant_data.scientific_name) or lookup_species(

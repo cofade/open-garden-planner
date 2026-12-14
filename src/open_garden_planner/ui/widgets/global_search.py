@@ -130,7 +130,8 @@ class GlobalSearchField(QLineEdit):
         plant_region_state.changed.connect(self._on_region_state_changed)
 
     def _on_region_state_changed(self) -> None:
-        self._on_text_changed(self.text())
+        if self.hasFocus() or self._popup.isVisible():
+            self._on_text_changed(self.text())
 
     def _on_text_changed(self, text: str) -> None:
         needle = text.strip().lower()

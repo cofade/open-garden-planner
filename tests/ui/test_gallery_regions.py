@@ -102,6 +102,21 @@ def test_gallery_matches_applies_the_region_filter_only_when_switched_on() -> No
     )
 
 
+def test_a_dropdown_connects_to_the_region_state_once_not_per_tile(qtbot) -> None:
+    """Each dropdown holds one ``PlantRegionState.changed`` slot, not one per tile."""
+    items = [_okra_item(), _tomato_item()]
+    categories = build_toolbar_categories()
+    vegetables = next(c for c in categories if c.name == "Vegetables & Herbs")
+    items.extend(vegetables.items[:5])
+    before = plant_region_state.receivers(plant_region_state.changed)
+    dropdown = _dropdown(qtbot, *items)
+    try:
+        assert plant_region_state.receivers(plant_region_state.changed) == before + 1
+        assert len(dropdown._buttons) >= 7
+    finally:
+        dropdown.deleteLater()
+
+
 def test_scoped_tile_shows_translated_region_badge_only_when_not_matching(qtbot) -> None:
     okra = _okra_item()
     tomato = _tomato_item()
@@ -130,6 +145,14 @@ def test_scoped_tile_shows_translated_region_badge_only_when_not_matching(qtbot)
     plant_region_state.set_plan_region(None)
     assert not okra_button._region_label.isHidden()
     assert okra_button._region_label.text() == badge
+
+
+def test_dropdown_registers_one_region_state_connection_not_one_per_tile(qtbot) -> None:
+    """#1262 review: process-sender cleanup must not need one slot per gallery tile."""
+    before = plant_region_state.receivers(plant_region_state.changed)
+    dropdown = _dropdown(qtbot, _okra_item(), _tomato_item())
+    assert len(dropdown._buttons) == 2
+    assert plant_region_state.receivers(plant_region_state.changed) == before + 1
 
 
 def test_dropdown_region_checkbox_filters_and_syncs_two_widgets(qtbot) -> None:

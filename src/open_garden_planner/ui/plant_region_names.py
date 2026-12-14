@@ -30,3 +30,15 @@ def region_display_name(region_id: str | None) -> str:
     if name is None:
         return QCoreApplication.translate("PlantRegions", "Unknown region")
     return QCoreApplication.translate("PlantRegions", name)
+
+
+def plan_region_label(region_id: str | None) -> str:
+    """Return the translated plan-region status, including "Unknown region" when unset.
+
+    Unlike :func:`region_display_name`, an unset or undetermined plan region is shown
+    as the translated unknown label: the contract says an uncertain region is left
+    unset and shown as unknown, never hidden behind a blank label (#1250, ADR-091).
+    """
+    if not region_id:
+        return QCoreApplication.translate("PlantRegions", "Unknown region")
+    return region_display_name(region_id)

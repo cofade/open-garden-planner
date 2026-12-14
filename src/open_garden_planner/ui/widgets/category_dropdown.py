@@ -128,7 +128,6 @@ class _ThumbnailButton(QToolButton):
 
         self._update_favorite_state()
         self._update_region_badge()
-        plant_region_state.changed.connect(self._update_region_badge)
 
         # Styled by theme.py's #CategoryDropdown QToolButton rules — the old
         # palette()-based QSS tracked the OS palette, not our theme.

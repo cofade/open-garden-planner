@@ -10,7 +10,7 @@ from open_garden_planner.core.plant_regions import (
     REGION_SOURCE_USER,
 )
 from open_garden_planner.ui.dialogs.location_dialog import LocationDialog
-from open_garden_planner.ui.plant_region_names import region_display_name
+from open_garden_planner.ui.plant_region_names import plan_region_label, region_display_name
 
 
 def _dialog(qtbot, location: dict | None = None) -> LocationDialog:
@@ -94,6 +94,23 @@ class TestPlantRegionOverride:
         assert "region" not in stored
         assert stored["region_source"] == REGION_SOURCE_UNSET
 
+    def test_automatic_status_shows_derived_region_or_unknown(self, qtbot) -> None:
+        phoenix = _dialog(qtbot, {"latitude": 33.45, "longitude": -112.07})
+        assert phoenix._region_status.text() == region_display_name(ARIZONA_LOWER_DESERT)
+        berlin = _dialog(qtbot, {"latitude": 52.52, "longitude": 13.40})
+        assert berlin._region_status.text() == plan_region_label(None) == "Unknown region"
+        # Moving the coordinates updates the automatic status; Not set shows unknown.
+        berlin._lat_spin.setValue(33.45)
+        berlin._lon_spin.setValue(-112.07)
+        assert berlin._region_status.text() == region_display_name(ARIZONA_LOWER_DESERT)
+        combo = berlin._region_combo
+        combo.setCurrentIndex(_choice_index(combo, None, REGION_SOURCE_UNSET))
+        assert berlin._region_status.text() == "Unknown region"
+        combo.setCurrentIndex(
+            _choice_index(combo, ARIZONA_LOWER_DESERT, REGION_SOURCE_USER)
+        )
+        assert berlin._region_status.text() == region_display_name(ARIZONA_LOWER_DESERT)
+
     def test_existing_location_fields_still_round_trip(self, qtbot) -> None:
         location = {
             "latitude": 33.45,
@@ -119,6 +136,28 @@ class TestPlantRegionOverride:
         assert data["region_source"] == REGION_SOURCE_USER
 
 
+class TestRegionStatus:
+    def test_automatic_inside_the_low_desert_shows_the_derived_region(self, qtbot) -> None:
+        dialog = _dialog(qtbot, {"latitude": 33.45, "longitude": -112.07})
+        assert dialog._region_status.text() == region_display_name(ARIZONA_LOWER_DESERT)
+
+    def test_automatic_outside_the_low_desert_shows_unknown(self, qtbot) -> None:
+        dialog = _dialog(qtbot, {"latitude": 52.52, "longitude": 13.405})
+        assert dialog._region_status.text() == "Unknown region"
+        dialog._lat_spin.setValue(33.45)
+        dialog._lon_spin.setValue(-112.07)
+        assert dialog._region_status.text() == region_display_name(ARIZONA_LOWER_DESERT)
+
+    def test_a_user_choice_shows_the_region_and_not_set_shows_unknown(self, qtbot) -> None:
+        dialog = _dialog(qtbot, {"latitude": 52.52, "longitude": 13.405})
+        combo = dialog._region_combo
+        combo.setCurrentIndex(_choice_index(combo, ARIZONA_LOWER_DESERT, REGION_SOURCE_USER))
+        assert dialog._region_status.text() == region_display_name(ARIZONA_LOWER_DESERT)
+        combo.setCurrentIndex(_choice_index(combo, None, REGION_SOURCE_UNSET))
+        assert dialog._region_status.text() == "Unknown region"
+        assert plan_region_label(None) == "Unknown region"
+
+
 class TestRegionDisplayName:
     def test_known_region_is_translated_data_not_the_raw_id(self) -> None:
         name = region_display_name(ARIZONA_LOWER_DESERT)
@@ -131,3 +170,6 @@ class TestRegionDisplayName:
         unknown = region_display_name("future_region")
         assert unknown == "Unknown region"
         assert unknown != "future_region"
+        assert plan_region_label(None) == "Unknown region"
+        assert plan_region_label("") == "Unknown region"
+        assert plan_region_label(ARIZONA_LOWER_DESERT) == "Arizona lower desert"

@@ -4025,8 +4025,9 @@ list, and that compaction is quadratic in the number of dead entries (measured
 in PyQt6 6.12: 20 000 dead slots cost 0.61 s; `disconnect()` on the same sender
 costs 0.0024 s). A serial full suite builds a full `GardenPlannerApp` per test,
 so the process-wide senders `PlantListStore.changed` (~94 connections per built
-app: panels, search dialog and gallery tiles) and
-`UnitsNotifier.changed`/`profile_changed` (~12 per app) accumulated hundreds of
+app: panels, search dialog and gallery tiles), `UnitsNotifier.changed`/`profile_changed`
+(~12 per app) and `PlantRegionState.changed` (every gallery dropdown, global search and
+search dialog; #1250) accumulated hundreds of
 thousands of dead entries. The timeout did not land in a waiting test: the
 first delete after an emit in `tests/integration/test_plant_lists.py` compacted
 the whole backlog inside `_reclaim_widgets`'s
@@ -4036,15 +4037,19 @@ the same teardown timed out on different tests in two serial runs. The fix is
 `tests/conftest.py`, called in `_reclaim_widgets` AFTER
 `sendPostedEvents(DeferredDelete)` and the following `processEvents()`. It
 disconnects only the live process-wide senders (lazily imported modules, no
-sender created for the test), in linear time, leaving the sender objects and
-their state intact so later widgets connect afresh. Do not raise the timeout or
-skip the test; the serial failure is a test-harness leak, not a slow test.
-`tests/unit/test_teardown_signals.py` pins the sender cleanup, the repeated
-cycle and the call after the flush. The issue's other serial-order failure, the
-pytest-qt message-handler assertion in `tests/ui/test_quick3d_host.py`, now checks
-that any pre-existing handler is none or pytest-qt's capture and that showing a
-host leaves that same handler installed; its source-reading meta-test is marked
-`guard`.
+sender created for the test), in linear time, leaving the sender objects intact
+so later widgets connect afresh. `PlantRegionState`'s session region/filter
+state is reset after every test so it cannot leak across a serial run. Do not
+raise the timeout or skip the test; the serial failure is a test-harness leak,
+not a slow test. `tests/unit/test_teardown_signals.py` pins the sender cleanup,
+the repeated cycle, the reset and the call after the flush. The issue's other
+serial-order failure, the pytest-qt message-handler assertion in
+`tests/ui/test_quick3d_host.py`, now checks that any pre-existing handler is
+none or pytest-qt's capture and that showing a host leaves that same handler
+installed; its source-reading meta-test is marked `guard`. The `test-perf` CI
+job runs both originally failing tests and the teardown tests together in one
+serial `pytest -n 0` process (`Run serial-order regression guard (#1262)`), pinned
+by a guard test in `tests/unit/test_teardown_signals.py`.
 
 ## 8.11 Security Scanning (SAST)
 
@@ -12407,7 +12412,10 @@ loosen.
   online-sourced species are unbadged. Badges never hide a record. Region display names
   are translated data (`ui/plant_region_names.py`: `region_display_name`, `QT_TR_NOOP`
   strings in context `PlantRegions`, an unknown id shows the translated "Unknown region",
-  never the raw id).
+  never the raw id). `plan_region_label` applies the same translated "Unknown region" to
+  an unset or undetermined plan region; the Location dialog shows that read-only status
+  beside its region combo, and custom/online catalogue results are gated on their
+  `bundled` data source so a name collision never inherits a bundled region badge.
 - **Opt-in "My region only" filter.** Off by default, in the catalogue search dialog and
   the gallery dropdown (the shared `ui/plant_region_state.py` session state keeps the two
   widgets in sync and reruns the global search). It is session/UI state, not plan data,
@@ -12428,8 +12436,13 @@ loosen.
   load time. The Location dialog offers Automatic from location, the region itself and
   Not set; `ui/plant_region_state.py` mirrors the stored plan region at startup and on
   `location_changed`.
+- **The uncertain/unset plan region shows "Unknown region".** `plant_region_label` returns
+  the translated unknown label for an unset or undetermined plan region; the Location dialog
+  shows the derived region name or "Unknown region" beside the automatic choice.
 - **`regions` stays catalogue-level.** `PlantSpeciesData` does not carry `regions` and no
-  placed-plant snapshot copies it; a badge looks the species up in the bundled record.
+  placed-plant snapshot copies it: `merge_calendar_data`, `build_plant` and the species
+  commands strip catalogue-only region metadata; a badge looks the species up in the
+  bundled record only for bundled results (custom and online results stay unbadged).
 - **Agent API (FR-AGENT-112).** `search_plant_catalog` results carry `regions` (empty when
   unscoped) and `region_match` (`null` when the plan has no region, otherwise whether the
   record lists the plan's region); its optional `region` parameter is the same opt-in
@@ -12445,5 +12458,8 @@ loosen.
   `tests/ui/test_plant_search_dialog_region_param.py`,
   `tests/unit/test_network_operations.py`,
   `tests/integration/test_agent_network_actions.py`,
-  `tests/integration/test_agent_plan_setup.py` and the G5 variants in
-  `tests/parity/scenarios/network.py` and `tests/parity/scenarios/plan_setup.py`.
+  `tests/integration/test_agent_plan_setup.py`,
+  `tests/integration/test_plant_regions_workflow.py` (real app: Location dialog ->
+  save/reopen -> catalogue and gallery; user override; bundled example/template unset)
+  and the G5 variants in `tests/parity/scenarios/network.py` and
+  `tests/parity/scenarios/plan_setup.py`.

@@ -235,6 +235,21 @@ jobs:
       - name: Check all translation catalogs against current source
         run: python scripts/check_translations.py
 
+      # #1262: the two regressions that only failed in the serial full suite are
+      # run together in one serial process, beside the process-sender teardown
+      # tests. This is the guard-set serial run the issue asks for: no sharding,
+      # no xdist worker, so their order dependence cannot return unnoticed.
+      - name: Run serial-order regression guard (#1262)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: >-
+          python -m pytest
+          tests/unit/test_teardown_signals.py
+          tests/integration/test_plant_lists.py::TestPlantListsIntegration::test_plant_database_panel_favorite_state_and_deselect
+          tests/integration/test_plant_lists.py::TestPlantListsIntegration::test_category_dropdown_favorites_tooltip_and_toggle
+          tests/ui/test_quick3d_host.py::TestHealth::test_showing_a_host_leaves_the_installed_message_handler_alone
+          -q -n 0
+
       # The wall-clock-sensitive tests, deselected from the default run by
       # `addopts` (-m 'not perf') so they never share a runner with the parallel
       # workers. They still run on every push, here, alone and serial.

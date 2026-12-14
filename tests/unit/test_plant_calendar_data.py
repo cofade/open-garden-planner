@@ -265,3 +265,21 @@ class TestMergeCalendarData:
         original_keys = set(plant_dict.keys())
         merge_calendar_data(plant_dict)
         assert set(plant_dict.keys()) == original_keys
+
+    def test_catalog_regions_are_dropped_from_the_snapshot(self) -> None:
+        """#1250: a merged species record for placement never copies regions."""
+        from open_garden_planner.services.bundled_species_db import lookup_species
+
+        raw = dict(lookup_species("Okra"))
+        assert raw.get("regions")
+        merged = merge_calendar_data(raw)
+        assert "regions" not in merged
+        assert "regions" in raw
+
+    def test_catalogue_regions_are_not_part_of_a_placed_snapshot(self) -> None:
+        """``regions`` is catalogue-only (#1250, ADR-091): a merge drops it."""
+        raw = {"scientific_name": "Abelmoschus esculentus", "common_name": "Okra",
+               "regions": ["arizona_lower_desert"]}
+        merged = merge_calendar_data(raw)
+        assert "regions" not in merged
+        assert raw["regions"] == ["arizona_lower_desert"]

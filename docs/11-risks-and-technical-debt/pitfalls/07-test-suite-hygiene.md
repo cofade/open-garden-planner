@@ -419,21 +419,32 @@ delivering a timeout in a slow processEvents loop.
 - **Status:** standing
 - **Legacy:** none (new entry)
 
-Under `QT_QPA_PLATFORM=offscreen` on Windows, Qt has no font database and draws glyphs
-with a box engine: each is as wide as its pixel size (Verdana 9 pt "Today": 60 px, really
-37 px). An ADR draft quoted the Today button as 48 / 108 px wider "at Verdana 9 pt" (those
-were character counts × 12 px; real Verdana gave 33 / 64 px), and `horizontalAdvance`
-rounded where `QToolButton::sizeHint` rounds up, moving the "constant" width by 1 px in 378
-of 480 font/size/language cases at 125 % scaling and 342 of 432 at 100 %. Measure with
-`QT_QPA_PLATFORM=minimal:enable_fonts`, the real Windows engine with no window
-(`horizontalAdvance("Today")` = 37); all 41 strip-layout tests pass under it. A test can
-force fractional advances with a fractional point size and
-`QFont.HintingPreference.PreferNoHinting`. Measure text the way the widget does (§8.10).
+Under `QT_QPA_PLATFORM=offscreen` on Windows, Qt has no font database and falls
+back to a box engine: every glyph is as wide as the pixel size, and every advance
+is a whole number (Verdana 9 pt "Today": 60 px, really 37 px). Two things in one
+change went wrong because of it, and its offscreen tests passed. An ADR draft
+quoted the Today button as 48 / 108 px wider "at Verdana 9 pt": those were
+character counts × 12 px, and real Verdana gave 33 / 64 px. And the button's width
+was built with `horizontalAdvance`, which rounds to the nearest pixel, where
+`QToolButton::sizeHint` uses `fontMetrics().size(Qt::TextShowMnemonic, …)`, a
+bounding rectangle rounded up. With fractional metrics the "constant" width moved
+by 1 px: in 378 of 480 font, size and language combinations at 125 % scaling (hinted
+Windows fonts), and in 342 of 432 with unhinted fonts at 100 %. CI's Linux fonts were
+not measured; fontconfig's default slight hinting gives design metrics, so they are
+likely fractional too. The same box engine is why the strip's layout tests fail on
+the dev box and pass on CI (#573).
+Measure with `QT_QPA_PLATFORM=minimal:enable_fonts`: the real Windows font engine,
+with no window on screen (`horizontalAdvance("Today")` = 37, as on the `windows`
+platform). All 41 strip-layout tests pass under it. A test can force fractional
+advances at scale 1 with a fractional point size and
+`QFont.HintingPreference.PreferNoHinting`. Measure a widget's text the way the
+widget measures it (§8.10).
 
-The same tests hid a platform difference: a top-level size set before first show did
-not hold on CI's Linux runner (the themed strip's "1284 px" variants ran at 796 px), so
-set it again once the window is shown and assert that it held (as the narrow-width test
-does).
+The same tests hid a second difference between platforms. A size given to a
+top-level window before its first show did not hold on CI's Linux runner. The
+themed strip test's "1284 px" variants ran at 796 px there, so their one-row check
+measured an 800-px strip, and failed only when a group grew. Set the size again
+once the window is shown, and assert that it held (as the narrow-width test does).
 
 ### PF-TST-27
 
@@ -443,17 +454,34 @@ does).
 - **Status:** standing
 - **Legacy:** none (new entry)
 
-`scripts/script_isolation.py` already isolates a script (§8.10). Call `isolate_profile()`
-before the first app import, then `isolate()` before building anything. Together they rebind
-the two settings names and move the profile variables and `QStandardPaths` locations behind
-the plant library, plant lists, seed inventory and caches. The gate
-`tests/integration/test_script_isolation.py` reads only `scripts/`. A probe in a scratchpad
-or temp directory is outside it and must call the helper itself, with the repository's
-`scripts/` on `sys.path`.
+The owner found the startup Welcome dialog gone: a "regression fixed several times
+before". The code was intact. The real settings store held `startup/show_welcome =
+false`, and its registry key was last written at 14:25:35. A review probe saved at
+14:25:31 built `GardenPlannerApp` to measure the Plan & Sun strip, and set
+`show_welcome_on_startup = False` as the tests do. That one write is evidenced;
+three more probe scripts of that day had the same defect. Each believed itself
+isolated, because it gave the QApplication a throwaway name and called
+`QSettings.setDefaultFormat(IniFormat)`. Neither isolates anything.
+`create_qsettings()` builds `QSettings(ORGANIZATION_NAME, APPLICATION_NAME)` from
+the module's own names, and that constructor always uses the native format. So the
+write went to the user's registry. The user's recent-files list also held plans that
+scripts had opened: scratchpad copies of fixtures, the PR #566 review artifacts
+under `build/quality/`, a fixture path relative to the repository root, and
+temporary files.
 
-The suite silences the dialog for every test (PF-TST-11), so the startup path had no pin.
-`tests/integration/test_startup_welcome.py` now runs it (dialog, recent plans, wiring); it
-cannot see a flag stored false: the app then does what the setting says.
+`scripts/script_isolation.py` already isolates a script (§8.10). Call
+`isolate_profile()` before the first app import, then `isolate()` before building
+anything. Together they rebind the two settings names, and move the profile
+variables and the `QStandardPaths` locations behind the plant library, plant lists,
+seed inventory and caches. Rebinding the names alone would leave
+those. The gate `tests/integration/test_script_isolation.py` reads only `scripts/`.
+A probe in a scratchpad or temp directory is outside it and must call the helper
+itself, with the repository's `scripts/` on `sys.path`.
+
+The suite silences the dialog for every test (PF-TST-11), so the startup path had no
+pin at all. `tests/integration/test_startup_welcome.py` now runs it: the dialog, its
+recent plans, and its wiring to the window. It cannot see a flag stored as false:
+the app then does what the setting says.
 
 ### PF-TST-28
 
@@ -617,6 +645,9 @@ cold cache removes the file the next process reads.
 
 Qt 6.12 keeps destroyed receiver slots dead on their sender and compacts the list quadratically
 on the next deletion after an emit (20 000 dead slots 0.61 s; `disconnect()` 0.0024 s). Built
-apps left ~94 dead connections on `PlantListStore.changed` and ~12 on `UnitsNotifier` per app;
-the serial suite timed out (>180 s) inside the deferred-delete flush in `test_plant_lists.py`.
-`_reclaim_widgets` drops the senders' connections after the flush; see §8.10.20.
+apps left ~94 dead connections on `PlantListStore.changed`, ~12 on `UnitsNotifier` and a
+connection per gallery dropdown on `PlantRegionState.changed` (#1250) per app; the serial
+suite timed out (>180 s) inside the deferred-delete flush in `test_plant_lists.py`.
+`_reclaim_widgets` drops the senders' connections after the flush and resets the region
+session state; see §8.10.20. The `test-perf` CI job runs the two regressed tests and the
+teardown tests together in one serial `-n 0` process.

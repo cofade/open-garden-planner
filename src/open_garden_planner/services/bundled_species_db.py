@@ -179,11 +179,15 @@ def merge_calendar_data(
     """Merge calendar fields into a plant dict.
 
     Priority: bundled DB > existing plant_dict value > api_dict.
+
+    ``regions`` is catalogue-level advisory metadata (#1250, ADR-091) and never
+    belongs on a placed plant's snapshot; it is dropped from the returned dict.
     """
     scientific_name = plant_dict.get("scientific_name", "")
     local_entry = get_species_entry(scientific_name) if scientific_name else None
 
     result = dict(plant_dict)
+    result.pop("regions", None)
 
     for field in _CALENDAR_FIELDS:
         if local_entry is not None and local_entry.get(field) is not None:
@@ -205,9 +209,10 @@ def populate_item_species_metadata(item: Any, name: str) -> bool:
     """Populate ``item.metadata['plant_species']`` from the bundled DB.
 
     Called from canvas drop / tool-draw paths. Looks up ``name`` (scientific
-    name first, common name fallback) and writes the full record onto the
+    name first, common name fallback) and writes the snapshot record onto the
     item, with ``merge_calendar_data`` applied so the result behaves
-    identically to a record that's been through the calendar overlay.
+    identically to a record that's been through the calendar overlay. Catalogue
+    only fields such as ``regions`` are not part of the snapshot (#1250).
 
     Args:
         item: A canvas item exposing a ``metadata`` dict (CircleItem, etc.).

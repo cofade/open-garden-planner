@@ -124,3 +124,43 @@ def test_region_badge_suffix_text_tooltip_and_unchanged_data_role(qtbot) -> None
         finally:
             dialog.reject()
     manager.search.assert_not_called()
+
+
+def test_custom_and_online_species_with_bundled_names_stay_unbadged(qtbot) -> None:
+    """Custom and online results never inherit a bundled record's region badge."""
+    badge = region_display_name(ARIZONA_LOWER_DESERT)
+    dialog = PlantSearchDialog(_offline_manager(), plan_region=None)
+    qtbot.addWidget(dialog)
+    try:
+        for source in ("trefle", "custom"):
+            data = PlantSpeciesData(
+                scientific_name="Abelmoschus esculentus",
+                common_name="Okra",
+                data_source=source,
+            )
+            assert dialog._region_badge_names(data) == []
+            assert badge not in dialog._format_result_text(data)
+    finally:
+        dialog.reject()
+
+
+def test_the_dialog_uses_the_session_filter_and_ignores_updates_after_done(qtbot) -> None:
+    manager = _offline_manager()
+    plant_region_state.set_my_region_only(True)
+    before = plant_region_state.receivers(plant_region_state.changed)
+    dialog = PlantSearchDialog(manager, plan_region=ARIZONA_LOWER_DESERT)
+    qtbot.addWidget(dialog)
+    assert plant_region_state.receivers(plant_region_state.changed) == before + 1
+    try:
+        assert dialog.region_filter.isChecked()
+        dialog.search_input.setText("Opuntia ficus-indica")
+        dialog._perform_search()
+        assert dialog.results_list.count() == 1, "a matching record stays visible"
+    finally:
+        dialog.reject()
+    assert plant_region_state.receivers(plant_region_state.changed) == before
+
+    generation = dialog._generation
+    plant_region_state.set_my_region_only(False)
+    assert dialog._generation == generation, "a closed dialog ignores later region updates"
+    manager.search.assert_not_called()

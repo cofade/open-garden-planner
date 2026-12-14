@@ -13,13 +13,14 @@ everything", so a fix is only real if it missed nothing *and* added nothing.
 
 Two harnesses, and the count depends on which:
 
-* default -- the 64 bundled species that carry calendar offsets x 6 frost dates x
-  every 10th day of 2026 (222 cases): **1,836 / 0 / 0**.
+* default -- the 67 bundled species that carry calendar offsets x 6 frost dates x
+  every 10th day of 2026 (222 cases): **1,878 / 0 / 0**.
 * ``--wide`` -- all 164 bundled species x 6 frost dates x every day of 2026
-  (2,190 cases): **17,884 / 0 / 0**. The five species added with #940 carry no
-  calendar offsets: the grape vine ripens by its fruit months like every woody fruit,
-  not by weeks after the last frost. The 41 Arizona lower-desert records (#1042) carry none
-  either, so neither figure moved when they were added.
+  (2,190 cases): **18,289 / 0 / 0**. The five species added with #940 and the 38
+  calendar-less Arizona lower-desert records carry no calendar offsets: the grape
+  vine ripens by its fruit months like every woody fruit, not by weeks after the
+  last frost. The three re-anchored Arizona records (#1249) do carry offsets and
+  are included in both counts.
 
 Quote the harness with the number. (An earlier revision of these documents quoted
 "2,669", which matched neither sweep and was simply wrong; the round-4 review
@@ -87,8 +88,8 @@ def _plant_rows(wide: bool = False) -> list[PlantRowInput]:
 def sweep(wide: bool = False) -> dict[str, int]:
     """Sweep both listings and compare them under the GUI's own listing rule.
 
-    ``wide`` selects the harness: all 118 species on every day of 2026 (the
-    review's), or the 64 species with calendar offsets on every 10th day (the
+    ``wide`` selects the harness: all 164 species on every day of 2026 (the
+    review's), or the 67 species with calendar offsets on every 10th day (the
     default, quoted in ADR-029 and §11.4).
     """
     rows = _plant_rows(wide)

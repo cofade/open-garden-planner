@@ -27,10 +27,14 @@ from open_garden_planner.core.plan_time import (
     plan_timezone_name,
     timezone_names,
 )
-from open_garden_planner.core.plant_regions import ARIZONA_LOWER_DESERT, plan_region
+from open_garden_planner.core.plant_regions import (
+    ARIZONA_LOWER_DESERT,
+    derive_region,
+    plan_region,
+)
 from open_garden_planner.core.units import LengthStyle
 from open_garden_planner.ui.operations.binding import bind_signal
-from open_garden_planner.ui.plant_region_names import region_display_name
+from open_garden_planner.ui.plant_region_names import plan_region_label, region_display_name
 from open_garden_planner.ui.theme import theme_color
 from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
 
@@ -97,6 +101,7 @@ class LocationDialog(QDialog):
 
         if location:
             self._populate(location)
+        self._update_region_status()
         # User-originated signals only: a programmatic fill (the dialog's own
         # populate, or the lookup) must stay replaceable by a later lookup.
         bind_signal(
@@ -212,8 +217,35 @@ class LocationDialog(QDialog):
                 "a region is shown as an information badge, never hidden by default."
             )
         )
+        self._region_status = QLabel()
+        self._region_status.setProperty("hint", True)
+        bind_signal(
+            self._region_combo.currentIndexChanged,
+            self._update_region_status,
+            view_only=(
+                "Updates the read-only plant-region status label beside the region "
+                "combo; nothing is written until OK."
+            ),
+        )
+        bind_signal(
+            self._lat_spin.valueChanged,
+            self._update_region_status,
+            view_only=(
+                "Updates the read-only plant-region status label beside the region "
+                "combo; nothing is written until OK."
+            ),
+        )
+        bind_signal(
+            self._lon_spin.valueChanged,
+            self._update_region_status,
+            view_only=(
+                "Updates the read-only plant-region status label beside the region "
+                "combo; nothing is written until OK."
+            ),
+        )
         region_row = QHBoxLayout()
         region_row.addWidget(self._region_combo)
+        region_row.addWidget(self._region_status)
         region_row.addStretch()
         coords_layout.addRow(self.tr("Plant region:"), region_row)
 
@@ -373,6 +405,18 @@ class LocationDialog(QDialog):
                 self._region_combo.setCurrentIndex(index)
                 return
         self._region_combo.setCurrentIndex(0)
+
+    def _current_region_for_status(self) -> str | None:
+        """The region the current choice shows: derived coordinates or the explicit one."""
+        choice = self._region_combo.currentData()
+        region, source = choice if isinstance(choice, tuple) else (None, "derived")
+        if source == "derived":
+            return derive_region(self._lat_spin.value(), self._lon_spin.value())
+        return region
+
+    def _update_region_status(self, *_args: object) -> None:
+        """Show the selected/derived region, or the translated unknown label."""
+        self._region_status.setText(plan_region_label(self._current_region_for_status()))
 
     def _select_timezone(self, name: str | None) -> None:
         """Select a stored zone, keeping an unknown name visible for the user."""
