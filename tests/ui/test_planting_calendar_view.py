@@ -225,6 +225,75 @@ class TestPlantingCalendarRefresh:
         assert not view._empty_lbl.isHidden()
 
 
+class TestPinnedGanttHeader:
+    """#1267: the Gantt header stays pinned at the top of the scroll viewport."""
+
+    def _items(self, count: int) -> list[MagicMock]:
+        from open_garden_planner.models.plant_data import PlantSpeciesData
+
+        items = []
+        for i in range(count):
+            sp = PlantSpeciesData(
+                scientific_name=f"Species {i:02d}",
+                common_name=f"Plant {i:02d}",
+                direct_sow_start=-2,
+                direct_sow_end=4,
+                harvest_start=6,
+                harvest_end=10,
+            )
+            item = MagicMock()
+            item.metadata = {"plant_species": sp.to_dict()}
+            item.name = ""
+            items.append(item)
+        return items
+
+    def test_header_stays_at_the_viewport_top_while_rows_scroll(self, qtbot) -> None:
+        from PyQt6.QtCore import QPoint
+
+        from open_garden_planner.ui.views.planting_calendar_view import _HEADER_H
+
+        location = {"frost_dates": {"last_spring_frost": "05-15", "first_fall_frost": "10-01"}}
+        view = PlantingCalendarView(
+            _make_mock_scene(self._items(40)), _make_mock_project(location)
+        )
+        qtbot.addWidget(view)
+        view.resize(700, 420)
+        view.show()
+        qtbot.waitExposed(view)
+        scrollbar = view._scroll.verticalScrollBar()
+        assert scrollbar.maximum() > 0, "the fixture must be tall enough to scroll"
+        scrollbar.setValue(scrollbar.maximum() // 2)
+        qtbot.wait(20)
+        viewport = view._scroll.viewport()
+        header = view._gantt_header
+        assert header.isVisible()
+        assert header.geometry().y() == 0
+        assert header.height() == _HEADER_H
+        assert header.width() == view._gantt.width()
+        assert header.geometry().x() == view._gantt.mapTo(viewport, QPoint(0, 0)).x()
+
+    def test_header_follows_horizontal_scroll(self, qtbot) -> None:
+        from PyQt6.QtCore import QPoint
+
+        location = {"frost_dates": {"last_spring_frost": "05-15", "first_fall_frost": "10-01"}}
+        view = PlantingCalendarView(
+            _make_mock_scene(self._items(2)), _make_mock_project(location)
+        )
+        qtbot.addWidget(view)
+        view.resize(400, 420)
+        view.show()
+        qtbot.waitExposed(view)
+        hbar = view._scroll.horizontalScrollBar()
+        assert hbar.maximum() > 0, "the fixture must be wide enough to scroll horizontally"
+        hbar.setValue(hbar.maximum() // 3)
+        qtbot.wait(20)
+        viewport = view._scroll.viewport()
+        assert view._gantt_header.geometry().y() == 0
+        assert view._gantt_header.geometry().x() == view._gantt.mapTo(
+            viewport, QPoint(0, 0)
+        ).x()
+
+
 class TestFirstFrostAnchorInCalendar:
     """A first_frost window is drawn from the plan's first-fall frost only (#1249)."""
 

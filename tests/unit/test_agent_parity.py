@@ -202,9 +202,11 @@ def test_the_scan_actually_covers_the_package() -> None:
     # would not notice once someone ran --update-baseline on the broken count. The floor
     # is lowered deliberately (here, with the count) as later packages move sites into
     # operations; it is never lowered to make a red scan pass. #826 group B measured 34;
-    # #1257 removed the last outside MultiVertexMoveCommand (measured 31 afterward).
+    # #1257 removed the last outside MultiVertexMoveCommand (measured 31 afterward);
+    # #1255 routed the Properties panel's Position field through set_object_position
+    # (measured 29 afterward).
     g1_sites = sum(sections["G1_constructions"].values())
-    assert g1_sites >= 31, f"only {g1_sites} G1 construction sites outside ui/operations/"
+    assert g1_sites >= 29, f"only {g1_sites} G1 construction sites outside ui/operations/"
     # #1257 removed every outside register_applied_with_membership push (the last was
     # the vertex drag and curve handle); a zero count has no key in the section.
     assert set(sections["G1_stack_calls"]) == {"execute", "register_applied"}
@@ -2043,7 +2045,7 @@ def test_g7_runs_inside_the_parity_gate_and_a_raise_is_refused(copy: Path) -> No
     """check() (and so CI's run of the script) sees a new undeclared GUI site, and
     --update-baseline refuses to write rather than raise G7's number."""
     original = (copy / BASELINE).read_text(encoding="utf-8")
-    before = baseline(copy)["g7"]["qaction"]
+    before = baseline(copy)[g7.SECTION]["qaction"]
     plant(copy, "ui/planted_g7.py", "def f(self):\n    QAction('x', self)\n")
     message = (
         f"{BASELINE}: G7 qaction: {before + 1} undeclared site(s), baseline {before}; a new "
@@ -2057,8 +2059,8 @@ def test_g7_runs_inside_the_parity_gate_and_a_raise_is_refused(copy: Path) -> No
 
 def test_g7_is_lowered_by_the_shared_update_baseline(copy: Path) -> None:
     data = baseline(copy)
-    actual = data["g7"]["qaction"]
-    data["g7"]["qaction"] = actual + 1
+    actual = data[g7.SECTION]["qaction"]
+    data[g7.SECTION]["qaction"] = actual + 1
     write_baseline(copy, data)
     assert check(copy) == [
         f"{BASELINE}: G7 qaction: {actual} undeclared site(s), baseline {actual + 1}; "
@@ -2066,30 +2068,37 @@ def test_g7_is_lowered_by_the_shared_update_baseline(copy: Path) -> None:
     ]
     assert update_baseline(copy) == ([], True)
     written = baseline(copy)
-    assert written["g7"]["qaction"] == actual
+    assert written[g7.SECTION]["qaction"] == actual
     assert written["_comment"] == data["_comment"]
     assert check(copy) == []
 
 
-def test_a_baseline_without_its_g7_section_fails(copy: Path) -> None:
+def test_a_baseline_without_its_g7_section_fails_until_the_bootstrap_writes_it(
+    copy: Path,
+) -> None:
+    """A renamed G7 section is bootstrap-allowed by --update-baseline (#1176)."""
     data = baseline(copy)
-    del data["g7"]
+    del data[g7.SECTION]
     write_baseline(copy, data)
-    problem = f"{BASELINE}: g7 must be an object of gate G7's counts (#815)"
+    problem = f"{BASELINE}: {g7.SECTION} must be an object of gate G7's counts (#815)"
     assert check(copy) == [problem]
-    assert update_baseline(copy) == ([problem], False)
+    assert update_baseline(copy) == ([], True)
+    assert baseline(copy)[g7.SECTION] == g7.g7_counts(copy)
+    assert check(copy) == []
 
 
 def test_a_g7_number_raised_against_the_base_fails() -> None:
-    old = json.dumps({"g7": {"qaction": 2, "key:V.keyPressEvent": ["Key_A"]}})
-    new = json.dumps({"g7": {"qaction": 3, "key:V.keyPressEvent": ["Key_A", "Key_B"]}})
+    section = g7.SECTION
+    old = json.dumps({section: {"qaction": 2, "key:V.keyPressEvent": ["Key_A"]}})
+    new = json.dumps({section: {"qaction": 3, "key:V.keyPressEvent": ["Key_A", "Key_B"]}})
     assert compare_with_base("[]", "[]", old, new, [LABEL], "origin/master") == [
-        f"{BASELINE}: g7.key:V.keyPressEvent lists Key_B here but not on origin/master. A "
-        "baseline number is never raised; declare the entry with ui/operations/binding.py",
-        f"{BASELINE}: g7.qaction is 3 here and 2 on origin/master. A baseline number is "
-        "never raised; declare the entry with ui/operations/binding.py",
+        f"{BASELINE}: {section}.key:V.keyPressEvent lists Key_B here but not on "
+        "origin/master. A baseline number is never raised; declare the entry with "
+        "ui/operations/binding.py",
+        f"{BASELINE}: {section}.qaction is 3 here and 2 on origin/master. A baseline number "
+        "is never raised; declare the entry with ui/operations/binding.py",
     ]
-    lowered = json.dumps({"g7": {"qaction": 1, "key:V.keyPressEvent": []}})
+    lowered = json.dumps({section: {"qaction": 1, "key:V.keyPressEvent": []}})
     assert compare_with_base("[]", "[]", old, lowered, [], "b") == []
     # The pull request that introduces the section has no base section to compare.
     assert compare_with_base("[]", "[]", json.dumps({}), new, [], "b") == []
@@ -2228,3 +2237,157 @@ def test_a_second_allow_list_assignment_fails_closed() -> None:
     }
     errors = compare_allow_lists(base, head, labelled=False)
     assert len(errors) == 1 and "<unparseable>" in errors[0]
+
+
+# ============================================= #1176 P1-11: widened G7 input paths
+
+
+@pytest.mark.parametrize(
+    "signal",
+    [
+        "pressed", "released", "returnPressed", "textChanged", "itemClicked",
+        "itemDoubleClicked", "itemChanged", "itemActivated", "idClicked",
+        "checkStateChanged", "currentRowChanged", "currentItemChanged",
+        "selectionChanged", "doubleClicked",
+    ],
+)
+def test_a_widened_input_signal_is_counted(tmp_path: Path, signal: str) -> None:
+    """Each signal the first list missed is now a counted connection (#1176 P1-11)."""
+    counts = counts_of(
+        tmp_path, f"def build(self):\n    self.widget.{signal}.connect(self.go)\n"
+    )
+    assert counts[f"connect:{signal}"] == 1
+
+
+@pytest.mark.parametrize("method", g7.EVENT_METHODS)
+def test_an_event_override_is_counted(tmp_path: Path, method: str) -> None:
+    counts = counts_of(
+        tmp_path, f"class View:\n    def {method}(self, event):\n        pass\n"
+    )
+    assert counts[f"event:View.{method}"] == 1
+
+
+def test_a_declared_event_is_not_counted(tmp_path: Path) -> None:
+    counts = counts_of(
+        tmp_path,
+        "class View:\n"
+        "    def mousePressEvent(self, event):\n"
+        '        declare_event("View.mousePressEvent", view_only="selects nothing")\n',
+    )
+    assert counts.get("event:View.mousePressEvent", 0) == 0
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        'declare_event("View.mousePressEvent")',
+        'declare_event("View.mousePressEvent", op="x", view_only="why")',
+        'declare_event("View.mousePressEvent", view_only="   ")',
+        "declare_event(name, view_only='why')",
+    ],
+)
+def test_a_malformed_event_declaration_fails(tmp_path: Path, declaration: str) -> None:
+    g7_project(
+        tmp_path,
+        {"m.py": f"class View:\n    def mousePressEvent(self, event):\n        {declaration}\n"},
+    )
+    errors = g7.check_g7(tmp_path)
+    assert errors and "declare_event" in errors[0]
+
+
+def test_a_declared_event_naming_no_handler_fails(tmp_path: Path) -> None:
+    g7_project(
+        tmp_path,
+        {
+            "m.py": (
+                "class View:\n"
+                "    def mousePressEvent(self, event):\n"
+                '        declare_event("Other.mousePressEvent", view_only="why")\n'
+            )
+        },
+    )
+    errors = g7.check_g7(tmp_path)
+    assert any("Other.mousePressEvent" in error for error in errors)
+
+
+# ============================================ #1176 P1-12: flat plan writes
+
+
+def _flat_counts(
+    source: str, rel: str = "ui/probe.py"
+) -> tuple[dict[str, dict[str, int]], list[str]]:
+    counts, errors = _count(tree_of({rel: textwrap.dedent(source)}), [])
+    return counts.sections, errors
+
+
+@pytest.mark.parametrize(
+    "source,key",
+    [
+        ('def sparkle(item):\n    item.metadata["x"] = 1\n', "metadata:sparkle"),
+        ("def glitter(item):\n    item.sparkle = True\n", "item.sparkle="),
+        ("def dance(scene):\n    scene.layers.append(None)\n", "mutate:scene.layers.append"),
+        (
+            "def twinkle(project_manager):\n    project_manager._location = {}\n",
+            "project_manager._location=",
+        ),
+    ],
+)
+def test_a_flat_plan_write_is_counted(source: str, key: str) -> None:
+    """Fable's routes G2-f, G2-g, G2-i and G3-c each land in G2 (#1176 P1-12)."""
+    counts, errors = _flat_counts(source)
+    assert counts["G2_flat_writes"][key] == 1
+    assert errors == []
+
+
+def test_an_item_writing_its_own_plan_field_is_counted() -> None:
+    counts, errors = _flat_counts(
+        "class GardenThingItem:\n"
+        "    def set_name(self):\n"
+        "        self._name = 'x'\n",
+        rel="ui/canvas/items/probe.py",
+    )
+    assert counts["G2_flat_writes"]["GardenThingItem._name="] == 1
+    assert errors == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        # Command bodies restore state: the sanctioned path.
+        'def execute(self, item):\n    item.metadata["x"] = 1\n',
+        "def from_dict(self, item):\n    item.fill_color = 'red'\n",
+        # Transient interaction/cache state is not plan data.
+        "def hover(self, item):\n    item._cached_shadow = 1\n",
+        "def drag(self, item):\n    item._is_dragging = True\n",
+    ],
+)
+def test_a_flat_write_outside_the_rule_is_not_counted(source: str) -> None:
+    counts, errors = _flat_counts(source)
+    assert "G2_flat_writes" not in counts or not counts["G2_flat_writes"]
+    assert errors == []
+
+
+def test_a_flat_write_inside_an_operation_is_not_counted() -> None:
+    counts, errors = _operation_counts(
+        {
+            "ui/operations/plan.py": (
+                "from open_garden_planner.core.operations import operation\n"
+                "@operation(domain='plan', effect='plan_write', gate='write_token')\n"
+                "def plan_edit(ctx, *, item_id):\n"
+                '    ctx.scene.metadata["x"] = 1\n'
+            )
+        }
+    )
+    assert "G2_flat_writes" not in counts or not counts["G2_flat_writes"]
+    assert errors == []
+
+
+def test_a_new_section_absent_on_the_base_is_bootstrap_allowed() -> None:
+    """The owner's widening mechanism: a new section name replaces a widened scan."""
+    section = "G2_flat_writes"
+    key = "metadata:probe"
+    new = json.dumps({section: {key: 1}})
+    assert compare_with_base("[]", "[]", json.dumps({}), new, [], "b") == []
+    # Once the section exists on the base (even empty), new keys are a raise.
+    empty = json.dumps({section: {}})
+    assert len(compare_with_base("[]", "[]", empty, new, [], "b")) == 1

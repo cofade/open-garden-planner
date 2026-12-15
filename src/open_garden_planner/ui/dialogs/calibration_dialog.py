@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import (
 from open_garden_planner.core.i18n import format_decimal
 from open_garden_planner.core.unit_preference import active_unit_system
 from open_garden_planner.core.units import UnitSystem, parse_length
-from open_garden_planner.ui.operations.binding import bind_signal
+from open_garden_planner.ui.operations.binding import bind_signal, declare_event
 from open_garden_planner.ui.theme import set_text_role
 
 
@@ -241,6 +241,8 @@ class CalibrationImageView(QGraphicsView):
         Args:
             event: The mouse event
         """
+        declare_event("CalibrationImageView.mousePressEvent",
+                      view_only="collects the two calibration points; the dialog's OK applies them")
         if event.button() == Qt.MouseButton.LeftButton:
             # Convert view coordinates to scene coordinates
             scene_pos = self.mapToScene(event.pos())

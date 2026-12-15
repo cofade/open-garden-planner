@@ -1,7 +1,7 @@
 """Declare what a GUI entry point does: gate G7 of agent parity (#815, ADR-084).
 
-A menu entry, a button, a widget connection or a key test is built through one of
-three helpers, and each states exactly one of:
+A menu entry, a button, a widget connection, a key test or a widget event override is
+built through one of four helpers, and each states exactly one of:
 
 * ``op="<name>"``: the operation it triggers (``core.operations.OPERATIONS``), so the
   same action is reachable by an agent through that operation's MCP tool; or
@@ -12,7 +12,7 @@ three helpers, and each states exactly one of:
 
 ``scripts/agent_parity_gui_sources.py`` reads every declaration from the source
 without running it, so both values must be string literals. Sites that do not go
-through these helpers are counted against a shrink-only baseline (the ``g7``
+through these helpers are counted against a shrink-only baseline (the ``g7_v2``
 section of ``quality/agent-parity-baseline.json``). The declaration is forced, not
 proven: the gate makes forgetting impossible, it cannot check that the words are true.
 
@@ -137,3 +137,33 @@ def declare_key(
     if not handler_name:
         raise ValueError("declare_key needs the handler's name, as 'Class.method'.")
     return key
+
+
+def declare_event(
+    handler_name: str,
+    *,
+    op: str | None = None,
+    view_only: str | None = None,
+) -> None:
+    """Declare a widget event override (gate G7, #1176 P1-11).
+
+    G7 counts every override of ``mousePressEvent``, ``mouseReleaseEvent``,
+    ``mouseDoubleClickEvent``, ``dropEvent`` and ``wheelEvent`` unless it is declared
+    here. Call it as the first statement of the handler; it changes nothing at run time
+    (the gate reads the declaration from the source without running it)::
+
+        def wheelEvent(self, event):
+            declare_event("CanvasView.wheelEvent",
+                          view_only="zooms the view; no plan data changes")
+
+    A handler that writes plan data must NOT be declared view-only: it stays counted as
+    a baseline key until its write is routed through an operation (§8.9.23).
+
+    Args:
+        handler_name: The handler as ``Class.method``.
+        op: The operation the handler's write path reaches.
+        view_only: Why the handler changes no data.
+    """
+    check_declaration(op, view_only)
+    if not handler_name or "." not in handler_name:
+        raise ValueError("declare_event needs the handler's name, as 'Class.method'.")

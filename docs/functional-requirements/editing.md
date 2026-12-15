@@ -214,3 +214,13 @@ Pins: `tests/unit/test_shape_split.py`, `tests/integration/test_split_shapes.py`
 `tests/integration/test_group_drill_down.py`, `tests/unit/test_project.py::TestItemReferences`,
 `tests/integration/test_tool_switching.py::TestEscapeReturnsToSelect`,
 `tests/unit/test_object_height.py::TestHeightAcrossATypeChange`.
+
+
+- **FR-EDIT-26** *(issue #1255)*: The Properties panel's Position fields move an object
+  through the same operation as the agent's `set_object_position`
+  (`frame="geometric_top_left"`): moving a bed carries its plants, a plant crossing a bed
+  edge relinks, constraints solve and the canvas clamp applies in one undo step, with the
+  same refusal texts (including a FIXED object restored to its pinned values).
+- **FR-EDIT-27** *(issue #1266)*: An open polyline or path hit-tests only its visible
+  stroke (including painted style/string-light reach), never the interior it encloses, so
+  a polygon inside a looping path can be selected and edited.

@@ -485,3 +485,209 @@ Moved here by group B3 (#826; owner decision items, the agent's call under the a
 - `ui/view3d/look_controller.py:266` G2 `AppSettings.view3d_auto_level=` in `LookController.keep_level`: app-written (NOT_A_CHOICE)
 - `ui/view3d/look_controller.py:269` G2 `AppSettings.view3d_auto_bars=` in `LookController.keep_bars`: app-written (NOT_A_CHOICE)
 - `ui/view3d/workspace.py:953` G2 `UiStateStore.save_splitter` in `Workspace.save_state`: window state
+
+## Widened scans of #1176 (2026-12-15)
+The owner decision of 2026-12-13 replaced each widened scan's baseline section
+under a new name absent from the base, so the bootstrap rule admits the first
+PR's keys without a gate exemption or label. The two new sections, with every
+key and count, follow. The old `g7` section was removed when `g7_v2` replaced it.
+
+### G2_flat_writes (P1-12, new sub-scan)
+Keys are the receiver/attribute or method counts from `scripts/check_agent_parity.py`
+(`_flat_write_key`): attribute stores on plan receivers, `.metadata[...]` stores,
+collection mutators on scene/manager attributes, and canvas items writing their
+own plan fields (transient/cache prefixes and command lifecycle/construction
+excluded). These stay counted as the audit's next routing backlog; no site was
+routed in this package.
+
+- `ArcItem._center=`: 2
+- `ArcItem._layer_id=`: 1
+- `ArcItem._name=`: 1
+- `ArcItem._radius=`: 2
+- `ArcItem._span_deg=`: 2
+- `ArcItem._stack_order=`: 1
+- `ArcItem._stroke_color=`: 1
+- `ArcItem._stroke_width=`: 1
+- `ArcItem._through=`: 2
+- `BackgroundImageItem._encoded_png_b64=`: 1
+- `BackgroundImageItem._encoded_png_cache_key=`: 1
+- `BackgroundImageItem._locked=`: 1
+- `BackgroundImageItem._opacity=`: 1
+- `BackgroundImageItem._scale_factor=`: 1
+- `BezierItem._anchors=`: 1
+- `BezierItem._layer_id=`: 1
+- `BezierItem._name=`: 1
+- `BezierItem._stack_order=`: 1
+- `BezierItem._stroke_color=`: 1
+- `BezierItem._stroke_width=`: 1
+- `CalloutItem._content=`: 2
+- `CircleItem._center=`: 2
+- `CircleItem._center_label=`: 1
+- `CircleItem._diameter_label=`: 1
+- `CircleItem._plant_category=`: 1
+- `CircleItem._plant_species=`: 1
+- `CircleItem._radius=`: 2
+- `CircleItem._tint_cache=`: 1
+- `GroupItem._drill_down_child=`: 1
+- `GroupItem._gesture_pivot=`: 2
+- `GroupItem._pivot_initialized=`: 2
+- `GroupItem._pivot_state_before=`: 2
+- `GroupItem._rotation_angle=`: 1
+- `GroupItem._rotation_followers=`: 2
+- `GroupItem._rotation_initial_angle=`: 1
+- `GroupItem._rotation_plan_active=`: 2
+- `HaloTextItem._halo_color=`: 1
+- `HaloTextItem._outline=`: 1
+- `HaloTextItem._outline_key=`: 1
+- `HaloTextItem._screen_offset=`: 1
+- `HaloTextItem._stacked_under=`: 1
+- `PlanLabelItem._ignores_transformations=`: 2
+- `PolylineItem._dense_selected_cache=`: 3
+- `PolylineItem._dense_shape_cache=`: 2
+- `PolylineItem._dense_stroke_cache=`: 2
+- `PolylineItem._lights_cache=`: 1
+- `PolylineItem._path_fence_style=`: 1
+- `ReferencePointItem._center=`: 1
+- `ReferencePointItem._projection_suspended=`: 2
+- `ReferencePointItem._radius=`: 1
+- `ReferencePointItem.stroke_color=`: 1
+- `ReferencePointItem.stroke_width=`: 1
+- `SuccessionBadgeItem._ascent=`: 1
+- `SuccessionBadgeItem._line_h=`: 1
+- `SuccessionBadgeItem._lines=`: 1
+- `SunBadgeItem._icon_name=`: 1
+- `TextItem._bold=`: 1
+- `TextItem._content=`: 2
+- `TextItem._italic=`: 1
+- `TextItem._text_color=`: 1
+- `_project_manager._current_file=`: 1
+- `item._center=`: 1
+- `item._child_item_ids=`: 1
+- `item._dense_sample_pose=`: 2
+- `item._dense_sample_scene_rect=`: 2
+- `item._dense_sample_zoom=`: 2
+- `item._frost_protection_needed=`: 1
+- `item._guild_badge=`: 1
+- `item._guild_badge_signature=`: 1
+- `item._image_id=`: 1
+- `item._item_id=`: 7
+- `item._metadata=`: 1
+- `item._name=`: 1
+- `item._parent_bed_id=`: 1
+- `item._pivot_initialized=`: 1
+- `item._radius=`: 1
+- `item._soil_mismatch_level=`: 1
+- `item._spacing_radius_cm=`: 1
+- `item.area_label_visible=`: 4
+- `item.content=`: 1
+- `item.fill_color=`: 2
+- `item.fill_pattern=`: 3
+- `item.fill_transform=`: 1
+- `item.label_visible=`: 5
+- `item.layer_id=`: 3
+- `item.name=`: 2
+- `item.object_type=`: 1
+- `item.path_fence_style=`: 1
+- `item.plant_category=`: 2
+- `item.plant_species=`: 2
+- `item.price_each=`: 3
+- `item.rotation_angle=`: 1
+- `item.shadows_enabled=`: 2
+- `item.spacing_circles_visible=`: 2
+- `item.stack_order=`: 3
+- `item.stroke_color=`: 3
+- `item.stroke_style=`: 2
+- `item.stroke_width=`: 3
+- `item.thumbnail=`: 1
+- `itm.fill_color=`: 1
+- `itm.fill_pattern=`: 1
+- `itm.fill_transform=`: 1
+- `itm.name=`: 1
+- `itm.stroke_color=`: 1
+- `itm.stroke_style=`: 1
+- `itm.stroke_width=`: 1
+- `metadata:_apply_date`: 2
+- `metadata:_apply_windows_lit`: 1
+- `metadata:_metadata_writer.apply`: 1
+- `metadata:apply_explicit_height`: 1
+- `metadata:build_plant`: 1
+- `mutate:scene._dimension_line_manager.clear`: 1
+- `scene._export_dpi=`: 2
+- `scene._guild_diagnostics=`: 1
+- `scene._sun_diagnostics=`: 1
+- `scene.constraint_graph=`: 1
+
+### g7_v2 (P1-11, widened G7 replacing `g7`)
+G7 now counts the 14 added input signals and the five widget event overrides
+(`declare_event`). The ten view-only declarations are recorded in §8.38; the
+keys below remain counted for a later routing issue.
+
+- `add_action_text`: 0
+- `connect:activated`: 0
+- `connect:checkStateChanged`: 0
+- `connect:clicked`: 7
+- `connect:currentIndexChanged`: 7
+- `connect:currentItemChanged`: 3
+- `connect:currentRowChanged`: 2
+- `connect:currentTextChanged`: 0
+- `connect:dateChanged`: 0
+- `connect:doubleClicked`: 1
+- `connect:editingFinished`: 5
+- `connect:idClicked`: 2
+- `connect:itemActivated`: 1
+- `connect:itemChanged`: 1
+- `connect:itemClicked`: 8
+- `connect:itemDoubleClicked`: 9
+- `connect:pressed`: 2
+- `connect:released`: 2
+- `connect:returnPressed`: 3
+- `connect:selectionChanged`: 14
+- `connect:sliderReleased`: 0
+- `connect:stateChanged`: 1
+- `connect:textChanged`: 10
+- `connect:textEdited`: 0
+- `connect:timeChanged`: 0
+- `connect:toggled`: 2
+- `connect:triggered`: 1
+- `connect:valueChanged`: 13
+- `event:CalloutItem.mouseDoubleClickEvent`: 1
+- `event:CanvasView.dropEvent`: 1
+- `event:CanvasView.mouseDoubleClickEvent`: 1
+- `event:CanvasView.mousePressEvent`: 1
+- `event:CanvasView.mouseReleaseEvent`: 1
+- `event:CircleItem.mouseDoubleClickEvent`: 1
+- `event:CurveControlHandle.mousePressEvent`: 1
+- `event:CurveControlHandle.mouseReleaseEvent`: 1
+- `event:EllipseItem.mouseDoubleClickEvent`: 1
+- `event:JournalPinItem.mouseDoubleClickEvent`: 1
+- `event:MidpointHandle.mousePressEvent`: 1
+- `event:NorthCompassWidget.mousePressEvent`: 1
+- `event:NorthCompassWidget.mouseReleaseEvent`: 1
+- `event:PolygonItem.mouseDoubleClickEvent`: 1
+- `event:PolylineItem.mouseDoubleClickEvent`: 1
+- `event:RectCornerHandle.mousePressEvent`: 1
+- `event:RectCornerHandle.mouseReleaseEvent`: 1
+- `event:RectangleItem.mouseDoubleClickEvent`: 1
+- `event:ReferencePointItem.mouseDoubleClickEvent`: 1
+- `event:ResizeHandle.mousePressEvent`: 1
+- `event:ResizeHandle.mouseReleaseEvent`: 1
+- `event:RotationHandle.mousePressEvent`: 1
+- `event:RotationHandle.mouseReleaseEvent`: 1
+- `event:SoilBadgeItem.mousePressEvent`: 1
+- `event:TextItem.mouseDoubleClickEvent`: 1
+- `event:TextItem.mousePressEvent`: 1
+- `event:VertexHandle.mousePressEvent`: 1
+- `event:VertexHandle.mouseReleaseEvent`: 1
+- `key:BezierTool.key_press`: Key_Enter, Key_Return
+- `key:CalloutTool.key_press`: Key_Escape
+- `key:ChamferTool.key_press`: Key_D
+- `key:DynamicInputOverlay._finalize_via_tool`: Key_Return
+- `key:FilletTool.key_press`: Key_R
+- `key:PolygonTool.key_press`: Key_Enter, Key_Return
+- `key:TextItem.keyPressEvent`: Key_Escape
+- `key:TextTool.key_press`: Key_Escape
+- `key:_CalloutTextChild.keyPressEvent`: Key_Escape
+- `key:_DynamicLineEdit.keyPressEvent`: Key_Enter, Key_Return
+- `qaction`: 1
+- `qml_input`: 0
+- `qshortcut`: 1

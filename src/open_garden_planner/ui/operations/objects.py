@@ -264,8 +264,23 @@ def move_object(ctx: OpContext, *, item_id: str, dx: float, dy: float) -> dict[s
 
 
 @operation(domain="objects", effect="plan_write", gate="write_token")
-def set_object_position(ctx: OpContext, *, item_id: str, x: float, y: float) -> dict[str, Any]:
-    """Main-thread body of ``set_object_position`` (US-D2.6)."""
+def set_object_position(
+    ctx: OpContext,
+    *,
+    item_id: str,
+    x: float,
+    y: float,
+    frame: str = "center",
+) -> dict[str, Any]:
+    """Main-thread body of ``set_object_position`` (US-D2.6).
+
+    ``frame="center"`` places the object's centre at scene ``(x, y)`` (the agent's
+    tool). ``frame="geometric_top_left"`` is the Properties panel's Position field:
+    it places the top-left corner of the geometric frame (CAD bottom-left) at
+    scene ``(x, y)``, moving with the same shared body as a drag or move_object —
+    carrying a bed's plants, relinking a plant and solving constraints in one step
+    (#1255).
+    """
 
     from PyQt6.QtCore import QPointF
 
@@ -274,27 +289,53 @@ def set_object_position(ctx: OpContext, *, item_id: str, x: float, y: float) -> 
         GEOMETRY_ROUNDTRIP_EPS_CM,
     )
 
+    if frame not in ("center", "geometric_top_left"):
+        raise OperationRefused(
+            "bad_frame",
+            f"frame must be 'center' or 'geometric_top_left', not {frame!r}. "
+            "Nothing was changed.",
+        )
     canvas = ctx.scene.canvas_rect
-    target_x, target_y = edits.validate_scene_point(
-        x,
-        y,
-        canvas_width_cm=canvas.width(),
-        canvas_height_cm=canvas.height(),
-    )
     item = resolve_item(
         ctx, item_id, allow_journal_pin=True, allow_group_member=True, include_curves=True
     )
     require_unique_items(ctx, [item], action="set_object_position")
-    current_x, current_y = item_center(ctx, item)
-    delta = QPointF(target_x - current_x, target_y - current_y)
+    if frame == "center":
+        target_x, target_y = edits.validate_scene_point(
+            x,
+            y,
+            canvas_width_cm=canvas.width(),
+            canvas_height_cm=canvas.height(),
+        )
+        current_x, current_y = item_center(ctx, item)
+        dx, dy = target_x - current_x, target_y - current_y
+    else:
+        # The panel's Position field edits the geometric frame's top-left in scene
+        # coordinates; move the same shared path by the scene delta that lands it
+        # there (clamped below by apply_object_move, as the panel always did).
+        if not (isinstance(x, (int, float)) and isinstance(y, (int, float))):
+            raise OperationRefused(
+                "invalid_position", "x and y must be finite numbers. Nothing was changed."
+            )
+        from open_garden_planner.core.item_geometry import scene_frame_rect
+
+        if not (math.isfinite(float(x)) and math.isfinite(float(y))):
+            raise OperationRefused(
+                "invalid_position", "x and y must be finite numbers. Nothing was changed."
+            )
+        old_left, old_top = scene_frame_rect(item).topLeft().x(), scene_frame_rect(item).topLeft().y()
+        dx, dy = float(x) - old_left, float(y) - old_top
+    delta = QPointF(dx, dy)
     item_deltas = move_item_deltas(ctx, item, delta)
     preflight_object_move(ctx, item_deltas, item_id, "set_object_position")
-    if math.hypot(target_x - current_x, target_y - current_y) <= (
-        GEOMETRY_ROUNDTRIP_EPS_CM
-    ):
-        raise ValueError(
-            f"{item_id} is already centred at ({current_x:g}, {current_y:g}); "
-            "nothing to change."
+    if math.hypot(dx, dy) <= GEOMETRY_ROUNDTRIP_EPS_CM:
+        if frame == "center":
+            raise ValueError(
+                f"{item_id} is already centred at ({current_x:g}, {current_y:g}); "
+                "nothing to change."
+            )
+        raise OperationRefused(
+            "unchanged", f"{item_id} is already at that position; nothing to change."
         )
     return apply_object_move(
         ctx,

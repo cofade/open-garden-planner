@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.ui.icons import get_pixmap
+from open_garden_planner.ui.operations.binding import declare_event
 from open_garden_planner.ui.theme import set_text_role
 
 # Qt's QWIDGETSIZE_MAX sentinel — assign to maximumHeight to release a clamp.
@@ -52,6 +53,8 @@ class _HeaderFrame(QFrame):
         super().leaveEvent(event)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
+        declare_event("_HeaderFrame.mousePressEvent",
+                      view_only="pins the panel (a view state) and forwards the press")
         if event.button() == Qt.MouseButton.LeftButton:
             self.pin_toggled.emit(True)
         super().mousePressEvent(event)

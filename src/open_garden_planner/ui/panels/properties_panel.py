@@ -31,7 +31,6 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from open_garden_planner.core.canvas_bounds import clamp_delta_within_canvas
 from open_garden_planner.core.commands import (
     CommandManager,
 )
@@ -45,7 +44,7 @@ from open_garden_planner.core.fill_patterns import (
     mulch_color_key,
 )
 from open_garden_planner.core.furniture_renderer import get_furniture_svg_path
-from open_garden_planner.core.item_geometry import scene_frame_rect, scene_frame_tuple
+from open_garden_planner.core.item_geometry import scene_frame_rect
 from open_garden_planner.core.item_look import (
     MAX_FENCE_WIDTH_CM,
     MAX_LINE_WIDTH_CM,
@@ -1370,11 +1369,15 @@ class PropertiesPanel(QWidget):
         pos_layout.addWidget(y_spin)
 
         # Connect after both spin boxes are created
-        x_spin.valueChanged.connect(
-            lambda _: self._on_position_changed(item, x_spin, y_spin)
+        bind_signal(
+            x_spin.valueChanged,
+            lambda _: self._on_position_changed(item, x_spin, y_spin),
+            op="set_object_position",
         )
-        y_spin.valueChanged.connect(
-            lambda _: self._on_position_changed(item, x_spin, y_spin)
+        bind_signal(
+            y_spin.valueChanged,
+            lambda _: self._on_position_changed(item, x_spin, y_spin),
+            op="set_object_position",
         )
 
         # Hug the two 120 px fields rather than stretching across the column.
@@ -2827,79 +2830,50 @@ class PropertiesPanel(QWidget):
 
         self._register_refresh(angle_spin, _refresh_transform)
 
+    def _restore_position_spins(
+        self, item: QGraphicsItem, x_spin: QDoubleSpinBox, y_spin: QDoubleSpinBox
+    ) -> None:
+        """Write the item's real position back into the edited fields (no signals)."""
+        self._history_refresh = True
+        try:
+            self._refresh_field_values()
+        finally:
+            self._history_refresh = False
+        with contextlib.suppress(Exception):
+            actual_x, actual_y = self._position_xy(item)
+            x_spin.blockSignals(True)
+            x_spin.setValue(actual_x)
+            x_spin.blockSignals(False)
+            y_spin.blockSignals(True)
+            y_spin.setValue(actual_y)
+            y_spin.blockSignals(False)
+
     def _on_position_changed(
         self, item: QGraphicsItem, x_spin: QDoubleSpinBox, y_spin: QDoubleSpinBox
     ) -> None:
-        """Handle position change with undo support and constraint solving.
+        """Handle position change through ``set_object_position`` (#1255).
 
-        Args:
-            item: Item being moved
-            x_spin: X coordinate spin box
-            y_spin: Y coordinate spin box
+        The Position fields edit the geometric frame's top-left (CAD bottom-left,
+        #1119). They run the same operation as the agent's tool with
+        ``frame="geometric_top_left"``: moving a bed carries its plants, a plant
+        crossing a bed edge relinks, and constraints solve in ONE undo step, as a
+        drag or the nudge does. A refusal leaves the plan and stack untouched and
+        puts the shown values back.
         """
         if self._updating:
             return
 
-        from PyQt6.QtCore import QPointF
-
-        from open_garden_planner.core.commands import AlignItemsCommand, MoveItemsCommand
-        from open_garden_planner.ui.canvas.items.resize_handle import (
-            _is_item_fixed as _panel_is_item_fixed,
-        )
-
-        # FIXED constraint (#552): a pinned object cannot be moved by the panel.
-        # The constraint solver path below only handles *propagated* moves; for a
-        # FIXED item the propagation set is empty and it fell through to a plain
-        # MoveItemsCommand. Refuse, restore the pinned values, and explain why.
-        try:
-            if _panel_is_item_fixed(item):
-                msg = QCoreApplication.translate(
-                    "PropertiesPanel",
-                    "Locked in place: unlock to move (Fix in place constraint).",
-                )
-                scene = item.scene()
-                if scene is not None:
-                    for view in scene.views():
-                        window = view.window()
-                        status_bar = getattr(window, "statusBar", None)
-                        if callable(status_bar):
-                            try:
-                                status_bar().showMessage(msg, 4000)
-                                break
-                            except Exception:
-                                continue
-                # Restore the pinned values without emitting a new command.
-                # Bypass the focus guard: the user is necessarily focused on
-                # the spin they just edited, and the refresher would refuse to
-                # touch it, leaving the refused value visible (P1-2).
-                self._history_refresh = True
-                try:
-                    self._refresh_field_values()
-                finally:
-                    self._history_refresh = False
-                with contextlib.suppress(Exception):
-                    pinned_x, pinned_y = self._position_xy(item)
-                    x_spin.blockSignals(True)
-                    x_spin.setValue(pinned_x)
-                    x_spin.blockSignals(False)
-                    y_spin.blockSignals(True)
-                    y_spin.setValue(pinned_y)
-                    y_spin.blockSignals(False)
-                return
-        except Exception:
-            pass
-
-        # Get new position from spin boxes
-        # View transform already flips Y, so scene coords = CAD coords (no conversion)
-        new_scene_x = x_spin.value()
-        new_scene_y = y_spin.value()
-
-        # Get current position (topLeft of geometric frame = CAD bottom-left, #1119)
-        old_scene_x, old_scene_y = self._position_xy(item)
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.context import item_context
+        from open_garden_planner.ui.operations.objects import set_object_position
 
         scene = item.scene()
-        if not scene:
+        if scene is None:
             return
+
+        new_scene_x = x_spin.value()
+        new_scene_y = y_spin.value()
 
         drill_view = scene.views()[0] if scene.views() else None
         movement_reason = getattr(drill_view, "drill_down_movement_reason", None)
@@ -2913,33 +2887,49 @@ class PropertiesPanel(QWidget):
                 show_message = getattr(drill_view, "set_status_message", None)
                 if callable(show_message):
                     show_message(reason)
-                self._history_refresh = True
-                try:
-                    self._refresh_field_values()
-                finally:
-                    self._history_refresh = False
+                self._restore_position_spins(item, x_spin, y_spin)
                 return
 
-        # Calculate delta in scene coordinates and clamp through the single
-        # shared canvas_bounds rule (#1044/#1119).
-        canvas_rect = scene.canvas_rect  # QRectF(0, 0, width_cm, height_cm)
-        req_dx = new_scene_x - old_scene_x
-        req_dy = new_scene_y - old_scene_y
-        clamped_dx, clamped_dy = clamp_delta_within_canvas(
-            [scene_frame_tuple(item)],
-            req_dx,
-            req_dy,
-            canvas_rect.width(),
-            canvas_rect.height(),
-        )
-        was_clamped = (
-            abs(clamped_dx - req_dx) > 1e-6 or abs(clamped_dy - req_dy) > 1e-6
-        )
-        delta = QPointF(clamped_dx, clamped_dy)
-
-        def _sync_spins_if_clamped() -> None:
-            if not was_clamped:
-                return
+        context = item_context(self, item, self._command_manager)
+        if context is None:
+            return
+        try:
+            set_object_position(
+                context,
+                item_id=str(item.item_id),
+                x=float(new_scene_x),
+                y=float(new_scene_y),
+                frame="geometric_top_left",
+            )
+        except OperationRefused as refused:
+            if refused.code == "fixed":
+                self._show_status_message(
+                    QCoreApplication.translate(
+                        "PropertiesPanel",
+                        "Locked in place: unlock to move (Fix in place constraint).",
+                    ),
+                    item,
+                )
+            elif refused.code != "unchanged":
+                view = next(
+                    (v for v in scene.views() if hasattr(v, "nudge_refusal_messages")),
+                    None,
+                )
+                if view is not None:
+                    self._show_status_message(
+                        message_for(view.nudge_refusal_messages(), refused), item
+                    )
+                else:
+                    _logger.warning("Position edit refused: %s", refused)
+            self._restore_position_spins(item, x_spin, y_spin)
+            return
+        except ValueError as error:
+            # apply_object_move refuses a move the canvas clamp erased (at the edge).
+            _logger.debug("Position edit did not move the object: %s", error)
+            self._restore_position_spins(item, x_spin, y_spin)
+            return
+        # Write back the actual (possibly clamped) position into the focused field.
+        with contextlib.suppress(Exception):
             actual_x, actual_y = self._position_xy(item)
             x_spin.blockSignals(True)
             x_spin.setValue(actual_x)
@@ -2947,76 +2937,6 @@ class PropertiesPanel(QWidget):
             y_spin.blockSignals(True)
             y_spin.setValue(actual_y)
             y_spin.blockSignals(False)
-
-        # Skip if no movement (still write back clamped value so a focused
-        # field never keeps showing the rejected coordinate, #1119 review).
-        if abs(delta.x()) < 0.01 and abs(delta.y()) < 0.01:
-            _sync_spins_if_clamped()
-            return
-
-        # A drilled-down group member lives in its group's frame: a scene-space
-        # delta must be rotated into that frame AFTER the clamp, or the command
-        # and the visible bounds check disagree (#771 review). Uses the parent's
-        # scene transform, not the item's (which already includes its rotation).
-        move_delta = QPointF(delta)
-        parent = item.parentItem()
-        if parent is not None:
-            inverse, invertible = parent.sceneTransform().inverted()
-            if invertible:
-                origin = inverse.map(QPointF(0.0, 0.0))
-                move_delta = inverse.map(delta) - origin
-
-        # Check if item is constrained
-        scene = item.scene()
-        if scene and hasattr(scene, 'constraint_graph'):
-            from open_garden_planner.ui.canvas.items import GardenItemMixin
-
-            graph = scene.constraint_graph
-            if (
-                item.parentItem() is None
-                and isinstance(item, GardenItemMixin)
-                and graph.constraints
-            ):
-                # Compute constraint propagation
-                constrained_ids = set()
-                for c in graph.constraints.values():
-                    constrained_ids.add(c.anchor_a.item_id)
-                    constrained_ids.add(c.anchor_b.item_id)
-
-                if item.item_id in constrained_ids:
-                    # Get canvas view to compute propagation
-                    view = scene.views()[0] if scene.views() else None
-                    if view and hasattr(view, '_compute_constraint_propagation'):
-                        propagated_deltas = view._compute_constraint_propagation([item], delta)
-
-                        if propagated_deltas:
-                            # Combine dragged + propagated into per-item deltas
-                            all_deltas = [(item, delta)]
-                            all_deltas.extend(propagated_deltas)
-                            if self._refuse_carried_locked(
-                                item, [moved for moved, _ in all_deltas]
-                            ):
-                                return
-                            command = AlignItemsCommand(
-                                all_deltas,
-                                QCoreApplication.translate(
-                                    "Commands", "Move item (constrained)"
-                                ),
-                                english_description="Move item (constrained)",
-                                delta_frame="local",
-                            )
-                            if self._command_manager:
-                                self._command_manager.execute(command)
-                            _sync_spins_if_clamped()
-                            return
-
-        # No constraints or no propagation - simple move
-        if self._refuse_carried_locked(item, [item]):
-            return
-        command = MoveItemsCommand([item], move_delta, delta_frame="local")
-        if self._command_manager:
-            self._command_manager.execute(command)
-        _sync_spins_if_clamped()
 
     def _refuse_rigid_edge_length_resize(
         self,

@@ -2241,3 +2241,50 @@ and the measured numbers remain on #1176 for a PR that carries the label or a ne
   results plus fields, plan-region `region_match`, filter equal to UI, unscoped kept,
   unknown region refused), and the `search_plant_catalog` G5 scenario variants and
   refusal in `tests/parity/scenarios/network.py`.
+
+
+## ADR-084 addendum: widened parity scans and the Properties Position field (#1176, #1255)
+
+**Widened scans, under new section names (owner decision, 2026-12-13).** A widened scan
+does not raise an existing baseline section: it writes its counts under a new section
+name absent from the base, so the existing bootstrap rule allows the first PR to fill it;
+the old section is removed. Two scans landed under that rule:
+
+- **G7 (`g7` -> `g7_v2`, #1176 P1-11).** `INPUT_SIGNALS` gained the 14 common Qt 6 input
+  signals the first list missed (`pressed`, `released`, `returnPressed`, `textChanged`,
+  `itemClicked`, `itemDoubleClicked`, `itemChanged`, `itemActivated`, `idClicked`,
+  `checkStateChanged`, `currentRowChanged`, `currentItemChanged`, `selectionChanged`,
+  `doubleClicked`), and G7 now counts overrides of `mousePressEvent`,
+  `mouseReleaseEvent`, `mouseDoubleClickEvent`, `dropEvent` and `wheelEvent`. The new
+  `declare_event("Class.method", op=... | view_only=...)` in `ui/operations/binding.py`
+  declares an event override; the ten obviously view-only handlers (canvas wheel zoom,
+  minimap press/release, calibration points, ignored date-field wheel, wipe line, Gantt
+  row selection, gallery thumbnail press, panel header pin) are declared, and every
+  data-changing handler stays counted in `g7_v2`.
+- **G2 flat writes (`G2_flat_writes`, #1176 P1-12).** A new sub-scan counts direct
+  attribute stores on plan receivers, `.metadata[...]` subscripts, collection mutators on
+  scene/manager attributes and canvas items writing their own plan fields. Transient
+  interaction/cache prefixes and the command lifecycle/construction methods are excluded
+  by one documented filter (`scripts/check_agent_parity.py::_flat_write_key`). The dead
+  `_show_properties_dialog` methods were already deleted in #1253.
+- **Bootstrap rule.** `--update-baseline` and the pull-request comparison allow a key in
+  a section absent from the base (and a missing renamed G7 section is written afresh by
+  `--update-baseline`); once the section exists (even empty), a new key is a raise.
+  This is the only gate change the owner decision required; there is no self-approving
+  allowance and no exemption. The full before/after key lists are in
+  `docs/11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md`.
+- **P1-10 is deliberately not in the tree.** Requiring every operation parameter to be
+  passed by a tool or listed in `GUI_ONLY_KWARGS` would need three legacy parameters
+  (`species` on the two list operations, `preserve_pending_walk`, `snap_contexts`)
+  listed; adding names to `GUI_ONLY_KWARGS` needs the owner's label in PR mode, so that
+  growth remains on #1176 for an owner-labelled PR.
+
+**Properties panel Position routing (#1255).** The Position fields call
+`set_object_position(..., frame="geometric_top_left")` through the item's context. The
+operation derives the delta from the geometric frame's top-left in scene coordinates and
+runs the same shared move orchestration as the tool and a drag (bed children carried,
+plant relinked, constraints solved, canvas clamp), one undo step; the refusal texts and
+`fixed` handling are unchanged. Size/align and live edits stay group D as recorded; `G1
+constructions` fell by two keys and `G1_stack_calls.execute` by two. Pinned by
+`tests/integration/test_properties_position_routing.py` and the existing constrained GUI
+matrix.

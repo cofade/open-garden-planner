@@ -12064,12 +12064,12 @@ mistakes, not deliberate evasion** (Known holes below).
 | Gate | Checks | Where |
 |---|---|---|
 | G1 | `Command` constructions and `execute`/`register_applied`/`register_applied_with_membership` calls outside `ui/operations/`, counted per class and method; **and**, inside it, every construction or push in a helper no `@operation` reaches, keyed `file::function::name` (P1-9, #1176) | `scripts/check_agent_parity.py` |
-| G2 | writes that bypass the undo stack outside `ui/operations/` (`ProjectManager` mutators, `mark_dirty`, the app-wide stores, `AppSettings` setters); a new store class fails until listed; **and**, inside it, writes in a helper no `@operation` reaches, keyed `file::function::name` (`G2_operation_sites`, P1-9) | same |
+| G2 | writes that bypass the undo stack outside `ui/operations/` (`ProjectManager` mutators, `mark_dirty`, the app-wide stores, `AppSettings` setters); a new store class fails until listed; **and**, inside it, writes in a helper no `@operation` reaches, keyed `file::function::name` (`G2_operation_sites`, P1-9); **and** flat plan writes (`.metadata[...]`, an attribute store on a plan receiver, a collection mutator on a scene/manager attribute, an item writing its own plan field) keyed by receiver and name (`G2_flat_writes`, P1-12, #1176) | same |
 | G3 | `ChangePropertyCommand` constructions outside `ui/object_property_apply.py`, the property table's one applicator (a path rule since #816; baseline zero) | same |
 | G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; each call names only real operation parameters and every required one (an optional one left out passes — the gate does not force every optional parameter into the tool: `delete_object`'s `delete_contained_plants` was such a gap until #1252 passed it, and a planted probe still proves the allowance; a constant such as `add_manual_task`'s `task_id=None` passes too: G4 proves the name, not that the agent controls the value); a resource or prompt may reach only a read operation | `scripts/agent_parity_tools.py` |
 | G5 | every registered tool has a scenario that proves it over real MCP | `tests/parity/` |
 | G6 | inside `ui/operations/`: no Qt dialog class, no dialog class of the package (QDialog subclasses found by AST) and no `.exec(` | `scripts/check_agent_parity.py` |
-| G7 | new GUI entry points declare `op=` or `view_only=` (§8.9.23) | `scripts/agent_parity_gui_sources.py` |
+| G7 | new GUI entry points declare `op=` or `view_only=` (§8.9.23); counts the widened input signals (27 names, including `pressed`, `released`, `returnPressed`, `textChanged`, the item/row signals and `checkStateChanged`) and the `mousePressEvent`, `mouseReleaseEvent`, `mouseDoubleClickEvent`, `dropEvent` and `wheelEvent` overrides (`declare_event`, P1-11, #1176) | `scripts/agent_parity_gui_sources.py` |
 
 **The idempotent convention, once.** A changing tool is declared `idempotent=True` when the
 same call repeated right after the first changes nothing more, and the usual way a write
@@ -12084,11 +12084,12 @@ moves on or accumulates on a repeat (`move_object`, `create_plant_grid`,
 old sites, keyed by class or method name, never by file (the G1/G2 operation-site sections are
 keyed `file::function::name`). A count above its number fails; a count below fails until
 `python scripts/check_agent_parity.py --update-baseline`, which never raises an **existing**
-number. A **new** key is different only while its widened section is ABSENT from the
-baseline: the bootstrap PR that first adds `G1_operation_sites`/`G2_operation_sites` may
-fill them, and `--update-baseline` and the pull-request rule (`--exemptions-vs-base`) allow
-that. Once the section is present (even empty), a new key is a new site: it fails like any
-other raise (#1176).
+number. A **new** key is different only while its section is ABSENT from the baseline: the
+bootstrap PR that first adds a widened section (or replaces a widened scan's section under a
+new name, e.g. `G2_flat_writes`, `g7_v2`) may fill it, and `--update-baseline` and the
+pull-request rule (`--exemptions-vs-base`) allow that (#1176 owner decision, 2026-12-13).
+Once the section is present (even empty), a new key is a new site: it fails like any other
+raise (#1176).
 
 **Scanner allow-lists are label-gated (#1177 P2 #5).** `NOT_A_CHOICE`, `GUI_ONLY_KWARGS`,
 `NOT_MANAGER_RECEIVERS`, `FOREIGN_RECEIVERS`, `NOT_STORE_MODULES`, each surface's
@@ -12206,11 +12207,29 @@ resize and rotate handles. What they are, by kind:
   or the body it shares (Delete reaches `delete_objects`, Edit > Undo and Redo now call `undo`
   and `redo`); group B declared the entries it routed `op=`. What stays counted changes data,
   or is not yet proven not to: a handler that builds its own write (the Properties panel's
-  Position and live edits, Plant Details' species fields, the Camera Tour dialog's recording),
-  a write with no operation (the shopping list as PDF, the AI client's config, the renderer
-  flag, the update download, the Fillet and Chamfer prompts), a key that finishes or commits
-  (Return in the drawing tools, Esc in the text editors), and Exit. The list with a reason per site is in the group C section of the
+  live edits, Plant Details' species fields, the Camera Tour dialog's recording), a write with
+  no operation (the shopping list as PDF, the AI client's config, the renderer flag, the
+  update download, the Fillet and Chamfer prompts), a key that finishes or commits (Return in
+  the drawing tools, Esc in the text editors), and Exit. The list with a reason per site is in
+  the group C section of the
   [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).
+
+**Widened scans (#1176 P1-11, P1-12; 2026-12-15).** G7 now counts the common Qt input signals
+and the five widget event overrides (`declare_event` declares one view-only or by its
+operation; the ten obviously view-only handlers are declared, the rest — including the new
+`selectionChanged` and item/row connections and the handles' mouse overrides — stay counted
+in `g7_v2`). G2 now counts flat plan writes in its own section `G2_flat_writes`: a
+`.metadata[...]` store, an attribute store on a plan receiver, a collection mutator on a
+scene/manager attribute, and a canvas item writing its own plan fields (transient/cache
+prefixes and the command lifecycle / construction methods are excluded). Both sections are
+new names absent from the base, bootstrapped by the mechanism above; every key is listed in
+the [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).
+The remaining holes are the ones listed below: an aliased import, a signal kept in a
+variable, a custom signal that re-emits a click, a key read by `event.text()` or
+`nativeVirtualKey()`, a dialog one call away (G6 is lexical), and a write no chokepoint
+names (a direct `setattr`, a computed attribute name). P1-10 (every operation parameter must
+be passed by a tool or listed in `GUI_ONLY_KWARGS`) is not in the tree yet: it waits on
+listing `GUI_ONLY_KWARGS` growth with the owner's label.
 
 **GUI-only by design (#1177 P2 #1).** These change no plan data and have no tool on purpose:
 Exit, About, Keyboard Shortcuts, Connect AI Assistant, the update bar's Download & Install,
@@ -12291,16 +12310,20 @@ constraint with `add_constraint` — two calls, two undo steps. That is recorded
 accepted, not as a missing tool; the alternative (a serialisable snap description) is a
 new data model, not a parameter.
 
-**Measured, not changed.** The remaining drawing tools still hand their built item to
-`CanvasView.add_item`, and the Properties panel's Position/Size/align fields still build
-their own commands. Both are the audit's group-D state, with the per-site reasons in
-`docs/11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md`; the
-outcome they owe — one object, one geometry, one undo step, GUI and tool alike — is
-pinned by test (`tests/integration/test_drawing_creation_parity.py` for the rectangle,
-ellipse and circle, `tests/integration/test_backlog_package_workflows.py` for the house,
-`tests/integration/test_move_shared_body.py` for the drag, the nudge and the agent's
-move). Whether to rebuild every tool's item through a spec anyway is an owner decision,
-tracked on #1258 and #1255.
+**Properties panel Position routing (#1255; 2026-12-15).** The Properties panel's Position
+fields now call `set_object_position(..., frame="geometric_top_left")` through the item's
+`item_context`: the panel and the agent's tool share one body (the delta is derived from the
+geometric frame's top-left in scene coordinates, then the same preflight, constraint solve,
+bed-children carry and clamp as a drag), and one field edit is one undo step with the same
+refusal messages. `tests/integration/test_properties_position_routing.py` pins the operation,
+the bed-carry, the undo depth and the fixed refusal; the constrained GUI matrix is unchanged.
+The remaining drawing tools still hand their built item to `CanvasView.add_item`; the
+properties panel's live edits stay live previews registered at commit (group D, reasons in
+the audit snapshot). The outcome they owe — one object, one geometry, one undo step, GUI and
+tool alike — is pinned by test (`tests/integration/test_drawing_creation_parity.py` for the
+rectangle, ellipse and circle, `tests/integration/test_backlog_package_workflows.py` for the
+house, `tests/integration/test_move_shared_body.py` for the drag, the nudge and the agent's
+move).
 
 **save_plan's prune (#1177 P2 #12).** `save_plan` prunes stale shopping-list prices as
 maintenance. It is the one plan-data change a save makes, it pushes no undo step, and the

@@ -341,11 +341,20 @@ class PolylineItem(PolylineVertexEditMixin, RotationHandleMixin, GardenItemMixin
         return cached[1], cached[2]
 
     def shape(self) -> QPainterPath:
-        """Return stroked shape for hit-testing, bounded for dense polylines (#928)."""
-        if not needs_bounded_stroke(self._points):
-            return super().shape()
+        """Return the visible stroke for hit-testing, never the enclosed interior.
+
+        ``QGraphicsPathItem.shape()`` treats an open subpath as a filled region
+        (it closes the end back to the start), so a path that loops around a
+        polygon swallowed every click inside the loop (#1266). The stroke is
+        what the user sees and can click; the same stroker is bounded for dense
+        polylines (#928). Any painted style reach counts as part of that stroke.
+        """
         path = self.path()
         width = max(self.pen().widthF(), 1.0)
+        if self._path_fence_style in STYLES_PAINTED:
+            width = max(width, 2.0 * style_paint_reach(width))
+        if self.object_type == ObjectType.STRING_LIGHTS:
+            width = max(width, 2.0 * string_lights_reach(width))
         cached = self._dense_shape_cache
         if cached is None or cached[0] != path or cached[1] != width:
             _pts, bpath = self._bounded_stroke_geometry()

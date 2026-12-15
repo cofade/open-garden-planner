@@ -58,7 +58,7 @@ from open_garden_planner.services.task_status import effective_status
 from open_garden_planner.services.weather_service import WeatherForecast, get_frost_alerts
 from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.icons import get_icon, get_pixmap
-from open_garden_planner.ui.operations.binding import bind_signal
+from open_garden_planner.ui.operations.binding import bind_signal, declare_event
 from open_garden_planner.ui.theme import (
     URGENCY_TOKENS,
     is_dark_theme,
@@ -637,6 +637,8 @@ class _GanttWidget(QWidget):
             self.update()
 
     def mousePressEvent(self, event) -> None:
+        declare_event("_GanttWidget.mousePressEvent",
+                      view_only="selects a calendar row and emits row_clicked; plan data is unchanged")
         if event.button() == Qt.MouseButton.LeftButton:
             row = self._row_at(event.pos().y())
             new_sel = row if row != self._selected else -1
@@ -678,6 +680,25 @@ class _GanttWidget(QWidget):
             painter.drawText(
                 QRect(x + 2, 0, self._month_x(m + 1) - x - 4, _HEADER_H),
                 Qt.AlignmentFlag.AlignCenter, _month_abbr(m + 1))
+        # Frost dates are part of the pinned header: the labels stay readable even
+        # when the rows are scrolled away (#1267).
+        small = QFont()
+        small.setPointSize(7)
+        painter.setFont(small)
+        frost = theme_qcolor("info")
+        painter.setPen(frost)
+        for frost_date, label in (
+            (self._last_frost, self.label_last_frost),
+            (self._first_fall, self.label_first_frost),
+        ):
+            if frost_date is None:
+                continue
+            try:
+                day = datetime.date(self._year, frost_date.month, frost_date.day)
+            except ValueError:
+                continue
+            x = int(self._x(day))
+            painter.drawText(x + 2, _HEADER_H - 3, label)
         painter.setPen(QPen(theme_qcolor("text_secondary"), 1))
         painter.drawLine(0, _HEADER_H - 1, width, _HEADER_H - 1)
 
@@ -863,7 +884,7 @@ class _GanttWidget(QWidget):
         small = QFont()
         small.setPointSize(7)
         painter.setFont(small)
-        for frost_date, color, label in pairs:
+        for frost_date, color, _label in pairs:
             if frost_date is None:
                 continue
             try:
@@ -875,8 +896,30 @@ class _GanttWidget(QWidget):
             pen.setStyle(Qt.PenStyle.DotLine)
             painter.setPen(pen)
             painter.drawLine(x, _HEADER_H, x, total_h)
-            painter.setPen(color)
-            painter.drawText(x + 2, _HEADER_H + 20, label)
+
+
+class _PinnedGanttHeader(QWidget):
+    """The Gantt header drawn over the top of the scroll viewport (#1267).
+
+    The chart and its header are one custom-painted widget, so a plain
+    ``QScrollArea`` scrolls the header away with the rows. This overlay follows
+    the chart horizontally but stays at the top of the viewport while the rows
+    scroll underneath it; it also swallows clicks over the header so a click
+    there cannot select a row hidden under it.
+    """
+
+    def __init__(self, gantt: _GanttWidget, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._gantt = gantt
+        self.setFixedHeight(_HEADER_H)
+        self.setAutoFillBackground(False)
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self._gantt._paint_header(painter)
+        # The Today marker's line/label belongs to the header too.
+        self._gantt._paint_today(painter)
 
 
 # ─── Detail panel ──────────────────────────────────────────────────────────────
@@ -1383,6 +1426,13 @@ class PlantingCalendarView(QWidget):
         self._gantt = _GanttWidget()
         self._gantt.row_clicked.connect(self._on_row_clicked)
         self._scroll.setWidget(self._gantt)
+        self._gantt_header = _PinnedGanttHeader(self._gantt, self._scroll.viewport())
+        self._gantt_header.raise_()
+        self._scroll.horizontalScrollBar().valueChanged.connect(self._sync_gantt_header)
+        self._scroll.verticalScrollBar().valueChanged.connect(self._sync_gantt_header)
+        self._scroll.viewport().installEventFilter(self)
+        self._gantt.installEventFilter(self)
+        self._sync_gantt_header()
         root.addWidget(self._scroll, 1)
 
         # Empty-state label
@@ -1402,6 +1452,26 @@ class PlantingCalendarView(QWidget):
         self._detail.hide()
 
         self.refresh()
+
+    def _sync_gantt_header(self, *_args: object) -> None:
+        """Keep the pinned Gantt header aligned with the horizontally scrolling chart (#1267)."""
+        if not hasattr(self, "_gantt_header"):
+            return
+        viewport = self._scroll.viewport()
+        offset = self._gantt.mapTo(viewport, QPoint(0, 0)).x()
+        self._gantt_header.setGeometry(offset, 0, self._gantt.width(), _HEADER_H)
+        self._gantt_header.raise_()
+        self._gantt_header.update()
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:
+        if (
+            hasattr(self, "_gantt_header")
+            and obj in (self._gantt, self._scroll.viewport())
+            and event.type()
+            in (QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.Show, QEvent.Type.Hide)
+        ):
+            self._sync_gantt_header()
+        return super().eventFilter(obj, event)
 
     def _make_legend(self) -> QWidget:
         bar = QFrame()

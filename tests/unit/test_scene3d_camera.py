@@ -175,11 +175,12 @@ class TestOpeningView:
     """#888: the view a plan opens with fills the picture with the plan."""
 
     @pytest.mark.parametrize(("bounds", "before", "after"), [
-        (FAMILY, 0.157, 0.40), (BALCONY, 0.091, 0.38), (Bounds(0.0, 0.0, 1500.0, 2000.0, 0.0), 0.21, 0.40)])
+        (FAMILY, 0.157, 0.19), (BALCONY, 0.091, 0.11), (Bounds(0.0, 0.0, 1500.0, 2000.0, 0.0), 0.21, 0.40)])
     def test_the_plan_fills_the_picture(self, bounds: Bounds, before: float, after: float) -> None:
         """Measured on 16:9 at the default side: ``frame_pose`` (every corner of the box
         to the tallest thing) left the plan 15.7 % (family garden) and 9.1 % (balcony) of
-        the picture — 60-90 % meadow. The opening view: 42 % and 39 %."""
+        the picture — 60-90 % meadow. The opening view keeps the whole plan's volume in
+        view (#1223): 19.7 % and 11.0 % for the two tall plans, 40 % for a flat plan."""
         aspect = 16.0 / 9.0
         assert _plan_share_of_picture(frame_pose(bounds, aspect), bounds, aspect) == pytest.approx(
             before, abs=0.01)
@@ -193,18 +194,40 @@ class TestOpeningView:
     def test_it_keeps_the_stated_share_of_the_plan_and_comes_no_further(
             self, bounds: Bounds, aspect: float) -> None:
         """Only the corners at the picture's sides are cut: the share of the plan's
-        ground in view is ``OPENING_PLAN_SHOWN`` (to the bisection's step), and it is
-        never further away than the view that shows every ground corner."""
+        ground in view is at least ``OPENING_PLAN_SHOWN`` and every ground sample at
+        the plan's height is in the frustum (#1223). The distance is the smallest that
+        satisfies both, and never beyond ``frame_pose`` of the whole volume."""
         pose = opening_pose(bounds, aspect)
         shown = plan_shown(pose, bounds, aspect)
         assert shown >= camera_module.OPENING_PLAN_SHOWN
+        assert camera_module._top_fits(pose, bounds, aspect)
         closer = CameraPose(pose.target, pose.distance_cm * 0.97, pose.yaw_deg, pose.pitch_deg)
-        assert plan_shown(closer, bounds, aspect) < camera_module.OPENING_PLAN_SHOWN
-        ground = Bounds(bounds.min_east, bounds.min_north, bounds.max_east, bounds.max_north)
-        assert pose.distance_cm <= frame_pose(ground, aspect).distance_cm + 1e-6
+        assert (
+            plan_shown(closer, bounds, aspect) < camera_module.OPENING_PLAN_SHOWN
+            or not camera_module._top_fits(closer, bounds, aspect)
+        )
+        assert pose.distance_cm <= frame_pose(bounds, aspect).distance_cm + 1e-6
         # the plan's middle is in view: its centre projects to the middle of the picture
         x, y, depth = _project(pose, (*pose.target, 0.0), aspect)
         assert depth > 0.0 and abs(x) < 1e-9 and abs(y) < 1e-9
+
+    @pytest.mark.parametrize("aspect", [0.75, 1.0, 16.0 / 9.0])
+    def test_a_tall_palms_crown_is_in_the_opening_view(self, aspect: float) -> None:
+        """#1223: a mature date palm (30.5 m) on the default 50 x 30 m blank plan
+        was cut off above the first frame; its whole volume must be in view."""
+        bounds = Bounds(0.0, 0.0, 5000.0, 3000.0, 3050.0)
+        pose = opening_pose(bounds, aspect)
+        assert plan_shown(pose, bounds, aspect) >= camera_module.OPENING_PLAN_SHOWN
+        samples = 32
+        for i in range(samples):
+            for j in range(samples):
+                point = (
+                    (i + 0.5) / samples * 5000.0,
+                    (j + 0.5) / samples * 3000.0,
+                    3050.0,
+                )
+                x, y, depth = _project(pose, point, aspect)
+                assert depth > 0.0 and abs(x) <= 1.0 and abs(y) <= 1.0, (point, x, y)
 
     def test_an_eye_over_the_plan_stays_above_its_tallest_thing(self) -> None:
         """A small, tall plan seen steeply would put the eye over it: the eye stays
