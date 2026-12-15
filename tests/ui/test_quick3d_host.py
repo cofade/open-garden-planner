@@ -2681,6 +2681,7 @@ class TestHealth:
         assert "health().qml_warning_count" in said[0]
 
 
+@pytest.mark.guard  # reads this test file's source: no Python handler beside a shown host (#1262)
 def test_no_test_here_installs_a_python_handler_beside_a_shown_host() -> None:
     """The header's claim, checked (review round 3, P2-3; #1262). Two tests of this file
     call ``qInstallMessageHandler``: one only ASKS Qt which handler is installed (it

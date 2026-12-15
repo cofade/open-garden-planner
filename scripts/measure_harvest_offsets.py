@@ -21,7 +21,7 @@ quoted "1 fits / 63 miss" and "10 fits / 54 miss"; those numbers matched no
 harness and were wrong — the senior review caught them.
 
 Also prints, per denominator, how many species' planting-relative span lands in
-1.0-1.5x their stated maturity (28 / 32 / 15 of 64 against the midpoint, the
+1.0-1.5x their stated maturity (29 / 36 / 15 of 67 against the midpoint, the
 minimum and the maximum). §11.4 once claimed "most species" did, with no
 denominator and no harness; the three counts are printed together so the claim
 can be checked rather than believed.

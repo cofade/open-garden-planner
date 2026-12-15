@@ -284,9 +284,10 @@ powershell -File smoke.ps1
 - Current release: **v1.55.5** (2026-12-14). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
 - Next: #1176's two PRs (A: P1-9/11/12, then B: P1-10, per the owner's decision);
-  #1262's plant-lists teardown; #1255's Properties Position routing (design on the issue).
-  The routing package shipped in v1.55.5 (PR #1263; see the roadmap's Completed row).
-- Open follow-ups: #855, #1144, #1061, #1223, #804, #1182, #375, #1176, #1177, #1262, #1255.
+  #1255's Properties Position routing (design on the issue). The routing package
+  shipped in v1.55.5 (PR #1263) and the regions/routing-health package is
+  delivered (see the roadmap's Completed rows).
+- Open follow-ups: #855, #1144, #1061, #1223, #804, #1182, #375, #1176, #1177, #1255.
   Owner calls wait on #806, #809, #831 and #1012. #1182's option pick is the one open one.
 - Live decisions that constrain the next change:
   - A palm's 3D crown is pinnate (#1209, ADR-064 add. 6, FR-3D-PLANT-09); a type

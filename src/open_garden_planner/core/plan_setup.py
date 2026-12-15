@@ -19,7 +19,19 @@ from typing import Any
 from open_garden_planner.core.frost_dates import is_valid_frost_date
 from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.plan_time import LOCATION_TIMEZONE_KEY, plan_timezone
+from open_garden_planner.core.plant_regions import (
+    REGION_SOURCE_DERIVED,
+    REGION_SOURCE_UNSET,
+    REGION_SOURCE_USER,
+    REGION_SOURCES,
+    REGIONS,
+    derive_region,
+    plan_region,
+)
 from open_garden_planner.core.solar import plan_place
+
+#: Distinguishes "argument not supplied" from an explicit ``None`` (derive vs unset).
+_NOT_SUPPLIED: Any = object()
 
 # --------------------------------------------------------------------------- location
 
@@ -79,12 +91,20 @@ def build_location(
     first_fall_frost: Any = None,
     hardiness_zone: Any = None,
     timezone: Any = None,
+    region: Any = _NOT_SUPPLIED,
+    region_source: Any = _NOT_SUPPLIED,
     current: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The plan's location dict for these values, checked; the same shape the dialog writes.
 
     ``current`` is the stored location: a time-zone name that is already stored stays
     acceptable even if this machine does not know it (the dialog keeps such a zone too).
+
+    ``region`` and ``region_source`` are the additive plan-region keys (ADR-091,
+    FR-PLANT-27). With both omitted, a narrow coordinate match derives a region
+    (``region_source: derived``); an explicit region is stored with ``user`` unless a
+    source is given; ``region_source: unset`` stores no region and is not derived on
+    reopen. A legacy location with no region keys keeps its exact old shape.
 
     Raises:
         OperationRefused: a value is out of range or not of the right kind.
@@ -144,6 +164,46 @@ def build_location(
                     "'Europe/Berlin', or leave timezone out to follow this computer's zone.",
                 )
             data[LOCATION_TIMEZONE_KEY] = name
+    if (
+        region_source not in (_NOT_SUPPLIED, None)
+        and region_source not in REGION_SOURCES
+    ):
+        raise OperationRefused(
+            "invalid_region_source",
+            f"region_source must be 'derived', 'user' or 'unset', got {region_source!r}.",
+        )
+    source = None if region_source in (_NOT_SUPPLIED, None) else region_source
+    supplied_region = None if region is _NOT_SUPPLIED else region
+    if supplied_region is not None and (
+        not isinstance(supplied_region, str) or supplied_region.strip() not in REGIONS
+    ):
+        # Validate a supplied id even when the source is 'unset': an unknown id is
+        # never silently accepted, whichever branch stores the result.
+        raise OperationRefused(
+            "unknown_region",
+            f"region must be one of {', '.join(REGIONS)}, got {supplied_region!r}.",
+        )
+    if source == REGION_SOURCE_UNSET:
+        # Explicitly unset: persist only the source so a save/reopen keeps it unset
+        # and no derivation is applied to this location.
+        data["region_source"] = REGION_SOURCE_UNSET
+    else:
+        chosen: str | None
+        if supplied_region is not None:
+            chosen = supplied_region.strip()
+            chosen_source = source or REGION_SOURCE_USER
+        else:
+            if source == REGION_SOURCE_USER:
+                raise OperationRefused(
+                    "unknown_region",
+                    f"region is required when region_source is 'user'; known regions: "
+                    f"{', '.join(REGIONS)}.",
+                )
+            chosen = derive_region(lat, lon)
+            chosen_source = REGION_SOURCE_DERIVED
+        if chosen is not None:
+            data["region"] = chosen
+            data["region_source"] = chosen_source
     return data
 
 
@@ -159,6 +219,8 @@ def location_params(location: Mapping[str, Any]) -> dict[str, Any]:
         "first_fall_frost": frost.get("first_fall_frost"),
         "hardiness_zone": frost.get("hardiness_zone"),
         "timezone": location.get(LOCATION_TIMEZONE_KEY),
+        "region": location.get("region"),
+        "region_source": location.get("region_source"),
     }
 
 
@@ -178,7 +240,7 @@ def location_view(location: Mapping[str, Any] | None) -> dict[str, Any] | None:
         return float(value) if math.isfinite(float(value)) else None
 
     params = location_params(location)
-    return {
+    view: dict[str, Any] = {
         "latitude": number(params["latitude"]),
         "longitude": number(params["longitude"]),
         "elevation_m": number(params["elevation_m"]),
@@ -187,6 +249,13 @@ def location_view(location: Mapping[str, Any] | None) -> dict[str, Any] | None:
         "hardiness_zone": text(params["hardiness_zone"]),
         "timezone": text(params["timezone"]),
     }
+    # Additive keys, included only when the stored location carries region data, so
+    # a legacy location without a region keeps exactly its old dict shape.
+    if "region" in location or "region_source" in location:
+        region, source = plan_region(location)
+        view["region"] = region
+        view["region_source"] = source
+    return view
 
 
 # --------------------------------------------------------------------------- guides

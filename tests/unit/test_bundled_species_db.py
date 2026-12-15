@@ -166,6 +166,26 @@ class TestPopulateItemSpeciesMetadata:
         assert ok is True
         assert item.metadata["plant_species"]["scientific_name"] == "Solanum lycopersicum"  # type: ignore[attr-defined]
 
+    def test_catalog_regions_are_not_copied_into_the_placed_snapshot(self) -> None:
+        """#1250: regions stays catalogue-level; the drop snapshot must not carry it."""
+        record = lookup_species("Okra")
+        assert record is not None and record.get("regions")
+        item = self._make_item()
+        assert populate_item_species_metadata(item, "Okra") is True
+        species = item.metadata["plant_species"]  # type: ignore[attr-defined]
+        assert "regions" not in species
+        assert species["scientific_name"] == "Abelmoschus esculentus"
+
+    def test_drop_snapshot_does_not_copy_catalogue_regions(self) -> None:
+        """``regions`` stays catalogue-level (#1250, ADR-091)."""
+        record = lookup_species("Okra")
+        assert record is not None and record.get("regions")
+        item = self._make_item()
+        assert populate_item_species_metadata(item, "Okra") is True
+        snapshot = item.metadata["plant_species"]  # type: ignore[attr-defined]
+        assert snapshot["scientific_name"] == record["scientific_name"]
+        assert "regions" not in snapshot
+
     def test_miss_returns_false_and_does_not_write(self) -> None:
         item = self._make_item()
         ok = populate_item_species_metadata(item, "Imaginus plantus")

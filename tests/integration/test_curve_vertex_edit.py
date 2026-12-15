@@ -191,6 +191,9 @@ class TestSaveReloadStillEditable:
     ) -> None:
         original = _add_bezier(canvas)
         clone = BezierItem.from_dict(original.to_dict())
+        # A reload has the scene to itself (one live object per id; the operation
+        # refuses duplicate UUIDs, #1257).
+        canvas.scene().removeItem(original)
         canvas.scene().addItem(clone)
         clone.setSelected(True)
         assert clone.is_curve_edit_mode

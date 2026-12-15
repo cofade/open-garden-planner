@@ -36,6 +36,16 @@ class GardenLocation(BaseModel):
         description="IANA time zone name such as 'Europe/Berlin', or null when the plan "
         "follows the computer's zone.",
     )
+    region: str | None = Field(
+        default=None,
+        description="Advisory plant region id such as 'arizona_lower_desert', or null "
+        "when the plan's region is unset.",
+    )
+    region_source: str = Field(
+        default="unset",
+        description="Where the region came from: 'derived' (narrow coordinate match), "
+        "'user' (explicit choice) or 'unset'.",
+    )
 
 
 class GardenLocationResult(BaseModel):

@@ -738,7 +738,7 @@ def get_tasks(
         bed_id=bed_id,
         species_key=species_key,
         include_dismissed=include_dismissed,
-        has_frost_dates=state.last_frost is not None,
+        has_frost_dates=state.last_frost is not None or state.first_frost is not None,
     )
     return view.model_dump()
 
@@ -761,7 +761,7 @@ def get_task_calendar(ctx: OpContext, *, year: int | None, today: str | None) ->
         today=reference,
         year=year,
         task_states=ctx.project_manager.task_states,
-        has_frost_dates=state.last_frost is not None,
+        has_frost_dates=state.last_frost is not None or state.first_frost is not None,
     )
     return view.model_dump()
 

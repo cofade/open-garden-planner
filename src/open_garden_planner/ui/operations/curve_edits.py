@@ -22,7 +22,7 @@ from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.ui.operations.resolve import creation_target_layer
 
 if TYPE_CHECKING:
-    from open_garden_planner.core.commands import Command, CommandManager
+    from open_garden_planner.core.commands import Command
     from open_garden_planner.ui.operations.context import OpContext
 
 #: ``ArcItem`` refuses a radius below this (``arc_item._ARC_MIN_RADIUS``).
@@ -491,25 +491,6 @@ def _same_state(a: Any, b: Any, eps: float = 1e-9) -> bool:
             a, b, abs_tol=eps
         )
     return bool(a == b)
-
-
-def register_curve_edit(
-    scene: Any, command_manager: CommandManager, item: Any, old_state: Any, new_state: Any
-) -> None:
-    """Record a handle drag that the item has ALREADY applied live: one undo step.
-
-    The drag-release path of ``CurveEditMixin`` calls this instead of constructing the
-    command itself, so the construction is in the operations layer with the agent's
-    ``set_curve_geometry`` (which builds the same ``SetCurveGeometryCommand`` and
-    executes it).
-    """
-    from open_garden_planner.core.commands import (
-        SetCurveGeometryCommand,
-        register_applied_with_membership,
-    )
-
-    command = SetCurveGeometryCommand(item, old_state, new_state)
-    register_applied_with_membership(scene, command_manager, command, item)
 
 
 # ---------------------------------------------------------------------------

@@ -92,12 +92,20 @@ def set_garden_location(
     first_fall_frost: str | None = None,
     hardiness_zone: str | None = None,
     timezone: str | None = None,
+    region: str | None = None,
+    region_source: str | None = None,
 ) -> dict[str, Any]:
     """Store the garden location (File > Set Garden Location): ONE ``SetLocationCommand``.
 
     It REPLACES the whole location, as the dialog does: a value left out is not kept
     from the old one. The change goes through ``ProjectManager.set_location``, so the sun,
     the calendar and the tasks follow ``location_changed`` on execute and on undo.
+
+    ``region`` and ``region_source`` are the additive plan-region keys (ADR-091,
+    FR-PLANT-27): ``region`` is a known region id such as ``arizona_lower_desert`` and
+    ``region_source`` is ``derived``, ``user`` or ``unset``. Leaving both out derives a
+    region with a narrow coordinate match (never a USDA-zone guess); an explicit
+    ``region_source="unset"`` stores no region and is not derived again on reopen.
     """
     pm = ctx.project_manager
     data = build_location(
@@ -108,6 +116,8 @@ def set_garden_location(
         first_fall_frost=first_fall_frost,
         hardiness_zone=hardiness_zone,
         timezone=timezone,
+        region=region,
+        region_source=region_source,
         current=pm.location,
     )
     if data == pm.location:

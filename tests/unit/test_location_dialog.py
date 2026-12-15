@@ -234,3 +234,37 @@ class TestFrostDateClarity:
         assert "month-day" in dialog._spring_frost_edit.placeholderText()
         labels = [label.text() for label in dialog.findChildren(type(dialog._status_label))]
         assert any("month-day" in text.lower() for text in labels)
+
+
+def test_region_combo_defaults_to_automatic_and_round_trips(qtbot) -> None:
+    from open_garden_planner.core.plant_regions import (
+        ARIZONA_LOWER_DESERT,
+        REGION_SOURCE_DERIVED,
+        REGION_SOURCE_UNSET,
+        REGION_SOURCE_USER,
+    )
+
+    def index_for(combo, region, source) -> int:
+        for i in range(combo.count()):
+            if combo.itemData(i) == (region, source):
+                return i
+        raise AssertionError(f"no item for {(region, source)!r}")
+
+    dialog = _dialog(qtbot, {"latitude": 33.45, "longitude": -112.07})
+    combo = dialog._region_combo
+    assert combo.currentData() == (None, REGION_SOURCE_DERIVED)
+    data = dialog.location_data
+    assert data["region"] is None
+    assert data["region_source"] == REGION_SOURCE_DERIVED
+
+    combo.setCurrentIndex(
+        index_for(combo, ARIZONA_LOWER_DESERT, REGION_SOURCE_USER)
+    )
+    data = dialog.location_data
+    assert data["region"] == ARIZONA_LOWER_DESERT
+    assert data["region_source"] == REGION_SOURCE_USER
+
+    combo.setCurrentIndex(index_for(combo, None, REGION_SOURCE_UNSET))
+    data = dialog.location_data
+    assert data["region_source"] == REGION_SOURCE_UNSET
+    assert "region" not in data

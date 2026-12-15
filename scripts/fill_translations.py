@@ -37,6 +37,7 @@ from scripts.translations_l7 import DE as _L7_TRANSLATIONS
 from scripts.translations_network import DE as _NETWORK_TRANSLATIONS
 from scripts.translations_p3_review import DE as _P3_REVIEW_TRANSLATIONS
 from scripts.translations_plan_setup import DE as _PLAN_SETUP_TRANSLATIONS
+from scripts.translations_plant_regions import DE as _PLANT_REGIONS_TRANSLATIONS
 from scripts.translations_recipes import DE as _RECIPES_TRANSLATIONS
 from scripts.translations_records import DE as _RECORDS_TRANSLATIONS
 from scripts.translations_showcase import DE as _SHOWCASE_TRANSLATIONS
@@ -3677,6 +3678,10 @@ for _ctx, _strings in _RECORDS_TRANSLATIONS.items():
 
 # ── The plan-setup undo labels and refusal texts (#833) ──
 for _ctx, _strings in _PLAN_SETUP_TRANSLATIONS.items():
+    TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
+
+# ── The plan-region override UI (#1250, ADR-091) ──
+for _ctx, _strings in _PLANT_REGIONS_TRANSLATIONS.items():
     TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
 
 # ── The GUI's refusal texts of #826 group A (tours, Plant Grid, reference points) ──

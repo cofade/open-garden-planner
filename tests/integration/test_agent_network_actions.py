@@ -138,6 +138,61 @@ def test_the_catalog_and_the_online_search_over_mcp(
     assert fake.calls == ["trefle.search:apple"]
 
 
+def test_the_catalog_region_metadata_and_filter_over_mcp(
+    window: GardenPlannerApp, qtbot: Any, fake: FakeServices
+) -> None:
+    from open_garden_planner.core.plant_regions import ARIZONA_LOWER_DESERT
+    from open_garden_planner.services.species_catalog import search_offline
+    from open_garden_planner.ui.operations.plan_setup import set_garden_location
+
+    no_region, bad_region = _call(
+        window, qtbot,
+        ("search_plant_catalog", {"text": "tomato", "limit": 5}),
+        ("search_plant_catalog", {"text": "okra", "region": "moon"}),
+    )
+    assert not no_region[0], no_region[2]
+    plain = search_offline("tomato")[:5]
+    assert [r["scientific_name"] for r in no_region[1]["results"]] == [
+        r.scientific_name for r in plain
+    ]
+    assert no_region[1]["total"] == len(search_offline("tomato"))
+    for match in no_region[1]["results"]:
+        assert isinstance(match["regions"], list)
+        assert match["region_match"] is None
+    assert bad_region[0] and "region must be one of" in bad_region[2]
+
+    set_garden_location(
+        window._agent_host.op_context, latitude=33.4484, longitude=-112.074,
+        region=ARIZONA_LOWER_DESERT, region_source="user",
+    )
+    okra, unscoped, filtered, unfiltered_unscoped = _call(
+        window, qtbot,
+        ("search_plant_catalog", {"text": "okra"}),
+        ("search_plant_catalog", {"text": "tomato", "limit": 1}),
+        ("search_plant_catalog", {"text": "okra", "region": ARIZONA_LOWER_DESERT}),
+        ("search_plant_catalog", {
+            "text": "tomato", "limit": 1, "region": ARIZONA_LOWER_DESERT,
+        }),
+    )
+    assert not okra[0], okra[2]
+    okra_hit = next(
+        r for r in okra[1]["results"] if "Abelmoschus" in r["scientific_name"]
+    )
+    assert okra_hit["regions"] == [ARIZONA_LOWER_DESERT]
+    assert okra_hit["region_match"] is True
+    assert unscoped[1]["results"][0]["regions"] == []
+    assert unscoped[1]["results"][0]["region_match"] is False
+    assert not filtered[0], filtered[2]
+    ui = search_offline(
+        "okra", plan_region=ARIZONA_LOWER_DESERT, my_region_only=True
+    )
+    assert [r["scientific_name"] for r in filtered[1]["results"]] == [
+        r.scientific_name for r in ui
+    ]
+    assert not unfiltered_unscoped[0], unfiltered_unscoped[2]
+    assert unfiltered_unscoped[1]["total"] >= 1, "an unscoped record is never filtered out"
+
+
 def test_without_a_key_the_search_names_the_settings_page_not_a_key(
     window: GardenPlannerApp, qtbot: Any, fake: FakeServices
 ) -> None:

@@ -116,6 +116,13 @@
       "selector": "values",
       "scope": ""
     },
+    "plant_regions": {
+      "file": "ui/plant_region_names.py",
+      "context": "PlantRegions",
+      "symbol": "REGION_DISPLAY_NAMES",
+      "selector": "values",
+      "scope": ""
+    },
     "segments": {
       "file": "ui/dialogs/succession_plan_dialog.py",
       "context": "SuccessionPlanDialog",
@@ -533,6 +540,15 @@
       "context": "PropertiesPanel",
       "sources": [
         "gravel_colors"
+      ]
+    },
+    {
+      "file": "ui/plant_region_names.py",
+      "scope": "region_display_name",
+      "expression": "name",
+      "context": "PlantRegions",
+      "sources": [
+        "plant_regions"
       ]
     }
   ],

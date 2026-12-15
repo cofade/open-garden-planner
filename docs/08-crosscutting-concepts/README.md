@@ -1574,6 +1574,26 @@ the operation it triggers, or why it changes no data. Build it through
   gets a fresh one for the later image, so the operation always addresses the image you
   selected. Two or more images with no object still use the generic builder. Pinned by
   `test_a_mixed_selection_drag_commits_the_image_through_the_operation`.
+- **Handles run the operations (#1257).** A vertex drag's release calls `commit_vertex_drag`:
+  it restores the pre-drag vertex locally (the live drag stays a preview) and runs
+  `set_vertex`, so the move, the constrained release corrections (`apply_vertex_release_corrections`
+  inside `plan_vertex_edit`) and a bed's membership reconcile are ONE undo step, identical
+  to the tool. The midpoint click and the vertex menus run `add_vertex` / `delete_vertex`;
+  a curve control-point drag's release restores the old geometry snapshot and runs
+  `set_curve_geometry`. `curve_edits.register_curve_edit` is deleted. The existing
+  `bind_action(..., op=...)` declarations on the vertex context menus stay; mouse gestures
+  (drag, midpoint click, curve control handle) are not G7 entry points. Refusals map the
+  operations' codes to translated status text (`vertex_menu_refusal_messages`,
+  `curve_handle_refusal_messages`; declared as `geometry.VERTEX_MENU_CODES` and
+  `geometry.CURVE_GEOMETRY_CODES`): a refused handle edit reverts the live preview, pushes
+  no undo step and never shows the agent's English sentence. G1 constructions fell 32 -> 31
+  (19 classes), G1 stack calls 23 -> 16 (`execute` 8, `register_applied` 8) and G1
+  operation sites 10 -> 8; G2 and G7 are unchanged. Pinned by
+  `tests/unit/test_vertex_handle_operations.py`,
+  `tests/unit/test_vertex_curve_handle_operations.py`,
+  `tests/integration/test_handle_operation_routing.py`,
+  `tests/unit/test_gui_refusal_messages.py` (both code maps stay exhaustive) and
+  `tests/integration/test_constrained_vertex_equivalence.py`.
 - **Old sites are counted, not migrated.** The `g7` section of
   `quality/agent-parity-baseline.json` (shared with gates G1-G3) holds the undeclared sites per
   name (`qaction`, `qshortcut`, `add_action_text`, `connect:<signal>`,
@@ -3997,6 +4017,39 @@ dialog that Qt already deleted with its parent. `tests/unit/test_teardown_gc.py`
 pins the hazard, the pause, the order of the hook implementations and the probe:
 an allocation-triggered collection inside a delivery to a cycle-only view's
 viewport leaves the view alive.
+
+**Dead Qt sender slots (#1262, PF-TST-46).** Qt 6.12 marks a destroyed
+receiver's connection dead on its sender but does not remove it from the
+sender's connection list until a later emit plus receiver deletion compacts the
+list, and that compaction is quadratic in the number of dead entries (measured
+in PyQt6 6.12: 20 000 dead slots cost 0.61 s; `disconnect()` on the same sender
+costs 0.0024 s). A serial full suite builds a full `GardenPlannerApp` per test,
+so the process-wide senders `PlantListStore.changed` (~94 connections per built
+app: panels, search dialog and gallery tiles), `UnitsNotifier.changed`/`profile_changed`
+(~12 per app) and `PlantRegionState.changed` (every gallery dropdown, global search and
+search dialog; #1250) accumulated hundreds of
+thousands of dead entries. The timeout did not land in a waiting test: the
+first delete after an emit in `tests/integration/test_plant_lists.py` compacted
+the whole backlog inside `_reclaim_widgets`'s
+`sendPostedEvents(DeferredDelete)` and crossed pytest-timeout's 180 s guard;
+the same teardown timed out on different tests in two serial runs. The fix is
+`tests/teardown_signals.drop_process_signal_connections()` in
+`tests/conftest.py`, called in `_reclaim_widgets` AFTER
+`sendPostedEvents(DeferredDelete)` and the following `processEvents()`. It
+disconnects only the live process-wide senders (lazily imported modules, no
+sender created for the test), in linear time, leaving the sender objects intact
+so later widgets connect afresh. `PlantRegionState`'s session region/filter
+state is reset after every test so it cannot leak across a serial run. Do not
+raise the timeout or skip the test; the serial failure is a test-harness leak,
+not a slow test. `tests/unit/test_teardown_signals.py` pins the sender cleanup,
+the repeated cycle, the reset and the call after the flush. The issue's other
+serial-order failure, the pytest-qt message-handler assertion in
+`tests/ui/test_quick3d_host.py`, now checks that any pre-existing handler is
+none or pytest-qt's capture and that showing a host leaves that same handler
+installed; its source-reading meta-test is marked `guard`. The `test-perf` CI
+job runs both originally failing tests and the teardown tests together in one
+serial `pytest -n 0` process (`Run serial-order regression guard (#1262)`), pinned
+by a guard test in `tests/unit/test_teardown_signals.py`.
 
 ## 8.11 Security Scanning (SAST)
 
@@ -11068,6 +11121,34 @@ the species-free selected item remains the Create Custom target. Pinned through
 the real command-stack refresh by
 `tests/integration/test_apply_database_species.py::test_undo_species_assignment_clears_the_whole_profile_and_redo_restores_it`.
 
+**Calendar frost anchors (#1249, ADR-091, FR-TASK-10).** A species record may
+declare the optional key `anchor`, which applies to all of that record's week-offset
+calendar windows: `last_frost` (the default when the key is absent; a golden digest over
+the 161 bundled records without the key keeps all 190 of their windows byte-identical)
+or `first_frost`. A present blank, null or unknown value is refused by the loader and
+the catalogue schema test rather than silently read as last frost. `PlantSpeciesData`
+carries `anchor` (default `last_frost`), so a placed plant's snapshot reaches the task
+engine and phenology. `core/calendar_windows.py` measures a window only from its
+declared anchor date: a `first_frost` window uses the plan's stored
+`location.frost_dates.first_fall_frost` (`PlanState.first_frost` / `first_frost_mmdd`)
+and is absent when the plan has none — never re-measured from the last spring frost.
+The climate service and the manual location fields expose a first-fall frost date only
+when known (a lookup with none clears a stale field). The task engine
+(`services/task_generator.py`: `generate_calendar_tasks`, propagation plans,
+`generate_for_date_window`, `frost_anchor_years`), the planting calendar's Gantt
+(`ui/views/planting_calendar_view.py`), the 3D info card (`ui/view3d/info_card.py`)
+and phenology (`core/phenology.py`, through `calendar_anchor` on the 3D record only
+when `first_frost`; the info card treats malformed metadata as no calendar source) all
+follow the same anchor. The Arizona lower-desert re-anchoring — Okra and Butternut Squash on
+`last_frost`, Mustard Greens on `first_frost`, and Cowpea, Tepary Bean, Roselle and
+Jicama left calendar-less with `notes` stating their heat, monsoon or day-length limit —
+and its cited sources are in `resources/data/PROVENANCE.md`. Pinned by
+`tests/unit/test_calendar_anchor.py`, `tests/unit/test_arizona_species.py`,
+`tests/unit/test_task_windows_multi_anchor.py`,
+`tests/integration/test_calendar_anchor_workflow.py`,
+`tests/integration/test_arizona_prickly_pear.py` and
+`tests/ui/test_planting_calendar_view.py`.
+
 ### 8.31.1 Permanent controls and live-map/export lifecycle
 
 The date/time editors use native QDateEdit/QTimeEdit subclasses so their styling,
@@ -12026,11 +12107,16 @@ file holds one list:
   (built under `ui/operations/` or recorded in `tests/parity/observed_commands.json`). It
   exempts those constructions and only the pushes whose command is visibly built from one of
   them in that function (`cmd = ResizeItemCommand(...)`, then a push of `cmd`); any other push
-  there stays counted. The vertex
-  handles and the property table's in-place edits (`register_live_edit`, the name and text
-  commits) do not construct their command themselves (they get it from `geometry_apply.py` or
-  `property_command(...)`), and the curve edit pushes a class no operation pushes yet, so they
-  stay counted.
+  there stays counted. The property table's in-place edits (`register_live_edit`, the name
+  and text commits, `property_command(...)`) stay counted at their pushes. Since #1257 the
+  vertex handles and curve control-point handles no longer appear: a vertex drag release
+  (`commit_vertex_drag`), the midpoint click and the vertex menus run `set_vertex` /
+  `add_vertex` / `delete_vertex`, and a curve control-point drag release restores the old
+  geometry snapshot and runs `set_curve_geometry`; `curve_edits.register_curve_edit` is
+  deleted. Refusals map every code to translated status text through
+  `vertex_menu_refusal_messages` / `curve_handle_refusal_messages` (declared as
+  `geometry.VERTEX_MENU_CODES` / `geometry.CURVE_GEOMETRY_CODES`), and mouse gestures stay
+  outside G7 (they are not menu, connection or key entry points).
 
 There is no exemption table for parameters (owner decision, ADR-084 #814 addendum).
 
@@ -12081,7 +12167,10 @@ from the live-preview entries), so that row is unmet (TD-043) and burns down in 
 requests: G1 counts 34 constructions of 21 command classes and 26 pushes, G2 34 writes of 27
 kinds, after groups A and B below (it started from 60 and 36, 66, 48 and 38); G7 after groups C
 and B counts 42 actions and connections and 11 key tables, in the [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md) (it started from 378 actions and connections and
-57 key tables). What they are, by kind:
+57 key tables). After #1257 (measured 2026-12-14): G1 counts 31 constructions of 19 command
+classes and 16 pushes (`execute` 8, `register_applied` 8), G1 operation sites 8, G2 33
+writes of 27 kinds, and G7 is unchanged; the six live-preview exceptions are still the
+resize and rotate handles. What they are, by kind:
 
 - *A data-changing GUI action with NO operation* (16 of the 174 G1/G2 sites; none left): Set
   North Orientation, the saved camera tours (save, rename, delete), the Plant Grid tool's
@@ -12103,9 +12192,10 @@ and B counts 42 actions and connections and 11 key tables, in the [baseline snap
 - *Command factories that operations call* (`core/commands.py`, `core/guild_commands.py`,
   `ui/canvas/geometry_apply.py`, `ui/object_property_apply.py`): the construction is counted
   where it is written, though the push happens in the operation.
-- *Live drags* (vertex handles, drag constraints, the opacity slider): the item has already
-  changed and the command is registered at release; the six resize and rotate handles are the
-  listed `live_preview_exceptions`.
+- *Live drags*: the item has already changed at release. Since #1257 the vertex and curve
+  handles restore the pre-drag state and run `set_vertex` / `add_vertex` / `delete_vertex` /
+  `set_curve_geometry` (the constrained vertex drag calls `commit_vertex_drag`); the six
+  resize and rotate handles remain the listed `live_preview_exceptions`.
 - *G2 writes that are not plan actions*: the Preferences dialog's API keys and Agent API
   switches (never exposed to an agent, §8.19), a tool's memory of its last value, the window
   geometry, the project lifecycle inside load/save/new and autosave recovery, and the plant
@@ -12170,6 +12260,28 @@ finished their parity work, and each leaves a test behind rather than a comment:
   `create_object`, which refuses it (`test_a_locked_active_layer_refuses_and_resets_the_tool`).
   `test_a_degenerate_polyline_is_refused_and_resets_the_tool` pins the third branch: a
   shape `create_object` cannot build reaches the user as one sentence, and the tool resets.
+
+**Catalogue region metadata and the plan region on the agent surface (#1250, #1251, 2026-12-14).**
+`search_plant_catalog` gains an optional `region: str | None = None` (default off; omitted or
+null returns the same record set as before) and every `PlantMatch` gains the raw catalogue
+record's `regions` (empty when unscoped) and `region_match` (null when the plan has no region,
+otherwise whether the record lists the plan's region via `region_of(ctx.project_manager.location)`).
+A supplied known region filters before the limit through the UI's one
+`core.plant_regions.is_region_visible(record.get("regions"), region, True)` predicate; an
+unknown region is refused with `unknown_region` and `total` reports the filtered count.
+`set_garden_location` gains optional `region` / `region_source` arguments (`unknown_region`,
+`invalid_region_source` refusals), and the `GardenLocation` read model carries both keys
+additively. The published snapshot `tests/data/agent_api_surface.json` was regenerated
+additively (fields, optional parameter and descriptions only); no tool is renamed and no
+parity baseline count rises. The `search_plant_catalog` G5 scenario in
+`tests/parity/scenarios/network.py` adds variants for the region filter equal to the UI search,
+the plan-region `region_match`, unscoped records staying visible, and the unknown-region
+refusal; `tests/parity/scenarios/plan_setup.py` adds the user-region variant and both region
+refusals. Pinned also by `tests/unit/test_network_operations.py`,
+`tests/integration/test_agent_network_actions.py`,
+`tests/unit/test_garden_location_region_operation.py`,
+`tests/integration/test_agent_plan_setup.py` and
+`tests/unit/test_agent_api_surface.py`; see ADR-084's #1250/#1251 addendum and ADR-091.
 
 **Accepted asymmetry: a drawn polyline's snaps (#1259).** The tool passes
 `snap_contexts`, and no MCP tool can: the value is a list of live `SnapCandidate`s holding
@@ -12284,3 +12396,70 @@ loosen.
   (`scripts/make_sprite_resolution_golden.py`), the counts in `test_plant_art.py` and the
   harness figures quoted in the ADR and pitfall docs (`test_retracted_figures.py`) all derive
   from the species count; regenerate or update them in the same change.
+
+## 8.40 Plant regions: one advisory visibility rule (#1249–#1251, ADR-091, FR-PLANT-27, FR-AGENT-112)
+
+- **One rule, every surface.** `core/plant_regions.py` (Qt-free) owns the known region id
+  (`arizona_lower_desert`), the `derived`/`user`/`unset` sources and the one visibility
+  rule (`is_region_visible`, `region_matches`, `badge_regions`, `region_match`). Catalogue
+  search (`services/species_catalog.py`), the gallery (`ui/widgets/gallery_data.py`), the
+  plant search dialog, the global search field and the Agent API's `search_plant_catalog`
+  all call it; there is no second filter predicate.
+- **Never hidden by default.** All 164 bundled records remain visible and findable with
+  the filter off. A record whose `regions` is non-empty and does not match the plan's
+  region carries an informational badge naming the region; a matching record carries no
+  badge. Records without `regions` (the 123 temperate ones), custom species and
+  online-sourced species are unbadged. Badges never hide a record. Region display names
+  are translated data (`ui/plant_region_names.py`: `region_display_name`, `QT_TR_NOOP`
+  strings in context `PlantRegions`, an unknown id shows the translated "Unknown region",
+  never the raw id). `plan_region_label` applies the same translated "Unknown region" to
+  an unset or undetermined plan region; the Location dialog shows that read-only status
+  beside its region combo, and custom/online catalogue results are gated on their
+  `bundled` data source so a name collision never inherits a bundled region badge.
+- **Opt-in "My region only" filter.** Off by default, in the catalogue search dialog and
+  the gallery dropdown (the shared `ui/plant_region_state.py` session state keeps the two
+  widgets in sync and reruns the global search). It is session/UI state, not plan data,
+  not undoable and not an operation. With it on, only records matching the plan's region
+  and unscoped records remain; with no plan region only unscoped records remain.
+  Filtering runs before the result limit.
+- **The plan's region lives in the location dict.** Additive keys `region` (a known id,
+  or absent when unset) and `region_source` (`derived`, `user` or `unset`);
+  `build_location` / the `set_garden_location` operation add them, and `location_params` /
+  `location_view` carry them. Both arguments omitted stores a narrow coordinate-only
+  suggestion from `derive_region` (the low-desert polygon — never a USDA hardiness-zone
+  guess and never outside it) with source `derived`; an explicit region stores source
+  `user` unless given; `region_source="unset"` stores `region_source: unset` and no
+  `region` so reopening does not derive again. An unknown region is refused with
+  `unknown_region`, an invalid source with `invalid_region_source`. A legacy location
+  without the keys keeps its exact old shape, and `FILE_VERSION` stays 1.4. A plan
+  without a location stays unset; templates and bundled examples are never derived at
+  load time. The Location dialog offers Automatic from location, the region itself and
+  Not set; `ui/plant_region_state.py` mirrors the stored plan region at startup and on
+  `location_changed`.
+- **The uncertain/unset plan region shows "Unknown region".** `plan_region_label` returns
+  the translated unknown label for an unset or undetermined plan region; the Location dialog
+  shows the derived region name or "Unknown region" beside the automatic choice.
+- **`regions` stays catalogue-level.** `PlantSpeciesData` does not carry `regions` and no
+  placed-plant snapshot copies it: `merge_calendar_data`, `build_plant` and the species
+  commands strip catalogue-only region metadata; a badge looks the species up in the
+  bundled record only for bundled results (custom and online results stay unbadged).
+- **Agent API (FR-AGENT-112).** `search_plant_catalog` results carry `regions` (empty when
+  unscoped) and `region_match` (`null` when the plan has no region, otherwise whether the
+  record lists the plan's region); its optional `region` parameter is the same opt-in
+  filter off by default and refuses an unknown region with `unknown_region`.
+  `set_garden_location` gains optional `region` / `region_source` and the
+  `GardenLocation` read model carries both additively. See ADR-084's #1250/#1251 addendum.
+- **Pinned by:** `tests/unit/test_plant_regions.py`,
+  `tests/unit/test_plan_setup_region_persistence.py`,
+  `tests/unit/test_garden_location_region_operation.py`,
+  `tests/unit/test_plant_region_state.py`, `tests/unit/test_species_catalog_regions.py`,
+  `tests/unit/test_location_dialog.py`, `tests/ui/test_location_dialog.py`,
+  `tests/ui/test_gallery_regions.py`, `tests/ui/test_plant_search_dialog_regions.py`,
+  `tests/ui/test_plant_search_dialog_region_param.py`,
+  `tests/unit/test_network_operations.py`,
+  `tests/integration/test_agent_network_actions.py`,
+  `tests/integration/test_agent_plan_setup.py`,
+  `tests/integration/test_plant_regions_workflow.py` (real app: Location dialog ->
+  save/reopen -> catalogue and gallery; user override; bundled example/template unset)
+  and the G5 variants in `tests/parity/scenarios/network.py` and
+  `tests/parity/scenarios/plan_setup.py`.

@@ -126,6 +126,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             first_fall_frost: str | None = None,
             hardiness_zone: str | None = None,
             timezone: str | None = None,
+            region: str | None = None,
+            region_source: str | None = None,
         ) -> SetupWriteResult:
             """Set the plan's garden location (one undoable step).
 
@@ -136,11 +138,16 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
             Frost dates are 'MM-DD' text (for example '05-10'); '02-29' is accepted.
             timezone is an IANA name such as 'Europe/Berlin'; leave it out and the plan
-            follows the computer's zone. details.location reports what is stored.
+            follows the computer's zone. region is the advisory plant region id (for
+            example 'arizona_lower_desert'); when both region and region_source are left
+            out a narrow coordinate match stores region_source 'derived', and
+            region_source 'unset' stores no region. details.location reports what is
+            stored.
 
             Fails if latitude is outside -90..90 or longitude outside -180..180, if
             elevation_m is outside -9998..9000, if a frost date is not a real calendar
-            date, if timezone is unknown, or if the plan already has exactly that
+            date, if timezone is unknown, if region is not a known id, if region_source is
+            not 'derived', 'user' or 'unset', or if the plan already has exactly that
             location.
 
             Args:
@@ -151,6 +158,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 first_fall_frost: Average first fall frost, 'MM-DD'.
                 hardiness_zone: Hardiness zone label such as '7b'.
                 timezone: IANA time zone name.
+                region: Advisory plant region id, or leave out to derive.
+                region_source: 'derived', 'user' or 'unset'.
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call(
@@ -162,6 +171,8 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                     first_fall_frost=first_fall_frost,
                     hardiness_zone=hardiness_zone,
                     timezone=timezone,
+                    region=region,
+                    region_source=region_source,
                 )
             )
             return SetupWriteResult(**result)

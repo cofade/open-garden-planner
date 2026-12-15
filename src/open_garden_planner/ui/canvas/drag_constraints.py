@@ -552,43 +552,25 @@ class DragConstraints:
 
 
     def _enforce_after_vertex_drag(self) -> None:
-        """Re-enforce constraints after a polygon vertex drag.
+        """Commit a finished vertex drag through the ``set_vertex`` operation (#1257).
 
-        Runs the ANGLE constraint solver and re-aligns any intra-object PARALLEL
-        constraints, then bundles everything (original drag + all corrections) into
-        a single MultiVertexMoveCommand so Ctrl+Z reverts in one step.
+        The handle's release deferred its move here so the constraints could run
+        after Qt finished the gesture. The operation restores the pre-drag vertex
+        and applies the drag, the ANGLE/PARALLEL release corrections and a bed's
+        membership reconcile in ONE undo step, exactly as the tool does.
         """
         host = self._host
-
-        from open_garden_planner.core.commands import MultiVertexMoveCommand
-
         deferred = getattr(host, '_deferred_vertex_move', None)
         if deferred is None:
             return
         host._deferred_vertex_move = None
 
         item, vertex_index, old_pos, new_pos = deferred
-
-        corrections = self.apply_vertex_release_corrections(item, vertex_index)
-        # Collect the dragged item's vertex changes (original drag + solver +
-        # PARALLEL re-alignment). A deformable PARTNER's corrections are applied by
-        # the solve but not recorded here: a known undo gap pinned by #825
-        # (test_constrained_vertex_equivalence; the agent's vertex writes record them).
-        all_moves: list[Any] = [(item, vertex_index, old_pos, new_pos)]
-        all_moves.extend(
-            move for move in corrections if move[0] is item and move[1] != vertex_index
+        from open_garden_planner.ui.canvas.items.vertex_handles import (
+            commit_vertex_drag,
         )
 
-        cmd = MultiVertexMoveCommand(all_moves)
-        from open_garden_planner.core.commands import register_applied_with_membership
-
-        # A bed vertex drag can move its boundary away from / over plants: the
-        # link corrections belong to the same undo step (#443).
-        register_applied_with_membership(
-            host._canvas_scene, host.command_manager, cmd, item
-        )
-
-        host._canvas_scene.update_dimension_lines()
+        commit_vertex_drag(item, vertex_index, old_pos, new_pos)
 
 
     def apply_vertex_release_corrections(

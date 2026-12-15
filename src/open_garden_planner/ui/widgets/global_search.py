@@ -23,6 +23,7 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.tools import ToolType
 from open_garden_planner.ui.operations.binding import declare_key
+from open_garden_planner.ui.plant_region_state import plant_region_state
 from open_garden_planner.ui.widgets.gallery_data import (
     GalleryCategory,
     GalleryItem,
@@ -126,6 +127,11 @@ class GlobalSearchField(QLineEdit):
         app = QApplication.instance()
         if app is not None:
             app.focusChanged.connect(self._on_focus_changed)
+        plant_region_state.changed.connect(self._on_region_state_changed)
+
+    def _on_region_state_changed(self) -> None:
+        if self.hasFocus() or self._popup.isVisible():
+            self._on_text_changed(self.text())
 
     def _on_text_changed(self, text: str) -> None:
         needle = text.strip().lower()
@@ -136,7 +142,13 @@ class GlobalSearchField(QLineEdit):
         from open_garden_planner.ui.widgets.gallery_data import gallery_matches
 
         hits = [it for it in self._all_items if gallery_matches(
-            it, needle, layers=filters.layers, functions=filters.functions)][:MAX_RESULTS]
+            it,
+            needle,
+            layers=filters.layers,
+            functions=filters.functions,
+            plan_region=plant_region_state.plan_region,
+            my_region_only=plant_region_state.my_region_only,
+        )][:MAX_RESULTS]
         if not hits and not (filters.layers or filters.functions):
             self._popup.hide()
             return

@@ -23,6 +23,7 @@ from PyQt6.QtWidgets import QDialog, QInputDialog, QMessageBox
 
 from open_garden_planner.app.application import GardenPlannerApp
 from open_garden_planner.app.settings import get_settings
+from open_garden_planner.core.plant_regions import ARIZONA_LOWER_DESERT
 from open_garden_planner.ui.canvas.items import BackgroundImageItem
 from tests.agent_api_helpers import start_server
 from tests.integration.test_agent_api_writes import TOKEN, _run
@@ -121,6 +122,65 @@ def test_set_location_dialog_is_one_undo_step(
     window._on_set_location()
     depth = _depth(window)
     window._on_set_location()
+    assert _depth(window) == depth
+
+
+def test_set_garden_location_region_params_round_trip_and_one_undo(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    """#1250: the region params pass through the MCP tool to the one undo step."""
+    pm = window._project_manager
+    depth = _depth(window)
+
+    async def calls(session: Any, out: dict[str, Any]) -> None:
+        phoenix = {
+            "latitude": 33.4484,
+            "longitude": -112.074,
+            "last_spring_frost": "02-15",
+        }
+        derived = await session.call_tool("set_garden_location", phoenix)
+        out["derived"] = derived.structuredContent
+        out["derived_stored"] = dict(pm.location or {})
+        out["derived_depth"] = _depth(window)
+        user = await session.call_tool(
+            "set_garden_location",
+            {**phoenix, "region": ARIZONA_LOWER_DESERT, "region_source": "user"},
+        )
+        out["user"] = user.structuredContent
+        out["user_stored"] = dict(pm.location or {})
+        out["read"] = (await session.call_tool("get_garden_location", {})).structuredContent
+        out["bad_region"] = await session.call_tool(
+            "set_garden_location",
+            {**phoenix, "region": "moon", "region_source": "user"},
+        )
+        out["bad_source"] = await session.call_tool(
+            "set_garden_location",
+            {**phoenix, "region": ARIZONA_LOWER_DESERT, "region_source": "guessed"},
+        )
+        out["undo_one"] = (await session.call_tool("undo", {})).structuredContent
+        out["after_one"] = dict(pm.location or {})
+        out["undo_two"] = (await session.call_tool("undo", {})).structuredContent
+        out["after_two"] = pm.location
+
+    out = _session(window, qtbot, calls)
+
+    assert out["derived"]["action"] == "set_garden_location"
+    assert out["derived_stored"]["region"] == ARIZONA_LOWER_DESERT
+    assert out["derived_stored"]["region_source"] == "derived"
+    assert out["derived_depth"] == depth + 1
+    assert out["user"]["details"]["location"]["region"] == ARIZONA_LOWER_DESERT
+    assert out["user"]["details"]["location"]["region_source"] == "user"
+    assert out["user_stored"]["region"] == ARIZONA_LOWER_DESERT
+    assert out["user_stored"]["region_source"] == "user"
+    assert out["read"]["location"]["region"] == ARIZONA_LOWER_DESERT
+    assert out["read"]["location"]["region_source"] == "user"
+    assert out["bad_region"].isError and "region must be one of" in out["bad_region"].content[0].text
+    assert out["bad_source"].isError
+    assert "region_source must be" in out["bad_source"].content[0].text
+    assert out["undo_one"]["command_description"] == "Set garden location"
+    assert out["after_one"] == out["derived_stored"]
+    assert out["undo_two"]["command_description"] == "Set garden location"
+    assert out["after_two"] is None
     assert _depth(window) == depth
 
 

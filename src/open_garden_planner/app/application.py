@@ -225,6 +225,10 @@ class GardenPlannerApp(QMainWindow):
         self._project_manager.project_changed.connect(self._update_window_title)
         self._project_manager.dirty_changed.connect(self._update_window_title)
         self._project_manager.location_changed.connect(self._on_location_changed)
+        from open_garden_planner.core.plant_regions import region_of
+        from open_garden_planner.ui.plant_region_state import plant_region_state
+
+        plant_region_state.set_plan_region(region_of(self._project_manager.location))
         self._project_manager.crop_rotation_changed.connect(self._on_crop_rotation_changed)
         self._project_manager.season_changed.connect(self._on_season_changed)
 
@@ -5756,13 +5760,18 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_search_plant_database(self) -> None:
         """Handle Search Plant Database action."""
+        from open_garden_planner.core.plant_regions import region_of
         from open_garden_planner.services import PlantAPIManager
         from open_garden_planner.ui.dialogs import PlantSearchDialog
 
         # Preferences credentials with environment fallback (one factory).
         api_manager = PlantAPIManager.from_settings()
 
-        dialog = PlantSearchDialog(api_manager, self)
+        dialog = PlantSearchDialog(
+            api_manager,
+            self,
+            plan_region=region_of(self._project_manager.location),
+        )
         if dialog.exec():
             # User selected a plant species
             plant_data = dialog.selected_plant
@@ -7146,7 +7155,11 @@ class GardenPlannerApp(QMainWindow):
         dialog.exec()
 
     def _on_location_changed(self, location: object) -> None:
-        """Update the location label in the status bar."""
+        """Update the location label and the session's plant region."""
+        from open_garden_planner.core.plant_regions import region_of
+        from open_garden_planner.ui.plant_region_state import plant_region_state
+
+        plant_region_state.set_plan_region(region_of(location))
         place = plan_place(location)
         if place is None:
             self.location_label.setText(self.tr("No location set"))

@@ -207,6 +207,12 @@ def build_species_command(
     if isinstance(existing, dict):
         old_species = existing
 
+    # ``regions`` is catalogue-level advisory metadata; a placed-plant snapshot
+    # never copies it (#1250, ADR-091). All callers of this command pass their
+    # species record through here, so enforce the boundary once.
+    species_dict = dict(species_dict)
+    species_dict.pop("regions", None)
+
     old_override = getattr(plant_item, "spacing_radius_cm", None)
     old_radius = getattr(plant_item, "radius", None)
 

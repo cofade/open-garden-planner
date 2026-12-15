@@ -38,6 +38,11 @@ from open_garden_planner.core.calendar_windows import calendar_windows as calend
 from open_garden_planner.core.frost_dates import parse_frost
 from open_garden_planner.core.measurement_display import temperature_text
 from open_garden_planner.core.plan_timeline import instance_date, plant_present
+from open_garden_planner.models.plant_data import (
+    DEFAULT_FROST_ANCHOR,
+    FROST_ANCHOR_FIRST,
+    parse_frost_anchor,
+)
 from open_garden_planner.models.propagation import PropagationPlan, compute_propagation_plan
 from open_garden_planner.models.succession import SuccessionPlan
 from open_garden_planner.models.task import (
@@ -93,6 +98,12 @@ class PlantRowInput:
     harvest_start: int | None = None
     harvest_end: int | None = None
     removal_date: datetime.date | None = None
+    #: The record's frost anchor (``last_frost`` default or ``first_frost``).
+    anchor: str = DEFAULT_FROST_ANCHOR
+
+    def __post_init__(self) -> None:
+        # Refuse an unknown/blank anchor at construction, never read it as last frost.
+        parse_frost_anchor(self.anchor)
 
 
 @dataclass(frozen=True)
@@ -133,6 +144,12 @@ class PlanState:
     # like a 03-01 one in EVERY year, leap years included. The anchor-year loop
     # must parse the value the plan actually stores.
     last_frost_mmdd: str | None = None
+    # The plan's resolved FIRST frost (its stored ``first_fall_frost`` for the
+    # calendar year) and the stored 'MM-DD' mirroring ``last_frost_mmdd`` (#1249).
+    # A record anchored ``first_frost`` measures from this date; when it is None
+    # its windows are absent, never re-anchored on ``last_frost``.
+    first_frost: datetime.date | None = None
+    first_frost_mmdd: str | None = None
     plant_rows: tuple[PlantRowInput, ...] = ()
     prop_plans: dict[str, PropagationPlan] = field(default_factory=dict)
     beds: tuple[BedInput, ...] = ()
@@ -221,8 +238,8 @@ def make_calendar_task_id(species_key: str, task_type: str, year: int) -> str:
 # ── Generators ───────────────────────────────────────────────────────────────
 
 def generate_calendar_tasks(state: PlanState) -> list[Task]:
-    """Calendar tasks from species week-offsets + the last-frost date."""
-    if state.last_frost is None:
+    """Calendar tasks from species week-offsets + the plan's frost anchor dates."""
+    if state.last_frost is None and state.first_frost is None:
         return []
     last_frost = state.last_frost
     tasks: list[Task] = []
@@ -232,7 +249,8 @@ def generate_calendar_tasks(state: PlanState) -> list[Task]:
         if state.actionable_only and removed is not None and state.today >= removed:
             continue
         for task_type, start, end in calendar_windows(
-                functools.partial(getattr, row), last_frost):
+                functools.partial(getattr, row), last_frost,
+                first_frost=state.first_frost, anchor=row.anchor):
             if removed is not None:
                 if start >= removed:
                     continue
@@ -536,11 +554,15 @@ def build_plan_state(
     year = today.year if year is None else year
 
     last_frost: datetime.date | None = None
+    first_frost: datetime.date | None = None
     location = project_manager.location or {}
     frost_dates = location.get("frost_dates") or {}
     lsf = frost_dates.get("last_spring_frost")
     if lsf:
         last_frost = _parse_frost(lsf, year)
+    fff = frost_dates.get("first_fall_frost")
+    if fff:
+        first_frost = _parse_frost(fff, year)
 
     all_items = list(scene.items()) if scene is not None else []
     items_by_id = {
@@ -589,6 +611,7 @@ def build_plan_state(
                         harvest_start=sp.harvest_start,
                         harvest_end=sp.harvest_end,
                         removal_date=removed,
+                        anchor=sp.anchor,
                     ))
         if is_bed_type(object_type):
             bed_id = str(getattr(item, "item_id", ""))
@@ -614,8 +637,11 @@ def build_plan_state(
         store = get_seed_inventory()
         seed_packets = {key: store.get(packet_id) for key, packet_id in seed_links.items()}
         prop_plans = (
-            build_propagation_plans(propagation_species, last_frost, overrides, seed_packets)
-            if last_frost is not None else {}
+            build_propagation_plans(
+                propagation_species, last_frost, overrides, seed_packets,
+                first_frost=first_frost,
+            )
+            if last_frost is not None or first_frost is not None else {}
         )
 
     return PlanState(
@@ -623,6 +649,8 @@ def build_plan_state(
         year=year,
         last_frost=last_frost,
         last_frost_mmdd=lsf if last_frost is not None else None,
+        first_frost=first_frost,
+        first_frost_mmdd=fff if first_frost is not None else None,
         plant_rows=tuple(plant_rows),
         prop_plans=dict(prop_plans or {}),
         beds=tuple(beds),
@@ -638,21 +666,28 @@ def build_plan_state(
 
 
 def build_propagation_plans(
-    species: dict[str, Any], last_frost: datetime.date,
+    species: dict[str, Any], last_frost: datetime.date | None,
     overrides: dict[str, dict], seed_packets: dict[str, Any],
+    *, first_frost: datetime.date | None = None,
 ) -> dict[str, PropagationPlan]:
     """The shared GUI/agent propagation calculator, with resolved seed data.
 
     Reads only its inputs. Absolute user overrides keep their dates; generated
-    steps follow the requested year's frost date. No widgets or inventory I/O.
+    steps follow the species record's own frost anchor in the requested year: a
+    ``first_frost`` record with no first-frost date yields no generated plan.
+    No widgets or inventory I/O.
     """
     plans: dict[str, PropagationPlan] = {}
     for key, sp in species.items():
         if sp.indoor_sow_start is None or sp.transplant_start is None:
             continue
-        sow_start = last_frost + datetime.timedelta(weeks=sp.indoor_sow_start)
+        anchor = parse_frost_anchor(getattr(sp, "anchor", DEFAULT_FROST_ANCHOR))
+        base_frost = first_frost if anchor == FROST_ANCHOR_FIRST else last_frost
+        if base_frost is None:
+            continue
+        sow_start = base_frost + datetime.timedelta(weeks=sp.indoor_sow_start)
         sow_end = (
-            last_frost + datetime.timedelta(weeks=sp.indoor_sow_end)
+            base_frost + datetime.timedelta(weeks=sp.indoor_sow_end)
             if sp.indoor_sow_end is not None else sow_start + datetime.timedelta(days=14)
         )
         germ_min, germ_max = sp.days_to_germination_min, sp.days_to_germination_max
@@ -664,7 +699,7 @@ def build_propagation_plans(
                 germ_max = packet.germination_days_max
         plans[key] = compute_propagation_plan(
             species_key=key, sow_start=sow_start, sow_end=sow_end,
-            transplant_date=last_frost + datetime.timedelta(weeks=sp.transplant_start),
+            transplant_date=base_frost + datetime.timedelta(weeks=sp.transplant_start),
             germination_days_min=germ_min, germination_days_max=germ_max,
             prick_out_after_days=sp.prick_out_after_days, harden_off_days=sp.harden_off_days,
             overrides=overrides.get(key, {}),
@@ -689,6 +724,13 @@ def stored_frost_mmdd(state: PlanState) -> str:
     return state.last_frost.strftime("%m-%d") if state.last_frost else ""
 
 
+def stored_first_frost_mmdd(state: PlanState) -> str:
+    """The stored ``'MM-DD'`` first-frost date, mirroring :func:`stored_frost_mmdd`."""
+    if state.first_frost_mmdd:
+        return state.first_frost_mmdd
+    return state.first_frost.strftime("%m-%d") if state.first_frost else ""
+
+
 def frost_anchor_years(
     state: PlanState, start: datetime.date, end: datetime.date,
 ) -> list[int]:
@@ -705,29 +747,43 @@ def frost_anchor_years(
 
     The range is derived from the generated windows themselves (including
     propagation steps), never from a hand-written offset constant, so it stays
-    correct when the bundled data changes.
+    correct when the bundled data changes. Each record's offsets are measured
+    from its own declared anchor (``last_frost`` or ``first_frost``), and an
+    anchor with no date on this plan contributes no years.
     """
-    from dataclasses import replace
-
     first_year, last_year = start.year, end.year
-    if state.last_frost is None:
+    if state.last_frost is None and state.first_frost is None:
         return [first_year] if first_year == last_year else list(range(first_year, last_year + 1))
 
-    template = replace(state, actionable_only=False)
-    relative_tasks = generate_calendar_tasks(template)
+    offsets: list[int] = []
+    for row in state.plant_rows:
+        anchor = parse_frost_anchor(row.anchor)
+        base = state.first_frost if anchor == FROST_ANCHOR_FIRST else state.last_frost
+        if base is None:
+            continue
+        for _task_type, window_start, window_end in calendar_windows(
+                functools.partial(getattr, row), state.last_frost,
+                first_frost=state.first_frost, anchor=anchor):
+            offsets.append((window_start - base).days)
+            offsets.append((window_end - base).days)
     if state.propagation_species:
-        relative_tasks += generate_propagation_tasks(replace(
-            template, prop_plans=build_propagation_plans(
-                state.propagation_species, state.last_frost, {},
-                state.propagation_seed_packets,
-            ),
-        ))
-    offsets = [
-        (date - state.last_frost).days
-        for task in relative_tasks
-        for date in (task.start_date, task.end_date)
-        if date is not None
-    ]
+        plans = build_propagation_plans(
+            state.propagation_species, state.last_frost, {},
+            state.propagation_seed_packets, first_frost=state.first_frost,
+        )
+        for key, sp in state.propagation_species.items():
+            plan = plans.get(key)
+            if plan is None:
+                continue
+            anchor = parse_frost_anchor(getattr(sp, "anchor", DEFAULT_FROST_ANCHOR))
+            base = state.first_frost if anchor == FROST_ANCHOR_FIRST else state.last_frost
+            if base is None:
+                continue
+            for step_id in _PROPAGATION_STEP_IDS:
+                step = plan.get_step(step_id)
+                if step is not None:
+                    offsets.append((step.start_date - base).days)
+                    offsets.append((step.end_date - base).days)
     if offsets:
         first_year = min(first_year, (start - datetime.timedelta(days=max(offsets))).year)
         last_year = max(last_year, (end - datetime.timedelta(days=min(offsets))).year)
@@ -758,15 +814,21 @@ def generate_for_date_window(
             _parse_frost(stored_frost_mmdd(state), year)
             if state.last_frost is not None else None
         )
+        first_frost = (
+            _parse_frost(stored_first_frost_mmdd(state), year)
+            if state.first_frost is not None else None
+        )
         prop_plans = state.prop_plans
         if state.propagation_species:
             prop_plans = (
                 build_propagation_plans(
                     state.propagation_species, last_frost, state.propagation_overrides,
-                    state.propagation_seed_packets,
-                ) if last_frost is not None else {}
+                    state.propagation_seed_packets, first_frost=first_frost,
+                ) if last_frost is not None or first_frost is not None else {}
             )
-        for task in generate_all(replace(state, year=year, last_frost=last_frost, prop_plans=prop_plans)):
+        for task in generate_all(replace(
+                state, year=year, last_frost=last_frost, first_frost=first_frost,
+                prop_plans=prop_plans)):
             task_start = task.start_date or task.end_date
             task_end = task.end_date or task.start_date
             if task_start is not None and task_end is not None and (task_end < start or task_start > end):
@@ -812,7 +874,7 @@ def generate_actionable_for_surface(
     before this function ever ran. Callers that want the raw dated schedule use
     :func:`generate_for_date_window`.
     """
-    if state.last_frost is None:
+    if state.last_frost is None and state.first_frost is None:
         # No frost anchor: the non-relative generators (manual, succession, soil,
         # frost alerts) are still worth listing, and they carry absolute dates.
         return generate_all(state)
@@ -903,17 +965,24 @@ def propagate_plans_by_anchor(
     year. The agent already rebuilt plans per anchor year; this is that same
     derivation exposed for the GUI.
     """
-    if state.last_frost is None:
+    if state.last_frost is None and state.first_frost is None:
         return {}
     anchor_years = years if years is not None else [state.year]
     result: dict[tuple[str, int], PropagationPlan] = {}
     for year in anchor_years:
-        last_frost = _parse_frost(stored_frost_mmdd(state), year)
-        if last_frost is None:
+        last_frost = (
+            _parse_frost(stored_frost_mmdd(state), year)
+            if state.last_frost is not None else None
+        )
+        first_frost = (
+            _parse_frost(stored_first_frost_mmdd(state), year)
+            if state.first_frost is not None else None
+        )
+        if last_frost is None and first_frost is None:
             continue
         for key, plan in build_propagation_plans(
             state.propagation_species, last_frost, state.propagation_overrides,
-            state.propagation_seed_packets,
+            state.propagation_seed_packets, first_frost=first_frost,
         ).items():
             result.setdefault((key, year), plan)
     return result

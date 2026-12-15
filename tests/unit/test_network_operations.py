@@ -138,7 +138,9 @@ def test_the_catalog_search_reads_the_contexts_custom_plants(qtbot: Any) -> None
                 scientific_name="Zzyzxia injecta", common_name="Injected plant",
                 data_source="custom", source_id="custom-1"))]
 
-    context = OpContext(SimpleNamespace(plant_library=_Library()))
+    context = OpContext(SimpleNamespace(
+        plant_library=_Library(), _project_manager=ProjectManager()
+    ))
     found = search_plant_catalog(context, text="zzyzxia")
     assert [match["scientific_name"] for match in found["results"]] == ["Zzyzxia injecta"]
 
@@ -149,6 +151,81 @@ def test_the_catalog_search_is_offline_and_honours_the_limit(ctx: OpContext) -> 
     hit = result["results"][0]
     assert "Solanum lycopersicum" in hit["scientific_name"]
     assert hit["source"] in ("bundled", "custom", "")
+    assert hit["regions"] == [] and hit["region_match"] is None
+
+
+def test_the_catalog_search_reports_regions_and_the_plan_match(ctx: OpContext) -> None:
+    from open_garden_planner.core.plant_regions import ARIZONA_LOWER_DESERT
+    from open_garden_planner.ui.operations.plan_setup import set_garden_location
+
+    no_plan_region = search_plant_catalog(ctx, text="okra")
+    [okra] = [m for m in no_plan_region["results"] if "Abelmoschus" in m["scientific_name"]]
+    assert okra["regions"] == [ARIZONA_LOWER_DESERT]
+    assert okra["region_match"] is None
+
+    set_garden_location(
+        ctx, latitude=33.4484, longitude=-112.074,
+        region=ARIZONA_LOWER_DESERT, region_source="user",
+    )
+    okra = next(
+        m for m in search_plant_catalog(ctx, text="okra")["results"]
+        if "Abelmoschus" in m["scientific_name"]
+    )
+    assert okra["regions"] == [ARIZONA_LOWER_DESERT] and okra["region_match"] is True
+    tomato = search_plant_catalog(ctx, text="tomato", limit=1)["results"][0]
+    assert tomato["regions"] == [] and tomato["region_match"] is False
+
+
+def test_the_region_filter_matches_the_ui_and_never_drops_unscoped_records(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from open_garden_planner.core.plant_regions import ARIZONA_LOWER_DESERT
+    from open_garden_planner.services import species_catalog
+    from open_garden_planner.services.species_catalog import search_offline
+
+    raw = {
+        "alpha testus": {
+            "scientific_name": "Alpha testus", "common_name": "Alpha Test",
+            "data_source": "bundled", "regions": [ARIZONA_LOWER_DESERT],
+        },
+        "beta testus": {
+            "scientific_name": "Beta testus", "common_name": "Beta Test",
+            "data_source": "bundled", "regions": ["another_region"],
+        },
+        "gamma testus": {
+            "scientific_name": "Gamma testus", "common_name": "Gamma Test",
+            "data_source": "bundled",
+        },
+    }
+    def fake_offline_catalog(library: Any = None) -> dict[str, dict[str, Any]]:
+        del library
+        return raw
+
+    monkeypatch.setattr(species_catalog, "offline_catalog", fake_offline_catalog)
+
+    ui_names = [
+        record.scientific_name for record in search_offline(
+            "testus", plan_region=ARIZONA_LOWER_DESERT, my_region_only=True
+        )
+    ]
+    filtered = search_plant_catalog(
+        ctx, text="testus", region=ARIZONA_LOWER_DESERT
+    )
+    names = [match["scientific_name"] for match in filtered["results"]]
+    assert names == ui_names == ["Alpha testus", "Gamma testus"]
+    assert filtered["total"] == 2, "an unscoped record is never filtered out"
+    assert "Beta testus" not in names, "a record scoped elsewhere is filtered out"
+
+    limited = search_plant_catalog(
+        ctx, text="testus", region=ARIZONA_LOWER_DESERT, limit=1
+    )
+    assert limited["total"] == 2 and len(limited["results"]) == 1
+
+    unfiltered = search_plant_catalog(ctx, text="testus")
+    assert [m["scientific_name"] for m in unfiltered["results"]] == [
+        "Alpha testus", "Beta testus", "Gamma testus"
+    ]
+    assert all(m["region_match"] is None for m in unfiltered["results"])
 
 
 @pytest.mark.parametrize(("kwargs", "code"), [
@@ -156,6 +233,9 @@ def test_the_catalog_search_is_offline_and_honours_the_limit(ctx: OpContext) -> 
     ({"text": "tomato", "limit": 0}, "invalid_limit"),
     ({"text": "tomato", "limit": 201}, "invalid_limit"),
     ({"text": "tomato", "limit": True}, "invalid_limit"),
+    ({"text": "tomato", "region": "moon"}, "unknown_region"),
+    ({"text": "tomato", "region": ""}, "unknown_region"),
+    ({"text": "tomato", "region": 7}, "unknown_region"),
 ])
 def test_the_catalog_search_refuses(ctx: OpContext, kwargs: dict[str, Any], code: str) -> None:
     _refused(code, search_plant_catalog, ctx, **kwargs)

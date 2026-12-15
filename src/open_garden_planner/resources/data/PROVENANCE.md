@@ -31,7 +31,7 @@ Each file carries:
 
 | file | sources |
 | ---- | ------- |
-| `plant_species.json` | RHS, Cornell, Kew, USDA/GRIN, UMN, OSU; the five #940 records (Japanese maple, bamboo, Miscanthus, windmill palm, grape vine) from general horticultural knowledge, curated in-repo, no text copied; the 41 Arizona lower-desert records (#1042) hand-compiled in-repo; their pH, hardiness, mature size, water, pollination and maturity fields were checked in #1199 and are cited per species or listed as uncertain, **everything else is not verified against a cited reference** (see below), their nitrogen-fixer functions cited per species |
+| `plant_species.json` | RHS, Cornell, Kew, USDA/GRIN, UMN, OSU; the five #940 records (Japanese maple, bamboo, Miscanthus, windmill palm, grape vine) from general horticultural knowledge, curated in-repo, no text copied; the 41 Arizona lower-desert records (#1042) hand-compiled in-repo; their pH, hardiness, mature size, water, pollination and maturity fields were checked in #1199 and are cited per species or listed as uncertain; calendar timing for the three re-anchored records (#1249 Phase 2) is cited below, and the four calendar-less records state their heat, day-length or monsoon limit in `notes`; **everything else is not verified against a cited reference** (see below), their nitrogen-fixer functions cited per species |
 | `tests/data/usda_plantlst_extract.txt` | test fixture, not shipped: the header line and 172 rows of USDA NRCS's PLANTS Complete Checklist (`plantlst.txt`, the copy fetched on 2026-11-29): the rows whose names (accepted or synonym) match a record of `plant_species.json`, the accepted rows those point to, and the named resolution regression row `ACWR3` (the author-abbreviation case). US government data, public domain; cite USDA, NRCS. The PLANTS Database, https://plants.usda.gov |
 | `companion_planting.json` | RHS, Riotte, Rodale |
 | `seed_viability.json` | OSU, Johnny's Selected Seeds, Mother Earth News, RHS |
@@ -279,15 +279,103 @@ record may also carry pre-existing non-scope flags such as `min_height_cm` or
 | Bauhinia variegata | hardiness_zone_min=ASU, hardiness_zone_max=ASU, max_height_cm=ASU, max_spread_cm=ASU, water_needs=UAA |
 | Azadirachta indica | max_height_cm=UAA, max_spread_cm=UAA, water_needs=UAA |
 
-**Calendars.** Nothing reads `regions` (ADR-014 addendum, 2026-12-06), so a record's
-frost-relative sowing and harvest weeks apply in every climate. Windows written for the
-Phoenix-area last frost (about 10 February) that do not hold for a temperate last frost were
-removed from all seven records that had one: okra, cowpea, tepary bean (monsoon-sown),
-roselle (short-day), jicama (long short-day season), mustard greens (autumn-sown) and
-butternut squash (its harvest started before its own stated maturity under the
-frost-relative reading). Their `notes` say why. The non-calendar crop facts (days to
-germination and maturity, germination temperature, seed depth) were kept, so no Arizona
-record carries a sowing or harvest week.
+**Calendars.** Nothing reads `regions` (ADR-014 addendum, 2026-12-06; ADR-091), so a
+record's frost-anchored sowing and harvest weeks apply in every climate from the plan's own
+frost dates. Windows written for the Phoenix-area last frost (about 10 February) that did not
+hold for a temperate last frost were removed in PR #1196 from all seven records that had
+one: okra, cowpea, tepary bean (monsoon-sown), roselle (short-day), jicama (long short-day
+season), mustard greens (autumn-sown) and butternut squash (its harvest started before its
+own stated maturity under the frost-relative reading). The non-calendar crop facts (days to
+germination and maturity, germination temperature, seed depth) were kept.
+
+### Calendar timing re-anchor (#1249 Phase 2, 2026-12-14)
+
+The seven records were re-reviewed against local frost and heat constraints before any
+window returned (ADR-091, FR-TASK-10). Offsets are whole weeks from the plan's own frost
+date, never from a named region; every re-anchored record declares `anchor` explicitly.
+
+Local frost references and the Mesa tension: the derivations and tests use the paired Mesa
+averages in University of Arizona Cooperative Extension AZ1222, *Protecting a Citrus Tree
+from Cold*, Table 1
+(https://extension.arizona.edu/sites/extension.arizona.edu/files/pubs/az1222.pdf):
+last spring frost 26 February, first fall frost 27 November. AZ1002, *Frost Protection*
+(https://extension.arizona.edu/sites/default/files/2024-08/az1002.pdf), gives the Maricopa
+County range (last frost 7 February at central Phoenix to 3 April at Mesa; first frost
+21 November to 12 December), so its Mesa last-frost value (3 April) differs from AZ1222's
+26 February. Both are acknowledged rather than silently conflated: the Butternut and
+Mustard derivations use AZ1222's single station-paired Mesa row (26 February / 27 November)
+because both dates come from one table, 26 February makes Butternut's 1-2 weeks after last
+frost land on 5-12 March, inside az1005's March Maricopa sowing marks, and 27 November lies
+inside AZ1002's Maricopa first-frost range. The week offsets themselves come from the cited
+frost-relative rules (Okra, Butternut) or calendar dates (Mustard) and are applied to
+whatever frost date the plan stores; a plan carrying AZ1002's 3 April Mesa date gets the
+same offsets shifted later, not a hidden fixed date.
+
+**Re-anchored (three records; windows restored):**
+
+- **Okra** (`Abelmoschus esculentus`), `anchor: last_frost`: `direct_sow_start=2`,
+  `direct_sow_end=3`, `harvest_start=12`, `harvest_end=17`. The University of Arizona
+  Cooperative Extension *Okra* fact sheet says "plant in spring 2 to 3 weeks after all
+  danger of frost has passed" (and a fall crop at least 3 months before first fall frost,
+  which the single `last_frost` anchor does not represent). Harvest offsets extend the
+  sowing window by the record's AZ1005-cited 70-100 days to maturity: `2 + 10 = 12` and
+  `3 + 14.3 = 17.3`, rounded to 17 weeks.
+- **Butternut Squash** (`Cucurbita moschata`), `anchor: last_frost`: `direct_sow_start=1`,
+  `direct_sow_end=2`, `harvest_start=14`, `harvest_end=19`. University of Arizona
+  Cooperative Extension *Vegetable Planting and Harvest Times - 3000 to 6000ft Elevations*
+  (Bulletin #30, 2025) lists winter squash as 1-2 weeks after last spring frost and harvest
+  before frost; the *Winter Squash* fact sheet says seedlings are damaged by frost and the
+  crop is harvested before heavy frost. At Mesa's 26 February last frost those dates
+  (5-12 March) sit inside az1005's Maricopa March sowing marks; az1005 gives 90-120 days to
+  maturity, so harvest offsets are `1 + 12.9 = 13.9` -> 14 and `2 + 17.1 = 19.1` -> 19
+  weeks. Only the spring window is anchored; the low-desert late-summer sowing is
+  heat-timed and not represented.
+- **Mustard Greens** (`Brassica juncea`), `anchor: first_frost`: `direct_sow_start=-11`,
+  `direct_sow_end=-3`, `harvest_start=-6`, `harvest_end=4`. az1005 lists mustard (35-45
+  days) direct-sown in the autumn/winter cool season (15 August-15 December, plus January
+  to mid-February); az1435 *Ten Steps to a Successful Vegetable Garden* lists 1 September
+  to 1 January for the 1,000-2,000 ft elevations (Mesa/Phoenix). Only the autumn-sown
+  interval is anchored: at Mesa's 27 November first frost the offsets land 11 September
+  to 6 November for sowing and 16 October to 25 December for harvest (35 days = 5 weeks;
+  45 days rounded up to 7 weeks, so `-3 + 7 = 4`). In a temperate plan with an October first
+  frost the sowing lands in July-September (30 July to 24 September at the 15 October first
+  frost the test uses), never November-January. The low-desert mid-winter succession is
+  season-timed and not represented.
+
+**Left calendar-less (four records; no window, `notes` state why):**
+
+- **Cowpea** (`Vigna unguiculata`): az1005 marks blackeyed peas direct-sown from 1 April
+  to 15 August (90-120 days), and az1519 *Summer Cover Crop Use in Arizona Vegetable
+  Production Systems* describes cowpea as a heat- and drought-tolerant warm-season summer
+  legume (March-September growing period at Maricopa). That long window is set by warm soil
+  and summer heat; it does not map to one last- or first-frost interval, and narrowing it
+  to a frost-relative window would invent timing.
+- **Tepary Bean** (`Phaseolus acutifolius`): the USDA NRCS Plant Guide (Wolf, M. 2018,
+  Tucson Plant Materials Center) says tepary is traditionally sown at the start of monsoon
+  rains (mid-June to mid-July), earlier only with supplemental irrigation; its timing is
+  set by monsoon rain and summer heat, not by frost.
+- **Roselle** (`Hibiscus sabdariffa`): az1005 has no roselle row. NC State Extension Plant
+  Toolbox, *Hibiscus sabdariffa* (page now titled *Sabdariffa gossypiifolia*;
+  https://plants.ces.ncsu.edu/plants/hibiscus-sabdariffa/), UF/IFAS Gardening Solutions,
+  *Roselle* (https://gardeningsolutions.ifas.ufl.edu/plants/edibles/vegetables/roselle/) and
+  UF/IFAS Pasco County Extension, *Heat-Tolerant Edibles for the Summer: Roselle*
+  (https://blogs.ifas.ufl.edu/pascoco/2026/06/11/heat-tolerant-edibles-for-the-summer-home-garden)
+  describe roselle as a short-day plant needing a long warm season, blooming as days
+  shorten and cold-sensitive/damaged below about 40 F; its timing is day-length- and
+  heat-limited, not frost-anchored. The record's maturity fields stay 90-120 days; no
+  separate season-length day count is asserted here.
+- **Jicama** (`Pachyrhizus erosus`): the current az1005 table has no jicama row. UC ANR
+  Small Farms Network says a long warm growing season under relatively short day length is
+  required for tuber development; USU Extension *Jicama in the Garden* (2019) says it
+  needs a long frost-free period, is damaged below 50 F and is harvested before the soil
+  freezes. Its low-desert timing is a long warm-season and photoperiod constraint, not one
+  frost anchor. The record's maturity fields stay marked uncertain; no season-length day
+  count is asserted here.
+
+Pinned by `tests/unit/test_arizona_species.py` (exact offsets, anchors and blank notes),
+`tests/unit/test_calendar_anchor.py` (season/date assertions in a Mesa-like Phoenix plan
+and a temperate plan) and `tests/integration/test_arizona_prickly_pear.py` (calendar tasks
+through the drop path).
 
 ## Rule
 

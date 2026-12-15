@@ -287,7 +287,8 @@ How the gates in the decision table were built (§8.38 is the how-to; the tests 
   that function (`cmd = ResizeItemCommand(...)` then a push of `cmd`); any other push there stays
   counted. The vertex handles push commands built
   by `geometry_apply.py` (they construct nothing themselves); the curve edit's
-  `SetCurveGeometryCommand` is pushed by no operation yet. Since #816, `set_object_properties`
+  `SetCurveGeometryCommand` is pushed by no operation yet. (**Superseded by the #1257
+  addendum below:** both now run the operations and are no longer counted.) Since #816, `set_object_properties`
   pushes the property table's `ChangePropertyCommand`, but the in-place edits (name, text,
   `register_live_edit`) get it from `property_command(...)` in `ui/object_property_apply.py` and
   construct nothing themselves, so no entry can name them. Those sites stay counted in the
@@ -706,6 +707,8 @@ code differs from the issue text:
   it (the tool's rule, now `smooth_click_only_anchors`), `set_curve_geometry` does not. A
   constrained curve is refused (ADR-036, as every geometry write). The curve handles'
   drag-release registers its command through `curve_edits.register_curve_edit`.
+  (**Superseded by the #1257 addendum below:** the drag release runs
+  `set_curve_geometry` and `register_curve_edit` is deleted.)
 - **Resolver.** `CanvasScene.find_item_by_id` finds `GardenItemMixin` items only, so arcs,
   beziers and the helper lines and circles were not addressable. They do appear in
   `list_objects` and `get_object` (the snapshot reports them). `resolve_item` and
@@ -2167,3 +2170,74 @@ and the measured numbers remain on #1176 for a PR that carries the label or a ne
   `tests/integration/test_delete_one_undo_step.py`, and
   `tests/integration/test_auto_constraint_emit.py` (one step, the clamp, the lock, the
   degenerate shape).
+
+## ADR-084 addendum: the vertex and curve handles run the operations (#1257)
+
+- **One implementation for the handles and the tools.** A vertex drag's release calls
+  `commit_vertex_drag`: it restores the pre-drag vertex locally (the live drag stays a
+  preview) and runs `set_vertex`, so the move, the constrained release corrections
+  (`apply_vertex_release_corrections` inside `plan_vertex_edit`) and a bed's membership
+  reconcile are ONE undo step, identical to the tool. The midpoint click and the vertex
+  menu entries run `add_vertex` / `delete_vertex`; a curve control-point drag's release
+  restores the old geometry snapshot and runs `set_curve_geometry`. The existing
+  `bind_action(..., op=...)` declarations on the vertex context menus stay; mouse
+  gestures are not G7 entry points.
+- **Refusals.** The operations' codes are mapped to translated status text
+  (`vertex_menu_refusal_messages`, `curve_handle_refusal_messages`; declared as
+  `geometry.VERTEX_MENU_CODES` and `geometry.CURVE_GEOMETRY_CODES`); a refused handle edit
+  reverts the live preview, pushes no undo step and never shows the agent's English
+  sentence. Constrained, fixed, locked-layer and group-member refusals are the tool's.
+- **`curve_edits.register_curve_edit` is retired, not doubled.** It was a plain helper no
+  `@operation` reached (the #1176 P1-9 `G1_operation_sites` finding). Routing the curve
+  handle to `set_curve_geometry` deletes it; the baseline's two
+  `curve_edits.py::register_curve_edit::*` keys are removed. G1 construction sites fell
+  32 -> 31 (19 classes), G1 stack calls 23 -> 16 (the 7 outside
+  `register_applied_with_membership` pushes are gone), and G1 operation sites 10 -> 8; G2
+  writes and G7 are unchanged. `tests/unit/test_agent_parity.py`'s anti-vacuity floor is
+  lowered from 32 to 31 with the count.
+- **Pinned by:** `tests/unit/test_vertex_handle_operations.py`,
+  `tests/unit/test_vertex_curve_handle_operations.py`,
+  `tests/integration/test_handle_operation_routing.py`,
+  `tests/unit/test_gui_refusal_messages.py` (both code maps stay exhaustive), and
+  `tests/integration/test_constrained_vertex_equivalence.py`. No tool, parameter or
+  parity scenario changes: the handle gestures call the operations that already had
+  tools, so the published surface and `quality/agent-parity-baseline.json` only fall.
+
+## ADR-084 addendum: catalogue region metadata and the plan region on the agent surface (#1250, #1251, ADR-091)
+
+- **Additive only.** `search_plant_catalog` gains an optional
+  `region: str | None = None`. Absent or null keeps today's result set and the meaning
+  of `text` and `limit` unchanged. A supplied known region filters to records scoped to
+  it plus unscoped records through `core.plant_regions.is_region_visible(
+  record.get("regions"), region, True)`, the UI's one predicate; an unknown region is
+  refused with `unknown_region`. Filtering happens before the limit and `total` reports
+  the filtered count.
+- **Result metadata.** The shared `PlantMatch` model gains `regions: list[str]` (default
+  empty) and `region_match: bool | None` (default null). `search_plant_catalog` fills
+  them from the raw catalogue record and the plan region
+  (`region_of(ctx.project_manager.location)`): null when the plan has no region,
+  otherwise whether the record lists it. Online search uses the defaults (no catalogue
+  region metadata). `PlantSpeciesData` does not carry `regions` (ADR-091 item 5).
+- **Published surface.** `tests/data/agent_api_surface.json` was regenerated with
+  `scripts/snapshot_agent_surface.py --update`: in each of `writes_off`, `writes_on` and
+  `writes_on_without_token`, `search_plant_catalog`'s description states the opt-in
+  filter and where its value comes from, its `inputSchema` adds the optional `region`,
+  and its `PlantMatch` output adds `regions` and `region_match`; the `writes_on`
+  `search_plants_online` output's `PlantMatch` shows the same two additive fields. No
+  tool or parameter is renamed or removed and no parity count rises; no
+  `quality/agent-parity-baseline.json` number changes.
+- **Plan-region fields on the setup tools (#1250, ADR-091).** The same additive change
+  gives `set_garden_location` optional `region` and `region_source` parameters and lets the
+  `GardenLocation` model carry `region: str | None` and `region_source` (default `unset`),
+  so `get_garden_location` and the setup-tool results report them additively (the stored
+  keys appear only when the location carries them; the model defaults show `null`/`unset`
+  on a legacy location). No tool or parameter is renamed or changes meaning, and no parity
+  count rises. Pinned by the `set_garden_location` `PHOENIX_USER` variant and the unknown
+  `region` / bad `region_source` refusals in `tests/parity/scenarios/plan_setup.py` and by
+  `tests/integration/test_agent_plan_setup.py` (round trip and one undo step).
+- **Pinned by:** `tests/unit/test_network_operations.py` (no-region metadata, synthetic
+  filter equal to the UI search with a foreign record excluded and unscoped kept,
+  unknown region), `tests/integration/test_agent_network_actions.py` (real MCP default
+  results plus fields, plan-region `region_match`, filter equal to UI, unscoped kept,
+  unknown region refused), and the `search_plant_catalog` G5 scenario variants and
+  refusal in `tests/parity/scenarios/network.py`.

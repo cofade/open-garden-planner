@@ -3,11 +3,44 @@
 import json
 import logging
 import math
+from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import date
 from enum import Enum
 from typing import Any
+
+#: The two frost anchors a species record's calendar week offsets can declare
+#: (ADR-091, FR-TASK-10). ``last_frost`` is the default when the record carries
+#: no ``anchor`` key; ``first_frost`` measures from the plan's first fall frost.
+FROST_ANCHOR_LAST = "last_frost"
+FROST_ANCHOR_FIRST = "first_frost"
+FROST_ANCHORS = (FROST_ANCHOR_LAST, FROST_ANCHOR_FIRST)
+DEFAULT_FROST_ANCHOR = FROST_ANCHOR_LAST
+_ANCHOR_MISSING = object()
+
+
+def parse_frost_anchor(value: Any = _ANCHOR_MISSING) -> str:
+    """Validate a record's frost-anchor token; an absent key reads as ``last_frost``.
+
+    Only ``'last_frost'`` and ``'first_frost'`` are accepted. A present blank,
+    ``None``, non-string or unknown value raises ``ValueError`` so it is refused
+    instead of silently becoming ``last_frost``.
+    """
+    if value is _ANCHOR_MISSING:
+        return DEFAULT_FROST_ANCHOR
+    if not isinstance(value, str) or value not in FROST_ANCHORS:
+        raise ValueError(
+            f"Unknown frost anchor {value!r}; expected one of {', '.join(FROST_ANCHORS)}."
+        )
+    return value
+
+
+def frost_anchor_of(record: Mapping[str, Any]) -> str:
+    """The frost anchor a species record declares; a missing ``anchor`` key is ``last_frost``."""
+    if "anchor" not in record:
+        return DEFAULT_FROST_ANCHOR
+    return parse_frost_anchor(record["anchor"])
 
 #: Longest custom 3D recipe (canonical JSON) a record may carry; mirrors
 #: ``core.plant_art.traits3d.MAX_OVERRIDE_JSON_CHARS`` (``models`` cannot import ``core``).
@@ -248,8 +281,12 @@ class PlantSpeciesData:
     direct_sow_end: int | None = None
     transplant_start: int | None = None
     transplant_end: int | None = None
-    harvest_start: int | None = None      # weeks relative to last frost
+    harvest_start: int | None = None      # weeks relative to the record's frost anchor
     harvest_end: int | None = None
+    # Frost anchor for EVERY week offset above: ``last_frost`` (default) or
+    # ``first_frost`` (ADR-091, FR-TASK-10). Missing/legacy records read as
+    # ``last_frost``; an unknown or blank stored value is refused by ``from_dict``.
+    anchor: str = DEFAULT_FROST_ANCHOR
 
     # Germination & maturity
     days_to_germination_min: int | None = None
@@ -280,6 +317,9 @@ class PlantSpeciesData:
 
     # Extensible metadata for API-specific fields
     raw_data: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        self.anchor = parse_frost_anchor(self.anchor)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for serialization.
@@ -329,6 +369,7 @@ class PlantSpeciesData:
             "transplant_end": self.transplant_end,
             "harvest_start": self.harvest_start,
             "harvest_end": self.harvest_end,
+            "anchor": self.anchor,
             "days_to_germination_min": self.days_to_germination_min,
             "days_to_germination_max": self.days_to_germination_max,
             "days_to_maturity_min": self.days_to_maturity_min,
@@ -428,6 +469,7 @@ class PlantSpeciesData:
             transplant_end=data.get("transplant_end"),
             harvest_start=data.get("harvest_start"),
             harvest_end=data.get("harvest_end"),
+            anchor=frost_anchor_of(data),
             days_to_germination_min=data.get("days_to_germination_min"),
             days_to_germination_max=data.get("days_to_germination_max"),
             days_to_maturity_min=data.get("days_to_maturity_min"),

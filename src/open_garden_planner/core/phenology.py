@@ -30,6 +30,12 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Final
 
+from open_garden_planner.models.plant_data import (
+    DEFAULT_FROST_ANCHOR,
+    FROST_ANCHOR_FIRST,
+    parse_frost_anchor,
+)
+
 from .calendar_windows import calendar_windows
 from .frost_dates import parse_frost
 from .plant_art import (
@@ -43,7 +49,7 @@ from .plant_art import (
 from .plant_art.traits3d import traits_with_override_json
 from .scene3d import Record, srgb_to_linear
 from .scene3d.builders.plants import plant_sprite
-from .scene3d.record import PARAM_TRAITS3D_OVERRIDE
+from .scene3d.record import PARAM_CALENDAR_ANCHOR, PARAM_TRAITS3D_OVERRIDE
 from .solar import plan_place
 
 #: Default temperate Northern-Hemisphere latitude when a plan has no coordinates set.
@@ -405,6 +411,15 @@ def _record_harvest(record: Record) -> tuple[float, float] | None:
     return None
 
 
+def _record_harvest_anchor(record: Record) -> str:
+    """The record's frost anchor from its transient snapshot param (default last_frost)."""
+    raw = record.params.get(PARAM_CALENDAR_ANCHOR)
+    try:
+        return parse_frost_anchor(raw)
+    except ValueError:
+        return DEFAULT_FROST_ANCHOR
+
+
 def _inside_frost_free_season(day: datetime.date, spring: str | None, fall: str | None) -> bool:
     start, end = parse_frost(spring, day.year), parse_frost(fall, day.year)
     if start is None or end is None:
@@ -485,6 +500,7 @@ def _evaluate_cached(
     frost_window: tuple[str | None, str | None] = (None, None),
     harvest_override: tuple[float, float] | None = None,
     traits_override_json: str = "",
+    harvest_anchor: str = DEFAULT_FROST_ANCHOR,
 ) -> PhenologyState:
     traits = traits_with_override_json(traits_for(sprite), traits_override_json)
     recipe = recipe_for(sprite)
@@ -533,7 +549,16 @@ def _evaluate_cached(
 
     # 3. Ripeness (0..1)
     harvest_weeks = harvest_override if harvest_override is not None else traits.harvest_weeks
-    frost_mmdd = frost_window[0] or (last_frost.strftime("%m-%d") if last_frost else None)
+    if harvest_anchor == FROST_ANCHOR_FIRST and harvest_override is None:
+        # A first-frost record without its own harvest offset must not borrow the
+        # sprite's last-frost default window and measure it from the first frost.
+        harvest_weeks = None
+    if harvest_anchor == FROST_ANCHOR_FIRST:
+        # A first-frost window measures from the plan's first fall frost only; with
+        # none it is absent, never silently measured from the last spring frost.
+        frost_mmdd = frost_window[1]
+    else:
+        frost_mmdd = frost_window[0] or (last_frost.strftime("%m-%d") if last_frost else None)
     if frost_mmdd and harvest_weeks is not None:
         # Calendar frost dates already describe local seasons. Do not apply the
         # hemisphere phase shift to them again, or round windows to whole months.
@@ -544,6 +569,8 @@ def _evaluate_cached(
         if (traits.harvest_weeks is None and traits.fruit_months
                 and s_month not in traits.fruit_months):
             ripeness = 0.0
+    elif harvest_weeks is not None and harvest_anchor == FROST_ANCHOR_FIRST:
+        ripeness = 0.0
     else:
         ripeness = _month_window_weight(plan_date, lat_q, traits.fruit_months,
                                         ramp_from=RIPENESS_PROGRESS_FROM)
@@ -691,12 +718,16 @@ def evaluate_phenology(
     snow_q = round(float(snow_override), 3) if snow_override is not None else None
     frost_window = _frost_window(frost_dates)
     override = _record_harvest(plant) if isinstance(plant, Record) else None
+    harvest_anchor = (
+        _record_harvest_anchor(plant) if isinstance(plant, Record) else DEFAULT_FROST_ANCHOR
+    )
     recipe_json = ""
     if isinstance(plant, Record):
         raw = plant.params.get(PARAM_TRAITS3D_OVERRIDE)
         recipe_json = raw if isinstance(raw, str) else ""
     return _evaluate_cached(
         sprite, plan_date, lat_q, last_frost, snow_q, frost_window, override, recipe_json,
+        harvest_anchor,
     )
 
 

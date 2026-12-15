@@ -225,6 +225,62 @@ class TestPlantingCalendarRefresh:
         assert not view._empty_lbl.isHidden()
 
 
+class TestFirstFrostAnchorInCalendar:
+    """A first_frost window is drawn from the plan's first-fall frost only (#1249)."""
+
+    def _item(self) -> MagicMock:
+        from open_garden_planner.models.plant_data import PlantSpeciesData
+
+        species = PlantSpeciesData(
+            scientific_name="Desertus x",
+            common_name="Desert X",
+            anchor="first_frost",
+            direct_sow_start=0,
+            direct_sow_end=2,
+        )
+        item = MagicMock()
+        item.metadata = {"plant_species": species.to_dict()}
+        item.name = "Desert X"
+        return item
+
+    def _scene(self, day: datetime.date = datetime.date(2026, 10, 20)) -> MagicMock:
+        scene = _make_mock_scene([self._item()])
+        scene.plan_date = day
+        return scene
+
+    def test_first_frost_window_is_drawn_when_plan_has_first_frost(self, qtbot) -> None:
+        location = {"frost_dates": {
+            "last_spring_frost": "04-15", "first_fall_frost": "10-15",
+        }}
+        view = PlantingCalendarView(self._scene(), _make_mock_project(location))
+        qtbot.addWidget(view)
+        windows = view._gantt._windows.get("desertus x", [])
+        assert [
+            (w.task_type, w.start, w.end) for w in windows
+        ] == [("direct_sow", datetime.date(2026, 10, 15), datetime.date(2026, 10, 29))]
+
+    def test_first_frost_window_follows_the_plan_clock_year(self, qtbot) -> None:
+        """The window uses the SimClock/plan day's year, never the system date's."""
+        location = {"frost_dates": {
+            "last_spring_frost": "04-15", "first_fall_frost": "10-15",
+        }}
+        view = PlantingCalendarView(
+            self._scene(datetime.date(2031, 10, 20)), _make_mock_project(location),
+        )
+        qtbot.addWidget(view)
+        assert view._plan_state is not None and view._plan_state.year == 2031
+        windows = view._gantt._windows.get("desertus x", [])
+        assert [
+            (w.task_type, w.start, w.end) for w in windows
+        ] == [("direct_sow", datetime.date(2031, 10, 15), datetime.date(2031, 10, 29))]
+
+    def test_first_frost_window_is_absent_without_first_frost(self, qtbot) -> None:
+        location = {"frost_dates": {"last_spring_frost": "04-15"}}
+        view = PlantingCalendarView(self._scene(), _make_mock_project(location))
+        qtbot.addWidget(view)
+        assert view._gantt._windows.get("desertus x", []) == []
+
+
 # ─── GanttWidget ──────────────────────────────────────────────────────────────
 
 

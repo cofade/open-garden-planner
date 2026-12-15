@@ -1,8 +1,8 @@
 """#414 end-to-end: the GUI task surfaces list the multi-year anchored windows.
 
 The Qt-free sweep in ``tests/unit/test_task_windows_multi_anchor.py`` pins the
-generation logic (measured over 64 bundled species and 222 frost-date/day
-cases: **1,849** (task, frost date, day) cases missed on master, **0** after).
+generation logic (measured over 67 bundled species and 222 frost-date/day
+cases: **1,878** (task, frost date, day) cases missed on master, **0** after).
 This file drives the real widgets — ``TasksView`` and the planting calendar's
 dashboard and Gantt — because the bug was partly that each surface built its own
 list instead of consuming the shared engine.

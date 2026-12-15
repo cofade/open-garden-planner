@@ -36,6 +36,54 @@ def _no_leak(result: Result) -> None:
 def _check_catalog(h: Harness, bag: Bag, result: Result) -> None:
     value = result.value()
     assert value["total"] >= 1 and value["results"]
+    for match in value["results"]:
+        assert isinstance(match["regions"], list)
+        assert match["region_match"] is None
+
+
+def _phoenix_region(h: Harness, bag: Bag) -> None:
+    from open_garden_planner.core.plant_regions import ARIZONA_LOWER_DESERT
+
+    h.setup("set_garden_location", {
+        "latitude": 33.4484,
+        "longitude": -112.074,
+        "region": ARIZONA_LOWER_DESERT,
+        "region_source": "user",
+    })
+
+
+def _check_catalog_plan_region(h: Harness, bag: Bag, result: Result) -> None:
+    from open_garden_planner.core.plant_regions import ARIZONA_LOWER_DESERT
+
+    value = result.value()
+    hit = next(m for m in value["results"] if "Abelmoschus" in m["scientific_name"])
+    assert hit["regions"] == [ARIZONA_LOWER_DESERT]
+    assert hit["region_match"] is True
+
+
+def _check_catalog_region_filter(h: Harness, bag: Bag, result: Result) -> None:
+    from open_garden_planner.core.plant_regions import ARIZONA_LOWER_DESERT
+    from open_garden_planner.services.species_catalog import search_offline
+
+    value = result.value()
+    expected = search_offline(
+        "okra", plan_region=ARIZONA_LOWER_DESERT, my_region_only=True
+    )
+    assert [m["scientific_name"] for m in value["results"]] == [
+        p.scientific_name for p in expected
+    ]
+    hit = next(m for m in value["results"] if "Abelmoschus" in m["scientific_name"])
+    assert hit["regions"] == [ARIZONA_LOWER_DESERT]
+    assert hit["region_match"] is None
+
+
+def _check_catalog_unscoped_filter(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert value["total"] >= 1 and value["results"], "unscoped records are never filtered out"
+    for match in value["results"]:
+        assert match["regions"] == []
+        assert match["region_match"] is None
+    assert any("Solanum lycopersicum" in m["scientific_name"] for m in value["results"])
 
 
 def _check_search(h: Harness, bag: Bag, result: Result) -> None:
@@ -137,7 +185,25 @@ SCENARIOS: dict[str, Scenario] = {
     "search_plant_catalog": Scenario(
         call={"text": "tomato", "limit": 5},
         check=_check_catalog,
-        refusals=(Refusal({"text": " "}, "text must be a non-empty text"),),
+        variants=(
+            Variant(
+                {"text": "okra", "region": "arizona_lower_desert"},
+                check=_check_catalog_region_filter,
+            ),
+            Variant(
+                {"text": "okra"},
+                setup=_phoenix_region,
+                check=_check_catalog_plan_region,
+            ),
+            Variant(
+                {"text": "tomato", "limit": 5, "region": "arizona_lower_desert"},
+                check=_check_catalog_unscoped_filter,
+            ),
+        ),
+        refusals=(
+            Refusal({"text": " "}, "text must be a non-empty text"),
+            Refusal({"text": "tomato", "region": "moon"}, "region must be one of"),
+        ),
     ),
     "search_plants_online": Scenario(
         setup=_keys,

@@ -112,6 +112,9 @@ PARAM_RADIUS_CM: Final = "radius_cm"  # float — circles: the footprint radius
 PARAM_RIDGE: Final = "ridge"  # ((x, y), (x, y)) — a HOUSE's ridge ends, HOUSE-local
 PARAM_SPECIES_KEY: Final = "species_key"  # str — canonical species key (ADR-016)
 PARAM_SPECIES_NAME: Final = "species_name"  # str — common name (labels; NOT the sprite key)
+#: str — a plant species record's frost anchor when it is ``first_frost`` (ADR-091,
+#: #1249). Absent for the default ``last_frost`` so existing records keep their digests.
+PARAM_CALENDAR_ANCHOR: Final = "calendar_anchor"
 #: str — the plant item's OWN species string, raw (``item.plant_species``: not
 #: stripped). It is what the 2D renderer resolves the item's sprite from, so the
 #: plant builder resolves its recipe from it too (L1.7, ruling R14); absent when

@@ -1558,6 +1558,25 @@
                     "title": "Longitude",
                     "type": "number"
                   },
+                  "region": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Advisory plant region id such as 'arizona_lower_desert', or null when the plan's region is unset.",
+                    "title": "Region"
+                  },
+                  "region_source": {
+                    "default": "unset",
+                    "description": "Where the region came from: 'derived' (narrow coordinate match), 'user' (explicit choice) or 'unset'.",
+                    "title": "Region Source",
+                    "type": "string"
+                  },
                   "timezone": {
                     "anyOf": [
                       {
@@ -8982,13 +9001,25 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Search the app's bundled species and the user's custom plants (offline).\n\n        The first step of Plants > Search Plant Database: no network, no key, no\n        quota. The text is matched against scientific names, common names and\n        aliases. A bundled result is assigned to a plant with set_species by its\n        scientific_name; for plants the catalog does not know, search_plants_online\n        asks the online databases.\n\n        Fails if text is empty or limit is outside 1 to 200.\n\n        Args:\n            text: What to look for (part of a scientific or common name).\n            limit: The most results to return (1 to 200); total reports how many\n                matched.\n        ",
+          "description": "Search the app's bundled species and the user's custom plants (offline).\n\n        The first step of Plants > Search Plant Database: no network, no key, no\n        quota. The text is matched against scientific names, common names and\n        aliases. A bundled result is assigned to a plant with set_species by its\n        scientific_name; for plants the catalog does not know, search_plants_online\n        asks the online databases.\n\n        Each result carries the catalogue record's advisory region metadata: regions\n        (empty when the record is unscoped) and region_match (null when the plan has\n        no region, otherwise whether the record lists the plan's region).\n\n        The region filter is opt-in and off by default: leave region out (or null)\n        and every matching record is returned, exactly as before. When region is\n        given, only records scoped to that region are returned, plus every unscoped\n        record: a record without regions is never filtered out. The result set is\n        the same as the UI's \"my region only\" filter for that region. The value is\n        a known region id such as 'arizona_lower_desert', the same value the plan's\n        location carries in its region field (read it with get_garden_location).\n\n        Fails if text is empty, limit is outside 1 to 200, or region is not a known\n        region id.\n\n        Args:\n            text: What to look for (part of a scientific or common name).\n            limit: The most results to return (1 to 200); total reports how many\n                matched.\n            region: Optional region id to filter by; omit it (null) to keep the\n                filter off and return every matching record.\n        ",
           "inputSchema": {
             "properties": {
               "limit": {
                 "default": 20,
                 "title": "Limit",
                 "type": "integer"
+              },
+              "region": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Region"
               },
               "text": {
                 "title": "Text",
@@ -9045,6 +9076,27 @@
                     "description": "The record's id in its source; with an online source, pass it and the source to apply_online_species. Empty for a bundled species (assign that one with set_species by its scientific name).",
                     "title": "Plant Id",
                     "type": "string"
+                  },
+                  "region_match": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Null when the plan has no region; otherwise true when the record lists the plan's region and false when it does not. Advisory: it never hides a result unless the caller passes a region filter.",
+                    "title": "Region Match"
+                  },
+                  "regions": {
+                    "description": "The advisory plant region ids the catalogue record is scoped to (for example 'arizona_lower_desert'); empty when the record is unscoped.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "title": "Regions",
+                    "type": "array"
                   },
                   "scientific_name": {
                     "description": "The scientific (botanical) name.",
@@ -22008,6 +22060,25 @@
                     "description": "Degrees, -180 to 180, east positive.",
                     "title": "Longitude",
                     "type": "number"
+                  },
+                  "region": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Advisory plant region id such as 'arizona_lower_desert', or null when the plan's region is unset.",
+                    "title": "Region"
+                  },
+                  "region_source": {
+                    "default": "unset",
+                    "description": "Where the region came from: 'derived' (narrow coordinate match), 'user' (explicit choice) or 'unset'.",
+                    "title": "Region Source",
+                    "type": "string"
                   },
                   "timezone": {
                     "anyOf": [
@@ -38592,13 +38663,25 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Search the app's bundled species and the user's custom plants (offline).\n\n        The first step of Plants > Search Plant Database: no network, no key, no\n        quota. The text is matched against scientific names, common names and\n        aliases. A bundled result is assigned to a plant with set_species by its\n        scientific_name; for plants the catalog does not know, search_plants_online\n        asks the online databases.\n\n        Fails if text is empty or limit is outside 1 to 200.\n\n        Args:\n            text: What to look for (part of a scientific or common name).\n            limit: The most results to return (1 to 200); total reports how many\n                matched.\n        ",
+          "description": "Search the app's bundled species and the user's custom plants (offline).\n\n        The first step of Plants > Search Plant Database: no network, no key, no\n        quota. The text is matched against scientific names, common names and\n        aliases. A bundled result is assigned to a plant with set_species by its\n        scientific_name; for plants the catalog does not know, search_plants_online\n        asks the online databases.\n\n        Each result carries the catalogue record's advisory region metadata: regions\n        (empty when the record is unscoped) and region_match (null when the plan has\n        no region, otherwise whether the record lists the plan's region).\n\n        The region filter is opt-in and off by default: leave region out (or null)\n        and every matching record is returned, exactly as before. When region is\n        given, only records scoped to that region are returned, plus every unscoped\n        record: a record without regions is never filtered out. The result set is\n        the same as the UI's \"my region only\" filter for that region. The value is\n        a known region id such as 'arizona_lower_desert', the same value the plan's\n        location carries in its region field (read it with get_garden_location).\n\n        Fails if text is empty, limit is outside 1 to 200, or region is not a known\n        region id.\n\n        Args:\n            text: What to look for (part of a scientific or common name).\n            limit: The most results to return (1 to 200); total reports how many\n                matched.\n            region: Optional region id to filter by; omit it (null) to keep the\n                filter off and return every matching record.\n        ",
           "inputSchema": {
             "properties": {
               "limit": {
                 "default": 20,
                 "title": "Limit",
                 "type": "integer"
+              },
+              "region": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Region"
               },
               "text": {
                 "title": "Text",
@@ -38655,6 +38738,27 @@
                     "description": "The record's id in its source; with an online source, pass it and the source to apply_online_species. Empty for a bundled species (assign that one with set_species by its scientific name).",
                     "title": "Plant Id",
                     "type": "string"
+                  },
+                  "region_match": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Null when the plan has no region; otherwise true when the record lists the plan's region and false when it does not. Advisory: it never hides a result unless the caller passes a region filter.",
+                    "title": "Region Match"
+                  },
+                  "regions": {
+                    "description": "The advisory plant region ids the catalogue record is scoped to (for example 'arizona_lower_desert'); empty when the record is unscoped.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "title": "Regions",
+                    "type": "array"
                   },
                   "scientific_name": {
                     "description": "The scientific (botanical) name.",
@@ -38780,6 +38884,27 @@
                     "description": "The record's id in its source; with an online source, pass it and the source to apply_online_species. Empty for a bundled species (assign that one with set_species by its scientific name).",
                     "title": "Plant Id",
                     "type": "string"
+                  },
+                  "region_match": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Null when the plan has no region; otherwise true when the record lists the plan's region and false when it does not. Advisory: it never hides a result unless the caller passes a region filter.",
+                    "title": "Region Match"
+                  },
+                  "regions": {
+                    "description": "The advisory plant region ids the catalogue record is scoped to (for example 'arizona_lower_desert'); empty when the record is unscoped.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "title": "Regions",
+                    "type": "array"
                   },
                   "scientific_name": {
                     "description": "The scientific (botanical) name.",
@@ -42151,7 +42276,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Set the plan's garden location (one undoable step).\n\n            The same as File > Set Garden Location: it REPLACES the whole location, so a\n            value left out is not kept from the old one (read get_garden_location first\n            to change one field). The sun, the planting calendar and the tasks follow the\n            change, and one Ctrl+Z restores the previous location.\n\n            Frost dates are 'MM-DD' text (for example '05-10'); '02-29' is accepted.\n            timezone is an IANA name such as 'Europe/Berlin'; leave it out and the plan\n            follows the computer's zone. details.location reports what is stored.\n\n            Fails if latitude is outside -90..90 or longitude outside -180..180, if\n            elevation_m is outside -9998..9000, if a frost date is not a real calendar\n            date, if timezone is unknown, or if the plan already has exactly that\n            location.\n\n            Args:\n                latitude: Degrees, north positive.\n                longitude: Degrees, east positive.\n                elevation_m: Metres above sea level; leave out when not known.\n                last_spring_frost: Average last spring frost, 'MM-DD'.\n                first_fall_frost: Average first fall frost, 'MM-DD'.\n                hardiness_zone: Hardiness zone label such as '7b'.\n                timezone: IANA time zone name.\n            ",
+          "description": "Set the plan's garden location (one undoable step).\n\n            The same as File > Set Garden Location: it REPLACES the whole location, so a\n            value left out is not kept from the old one (read get_garden_location first\n            to change one field). The sun, the planting calendar and the tasks follow the\n            change, and one Ctrl+Z restores the previous location.\n\n            Frost dates are 'MM-DD' text (for example '05-10'); '02-29' is accepted.\n            timezone is an IANA name such as 'Europe/Berlin'; leave it out and the plan\n            follows the computer's zone. region is the advisory plant region id (for\n            example 'arizona_lower_desert'); when both region and region_source are left\n            out a narrow coordinate match stores region_source 'derived', and\n            region_source 'unset' stores no region. details.location reports what is\n            stored.\n\n            Fails if latitude is outside -90..90 or longitude outside -180..180, if\n            elevation_m is outside -9998..9000, if a frost date is not a real calendar\n            date, if timezone is unknown, if region is not a known id, if region_source is\n            not 'derived', 'user' or 'unset', or if the plan already has exactly that\n            location.\n\n            Args:\n                latitude: Degrees, north positive.\n                longitude: Degrees, east positive.\n                elevation_m: Metres above sea level; leave out when not known.\n                last_spring_frost: Average last spring frost, 'MM-DD'.\n                first_fall_frost: Average first fall frost, 'MM-DD'.\n                hardiness_zone: Hardiness zone label such as '7b'.\n                timezone: IANA time zone name.\n                region: Advisory plant region id, or leave out to derive.\n                region_source: 'derived', 'user' or 'unset'.\n            ",
           "inputSchema": {
             "properties": {
               "elevation_m": {
@@ -42209,6 +42334,30 @@
               "longitude": {
                 "title": "Longitude",
                 "type": "number"
+              },
+              "region": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Region"
+              },
+              "region_source": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Region Source"
               },
               "timezone": {
                 "anyOf": [
@@ -49879,6 +50028,25 @@
                     "title": "Longitude",
                     "type": "number"
                   },
+                  "region": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Advisory plant region id such as 'arizona_lower_desert', or null when the plan's region is unset.",
+                    "title": "Region"
+                  },
+                  "region_source": {
+                    "default": "unset",
+                    "description": "Where the region came from: 'derived' (narrow coordinate match), 'user' (explicit choice) or 'unset'.",
+                    "title": "Region Source",
+                    "type": "string"
+                  },
                   "timezone": {
                     "anyOf": [
                       {
@@ -57303,13 +57471,25 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Search the app's bundled species and the user's custom plants (offline).\n\n        The first step of Plants > Search Plant Database: no network, no key, no\n        quota. The text is matched against scientific names, common names and\n        aliases. A bundled result is assigned to a plant with set_species by its\n        scientific_name; for plants the catalog does not know, search_plants_online\n        asks the online databases.\n\n        Fails if text is empty or limit is outside 1 to 200.\n\n        Args:\n            text: What to look for (part of a scientific or common name).\n            limit: The most results to return (1 to 200); total reports how many\n                matched.\n        ",
+          "description": "Search the app's bundled species and the user's custom plants (offline).\n\n        The first step of Plants > Search Plant Database: no network, no key, no\n        quota. The text is matched against scientific names, common names and\n        aliases. A bundled result is assigned to a plant with set_species by its\n        scientific_name; for plants the catalog does not know, search_plants_online\n        asks the online databases.\n\n        Each result carries the catalogue record's advisory region metadata: regions\n        (empty when the record is unscoped) and region_match (null when the plan has\n        no region, otherwise whether the record lists the plan's region).\n\n        The region filter is opt-in and off by default: leave region out (or null)\n        and every matching record is returned, exactly as before. When region is\n        given, only records scoped to that region are returned, plus every unscoped\n        record: a record without regions is never filtered out. The result set is\n        the same as the UI's \"my region only\" filter for that region. The value is\n        a known region id such as 'arizona_lower_desert', the same value the plan's\n        location carries in its region field (read it with get_garden_location).\n\n        Fails if text is empty, limit is outside 1 to 200, or region is not a known\n        region id.\n\n        Args:\n            text: What to look for (part of a scientific or common name).\n            limit: The most results to return (1 to 200); total reports how many\n                matched.\n            region: Optional region id to filter by; omit it (null) to keep the\n                filter off and return every matching record.\n        ",
           "inputSchema": {
             "properties": {
               "limit": {
                 "default": 20,
                 "title": "Limit",
                 "type": "integer"
+              },
+              "region": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Region"
               },
               "text": {
                 "title": "Text",
@@ -57366,6 +57546,27 @@
                     "description": "The record's id in its source; with an online source, pass it and the source to apply_online_species. Empty for a bundled species (assign that one with set_species by its scientific name).",
                     "title": "Plant Id",
                     "type": "string"
+                  },
+                  "region_match": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Null when the plan has no region; otherwise true when the record lists the plan's region and false when it does not. Advisory: it never hides a result unless the caller passes a region filter.",
+                    "title": "Region Match"
+                  },
+                  "regions": {
+                    "description": "The advisory plant region ids the catalogue record is scoped to (for example 'arizona_lower_desert'); empty when the record is unscoped.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "title": "Regions",
+                    "type": "array"
                   },
                   "scientific_name": {
                     "description": "The scientific (botanical) name.",

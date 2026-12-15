@@ -25,7 +25,11 @@ def build_plant(scene: Any, position: QPointF, object_type: ObjectType, radius: 
     if plant_category is not None:
         item.plant_category = plant_category
     if species_dict:
-        item.metadata["plant_species"] = deepcopy(species_dict)
+        snapshot = deepcopy(species_dict)
+        # ``regions`` stays catalogue-level (#1250, ADR-091): a placed plant's
+        # snapshot never copies it, whichever create path supplied the record.
+        snapshot.pop("regions", None)
+        item.metadata["plant_species"] = snapshot
     elif species_name:
         populate_item_species_metadata(item, species_name)
     stamp_default_planting_date(item.metadata, getattr(scene, "plan_date", None) or date.today())

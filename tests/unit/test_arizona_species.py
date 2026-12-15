@@ -32,16 +32,35 @@ COUNT = 41
 NO_USDA_SYMBOL = "Echinocactus grusonii"
 #: Keys only these records carry (the older 123 records never have them).
 ARIZONA_ONLY_KEYS = ("regions", "uncertain_fields", "notes")
-#: The eight calendar fields: weeks relative to the last frost.
+#: The eight calendar fields: weeks relative to the record's frost anchor.
 CALENDAR_FIELDS = (
     "indoor_sow_start", "indoor_sow_end", "direct_sow_start", "direct_sow_end",
     "transplant_start", "transplant_end", "harvest_start", "harvest_end",
 )
+#: The seven lower-desert annuals whose windows were removed in PR #1196. Three
+#: regained reviewed, cited windows in #1249 Phase 2: anchor, sow weeks, harvest weeks.
+REANCHORED_ARIZONA_CALENDARS = {
+    "Abelmoschus esculentus": ("last_frost", (2, 3), (12, 17)),
+    "Cucurbita moschata": ("last_frost", (1, 2), (14, 19)),
+    "Brassica juncea": ("first_frost", (-11, -3), (-6, 4)),
+}
+#: The four that stay calendar-less, each with the limit its notes must state.
+CALENDAR_LESS_REVIEWED = {
+    "Vigna unguiculata": "summer heat",
+    "Phaseolus acutifolius": "monsoon",
+    "Hibiscus sabdariffa": "short-day",
+    "Pachyrhizus erosus": "photoperiod",
+}
+REVIEWED_SEVEN = set(REANCHORED_ARIZONA_CALENDARS) | set(CALENDAR_LESS_REVIEWED)
 _DATA = Path(__file__).resolve().parents[2] / "src/open_garden_planner/resources/data/plant_species.json"
 
 
 def _arizona() -> dict:
     return {k: r for k, r in get_species_db().items() if TAG in r.get("regions", [])}
+
+
+def _arizona_by_scientific_name() -> dict:
+    return {r["scientific_name"]: r for r in _arizona().values()}
 
 
 def test_arizona_set_size() -> None:
@@ -52,16 +71,41 @@ def test_the_bundled_catalogue_has_164_records() -> None:
     assert len(get_species_db()) == 164
 
 
-def test_arizona_records_carry_no_calendar() -> None:
-    """The weeks are relative to a LAST FROST date, which means nothing in the lower desert.
+def test_reviewed_arizona_calendar_partition() -> None:
+    """Exactly the seven records that lost their windows in PR #1196 were re-reviewed."""
+    assert len(REVIEWED_SEVEN) == 7
+    assert set(_arizona_by_scientific_name()) >= REVIEWED_SEVEN
 
-    The compiled calendars were temperate-garden numbers and sowed cool-season greens
-    in autumn relative to a spring frost; they were dropped on purpose, so a placed
-    Arizona plant makes no sow/harvest task rather than a wrong one.
-    """
-    for sci, rec in _arizona().items():
+
+def test_reanchored_arizona_records_carry_only_reviewed_windows() -> None:
+    """The three verified records declare their anchor and the exact reviewed weeks."""
+    arizona = _arizona_by_scientific_name()
+    for sci, (anchor, sow, harvest) in REANCHORED_ARIZONA_CALENDARS.items():
+        rec = arizona[sci]
+        assert rec["anchor"] == anchor, sci
+        assert (rec["direct_sow_start"], rec["direct_sow_end"]) == sow, sci
+        assert (rec["harvest_start"], rec["harvest_end"]) == harvest, sci
+        for field in ("indoor_sow_start", "indoor_sow_end", "transplant_start", "transplant_end"):
+            assert field not in rec, f"{sci}: {field}"
+
+
+def test_arizona_records_without_reviewed_timing_carry_no_calendar() -> None:
+    """Every other Arizona record stays blank rather than shipping an unreviewed date."""
+    for sci, rec in _arizona_by_scientific_name().items():
+        if sci in REANCHORED_ARIZONA_CALENDARS:
+            continue
+        assert "anchor" not in rec, sci
         for field in CALENDAR_FIELDS:
             assert field not in rec, f"{sci}: {field}"
+
+
+def test_calendar_less_reviewed_records_state_their_limit() -> None:
+    """The four unanchored records say why they have no frost-relative weeks."""
+    arizona = _arizona_by_scientific_name()
+    for sci, reason in CALENDAR_LESS_REVIEWED.items():
+        note = arizona[sci]["notes"].casefold()
+        assert "no sowing or harvest weeks" in note, sci
+        assert reason in note, f"{sci}: notes do not state {reason!r}"
 
 
 def test_new_keys_belong_to_the_arizona_records_alone() -> None:

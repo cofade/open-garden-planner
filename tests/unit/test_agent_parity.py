@@ -201,12 +201,13 @@ def test_the_scan_actually_covers_the_package() -> None:
     # that stopped matching would report far fewer, and the baseline-equality test alone
     # would not notice once someone ran --update-baseline on the broken count. The floor
     # is lowered deliberately (here, with the count) as later packages move sites into
-    # operations; it is never lowered to make a red scan pass. #826 group B measured 34.
+    # operations; it is never lowered to make a red scan pass. #826 group B measured 34;
+    # #1257 removed the last outside MultiVertexMoveCommand (measured 31 afterward).
     g1_sites = sum(sections["G1_constructions"].values())
-    assert g1_sites >= 32, f"only {g1_sites} G1 construction sites outside ui/operations/"
-    assert sections["G1_stack_calls"].keys() == {
-        "execute", "register_applied", "register_applied_with_membership",
-    }
+    assert g1_sites >= 31, f"only {g1_sites} G1 construction sites outside ui/operations/"
+    # #1257 removed every outside register_applied_with_membership push (the last was
+    # the vertex drag and curve handle); a zero count has no key in the section.
+    assert set(sections["G1_stack_calls"]) == {"execute", "register_applied"}
     # Since #816 the property table's one applicator is the only constructor (G3 is a
     # path rule): the scanner sees its sites there and counts none elsewhere.
     applicator = tree.modules["ui/object_property_apply.py"]
@@ -461,13 +462,17 @@ def test_a_plain_helper_under_the_operations_directory_writing_a_store_is_counte
     }
 
 
-def test_the_two_named_live_edit_helpers_are_recorded_in_the_baseline() -> None:
-    """The sites #1176 names, plus the other GUI-only helpers the wider scan found."""
+def test_the_named_live_edit_helper_is_recorded_in_the_baseline_and_curve_edit_is_routed() -> None:
+    """The remaining #1176-named live-edit helper is recorded; #1257 routed the curve one."""
     keys = set(baseline(REPO)["G1_operation_sites"])
-    assert {
-        "ui/operations/curve_edits.py::register_curve_edit::SetCurveGeometryCommand",
-        "ui/operations/constrained.py::register_live_edit_with_solve::CompoundCommand",
-    } <= keys
+    assert (
+        "ui/operations/constrained.py::register_live_edit_with_solve::CompoundCommand"
+        in keys
+    )
+    assert (
+        "ui/operations/curve_edits.py::register_curve_edit::SetCurveGeometryCommand"
+        not in keys
+    )
 
 
 def test_update_baseline_adds_a_new_key_from_a_widened_scan(copy: Path) -> None:
