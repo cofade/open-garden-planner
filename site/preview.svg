@@ -900,8 +900,8 @@
 <rect x="1045.288" y="218.000" width="2.685" height="92.000" fill="#2da44e"><title>2026-12-12: 8 (Increment of the current release)</title></rect>
 <rect x="1045.288" y="218.000" width="2.685" height="0.000" fill="#bf8700"><title>2026-12-12: 0 (Gap estimate)</title></rect>
 <rect x="1048.644" y="310.000" width="2.685" height="0.000" fill="#8b949e"><title>2026-12-14: 0 (Historical estimate)</title></rect>
-<rect x="1048.644" y="310.000" width="2.685" height="0.000" fill="#2da44e"><title>2026-12-14: 0 (Increment of the current release)</title></rect>
-<rect x="1048.644" y="310.000" width="2.685" height="0.000" fill="#bf8700"><title>2026-12-14: 0 (Gap estimate)</title></rect>
+<rect x="1048.644" y="183.500" width="2.685" height="126.500" fill="#2da44e"><title>2026-12-14: 11 (Increment of the current release)</title></rect>
+<rect x="1048.644" y="183.500" width="2.685" height="0.000" fill="#bf8700"><title>2026-12-14: 0 (Gap estimate)</title></rect>
 <text x="62" y="335">2026-02-14</text>
 <text x="1052" y="335" text-anchor="end">2026-12-14 (UTC)</text>
 <rect x="24" y="360" width="11" height="11" fill="#8b949e"/>
