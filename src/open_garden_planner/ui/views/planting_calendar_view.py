@@ -1713,6 +1713,7 @@ class PlantingCalendarView(QWidget):
         windows, prop_steps = self._compute_gantt_windows(year)
         self._gantt.set_data(rows, year, last_frost, first_fall, windows, prop_steps,
                              today=today)
+        self._sync_gantt_header()
         self._scroll.show()
 
     def _compute_gantt_windows(

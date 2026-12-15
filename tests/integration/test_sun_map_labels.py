@@ -220,8 +220,9 @@ def test_an_open_fence_covers_its_line_not_the_ground_it_encloses(mapped) -> Non
     view, scene, controller = mapped
     (fence,) = [item for item in scene.items() if isinstance(item, PolylineItem)]
     middle = QPointF(1200.0, 800.0)
-    assert fence.shape().contains(fence.mapFromScene(middle)), "this test needs Qt's filled shape"
+    assert not fence.shape().contains(fence.mapFromScene(middle))
     assert not fence.grid_cover_path().contains(fence.mapFromScene(middle))
+    assert fence.shape().contains(fence.mapFromScene(QPointF(120.0, 800.0)))
     assert fence.grid_cover_path().contains(fence.mapFromScene(QPointF(120.0, 800.0)))
 
     # the grid lies on the open ground inside the fence

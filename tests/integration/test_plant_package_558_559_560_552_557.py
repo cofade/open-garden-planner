@@ -721,10 +721,11 @@ def test_species_command_has_independent_nested_snapshots(canvas):
     assert item.metadata["plant_species"]["raw_data"]["source"] == "new"
 
 
-def test_the_panel_constrained_move_keeps_a_group_child_local_delta(
+def test_the_panel_constrained_move_moves_a_group_child_with_its_group(
     canvas: CanvasView, props: PropertiesPanel, monkeypatch
 ) -> None:
-    """The panel combines a scene delta with solver-local propagated deltas."""
+    """The panel runs the shared set_object_position move (#1255): a group's child
+    follows the group, and the constrained partner follows through the solver."""
     from open_garden_planner.core.commands import CreateItemCommand, GroupCommand
     from open_garden_planner.core.constraints import AnchorRef, ConstraintType
     from open_garden_planner.core.measure_snapper import AnchorType
@@ -749,12 +750,9 @@ def test_the_panel_constrained_move_keeps_a_group_child_local_delta(
         100.0,
         constraint_type=ConstraintType.DISTANCE,
     )
-    monkeypatch.setattr(
-        canvas, "_compute_constraint_propagation",
-        lambda _items, _delta: [(plant, QPointF(20.0, 0.0))],
-    )
     before_group = QPointF(group.scenePos())
     before_plant = QPointF(plant.scenePos())
+    depth = canvas.command_manager.undo_depth
     old_x, old_y = props._position_xy(group)
     x_spin, y_spin = QDoubleSpinBox(), QDoubleSpinBox()
     for spin in (x_spin, y_spin):
@@ -764,11 +762,12 @@ def test_the_panel_constrained_move_keeps_a_group_child_local_delta(
 
     props._on_position_changed(group, x_spin, y_spin)
 
+    assert canvas.command_manager.undo_depth == depth + 1
     assert (group.scenePos().x(), group.scenePos().y()) == pytest.approx(
         (before_group.x() + 50.0, before_group.y())
     )
     assert (plant.scenePos().x(), plant.scenePos().y()) == pytest.approx(
-        (before_plant.x() + 70.0, before_plant.y())
+        (before_plant.x() + 50.0, before_plant.y())
     )
     canvas.command_manager.undo()
     assert (group.scenePos().x(), group.scenePos().y()) == pytest.approx(

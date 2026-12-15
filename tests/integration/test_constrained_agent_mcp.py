@@ -157,8 +157,8 @@ def test_constrained_gui_moves_have_english_mcp_history(
         moving, partner = items["A"], items["B"]
         if gesture == "panel":
             panel_position(view.operation_context, moving, window.properties_panel)
-            english = "Move item (constrained)"
-            german = QCoreApplication.translate("Commands", "Move item (constrained)")
+            english = "Move item"
+            german = QCoreApplication.translate("Commands", "Move item")
         else:
             view._drag_start_positions = {moving: QPointF(moving.pos())}
             view._constraint_propagated_starts = {partner: QPointF(partner.pos())}
