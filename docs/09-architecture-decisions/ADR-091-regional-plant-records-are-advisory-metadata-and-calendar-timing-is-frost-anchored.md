@@ -1,13 +1,13 @@
 ---
 id: ADR-091
 title: "Regional plant records are advisory metadata; calendar timing is frost-anchored"
-status: "Accepted (issue #1198; owner decision 2026-12-10)."
+status: "Shipped in v1.55.6 after owner acceptance (2026-12-15; PR #1265)."
 refs: ["#1042", "#1198", "#1199", "#1249", "#1250", "#1251"]
 ---
 
 # ADR-091: Regional plant records are advisory metadata; calendar timing is frost-anchored
 
-**Status**: Accepted (issue #1198; owner decision 2026-12-10).
+**Status**: Shipped in v1.55.6 after owner acceptance (2026-12-15; PR #1265).
 
 **Context**: PR #1196 added 41 Arizona lower-desert species records. Each carries an
 informational `regions` key (`"arizona_lower_desert"` only) that nothing reads, and the
