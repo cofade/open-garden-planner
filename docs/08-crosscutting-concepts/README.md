@@ -7897,7 +7897,7 @@ Since L1.9 the plan area of every main window — no switch; the default and wha
 
 | Module | Engine? | What it is |
 |---|---|---|
-| `core/scene3d/camera.py` | Qt-free | `OrbitCamera`: a goal pose that input moves and a pose that follows it as a critically damped spring, integrated exactly; `frame_pose` (the pose that shows ALL of a plan: a stored orbit) and `opening_pose` (the view a plan opens with, #888: as close as keeps 97 % of its ground in view); the clamps |
+| `core/scene3d/camera.py` | Qt-free | `OrbitCamera`: a goal pose that input moves and a pose that follows it as a critically damped spring, integrated exactly; `frame_pose` (the pose that shows ALL of a plan: a stored orbit) and `opening_pose` (the view a plan opens with, #888/#1223: as close as keeps 97 % of its ground in view and, when `height_cm > 0`, every ground sample at that height inside the frustum); the clamps |
 | `core/plain_text.py` | Qt-free | plan text as text: `normalise_text`, `clip_text` / `clip_line`, `log_text`, `plain_tooltip` (§8.11) |
 | `ui/sim_clock_subscription.py` | no | `connect_qobject(channel, slot)`: a QObject on the sim clock, never called after Qt destroyed it (ADR-053 addendum) |
 | `ui/view3d/init_guard.py` | stdlib only | `Init3DGuard`: the start marker and the compatibility flag as a state machine |
