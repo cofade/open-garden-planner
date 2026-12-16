@@ -233,7 +233,7 @@ class ArcTool(BaseTool):
             except OperationRefused:
                 self._notify_refused()
             except ValueError as error:
-                self._view.set_status_message(creation_failure_text("ArcTool", error))
+                self._view.set_status_message(creation_failure_text(self, error))
         else:
             # The same operation the agent's create_arc runs (#818); the bulge point
             # stays the arc's draggable handle.

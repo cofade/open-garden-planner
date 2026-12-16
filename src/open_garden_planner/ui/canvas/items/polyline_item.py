@@ -352,11 +352,13 @@ class PolylineItem(PolylineVertexEditMixin, RotationHandleMixin, GardenItemMixin
         path = self.path()
         pen = self.pen()
         cap_style, join_style = pen.capStyle(), pen.joinStyle()
-        width = max(pen.widthF(), 1.0)
+        raw_width = pen.widthF()
+        width = max(raw_width, 1.0)
         if self._path_fence_style in STYLES_PAINTED:
             width = max(width, 2.0 * style_paint_reach(width))
         if self.object_type == ObjectType.STRING_LIGHTS:
-            width = max(width, 2.0 * string_lights_reach(width))
+            # string_lights_reach maps a zero/invalid width to the painted default.
+            width = max(width, 2.0 * string_lights_reach(raw_width))
         key = (path, width, cap_style, join_style)
         cached = self._dense_shape_cache
         if cached is None or cached[0] != key:
@@ -381,9 +383,10 @@ class PolylineItem(PolylineVertexEditMixin, RotationHandleMixin, GardenItemMixin
         if self._cached_bounding_rect is not None and self._cached_bounding_rect_key == key:
             return self._cached_bounding_rect
         base = super().boundingRect()
+        raw_width = self.pen().widthF()
         # The same minimum stroke width shape() uses, so a sub-1 cm pen cannot make
         # the hit area reach outside the item's bounding rect.
-        pen_width = max(self.pen().widthF(), 1.0)
+        pen_width = max(raw_width, 1.0)
         # Extra margin for styled rendering (wider than stroke)
         style_margin = pen_width / 2.0 + 2.0
         base = base.adjusted(-style_margin, -style_margin, style_margin, style_margin)
@@ -392,7 +395,7 @@ class PolylineItem(PolylineVertexEditMixin, RotationHandleMixin, GardenItemMixin
             painted = self.path().controlPointRect().adjusted(-reach, -reach, reach, reach)
             base = base.united(painted)
         if self.object_type == ObjectType.STRING_LIGHTS:  # the bulbs' glow and the posts
-            reach = string_lights_reach(pen_width)
+            reach = string_lights_reach(raw_width)
             base = base.united(self.path().controlPointRect().adjusted(-reach, -reach, reach, reach))
         m = self._shadow_margin()
         if m > 0:

@@ -137,7 +137,7 @@ class RectangleTool(BaseTool):
             if text:
                 self._view.set_status_message(text)
         except ValueError as error:
-            self._view.set_status_message(creation_failure_text("RectangleTool", error))
+            self._view.set_status_message(creation_failure_text(self, error))
 
     def key_press(self, event: QKeyEvent) -> bool:
         """Handle Escape to cancel drawing."""

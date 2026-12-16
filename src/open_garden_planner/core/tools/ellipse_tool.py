@@ -115,7 +115,7 @@ class EllipseTool(BaseTool):
             if text:
                 self._view.set_status_message(text)
         except ValueError as error:
-            self._view.set_status_message(creation_failure_text("EllipseTool", error))
+            self._view.set_status_message(creation_failure_text(self, error))
 
     def key_press(self, event: QKeyEvent) -> bool:
         from open_garden_planner.ui.operations.binding import declare_key

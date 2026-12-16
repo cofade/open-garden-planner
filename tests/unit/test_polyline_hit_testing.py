@@ -87,6 +87,25 @@ def test_painted_path_style_and_string_light_reach_hit_tests(qtbot: Any) -> None
     assert not lights.shape().contains(QPointF(150.0, lights_reach_cm + 5.0))
 
 
+@pytest.mark.parametrize("pen_width", [0.0, 0.5, 1.0])
+def test_shape_stays_inside_bounding_rect_for_sub_centimetre_pens(
+    pen_width: float,
+) -> None:
+    """The hit shape and the bounding rect use the same effective stroke width."""
+    points = [QPointF(0.0, 0.0), QPointF(300.0, 0.0)]
+    for object_type in (ObjectType.PATH, ObjectType.STRING_LIGHTS):
+        item = PolylineItem(points, object_type)
+        pen = item.pen()
+        pen.setWidthF(pen_width)
+        item.setPen(pen)
+        bounds = item.boundingRect()
+        shape_bounds = item.shape().boundingRect()
+        assert shape_bounds.left() >= bounds.left() - 1e-6, object_type
+        assert shape_bounds.right() <= bounds.right() + 1e-6, object_type
+        assert shape_bounds.top() >= bounds.top() - 1e-6, object_type
+        assert shape_bounds.bottom() <= bounds.bottom() + 1e-6, object_type
+
+
 def test_polygon_inside_the_loop_is_the_item_at_the_centre(qtbot: Any) -> None:
     """The owner's manual case: double-clicking the polygon must not select the path."""
     from open_garden_planner.ui.canvas.canvas_scene import CanvasScene

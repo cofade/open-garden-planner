@@ -358,7 +358,7 @@ def creation_refusal_text(code: str) -> str:
     return ""
 
 
-def creation_failure_text(tool_name: str, error: Exception) -> str:
+def creation_failure_text(tool: object, error: Exception) -> str:
     """Log why a drawing tool's shape could not be built and return its status text.
 
     ``create_object`` raises ``ValueError`` for a shape outside its sanity bounds
@@ -370,7 +370,7 @@ def creation_failure_text(tool_name: str, error: Exception) -> str:
     import logging
 
     logging.getLogger(__name__).warning(
-        "%s could not create the shape: %s", tool_name, error
+        "%s could not create the shape: %s", type(tool).__name__, error
     )
     return QCoreApplication.translate(
         "PolygonTool", "Could not draw the shape here."
