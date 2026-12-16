@@ -284,7 +284,7 @@ powershell -File smoke.ps1
 - Current release: **v1.55.7** (2026-12-16). No roadmap phase is active.
 - Next: #1176 part B (P1-10, owner-decided PR); this branch's package (#1223, #947,
   #1246, #1230, #1232, #767; #1061 partial; #1144 verified on RTX 4070 only) is in
-  draft review.
+  draft review ([PR #1272](https://github.com/cofade/open-garden-planner/pull/1272)).
 - Open follow-ups: #855, #804, #1182, #375, #1176, #1177, #1061, #1144, #1271.
   Owner calls wait on #806, #809, #831 and #1012.
 - Live decisions that constrain the next change:
