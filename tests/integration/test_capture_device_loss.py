@@ -260,16 +260,12 @@ def test_the_darkest_night_look_is_not_an_all_black_readback() -> None:
     from open_garden_planner.ui.view3d.quick3d import host as host_module
 
     night = living_look(SunState(elevation_deg=-18.0, azimuth_deg=0.0), "high", "clear")
-    for colour in (night.sky.top, night.sky.horizon, night.fog_color, night.fill_linear):
-        if isinstance(colour, str):
-            code = QColor(colour).rgb() & 0xFFFFFF
-            assert code != 0, colour
-            image = QImage(320, 180, QImage.Format.Format_RGBX8888)
-            image.fill(QColor(colour))
-            assert not host_module._nothing_drawn(image), colour
-    image = QImage(320, 180, QImage.Format.Format_RGBX8888)
-    image.fill(QColor(night.fog_color))
-    assert not host_module._nothing_drawn(image)
+    for colour in (night.sky.top, night.sky.horizon, night.fog_color):
+        code = QColor(colour).rgb() & 0xFFFFFF
+        assert code != 0, colour
+        image = QImage(320, 180, QImage.Format.Format_RGBX8888)
+        image.fill(QColor(colour))
+        assert not host_module._nothing_drawn(image), colour
 
 
 def test_the_need_outside_the_measured_sizes_is_stated() -> None:
