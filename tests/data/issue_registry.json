@@ -329,6 +329,11 @@
     "state": "OPEN",
     "title": "Planting Calendar Gantt: keep the legend/month header row pinned while scrolling vertically"
   },
+  "1269": {
+    "is_pr": true,
+    "state": "OPEN",
+    "title": "Backlog fixes and parity gates package (#1267, #1266, #1255, #1256, #1258, #1254, #1260, #1176 P1-11/P1-12)"
+  },
   "16": {
     "is_pr": true,
     "state": "MERGED",
