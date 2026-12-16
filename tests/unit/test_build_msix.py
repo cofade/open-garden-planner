@@ -384,6 +384,10 @@ def test_the_store_verify_workflow_measures_settings_and_library_across_an_updat
     """#767: install version N, write a setting and a library entry through the
     installed package, build N+1 from the same bundle, install it over N, and verify
     both survived. The live result belongs in the ADR-073 measurement addendum."""
+    import yaml
+
+    document = yaml.safe_load(STORE_VERIFY)
+    assert isinstance(document, dict) and "jobs" in document, "workflow YAML must parse"
     assert "Measure update: write a setting and a library entry" in STORE_VERIFY
     assert "Measure update: install version N+1" in STORE_VERIFY
     assert "OGP_SELFTEST_PROBE_WRITE" in STORE_VERIFY

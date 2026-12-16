@@ -151,7 +151,7 @@ jobs:
       # it over N, and verify both are still there. The result is recorded in the
       # ADR-073 measurement addendum; the settings live in the package's private
       # registry hive and the library in Documents\Open Garden Planner\Library.
-      - name: Measure update: write a setting and a library entry in the installed package
+      - name: "Measure update: write a setting and a library entry in the installed package"
         shell: pwsh
         timeout-minutes: 10
         env:
@@ -168,7 +168,7 @@ jobs:
           "OGP_MSIX_UPDATE_PROBE=$probe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Write-Host "Update probe written: setting selftest/msix_update_probe and seed inventory packet msix-update-probe = $probe"
 
-      - name: Measure update: install version N+1 and verify the setting and library entry survived
+      - name: "Measure update: install version N+1 and verify the setting and library entry survived"
         shell: pwsh
         timeout-minutes: 20
         env:
