@@ -66,12 +66,15 @@ if __package__ in (None, ""):
 from scripts.agent_parity_gui_sources import SECTION as G7_SECTION
 from scripts.agent_parity_gui_sources import check_g7, g7_counts, lower_g7
 from scripts.agent_parity_sources import (
+    COLLECTION_MUTATORS,
+    COMMAND_LIFECYCLE,
     COMMAND_MODULES,
     COMMAND_ROOT,
     DIALOG_BASES,
     DIALOG_NAMES,
     EXEC_NAMES,
     FOREIGN_RECEIVERS,
+    ITEM_ATTRIBUTE_RECEIVERS,
     MANAGER_RECEIVERS,
     NOT_MANAGER_RECEIVERS,
     NOT_STORE_MODULES,
@@ -81,6 +84,7 @@ from scripts.agent_parity_sources import (
     STACK_METHODS,
     STORE_MODULES,
     SURFACES,
+    TRANSIENT_ATTR_PREFIXES,
     ModuleFacts,
     Site,
     Surface,
@@ -112,6 +116,9 @@ SECTIONS = (
     # #1176 P1-9: sites under ui/operations/ that no @operation reaches. Keyed by
     # file::function::name (not by command class) so an existing G1 key never rises.
     "G1_operation_sites", "G2_operation_sites",
+    # #1176 P1-12: direct attribute/subscript writes and collection mutators on plan
+    # objects (a widened scan, under its own section name).
+    "G2_flat_writes",
 )
 SECTION_TEXT = {
     "G1_constructions": "is constructed {n} times outside ui/operations/",
@@ -122,6 +129,7 @@ SECTION_TEXT = {
     "that no @operation reaches",
     "G2_operation_sites": "is written {n} times by a helper under ui/operations/ "
     "that no @operation reaches",
+    "G2_flat_writes": "is written directly {n} times on a plan object",
 }
 SECTION_FIX = {
     "G1_constructions": "build the command inside an operation in "
@@ -136,9 +144,11 @@ SECTION_FIX = {
     "action, or record it in the audit and open a follow-up issue (ADR-084, #1176)",
     "G2_operation_sites": "call the helper from the @operation that performs the user "
     "action, or record it in the audit and open a follow-up issue (ADR-084, #1176)",
+    "G2_flat_writes": "make the change through an operation in "
+    f"{PACKAGE}/{OPERATIONS_DIR}/ (ADR-084, #1176)",
 }
 BASELINE_COMMENT = (
-    "Shrink-only counts of the agent parity gates G1-G3 (#814) and G7 (#815, the g7 "
+    "Shrink-only counts of the agent parity gates G1-G3 (#814) and G7 (#815, the g7_v2 "
     "section), ADR-084. Generated with `python scripts/check_agent_parity.py "
     "--update-baseline`, which only ever lowers a number. Never raise one: build the "
     "change inside an operation, or declare a GUI entry through "
@@ -599,6 +609,50 @@ def _count(tree: Tree, live: list[dict[str, Any]]) -> tuple[Counts, list[str]]:
     return counts, errors
 
 
+def _flat_write_key(site: Site) -> str | None:
+    """The baseline key for one flat write (#1176 P1-12), or ``None`` when excluded.
+
+    A flat write is an attribute store on a plan object, a ``.metadata[...]`` subscript
+    store, or a collection mutator on the scene or the project manager. The rules and
+    their reasons live in ``scripts/agent_parity_sources.py``'s docstring and constants;
+    this function is the one filter, so the count and the self-tests cannot disagree.
+    """
+    function = site.function.rsplit(".", 1)[-1]
+    if function in COMMAND_LIFECYCLE:
+        return None
+    is_item_receiver = site.receiver == "self" or site.receiver in ITEM_ATTRIBUTE_RECEIVERS
+    if (
+        is_item_receiver
+        and site.name != "metadata[]"
+        and site.name not in COLLECTION_MUTATORS
+        and any(site.name.startswith(prefix) for prefix in TRANSIENT_ATTR_PREFIXES)
+    ):
+        return None
+    if site.receiver == "self":
+        owner = site.classes[-1] if site.classes else "self"
+        return f"{owner}.{site.name}="
+    if site.name == "metadata[]":
+        return f"metadata:{site.function or '<module>'}"
+    if site.name in COLLECTION_MUTATORS:
+        return f"mutate:{site.receiver}.{site.name}"
+    return f"{site.receiver}.{site.name}="
+
+
+def _count_flat_writes(
+    module: ModuleFacts, counts: Counts, reached: set[str], in_ops: bool
+) -> None:
+    """Count the flat plan writes of ``module`` (G2's #1176 P1-12 sub-scan)."""
+    if module.rel in COMMAND_MODULES:
+        return
+    for site in module.flat_writes:
+        if in_ops and site.function in reached:
+            continue
+        key = _flat_write_key(site)
+        if key is None:
+            continue
+        counts.add("G2_flat_writes", key, module.rel, site.line)
+
+
 def _count_writes(
     tree: Tree,
     counts: Counts,
@@ -638,6 +692,7 @@ def _count_writes(
         in_ops = in_operations(module.rel)
         bound = _bindings(module)
         foreign = _foreign_names(module, surface_classes)
+        _count_flat_writes(module, counts, reached, in_ops)
         candidates = [
             (site, site.name, False)
             for site in module.calls
@@ -867,15 +922,14 @@ def _validate_baseline(
         errors.append(f"{BASELINE}: schema_version must be 1")
     commands = tree.command_classes()
     surfaces = {surface.name: surface for surface in SURFACES}
+    flat_keys = _flat_write_keys(tree)
     sections: dict[str, dict[str, int]] = {}
     for section in SECTIONS:
         values = data.get(section)
-        if (
-            section not in data
-            and allow_new_sections
-            and section in ("G1_operation_sites", "G2_operation_sites")
-        ):
-            sections[section] = {}  # the bootstrap PR writes the section afresh
+        if section not in data and allow_new_sections:
+            # A widened scan under a new section name is bootstrap-allowed: the section
+            # is absent from the base (#1176 owner decision, 2026-12-13).
+            sections[section] = {}
             continue
         if not isinstance(values, dict):
             errors.append(f"{BASELINE}: {section} must be an object of counts")
@@ -889,7 +943,7 @@ def _validate_baseline(
                     "(a count of zero is removed, not kept)"
                 )
                 continue
-            if not _known_key(section, key, commands, surfaces, tree):
+            if not _known_key(section, key, commands, surfaces, tree, flat_keys):
                 errors.append(
                     f"{BASELINE}: {section}.{key} names nothing that exists any more; "
                     "lower the baseline with --update-baseline"
@@ -900,10 +954,25 @@ def _validate_baseline(
     return sections, errors
 
 
+def _flat_write_keys(tree: Tree) -> set[str]:
+    """Every flat-write key the current tree produces (#1176 P1-12)."""
+    keys: set[str] = set()
+    for module in tree.modules.values():
+        if module.rel in COMMAND_MODULES:
+            continue
+        for site in module.flat_writes:
+            key = _flat_write_key(site)
+            if key is not None:
+                keys.add(key)
+    return keys
+
+
 def _known_key(
     section: str, key: str, commands: Mapping[str, object], surfaces: Mapping[str, Surface],
-    tree: Tree,
+    tree: Tree, flat_keys: set[str] | None = None,
 ) -> bool:
+    if section == "G2_flat_writes":
+        return key in (flat_keys if flat_keys is not None else _flat_write_keys(tree))
     if section == "G1_constructions":
         return key in commands
     if section == "G1_stack_calls":
@@ -1094,6 +1163,8 @@ def run(root: Path, *, allow_new: bool = False) -> Report:
         g7 = data.get(G7_SECTION) if isinstance(data, dict) else None
         if isinstance(g7, dict):
             errors += check_g7(root, baseline=g7)
+        elif allow_new and isinstance(data, dict) and G7_SECTION not in data:
+            pass  # a renamed/bootstrapped section is written afresh by --update-baseline
         else:
             errors.append(
                 f"{BASELINE}: {G7_SECTION} must be an object of gate G7's counts (#815)"
@@ -1196,14 +1267,10 @@ def compare_with_base(
         if not (isinstance(then, dict) and isinstance(now, dict)):
             continue
         for key in sorted(now):
-            # A new key of the widened scan (#1176) is allowed only while its section is
+            # A new key of a widened scan (#1176) is allowed while its section is
             # absent from the base (the bootstrap PR). Once it is present, even empty,
             # the shrink-only rule applies: a new key is a new site and stays a raise.
-            if (
-                key not in then
-                and section not in old_data
-                and section in ("G1_operation_sites", "G2_operation_sites")
-            ):
+            if key not in then and section not in old_data:
                 continue
             before = then.get(key, 0)
             after = now[key]
@@ -1304,6 +1371,8 @@ ALLOW_LISTS: tuple[tuple[str, str], ...] = (
     ("scripts/agent_parity_sources.py", "FOREIGN_RECEIVERS"),
     ("scripts/agent_parity_sources.py", "NOT_STORE_MODULES"),
     ("scripts/agent_parity_sources.py", "SURFACES"),
+    ("scripts/agent_parity_sources.py", "TRANSIENT_ATTR_PREFIXES"),
+    ("scripts/agent_parity_sources.py", "COMMAND_LIFECYCLE"),
     ("scripts/agent_parity_gui_sources.py", "GUI_ONLY_BY_DESIGN"),
 )
 

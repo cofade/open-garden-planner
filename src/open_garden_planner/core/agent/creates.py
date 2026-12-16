@@ -43,15 +43,18 @@ _SOIL_CONTAINER_TYPE_NAMES = frozenset(
 
 # --- Shape families (US-D2.5) -----------------------------------------------
 #
-# Each creatable type gets exactly ONE canonical shape — the shape the GUI's
+# Each creatable type gets exactly ONE canonical shape - the shape the GUI's
 # own tool registration builds it as (``CanvasView._setup_tools`` pairs each
 # ObjectType with a RectangleTool/CircleTool/EllipseTool/PolygonTool/
 # PolylineTool). Types the GUI accepts in several shapes keep the toolbar's
-# choice: HOUSE & co. are PolygonTool types (a rectangular footprint is still
-# expressible via the centre+width/height convenience below), POND_POOL is a
-# PolygonTool type, BBQ_GRILL is a CircleTool type, and GARDEN_BED stays
-# rectangle-only (D2.1's documented scope decision). The drift guard asserts
-# every set is a subset of ``get_valid_types_for_shape`` for its shape.
+# choice as the canonical one: HOUSE & co. are PolygonTool types (a rectangular
+# footprint is still expressible via the centre+width/height convenience
+# below), POND_POOL is a PolygonTool type, BBQ_GRILL is a CircleTool type, and
+# GARDEN_BED is rectangle-based by default. GARDEN_BED is also drawn by the
+# GUI's PolygonTool (and its EllipseTool), so passing `points` selects the
+# polygon form (#1258) while its canonical rectangle entry stays the default.
+# The drift guard asserts every set is a subset of
+# ``get_valid_types_for_shape`` for its shape.
 
 #: Circle-based: plants, the round soil container, and the round furniture /
 #: infrastructure / generic circle (GUI: CircleTool registrations).
@@ -100,7 +103,7 @@ _RECT_TYPE_NAMES = frozenset(
 )
 
 #: Ellipse-based (GUI: EllipseTool). GARDEN_BED is also ellipse-valid in the
-#: GUI but stays rectangle-only here, as in D2.1.
+#: GUI but stays rectangle-based here, as in D2.1.
 _ELLIPSE_TYPE_NAMES = frozenset({"GENERIC_ELLIPSE"})
 
 #: Polygon-based structures (GUI: PolygonTool registrations). A HOUSE created
@@ -121,6 +124,12 @@ _POLYGON_TYPE_NAMES = frozenset(
         "HEDGE_POLYGON",
     }
 )
+
+#: Types the GUI also draws as a polygon while their canonical agent shape stays
+#: a rectangle: passing `points` selects the polygon form (#1258). Kept apart
+#: from the six disjoint families so `list_creatable_types` still gives each
+#: type exactly one canonical entry.
+_SECOND_SHAPE_TYPE_NAMES = frozenset({"GARDEN_BED"})
 
 #: Polyline-based (GUI: PolylineTool registrations). A create takes no width: a
 #: line gets its type's default stroke, and a PATH's stroke is its width on the ground
@@ -475,9 +484,11 @@ def build_create_dict(
         radius: Radius in cm — for circle-based types. Optional for plants
             (they fall back to the GUI's default footprint); required for every
             other circle type, which has no meaningful default size.
-        points: Vertex list ``[[x, y], ...]`` in scene cm (Y-up) — required for
+        points: Vertex list ``[[x, y], ...]`` in scene cm (Y-up) - required for
             polyline types; for polygon types either this OR the centre +
-            width/height convenience, never both.
+            width/height convenience, never both. For GARDEN_BED, passing
+            `points` builds the free-form polygon the GUI's Garden Bed tool
+            draws instead of its canonical rectangle.
         text: Callout text — required for GENERIC_CALLOUT, refused elsewhere.
         box_dx: Callout text-box offset from the arrow tip, X (default 80 cm).
             Signed; finite and bounded to +/- twice the larger canvas dimension.
@@ -507,7 +518,7 @@ def build_create_dict(
             "roster with each type's shape and required parameters."
         )
     if points is not None and object_type not in (
-        _POLYGON_TYPE_NAMES | _POLYLINE_TYPE_NAMES
+        _POLYGON_TYPE_NAMES | _POLYLINE_TYPE_NAMES | _SECOND_SHAPE_TYPE_NAMES
     ):
         raise ValueError(
             f"{object_type} is not built from vertices — pass the dimensions "
@@ -543,6 +554,20 @@ def build_create_dict(
             width=width,
             height=height,
             radius=radius,
+            canvas_w=canvas_w,
+            canvas_h=canvas_h,
+        )
+
+    if object_type in _SECOND_SHAPE_TYPE_NAMES and points is not None:
+        return _build_polygon_dict(
+            common,
+            object_type=object_type,
+            x=x,
+            y=y,
+            width=width,
+            height=height,
+            radius=radius,
+            points=points,
             canvas_w=canvas_w,
             canvas_h=canvas_h,
         )
@@ -854,7 +879,16 @@ def list_creatable_types() -> list[dict[str, Any]]:
 
     for name in sorted(_RECT_TYPE_NAMES):
         notes = "Rectangular object; 'x'/'y' is the CENTRE."
-        if name in _SOIL_CONTAINER_TYPE_NAMES:
+        required = ["x", "y", "width", "height"]
+        if name in _SECOND_SHAPE_TYPE_NAMES:
+            notes = (
+                "Soil container; plants created inside it link to it. "
+                "Rectangular: pass 'x'/'y' (centre) + 'width'/'height'. "
+                "Free-form polygon: pass 'points' (>= 3 [x, y] pairs, scene cm) "
+                "instead, as the GUI's Garden Bed polygon tool draws."
+            )
+            required = ["x+y+width+height OR points"]
+        elif name in _SOIL_CONTAINER_TYPE_NAMES:
             notes = "Rectangular soil container: plants created inside it link to it."
         elif name == "TRELLIS":
             notes = (
@@ -863,7 +897,7 @@ def list_creatable_types() -> list[dict[str, Any]]:
             )
         entries.append(
             _family_entry(
-                name, "rectangle", ["x", "y", "width", "height"], ["name"], notes
+                name, "rectangle", required, ["name"], notes
             )
         )
 

@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 TRANSLATIONS: dict[str, dict[str, str]] = {
+    "PolygonTool": {
+        "Could not draw the shape here.": "Impossible de dessiner la forme ici.",
+    },
     "PolylineTool": {
         "Could not draw the polyline here.": "Impossible de dessiner la polyligne ici.",
         "The active layer is locked; unlock it before drawing.": "Le calque actif est verrouillé ; déverrouillez-le avant de dessiner.",

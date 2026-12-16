@@ -205,6 +205,41 @@ class TestShapeFamilies:
         )
         assert convenient["points"] == explicit["points"]
 
+    def test_garden_bed_keeps_its_rectangle_default_and_accepts_points(self) -> None:
+        """#1258 review P0: the GUI's Garden Bed polygon tool routes through
+        create_object, so GARDEN_BED accepts the polygon form while its canonical
+        rectangle entry stays the default."""
+        rectangle = _build(
+            object_type="GARDEN_BED", x=50.0, y=50.0, width=80.0, height=40.0
+        )
+        assert rectangle["type"] == "rectangle"
+        assert rectangle["width"] == 80.0
+
+        polygon = _build(
+            object_type="GARDEN_BED",
+            points=[[10.0, 10.0], [90.0, 10.0], [50.0, 80.0]],
+        )
+        assert polygon["type"] == "polygon"
+        assert polygon["object_type"] == "GARDEN_BED"
+        assert len(polygon["points"]) == 3
+
+        entry = next(
+            row for row in list_creatable_types() if row["object_type"] == "GARDEN_BED"
+        )
+        assert "points" in entry["notes"]
+        assert "points" in entry["required"][0]
+
+    def test_garden_bed_refuses_mixing_points_with_a_footprint(self) -> None:
+        with pytest.raises(ValueError, match="EITHER"):
+            _build(
+                object_type="GARDEN_BED",
+                x=50.0,
+                y=50.0,
+                width=80.0,
+                height=40.0,
+                points=[[10.0, 10.0], [90.0, 10.0], [50.0, 80.0]],
+            )
+
     def test_polylines_do_not_accept_a_fake_width_parameter(self) -> None:
         with pytest.raises(ValueError, match="no width/height/radius"):
             _build(object_type="FENCE", points=[[1.0, 1.0], [2.0, 2.0]], width=5.0)

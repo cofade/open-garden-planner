@@ -214,3 +214,14 @@ Pins: `tests/unit/test_shape_split.py`, `tests/integration/test_split_shapes.py`
 `tests/integration/test_group_drill_down.py`, `tests/unit/test_project.py::TestItemReferences`,
 `tests/integration/test_tool_switching.py::TestEscapeReturnsToSelect`,
 `tests/unit/test_object_height.py::TestHeightAcrossATypeChange`.
+
+
+- **FR-EDIT-26** *(issue #1255)*: The Properties panel's Position fields move an object
+  through the same operation as the agent's `set_object_position`
+  (`frame="geometric_top_left"`): moving a bed carries its plants, a plant crossing a bed
+  edge relinks, constraints solve and the canvas clamp applies in one undo step, with the
+  same refusal texts (including a FIXED object restored to its pinned values). The Size
+  fields run `resize_object(panel_edit=True)` through the same operation as the agent's
+  tool, keeping the panel's anchor and live-constraint solve in one undo step. A lone
+  object drag and the drill-down nudge/drag run `move_object`; the drawing tools finish
+  through `create_object` (#1256, #1258).

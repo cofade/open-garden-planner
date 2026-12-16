@@ -1,16 +1,16 @@
 """Gate G7: a GUI entry point declares the operation it triggers (#815, ADR-084).
 
-A menu entry, a button, a widget connection or a key test that changes data reaches
-the data through an operation, and gates G1 to G6 see that write. A GUI entry that
-changes only the view has no such chokepoint, so G7 forces a *declaration* instead:
-new code builds its entry through ``ui/operations/binding.py`` (``bind_action``,
-``bind_signal``, ``declare_key``) and names the operation (``op=``) or says why it is
-view-only (``view_only=``). G7 makes forgetting impossible; it cannot prove a
-declaration true.
+A menu entry, a button, a widget connection, a key test or an event override that
+changes data reaches the data through an operation, and gates G1 to G6 see that write. A
+GUI entry that changes only the view has no such chokepoint, so G7 forces a
+*declaration* instead: new code builds its entry through ``ui/operations/binding.py``
+(``bind_action``, ``bind_signal``, ``declare_key``, ``declare_event``) and names the
+operation (``op=``) or says why it is view-only (``view_only=``). G7 makes forgetting
+impossible; it cannot prove a declaration true.
 
 Old sites that do not go through the helper are counted per name across the whole
 source tree (never per file or per line: a per-site key would collide on lambdas and
-shift with every edit). The counts live in the ``g7`` section of
+shift with every edit). The counts live in the ``g7_v2`` section of
 ``quality/agent-parity-baseline.json``, beside gates G1-G3, and may only go down:
 
 * a count above its baseline fails (a new undeclared site);
@@ -42,9 +42,18 @@ What is counted (``src/open_garden_planner`` only, the helper module excluded):
     Qt.Key.Key_X``, a ``QKeySequence(Qt.Key.Key_X)``); a key table outside a function
     counts under its variable's name. A key declared with ``declare_key(handler,
     key, ...)`` is not counted for that handler.
+``event:<Class.method>``
+    one entry per override of :data:`EVENT_METHODS` (``mousePressEvent``,
+    ``mouseReleaseEvent``, ``mouseDoubleClickEvent``, ``dropEvent``, ``wheelEvent``),
+    unless ``declare_event("Class.method", ...)`` declares it (#1176 P1-11).
 ``qml_input``
     input handlers in ``.qml`` files (``MouseArea``, ``TapHandler``, ``Keys.on...``,
     ``onClicked:`` and similar), by text search with comments stripped.
+
+The remaining holes are documented in section 8.38: an aliased import, a signal kept in a
+variable, a custom signal that re-emits a click, a key read by ``event.text()`` or
+``nativeVirtualKey()``, a dialog one call away (G6 is lexical), and a write that no
+chokepoint names (a direct ``setattr``, a computed attribute name).
 
 Standard library only: the scanner runs in CI's stdlib-only "Agent context parity"
 job as well as in the "Test" job.
@@ -82,6 +91,34 @@ INPUT_SIGNALS: tuple[str, ...] = (
     "dateChanged",
     "timeChanged",
     "sliderReleased",
+    # #1176 P1-11: the common Qt 6 input signals the first list missed. A button wired
+    # with ``pressed`` was invisible to G7, and Qt 6.7 renamed ``stateChanged`` to
+    # ``checkStateChanged`` on check boxes.
+    "pressed",
+    "released",
+    "returnPressed",
+    "textChanged",
+    "itemClicked",
+    "itemDoubleClicked",
+    "itemChanged",
+    "itemActivated",
+    "idClicked",
+    "checkStateChanged",
+    "currentRowChanged",
+    "currentItemChanged",
+    "selectionChanged",
+    "doubleClicked",
+)
+
+#: Widget event overrides that are a user input path: they can change plan data without a
+#: signal, so G7 counts one entry per method unless it is declared with
+#: ``declare_event("Class.method", ...)`` (#1176 P1-11).
+EVENT_METHODS: tuple[str, ...] = (
+    "mousePressEvent",
+    "mouseReleaseEvent",
+    "mouseDoubleClickEvent",
+    "dropEvent",
+    "wheelEvent",
 )
 
 #: The package G7 scans, relative to the repository root.
@@ -90,16 +127,18 @@ PACKAGE = Path("src/open_garden_planner")
 #: ``.connect(`` are the declared path, so they are not counted.
 HELPER_MODULE = "ui/operations/binding.py"
 #: The committed baseline shared with gates G1-G3, relative to the repository root;
-#: G7's counts are its ``g7`` section.
+#: G7's counts are its ``g7_v2`` section (the widened scan of #1176 P1-11).
 BASELINE = Path("quality/agent-parity-baseline.json")
 #: The section of :data:`BASELINE` that holds G7's counts.
-SECTION = "g7"
+SECTION = "g7_v2"
 #: The operation registry and the bodies' package (#813), relative to the root.
 REGISTRY_MODULE = PACKAGE / "core/operations.py"
 OPERATIONS_PACKAGE = PACKAGE / "ui/operations"
 
 #: The declaring helpers and the keyword each one needs.
-HELPERS: frozenset[str] = frozenset({"bind_action", "bind_signal", "declare_key"})
+HELPERS: frozenset[str] = frozenset(
+    {"bind_action", "bind_signal", "declare_key", "declare_event"}
+)
 
 #: Calls that build a ``QAction``; a local bound to one is an action object.
 ACTION_FACTORIES: frozenset[str] = frozenset({"QAction", "bind_action", "addAction"})
@@ -117,8 +156,9 @@ QML_COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
 #: The hint every finding ends with.
 HOW_TO_FIX = (
     "How to fix: build the entry through ui/operations/binding.py (bind_action, "
-    "bind_signal, declare_key) with op=<operation name> or view_only=<reason>; "
-    "never raise the baseline (docs/08-crosscutting-concepts/README.md section 8.9.23)."
+    "bind_signal, declare_key, declare_event) with op=<operation name> or "
+    "view_only=<reason>; never raise the baseline "
+    "(docs/08-crosscutting-concepts/README.md section 8.9.23)."
 )
 #: The same words gates G1-G3 use, which ``check_agent_parity.update_baseline`` reads
 #: as "a lowering, not a blocking finding".
@@ -278,6 +318,9 @@ class _Visitor(ast.NodeVisitor):
     def _visit_function(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         self.names.append(node.name)
         self.scan.handlers.add(self._qualname())
+        if node.name in EVENT_METHODS and self.names[:-1]:
+            # #1176 P1-11: an event override is a user input path even without a signal.
+            self._site(f"event:{self._qualname()}", node, node.name)
         self.scopes.append(_FunctionScope(node))
         self.generic_visit(node)
         self.scopes.pop()
@@ -378,23 +421,29 @@ class _Visitor(ast.NodeVisitor):
             )
             return
         handler = key = None
-        if helper == "declare_key":
+        if helper in {"declare_key", "declare_event"}:
             handler_node = node.args[0] if node.args else keywords.get("handler_name")
-            key_node = node.args[1] if len(node.args) > 1 else keywords.get("key")
-            key = _is_key_reference(key_node) if key_node is not None else None
             if not (
                 isinstance(handler_node, ast.Constant)
                 and isinstance(handler_node.value, str)
                 and handler_node.value
-            ) or key is None:
+            ):
                 self.scan.problems.append(
-                    f"{where}: declare_key needs a literal handler name ('Class.method') "
-                    "and a Qt.Key.Key_* key"
+                    f"{where}: {helper} needs a literal handler name ('Class.method')"
                 )
                 return
             handler = handler_node.value
-            assert key_node is not None
-            self.declared_keys.add(id(key_node))
+            if helper == "declare_key":
+                key_node = node.args[1] if len(node.args) > 1 else keywords.get("key")
+                key = _is_key_reference(key_node) if key_node is not None else None
+                if key is None:
+                    self.scan.problems.append(
+                        f"{where}: declare_key needs a literal handler name ('Class.method') "
+                        "and a Qt.Key.Key_* key"
+                    )
+                    return
+                assert key_node is not None
+                self.declared_keys.add(id(key_node))
         self.scan.declarations.append(
             Declaration(helper, self.file, node.lineno, op, view_only, handler, key)
         )
@@ -444,7 +493,7 @@ def scan(root: Path) -> Scan:
     for declaration in result.declarations:
         if declaration.handler is not None and declaration.handler not in result.handlers:
             result.problems.append(
-                f"{declaration.file}:{declaration.line}: declare_key names the handler "
+                f"{declaration.file}:{declaration.line}: {declaration.helper} names the handler "
                 f"{declaration.handler!r}, which is no function (or key table) in the source "
                 "tree; write it as 'Class.method'"
             )
@@ -468,11 +517,18 @@ def counts(result: Scan) -> dict[str, Any]:
     ``key:<handler>``."""
     numbers: dict[str, Any] = dict.fromkeys(COUNT_KEYS, 0)
     handlers: dict[str, set[str]] = {}
-    declared = {(f"key:{d.handler}", d.key) for d in result.declarations if d.handler}
+    declared = {(f"key:{d.handler}", d.key) for d in result.declarations if d.key}
+    declared_events = {
+        f"event:{d.handler}"
+        for d in result.declarations
+        if d.handler and d.key is None and d.helper == "declare_event"
+    }
     for site in result.sites:
         if site.key.startswith("key:"):
             if (site.key, site.detail) not in declared:
                 handlers.setdefault(site.key, set()).add(site.detail)
+        elif site.key in declared_events:
+            continue
         else:
             numbers[site.key] = numbers.get(site.key, 0) + 1
     for key in sorted(handlers):
@@ -486,7 +542,7 @@ def g7_counts(root: Path) -> dict[str, Any]:
 
 
 def load_baseline(root: Path) -> dict[str, Any]:
-    """The ``g7`` section of the committed baseline."""
+    """The ``g7_v2`` section of the committed baseline."""
     path = root / BASELINE
     data = json.loads(path.read_text(encoding="utf-8"))
     section = data.get(SECTION) if isinstance(data, dict) else None
@@ -573,7 +629,7 @@ def unknown_operations(result: Scan, known: set[str]) -> list[str]:
 def check_g7(root: Path, baseline: Mapping[str, Any] | None = None) -> list[str]:
     """Every G7 finding for the tree at ``root``; empty when the gate passes.
 
-    ``baseline`` is the counts section; by default it is the ``g7`` section of
+    ``baseline`` is the counts section; by default it is the ``g7_v2`` section of
     ``quality/agent-parity-baseline.json``.
     """
     result = scan(root)

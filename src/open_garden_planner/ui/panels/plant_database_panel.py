@@ -65,7 +65,7 @@ from open_garden_planner.ui.canvas.items.garden_item import note_plan_changed
 from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.edible_parts import display_edible_parts, parse_edible_parts
 from open_garden_planner.ui.library_actions import toggle_favorite
-from open_garden_planner.ui.operations.binding import bind_signal
+from open_garden_planner.ui.operations.binding import bind_signal, declare_event
 from open_garden_planner.ui.operations.context import library_context
 from open_garden_planner.ui.operations.libraries import save_custom_plant
 from open_garden_planner.ui.plant_species_assignment import plant_source_label
@@ -116,6 +116,8 @@ class ClickableDateEdit(QDateEdit):
     def wheelEvent(self, event: QWheelEvent | None) -> None:
         # These are calendar selectors. Wheel gestures belong to the details
         # panel's scroll area, even when a date was the last focused control.
+        declare_event("ClickableDateEdit.wheelEvent",
+                      view_only="ignores the wheel so the details panel scrolls; no value changes")
         if event is not None:
             event.ignore()
 

@@ -198,30 +198,42 @@ class ArcTool(BaseTool):
     # ------------------------------------------------------------------
 
     def _finalize(self, through: QPointF) -> None:
-        from open_garden_planner.ui.canvas.items import PolylineItem
-
         if self._p1 is None or self._p2 is None:
             return
         # p1 = start, p2 = end, through = the 3rd-click bulge / through-point.
         result = arc_from_three_points(self._p1, through, self._p2)
         self._cleanup_preview()
 
-        scene = self._view.scene()
-        layer_id = None
-        if hasattr(scene, "active_layer") and scene.active_layer is not None:
-            layer_id = scene.active_layer.id
-
         if result is None:
-            # Collinear fallback: a straight 2-vertex polyline from start to end.
+            # Collinear fallback: a straight 2-vertex polyline from start to end,
+            # through the same operation as every other drawing tool (#1258).
+            from open_garden_planner.core.operations import OperationRefused
+            from open_garden_planner.ui.operations.objects import create_object
+
+            from .base_tool import creation_failure_text
+
             try:
-                item = PolylineItem(
-                    points=[QPointF(self._p1), QPointF(self._p2)],
-                    layer_id=layer_id,
+                create_object(
+                    self._view.operation_context,
+                    object_type="FENCE",
+                    x=None,
+                    y=None,
+                    width=None,
+                    height=None,
+                    radius=None,
+                    name=None,
+                    species=None,
+                    points=[
+                        [self._p1.x(), self._p1.y()],
+                        [self._p2.x(), self._p2.y()],
+                    ],
+                    item_type="polyline",
                 )
-                self._view.add_item(item, "polyline")
-            except Exception:
-                pass
-            self._notify_collinear_fallback()
+                self._notify_collinear_fallback()
+            except OperationRefused:
+                self._notify_refused()
+            except ValueError as error:
+                self._view.set_status_message(creation_failure_text(self, error))
         else:
             # The same operation the agent's create_arc runs (#818); the bulge point
             # stays the arc's draggable handle.

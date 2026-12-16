@@ -62,6 +62,49 @@ MANAGER_RECEIVERS: dict[str, str] = {
 NOT_MANAGER_RECEIVERS: dict[str, str] = {}
 
 # --------------------------------------------------------------------------- G2
+#: #1176 P1-12: receivers whose attribute a flat write may change. Names only, as
+#: everywhere in this scanner; a local called ``item`` is taken for a plan object.
+PLAN_ATTRIBUTE_RECEIVERS: frozenset[str] = frozenset({
+    "item", "_item", "itm", "current_plant_item", "_current_plant_item",
+    "scene", "_scene", "project_manager", "_project_manager", "pm", "_pm",
+})
+#: The receivers whose list attributes are plan data (a ``.append`` on one is a write).
+SCENE_AND_MANAGER_RECEIVERS: frozenset[str] = frozenset({
+    "scene", "_scene", "project_manager", "_project_manager", "pm", "_pm",
+})
+#: Plan receivers that are canvas items, whose transient/cache prefixes
+#: ``TRANSIENT_ATTR_PREFIXES`` filters. A scene or project-manager write never takes
+#: that exclusion, even when its attribute happens to share a prefix such as
+#: ``_cached`` or ``_last_`` (#1176 P1-12 review round 2).
+ITEM_ATTRIBUTE_RECEIVERS: frozenset[str] = (
+    PLAN_ATTRIBUTE_RECEIVERS - SCENE_AND_MANAGER_RECEIVERS
+)
+#: Collection methods that change a plan list in place.
+COLLECTION_MUTATORS: frozenset[str] = frozenset(
+    {"append", "extend", "insert", "pop", "remove", "clear"}
+)
+#: Prefixes of canvas-item attributes that are transient interaction or cache state, not
+#: plan data: a drag's start point, a handle, a cached pixmap, an edit overlay. The list
+#: errs towards counting: a new transient attribute outside it becomes a new baseline key
+#: (noise), while a new plan attribute is always caught. The command lifecycle methods
+#: (``execute``, ``undo``, ``redo``, ``_apply``, ``apply_state``, ``from_dict``) are
+#: excluded wholesale, because a command restoring state there is the sanctioned path.
+TRANSIENT_ATTR_PREFIXES: tuple[str, ...] = (
+    "_is_", "_drag", "_hover", "_edit", "_initial", "_cached", "_handle", "_label",
+    "_midpoint", "_vertex", "_coord", "_edge", "_mouse", "_press", "_pending",
+    "_preview", "_previous", "_last_", "_start_", "_end_", "_saved", "_original",
+    "_tmp", "_was_", "_generation", "_measured", "_picture", "_spacing_ring",
+    "_visual_diameter", "_resize", "_rotation_handle", "_render", "_paint", "_pen",
+    "_brush", "_font", "_timer", "_worker", "_selection", "_focus", "_tooltip",
+    "_cursor", "_badge", "_animation",
+)
+#: Methods whose state writes are not a bypass: the command lifecycle (a restore inside
+#: ``execute``/``undo``/``redo``/``_apply``/``apply_state``/``from_dict`` is the
+#: sanctioned path) and construction (``__init__``/``__new__`` builds an object; it does
+#: not mutate an existing plan object). #1176 P1-12.
+COMMAND_LIFECYCLE: tuple[str, ...] = (
+    "execute", "undo", "redo", "_apply", "apply_state", "from_dict", "__init__", "__new__",
+)
 
 
 @dataclass(frozen=True)
@@ -385,6 +428,11 @@ class ModuleFacts:
     #: The operation-site call graph may only follow a call to one of these names; a
     #: method name like ``execute`` is not a helper just because it appears in a call.
     function_names: tuple[str, ...] = ()
+    #: Candidate flat writes on a plan object (#1176 P1-12): ``Site(line, attr-or-method,
+    #: receiver, ...)`` for an attribute store, a ``.metadata[...]`` subscript store or a
+    #: collection mutator on the scene or the project manager. Filtered by
+    #: ``check_agent_parity._flat_write_key``, which owns the documented transient rule.
+    flat_writes: tuple[Site, ...] = ()
 
 
 def tail(node: ast.AST) -> str:
@@ -509,6 +557,8 @@ class _Walker:
         self.operation_functions: list[str] = []
         #: Every function defined here, qualified; the call graph follows only these.
         self.function_names: list[str] = []
+        #: #1176 P1-12: candidate flat writes on a plan object (see ``ModuleFacts``).
+        self.flat: list[Site] = []
         self.visit(tree, (), (), "")
         aliases = _resolved(self.raw_aliases)
         self.aliases = aliases
@@ -680,14 +730,52 @@ class _Walker:
         self.raw_calls.append(
             (node.lineno, name, bare, receiver, nargs, classes, function, False, _arg_refs(node))
         )
+        if (
+            name in COLLECTION_MUTATORS
+            and isinstance(func, ast.Attribute)
+            and isinstance(func.value, ast.Attribute)
+            and receiver_key(func.value.value) in SCENE_AND_MANAGER_RECEIVERS
+        ):
+            # #1176 P1-12: ``scene.<list>.append(x)`` changes plan data in place.
+            self.flat.append(
+                Site(
+                    node.lineno, name, f"{receiver_key(func.value.value)}.{func.value.attr}",
+                    nargs, classes, function,
+                )
+            )
         self.raw_writes.append((node.lineno, name, bare, bare and _open_writes(node)))
 
     def store(self, target: ast.expr, classes: tuple[str, ...], function: str) -> None:
         if isinstance(target, ast.Attribute):
             receiver = receiver_key(target.value)
             self.stores.append(Site(target.lineno, target.attr, receiver, 1, classes, function))
+            if receiver in PLAN_ATTRIBUTE_RECEIVERS:
+                self.flat.append(
+                    Site(target.lineno, target.attr, receiver, 1, classes, function)
+                )
+            elif (
+                receiver == "self"
+                and classes
+                and classes[-1].endswith("Item")
+                and self.rel.startswith("ui/canvas/items/")
+            ):
+                # #1176 P1-12: a canvas ITEM writing its own plan fields. A helper
+                # overlay in the same folder (AnnotationLabel, AngleDisplay, a handle)
+                # is not a plan object, hence the class-name rule. Transient
+                # interaction and cache state is filtered at count time.
+                self.flat.append(
+                    Site(target.lineno, target.attr, "self", 1, classes, function)
+                )
             if receiver == "self" and classes:
                 self.self_attrs.setdefault(classes, set()).add(target.attr)
+        elif isinstance(target, ast.Subscript):
+            owner = target.value
+            if isinstance(owner, ast.Attribute) and owner.attr == "metadata":
+                self.flat.append(
+                    Site(
+                        target.lineno, "metadata[]", receiver_key(owner.value), 1, classes, function
+                    )
+                )
         elif isinstance(target, ast.Tuple | ast.List):
             for element in target.elts:
                 self.store(element, classes, function)
@@ -747,6 +835,7 @@ def module_facts(rel: str, text: str) -> ModuleFacts:
         local_ctors=tuple(walker.local_ctors),
         operation_functions=tuple(walker.operation_functions),
         function_names=tuple(walker.function_names),
+        flat_writes=tuple(walker.flat),
     )
     _CACHE[key] = facts
     return facts

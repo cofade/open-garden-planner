@@ -94,18 +94,21 @@ GUI_ONLY_KWARGS: dict[str, str] = {
     "tour_spec": "record_3d_tour: the Camera Tour dialog's pre-built TourSpec",
     "on_started": "record_3d_tour: callback for the Camera Tour dialog to bind progress/cancel to the live TourRecorder",
 }
-# Not listed, though a tool leaves them out: ``species`` (add_plant_list_entry and
+# Not listed, though no tool passes them: ``species`` (add_plant_list_entry and
 # set_favorite take the GUI's finished record under a name other tools pass as an
-# agent's species name). ``delete_object``'s ``delete_contained_plants`` used to be a
-# parity gap (#817) and its tool now passes it (#1252). ``create_object``'s
-# ``snap_contexts`` is the drawing tools' own reach and no tool passes it either: the
-# ``SnapCandidate | None`` list a PolylineTool collected, which turns the snaps into
-# constraints in the same undo step (#1259). It is deliberately NOT in the table above:
-# adding a keyword there is growth the allow-list label gate wants an owner to approve
-# (#1177 P2 #5), and an agent must not smuggle one in. G4 therefore cannot see a tool
-# that passes it, so a test is the guard:
-# ``tests/unit/test_agent_parity_tools.py::test_no_tool_passes_the_polyline_only_snap_contexts``.
-# Listing it awaits an owner-labelled PR under #1177 P2 #5.
+# agent's species name), ``preserve_pending_walk``, and the drawing/panel-only reach
+# of this package: ``snap_contexts`` (the PolylineTool's collected SnapCandidate list,
+# #1259), ``panel_edit`` (resize_object's Properties-panel anchor/live-solve mode,
+# #1255), ``plant_category`` and ``item_type`` (CircleTool's gallery category and the
+# drawing tools' undo labels, #1258) and ``clamp_to_canvas`` (the drill-down drag's
+# scene delta, #1256). ``delete_object``'s ``delete_contained_plants`` used to be a
+# parity gap (#817) and its tool now passes it (#1252). They are deliberately NOT in
+# the table above: adding a keyword there is growth the allow-list label gate wants an
+# owner to approve (#1177 P2 #5), and an agent must not smuggle one in. G4 therefore
+# cannot see a tool that passes one, so tests are the guards:
+# ``tests/unit/test_agent_parity_tools.py::test_no_tool_passes_the_polyline_only_snap_contexts``
+# and ::test_no_tool_passes_the_panel_only_resize_keyword. PR (B) of #1176 (P1-10)
+# owns listing them under that owner-governed gate.
 
 #: How long the dispatcher waits for the main thread by default, in seconds. The
 #: same default as ``agent_api.bridge.DEFAULT_TIMEOUT_S``.

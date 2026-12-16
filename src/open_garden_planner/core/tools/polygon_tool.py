@@ -6,14 +6,13 @@ from PyQt6.QtCore import QT_TR_NOOP, QCoreApplication, QPointF, Qt
 from PyQt6.QtGui import QBrush, QColor, QKeyEvent, QMouseEvent, QPen, QPolygonF
 from PyQt6.QtWidgets import QGraphicsEllipseItem, QGraphicsLineItem, QGraphicsPolygonItem
 
-from open_garden_planner.core.object_types import ObjectType, is_ridge_bearing_type
+from open_garden_planner.core.object_types import ObjectType
 
 from .base_tool import BaseTool, ToolType
 from .preview_z import PREVIEW_Z_FILL, PREVIEW_Z_HANDLE, PREVIEW_Z_LINE
 
 if TYPE_CHECKING:
     from open_garden_planner.ui.canvas.canvas_view import CanvasView
-    from open_garden_planner.ui.canvas.items import PolygonItem
 
 
 class PolygonTool(BaseTool):
@@ -131,7 +130,12 @@ class PolygonTool(BaseTool):
             self.cancel()
             return True
         if (
-            event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+            event.key() in (
+                # The finished polygon goes through `create_object` (#1258), so
+                # the key declares that operation (gate G7) like the polyline's.
+                declare_key("PolygonTool.key_press", Qt.Key.Key_Return, op="create_object"),
+                declare_key("PolygonTool.key_press", Qt.Key.Key_Enter, op="create_object"),
+            )
             and self._is_drawing
             and len(self._vertices) >= 3
         ):
@@ -248,24 +252,31 @@ class PolygonTool(BaseTool):
             self._view.set_status_message(QCoreApplication.translate(
                 "PolygonTool", "A mulch area needs corners that span both directions."))
         elif len(self._vertices) >= 3:
-            from open_garden_planner.ui.canvas.items import PolygonItem
-            # Get active layer from scene
-            scene = self._view.scene()
-            layer_id = scene.active_layer.id if hasattr(scene, 'active_layer') and scene.active_layer else None
-            item = PolygonItem(self._vertices, object_type=self._object_type, layer_id=layer_id)
+            from open_garden_planner.core.operations import OperationRefused
+            from open_garden_planner.ui.operations.objects import create_object
 
-            # Auto-create a roof ridge when placing a ridge-bearing building
-            # (a HOUSE, or since #768 a GREENHOUSE) in the SAME undo step (#1179).
-            if is_ridge_bearing_type(self._object_type):
-                from open_garden_planner.ui.canvas.roof_ridge_link import build_linked_ridge
+            from .base_tool import creation_failure_text, creation_refusal_text
 
-                ridge = build_linked_ridge(item, layer_id)
-                if ridge is not None:
-                    self._view.add_item(item, "polygon", linked_items=[ridge])
-                else:
-                    self._view.add_item(item, "polygon")
-            else:
-                self._view.add_item(item, "polygon")
+            try:
+                create_object(
+                    self._view.operation_context,
+                    object_type=self._object_type.name,
+                    x=None,
+                    y=None,
+                    width=None,
+                    height=None,
+                    radius=None,
+                    name=None,
+                    species=None,
+                    points=[[point.x(), point.y()] for point in self._vertices],
+                    item_type="polygon",
+                )
+            except OperationRefused as refused:
+                text = creation_refusal_text(refused.code)
+                if text:
+                    self._view.set_status_message(text)
+            except ValueError as error:
+                self._view.set_status_message(creation_failure_text(self, error))
 
         self._reset_state()
 
@@ -275,26 +286,6 @@ class PolygonTool(BaseTool):
         xs = [v.x() for v in self._vertices]
         ys = [v.y() for v in self._vertices]
         return max(xs) > min(xs) and max(ys) > min(ys)
-
-    def _create_roof_ridge(self, polygon_item: "PolygonItem", layer_id: object) -> None:
-        """Auto-create a roof ridge polyline as a sibling of a HOUSE polygon.
-
-        The ridge geometry (longest bounding-box axis, clipped to the actual
-        polygon boundary) is computed by ``core.roof_ridge`` — the one canonical
-        path shared with the agent's ``create_object`` (US-D2.5), so an
-        agent-created house gets exactly the ridge an interactive draw produces.
-        Both items store cross-references in their metadata so the polygon can
-        mirror its tile texture.
-
-        Args:
-            polygon_item: The newly created HOUSE polygon item
-            layer_id: Layer to place the ridge on
-        """
-        from open_garden_planner.ui.canvas.roof_ridge_link import build_linked_ridge
-
-        ridge = build_linked_ridge(polygon_item, layer_id)
-        if ridge is not None:
-            self._view.add_item(ridge, "ridge")
 
     def _cleanup_preview(self) -> None:
         """Remove all preview items from scene."""

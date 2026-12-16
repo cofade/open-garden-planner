@@ -559,7 +559,7 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call(
                     "set_object_position",
-                    item_id=item_id, x=x, y=y
+                    item_id=item_id, x=x, y=y, frame="center"
                 )
             )
             return EditWriteResult(**result)

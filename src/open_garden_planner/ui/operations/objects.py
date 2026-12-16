@@ -66,6 +66,8 @@ def create_object(
     text: str | None = None,
     box_dx: float | None = None,
     box_dy: float | None = None,
+    plant_category: str | None = None,
+    item_type: str | None = None,
     snap_contexts: list[Any] | None = None,
 ) -> dict[str, Any]:
     """Create one supported object — one undoable step (US-D2.1/D2.5).
@@ -107,6 +109,13 @@ def create_object(
     allow-list label (#1177 P2 #5) - so the guard is
     `tests/unit/test_agent_parity_tools.py::test_no_tool_passes_the_polyline_only_snap_contexts`,
     and listing it awaits an owner-labelled PR under #1177 P2 #5.
+
+    ``plant_category`` and ``item_type`` are the drawing tools' own reach (#1258):
+    the gallery category a CircleTool picked and the tool's undo label ("rectangle",
+    "circle", "ellipse", "polygon", "polyline"). No tool passes either; guarded by the
+    same sibling test. Every shape drawing tool commits through this operation
+    (#1258), with the house's ridge and a plant's auto-assigned permaculture layer
+    inside the one step.
     """
 
     from open_garden_planner.core.agent import creates
@@ -147,6 +156,16 @@ def create_object(
         raise ValueError(f"Could not build a {object_type} from those parameters.")
 
     if creates.is_plant_type_name(object_type):
+        if plant_category:
+            from open_garden_planner.core.plant_renderer import PlantCategory
+
+            try:
+                category = PlantCategory[plant_category.upper()]
+            except KeyError as error:
+                raise ValueError(
+                    f"Unknown plant_category {plant_category!r}."
+                ) from error
+            cast(Any, item).plant_category = category
         if species:
             from open_garden_planner.services.bundled_species_db import (
                 populate_item_species_metadata,
@@ -156,6 +175,18 @@ def create_object(
             populate_item_species_metadata(item, species)
         # US-E8: every new plant is dated, species or not (see docstring).
         stamp_default_planting_date(cast(Any, item).metadata, ctx.plan_date())
+        # A plant the GUI draws may auto-assign to its permaculture layer; the same
+        # rule as build_plant, so routing CircleTool through create_object keeps it
+        # (#1258, pinned by test_permaculture_manual_regressions).
+        from open_garden_planner.core.permaculture_commands import placement_layer
+
+        layer = placement_layer(
+            ctx.scene,
+            cast(Any, item).metadata.get("plant_species", {}),
+            bool(getattr(ctx.view, "auto_assign_permaculture_layers", False)),
+        )
+        if layer is not None:
+            cast(Any, item).layer_id = layer.id
 
     linked_items: list[Any] = []
     from open_garden_planner.core.roof_style import is_ridge_bearing_kind
@@ -207,9 +238,9 @@ def create_object(
     elif snap_contexts is not None:
         # The same Edit > Undo label `CanvasView.add_item(item, "polyline")` gave it
         # before the tool ran through this operation.
-        create_cmd = CreateItemCommand(ctx.scene, item, "polyline")
+        create_cmd = CreateItemCommand(ctx.scene, item, item_type or "polyline")
     else:
-        create_cmd = CreateItemCommand(ctx.scene, item)
+        create_cmd = CreateItemCommand(ctx.scene, item, item_type or "item")
     if constraints:
         from open_garden_planner.core.commands import CompoundCommand
 
@@ -247,8 +278,22 @@ def create_object(
 
 
 @operation(domain="objects", effect="plan_write", gate="write_token")
-def move_object(ctx: OpContext, *, item_id: str, dx: float, dy: float) -> dict[str, Any]:
-    """Main-thread body of ``move_object`` (US-D2.0)."""
+def move_object(
+    ctx: OpContext,
+    *,
+    item_id: str,
+    dx: float,
+    dy: float,
+    clamp_to_canvas: bool = True,
+) -> dict[str, Any]:
+    """Main-thread body of ``move_object`` (US-D2.0).
+
+    ``clamp_to_canvas=False`` is the drill-down drag's own reach (#1256): a member
+    inside a rotated group can have a scene bounding box partly past the canvas edge
+    and its scene delta must still be applied as asked. It is deliberately outside
+    ``GUI_ONLY_KWARGS`` (allow-list growth needs the owner's label) and guarded by
+    ``test_no_tool_passes_the_panel_only_resize_keyword``'s sibling test.
+    """
     from PyQt6.QtCore import QPointF
 
     item = resolve_item(
@@ -260,12 +305,38 @@ def move_object(ctx: OpContext, *, item_id: str, dx: float, dy: float) -> dict[s
         item_id,
         QPointF(float(dx), float(dy)),
         action="move",
+        clamp_to_canvas=clamp_to_canvas,
     )
 
 
+#: Every refusal code ``set_object_position`` (and the shared move helpers it calls)
+#: can raise; the GUI maps the ones it can reach and ``test_gui_refusal_messages`` pins it.
+SET_OBJECT_POSITION_CODES = frozenset({
+    "bad_frame", "invalid_position", "unchanged", "fixed", "carries_locked",
+    "constrained_group_member", "constraint_unverifiable", "constraints_unsatisfiable",
+    "constraint_broken", "invalid_id", "unknown_object", "group_member", "journal_pin",
+    "locked_layer", "duplicate_uuid",
+})
+
+
 @operation(domain="objects", effect="plan_write", gate="write_token")
-def set_object_position(ctx: OpContext, *, item_id: str, x: float, y: float) -> dict[str, Any]:
-    """Main-thread body of ``set_object_position`` (US-D2.6)."""
+def set_object_position(
+    ctx: OpContext,
+    *,
+    item_id: str,
+    x: float,
+    y: float,
+    frame: str = "center",
+) -> dict[str, Any]:
+    """Main-thread body of ``set_object_position`` (US-D2.6).
+
+    ``frame="center"`` places the object's centre at scene ``(x, y)`` (the agent's
+    tool). ``frame="geometric_top_left"`` is the Properties panel's Position field:
+    it places the top-left corner of the geometric frame (CAD bottom-left) at
+    scene ``(x, y)``, moving with the same shared body as a drag or move_object —
+    carrying a bed's plants, relinking a plant and solving constraints in one step
+    (#1255).
+    """
 
     from PyQt6.QtCore import QPointF
 
@@ -274,27 +345,53 @@ def set_object_position(ctx: OpContext, *, item_id: str, x: float, y: float) -> 
         GEOMETRY_ROUNDTRIP_EPS_CM,
     )
 
+    if frame not in ("center", "geometric_top_left"):
+        raise OperationRefused(
+            "bad_frame",
+            f"frame must be 'center' or 'geometric_top_left', not {frame!r}. "
+            "Nothing was changed.",
+        )
     canvas = ctx.scene.canvas_rect
-    target_x, target_y = edits.validate_scene_point(
-        x,
-        y,
-        canvas_width_cm=canvas.width(),
-        canvas_height_cm=canvas.height(),
-    )
     item = resolve_item(
         ctx, item_id, allow_journal_pin=True, allow_group_member=True, include_curves=True
     )
     require_unique_items(ctx, [item], action="set_object_position")
-    current_x, current_y = item_center(ctx, item)
-    delta = QPointF(target_x - current_x, target_y - current_y)
+    if frame == "center":
+        target_x, target_y = edits.validate_scene_point(
+            x,
+            y,
+            canvas_width_cm=canvas.width(),
+            canvas_height_cm=canvas.height(),
+        )
+        current_x, current_y = item_center(ctx, item)
+        dx, dy = target_x - current_x, target_y - current_y
+    else:
+        # The panel's Position field edits the geometric frame's top-left in scene
+        # coordinates; move the same shared path by the scene delta that lands it
+        # there (clamped below by apply_object_move, as the panel always did).
+        if not (isinstance(x, (int, float)) and isinstance(y, (int, float))):
+            raise OperationRefused(
+                "invalid_position", "x and y must be finite numbers. Nothing was changed."
+            )
+        from open_garden_planner.core.item_geometry import scene_frame_rect
+
+        if not (math.isfinite(float(x)) and math.isfinite(float(y))):
+            raise OperationRefused(
+                "invalid_position", "x and y must be finite numbers. Nothing was changed."
+            )
+        old_left, old_top = scene_frame_rect(item).topLeft().x(), scene_frame_rect(item).topLeft().y()
+        dx, dy = float(x) - old_left, float(y) - old_top
+    delta = QPointF(dx, dy)
     item_deltas = move_item_deltas(ctx, item, delta)
     preflight_object_move(ctx, item_deltas, item_id, "set_object_position")
-    if math.hypot(target_x - current_x, target_y - current_y) <= (
-        GEOMETRY_ROUNDTRIP_EPS_CM
-    ):
-        raise ValueError(
-            f"{item_id} is already centred at ({current_x:g}, {current_y:g}); "
-            "nothing to change."
+    if math.hypot(dx, dy) <= GEOMETRY_ROUNDTRIP_EPS_CM:
+        if frame == "center":
+            raise ValueError(
+                f"{item_id} is already centred at ({current_x:g}, {current_y:g}); "
+                "nothing to change."
+            )
+        raise OperationRefused(
+            "unchanged", f"{item_id} is already at that position; nothing to change."
         )
     return apply_object_move(
         ctx,
@@ -353,6 +450,7 @@ def apply_object_move(
     *,
     action: str,
     item_deltas: list[tuple[Any, Any]] | None = None,
+    clamp_to_canvas: bool = True,
 ) -> dict[str, Any]:
     """Apply the complete GUI move orchestration for one resolved item.
 
@@ -382,12 +480,16 @@ def apply_object_move(
         for moved_item, _ in item_deltas
         if not isinstance(moved_item, BackgroundImageItem)
     ]
-    clamped_dx, clamped_dy = clamp_delta_within_canvas(
-        clampable_rects,
-        delta.x(),
-        delta.y(),
-        canvas.width(),
-        canvas.height(),
+    clamped_dx, clamped_dy = (
+        clamp_delta_within_canvas(
+            clampable_rects,
+            delta.x(),
+            delta.y(),
+            canvas.width(),
+            canvas.height(),
+        )
+        if clamp_to_canvas
+        else (delta.x(), delta.y())
     )
     # A NON-ZERO requested move that the clamp erases entirely is a no-op, not
     # a move. Without this it still executed a MoveItemsCommand that changed
@@ -739,12 +841,12 @@ def reconcile_bed_membership_command(
     at the target position (item centre + delta); otherwise at the item's current
     position. The decision is :func:`bed_link_change`'s, the one the GUI drag asks.
     """
-    from open_garden_planner.core.commands import SetParentBedCommand
-
     change = bed_link_change(ctx.scene, item, delta=delta)
     if change is None:
         return False, None, None
-    cmd = SetParentBedCommand(ctx.scene, cast(Any, item), *change)
+    cmd = bed_link_command(ctx.scene, item, delta=delta)
+    if cmd is None:
+        return False, None, None
     new_parent_id = change[1]
     return True, str(new_parent_id) if new_parent_id is not None else None, cmd
 

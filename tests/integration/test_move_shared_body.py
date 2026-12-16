@@ -93,6 +93,47 @@ def test_a_dragged_plant_relinks_to_the_bed_it_lands_in(window: GardenPlannerApp
     assert plant.parent_bed_id == bed.item_id and plant.pos() == start
 
 
+def test_a_drill_down_nudge_is_one_step_and_matches_move_object(window: GardenPlannerApp) -> None:
+    """#1256: the focused member's arrow-key nudge runs move_object, one undo step."""
+    first = RectangleItem(0, 0, 100, 100, layer_id=window.canvas_scene.active_layer.id)
+    second = RectangleItem(200, 0, 100, 100, layer_id=window.canvas_scene.active_layer.id)
+    view = window.canvas_view
+    for item in (first, second):
+        window.canvas_scene.addItem(item)
+        item.setSelected(True)
+    view.group_selected()
+    group = first.parentItem()
+    assert group is not None
+    window.canvas_scene.clearSelection()
+    group.setSelected(True)
+    view.begin_group_drill_down(first)
+    start = QPointF(first.scenePos())
+    group_before = QPointF(group.pos())
+    depth = view.command_manager.undo_depth
+    view._move_selected_items(
+        QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
+    )
+    gui_end = QPointF(first.scenePos())
+    assert gui_end.x() > start.x()
+    assert group.pos() == group_before, "the group itself did not move"
+    assert view.command_manager.undo_depth == depth + 1
+    view.command_manager.undo()
+    assert first.scenePos() == start
+
+    result = call_op(
+        window,
+        "move_object",
+        item_id=str(first.item_id),
+        dx=gui_end.x() - start.x(),
+        dy=gui_end.y() - start.y(),
+    )
+    assert result["action"] == "move"
+    assert first.scenePos() == pytest.approx(gui_end, abs=1e-6)
+    assert view.command_manager.undo_depth == depth + 1
+    view.command_manager.undo()
+    assert first.scenePos() == start
+
+
 def test_the_agent_move_gives_the_same_outcome(window: GardenPlannerApp) -> None:
     bed, plant = _planted_bed(window)
     other = _bed(window, 1000)
@@ -104,3 +145,65 @@ def test_the_agent_move_gives_the_same_outcome(window: GardenPlannerApp) -> None
     assert manager.undo_depth == depth + 1
     manager.undo()
     assert plant.parent_bed_id == bed.item_id
+
+
+def test_a_rotated_group_drill_down_drag_is_one_step_and_undo_restores(
+    window: GardenPlannerApp,
+) -> None:
+    """#1256 review: _finish_drill_down_drag maps a parent-frame drag through the
+    rotated group to the asked scene delta, pushes ONE undo step, and undo restores."""
+    scene = window.canvas_scene
+    view = window.canvas_view
+    first = RectangleItem(0, 0, 100, 100, layer_id=scene.active_layer.id)
+    second = RectangleItem(200, 0, 100, 100, layer_id=scene.active_layer.id)
+    for item in (first, second):
+        scene.addItem(item)
+        item.setSelected(True)
+    view.group_selected()
+    group = first.parentItem()
+    assert group is not None
+    group.setRotation(30.0)
+    scene.clearSelection()
+    group.setSelected(True)
+    view.begin_group_drill_down(first)
+
+    start_scene = first.mapToScene(first.boundingRect().center())
+    depth = view.command_manager.undo_depth
+    view.begin_drill_down_drag(first, start_scene)
+    view._move_drill_down_item(start_scene + QPointF(20.0, 10.0))
+    view._finish_drill_down_drag()
+
+    end_scene = first.mapToScene(first.boundingRect().center())
+    assert end_scene.x() == pytest.approx(start_scene.x() + 20.0, abs=0.01)
+    assert end_scene.y() == pytest.approx(start_scene.y() + 10.0, abs=0.01)
+    assert view.command_manager.undo_depth == depth + 1
+    view.command_manager.undo()
+    restored = first.mapToScene(first.boundingRect().center())
+    assert restored.x() == pytest.approx(start_scene.x(), abs=0.01)
+    assert restored.y() == pytest.approx(start_scene.y(), abs=0.01)
+
+
+def test_a_refused_lone_object_drag_restores_its_start_and_pushes_nothing(
+    window: GardenPlannerApp,
+) -> None:
+    """#1256 review: a lone FIXED object's drag is refused like move_object, puts
+    the object back at its drag start and leaves the undo stack untouched."""
+    item = RectangleItem(
+        100, 100, 80, 40, layer_id=window.canvas_scene.active_layer.id
+    )
+    window.canvas_scene.addItem(item)
+    call_op(window, "lock_object_position", item_id=str(item.item_id))
+    view = window.canvas_view
+    start = QPointF(item.pos())
+    depth = view.command_manager.undo_depth
+    said: list[str] = []
+    view.status_message.connect(said.append)
+    item.setSelected(True)
+    view._drag_start_positions = {item: start}
+    item.setPos(start + QPointF(80.0, 0.0))
+    view._finalize_drag_move()
+
+    assert item.pos() == start
+    assert view.command_manager.undo_depth == depth
+    assert said == [view.nudge_refusal_messages()["fixed"]]
+    assert not view._drag_start_positions

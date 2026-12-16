@@ -127,8 +127,8 @@ class PolylineItem(PolylineVertexEditMixin, RotationHandleMixin, GardenItemMixin
         self._lights_cache: tuple[QPainterPath, Layout] | None = None
         #: Bounded envelope stroke points/path for dense polylines (#928).
         self._dense_stroke_cache: tuple[QPainterPath, list[QPointF], QPainterPath] | None = None
-        #: Cached stroked shape for hit-testing dense polylines (#928).
-        self._dense_shape_cache: tuple[QPainterPath, float, QPainterPath] | None = None
+        #: Cached stroked shape for hit-testing dense polylines (#928): key and path.
+        self._dense_shape_cache: tuple[tuple[Any, ...], QPainterPath] | None = None
         #: Zoom-keyed item-local raster cache for selected dense polylines (#928).
         self._dense_selected_cache: tuple[tuple[Any, ...], QPixmap, QRectF] | None = None
         self._cached_bounding_rect: QRectF | None = None
@@ -341,22 +341,36 @@ class PolylineItem(PolylineVertexEditMixin, RotationHandleMixin, GardenItemMixin
         return cached[1], cached[2]
 
     def shape(self) -> QPainterPath:
-        """Return stroked shape for hit-testing, bounded for dense polylines (#928)."""
-        if not needs_bounded_stroke(self._points):
-            return super().shape()
+        """Return the visible stroke for hit-testing, never the enclosed interior.
+
+        ``QGraphicsPathItem.shape()`` treats an open subpath as a filled region
+        (it closes the end back to the start), so a path that loops around a
+        polygon swallowed every click inside the loop (#1266). The stroke is
+        what the user sees and can click; the same stroker is bounded for dense
+        polylines (#928). Any painted style reach counts as part of that stroke.
+        """
         path = self.path()
-        width = max(self.pen().widthF(), 1.0)
+        pen = self.pen()
+        cap_style, join_style = pen.capStyle(), pen.joinStyle()
+        raw_width = pen.widthF()
+        width = max(raw_width, 1.0)
+        if self._path_fence_style in STYLES_PAINTED:
+            width = max(width, 2.0 * style_paint_reach(width))
+        if self.object_type == ObjectType.STRING_LIGHTS:
+            # string_lights_reach maps a zero/invalid width to the painted default.
+            width = max(width, 2.0 * string_lights_reach(raw_width))
+        key = (path, width, cap_style, join_style)
         cached = self._dense_shape_cache
-        if cached is None or cached[0] != path or cached[1] != width:
+        if cached is None or cached[0] != key:
             _pts, bpath = self._bounded_stroke_geometry()
             stroker = QPainterPathStroker()
             stroker.setWidth(width)
-            stroker.setCapStyle(self.pen().capStyle())
-            stroker.setJoinStyle(self.pen().joinStyle())
+            stroker.setCapStyle(cap_style)
+            stroker.setJoinStyle(join_style)
             stroked = stroker.createStroke(bpath)
-            cached = (path, width, stroked)
+            cached = (key, stroked)
             self._dense_shape_cache = cached
-        return cached[2]
+        return cached[1]
 
     def boundingRect(self) -> QRectF:
         """Return bounding rect, expanded for shadow and style decorations."""
@@ -369,15 +383,19 @@ class PolylineItem(PolylineVertexEditMixin, RotationHandleMixin, GardenItemMixin
         if self._cached_bounding_rect is not None and self._cached_bounding_rect_key == key:
             return self._cached_bounding_rect
         base = super().boundingRect()
+        raw_width = self.pen().widthF()
+        # The same minimum stroke width shape() uses, so a sub-1 cm pen cannot make
+        # the hit area reach outside the item's bounding rect.
+        pen_width = max(raw_width, 1.0)
         # Extra margin for styled rendering (wider than stroke)
-        style_margin = self.pen().widthF() / 2.0 + 2.0
+        style_margin = pen_width / 2.0 + 2.0
         base = base.adjusted(-style_margin, -style_margin, style_margin, style_margin)
         if self._path_fence_style in STYLES_PAINTED:
-            reach = style_paint_reach(self.pen().widthF())
+            reach = style_paint_reach(pen_width)
             painted = self.path().controlPointRect().adjusted(-reach, -reach, reach, reach)
             base = base.united(painted)
         if self.object_type == ObjectType.STRING_LIGHTS:  # the bulbs' glow and the posts
-            reach = string_lights_reach(self.pen().widthF())
+            reach = string_lights_reach(raw_width)
             base = base.united(self.path().controlPointRect().adjusted(-reach, -reach, reach, reach))
         m = self._shadow_margin()
         if m > 0:
