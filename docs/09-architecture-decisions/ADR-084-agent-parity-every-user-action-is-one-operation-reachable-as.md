@@ -2297,8 +2297,8 @@ constrained GUI matrix and `tests/ui/test_properties_panel.py`.
 `EllipseTool` and `PolygonTool` finish through `create_object` (the arc tool's collinear
 fallback too), so the house's linked ridge and a plant's category/date/permaculture layer
 ride in the one create step and a locked active layer refuses like the agent. The circle
-tool's gallery category crosses as a drawing-tool-only optional parameter
-(`plant_category`), guarded by the sibling test. `CanvasView.add_item` and
+tool's gallery category and the tools' undo labels cross as drawing-tool-only
+optional parameters (`plant_category`, `item_type`), guarded by the sibling test. `CanvasView.add_item` and
 `add_cancellable_item` build and execute through `create_object`'s shared command helpers
 (`build_create_command` / `commit_create_command`); text/callout cancellation remains the
 annotation owner decision. Pinned by `tests/integration/test_drawing_creation_parity.py`

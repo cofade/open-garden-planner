@@ -56,16 +56,20 @@ def build_create_command(
     item_type: str = "item",
     *,
     linked_items: list[Any] | None = None,
+    as_items_command: bool = False,
 ) -> Command:
     """Build the one create command for an item (and its linked siblings).
 
     Shared by ``create_object`` and ``CanvasView.add_item`` /
     ``add_cancellable_item`` (#1258) so the canvas's remaining handover and the
     operation construct the same command class, instead of a second path counted by
-    G1.
+    G1. ``as_items_command`` keeps ``create_object``'s linked creation as the
+    ``CreateItemsCommand`` the agent surface has always reported.
     """
-    from open_garden_planner.core.commands import CreateItemCommand
+    from open_garden_planner.core.commands import CreateItemCommand, CreateItemsCommand
 
+    if linked_items and as_items_command:
+        return CreateItemsCommand(scene, [item, *linked_items], "objects")
     return CreateItemCommand(
         scene, item, item_type, linked_items=linked_items or None
     )
@@ -93,6 +97,7 @@ def create_object(
     box_dx: float | None = None,
     box_dy: float | None = None,
     plant_category: str | None = None,
+    item_type: str | None = None,
     snap_contexts: list[Any] | None = None,
 ) -> dict[str, Any]:
     """Create one supported object — one undoable step (US-D2.1/D2.5).
@@ -135,10 +140,12 @@ def create_object(
     `tests/unit/test_agent_parity_tools.py::test_no_tool_passes_the_polyline_only_snap_contexts`,
     and listing it awaits an owner-labelled PR under #1177 P2 #5.
 
-    ``plant_category`` is the drawing tool's own reach (#1258), the gallery category
-    a CircleTool picked; no tool passes it, guarded by the same sibling test. Other
-    drawing tools now commit through this operation too (#1258), with the house's
-    ridge and a plant's auto-assigned permaculture layer inside the one step.
+    ``plant_category`` and ``item_type`` are the drawing tools' own reach (#1258):
+    the gallery category a CircleTool picked and the tool's undo label ("rectangle",
+    "circle", "ellipse", "polygon", "polyline"). No tool passes either; guarded by the
+    same sibling test. Other drawing tools now commit through this operation too
+    (#1258), with the house's ridge and a plant's auto-assigned permaculture layer
+    inside the one step.
     """
 
     from open_garden_planner.core.agent import creates
@@ -258,8 +265,9 @@ def create_object(
     create_cmd: Command = build_create_command(
         ctx.scene,
         item,
-        "polyline" if snap_contexts is not None else "item",
+        item_type or ("polyline" if snap_contexts is not None else "item"),
         linked_items=linked_items or None,
+        as_items_command=True,
     )
     if constraints:
         from open_garden_planner.core.commands import CompoundCommand

@@ -225,6 +225,7 @@ class ArcTool(BaseTool):
                         [self._p1.x(), self._p1.y()],
                         [self._p2.x(), self._p2.y()],
                     ],
+                    item_type="polyline",
                 )
                 self._notify_collinear_fallback()
             except OperationRefused:

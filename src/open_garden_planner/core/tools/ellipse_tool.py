@@ -108,6 +108,7 @@ class EllipseTool(BaseTool):
                 radius=None,
                 name=None,
                 species=None,
+                item_type="ellipse",
             )
         except OperationRefused as refused:
             text = creation_refusal_text(refused.code)

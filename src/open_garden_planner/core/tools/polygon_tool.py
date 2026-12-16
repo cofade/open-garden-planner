@@ -264,6 +264,7 @@ class PolygonTool(BaseTool):
                     name=None,
                     species=None,
                     points=[[point.x(), point.y()] for point in self._vertices],
+                    item_type="polygon",
                 )
             except OperationRefused as refused:
                 text = creation_refusal_text(refused.code)

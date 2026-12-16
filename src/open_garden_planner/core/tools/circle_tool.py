@@ -192,6 +192,7 @@ class CircleTool(BaseTool):
                     name=None,
                     species=(self._plant_species or None) if is_plant else None,
                     plant_category=category,
+                    item_type="circle",
                 )
             except OperationRefused as refused:
                 text = creation_refusal_text(refused.code)

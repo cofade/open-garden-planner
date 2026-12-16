@@ -1602,8 +1602,9 @@ the operation it triggers, or why it changes no data. Build it through
   and live-constraint solve, one undo step, through the same operation the agent's tool
   uses. `RectangleTool`, `CircleTool`, `EllipseTool`, `PolygonTool` and `ArcTool`'s
   collinear fallback commit through `create_object` (the operation builds the house
-  ridge and the plant category/date/permaculture layer in the same step); a locked
-  active layer is refused with the polygon tool's sentence. A lone object drag and the
+  ridge and the plant category/date/permaculture layer in the same step, with the
+tool's own undo label (`item_type`); a locked active layer is refused with the
+polygon tool's sentence. A lone object drag and the
   drill-down nudge/drag call `move_object` (declared `op="move_object"` on the
   drill-down arrow keys); a multi-selection drag commits through the shared
   `move_command` builder and `execute_combined` runner. G1 constructions outside

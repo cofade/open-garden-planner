@@ -130,6 +130,9 @@ def test_no_tool_passes_the_polyline_only_snap_contexts() -> None:
     assert all("plant_category" not in call.keywords for call in calls), (
         "a tool passes create_object's GUI-only plant_category"
     )
+    assert all("item_type" not in call.keywords for call in calls), (
+        "a tool passes create_object's GUI-only item_type"
+    )
 
 
 def test_no_tool_passes_the_panel_only_resize_keyword() -> None:
