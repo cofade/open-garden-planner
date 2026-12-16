@@ -143,6 +143,9 @@ class TestDefaultTable:
         assert standing_base_cm(ObjectType.TRELLIS, tall) == 0.0
         assert is_plant_parent_type(ObjectType.POND_POOL)
         assert standing_base_cm(ObjectType.POND_POOL, {}) == 1.0
+        assert standing_base_cm(
+            ObjectType.POND_POOL, {METADATA_KEY: 2_000_000.0}
+        ) == 0.0
 
 
 class TestLiesOnGround:

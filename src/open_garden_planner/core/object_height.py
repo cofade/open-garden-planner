@@ -501,6 +501,8 @@ def pond_surface_cm(
     height = effective_height_cm(parent_type, parent_metadata, at_date=at_date)
     if height is None or not math.isfinite(height) or height <= 0.0:
         return POND_GROUND_WATER_CM
+    if height > MAX_PARENT_HEIGHT_CM:
+        return 0.0
     return raised_pond_water_cm(height)
 
 

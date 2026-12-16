@@ -278,11 +278,12 @@ class TestWaterPlant3D:
         assert flowers.mesh.triangle_count > 0
         flower_pos = flowers.mesh.positions
         assert float(flower_pos[:, 2].max()) <= height + 1e-3
-        assert float(flower_pos[:, 2].min()) > 0.0
+        # The stalk roots start at the water base (z = 0); blooms and petals rise.
+        assert float(flower_pos[:, 2].min()) >= 0.0
         if lod in (LOD0, LOD1):
             assert len(np.unique(flowers.mesh.uvs[:, 1])) > 1
 
-    @pytest.mark.parametrize(("lod", "pads", "blooms"), [(LOD0, 9, 3), (LOD1, 6, 2), (LOD2, 4, 2)])
+    @pytest.mark.parametrize(("lod", "pads", "blooms"), [(LOD0, 9, 3), (LOD1, 6, 2), (LOD2, 5, 2)])
     def test_the_floating_form_is_flat_notched_pads_and_differs_from_a_rosette(
         self, lod: int, pads: int, blooms: int
     ) -> None:
@@ -343,6 +344,29 @@ class TestWaterPlant3D:
         assert int((flower_dots[white_tri] > 0.5).sum()) > 0, (
             "upward-facing white-petal triangles must be wound to be visible from above"
         )
+
+    @pytest.mark.parametrize("lod", [LOD0, LOD1, LOD2])
+    def test_every_seed_keeps_pad_faces_outward_and_inside_the_canopy(
+        self, lod: int
+    ) -> None:
+        """Review round 3: sparse LOD1/LOD2 layouts must never be clamped folded."""
+        from open_garden_planner.core.scene3d.mesh import normal_vs_winding
+
+        height, radius = 12.0, 45.0
+        for seed in range(64):
+            parts = forge_plant(WATER_LILY, height, radius, seed=seed, lod=lod, cache=None)
+            foliage = next(part for part in parts if part.name == PART_FOLIAGE)
+            dots, flat = normal_vs_winding(foliage.mesh)
+            assert int(flat.sum()) == foliage.mesh.triangle_count
+            assert float(dots.min()) > 0.99, (seed, float(dots.min()))
+            radial = np.hypot(
+                foliage.mesh.positions[:, 0].astype(np.float64),
+                foliage.mesh.positions[:, 1].astype(np.float64),
+            )
+            assert float(radial.max()) <= radius * 1.04 + 1e-4, seed
+            positions = foliage.mesh.positions
+            span = max(float(np.ptp(positions[:, 0])), float(np.ptp(positions[:, 1])))
+            assert span == pytest.approx(2.0 * radius, rel=0.10), seed
 
     def test_the_silhouettes_are_deterministic_too(self) -> None:
         for stem, height, radius in (("cattail", 190.0, 28.0),

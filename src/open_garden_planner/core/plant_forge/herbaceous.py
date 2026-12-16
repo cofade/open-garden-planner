@@ -169,25 +169,29 @@ def _build_floating_lily(
     rng = _seed_rng(seed, 0x17A2F10A)
     if lod == LOD0:
         n_pads, ring_n, n_blooms = 9, 12, 3
+        outer_angles = [k * (math.pi / 4.0) for k in range(8)]
     elif lod == LOD1:
         n_pads, ring_n, n_blooms = 6, 9, 2
+        outer_angles = [0.0, math.pi / 4.0, math.pi / 2.0, math.pi, 3.0 * math.pi / 2.0]
     else:
-        n_pads, ring_n, n_blooms = 4, 7, 2
+        n_pads, ring_n, n_blooms = 5, 7, 2
+        outer_angles = [0.0, math.pi / 2.0, math.pi, 3.0 * math.pi / 2.0]
 
-    pad_z = max(0.10, height_cm * 0.03)
-    centers: list[tuple[float, float]] = []
-    radii: list[float] = []
-    for index in range(n_pads):
-        if index == 0:
-            cx, cy, pad_r = 0.0, 0.0, radius_cm * 0.36
-        else:
-            ring = 0 if index <= (n_pads - 1) * 0.55 else 1
-            angle = 2.0 * math.pi * (index - 1) / max(n_pads - 1, 1) + rng.uniform(-0.25, 0.25)
-            dist = radius_cm * (0.42 if ring == 0 else 0.68)
-            pad_r = radius_cm * (0.24 if ring == 0 else 0.19) * rng.uniform(0.9, 1.08)
-            cx, cy = math.cos(angle) * dist, math.sin(angle) * dist
-        centers.append((cx, cy))
+    # Flush with the water surface (the base sits on the pond surface). Keep every
+    # pad centre + radius inside the canopy so fit_forged_parts's radial clamp cannot
+    # fold an outer pad across its own centre (the review round-3 seed sweep found
+    # inverted outer pads at LOD1/LOD2 when the sparse cluster was scaled up to 2R).
+    pad_z = 0.14
+    centers: list[tuple[float, float]] = [(0.0, 0.0)]
+    radii: list[float] = [radius_cm * 0.34 * rng.uniform(0.95, 1.05)]
+    outer_dist = radius_cm * 0.78
+    for angle in outer_angles:
+        theta = angle + rng.uniform(-0.12, 0.12)
+        pad_r = radius_cm * 0.20 * rng.uniform(0.86, 1.08)
+        centers.append((math.cos(theta) * outer_dist, math.sin(theta) * outer_dist))
         radii.append(pad_r)
+    if len(centers) != n_pads:
+        raise AssertionError(f"floating lily layout {len(centers)} != {n_pads}")
 
     pos_parts: list[np.ndarray] = []
     nrm_parts: list[np.ndarray] = []
@@ -227,8 +231,8 @@ def _build_floating_lily(
         pad_phase = float(rng.random()) * 0.999
         for face in (1, -1):
             top = face == 1
-            z_ring = pad_z + (0.05 if top else -0.08)
-            z_center = pad_z + (0.16 if top else -0.06)
+            z_ring = pad_z + (0.04 if top else -0.05)
+            z_center = pad_z + (0.09 if top else -0.03)
             ring3 = np.column_stack([ring, np.full(len(ring), z_ring)])
             centre = np.array([[cx, cy, z_center]])
             verts = np.vstack([ring3, centre])
@@ -250,35 +254,46 @@ def _build_floating_lily(
         tri=np.concatenate(tri_parts),
     )
 
-    # White double blooms on thin stalks: the shared flower builder gives the
-    # double-sided, upward-facing petals and one bloom-phase UV per flower
-    # (UV_CONTRACT); the stalk belongs to the flower's phase so it goes out of bloom
-    # with its bloom instead of leaving a bare stick.
+    # White double blooms spread around the cluster on nearly vertical stalks: the
+    # shared flower builder gives the double-sided, upward-facing petals and one
+    # bloom-phase UV per flower (UV_CONTRACT); the stalk belongs to the flower's phase
+    # so it goes out of bloom with its bloom instead of leaving a bare stick.
     flower = traits.flower
     bloom_count = min(n_blooms, len(centers))
     if flower is not None and bloom_count > 0:
+        bloom_offsets = {
+            1: (22.5,),
+            2: (22.5, 202.5),
+            3: (22.5, 157.5, 292.5),
+        }[bloom_count]
+        bloom_heights = (0.90, 0.64, 0.44)
         bloom_centers = np.array([
-            [centers[i][0] * 0.9, centers[i][1] * 0.9, height_cm * (0.90 - 0.03 * i)]
-            for i in range(bloom_count)
+            [
+                math.cos(math.radians(angle)) * radius_cm * 0.48,
+                math.sin(math.radians(angle)) * radius_cm * 0.48,
+                height_cm * bloom_heights[index],
+            ]
+            for index, angle in enumerate(bloom_offsets)
         ], dtype=np.float64)
         facing = normalize_vec(
             np.tile(np.array([0.0, 0.0, 1.0]), (bloom_count, 1))
             + rng.normal(0.0, 0.08, size=(bloom_count, 3))
         )
         phase = rng.random(bloom_count) * FLOWER_PHASE_MAX
-        radii = np.full(bloom_count, float(flower.radius_cm), dtype=np.float64)
+        flower_radius = min(float(flower.radius_cm), radius_cm * 0.22)
+        radii = np.full(bloom_count, flower_radius, dtype=np.float64)
         blooms_geo = flowers_geo(
             flower, str(traits.blossom_spec or "white"), bloom_centers, facing,
             radii, rng, lod=lod, phase=phase,
         )
         stalk_geos: list[RawGeo] = []
         stalk_sides = 4 if lod == LOD0 else 3
-        stalk_r = max(0.18, radius_cm * 0.009)
+        stalk_r = max(0.14, radius_cm * 0.005)
         stalk_color = bark_linear_rgba(traits.branching)
         for index in range(bloom_count):
-            cx, cy = centers[index]
-            start = np.array([cx * 0.35, cy * 0.35, pad_z], dtype=np.float64)
-            end = bloom_centers[index]
+            bx, by, bz = bloom_centers[index]
+            start = np.array([bx * 0.92, by * 0.92, 0.0], dtype=np.float64)
+            end = np.array([bx, by, bz], dtype=np.float64)
             stalk = frustum_tubes(
                 start[None, :], end[None, :], np.array([stalk_r]),
                 np.array([stalk_r * 0.65]), sides=stalk_sides,
@@ -293,20 +308,20 @@ def _build_floating_lily(
     else:
         flowers = empty_geo()
 
-    # Petioles to every pad (wood); the pad faces and blooms carry their own parts.
-    petiole_from: list[np.ndarray] = []
-    petiole_to: list[np.ndarray] = []
-    for (cx, cy) in centers[: min(len(centers), n_pads)]:
-        petiole_from.append(np.array([0.0, 0.0, 0.0]))
-        petiole_to.append(np.array([cx, cy, pad_z]))
-    starts = np.asarray(petiole_from, dtype=np.float64)
-    ends = np.asarray(petiole_to, dtype=np.float64)
-    radii_stem = np.full(len(starts), max(0.18, radius_cm * 0.009), dtype=np.float64)
+    # One short vertical crown stub hidden underneath the centre pad: it keeps a
+    # PART_WOOD piece without horizontal petioles crossing open water or poking
+    # through the pad faces.
+    stub_r = min(0.6, radius_cm * 0.015)
     wood = frustum_tubes(
-        starts, ends, radii_stem, radii_stem * 0.65, sides=4 if lod == LOD0 else 3,
+        np.array([[0.0, 0.0, 0.0]], dtype=np.float64),
+        np.array([[0.0, 0.0, 0.06]], dtype=np.float64),
+        np.array([stub_r], dtype=np.float64),
+        np.array([stub_r * 0.7], dtype=np.float64),
+        sides=4 if lod == LOD0 else 3,
         color_rgba=bark_linear_rgba(traits.branching),
     )
     return fit_forged_parts(wood, pads_geo, flowers, height_cm, radius_cm,
+                            preserve_horizontal_frame=True,
                             accents_name=FLOWER_PART)
 
 
