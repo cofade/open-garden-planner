@@ -3014,6 +3014,12 @@ fixed 800 × 600 cm lawn (10,560 blades) near-neighbour heading mean cos moved
 −0.0012 → +0.2683 (distant control +0.0007), mean height/shade stayed identical and
 near-pair shade correlation ≈ 0 → +0.34–0.36, with no tiling echo beyond 20 cm; cold
 build cost rose only on a cache miss (whole 15 × 10 m lawn 19.6 → 32.4 ms), while
-cached moves, undo and regrowth are unchanged. This is a subtle grouping aid, not a
-redesign of the sward. Pinned by `tests/unit/test_scene3d_l4_surfaces.py` and
-`tests/integration/test_scene3d_lawn_tufts.py`; FR-3D-GROUND-10.
+cached moves, undo and regrowth are unchanged. On the engine, a paired render-tier probe
+(`tests/integration/test_lawn_tufts_render.py`, driver `lawn_tufts_render_driver.py`: a
+synthetic 10 × 8 m plan, ten 640 × 360 High-preset frames of a low grazing move, 25 cm a
+frame) measured still lawn mean luma 197.449 vs 197.466 and local std 10.942 vs 10.953,
+temporal zigzag RMS 2.440 vs 2.413 and mean step 2.683 vs 2.666, and seam max step 4.582
+vs 4.901 for production against the ungrouped control. This is a subtle grouping aid, not
+a redesign of the sward. Pinned by `tests/unit/test_scene3d_l4_surfaces.py`,
+`tests/integration/test_scene3d_lawn_tufts.py` and the render-tier probe;
+FR-3D-GROUND-10.

@@ -48,6 +48,7 @@ ALONE: dict[str, set[str]] = {
         "test_a_still_pictures_fitted_shadows_change_only_its_own_frame",
         "test_another_camera_moves_nothing_on_screen",
         "test_blur_on_the_ultra_preset_draws_and_does_not_take_the_render_thread_down",
+        "test_a_tall_palms_opening_frame_shows_its_crown",
         "test_every_size_comes_out_exact_and_shows_something",
         "test_no_blur_with_a_focus_is_the_view_to_the_level",
         "test_photo_settings_develop_the_picture_and_off_is_the_view_again",
@@ -64,6 +65,7 @@ ALONE: dict[str, set[str]] = {
         "test_under_cloud_open_snow_has_no_rim_and_stays_with_low",
         "test_with_reduced_motion_the_idle_frame_counter_stays_at_zero",
     },
+    "tests/integration/test_lawn_tufts_render.py": set(),
     "tests/integration/test_meadow_render.py": {
         "test_the_default_framing_is_no_felt_table",
     },
@@ -252,6 +254,9 @@ PARALLEL: dict[str, set[str]] = {
     },
     "tests/integration/test_living_garden_render.py": {
         "test_a_second_ambient_load_on_a_live_host_draws",
+    },
+    "tests/integration/test_lawn_tufts_render.py": {
+        "test_lawn_tufts_keep_still_luma_seam_and_shimmer_within_bounds",
     },
     "tests/integration/test_meadow_render.py": set(),
     "tests/integration/test_plant_forge_flower_budget.py": {
@@ -621,7 +626,7 @@ def test_the_lists_say_how_much_runs_alone() -> None:
     assert (alone, parallel) == (ALONE_COUNT, PARALLEL_COUNT), (alone, parallel)
 
 
-ALONE_COUNT, PARALLEL_COUNT = 142, 146
+ALONE_COUNT, PARALLEL_COUNT = 143, 147
 
 
 # ── controls: each check fires on a planted violation ───────────────────────
