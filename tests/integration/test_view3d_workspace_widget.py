@@ -357,6 +357,33 @@ def test_entering_3d_builds_the_engine_once_and_frames_the_plan(bench: Bench) ->
     assert len(bench.host.filters) == 1, "the orbit input listens on the engine's window"
 
 
+def test_a_mature_date_palm_opens_with_its_crown_in_frame(bench: Bench) -> None:
+    """#1223: a 30.5 m date palm on the default blank plan. The height the controller
+    reports from the plan's records sets the opening pose, and the crown (from 64 % of
+    the height) and the top both project into the 800 x 500 pane the engine is given."""
+    from scripts import board_probes as probes
+
+    from tests.integration.test_scene3d_plants import drop
+
+    drop(bench.view, "TREE:species=date palm", QPointF(2500.0, 1500.0))
+    workspace = bench.workspace
+    workspace.set_mode(VIEW3D)
+    bench.settle()
+    controller = workspace.controller
+    assert controller is not None
+    bounds = controller.plan_bounds()
+    assert bounds.height_cm == pytest.approx(3050.0)
+    pose = workspace.camera.pose
+    assert pose == opening_pose(bounds, 800.0 / 500.0)
+    assert bench.host.cameras[-1] == (pose.eye, pose.target_scene, FOV_DEG)
+    view = probes.Pinhole(pose.eye, pose.target_scene, FOV_DEG, (800, 500))
+    xs, ys, ahead = view.project([(2500.0, 1500.0, 0.64 * bounds.height_cm),
+                                  (2500.0, 1500.0, bounds.height_cm)])
+    assert bool(ahead.all())
+    assert all(0.0 <= float(x) <= 800.0 and 0.0 <= float(y) <= 500.0
+               for x, y in zip(xs, ys, strict=True))
+
+
 def test_a_scene_reset_clears_the_forge_queue(bench: Bench) -> None:
     """#718: the controller's reset signal must clear the workspace's forge queue — a
     completion from the old sink cannot be applied to the new one."""
