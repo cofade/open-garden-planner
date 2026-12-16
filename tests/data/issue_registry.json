@@ -292,7 +292,7 @@
   "1272": {
     "is_pr": true,
     "state": "OPEN",
-    "title": "feat(package): water, opening pose, forge controls and library storage (#1223, #947, #1246, #1230, #1232, #767; partial #1061, #1144)"
+    "title": "feat(package): water, opening pose, forge controls and library storage (#1223, #947, #1246, #1230, #1232, #767, #1144; partial #1061)"
   },
   "16": {
     "is_pr": true,
