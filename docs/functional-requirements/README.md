@@ -16,7 +16,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [3d/analyze.md](3d/analyze.md) | Analyze in 3D | FR-3D-ANALYZE | 8 |
 | [3d/built.md](3d/built.md) | Built world in 3D | FR-3D-BUILT | 16 |
 | [3d/forge.md](3d/forge.md) | Plant Forge | FR-3D-FORGE | 8 |
-| [3d/ground.md](3d/ground.md) | 3D ground | FR-3D-GROUND | 9 |
+| [3d/ground.md](3d/ground.md) | 3D ground | FR-3D-GROUND | 10 |
 | [3d/live.md](3d/live.md) | Living garden | FR-3D-LIVE | 10 |
 | [3d/look.md](3d/look.md) | 3D look, sky and motion | FR-3D-LOOK | 13 |
 | [3d/photo.md](3d/photo.md) | Photo mode | FR-3D-PHOTO | 3 |
@@ -34,7 +34,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [files-export.md](files-export.md) | Files, export and examples | FR-FILE, FR-EXP, FR-IMP, FR-SAFETY, FR-EXAMPLE | 40 |
 | [garden-records.md](garden-records.md) | Garden records | FR-SOIL, FR-HARVEST, FR-PEST, FR-JOURNAL, FR-SHOP, FR-TASK | 57 |
 | [objects-layers.md](objects-layers.md) | Objects and layers | FR-OBJ, FR-LAYER, FR-STACK, FR-BED, FR-CONTAINER, FR-MULCH | 47 |
-| [plants.md](plants.md) | Plants | FR-PLANT, FR-GUILD, FR-LIB, FR-TIMELINE | 45 |
+| [plants.md](plants.md) | Plants | FR-PLANT, FR-GUILD, FR-LIB, FR-TIMELINE | 46 |
 | [precision.md](precision.md) | Precision | FR-SNAP, FR-INPUT, FR-REF, FR-MEAS, FR-GEO | 43 |
 | [sun-shade.md](sun-shade.md) | Sun and shade | FR-SUN | 18 |
 | [ui-look.md](ui-look.md) | User interface and look | FR-UI, FR-UI-THEME, FR-UI-ICON, FR-UI-PREF, FR-UI-SIDEBAR, FR-ICON-3C, FR-VIS, FR-PLANT-ART, FR-OBJ-ART, FR-TEX, FR-I18N | 79 |
@@ -46,7 +46,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-3D-ANALYZE | [3d/analyze.md](3d/analyze.md) | 8 | FR-3D-ANALYZE-09 |
 | FR-3D-BUILT | [3d/built.md](3d/built.md) | 16 | FR-3D-BUILT-14 |
 | FR-3D-FORGE | [3d/forge.md](3d/forge.md) | 8 | FR-3D-FORGE-09 |
-| FR-3D-GROUND | [3d/ground.md](3d/ground.md) | 9 | FR-3D-GROUND-10 |
+| FR-3D-GROUND | [3d/ground.md](3d/ground.md) | 10 | FR-3D-GROUND-11 |
 | FR-3D-LIVE | [3d/live.md](3d/live.md) | 10 | FR-3D-LIVE-11 |
 | FR-3D-LOOK | [3d/look.md](3d/look.md) | 13 | FR-3D-LOOK-14 |
 | FR-3D-PHOTO | [3d/photo.md](3d/photo.md) | 3 | FR-3D-PHOTO-04 |
@@ -84,7 +84,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-OBJ | [objects-layers.md](objects-layers.md) | 9 | FR-OBJ-10 |
 | FR-OBJ-ART | [ui-look.md](ui-look.md) | 5 | FR-OBJ-ART-06 |
 | FR-PEST | [garden-records.md](garden-records.md) | 8 | FR-PEST-09 |
-| FR-PLANT | [plants.md](plants.md) | 26 | FR-PLANT-29 |
+| FR-PLANT | [plants.md](plants.md) | 27 | FR-PLANT-30 |
 | FR-PLANT-ART | [ui-look.md](ui-look.md) | 5 | FR-PLANT-ART-06 |
 | FR-RECIPE | [3d/recipes.md](3d/recipes.md) | 8 | FR-RECIPE-09 |
 | FR-REF | [precision.md](precision.md) | 6 | FR-REF-07 |

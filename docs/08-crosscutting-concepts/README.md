@@ -218,7 +218,7 @@ A stylesheet's box rules beat the sizes widget code sets, silently (PF-UI-38, PF
 - Gates: `scripts/normalize_icons.py` (idempotent canonicalizer) + `scripts/check_icon_conformance.py` + per-icon PROVENANCE — no entry, no merge
 
 ### Plant SVGs (`resources/plants/`, ADR-040)
-- **Generated, never hand-edited**: all 113 species + 15 category sprites are emitted by `scripts/generate_plant_sprites.py` in the user-approved "Lush Sprite" style; committed files must byte-match regeneration (`--check` + determinism test). See §8.22.
+- **Generated, never hand-edited**: all 115 species + 15 category sprites are emitted by `scripts/generate_plant_sprites.py` in the user-approved "Lush Sprite" style; committed files must byte-match regeneration (`--check` + determinism test). See §8.22.
 - Top-down, rotation-safe radial shading; QtSvg-subset only; contract in `resources/plants/README.md`, provenance in `resources/plants/PROVENANCE.md`
 - Consumed unchanged by `core/plant_renderer.py` (stable per-item rotation, optional tint); the canvas paints them through `paint_plant`, rasterised at the painter's resolution (§8.9.14)
 
@@ -4613,7 +4613,9 @@ If you forget step 1–5 the existing test still passes; if you forget step 6 th
 
 Cross-references: ADR-017 (decision rationale), `tests/integration/test_bed_context_menu.py` (enforcement), `tests/integration/test_succession.py::TestSuccessionBadgeIndicator` (badge state machine).
 
-**Update (US-C3 — containers join the soil predicate).** `is_bed_type()` is now the **soil-capable** predicate, not literally "bed": it returns true for `GARDEN_BED`, `RAISED_BED`, **and** the container types `CONTAINER`/`CONTAINER_ROUND`/`WALL_PLANTER`. So containers ride the same `build_bed_context_menu` path and bed-feature playbook above with no extra work. The parent/relationship behaviour (reparenting, drag/copy propagation, "Contained Plants", **and the bed-style context menu**) gates on a second predicate `is_plant_parent_type()` = soil containers **plus** `TRELLIS` (a plant-parent that holds no soil). When adding a feature, pick the predicate by seam: soil → `is_bed_type`; parent/relationship → `is_plant_parent_type`. The four shape items call `build_bed_context_menu(..., supports_grid=…, supports_soil=…)` under an `is_plant_parent_type` guard; for the trellis both flags are `False` (via `is_bed_type(self.object_type)`), so it shows **Pest / Harvest / Succession** but no Grid / Soil-test (US-C3b). The **grid overlay** stays purely on `is_bed_type` — a grid on a vertical surface is meaningless. Container fill is measured by height in litres via the Qt-free `core/container_model.py` (not bed soil-depth). See ADR-031.
+**Update (US-C3 — containers join the soil predicate).** `is_bed_type()` is now the **soil-capable** predicate, not literally "bed": it returns true for `GARDEN_BED`, `RAISED_BED`, **and** the container types `CONTAINER`/`CONTAINER_ROUND`/`WALL_PLANTER`. So containers ride the same `build_bed_context_menu` path and bed-feature playbook above with no extra work. The parent/relationship behaviour (reparenting, drag/copy propagation, "Contained Plants", **and the bed-style context menu**) gates on a second predicate `is_plant_parent_type()` = soil containers **plus** `TRELLIS` and `POND_POOL` (plant-parents that hold no soil). When adding a feature, pick the predicate by seam: soil → `is_bed_type`; parent/relationship → `is_plant_parent_type`. The four shape items call `build_bed_context_menu(..., supports_grid=…, supports_soil=…)` under an `is_plant_parent_type` guard; for the trellis and the pond both flags are `False` (via `is_bed_type(self.object_type)`), so they show **Pest / Harvest / Succession** but no Grid / Soil-test (US-C3b, #947). The **grid overlay** stays purely on `is_bed_type` — a grid on a vertical surface or on water is meaningless. Container fill is measured by height in litres via the Qt-free `core/container_model.py` (not bed soil-depth). See ADR-031.
+
+**Update (#947 — the pond is a non-soil plant parent).** `ObjectType.POND_POOL` joins `PLANT_PARENT_TYPES` and the agent's `PLANT_PARENT_TYPE_NAMES` drift guard, while `is_bed_type(POND_POOL)` stays `False`. A plant dropped inside a pond therefore links to it through `find_smallest_bed_containing`, is carried by a pond move in the same undo step, appears in Contained Plants, unlinks when it leaves and relinks when a pond leaves a copy with its plants; the pond gets the bed-style context menu (pest/harvest/succession, no grid or soil test) and no soil-mismatch badge or base lift. `set_parent_bed` accepts a `POND_POOL` target. Pinned by `tests/integration/test_pond_plants.py` and `tests/unit/test_agent_api_edits.py`.
 
 ## 8.15 Google Maps API Key for the Satellite Background Picker (ADR-019)
 
@@ -5365,7 +5367,7 @@ makes no second stack; the app always sets `op_context`.
 the first five below; `garden://examples` and `garden://plant-lists` came later) — `garden://plan`
 (curated `PlanSummary`), `garden://plan/raw` (uncurated snapshot dict),
 `garden://canvas.png` (full-canvas PNG, no region/layer args), `garden://
-diagnostics`, `garden://species` (bundled species DB, 164 records) — and two
+diagnostics`, `garden://species` (bundled species DB, 166 records) - and two
 read-analysis prompts, `audit-plan` and `describe-garden` (new Qt-free
 `agent_api/prompts.py`; D3 later added four more, six in all), round out the epic's
 "tools + resources + prompts" MCP surface. Four of the five D1.5 resources are one-line reuses of existing
@@ -10042,7 +10044,7 @@ the drapes, the sun path and Cutaway (`scripts/render_beauty_board.py --analysis
 
 ### 8.29.11 Plant Forge — procedural 3D species models, LODs and phenology (L3, #387, ADR-064)
 
-All 128 sprite recipes (113 species, 15 categories) feed the same resolver and
+All 130 sprite recipes (115 species, 15 categories) feed the same resolver and
 `Traits3D` table in 2D and 3D. The forge covers 14 forms: the 13 recipe archetypes
 (canopy, conifer, palm, mound, hedge, rosette, grass, feathery, allium, head, ground,
 flower, climber) plus `cactus`, which a `barrel=True` recipe selects (#1196). It uses
@@ -10415,6 +10417,25 @@ no QML change; a meadow blade's wind weight grows with its height (at the tip `u
 sward memory keys a meadow apart from a lawn. The flowers do not follow the season (the lawn
 has no phenology, #943). Pinned by the meadow cases of `test_scene3d_l4_surfaces.py`,
 `tests/integration/test_scene3d_meadow.py` and `tests/perf/test_scene3d_meadow_budget.py`.
+
+**Lawn tufts (#1246).** The ordinary cached lawn sward (not the meadow,
+not moss, and never the Low/Medium no-blade path) groups its blades into
+loose natural tufts through three seeded smooth spatial fields evaluated at
+the unchanged roots (`builders/surfaces.py::_tufts`): heading is pulled
+50/50 toward the local flow direction, height is rank-reordered within the
+same multiset (at most 8 % per blade, mean/min/max/standard deviation kept)
+and shade within the same multiset (weight 0.03), with the tallest blades on
+the darker side of a patch. Roots, lean, width, sway phase, counts, mesh
+topology, cache keys, memory bytes and the 10 cm reach margin are unchanged;
+field draws come after the original per-blade values; mulch/raised-covering
+cuts and the exact raised lawn top reuse the same cut-out mask. Measured on
+a fixed 800 × 600 cm lawn (10,560 blades): near-neighbour heading mean cos
+−0.0012 → +0.2683, distant control +0.0007, mean height/shade unchanged,
+near-pair shade correlation ≈ 0 → +0.34–0.36, no correlation peaks beyond
+20 cm. Cold build cost rises only on a cache miss (whole 15 × 10 m lawn
+build 19.6 → 32.4 ms); cached moves, undo and regrowth are unchanged. Pinned
+by the tuft cases of `tests/unit/test_scene3d_l4_surfaces.py` and
+`tests/integration/test_scene3d_lawn_tufts.py`.
 
 **The meadow's grass (#798, ADR-048 addendum "the meadow's grass").** The meadow and the plan's
 open ground are no longer one flat colour (73–80 % of the default framing was flat green): ONE

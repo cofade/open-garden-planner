@@ -2999,3 +2999,21 @@ and the render tier
 (driver scenario `opening_tall`: 1,856 crown pixels changed when the palm is hidden).
 PF-L3D-50 updated. The `--selftest` still judges its fixed small scene; the live opening
 view is pinned by the driver frame.
+
+## ADR-059 addendum: lawn blades gather into tufts (#1246)
+
+The ordinary cached lawn sward groups its blades into loose tufts in
+`core/scene3d/builders/surfaces.py` without changing counts, roots, lean, width, sway
+phase, mesh topology or memory. Three seeded smooth spatial fields evaluated at the
+unchanged roots bias heading (at most 50 % toward the local flow), rank-reorder drawn
+heights within the same multiset (±8 % per blade, mean/min/max kept) and shade within
+the same multiset (weight 0.03, taller blades on the darker side), after the original
+per-blade values. The meadow, moss and the Low/Medium no-blade paths stay unchanged;
+cut-outs, the raised-top rule, cache keys and the 10 cm blade-reach margin hold. On a
+fixed 800 × 600 cm lawn (10,560 blades) near-neighbour heading mean cos moved
+−0.0012 → +0.2683 (distant control +0.0007), mean height/shade stayed identical and
+near-pair shade correlation ≈ 0 → +0.34–0.36, with no tiling echo beyond 20 cm; cold
+build cost rose only on a cache miss (whole 15 × 10 m lawn 19.6 → 32.4 ms), while
+cached moves, undo and regrowth are unchanged. This is a subtle grouping aid, not a
+redesign of the sward. Pinned by `tests/unit/test_scene3d_l4_surfaces.py` and
+`tests/integration/test_scene3d_lawn_tufts.py`; FR-3D-GROUND-10.
