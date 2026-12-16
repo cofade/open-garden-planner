@@ -295,6 +295,22 @@ def host(qtbot) -> Iterator[Any]:  # noqa: ARG001 - Qt must be initialised
     made.close()
 
 
+def test_the_host_reports_gpu_and_commit_headroom_separately(host, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#1061: the capture pre-flight can read the GPU and commit limits separately; the
+    legacy single headroom stays their minimum."""
+    from open_garden_planner.ui.view3d.quick3d import adapter_info
+
+    host.prefers_software = False
+    monkeypatch.setattr(adapter_info, "gpu_memory_headroom", lambda _adapter_index=0: 900)
+    monkeypatch.setattr(adapter_info, "commit_headroom", lambda: 300)
+    assert host.gpu_memory_headroom() == 900
+    assert host.commit_headroom() == 300
+    assert host.memory_headroom() == 300
+    host.prefers_software = True
+    assert host.gpu_memory_headroom() is None, "a software adapter's targets live in commit"
+    assert host.memory_headroom() == 300
+
+
 def _uploads() -> int:
     from open_garden_planner.ui.view3d.quick3d.geometry import BufferGeometry
 
