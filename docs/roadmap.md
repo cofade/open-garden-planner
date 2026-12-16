@@ -33,7 +33,7 @@ No roadmap phase is active. Open work is tracked in GitHub issues; the current t
 | Theme | Open issues | Why it matters |
 |-------|-------------|----------------|
 | Store/MSIX readiness | #375 | Distribution and user-data safety on the second channel. |
-| 3D rendering quality and performance | #744, #804, #806, #809, #831, #1012, #1061, #1144, #1271 | The 3D view's trust and frame budget. #804 (a smooth year lapse) waits on a recorded tour's per-date memory cost (about 11-17 MB a date, measured in #1013's work). #806's eye-level night, #809's real device-loss recovery, #831's pane-versus-capture occlusion and #1012's orbit swim (`aoBias` 1.4) each wait on an owner decision. |
+| 3D rendering quality and performance | #744, #804, #806, #809, #831, #1012, #1061, #1271 | The 3D view's trust and frame budget. #804 (a smooth year lapse) waits on a recorded tour's per-date memory cost (about 11-17 MB a date, measured in #1013's work). #806's eye-level night, #809's real device-loss recovery, #831's pane-versus-capture occlusion and #1012's orbit swim (`aoBias` 1.4) each wait on an owner decision. |
 | Documentation before advertising | #939 | The user-facing documents describe today's product before it is shared. |
 | 2D canvas follow-ups | #855 | Open-frame weighted-path cost for hundreds of garden lights at a grazing sun. |
 | Agent parity (epic #810) | #826, #1176 | Goal: every user action reachable as an MCP tool, enforced by gates (ADR-084). #826 close-out in progress: scaffolding removed, gate baselines not yet zero (TD-043); the final Claude Fable review decides when the epic closes. Next: #1176 part B (P1-10, the separate owner-decided PR). Shipped packages are indexed in the Completed table below. |
