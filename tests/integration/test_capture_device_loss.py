@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QImage
+from PyQt6.QtGui import QColor, QImage
 
 from open_garden_planner.core.camera_path import HeldCamera, TourSpec
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
@@ -34,6 +34,8 @@ from open_garden_planner.ui.view3d.workspace_capture import (
     TARGET_MARGIN,
     TARGETS_MEASURED,
     CaptureRefused,
+    capture_commit_need_bytes,
+    capture_gpu_need_bytes,
     capture_need_bytes,
     fitting_photo_key,
 )
@@ -44,9 +46,17 @@ class MemoryHost(CapturingHost):
     """The capturing host with a memory headroom to tell."""
 
     headroom: int | None = None
+    gpu_headroom: int | None = None
+    commit_headroom_value: int | None = None
 
     def memory_headroom(self) -> int | None:
         return self.headroom
+
+    def gpu_memory_headroom(self) -> int | None:
+        return self.gpu_headroom
+
+    def commit_headroom(self) -> int | None:
+        return self.commit_headroom_value
 
 
 class MemoryRig(Rig):
@@ -197,6 +207,69 @@ def test_the_need_is_the_measured_targets_with_their_margin_and_the_readback(
     size = (1920, 1080) if pixels == 1920 * 1080 else (3840, 2160)
     expected = TARGET_MARGIN * target_bytes + pixels * READBACK_BYTES_PER_PIXEL
     assert capture_need_bytes(size) == pytest.approx(expected, abs=2)
+    assert capture_gpu_need_bytes(size) + capture_commit_need_bytes(size) == capture_need_bytes(size)
+
+
+def test_a_tight_pagefile_does_not_refuse_a_small_picture_when_the_gpu_can_hold_it(
+        rig: MemoryRig) -> None:
+    """#1061: the GPU and system commit budgets are separate limits.
+
+    A tight pagefile used to make ``memory_headroom()`` small and refuse a 640 x 360
+    agent picture even though its render targets fit comfortably in VRAM."""
+    rig.open_3d()
+    capture, host = rig.workspace.capture, rig.host
+    host.headroom = 1 * 2 ** 20                       # pooled total: would refuse
+    host.gpu_headroom = capture_gpu_need_bytes((640, 360)) + 1
+    host.commit_headroom_value = capture_commit_need_bytes((640, 360)) + 1
+    assert capture.agent_picture((640, 360))["image_width_px"] == 640
+
+    asked = len(host.pictures)
+    host.gpu_headroom = capture_gpu_need_bytes((640, 360)) - 1
+    with pytest.raises(CaptureRefused) as refused:
+        capture.agent_picture((640, 360))
+    assert refused.value.code == "memory" and len(host.pictures) == asked
+
+    host.gpu_headroom = capture_gpu_need_bytes((640, 360)) + 1
+    host.commit_headroom_value = capture_commit_need_bytes((640, 360)) - 1
+    with pytest.raises(CaptureRefused) as refused:
+        capture.agent_picture((640, 360))
+    assert refused.value.code == "memory" and len(host.pictures) == asked
+
+
+def test_the_split_photo_fallback_checks_each_share() -> None:
+    """#1061: with split limits a fixed size falls back only when its own GPU or
+    commit need exceeds that share; unknown limits never refuse."""
+    assert fitting_photo_key("4k", (1280.0, 720.0), 1.0, None,
+                             gpu_headroom=capture_gpu_need_bytes((3840, 2160)) - 1,
+                             commit_headroom=capture_commit_need_bytes((3840, 2160))) == "1440p"
+    assert fitting_photo_key("4k", (1280.0, 720.0), 1.0, None,
+                             gpu_headroom=capture_gpu_need_bytes((3840, 2160)),
+                             commit_headroom=capture_commit_need_bytes((2560, 1440))) == "1440p"
+    assert fitting_photo_key("4k", (1280.0, 720.0), 1.0, None,
+                             gpu_headroom=None, commit_headroom=None) == "4k"
+    assert fitting_photo_key("4k", (1280.0, 720.0), 1.0, None,
+                             gpu_headroom=capture_gpu_need_bytes((1920, 1080)) - 1,
+                             commit_headroom=None) is None
+
+
+def test_the_darkest_night_look_is_not_an_all_black_readback() -> None:
+    """#1061: the all-black heuristic is safe on the darkest night look. Its sky, fog
+    and fill colours are nonzero sRGB codes, never the black a dead readback returns."""
+    from open_garden_planner.core.scene3d import SunState
+    from open_garden_planner.core.scene3d.weather import living_look
+    from open_garden_planner.ui.view3d.quick3d import host as host_module
+
+    night = living_look(SunState(elevation_deg=-18.0, azimuth_deg=0.0), "high", "clear")
+    for colour in (night.sky.top, night.sky.horizon, night.fog_color, night.fill_linear):
+        if isinstance(colour, str):
+            code = QColor(colour).rgb() & 0xFFFFFF
+            assert code != 0, colour
+            image = QImage(320, 180, QImage.Format.Format_RGBX8888)
+            image.fill(QColor(colour))
+            assert not host_module._nothing_drawn(image), colour
+    image = QImage(320, 180, QImage.Format.Format_RGBX8888)
+    image.fill(QColor(night.fog_color))
+    assert not host_module._nothing_drawn(image)
 
 
 def test_the_need_outside_the_measured_sizes_is_stated() -> None:

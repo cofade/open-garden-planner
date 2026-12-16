@@ -89,8 +89,10 @@ FRAME, REFUSED, EITHER, ANY = "frame", "refused", "either", "any"
 #: The releases: legal on a closed host, where they do nothing.
 RELEASES = ("end_captures", "destroy_part", "release_fill", "clear", "close")
 #: Asked of a closed host they still answer (asserted where they are used).
-#: ``memory_headroom`` asks the system and the graphics card, not the engine (#809).
-ANSWERS_WHEN_CLOSED = {"is_visible", "health", "is_software_adapter", "memory_headroom"}
+#: ``memory_headroom``, ``gpu_memory_headroom`` and ``commit_headroom`` ask the system
+#: and the graphics card, not the engine (#809, #1061).
+ANSWERS_WHEN_CLOSED = {"is_visible", "health", "is_software_adapter", "memory_headroom",
+                       "gpu_memory_headroom", "commit_headroom"}
 
 # What a truthful host must answer — per order, per step (module docstring).
 TRUTH: dict[str, dict[str, str]] = {

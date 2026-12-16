@@ -794,8 +794,8 @@
     },
     {
       "type": "circle",
-      "item_id": "c5b74413-0261-5f9d-8ce4-22566d2d9413",
-      "center_x": 95.0,
+      "item_id": "1455d7ff-9aa9-52f0-b71c-583fd867dc97",
+      "center_x": 120.0,
       "center_y": 690.0,
       "radius": 62.5,
       "object_type": "SHRUB",
@@ -853,8 +853,8 @@
     },
     {
       "type": "circle",
-      "item_id": "c91229f5-ee3a-508d-9fc8-2a400bd0d6d2",
-      "center_x": 95.0,
+      "item_id": "38d46a2c-8dd2-5fa8-b971-a8c7d9c4f450",
+      "center_x": 185.0,
       "center_y": 830.0,
       "radius": 62.5,
       "object_type": "SHRUB",

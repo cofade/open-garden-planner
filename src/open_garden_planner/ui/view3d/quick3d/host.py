@@ -2053,14 +2053,27 @@ class Quick3DHost:
         """How often Qt tore this window's graphics down (a lost device, #809)."""
         return 0 if sip.isdeleted(self._device) else self._device.resets
 
-    def memory_headroom(self) -> int | None:
-        """What a picture may still take, bytes (#809): the least of the graphics
-        card's budget left to this process (none on a software adapter, whose memory
-        is the system's) and what the system can still commit. None: unknown."""
-        from .adapter_info import commit_headroom, gpu_memory_headroom
+    def gpu_memory_headroom(self) -> int | None:
+        """What a picture may still put in the graphics card's own memory, bytes (#809,
+        #1061): DXGI's local budget less current usage. None on a software adapter or
+        when unknown."""
+        from .adapter_info import gpu_memory_headroom
 
-        known = [value for value in (None if self.prefers_software else gpu_memory_headroom(),
-                                     commit_headroom()) if value is not None]
+        return None if self.prefers_software else gpu_memory_headroom()
+
+    def commit_headroom(self) -> int | None:
+        """What the system can still commit (RAM plus page file), bytes (#809, #1061):
+        where the readback staging texture and the picture's copies live."""
+        from .adapter_info import commit_headroom
+
+        return commit_headroom()
+
+    def memory_headroom(self) -> int | None:
+        """The tighter of :meth:`gpu_memory_headroom` and :meth:`commit_headroom` (#809):
+        kept for callers that ask one number; the capture pre-flight checks the two
+        limits separately (#1061). None when neither is known."""
+        known = [value for value in (self.gpu_memory_headroom(), self.commit_headroom())
+                 if value is not None]
         return min(known) if known else None
 
     def _device_news(self) -> None:
