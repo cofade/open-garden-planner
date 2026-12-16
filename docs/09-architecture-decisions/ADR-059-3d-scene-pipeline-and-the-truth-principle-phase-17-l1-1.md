@@ -2965,3 +2965,37 @@ the #806 twilight tests), `test_scene3d_weather.py` (the occlusion's share of th
 `test_scene3d_particles.py`; render tier `test_view3d_looks_render.py`
 (`test_the_small_examples_fade_monotonically_through_twilight`, the bench dusk gate).
 PF-L3D-51, PF-L3D-53.
+
+## ADR-059 addendum: the opening view includes the plan's height (#1223)
+
+**Status**: Accepted (2026-12-16; issue #1223, owner recommendation option 1).
+
+**Context.** #888's `opening_pose` framed the plan's ground at `OPENING_PLAN_SHOWN`
+(0.97) and deliberately ignored `Bounds.height_cm`. That left a mature date palm (30.5 m
+tall, its crown starting at 64 % of the height) on the default 50 x 30 m plan above the
+first frame, while `frame_pose(bounds)` was too wide for small plans. Option 1 was
+recommended and adopted: the opening view shows no less than `OPENING_PLAN_SHOWN` of the
+plan's ground **and** puts every ground sample lifted to `height_cm` inside the frustum.
+
+**Decision.** `camera.opening_pose` keeps #888's ground bisection, then for
+`height_cm > 0` takes the maximum of its distance and `_top_fit_distance`, the smallest
+distance at which the four corners of the top plane lie inside the frustum. The frustum
+is convex, so containing all four corners contains every ground sample at that height.
+No extra margin is added, and the result never exceeds `frame_pose(bounds)`'s distance.
+An eye over the plan keeps its `OPENING_EYE_CLEARANCE_CM` clearance above the tallest
+thing. Zero height (or a top plane that already fits at the ground pose) returns #888's
+pose exactly. `OrbitCamera.frame` still takes `bounds` for pan limits but frames through
+the new rule.
+
+**Consequences.** On 16:9 the family garden (24 x 16 m, 9.49 m tall) drops from 42 % to
+19 % of the picture and the balcony (5 x 3 m, 2.6 m tall) from 39 % to 11 %; a plan with
+no height keeps #888's 42 %. A default 50 x 30 m plan with a 30.5 m date palm opens at
+95.57 m against the ground-only 24.32 m, and the old ground pose put both the crown base
+and the top outside the frame. No file-format change, no new dependency, no new
+user-visible string. Tests: `tests/unit/test_scene3d_camera.py::TestOpeningView`,
+`tests/integration/test_view3d_workspace_widget.py::test_a_mature_date_palm_opens_with_its_crown_in_frame`,
+and the render tier
+`tests/integration/test_directors_cut_render.py::test_a_tall_palms_opening_frame_shows_its_crown`
+(driver scenario `opening_tall`: 1,856 crown pixels changed when the palm is hidden).
+PF-L3D-50 updated. The `--selftest` still judges its fixed small scene; the live opening
+view is pinned by the driver frame.

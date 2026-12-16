@@ -821,3 +821,49 @@ far camera's band.
 
 **Consequences**: no change to the look, no `.ogp` change, no new dependency, no user-visible
 string. The device-pixel path (DPR 1.25 / 1.5 / 2) was not exercised: the dev box runs at 1.0.
+
+## Addendum: split GPU and system-commit capture pre-flight (#1061)
+
+**Status**: Accepted (2026-12-16; issue #1061 close-out).
+
+**Context.** #809 decision 3 compared one pooled `memory_headroom()` (the minimum of the
+graphics card's DXGI budget and the system's available page file) with one
+`capture_need_bytes()` line. On a tight-pagefile Windows machine that could refuse a
+640 x 360 agent picture although VRAM was plentiful, because the need extrapolated below
+1080p asks about 317 MiB for render targets plus 3.5 MiB readback. The #1061 audit after
+#1178 found the one LOD selector (`core/plant_forge/lod.py::LodSelector`), cancelled/reset
+walk carry, and unseen-engine failure isolation already shipped; the remaining items were
+this split, the darkest-night all-black check, hardware-independent unseen-pacer coverage,
+overcast night fog, and one far spring-example forsythia just outside the 24 m blossom
+reach.
+
+**Decision.** `Quick3DHost` exposes `gpu_memory_headroom()` and `commit_headroom()`
+separately; `memory_headroom()` stays as their minimum for callers that ask one number.
+`WorkspaceCaptureCoordinator` reads the split limits through `_headrooms()` and checks
+`capture_gpu_need_bytes()` against the GPU limit and `capture_commit_need_bytes()`
+(the 16 B/px readback) against commit in `fitting_photo_key`, `write_photo`,
+`start_tour` and `agent_picture`; a stand-in host offering only `memory_headroom()`
+keeps the pooled `capture_need_bytes()` check. A tight pagefile therefore no longer
+refuses a small picture whose render targets fit in VRAM. The all-black heuristic is
+pinned on the darkest night look's sky/horizon/fog colours
+(`test_the_darkest_night_look_is_not_an_all_black_readback`); overcast night fog stays
+pinned by `test_the_fog_under_a_cloud_is_calibrated_by_day_and_by_night`; the unseen
+pacer's hold/release contract is pinned on its own by `test_unseen_pacer.py` (no GPU
+API is involved); the spring garden's two far forsythias moved inside the stored orbit's
+24 m blossom reach (24.65 m and 24.11 m -> 23.9 m; `test_example_content.py`).
+
+**Measured on the RTX 4070 (Direct3D 11, warm self-test host, DXGI local budget).**
+Successive captures dropped GPU headroom by 63.1 MiB at 320 x 180 (the first capture
+includes one-time resources), 18.8 MiB at 640 x 360, 75.0 MiB at 1280 x 720 and 124.0 MiB
+at 1920 x 1080; commit headroom dropped 67.2 / 19.6 / 87.1 / 191.9 MiB. These warm
+incremental readings confirm the sub-1080p target cost is well below the extrapolated
+line; the pre-flight keeps the conservative target line for VRAM and no longer lets a
+small commit budget veto it.
+
+**Consequences.** New public host methods and optional host seams; no `.ogp` change, no
+new dependency, no new user-visible string. Tests: `tests/integration/test_capture_device_loss.py`
+(`test_a_tight_pagefile_does_not_refuse_a_small_picture_when_the_gpu_can_hold_it`,
+`test_the_split_photo_fallback_checks_each_share`,
+`test_the_darkest_night_look_is_not_an_all_black_readback`), `test_quick3d_lifecycle.py`
+(closed-host answers), `tests/unit/test_example_content.py`
+(`test_the_spring_garden_blossom_tour_keeps_every_forsythia_within_reach`).

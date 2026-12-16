@@ -10888,26 +10888,29 @@ delivered file.
 **The agent's picture.** `capture_blocker()` decides without waiting; `agent_picture` renders with
 `photo=NO_PHOTO` and reports what the picture shows. See §8.19.
 
-**A lost device or a full memory is an error, never a picture (#809, ADR-072 addendum).** The
-host hears `sceneGraphInvalidated` (Qt tore the scene graph down: the device was lost) and
-`sceneGraphError` on a receiver of its own, `_DeviceWatch`, and `capture` delivers exactly that
-receiver's queued events before and after its frame — never a nested event loop, never a Qt
-message handler (which deadlocks beside a shown window). A reset or a graphics error in between,
-an empty readback or an all-black picture (nothing drawn into it; a plain sky is a colour) raises `CaptureIncomplete`
-(`quick3d/lifecycle.py`): Save Photo saves nothing and says the photo could miss parts of the
-garden, a tour frame fails its recording, an agent gets the `device_lost` sentence. The health
-poll counts `HostHealth.graphics_resets` and says once per reset that the device was reset, that
-and that a picture of that moment was not saved. It offers no remedy: switching to Plan only
-hides the pane and keeps its engine, so it would rebuild nothing (senior review)
-(Qt's render loop is meant to rebuild the scene graph on the next frame; not observed, no real
-loss could be forced); a device that does not come back reports `sceneGraphError`, and the pane
-says 3D is unavailable. Before a photo,
-a tour or an agent's picture the memory is looked at first: `Quick3DHost.memory_headroom()` is
-the smaller of the graphics card's budget left to the process (DXGI 1.4
-`QueryVideoMemoryInfo`; measured on the dev box: 23.3 GB on the RTX 3090 with no device open)
-and the system's commit headroom, and a picture is expected to take its measured render
-targets (a fixed part and a part per pixel, fitted to the 1080p and 4K measurements, with a
-quarter's margin) plus 16 bytes a pixel of readback (`capture_need_bytes`). A 4K photo the memory cannot hold is saved
+**A lost device or a full memory is an error, never a picture (#809, #1061, ADR-072
+addenda).** The host hears `sceneGraphInvalidated` (Qt tore the scene graph down: the
+device was lost) and `sceneGraphError` on a receiver of its own, `_DeviceWatch`, and
+`capture` delivers exactly that receiver's queued events before and after its frame —
+never a nested event loop, never a Qt message handler (which deadlocks beside a shown
+window). A reset or a graphics error in between, an empty readback or an all-black
+picture (nothing drawn into it; a plain sky is a colour) raises `CaptureIncomplete`
+(`quick3d/lifecycle.py`): Save Photo saves nothing and says the photo could miss parts of
+the garden, a tour frame fails its recording, an agent gets the `device_lost` sentence.
+The health poll counts `HostHealth.graphics_resets` and says once per reset that the
+device was reset, and that a picture of that moment was not saved. It offers no remedy:
+switching to Plan only hides the pane and keeps its engine, so it would rebuild nothing
+(senior review) (Qt's render loop is meant to rebuild the scene graph on the next frame;
+not observed, no real loss could be forced); a device that does not come back reports
+`sceneGraphError`, and the pane says 3D is unavailable. Before a photo, a tour or an
+agent's picture the memory is looked at first: `Quick3DHost.gpu_memory_headroom()` is the
+graphics card's DXGI budget left to the process and `commit_headroom()` is what the system
+can still commit (#1061). Render targets are checked against the GPU limit
+(`capture_gpu_need_bytes`: a fixed part and a part per pixel, fitted to the 1080p and 4K
+measurements, with a quarter's margin) and the 16 B/px readback against system commit
+(`capture_commit_need_bytes`), each against its own limit, so a tight pagefile does not
+refuse a small picture whose targets fit in VRAM; a stand-in host exposing only
+`memory_headroom()` keeps the pooled `capture_need_bytes` check. A 4K photo the memory cannot hold is saved
 at the largest fixed size that fits and says so; one that nothing fits, a tour and an agent's
 picture are refused before Qt is asked — a readback Qt cannot get memory for ends in an access
 violation inside Qt ("Failed to create readback staging texture … 0x8007000e"), which no Python
@@ -11007,11 +11010,12 @@ on. ADR-059 addendum (#806), "The package's 3D review".
 
 **The opening view.** The first open, "Reset 3D View" and an agent's picture of a plan the
 owner has not framed take `camera.opening_pose`: the plan's middle, as close as keeps
-`OPENING_PLAN_SHOWN` of its ground in view (the side corners cut; an eye over the plan
-stays above its tallest thing). `frame_pose` is the rule of a view that must show
-everything — a stored orbit; never use it for a view a person works in (PF-L3D-50). A
-new board probe that judges "the default framing" takes `opening_pose`; one that judges
-the meadow keeps the wide view.
+`OPENING_PLAN_SHOWN` of its ground in view (the side corners cut; since #1223 it also backs
+off to the smallest distance that keeps every ground sample at `height_cm` inside the
+frustum, so a mature 30 m tree's crown shows; an eye over the plan stays above its tallest
+thing). `frame_pose` is the rule of a view that must show everything — a stored orbit; never
+use it for a view a person works in (PF-L3D-50). A new board probe that judges "the default
+framing" takes `opening_pose`; one that judges the meadow keeps the wide view.
 
 **Turf.** The meadow, the plan's open ground and a planned lawn are toned by ONE function,
 `look.turf_tone_linear` (`TURF_CHROMA` of the chroma around the luminance, linear): in
