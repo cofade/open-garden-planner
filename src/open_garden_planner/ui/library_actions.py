@@ -103,13 +103,11 @@ def show_library_save_error(refused: OperationRefused, parent: Any) -> bool:
 
 
 def handle_library_refusal(refused: OperationRefused, parent: Any) -> bool:
-    """Show the plan-style save error for a library write refusal, else the list warning.
+    """Show the plan-style save error for a library write refusal.
 
     Returns True when a dialog was shown (the caller skips its generic logging).
     """
-    if show_library_save_error(refused, parent):
-        return True
-    return show_write_failed_warning(parent, refused.code)
+    return show_library_save_error(refused, parent)
 
 
 def toggle_favorite(

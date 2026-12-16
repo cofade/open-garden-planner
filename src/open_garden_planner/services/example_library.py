@@ -26,6 +26,16 @@ def existing_user_templates_dir() -> Path | None:
     return path if path.is_dir() else None
 
 
+def templates_dialog_dir() -> Path:
+    """The folder a template dialog starts in without creating anything."""
+    existing = existing_user_templates_dir()
+    if existing is not None:
+        return existing
+    from open_garden_planner.models import storage_paths
+
+    return storage_paths.get_library_dir()
+
+
 @dataclass(frozen=True)
 class ExampleEntry:
     path: Path

@@ -353,6 +353,8 @@ def _parse_guild_templates(doc: Any) -> list[GuildTemplate]:
             ) from None
         if template.id in seen_ids:
             raise _invalid("guild_templates.json has duplicate template ids")
+        if template.id.split(".", 1)[0].upper() in _RESERVED_WINDOWS_NAMES:
+            raise _invalid("guild_templates.json template id is reserved")
         seen_ids.add(template.id)
         _canonical_json(template.to_dict(), "guild_templates.json template")
         templates.append(template)

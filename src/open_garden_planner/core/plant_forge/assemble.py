@@ -21,6 +21,7 @@ import numpy as np
 
 from ..scene3d.materials import BARK_SURFACE
 from ..scene3d.mesh import Mesh, MeshPart
+from .budget import SEASONAL_PARTS
 from .foliage import RawGeo, normalize_vec
 
 PART_WOOD: Final[str] = "wood"
@@ -256,7 +257,12 @@ def fit_forged_parts(
             geo.uv = np.zeros((len(geo.pos), 2), dtype=np.float32)
         else:
             geo.uv = geo.uv.copy()
-            geo.uv[:, 0] = np.clip(geo.pos[:, 2] / max(float(height_cm), 1e-6), 0.0, 1.0)
+            # A leaf/blade carries its sway weight in UV.x; a seasonal flower/fruit
+            # keeps UV.x = 0 and only its phase in UV.y (core.scene3d.mesh.UV_CONTRACT).
+            if name not in SEASONAL_PARTS:
+                geo.uv[:, 0] = np.clip(
+                    geo.pos[:, 2] / max(float(height_cm), 1e-6), 0.0, 1.0
+                )
             geo.uv[:, 1] = np.clip(geo.uv[:, 1], 0.0, 0.999999)
 
         scaled_nrm = normalize_vec(geo.nrm * inv_scale[None, :]).astype(np.float32)

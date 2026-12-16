@@ -123,6 +123,36 @@ def test_file_template_export_and_reimport_through_menu_slots(window, monkeypatc
     assert manager.location is None
 
 
+def test_template_folder_errors_are_reported_not_raised(window, monkeypatch):
+    import open_garden_planner.services.example_library as example_library
+
+    errors: list[tuple[object, ...]] = []
+    monkeypatch.setattr(QMessageBox, "critical", lambda *a, **_k: errors.append(a))
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *_a, **_k: QMessageBox.StandardButton.Save
+    )
+    monkeypatch.setattr(
+        QFileDialog, "getSaveFileName", lambda *_a, **_k: pytest.fail("dialog must not open")
+    )
+
+    def denied(*_args, **_kwargs):
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(example_library, "user_templates_dir", denied)
+    window._on_save_template()
+    assert len(errors) == 1 and "Failed to save file" in errors[0][2]
+    assert "Access is denied" in errors[0][2]
+
+    errors.clear()
+    monkeypatch.setattr(
+        QFileDialog, "getOpenFileName", lambda *_a, **_k: pytest.fail("dialog must not open")
+    )
+    monkeypatch.setattr(example_library, "templates_dialog_dir", denied)
+    window._on_new_from_template()
+    assert len(errors) == 1 and "Failed to open file" in errors[0][2]
+    assert "Access is denied" in errors[0][2]
+
+
 def test_cancel_and_invalid_template_preserve_document_history_and_autosave(window, monkeypatch, tmp_path):
     manager = window._project_manager
     window._load_project_file(str(bundled_examples()[0].path), as_template=True)

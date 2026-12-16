@@ -285,7 +285,7 @@ powershell -File smoke.ps1
 - Next: #1176 part B (P1-10, owner-decided PR); this branch's package (#1223, #947,
   #1246, #1230, #1232, #767; #1061 partial; #1144 verified on RTX 4070 only) is in
   draft review.
-- Open follow-ups: #855, #804, #1182, #375, #1176, #1177, #1271.
+- Open follow-ups: #855, #804, #1182, #375, #1176, #1177, #1061, #1144, #1271.
   Owner calls wait on #806, #809, #831 and #1012.
 - Live decisions that constrain the next change:
   - Library in Documents + `.ogplib` tools (#767, ADR-073 add.); capture GPU/commit split
@@ -312,7 +312,6 @@ powershell -File smoke.ps1
     delta frame (`scene` = a total scene displacement, `local` = parent-relative); a scene
     residual is mapped into the child's parent frame, and a bed's non-carried children
     follow the bed's NET scene delta.
-  - Plant Grid (#1003): `core/plant_grid.py` owns geometry; read the ADR-082 addendum, 8.9.21.
   - Plan time zone (#945, ADR-053 addendum, PF-DOM-35): `location["timezone"]` is read by
     the clock, the toolbar, a tour's wall-time range and "Today"; `SimClock.set_timezone`
     keeps the wall reading, and a document boundary stores the zone silently (`notify=False`)
@@ -326,7 +325,7 @@ powershell -File smoke.ps1
   - Distribution trust (ADR-073): the Microsoft Store listing is pending the owner's
     Partner Center registration and three `OGP_MSIX_*` repository variables. Never claim
     Store availability before the first certified version is live. The MSIX update
-    measurement (settings and library survive N -> N+1) is recorded in ADR-073.
+    measurement is recorded in ADR-073.
   - 2D canvas, exports and locale (#784-#796, #836): read 8.9.14-8.9.18, 8.36, 8.37,
     ADR-076 and ADR-077 before touching a canvas painter, a plan label, an export or a
     number/date field. Scene-wide paint state is kept and invalidated through the scene's

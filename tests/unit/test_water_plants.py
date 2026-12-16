@@ -282,10 +282,12 @@ class TestWaterPlant3D:
         if lod in (LOD0, LOD1):
             assert len(np.unique(flowers.mesh.uvs[:, 1])) > 1
 
-    @pytest.mark.parametrize("lod", [LOD0, LOD1, LOD2])
+    @pytest.mark.parametrize(("lod", "pads", "blooms"), [(LOD0, 9, 3), (LOD1, 6, 2), (LOD2, 4, 1)])
     def test_the_floating_form_is_flat_notched_pads_and_differs_from_a_rosette(
-        self, lod: int
+        self, lod: int, pads: int, blooms: int
     ) -> None:
+        from open_garden_planner.core.scene3d.mesh import normal_vs_winding
+
         height, radius = 12.0, 45.0
         lily = forge_plant(WATER_LILY, height, radius, seed=7, lod=lod, cache=None)
         rosette = forge_plant(
@@ -299,17 +301,47 @@ class TestWaterPlant3D:
         assert not np.array_equal(
             lily_foliage.mesh.positions, rosette_foliage.mesh.positions
         )
-        # The pads are horizontal discs near the water surface: low z spread and
-        # face normals along +/-z, unlike a rosette's upright curved blades.
+        # The pads are horizontal discs at the water surface: low z spread and
+        # face normals along +/-z, unlike a rosette's upright curved blades. With
+        # the base on the pond water surface the pads sit just above it, not a
+        # twelfth of the plant's height in the air.
         pad_positions = lily_foliage.mesh.positions
-        assert float(np.ptp(pad_positions[:, 2])) < height * 0.25
-        assert float(np.min(pad_positions[:, 2])) < height * 0.25
+        assert float(np.ptp(pad_positions[:, 2])) < height * 0.08
+        assert float(np.max(pad_positions[:, 2])) < height * 0.08
         pad_normals = np.abs(lily_foliage.mesh.normals[:, 2])
         assert float(pad_normals.min()) > 0.8
-        # The water-lily flowers stand on stalks above the pads.
+        # Every flat pad face winds with its stored normal (review round 2 caught
+        # the top faces wound backwards) and every pad has one shared leaf phase
+        # in UV.y (foliage.vert collapses leaves by UV.y; UV_CONTRACT).
+        pad_dots, pad_flat = normal_vs_winding(lily_foliage.mesh)
+        assert int(pad_flat.sum()) == lily_foliage.mesh.triangle_count
+        assert float(pad_dots.min()) > 0.99
+        pad_tri = lily_foliage.mesh.indices
+        pad_uv = lily_foliage.mesh.uvs.astype(np.float64)
+        assert float(np.ptp(pad_uv[pad_tri][:, :, 1], axis=1).max()) < 1e-6
+        assert len(np.unique(np.round(pad_uv[:, 1], 6))) == pads
+        # The water-lily flowers stand on stalks above the pads, with upward-facing,
+        # double-sided white petals (the round-2 bug had every petal down and
+        # back-face culled), one bloom phase per complete flower and UV.x = 0.
         flowers = next(part for part in lily if part.name == FLOWER_PART)
         assert float(flowers.mesh.positions[:, 2].max()) > float(
             pad_positions[:, 2].max()
+        )
+        flower_tri = flowers.mesh.indices
+        flower_uv = flowers.mesh.uvs.astype(np.float64)
+        assert float(np.abs(flower_uv[:, 0]).max()) < 1e-6
+        assert float(np.ptp(flower_uv[flower_tri][:, :, 1], axis=1).max()) < 1e-6
+        assert float(flower_uv[:, 1].min()) >= 0.0 and float(flower_uv[:, 1].max()) < 1.0
+        assert len(np.unique(np.round(flower_uv[:, 1], 6))) == blooms
+        white = flowers.mesh.colors[:, 2] > 0.4
+        assert int(white.sum()) > 0, "the white petals must exist"
+        assert float(flowers.mesh.normals[white, 2].mean()) > 0.5, (
+            "the white petals' stored normals must face the sky"
+        )
+        flower_dots, _ = normal_vs_winding(flowers.mesh)
+        white_tri = white[flower_tri].all(axis=1)
+        assert int((flower_dots[white_tri] > 0.5).sum()) > 0, (
+            "upward-facing white-petal triangles must be wound to be visible from above"
         )
 
     def test_the_silhouettes_are_deterministic_too(self) -> None:

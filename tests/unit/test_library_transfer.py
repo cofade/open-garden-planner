@@ -265,6 +265,22 @@ def test_guild_template_document_is_validated(tmp_path: Path) -> None:
     assert _refused_archive(tmp_path, bad).code == "library_invalid"
 
 
+@pytest.mark.parametrize("reserved", ["CON", "nul", "COM1", "LPT9.txt"])
+def test_guild_template_ids_cannot_be_reserved_windows_names(
+    tmp_path: Path, reserved: str
+) -> None:
+    guild = {**_simple_guild(), "id": reserved}
+    bad = _rewrite(
+        _valid_bytes(),
+        changes={
+            STORE_FILENAMES["guild_templates"]: json.dumps(
+                {"templates": [guild]}
+            ).encode("utf-8")
+        },
+    )
+    assert _refused_archive(tmp_path, bad).code == "library_invalid"
+
+
 # ------------------------------------------------------------------ operations
 
 

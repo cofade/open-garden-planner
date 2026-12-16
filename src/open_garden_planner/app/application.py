@@ -3542,10 +3542,20 @@ class GardenPlannerApp(QMainWindow):
             self._open_template_file(selected[0])
 
     def _on_new_from_template(self) -> None:
-        from open_garden_planner.services.example_library import user_templates_dir
+        from open_garden_planner.services.example_library import templates_dialog_dir
 
+        try:
+            start_dir = templates_dialog_dir()
+        except OSError as error:
+            QMessageBox.critical(
+                self, self.tr("Error"),
+                self.tr("Failed to open file:\n{error}").format(
+                    error=self._plan_error_message(error)
+                ),
+            )
+            return
         path, _ = QFileDialog.getOpenFileName(
-            self, self.tr("New from template..."), str(user_templates_dir()),
+            self, self.tr("New from template..."), str(start_dir),
             self.tr("Open Garden Planner (*.ogp);;All Files (*)"),
         )
         if path:
@@ -3565,9 +3575,19 @@ class GardenPlannerApp(QMainWindow):
                                 QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Cancel,
                                 QMessageBox.StandardButton.Cancel) != QMessageBox.StandardButton.Save:
             return
+        try:
+            templates_dir = user_templates_dir()
+        except OSError as error:
+            QMessageBox.critical(
+                self, self.tr("Error"),
+                self.tr("Failed to save file:\n{error}").format(
+                    error=self._plan_error_message(error, for_save=True)
+                ),
+            )
+            return
         path, _ = QFileDialog.getSaveFileName(
             self, self.tr("Save as template..."),
-            str(user_templates_dir() / (self._project_manager.project_name + ".ogp")),
+            str(templates_dir / (self._project_manager.project_name + ".ogp")),
             self.tr("Open Garden Planner (*.ogp);;All Files (*)"),
         )
         if path:

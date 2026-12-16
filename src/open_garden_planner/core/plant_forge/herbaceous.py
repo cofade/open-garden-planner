@@ -174,7 +174,7 @@ def _build_floating_lily(
     else:
         n_pads, ring_n, n_blooms = 4, 7, 1
 
-    pad_z = height_cm * 0.12
+    pad_z = max(0.10, height_cm * 0.03)
     centers: list[tuple[float, float]] = []
     radii: list[float] = []
     for index in range(n_pads):
@@ -221,6 +221,10 @@ def _build_floating_lily(
             traits.palette, traits.sprite, np.full(1, 0.22),
             np.array([min(1.0, math.hypot(cx, cy) / max(radius_cm, 1e-6))]), rng,
         )[0]
+        # One phase for the whole pad (top and bottom faces): foliage.vert collapses
+        # a leaf whose UV.y is past uLeafDensity, so every vertex of one pad must
+        # share it (UV_CONTRACT, core.scene3d.mesh).
+        pad_phase = float(rng.random()) * 0.999
         for face in (1, -1):
             top = face == 1
             z_ring = pad_z + (0.05 if top else -0.08)
@@ -232,9 +236,11 @@ def _build_floating_lily(
             colour = np.tile(pad_color, (len(verts), 1))
             if not top:
                 colour[:, :3] *= 0.78
-            uv = rng.random((len(verts), 2))
+            uv = np.tile(np.array([[0.0, pad_phase]], dtype=np.float32), (len(verts), 1))
             tris = np.array([[k, k + 1, ring_n] for k in range(ring_n - 1)], dtype=np.uint32)
-            if top:
+            if not top:
+                # The ring runs CCW, so the base fan faces +Z; only the underside
+                # reverses it to face its -Z normal.
                 tris = tris[:, [0, 2, 1]]
             add(verts, nrm, colour, uv, tris)
 
@@ -244,70 +250,62 @@ def _build_floating_lily(
         tri=np.concatenate(tri_parts),
     )
 
-    # White petals around a yellow centre on thin stalks reaching the plant height.
-    white = np.array([0.96, 0.96, 0.93, 1.0], dtype=np.float32)
-    yellow = np.array([0.90, 0.70, 0.12, 1.0], dtype=np.float32)
-    bloom_geo: list[RawGeo] = []
-    stem_from: list[np.ndarray] = []
-    stem_to: list[np.ndarray] = []
-    for bloom in range(min(n_blooms, len(centers))):
-        cx, cy = centers[bloom]
-        bx, by = cx * 0.9, cy * 0.9
-        bz = height_cm * (0.94 - 0.03 * bloom)
-        petal_len = max(1.6, radius_cm * (0.11 if lod == LOD0 else 0.16))
-        petal_w = petal_len * 0.42
-        petals = 12 if lod == LOD0 else (8 if lod == LOD1 else 6)
-        verts: list[list[float]] = []
-        cols: list[list[float]] = []
-        tris: list[tuple[int, int, int]] = []
-        az0 = rng.uniform(0.0, 2.0 * math.pi)
-        for k in range(petals):
-            ang = az0 + 2.0 * math.pi * k / petals
-            ca, sa = math.cos(ang), math.sin(ang)
-            px, py = -sa, ca
-            base = len(verts)
-            tip_z = bz + petal_len * (0.28 if k % 2 == 0 else 0.18)
-            mid_z = bz + petal_len * 0.16
-            verts.extend([
-                [bx, by, bz],
-                [bx + ca * petal_len * 0.45 + px * petal_w, by + sa * petal_len * 0.45 + py * petal_w, mid_z],
-                [bx + ca * petal_len, by + sa * petal_len, tip_z],
-                [bx + ca * petal_len * 0.45 - px * petal_w, by + sa * petal_len * 0.45 - py * petal_w, mid_z],
-            ])
-            cols.extend([white.tolist()] * 4)
-            tris.extend([(base, base + 1, base + 2), (base, base + 2, base + 3)])
-        centre_base = len(verts)
-        verts.append([bx, by, bz + petal_len * 0.10])
-        cols.append(yellow.tolist())
-        disc_r = petal_len * 0.22
-        for k in range(6):
-            ang = az0 + math.pi * k / 3.0
-            verts.append([bx + math.cos(ang) * disc_r, by + math.sin(ang) * disc_r, bz + 0.15])
-            cols.append(yellow.tolist())
-        for k in range(6):
-            tris.append((centre_base, centre_base + 1 + k, centre_base + 1 + (k + 1) % 6))
-        v = np.asarray(verts, dtype=np.float64)
-        nv = np.tile(np.array([[0.0, 0.0, 1.0]]), (len(v), 1))
-        uv = rng.random((len(v), 2))
-        bloom_geo.append(RawGeo(pos=v, nrm=nv, col=np.asarray(cols, dtype=np.float32),
-                                uv=uv, tri=np.asarray(tris, dtype=np.uint32)))
-        stem_from.append(np.array([cx * 0.35, cy * 0.35, pad_z]))
-        stem_to.append(np.array([bx, by, bz]))
-        stem_from.append(np.array([0.0, 0.0, 0.0]))
-        stem_to.append(np.array([cx * 0.35, cy * 0.35, pad_z]))
+    # White double blooms on thin stalks: the shared flower builder gives the
+    # double-sided, upward-facing petals and one bloom-phase UV per flower
+    # (UV_CONTRACT); the stalk belongs to the flower's phase so it goes out of bloom
+    # with its bloom instead of leaving a bare stick.
+    flower = traits.flower
+    bloom_count = min(n_blooms, len(centers))
+    if flower is not None and bloom_count > 0:
+        bloom_centers = np.array([
+            [centers[i][0] * 0.9, centers[i][1] * 0.9, height_cm * (0.90 - 0.03 * i)]
+            for i in range(bloom_count)
+        ], dtype=np.float64)
+        facing = normalize_vec(
+            np.tile(np.array([0.0, 0.0, 1.0]), (bloom_count, 1))
+            + rng.normal(0.0, 0.08, size=(bloom_count, 3))
+        )
+        phase = rng.random(bloom_count) * FLOWER_PHASE_MAX
+        radii = np.full(bloom_count, float(flower.radius_cm), dtype=np.float64)
+        blooms_geo = flowers_geo(
+            flower, str(traits.blossom_spec or "white"), bloom_centers, facing,
+            radii, rng, lod=lod, phase=phase,
+        )
+        stalk_geos: list[RawGeo] = []
+        stalk_sides = 4 if lod == LOD0 else 3
+        stalk_r = max(0.18, radius_cm * 0.009)
+        stalk_color = bark_linear_rgba(traits.branching)
+        for index in range(bloom_count):
+            cx, cy = centers[index]
+            start = np.array([cx * 0.35, cy * 0.35, pad_z], dtype=np.float64)
+            end = bloom_centers[index]
+            stalk = frustum_tubes(
+                start[None, :], end[None, :], np.array([stalk_r]),
+                np.array([stalk_r * 0.65]), sides=stalk_sides,
+                color_rgba=stalk_color,
+            )
+            if stalk.vertex_count:
+                stalk = with_phase(stalk, np.array([phase[index]]))
+                stalk.uv = stalk.uv.copy()
+                stalk.uv[:, 0] = 0.0
+                stalk_geos.append(stalk)
+        flowers = concat_geo([blooms_geo, *stalk_geos])
+    else:
+        flowers = empty_geo()
 
-    # Petioles to every pad and stalks to the blooms.
+    # Petioles to every pad (wood); the pad faces and blooms carry their own parts.
+    petiole_from: list[np.ndarray] = []
+    petiole_to: list[np.ndarray] = []
     for (cx, cy) in centers[: min(len(centers), n_pads)]:
-        stem_from.append(np.array([0.0, 0.0, 0.0]))
-        stem_to.append(np.array([cx, cy, pad_z]))
-    starts = np.asarray(stem_from, dtype=np.float64)
-    ends = np.asarray(stem_to, dtype=np.float64)
+        petiole_from.append(np.array([0.0, 0.0, 0.0]))
+        petiole_to.append(np.array([cx, cy, pad_z]))
+    starts = np.asarray(petiole_from, dtype=np.float64)
+    ends = np.asarray(petiole_to, dtype=np.float64)
     radii_stem = np.full(len(starts), max(0.18, radius_cm * 0.009), dtype=np.float64)
     wood = frustum_tubes(
         starts, ends, radii_stem, radii_stem * 0.65, sides=4 if lod == LOD0 else 3,
         color_rgba=bark_linear_rgba(traits.branching),
     )
-    flowers = concat_geo(bloom_geo)
     return fit_forged_parts(wood, pads_geo, flowers, height_cm, radius_cm,
                             accents_name=FLOWER_PART)
 

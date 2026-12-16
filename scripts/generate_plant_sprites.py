@@ -684,7 +684,7 @@ _KNOWN_KEYS = frozenset({
     "a", "pal", "r", "n_out", "leaf_scale", "frilly", "narrow", "rib_color",
     "rib_width", "heart", "head", "head_scale", "shadow_col", "fruit",
     "fruit2", "flowers", "puffs", "clusters", "umbels", "pods", "bulb",
-    # 2D-only shape keys (the 3D builder reads the shared archetype instead)
+    # Shared recipe keys read by the 3D forge rather than 2D drawing
     "barrel", "floating",
 })
 
