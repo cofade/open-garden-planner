@@ -1626,7 +1626,7 @@
   ],
   "shape_baseline": {
     "source_file": "<shape-json>",
-    "recipe_count": 128,
+    "recipe_count": 130,
     "archetype_count": 14,
     "archetypes": {
       "allium": 5,
@@ -1636,19 +1636,19 @@
       "conifer": 4,
       "feathery": 6,
       "flower": 1,
-      "grass": 8,
+      "grass": 9,
       "ground": 1,
       "head": 3,
       "hedge": 1,
       "mound": 52,
       "palm": 1,
-      "rosette": 17
+      "rosette": 18
     },
-    "row_count": 1152,
+    "row_count": 1170,
     "cold_build_ms": {
-      "median": 2.0165,
-      "p90": 8.1489,
-      "max": 79.4886
+      "median": 2.1139,
+      "p90": 9.5066,
+      "max": 80.9444
     },
     "controls": [
       {
@@ -1673,7 +1673,7 @@
       2
     ],
     "baseline_observations": {
-      "rosette_recipes": 17,
+      "rosette_recipes": 18,
       "climber_recipes": 8,
       "mound_recipes": 52,
       "rosette_distinct_digests_by_size_seed_lod": {
@@ -1743,10 +1743,10 @@
       },
       "other_topology_rows_by_archetype": {
         "head": 27,
-        "rosette": 153,
+        "rosette": 162,
         "cactus": 9,
+        "grass": 72,
         "allium": 45,
-        "grass": 63,
         "flower": 9,
         "palm": 9
       },
@@ -1769,7 +1769,7 @@
           "vertices": 14720,
           "triangles": 8620,
           "nbytes": 810000,
-          "build_ms": 9.6459,
+          "build_ms": 10.0224,
           "bounds": {
             "min": [
               -260.0,
@@ -1808,7 +1808,7 @@
           "vertices": 5874,
           "triangles": 3582,
           "nbytes": 324936,
-          "build_ms": 5.7634,
+          "build_ms": 5.5342,
           "bounds": {
             "min": [
               -260.0,
@@ -1847,7 +1847,7 @@
           "vertices": 1216,
           "triangles": 784,
           "nbytes": 67776,
-          "build_ms": 2.258,
+          "build_ms": 2.3064,
           "bounds": {
             "min": [
               -270.4,
@@ -1886,7 +1886,7 @@
           "vertices": 9578,
           "triangles": 7008,
           "nbytes": 543840,
-          "build_ms": 10.0567,
+          "build_ms": 10.386,
           "bounds": {
             "min": [
               -400.0,
@@ -1925,7 +1925,7 @@
           "vertices": 3922,
           "triangles": 3016,
           "nbytes": 224448,
-          "build_ms": 6.9402,
+          "build_ms": 6.0305,
           "bounds": {
             "min": [
               -396.3305,
@@ -1964,7 +1964,7 @@
           "vertices": 844,
           "triangles": 596,
           "nbytes": 47664,
-          "build_ms": 2.1253,
+          "build_ms": 2.9049,
           "bounds": {
             "min": [
               -416.0,
@@ -2003,7 +2003,7 @@
           "vertices": 51532,
           "triangles": 24930,
           "nbytes": 2772696,
-          "build_ms": 197.9123,
+          "build_ms": 182.0728,
           "bounds": {
             "min": [
               -241.9659,
@@ -2042,7 +2042,7 @@
           "vertices": 10481,
           "triangles": 5928,
           "nbytes": 574224,
-          "build_ms": 31.2222,
+          "build_ms": 14.1619,
           "bounds": {
             "min": [
               -255.8986,
@@ -2081,7 +2081,7 @@
           "vertices": 1316,
           "triangles": 800,
           "nbytes": 72768,
-          "build_ms": 5.9074,
+          "build_ms": 3.0961,
           "bounds": {
             "min": [
               -267.7843,
@@ -2120,7 +2120,7 @@
           "vertices": 46032,
           "triangles": 20962,
           "nbytes": 2461080,
-          "build_ms": 37.3008,
+          "build_ms": 25.74,
           "bounds": {
             "min": [
               -185.1797,
@@ -2159,7 +2159,7 @@
           "vertices": 10851,
           "triangles": 5930,
           "nbytes": 592008,
-          "build_ms": 9.4814,
+          "build_ms": 11.8032,
           "bounds": {
             "min": [
               -180.0,
@@ -2198,7 +2198,7 @@
           "vertices": 1316,
           "triangles": 800,
           "nbytes": 72768,
-          "build_ms": 3.3651,
+          "build_ms": 3.3064,
           "bounds": {
             "min": [
               -187.2,
@@ -2237,7 +2237,7 @@
           "vertices": 41638,
           "triangles": 24144,
           "nbytes": 2288352,
-          "build_ms": 23.1064,
+          "build_ms": 22.9722,
           "bounds": {
             "min": [
               -320.0,
@@ -2276,7 +2276,7 @@
           "vertices": 9299,
           "triangles": 5872,
           "nbytes": 516816,
-          "build_ms": 8.4254,
+          "build_ms": 9.8397,
           "bounds": {
             "min": [
               -290.7712,
@@ -2315,7 +2315,7 @@
           "vertices": 1228,
           "triangles": 784,
           "nbytes": 68352,
-          "build_ms": 2.3298,
+          "build_ms": 2.2673,
           "bounds": {
             "min": [
               -332.8,
@@ -2354,7 +2354,7 @@
           "vertices": 40793,
           "triangles": 24488,
           "nbytes": 2251920,
-          "build_ms": 35.1235,
+          "build_ms": 25.1794,
           "bounds": {
             "min": [
               -135.9898,
@@ -2393,7 +2393,7 @@
           "vertices": 9299,
           "triangles": 5872,
           "nbytes": 516816,
-          "build_ms": 22.1713,
+          "build_ms": 8.0634,
           "bounds": {
             "min": [
               -150.0,
@@ -2432,7 +2432,7 @@
           "vertices": 1220,
           "triangles": 784,
           "nbytes": 67968,
-          "build_ms": 4.5734,
+          "build_ms": 2.2677,
           "bounds": {
             "min": [
               -150.676,
@@ -2467,16 +2467,16 @@
   "recipe_cost_420x180_seed303_lod0": {
     "source_file": "<recipe-cost-json>",
     "summary": {
-      "recipes": 128,
+      "recipes": 130,
       "height_cm": 420,
       "radius_cm": 180,
       "seed": 303,
-      "cold_median_ms": 3.954900000280759,
-      "cold_p90_ms": 20.843799999965995,
-      "cold_max_ms": 192.08200000002762,
-      "warm_median_ms": 0.31434500000386834
+      "cold_median_ms": 4.919749999999112,
+      "cold_p90_ms": 19.849799999974493,
+      "cold_max_ms": 256.6231999999218,
+      "warm_median_ms": 0.3700750000007247
     },
-    "recipes": 128
+    "recipes": 130
   },
   "shot_set": {
     "source_file": "<shots-json>",

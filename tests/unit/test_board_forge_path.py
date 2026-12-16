@@ -324,7 +324,7 @@ def test_shot_cameras_are_fixed_by_nominal_size_and_crop_inside_frame() -> None:
         assert 0 <= crop[0] < crop[2] <= size[0]
         assert 0 <= crop[1] < crop[3] <= size[1]
         assert crop[2] - crop[0] >= 8 and crop[3] - crop[1] >= 8
-    assert len(shots.parse_recipes("all")) == 128
+    assert len(shots.parse_recipes("all")) == 130
     paths = [
         shots.fit_camera("path", h, r, size)
         for h, r in ((80.0, 40.0), (950.0, 260.0))

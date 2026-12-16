@@ -10275,6 +10275,20 @@ and `tests/integration/test_plant_forge_workspace.py`
 (`test_live_regrowth_never_downgrades_forged_tree_to_v0_silhouette`,
 `test_toolbar_playback_holds_preset_defers_cache_release_and_skips_hidden_2d_shadows`).
 
+**Forge shape, LOD and cost controls (#1230).** Developer tools only, no product code:
+`scripts/forge_control.py` is the Qt-free helper core (digests, chord and mask measures,
+validators, cost rows); `scripts/measure_plant_forge_shape.py` records every recipe's
+parts, bounds, phase and foliage-position digest per LOD and the six tree controls'
+leaf chords; `scripts/render_plant_forge_shots.py` renders equal-size planted backdrops,
+silhouettes and fixed leaf crops at fixed cameras; `tests/integration/view3d_forge_live_driver.py`
+sweeps the live `ForgeWorker.update_camera` route on real plans and a grove;
+`scripts/benchmark_forge_control.py` runs the paired base/candidate protocol and exports
+`quality/forge-control/summary-v1.json` and `cost-table-v1.md` (unknown hardware explicitly
+`untested`). The measured 128-recipe baseline (130 after #947's water plants) records one
+rosette digest per comparison, three per climber comparison, 19 distinct mound digests at
+80/40/303 LOD0, and the live sweep reaching `[0, 1, 2]` and returning to LOD0 on all six
+scene/view runs. FR-3D-FORGE-09, ADR-064.
+
 Tests exercise actual workspace scheduling and render flags, asynchronous stale
 results, camera-only LOD, recovery invalidation, shader-only seasonal updates,
 exact calendar dates, winter wood bounds and sparse tall crowns. They live in

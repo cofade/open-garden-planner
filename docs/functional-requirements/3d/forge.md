@@ -7,7 +7,7 @@ prefixes: ["FR-3D-FORGE"]
 
 Procedural species models, LODs and phenology (#387, ADR-064).
 
-- **FR-3D-FORGE-01**: All 128 sprite recipes (113 species and 15 categories)
+- **FR-3D-FORGE-01**: All 130 sprite recipes (115 species and 15 categories)
   have procedural 3D models in 13 recipe archetypes plus the cactus form (#1196),
   using shared art traits and no external models. Known heights remain within 3% and crown spread within 10%;
   winter structural wood retains ground contact and recorded height. A bulb
@@ -102,6 +102,26 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   wide, the others domed trusses; a magnolia's flower is a goblet of in-curled,
   spoon-shaped tepals. What a plant part's uvs carry is stated once
   (`core.scene3d.mesh.UV_CONTRACT`, #971).
+- **FR-3D-FORGE-09** (#1230, developer evidence only): The forge has versioned controls for
+  shape, LOD, visual output and cost. `scripts/forge_control.py` holds the pure helpers
+  (mesh summaries, bounds, foliage-position digests grouped only within one size/seed/LOD,
+  the old diamond leaf-chord layout or an explicit layout requirement, silhouette mask area /
+  inner holes / extent, fail-closed shot and live-sweep validators, and the cost-table rows).
+  `scripts/measure_plant_forge_shape.py` measures every recipe at the three seeds and all
+  LODs, grouped by resolved archetype, and the six tree controls at seed 303; the original
+  52-mound baseline at 80/40/303 LOD0 records 19 distinct position digests and the climber
+  baseline three per comparison (updated counts after #947's two recipes are in
+  `quality/forge-control/summary-v1.json`). `scripts/render_plant_forge_shots.py` renders
+  equal-size above / path / 45° colour, silhouette and fixed-crop PNGs with fixed cameras,
+  sun, date, preset and plain-backdrop digests, recording actual LOD and forged count.
+  `tests/integration/view3d_forge_live_driver.py` drives `ForgeWorker.update_camera` through
+  both reaches and back on family-garden, bench-small and a grove, normal and backlit.
+  `scripts/benchmark_forge_control.py` runs a warm-up pair plus at least five alternating
+  base/candidate pairs on one adapter/resolution and writes the versioned numeric summary
+  and #1229 cost table (`quality/forge-control/summary-v1.json`, `cost-table-v1.md`), with
+  untested hardware and visible frame gaps marked explicitly. The normal board and
+  production scene are unchanged. Pinned by `tests/unit/test_board_forge_path.py` and
+  `tests/integration/test_forge_control.py`.
 
 Acceptance: `tests/integration/test_plant_forge.py`,
 `tests/integration/test_plant_forge_workspace.py`,
