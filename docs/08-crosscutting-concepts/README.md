@@ -1537,6 +1537,7 @@ the operation it triggers, or why it changes no data. Build it through
 | `menu.addAction(self.tr("Go"))` | `menu.addAction(bind_action(self.tr("Go"), op="go", parent=menu, triggered=...))` |
 | `self.button.clicked.connect(self._zoom)` | `bind_signal(self.button.clicked, self._zoom, view_only="Zooms the view.")` |
 | `if event.key() == Qt.Key.Key_F:` in a handler | `if event.key() == declare_key("View.keyPressEvent", Qt.Key.Key_F, view_only="Frames the selection."):` |
+| `def wheelEvent(self, event): ...` (a widget event override) | `declare_event("View.wheelEvent", view_only="Zooms the view.")` at the top of the handler |
 
 - **Exactly one of `op=` or `view_only=`, as a string literal.** `op` names an operation in
   `core.operations.OPERATIONS` (a test checks it); `view_only` is a non-empty English reason
@@ -1581,8 +1582,10 @@ the operation it triggers, or why it changes no data. Build it through
   to the tool. The midpoint click and the vertex menus run `add_vertex` / `delete_vertex`;
   a curve control-point drag's release restores the old geometry snapshot and runs
   `set_curve_geometry`. `curve_edits.register_curve_edit` is deleted. The existing
-  `bind_action(..., op=...)` declarations on the vertex context menus stay; mouse gestures
-  (drag, midpoint click, curve control handle) are not G7 entry points. Refusals map the
+  `bind_action(..., op=...)` declarations on the vertex context menus stay. Since #1176
+  P1-11 the five widget event overrides are G7 entry points (the nine view-only ones are
+  declared with `declare_event`, the handle clicks and other data-changing overrides are
+  counted in `g7_v2`). Refusals map the
   operations' codes to translated status text (`vertex_menu_refusal_messages`,
   `curve_handle_refusal_messages`; declared as `geometry.VERTEX_MENU_CODES` and
   `geometry.CURVE_GEOMETRY_CODES`): a refused handle edit reverts the live preview, pushes
@@ -1594,7 +1597,20 @@ the operation it triggers, or why it changes no data. Build it through
   `tests/integration/test_handle_operation_routing.py`,
   `tests/unit/test_gui_refusal_messages.py` (both code maps stay exhaustive) and
   `tests/integration/test_constrained_vertex_equivalence.py`.
-- **Old sites are counted, not migrated.** The `g7` section of
+- **Panel Size and drawing/drag commits (#1255, #1256, #1258).** The Properties panel's
+  Size fields run `resize_object(panel_edit=True)`: the panel keeps its top-left anchor
+  and live-constraint solve, one undo step, through the same operation the agent's tool
+  uses. `RectangleTool`, `CircleTool`, `EllipseTool`, `PolygonTool` and `ArcTool`'s
+  collinear fallback commit through `create_object` (the operation builds the house
+  ridge and the plant category/date/permaculture layer in the same step); a locked
+  active layer is refused with the polygon tool's sentence. A lone object drag and the
+  drill-down nudge/drag call `move_object` (declared `op="move_object"` on the
+  drill-down arrow keys); a multi-selection drag commits through the shared
+  `move_command` builder and `execute_combined` runner. G1 constructions outside
+  `ui/operations/` fell 29 -> 25 (`CreateItemCommand`, `MoveItemsCommand` and
+  `ResizeItemCommand` zero), `G1_stack_calls.execute` fell 2 -> 0 and
+  `register_applied` fell 8 -> 7.
+- **Old sites are counted, not migrated.** The `g7_v2` section of
   `quality/agent-parity-baseline.json` (shared with gates G1-G3) holds the undeclared sites per
   name (`qaction`, `qshortcut`, `add_action_text`, `connect:<signal>`,
   `key:<Class.function>`, `qml_input`). A new raw site fails the "Test" check; converting one
@@ -12069,7 +12085,7 @@ mistakes, not deliberate evasion** (Known holes below).
 | G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; each call names only real operation parameters and every required one (an optional one left out passes — the gate does not force every optional parameter into the tool: `delete_object`'s `delete_contained_plants` was such a gap until #1252 passed it, and a planted probe still proves the allowance; a constant such as `add_manual_task`'s `task_id=None` passes too: G4 proves the name, not that the agent controls the value); a resource or prompt may reach only a read operation | `scripts/agent_parity_tools.py` |
 | G5 | every registered tool has a scenario that proves it over real MCP | `tests/parity/` |
 | G6 | inside `ui/operations/`: no Qt dialog class, no dialog class of the package (QDialog subclasses found by AST) and no `.exec(` | `scripts/check_agent_parity.py` |
-| G7 | new GUI entry points declare `op=` or `view_only=` (§8.9.23); counts the widened input signals (27 names, including `pressed`, `released`, `returnPressed`, `textChanged`, the item/row signals and `checkStateChanged`) and the `mousePressEvent`, `mouseReleaseEvent`, `mouseDoubleClickEvent`, `dropEvent` and `wheelEvent` overrides (`declare_event`, P1-11, #1176) | `scripts/agent_parity_gui_sources.py` |
+| G7 | new GUI entry points declare `op=` or `view_only=` (§8.9.23); counts the 27 input signals (`clicked`, `triggered`, `toggled`, `activated`, `currentIndexChanged`, `valueChanged`, `editingFinished`, `stateChanged`, `textEdited`, `currentTextChanged`, `dateChanged`, `timeChanged`, `sliderReleased`, `pressed`, `released`, `returnPressed`, `textChanged`, `itemClicked`, `itemDoubleClicked`, `itemChanged`, `itemActivated`, `idClicked`, `checkStateChanged`, `currentRowChanged`, `currentItemChanged`, `selectionChanged`, `doubleClicked`) and the `mousePressEvent`, `mouseReleaseEvent`, `mouseDoubleClickEvent`, `dropEvent` and `wheelEvent` overrides (`declare_event`, P1-11, #1176) | `scripts/agent_parity_gui_sources.py` |
 
 **The idempotent convention, once.** A changing tool is declared `idempotent=True` when the
 same call repeated right after the first changes nothing more, and the usual way a write
@@ -12092,8 +12108,8 @@ Once the section is present (even empty), a new key is a new site: it fails like
 raise (#1176).
 
 **Scanner allow-lists are label-gated (#1177 P2 #5).** `NOT_A_CHOICE`, `GUI_ONLY_KWARGS`,
-`NOT_MANAGER_RECEIVERS`, `FOREIGN_RECEIVERS`, `NOT_STORE_MODULES`, each surface's
-`readers` and `GUI_ONLY_BY_DESIGN` may not grow against the base without the owner's
+`NOT_MANAGER_RECEIVERS`, `FOREIGN_RECEIVERS`, `NOT_STORE_MODULES`, `TRANSIENT_ATTR_PREFIXES`,
+`COMMAND_LIFECYCLE`, each surface's `readers` and `GUI_ONLY_BY_DESIGN` may not grow against the base without the owner's
 `agent-parity-exemption` label. The comparison reads the **base and head source**; a pull
 request cannot approve its own entries. A list that does not exist on the base is reviewed
 as a new file once, then gated. Agents never apply the label. **A burn-down PR lowers the blind-scan floor it crosses**, in the same change:
@@ -12116,8 +12132,9 @@ file holds one list:
   geometry snapshot and runs `set_curve_geometry`; `curve_edits.register_curve_edit` is
   deleted. Refusals map every code to translated status text through
   `vertex_menu_refusal_messages` / `curve_handle_refusal_messages` (declared as
-  `geometry.VERTEX_MENU_CODES` / `geometry.CURVE_GEOMETRY_CODES`), and mouse gestures stay
-  outside G7 (they are not menu, connection or key entry points).
+  `geometry.VERTEX_MENU_CODES` / `geometry.CURVE_GEOMETRY_CODES`). The drag and live-preview
+  gestures stay outside G7 (they are not menu, connection, key or widget-event entry
+  points); widget event overrides are counted per §8.9.23.
 
 There is no exemption table for parameters (owner decision, ADR-084 #814 addendum).
 
@@ -12216,7 +12233,7 @@ resize and rotate handles. What they are, by kind:
 
 **Widened scans (#1176 P1-11, P1-12; 2026-12-15).** G7 now counts the common Qt input signals
 and the five widget event overrides (`declare_event` declares one view-only or by its
-operation; the ten obviously view-only handlers are declared, the rest — including the new
+operation; the nine obviously view-only handlers are declared, the rest — including the new
 `selectionChanged` and item/row connections and the handles' mouse overrides — stay counted
 in `g7_v2`). G2 now counts flat plan writes in its own section `G2_flat_writes`: a
 `.metadata[...]` store, an attribute store on a plan receiver, a collection mutator on a
@@ -12310,20 +12327,23 @@ constraint with `add_constraint` — two calls, two undo steps. That is recorded
 accepted, not as a missing tool; the alternative (a serialisable snap description) is a
 new data model, not a parameter.
 
-**Properties panel Position routing (#1255; 2026-12-15).** The Properties panel's Position
-fields now call `set_object_position(..., frame="geometric_top_left")` through the item's
-`item_context`: the panel and the agent's tool share one body (the delta is derived from the
-geometric frame's top-left in scene coordinates, then the same preflight, constraint solve,
-bed-children carry and clamp as a drag), and one field edit is one undo step with the same
-refusal messages. `tests/integration/test_properties_position_routing.py` pins the operation,
-the bed-carry, the undo depth and the fixed refusal; the constrained GUI matrix is unchanged.
-The remaining drawing tools still hand their built item to `CanvasView.add_item`; the
-properties panel's live edits stay live previews registered at commit (group D, reasons in
-the audit snapshot). The outcome they owe — one object, one geometry, one undo step, GUI and
-tool alike — is pinned by test (`tests/integration/test_drawing_creation_parity.py` for the
-rectangle, ellipse and circle, `tests/integration/test_backlog_package_workflows.py` for the
-house, `tests/integration/test_move_shared_body.py` for the drag, the nudge and the agent's
-move).
+**Properties panel Position/Size and the drawing/drag routes (#1255, #1256, #1258;
+2026-12-15).** The Properties panel's Position fields call
+`set_object_position(..., frame="geometric_top_left")` through the item's `item_context`,
+and its Size fields call `resize_object(..., panel_edit=True)`: the panel keeps its own
+anchor and live-constraint solve while sharing the operation's geometry builders, command
+and one undo step. `RectangleTool`, `CircleTool`, `EllipseTool`, `PolygonTool` and
+`ArcTool`'s straight-line fallback commit through `create_object`; a lone object drag and
+the drill-down nudge/drag call `move_object`, and a multi-selection drag uses the shared
+`move_command`/`execute_combined` body. `CanvasView.add_item` and `add_cancellable_item`
+build and commit through the same `create_object` command helpers, so no command is
+constructed outside `ui/operations/` by the drawing handover. The live edits Name,
+diameter/width/height/radii stay registered at commit (group D, reasons in the audit
+snapshot; text/callout cancellation and the Text/Callout Esc keys remain the annotation
+owner decision). Pinned by `tests/integration/test_properties_position_routing.py`,
+`tests/integration/test_drawing_creation_parity.py`,
+`tests/integration/test_backlog_package_workflows.py` and
+`tests/integration/test_move_shared_body.py` (including the drill-down nudge).
 
 **save_plan's prune (#1177 P2 #12).** `save_plan` prunes stale shopping-list prices as
 maintenance. It is the one plan-data change a save makes, it pushes no undo step, and the

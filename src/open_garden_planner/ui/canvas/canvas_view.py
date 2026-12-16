@@ -1037,10 +1037,17 @@ class CanvasView(QGraphicsView):
         item_type: str = "item",
         *,
         linked_items: list[QGraphicsItem] | None = None,
-    ) -> CreateItemCommand:
+    ) -> Any:
         """Add an item (and any linked siblings, e.g. a HOUSE roof ridge) with undo support."""
-        command = CreateItemCommand(self.scene(), item, item_type, linked_items=linked_items)
-        self._command_manager.execute(command)
+        from open_garden_planner.ui.operations.objects import (
+            build_create_command,
+            commit_create_command,
+        )
+
+        command = build_create_command(
+            self.scene(), item, item_type, linked_items=linked_items
+        )
+        commit_create_command(self.operation_context, command)
         return command
 
     def add_cancellable_item(
@@ -1059,12 +1066,17 @@ class CanvasView(QGraphicsView):
           counter are snapshotted, so :meth:`discard_cancellable_placement`
           can put the flag back when nothing else happened.
         """
+        from open_garden_planner.ui.operations.objects import (
+            build_create_command,
+            commit_create_command,
+        )
+
         project = getattr(self.window(), "_project_manager", None)
         dirty_before = project.is_dirty if project is not None else None
         self._canvas_scene.begin_plan_change_hold()
         try:
-            command = CreateItemCommand(self._canvas_scene, item, item_type)
-            self._command_manager.execute(command)
+            command = build_create_command(self._canvas_scene, item, item_type)
+            commit_create_command(self.operation_context, command)
         finally:
             self._canvas_scene.end_plan_change_hold(commit=False)
         placement = CancellablePlacement(
@@ -4172,6 +4184,7 @@ class CanvasView(QGraphicsView):
             return self.op_context
         if self._bare_operation_context is None:
             from open_garden_planner.core.project import ProjectManager
+            from open_garden_planner.core.sim_clock import SimClock
             from open_garden_planner.services.soil_service import SoilService
 
             project = ProjectManager()
@@ -4181,6 +4194,7 @@ class CanvasView(QGraphicsView):
                     canvas_view=self,
                     _project_manager=project,
                     _soil_service=SoilService(project),
+                    _sim_clock=SimClock(),
                 )
             )
         return cast("OpContext", self._bare_operation_context)
@@ -4288,20 +4302,32 @@ class CanvasView(QGraphicsView):
         if reason is not None:
             self.set_status_message(reason)
             return
-        # A group member lives in the group frame; the scene arrow delta
-        # must turn with a rotated group before it is applied to pos().
-        # Only the focused member is listed: the command's own expansion
-        # carries its bed children with the member's NET scene delta, so a
-        # top-level plant linked to it is not given a rotated local delta
-        # (#1021 review).
+        # The focused member moves through the agent's move_object (#1256). The
+        # operation maps the scene delta into the member's group frame (PF-CAN-70)
+        # and carries its bed children with the member's net scene delta (#1021).
+        declare_key("CanvasView._move_selected_items", Qt.Key.Key_Left, op="move_object")
+        declare_key("CanvasView._move_selected_items", Qt.Key.Key_Right, op="move_object")
+        declare_key("CanvasView._move_selected_items", Qt.Key.Key_Up, op="move_object")
+        declare_key("CanvasView._move_selected_items", Qt.Key.Key_Down, op="move_object")
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.objects import move_object
+
         member = self._drill_down_item
-        self._command_manager.execute(
-            move_command(
-                [(member, self._delta_in_parent_frame(member, delta))],
-                delta_frame="local",
-                uniform=True,
+        try:
+            move_object(
+                self.operation_context,
+                item_id=str(member.item_id),
+                dx=delta.x(),
+                dy=delta.y(),
+                clamp_to_canvas=False,
             )
-        )
+        except OperationRefused as refused:
+            if refused.code in ("at_edge", "no_offset"):
+                return
+            self.set_status_message(message_for(self.nudge_refusal_messages(), refused))
+        except ValueError:
+            return
 
     def _nudge_through_operation(
         self, selected: list[QGraphicsItem], dx: float, dy: float
@@ -4433,11 +4459,13 @@ class CanvasView(QGraphicsView):
             if delta.x() != 0 or delta.y() != 0:
                 item_deltas.append((item, delta))
 
-        # A lone background image drag commits through the agent's own operation
-        # (#1170): the live preview stays, the image goes back to where the gesture
-        # started, and the operation makes the one MoveItemsCommand. A drag that
-        # carries other items builds the image's command with the operation's helper
-        # and rides it in the selection's one step (#1188, split below).
+        # A lone object drag commits through the agent's move_object (#1256): the
+        # live preview stays, the object goes back to where the gesture started, and
+        # the operation makes the one MoveItemsCommand (links, children and the
+        # canvas clamp included). A lone background image keeps its own operation
+        # (#1170); a drag that carries other items builds its command through the
+        # shared move body and operations helpers and rides the selection's one step
+        # (#1188, split below).
         if (
             len(item_deltas) == 1
             and len(self._drag_start_positions) == 1
@@ -4449,6 +4477,30 @@ class CanvasView(QGraphicsView):
             if isinstance(dragged, BackgroundImageItem):
                 self._set_position_exact(dragged, self._drag_start_positions[dragged])
                 self._commit_background_image_drag(dragged, delta)
+                self._clear_drag_tracking()
+                return
+            if getattr(dragged, "item_id", None) is not None:
+                from open_garden_planner.core.operations import OperationRefused
+                from open_garden_planner.core.tools.refusal_messages import message_for
+                from open_garden_planner.ui.operations.objects import move_object
+
+                self._set_position_exact(dragged, self._drag_start_positions[dragged])
+                for child, origin in self._child_drag_origins.items():
+                    self._set_position_exact(child, origin)
+                try:
+                    move_object(
+                        self.operation_context,
+                        item_id=str(dragged.item_id),
+                        dx=delta.x(),
+                        dy=delta.y(),
+                    )
+                except OperationRefused as refused:
+                    if refused.code not in ("at_edge", "no_offset"):
+                        self.set_status_message(
+                            message_for(self.nudge_refusal_messages(), refused)
+                        )
+                except ValueError:
+                    pass
                 self._clear_drag_tracking()
                 return
 
@@ -4560,7 +4612,9 @@ class CanvasView(QGraphicsView):
                 ),
                 links=[*links, *image_commands],
             )
-            self._command_manager.execute(command)
+            from open_garden_planner.ui.operations.objects import execute_combined
+
+            execute_combined(self.operation_context, [command])
         # A click (not a drag) used to re-evaluate the selection's links here.
         # Since #443 every command that moves/reshapes an item reconciles its own
         # links, so doing it on a bare click would overrule an explicit Link
@@ -4752,8 +4806,10 @@ class CanvasView(QGraphicsView):
         (issue #443), so a bare click no longer calls this: doing so would
         overrule an explicit Link action the user made on purpose.
         """
+        from open_garden_planner.ui.operations.objects import execute_combined
+
         for command in self._plant_bed_link_commands():
-            self._command_manager.execute(command)
+            execute_combined(self.operation_context, [command])
 
     def _plant_bed_link_commands(self) -> list[Command]:
         """The parent links the selection's positions ask for, as commands - NOT run.
@@ -6041,6 +6097,17 @@ class CanvasView(QGraphicsView):
         origin = inverse.map(QPointF(0.0, 0.0))
         return inverse.map(delta) - origin
 
+    def _delta_in_scene_from_parent(
+        self, item: QGraphicsItem, delta: QPointF
+    ) -> QPointF:
+        """The inverse of :meth:`_delta_in_parent_frame`: parent delta -> scene delta."""
+        parent = item.parentItem()
+        if parent is None:
+            return QPointF(delta)
+        transform = parent.sceneTransform()
+        origin = transform.map(QPointF(0.0, 0.0))
+        return transform.map(QPointF(delta)) - origin
+
     def _move_drill_down_item(self, scene_pos: QPointF) -> None:
         item = self._drill_drag_item
         if item is None or self._drill_drag_start_scene is None:
@@ -6082,11 +6149,27 @@ class CanvasView(QGraphicsView):
         if reason is not None:
             self.set_status_message(reason)
             return
-        from open_garden_planner.core.commands import MoveItemsCommand
+        # Commit through move_object (#1256): the live drag was parent-relative, so
+        # map that displacement back to a scene delta; the operation maps it into
+        # the group frame again and makes the one undo step.
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.objects import move_object
 
-        self._command_manager.execute(
-            MoveItemsCommand([item], delta, delta_frame="local")
-        )
+        scene_delta = self._delta_in_scene_from_parent(item, delta)
+        try:
+            move_object(
+                self.operation_context,
+                item_id=str(item.item_id),
+                dx=scene_delta.x(),
+                dy=scene_delta.y(),
+                clamp_to_canvas=False,
+            )
+        except OperationRefused as refused:
+            if refused.code not in ("at_edge", "no_offset"):
+                self.set_status_message(message_for(self.nudge_refusal_messages(), refused))
+        except ValueError:
+            pass
 
     def end_group_drill_down(self) -> None:
         """Leave drill-down focus and restore the group's normal selection."""

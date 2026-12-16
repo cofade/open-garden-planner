@@ -204,12 +204,14 @@ def test_the_scan_actually_covers_the_package() -> None:
     # operations; it is never lowered to make a red scan pass. #826 group B measured 34;
     # #1257 removed the last outside MultiVertexMoveCommand (measured 31 afterward);
     # #1255 routed the Properties panel's Position field through set_object_position
-    # (measured 29 afterward).
+    # (measured 29 afterward); #1255's size fields, #1256's drag commits and #1258's
+    # drawing tools removed the remaining four outside construction sites (25).
     g1_sites = sum(sections["G1_constructions"].values())
-    assert g1_sites >= 29, f"only {g1_sites} G1 construction sites outside ui/operations/"
-    # #1257 removed every outside register_applied_with_membership push (the last was
-    # the vertex drag and curve handle); a zero count has no key in the section.
-    assert set(sections["G1_stack_calls"]) == {"execute", "register_applied"}
+    assert g1_sites >= 25, f"only {g1_sites} G1 construction sites outside ui/operations/"
+    # #1257 removed every outside register_applied_with_membership push; #1256/#1258
+    # moved every outside execute push into ui/operations/ too, so only register_applied
+    # remains outside (a zero count has no key in the section).
+    assert set(sections["G1_stack_calls"]) == {"register_applied"}
     # Since #816 the property table's one applicator is the only constructor (G3 is a
     # path rule): the scanner sees its sites there and counts none elsewhere.
     applicator = tree.modules["ui/object_property_apply.py"]
@@ -465,11 +467,13 @@ def test_a_plain_helper_under_the_operations_directory_writing_a_store_is_counte
 
 
 def test_the_named_live_edit_helper_is_recorded_in_the_baseline_and_curve_edit_is_routed() -> None:
-    """The remaining #1176-named live-edit helper is recorded; #1257 routed the curve one."""
+    """Both old #1176-named live-edit helpers are routed now: #1257 routed curve edits,
+    and #1255's panel resize route reaches register_live_edit_with_solve from
+    resize_object (so neither is an unreached operation helper any more)."""
     keys = set(baseline(REPO)["G1_operation_sites"])
     assert (
         "ui/operations/constrained.py::register_live_edit_with_solve::CompoundCommand"
-        in keys
+        not in keys
     )
     assert (
         "ui/operations/curve_edits.py::register_curve_edit::SetCurveGeometryCommand"
@@ -1007,17 +1011,17 @@ def test_known_hole_a_key_compared_by_its_text(copy: Path) -> None:
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
 def test_known_hole_a_net_zero_move_of_a_push(copy: Path) -> None:
-    """Counts are keyed by method name, not by site: removing one old ``execute`` push
-    and adding a new one elsewhere leaves the count, and the gate, unchanged."""
-    path = copy / PKG / "ui/canvas/canvas_view.py"
+    """Counts are keyed by method name, not by site: removing one old ``register_applied``
+    push and adding a new one elsewhere leaves the count, and the gate, unchanged."""
+    path = copy / PKG / "ui/panels/properties_panel.py"
     text = path.read_text(encoding="utf-8")
-    old = "self._command_manager.execute(command)"
+    old = "self._command_manager.register_applied(cmd)"
     if old not in text:
         # Not an AssertionError: a stale fixture must ERROR, not silently XFAIL on the
         # expected assertion below (#1168 review).
         raise RuntimeError("the fixture's push site is gone; update this known-hole test")
     path.write_text(text.replace(old, "pass  # moved", 1), encoding="utf-8")
-    plant(copy, "ui/planted.py", "def push(view, cmd):\n    view.command_manager.execute(cmd)\n")
+    plant(copy, "ui/planted.py", "def push(view, cmd):\n    view.command_manager.register_applied(cmd)\n")
     assert check(copy) != []
 
 
@@ -1026,11 +1030,11 @@ def test_known_hole_a_net_zero_move_of_a_push(copy: Path) -> None:
 
 def test_a_raised_baseline_number_fails(copy: Path) -> None:
     data = baseline(copy)
-    before = data["G1_constructions"]["CreateItemCommand"]
-    data["G1_constructions"]["CreateItemCommand"] = before + 1
+    before = data["G1_constructions"]["AddConstraintCommand"]
+    data["G1_constructions"]["AddConstraintCommand"] = before + 1
     write_baseline(copy, data)
     assert check(copy) == [
-        f"{BASELINE}: G1: CreateItemCommand is constructed {before} times outside "
+        f"{BASELINE}: G1: AddConstraintCommand is constructed {before} times outside "
         f"ui/operations/, baseline {before + 1}; lower the baseline with --update-baseline"
     ]
 
@@ -1947,7 +1951,7 @@ def test_the_scan_is_not_blind(real_scan: g7.Scan) -> None:
     # declared.
     assert connections >= 36, "the raw connections too, as for QAction below"
     floors = {"connect:clicked": 7, "connect:currentIndexChanged": 6,
-              "connect:valueChanged": 12, "connect:triggered": 1, "connect:toggled": 1}
+              "connect:valueChanged": 10, "connect:triggered": 1, "connect:toggled": 1}
     seen = {family: counts.get(family, 0) for family in floors}
     assert all(seen[family] >= floor for family, floor in floors.items()), seen
     # Undeclared QAction sites shrink as entries move to bind_action (#815, #824); the scan
@@ -2308,6 +2312,14 @@ def test_a_declared_event_naming_no_handler_fails(tmp_path: Path) -> None:
     )
     errors = g7.check_g7(tmp_path)
     assert any("Other.mousePressEvent" in error for error in errors)
+
+
+def test_the_flat_write_allow_lists_are_label_gated() -> None:
+    """#1176 P1-12: the two flat-write exclusion lists join the label-gated allow-lists."""
+    from scripts.check_agent_parity import ALLOW_LISTS
+
+    assert ("scripts/agent_parity_sources.py", "TRANSIENT_ATTR_PREFIXES") in ALLOW_LISTS
+    assert ("scripts/agent_parity_sources.py", "COMMAND_LIFECYCLE") in ALLOW_LISTS
 
 
 # ============================================ #1176 P1-12: flat plan writes

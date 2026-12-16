@@ -678,10 +678,11 @@ class _GanttWidget(QWidget):
             painter.drawLine(x, 0, x, _HEADER_H)
             painter.setPen(text)
             painter.drawText(
-                QRect(x + 2, 0, self._month_x(m + 1) - x - 4, _HEADER_H),
+                QRect(x + 2, 0, self._month_x(m + 1) - x - 4, _HEADER_H - 12),
                 Qt.AlignmentFlag.AlignCenter, _month_abbr(m + 1))
         # Frost dates are part of the pinned header: the labels stay readable even
-        # when the rows are scrolled away (#1267).
+        # when the rows are scrolled away (#1267). They sit in the lower band with a
+        # short tick at the date so they do not collide with the month abbreviations.
         small = QFont()
         small.setPointSize(7)
         painter.setFont(small)
@@ -698,6 +699,7 @@ class _GanttWidget(QWidget):
             except ValueError:
                 continue
             x = int(self._x(day))
+            painter.drawLine(x, _HEADER_H - 11, x, _HEADER_H - 1)
             painter.drawText(x + 2, _HEADER_H - 3, label)
         painter.setPen(QPen(theme_qcolor("text_secondary"), 1))
         painter.drawLine(0, _HEADER_H - 1, width, _HEADER_H - 1)
@@ -1428,8 +1430,16 @@ class PlantingCalendarView(QWidget):
         self._scroll.setWidget(self._gantt)
         self._gantt_header = _PinnedGanttHeader(self._gantt, self._scroll.viewport())
         self._gantt_header.raise_()
-        self._scroll.horizontalScrollBar().valueChanged.connect(self._sync_gantt_header)
-        self._scroll.verticalScrollBar().valueChanged.connect(self._sync_gantt_header)
+        bind_signal(
+            self._scroll.horizontalScrollBar().valueChanged,
+            lambda _value: self._sync_gantt_header(),
+            view_only="keeps the pinned Gantt header aligned with horizontal scrolling; view only",
+        )
+        bind_signal(
+            self._scroll.verticalScrollBar().valueChanged,
+            lambda _value: self._sync_gantt_header(),
+            view_only="repaints the pinned Gantt header while the rows scroll; view only",
+        )
         self._scroll.viewport().installEventFilter(self)
         self._gantt.installEventFilter(self)
         self._sync_gantt_header()
@@ -2108,6 +2118,7 @@ class PlantingCalendarView(QWidget):
         """
         self._restyle_legend()
         self._gantt.update()
+        self._sync_gantt_header()
         self.schedule_refresh()
 
     def _rebuild_dashboard(self) -> None:

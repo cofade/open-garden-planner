@@ -107,22 +107,36 @@ class RectangleTool(BaseTool):
         # Create final rectangle if it has area
         rect = self._calculate_rect(self._start_point, snapped_pos, event)
         if rect.width() > 1 and rect.height() > 1:  # Minimum size
-            from open_garden_planner.ui.canvas.items import RectangleItem
-            # Get active layer from scene
-            scene = self._view.scene()
-            layer_id = scene.active_layer.id if hasattr(scene, 'active_layer') and scene.active_layer else None
-            item = RectangleItem(
-                rect.x(),
-                rect.y(),
-                rect.width(),
-                rect.height(),
-                object_type=self._object_type,
-                layer_id=layer_id,
-            )
-            self._view.add_item(item, "rectangle")
+            self._create_rectangle(rect)
 
         self._reset_state()
         return True
+
+    def _create_rectangle(self, rect: QRectF) -> None:
+        """Create the finished rectangle through ``create_object`` (#1258)."""
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.objects import create_object
+
+        from .base_tool import creation_refusal_text
+
+        try:
+            create_object(
+                self._view.operation_context,
+                object_type=self._object_type.name,
+                x=rect.center().x(),
+                y=rect.center().y(),
+                width=rect.width(),
+                height=rect.height(),
+                radius=None,
+                name=None,
+                species=None,
+            )
+        except OperationRefused as refused:
+            text = creation_refusal_text(refused.code)
+            if text:
+                self._view.set_status_message(text)
+        except ValueError:
+            pass
 
     def key_press(self, event: QKeyEvent) -> bool:
         """Handle Escape to cancel drawing."""
@@ -175,18 +189,7 @@ class RectangleTool(BaseTool):
             self._view.scene().removeItem(self._preview_item)
             self._preview_item = None
         if w > 1 and h > 1:
-            from open_garden_planner.ui.canvas.items import RectangleItem
-
-            scene = self._view.scene()
-            layer_id = (
-                scene.active_layer.id
-                if hasattr(scene, "active_layer") and scene.active_layer
-                else None
-            )
-            item = RectangleItem(
-                x, y, w, h, object_type=self._object_type, layer_id=layer_id
-            )
-            self._view.add_item(item, "rectangle")
+            self._create_rectangle(QRectF(x, y, w, h))
         self._reset_state()
         return True
 

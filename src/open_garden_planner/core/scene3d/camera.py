@@ -228,50 +228,19 @@ def plan_shown(pose: CameraPose, bounds: Bounds, aspect: float, *,
     return inside / float(samples * samples)
 
 
-def _top_fits(pose: CameraPose, bounds: Bounds, aspect: float, *,
-              fov_deg: float = FOV_DEG, samples: int = _OPENING_SAMPLES) -> bool:
-    """Whether every ground sample at ``bounds.height_cm`` lies inside the view."""
-    if bounds.height_cm <= 0.0:
-        return True
-    tan_vertical = math.tan(math.radians(fov_deg) / 2.0)
-    tan_horizontal = tan_vertical * aspect
-    forward = _forward(pose.yaw_deg, pose.pitch_deg)
-    right, up = _right(pose.yaw_deg), _up(pose.yaw_deg, pose.pitch_deg)
-    east0, north0 = pose.target
-    width = bounds.max_east - bounds.min_east
-    depth = bounds.max_north - bounds.min_north
-    height = bounds.height_cm
-    for i in range(samples):
-        east = bounds.min_east + width * (i + 0.5) / samples - east0
-        for j in range(samples):
-            point = (
-                east,
-                bounds.min_north + depth * (j + 0.5) / samples - north0,
-                height,
-            )
-            ahead = _dot(point, forward) + pose.distance_cm
-            if not (
-                ahead > 0.0
-                and abs(_dot(point, right)) <= tan_horizontal * ahead
-                and abs(_dot(point, up)) <= tan_vertical * ahead
-            ):
-                return False
-    return True
-
-
 def opening_pose(bounds: Bounds, aspect: float, *, fov_deg: float = FOV_DEG,
                  yaw_deg: float = DEFAULT_YAW_DEG,
                  pitch_deg: float = DEFAULT_PITCH_DEG) -> CameraPose:
     """The pose a plan is first seen from in 3D, and "Reset 3D View" returns to (#888):
     the plan FILLS the view. The target is the middle of the plan; the distance is the
-    smallest at which ``OPENING_PLAN_SHOWN`` of the plan's ground lies in view.
-    Since #1223 the tallest thing (``bounds.height_cm``) is included too: the distance
-    grows until every ground sample at that height is also inside the frustum, so a
-    mature date palm's crown is in the opening picture. ``frame_pose`` stays the rule
+    smallest at which ``OPENING_PLAN_SHOWN`` of the plan's ground lies in view (at most
+    ``frame_pose``'s distance for the ground rectangle, where every corner shows).
+    The tallest thing (``bounds.height_cm``) no longer sets the distance — it pushed a
+    5 x 3 m balcony with a 2.6 m wall to 9 % of the picture — except that an eye above
+    the plan stays ``OPENING_EYE_CLEARANCE_CM`` over it. ``frame_pose`` stays the rule
     of a view that must show everything (a tour's orbit)."""
     ground = Bounds(bounds.min_east, bounds.min_north, bounds.max_east, bounds.max_north)
     whole = frame_pose(ground, aspect, fov_deg=fov_deg, yaw_deg=yaw_deg, pitch_deg=pitch_deg)
-    volume = frame_pose(bounds, aspect, fov_deg=fov_deg, yaw_deg=yaw_deg, pitch_deg=pitch_deg)
 
     def at(distance: float) -> CameraPose:
         return CameraPose(whole.target, distance, whole.yaw_deg, whole.pitch_deg)
@@ -294,17 +263,6 @@ def opening_pose(bounds: Bounds, aspect: float, *, fov_deg: float = FOV_DEG,
                      and bounds.min_north <= eye[1] <= bounds.max_north)
         if over_plan:
             distance = max(distance, (bounds.height_cm + OPENING_EYE_CLEARANCE_CM) / sin_pitch)
-    # #1223: include the whole volume above the plan. The upper bound shows every
-    # corner of the box, so a bisection between the ground fit and it is enough.
-    if bounds.height_cm > 0.0 and not _top_fits(at(distance), bounds, aspect, fov_deg=fov_deg):
-        low, high = distance, max(distance, volume.distance_cm)
-        for _ in range(24):
-            middle = 0.5 * (low + high)
-            if _top_fits(at(middle), bounds, aspect, fov_deg=fov_deg):
-                high = middle
-            else:
-                low = middle
-        distance = high
     return at(_clamp(distance, MIN_DISTANCE_CM, MAX_DISTANCE_CM))
 
 

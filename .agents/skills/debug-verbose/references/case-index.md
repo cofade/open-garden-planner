@@ -311,3 +311,4 @@
 | Case study: a palm's crown was a handful of random leaf cards (#1209) | [Read](311-case-study-a-palm-crown-was-random-leaf-cards-1209.md) |
 | Case study: a palm crown was still a flat umbrella (#1209 manual test) | [Read](312-case-study-a-palm-crown-was-still-a-flat-umbrella-1209.md) |
 | Case study: stale signal connections on process-wide singletons timed out a serial teardown (#1262, 2026-12-14) | [Read](313-case-study-stale-signal-connections-teardown-timeout-1262.md) |
+| Case study: an open path polyline hit-tested its enclosed polygon (#1266) | [Read](314-case-study-open-polyline-shape-closed-1266.md) |

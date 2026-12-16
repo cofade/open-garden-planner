@@ -50,6 +50,32 @@ def list_creatable_types(ctx: OpContext) -> list[dict[str, Any]]:
     return creatable_roster()
 
 
+def build_create_command(
+    scene: Any,
+    item: Any,
+    item_type: str = "item",
+    *,
+    linked_items: list[Any] | None = None,
+) -> Command:
+    """Build the one create command for an item (and its linked siblings).
+
+    Shared by ``create_object`` and ``CanvasView.add_item`` /
+    ``add_cancellable_item`` (#1258) so the canvas's remaining handover and the
+    operation construct the same command class, instead of a second path counted by
+    G1.
+    """
+    from open_garden_planner.core.commands import CreateItemCommand
+
+    return CreateItemCommand(
+        scene, item, item_type, linked_items=linked_items or None
+    )
+
+
+def commit_create_command(ctx: OpContext, command: Command) -> None:
+    """Execute one create command through the plan's one undo stack (#1258)."""
+    ctx.command_manager.execute(command)
+
+
 @operation(domain="objects", effect="plan_write", gate="write_token")
 def create_object(
     ctx: OpContext,
@@ -66,6 +92,7 @@ def create_object(
     text: str | None = None,
     box_dx: float | None = None,
     box_dy: float | None = None,
+    plant_category: str | None = None,
     snap_contexts: list[Any] | None = None,
 ) -> dict[str, Any]:
     """Create one supported object — one undoable step (US-D2.1/D2.5).
@@ -107,10 +134,14 @@ def create_object(
     allow-list label (#1177 P2 #5) - so the guard is
     `tests/unit/test_agent_parity_tools.py::test_no_tool_passes_the_polyline_only_snap_contexts`,
     and listing it awaits an owner-labelled PR under #1177 P2 #5.
+
+    ``plant_category`` is the drawing tool's own reach (#1258), the gallery category
+    a CircleTool picked; no tool passes it, guarded by the same sibling test. Other
+    drawing tools now commit through this operation too (#1258), with the house's
+    ridge and a plant's auto-assigned permaculture layer inside the one step.
     """
 
     from open_garden_planner.core.agent import creates
-    from open_garden_planner.core.commands import CreateItemCommand, CreateItemsCommand
     from open_garden_planner.core.growth_model import stamp_default_planting_date
 
     if species and not creates.is_plant_type_name(object_type):
@@ -147,6 +178,16 @@ def create_object(
         raise ValueError(f"Could not build a {object_type} from those parameters.")
 
     if creates.is_plant_type_name(object_type):
+        if plant_category:
+            from open_garden_planner.core.plant_renderer import PlantCategory
+
+            try:
+                category = PlantCategory[plant_category.upper()]
+            except KeyError as error:
+                raise ValueError(
+                    f"Unknown plant_category {plant_category!r}."
+                ) from error
+            cast(Any, item).plant_category = category
         if species:
             from open_garden_planner.services.bundled_species_db import (
                 populate_item_species_metadata,
@@ -156,6 +197,18 @@ def create_object(
             populate_item_species_metadata(item, species)
         # US-E8: every new plant is dated, species or not (see docstring).
         stamp_default_planting_date(cast(Any, item).metadata, ctx.plan_date())
+        # A plant the GUI draws may auto-assign to its permaculture layer; the same
+        # rule as build_plant, so routing CircleTool through create_object keeps it
+        # (#1258, pinned by test_permaculture_manual_regressions).
+        from open_garden_planner.core.permaculture_commands import placement_layer
+
+        layer = placement_layer(
+            ctx.scene,
+            cast(Any, item).metadata.get("plant_species", {}),
+            bool(getattr(ctx.view, "auto_assign_permaculture_layers", False)),
+        )
+        if layer is not None:
+            cast(Any, item).layer_id = layer.id
 
     linked_items: list[Any] = []
     from open_garden_planner.core.roof_style import is_ridge_bearing_kind
@@ -202,14 +255,12 @@ def create_object(
 
         constraints = commands_for_polyline(ctx.view, item, snap_contexts)
 
-    if linked_items:
-        create_cmd: Command = CreateItemsCommand(ctx.scene, items, "objects")
-    elif snap_contexts is not None:
-        # The same Edit > Undo label `CanvasView.add_item(item, "polyline")` gave it
-        # before the tool ran through this operation.
-        create_cmd = CreateItemCommand(ctx.scene, item, "polyline")
-    else:
-        create_cmd = CreateItemCommand(ctx.scene, item)
+    create_cmd: Command = build_create_command(
+        ctx.scene,
+        item,
+        "polyline" if snap_contexts is not None else "item",
+        linked_items=linked_items or None,
+    )
     if constraints:
         from open_garden_planner.core.commands import CompoundCommand
 
@@ -218,7 +269,7 @@ def create_object(
             create_cmd.description,
             english_description=create_cmd.english_description,
         )
-    ctx.command_manager.execute(create_cmd)
+    commit_create_command(ctx, create_cmd)
     if constraints:
         view = ctx.view
         if hasattr(view, "update_dimension_lines"):
@@ -247,8 +298,22 @@ def create_object(
 
 
 @operation(domain="objects", effect="plan_write", gate="write_token")
-def move_object(ctx: OpContext, *, item_id: str, dx: float, dy: float) -> dict[str, Any]:
-    """Main-thread body of ``move_object`` (US-D2.0)."""
+def move_object(
+    ctx: OpContext,
+    *,
+    item_id: str,
+    dx: float,
+    dy: float,
+    clamp_to_canvas: bool = True,
+) -> dict[str, Any]:
+    """Main-thread body of ``move_object`` (US-D2.0).
+
+    ``clamp_to_canvas=False`` is the drill-down drag's own reach (#1256): a member
+    inside a rotated group can have a scene bounding box partly past the canvas edge
+    and its scene delta must still be applied as asked. It is deliberately outside
+    ``GUI_ONLY_KWARGS`` (allow-list growth needs the owner's label) and guarded by
+    ``test_no_tool_passes_the_panel_only_resize_keyword``'s sibling test.
+    """
     from PyQt6.QtCore import QPointF
 
     item = resolve_item(
@@ -260,7 +325,18 @@ def move_object(ctx: OpContext, *, item_id: str, dx: float, dy: float) -> dict[s
         item_id,
         QPointF(float(dx), float(dy)),
         action="move",
+        clamp_to_canvas=clamp_to_canvas,
     )
+
+
+#: Every refusal code ``set_object_position`` (and the shared move helpers it calls)
+#: can raise; the GUI maps the ones it can reach and ``test_gui_refusal_messages`` pins it.
+SET_OBJECT_POSITION_CODES = frozenset({
+    "bad_frame", "invalid_position", "unchanged", "fixed", "carries_locked",
+    "constrained_group_member", "constraint_unverifiable", "constraints_unsatisfiable",
+    "constraint_broken", "invalid_id", "unknown_object", "group_member", "journal_pin",
+    "locked_layer", "duplicate_uuid",
+})
 
 
 @operation(domain="objects", effect="plan_write", gate="write_token")
@@ -394,6 +470,7 @@ def apply_object_move(
     *,
     action: str,
     item_deltas: list[tuple[Any, Any]] | None = None,
+    clamp_to_canvas: bool = True,
 ) -> dict[str, Any]:
     """Apply the complete GUI move orchestration for one resolved item.
 
@@ -423,12 +500,16 @@ def apply_object_move(
         for moved_item, _ in item_deltas
         if not isinstance(moved_item, BackgroundImageItem)
     ]
-    clamped_dx, clamped_dy = clamp_delta_within_canvas(
-        clampable_rects,
-        delta.x(),
-        delta.y(),
-        canvas.width(),
-        canvas.height(),
+    clamped_dx, clamped_dy = (
+        clamp_delta_within_canvas(
+            clampable_rects,
+            delta.x(),
+            delta.y(),
+            canvas.width(),
+            canvas.height(),
+        )
+        if clamp_to_canvas
+        else (delta.x(), delta.y())
     )
     # A NON-ZERO requested move that the clamp erases entirely is a no-op, not
     # a move. Without this it still executed a MoveItemsCommand that changed
@@ -497,7 +578,9 @@ def apply_object_move(
             ctx, final_cmd, pinned=pinned, scope=scope, tool=tool_name
         )
     before = centres(ctx, unique([*moved_items, *followers]))
-    ctx.command_manager.execute(final_cmd)
+    # Execute through the same shared runner the drag finalizer uses (#1256), so
+    # the operation's command and a snapshotted drag commit share one path.
+    execute_combined(ctx, [final_cmd])
     rows = moved_objects(ctx, before, translated=moved_items)
     # The moved object's row is the first; its new centre is the result's x/y.
     cx, cy = rows[0]["new_x"], rows[0]["new_y"]
@@ -780,12 +863,12 @@ def reconcile_bed_membership_command(
     at the target position (item centre + delta); otherwise at the item's current
     position. The decision is :func:`bed_link_change`'s, the one the GUI drag asks.
     """
-    from open_garden_planner.core.commands import SetParentBedCommand
-
     change = bed_link_change(ctx.scene, item, delta=delta)
     if change is None:
         return False, None, None
-    cmd = SetParentBedCommand(ctx.scene, cast(Any, item), *change)
+    cmd = bed_link_command(ctx.scene, item, delta=delta)
+    if cmd is None:
+        return False, None, None
     new_parent_id = change[1]
     return True, str(new_parent_id) if new_parent_id is not None else None, cmd
 

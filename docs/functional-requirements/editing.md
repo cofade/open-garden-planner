@@ -220,7 +220,8 @@ Pins: `tests/unit/test_shape_split.py`, `tests/integration/test_split_shapes.py`
   through the same operation as the agent's `set_object_position`
   (`frame="geometric_top_left"`): moving a bed carries its plants, a plant crossing a bed
   edge relinks, constraints solve and the canvas clamp applies in one undo step, with the
-  same refusal texts (including a FIXED object restored to its pinned values).
-- **FR-EDIT-27** *(issue #1266)*: An open polyline or path hit-tests only its visible
-  stroke (including painted style/string-light reach), never the interior it encloses, so
-  a polygon inside a looping path can be selected and edited.
+  same refusal texts (including a FIXED object restored to its pinned values). The Size
+  fields run `resize_object(panel_edit=True)` through the same operation as the agent's
+  tool, keeping the panel's anchor and live-constraint solve in one undo step. A lone
+  object drag and the drill-down nudge/drag run `move_object`; the drawing tools finish
+  through `create_object` (#1256, #1258).

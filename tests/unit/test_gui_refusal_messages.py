@@ -938,6 +938,33 @@ def test_the_arrow_key_nudge_has_a_text_for_every_move_code(qtbot: Any) -> None:
     assert all(isinstance(text, str) and text for text in messages.values())
 
 
+def test_set_object_position_has_a_declared_code_for_every_refusal(qtbot: Any) -> None:
+    """#1255: the panel's Position fields run ``set_object_position``; its codes are
+    declared and every code the panel can show has a translated text."""
+    from open_garden_planner.ui.canvas.canvas_view import CanvasView
+    from open_garden_planner.ui.operations import constrained, objects, resolve
+
+    raised = literal_codes(
+        objects.set_object_position, resolve.resolve_item, resolve.require_unique_items,
+        objects.move_item_deltas, objects.preflight_object_move, objects.apply_object_move,
+        objects.reconcile_bed_membership_command,
+        constrained.plan_constrained, constrained.require_solvable,
+        constrained.require_not_fixed, constrained.require_outside_groups,
+        objects.require_carried_children_unlocked,
+    )
+    assert raised - objects.SET_OBJECT_POSITION_CODES == set(), (
+        "set_object_position: raised but not declared"
+    )
+    # The panel shows the shared move_objects text for every move refusal it can reach;
+    # bad_frame/invalid_position are never sent by the panel, unchanged is silent.
+    panel_reachable = objects.SET_OBJECT_POSITION_CODES - {
+        "bad_frame", "invalid_position", "unchanged",
+    }
+    messages = CanvasView.nudge_refusal_messages()
+    assert panel_reachable - set(messages) == set()
+    assert all(isinstance(text, str) and text for text in messages.values())
+
+
 def test_the_locked_carrier_delete_and_paste_handlers_have_texts(qtbot: Any) -> None:
     """#1174: the mouse drag, the Delete key and Ctrl+V show their own translated text."""
     from open_garden_planner.ui.canvas.canvas_view import CanvasView

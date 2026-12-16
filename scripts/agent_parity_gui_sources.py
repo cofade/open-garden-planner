@@ -493,7 +493,7 @@ def scan(root: Path) -> Scan:
     for declaration in result.declarations:
         if declaration.handler is not None and declaration.handler not in result.handlers:
             result.problems.append(
-                f"{declaration.file}:{declaration.line}: declare_key names the handler "
+                f"{declaration.file}:{declaration.line}: {declaration.helper} names the handler "
                 f"{declaration.handler!r}, which is no function (or key table) in the source "
                 "tree; write it as 'Class.method'"
             )

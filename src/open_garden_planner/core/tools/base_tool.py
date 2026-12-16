@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 from enum import Enum, auto
 from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import QPointF, Qt
+from PyQt6.QtCore import QCoreApplication, QPointF, Qt
 from PyQt6.QtGui import QKeyEvent, QMouseEvent, QPainter
 
 if TYPE_CHECKING:
@@ -342,3 +342,17 @@ class BaseTool(ABC):
         detected by the caller (status-bar input shows an error).
         """
         return False
+
+
+def creation_refusal_text(code: str) -> str:
+    """The translated status text for a ``create_object`` refusal (#1258).
+
+    The drawing tools all route through the operation; a locked active layer is
+    the one refusal a user can trigger while drawing. It reuses the polygon
+    tool's existing catalog key so every tool says the same sentence.
+    """
+    if code == "locked_layer":
+        return QCoreApplication.translate(
+            "PolygonTool", "The active layer is locked; unlock it before drawing."
+        )
+    return ""

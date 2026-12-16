@@ -272,6 +272,26 @@ class TestPinnedGanttHeader:
         assert header.width() == view._gantt.width()
         assert header.geometry().x() == view._gantt.mapTo(viewport, QPoint(0, 0)).x()
 
+    def test_header_repaints_on_refresh_and_theme_switch(self, qtbot) -> None:
+        location = {"frost_dates": {"last_spring_frost": "05-15", "first_fall_frost": "10-01"}}
+        view = PlantingCalendarView(
+            _make_mock_scene(self._items(3)), _make_mock_project(location)
+        )
+        qtbot.addWidget(view)
+        updates: list[int] = []
+        original = view._gantt_header.update
+
+        def counted(*_args):
+            updates.append(1)
+            original()
+
+        view._gantt_header.update = counted
+        view.refresh()
+        assert updates, "refresh must repaint the pinned header"
+        updates.clear()
+        view.apply_theme_colors({})
+        assert updates, "a theme switch must repaint the pinned header"
+
     def test_header_follows_horizontal_scroll(self, qtbot) -> None:
         from PyQt6.QtCore import QPoint
 

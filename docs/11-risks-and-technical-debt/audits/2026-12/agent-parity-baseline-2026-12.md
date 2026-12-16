@@ -135,7 +135,7 @@ Group B: an operation exists, the handler builds its own write.
 - `app/application.py:387, 395, 401, 409, 425, 434, 3287`: declared before group C as `op="new_plan"`, `new_plan_from_template`, `open_plan` and `save_plan` (the File menu's New Project, New from example, New from template, Open, Save, Save As and the recent files), but their handlers (`_new_project_document` at 2908, `_load_project_file` at 3131, `_save_to_file` at 3449) do not run the operation yet. G7 does not count them, being declared; they are listed so group B routes them. **Routed (#826 group B1)**: Open, Open Recent and the Welcome and Season Manager entries run `open_plan` (`force=True` after the question, `any_suffix=True`: the dialog offers All Files); Save and Save As run `save_plan`; New, New from example and New from template already ran theirs.
 
 - `ui/panels/layers_panel.py:93, 106, 123, 162, 295, 297, 308`: visibility, lock, rename commit, Delete Layer, the opacity slider (live, then committed) and Add: `set_layer_property`, `rename_layer`, `delete_layer` (policy: it refuses a locked layer), `create_layer`. **Routed (#826 group B1)**: declared and run through `GardenPlannerApp._run_layer_operation`; the opacity commit passes the drag's start as `previous_opacity`.
-- `ui/panels/properties_panel.py:212, 763, 816, 851, 876, 894, 912, 1163, 1266, 1326, 1329, 1358, 1394, 1397, 1442, 1445, 1507, 1508, 1563, 1695-1698, 1791, 1836, 1859, 1878, 1897, 1955, 2089, 2101, 2106, 2118, 2269, 2297, 2343, 2366, 2394, 2423, 2499, 2519`: every field that commits (PropertyEdits, the colour buttons' `color_changed`, unlink, arrange, position and size, transform): `set_object_properties`, `set_object_layer`, `change_object_type`, `set_parent_bed`, `arrange_object`, `move_objects`, `resize_object`, `set_object_height`. **Group B2:** routed and declared (`op=`): the colour buttons, Layer, Type, Show label, Unlink, Arrange, grid, soil depth, container, object height, roof and windows, spacing, frost, the text style and colour, the line style, fill, pattern, stroke and the pattern transform rows; the ColorButton's own `clicked` is `view_only` (it opens the dialog; the owner's connection writes). Left counted: Position (moved to D, owner decision) and the live edits Name, diameter/width/height/radii (registered at commit, group D).
+- `ui/panels/properties_panel.py:212, 763, 816, 851, 876, 894, 912, 1163, 1266, 1326, 1329, 1358, 1394, 1397, 1442, 1445, 1507, 1508, 1563, 1695-1698, 1791, 1836, 1859, 1878, 1897, 1955, 2089, 2101, 2106, 2118, 2269, 2297, 2343, 2366, 2394, 2423, 2499, 2519`: every field that commits (PropertyEdits, the colour buttons' `color_changed`, unlink, arrange, position and size, transform): `set_object_properties`, `set_object_layer`, `change_object_type`, `set_parent_bed`, `arrange_object`, `move_objects`, `resize_object`, `set_object_height`. **Group B2:** routed and declared (`op=`): the colour buttons, Layer, Type, Show label, Unlink, Arrange, grid, soil depth, container, object height, roof and windows, spacing, frost, the text style and colour, the line style, fill, pattern, stroke and the pattern transform rows; the ColorButton's own `clicked` is `view_only` (it opens the dialog; the owner's connection writes). Position fields are routed to `set_object_position(frame="geometric_top_left")` and Size fields to `resize_object(panel_edit=True)` (#1255); the live edits Name, diameter/width/height/radii stay registered at commit (group D, owner decision #1177).
 - `ui/panels/plant_database_panel.py:170, 180, 184, 189, 193, 497, 503, 572, 596, 603, 610, 617, 631, 650, 667, 685, 700, 715, 726, 737, 748, 755, 762, 782, 796, 817, 830, 856, 870, 885, 889, 932, 953, 1538, 1545, 1552`: species and instance fields, dates, the seed packet, custom fields, Create/Load custom plant: `set_plant_details`, `set_species`, `save_custom_plant`. **Group B2:** the five `EditableField` lines are gone (the class was unused, deleted); the instance fields, dates, traits, seed packet and custom fields are routed to `set_plant_details` and declared, Create/Load Custom Plant to `apply_species_record` (with the GUI-only `allow_constrained` and `allow_group_member`: a constrained plant and a drilled-down member take the record as before). Left counted: the species fields (`_on_field_changed`, owner decision, see group D).
 - `ui/canvas/items/circle_item.py:1221`, `ellipse_item.py:277`, `polygon_item.py:832`, `rectangle_item.py:664` (Show Area) and `garden_item.py:1217` (Show/Hide Grid): `run_property`, not `set_object_properties`' applicator. **Group B2:** routed (`properties.edit_item_properties`; `run_property` deleted) and declared `op="set_object_properties"`.
 - `ui/canvas/items/garden_item.py:2030` (Move to Layer) and `2102` (Arrange), `ui/reference_points.py:425, 428`: `MoveToLayerCommand` and `_dispatch_arrange`: `set_object_layer`, `arrange_object(s)`. **Group B2:** routed (`set_objects_layer`, `arrange_items`) and declared.
@@ -252,15 +252,20 @@ Sites moved to group D or left counted, each waiting for a decision:
     window (`_new_project_document`, `_load_project_file`): move them into the operations with
     before and after hooks, or keep them.
 15. `main.py`'s `--benchmark-startup` switch (not a user action).
-16. The Properties panel's Position fields: the panel moves the one object (a bed without its
-    plants, no bed relink); `move_object` moves like a drag. Should the panel move like a drag?
+16. The Properties panel's Position and Size fields: **routed (#1255)**. Position runs
+    `set_object_position(frame="geometric_top_left")` and moves like a drag (carries a bed's
+    plants, relinks a planted bed edge and solves constraints); Size runs
+    `resize_object(panel_edit=True)`, keeping the panel's anchor and live-constraint solve in
+    one undo step. The live edits Name, diameter/width/height/radii stay registered at
+    commit (group D, owner decision #1177).
 17. Plant Details' species fields: ADR-084 answered #816's option (c) with "no tool edits a
     placed plant's species fields"; routing needs that reversed and a new operation.
-18. The drawing tools' handover (`add_item`, `add_cancellable_item`, the Return/Enter and the
-    Text and Callout Esc keys), the plant drop and the polyline auto-constraints: routing means
-    rebuilding every tool's item through a spec, or new internal keywords.
-19. The drill-down nudge of one group member (left counted): `move_object` adds a bed-link
-    reconcile and the constrained preflight this path does not run.
+18. The drawing tools' handover (`RectangleTool`, `CircleTool`, `EllipseTool`,
+    `PolygonTool`, `ArcTool`'s fallback), the plant drop and the polyline auto-constraints:
+    **routed (#1258, #1179, #1259)** through `create_object` / `place_plant`. The Text and
+    Callout placement cancellation and their Esc keys remain the annotation owner decision.
+19. The drill-down nudge and body drag of one group member: **routed (#1256)** to
+    `move_object` (with the operation's bed-link reconcile and constrained preflight).
 20. The Camera Tour dialog's Save Video, Save PNG Sequence and Cancel (left counted, #1158):
     `record_3d_tour` takes no date or time range, saved tour or quality.
 21. The Properties panel's live edits (Name, diameter, width, height, radii) stay registered
@@ -271,13 +276,13 @@ Sites moved to group D or left counted, each waiting for a decision:
     objects onto one (the panel checks it); closing that gap changes an existing tool.
 
 24. The live-edit commit helpers under `ui/operations/` that no `@operation` reaches (P1-9,
-    #1176; the baseline's `G1_operation_sites`): `constrained.register_live_edit_with_solve`
-    (`ConstraintFollowCommand`, `CompoundCommand`, and its two pushes), `objects.bed_link_command`
-    (`SetParentBedCommand`), `objects.execute_combined` (`CompoundCommand` and its push) and
-    `records.journal_delete_commands` (`DeleteJournalNoteCommand`). Each is a GUI-only commit
-    path today; routing it means giving the GUI's drag or live edit an operation parameter or
-    a shared builder. The owner decides. `curve_edits.register_curve_edit` was the other named
-    helper: **routed and deleted by #1257** (the curve handle now runs `set_curve_geometry`).
+    #1176; the baseline's `G1_operation_sites`): only
+    `records.journal_delete_commands` (`DeleteJournalNoteCommand`) remains. **Routed by
+    #1255/#1256:** `constrained.register_live_edit_with_solve` is reached by
+    `resize_object(panel_edit=True)`, `objects.bed_link_command` by
+    `reconcile_bed_membership_command`, and `objects.execute_combined` by both move
+    operations. `curve_edits.register_curve_edit` was **routed and deleted by #1257** (the
+    curve handle now runs `set_curve_geometry`).
     Nested closures are part of their enclosing function
     for the scan (`plan_vertex_edit.release`, `_library_writer.write`), so they are not sites.
 
@@ -337,13 +342,13 @@ Each site below now calls an operation; the lines are as measured, before the ch
 - `app/application.py:6550` G1 `execute` in `GardenPlannerApp._on_journal_notes_batch_delete`: delete_journal_note (one note per call; the GUI deletes a batch in one step) **Routed (#826 group B1)**: deleted: the app always sets the view's journal command factory, so this fallback slot was never reached in the app.
 - `core/auto_constraint.py:108` G1 `AddConstraintCommand` in `emit_for_polyline`: add_constraint (auto-constraints while drawing). **Routed (#1259):** `commands_for_polyline` builds the same command objects without running them, and `create_object` runs them with the create in one `CompoundCommand` — one gesture, one undo step (see the group D note below).
 - `core/auto_constraint.py:117` G1 `execute` in `emit_for_polyline`: add_constraint (auto-constraints while drawing). **Routed (#1259)**: `emit_for_polyline` is gone; `commands_for_polyline` builds the commands and `create_object` runs them (`G1_stack_calls.execute` fell 9 -> 8).
-- `ui/canvas/canvas_view.py:1030` G1 `CreateItemCommand` in `CanvasView.add_item`: create_object (drawing tools hand over a built item). Group B3: moved to group D
-- `ui/canvas/canvas_view.py:1031` G1 `execute` in `CanvasView.add_item`: create_object (drawing tools hand over a built item). Group B3: moved to group D
-- `ui/canvas/canvas_view.py:1054` G1 `CreateItemCommand` in `CanvasView.add_cancellable_item`: create_object. Group B3: moved to group D
-- `ui/canvas/canvas_view.py:1055` G1 `execute` in `CanvasView.add_cancellable_item`: create_object. Group B3: moved to group D
+- `ui/canvas/canvas_view.py:1030` G1 `CreateItemCommand` in `CanvasView.add_item`: create_object (drawing tools hand over a built item). **Routed (#1258):** `add_item` builds and commits through `create_object`'s shared `build_create_command` / `commit_create_command` helpers; construction and push leave `canvas_view.py`.
+- `ui/canvas/canvas_view.py:1031` G1 `execute` in `CanvasView.add_item`: create_object (drawing tools hand over a built item). **Routed (#1258)**, as above.
+- `ui/canvas/canvas_view.py:1054` G1 `CreateItemCommand` in `CanvasView.add_cancellable_item`: create_object. **Routed (#1258)** via the same shared create helpers.
+- `ui/canvas/canvas_view.py:1055` G1 `execute` in `CanvasView.add_cancellable_item`: create_object. **Routed (#1258)**, as above.
 - `ui/canvas/canvas_view.py:2721` G1 `CreateItemCommand` in `CanvasView._create_plant_item_at_scene_pos`: create_object (plant drop). Group B3: moved to group D
 - `ui/canvas/canvas_view.py:2722` G1 `execute` in `CanvasView._create_plant_item_at_scene_pos`: create_object (plant drop). Group B3: moved to group D
-- `ui/canvas/canvas_view.py:4158` G1 `execute` in `CanvasView._move_selected_items`: move_objects (keyboard nudge, constrained). Group B3: left counted (now line 4181): the drill-down nudge of one group member, moved in its group's frame after `drill_down_movement_reason`; `move_object` takes a member but adds a bed-link reconcile and the constrained preflight this path does not run, so the two are not proven identical
+- `ui/canvas/canvas_view.py:4158` G1 `execute` in `CanvasView._move_selected_items`: move_objects (keyboard nudge, constrained). **Routed (#1256):** the drill-down nudge calls `move_object` in the member's group frame (scene delta mapped by the operation, PF-CAN-70); the drill-down arrow keys declare `op="move_object"`.
 - `ui/canvas/canvas_view.py:4188` G1 `execute` in `CanvasView._move_selected_items`: move_objects (keyboard nudge, constrained). **Group B3: routed**: the top-level nudge is `move_objects` (`CanvasView._nudge_through_operation`)
 - `ui/canvas/canvas_view.py:4195` G1 `execute` in `CanvasView._move_selected_items`: move_objects (keyboard nudge, constrained). **Group B3: routed**, as the line above
 - `ui/canvas/items/circle_item.py:82` G1 `MoveToLayerCommand` in `_show_properties_dialog`: set_object_layer (item properties dialog) **Routed (group B2):** `set_objects_layer` (`layers.move_items_to_layer`).
@@ -379,10 +384,10 @@ Each site below now calls an operation; the lines are as measured, before the ch
 - `ui/panels/properties_panel.py:2001` G1 `execute` in `PropertiesPanel._on_frost_protection_changed`: set_object_properties **Routed (group B2):** `set_object_properties`.
 - `ui/panels/properties_panel.py:2010` G1 `execute` in `PropertiesPanel._on_spacing_changed`: set_object_properties **Routed (group B2):** `set_object_properties`.
 - `ui/panels/properties_panel.py:2210` G1 `execute` in `PropertiesPanel._run_text_edit`: set_object_properties **Routed (group B2):** `set_object_properties`.
-- `ui/panels/properties_panel.py:2692` G1 `AlignItemsCommand` in `PropertiesPanel._on_position_changed`: align_objects / move_objects **Moved to group D (group B2, owner decision):** the constraint outcome is the same (`test_constrained_gui_matrix`: the panel propagates as the nudge, and `move_object` ends where the nudge ends), but what moves is not: the panel moves the one object (`MoveItemsCommand`, a bed WITHOUT its plants, no bed relink), while `move_object` carries a bed's plants and relinks a plant that crosses a bed edge, as a drag does. Routing would change that; the owner decides whether the panel should move like a drag.
-- `ui/panels/properties_panel.py:2700` G1 `execute` in `PropertiesPanel._on_position_changed`: align_objects / move_objects **Moved to group D (group B2, owner decision):** Position fields, as at line 2692.
-- `ui/panels/properties_panel.py:2705` G1 `MoveItemsCommand` in `PropertiesPanel._on_position_changed`: align_objects / move_objects **Moved to group D (group B2, owner decision):** Position fields, as at line 2692.
-- `ui/panels/properties_panel.py:2707` G1 `execute` in `PropertiesPanel._on_position_changed`: align_objects / move_objects **Moved to group D (group B2, owner decision):** Position fields, as at line 2692.
+- `ui/panels/properties_panel.py:2692` G1 `AlignItemsCommand` in `PropertiesPanel._on_position_changed`: align_objects / move_objects **Routed (#1255):** `PropertiesPanel._on_position_changed` runs `set_object_position(frame="geometric_top_left")`; the bed carries its plants and a plant crossing a bed edge relinks in the same one undo step (see `tests/integration/test_properties_position_routing.py`).
+- `ui/panels/properties_panel.py:2700` G1 `execute` in `PropertiesPanel._on_position_changed`: align_objects / move_objects **Routed (#1255):** shared `set_object_position` body.
+- `ui/panels/properties_panel.py:2705` G1 `MoveItemsCommand` in `PropertiesPanel._on_position_changed`: align_objects / move_objects **Routed (#1255):** shared `set_object_position` body.
+- `ui/panels/properties_panel.py:2707` G1 `execute` in `PropertiesPanel._on_position_changed`: align_objects / move_objects **Routed (#1255):** shared `set_object_position` body.
 - `ui/panels/property_edits.py:42` G1 `execute` in `PropertyEdits._run`: set_object_properties **Routed (group B2):** `set_object_properties` (`properties.edit_item_properties`).
 - `ui/panels/property_edits.py:139` G1 `MoveToLayerCommand` in `PropertyEdits._change_layer_id`: set_object_layer **Routed (group B2):** `set_objects_layer` (`layers.move_items_to_layer`).
 - `ui/panels/property_edits.py:140` G1 `execute` in `PropertyEdits._change_layer_id`: set_object_layer **Routed (group B2):** `set_objects_layer`.
@@ -402,7 +407,7 @@ Each site below now calls an operation; the lines are as measured, before the ch
 
 Moved here by group B3 (#826; owner decision items, the agent's call under the autonomous run):
 
-- `ui/canvas/canvas_view.py:1030, 1031` (`add_item`) and `1054, 1055` (`add_cancellable_item`), with the drawing tools' Return/Enter and the Text and Callout Esc keys (group C list): `add_item` is the one handover of every drawing tool. Measured (#826 group B3 probe): a rectangle drawn with the tool and one made by `create_object` serialise alike, but on a locked active layer `RectangleTool`/`CircleTool`/`EllipseTool` still draw while `create_object` refuses (`locked_layer`); `PolygonTool` refuses with its own sentence, and the polyline since #1259 - and the arc/bezier already - commit through an operation; the polyline's snap constraints ride inside the create step (#1259: `create_object` runs `commands_for_polyline` in one `CompoundCommand`); the Text and Callout tools place an empty annotation before its text is typed and withdraw it on cancel, while `create_text` takes the finished text. **Measured 2026-12-13 (#1258's package):** the undo-granularity drift is gone — a house is one step since #1179 (pinned by `tests/integration/test_backlog_package_workflows.py::test_drawn_house_is_one_undo_step_and_matches_create_object`), and the rectangle, ellipse and circle tools' objects serialise identically to `create_object`'s, one step each (pinned by `tests/integration/test_drawing_creation_parity.py`); the polyline now goes through the operation itself (#1259). The HANDOVER is still counted for `RectangleTool`, `CircleTool`, `EllipseTool`, `PolygonTool` (its ridge-bearing branch calls `add_item` with the linked ridge) and `ArcTool`'s straight-line fallback: each builds its item and calls `CanvasView.add_item`, which is this group-D row. `PolygonTool` refuses a locked layer itself, and `BezierTool`/`ArcTool`/`PolylineTool` commit through operations. Routing it means replacing each tool's live item with a spec round-trip mid-gesture; that is an owner decision on #1258, not something this package took.
+- `ui/canvas/canvas_view.py` (`add_item`, `add_cancellable_item`) with the drawing tools' Return/Enter and Text/Callout Esc keys: **Routed (#1258)** for `RectangleTool`, `CircleTool`, `EllipseTool`, `PolygonTool` and `ArcTool`'s collinear fallback - each calls `create_object`; `add_item` / `add_cancellable_item` share `create_object`'s command helpers so the construction and push left `canvas_view.py`. The polyline commits through `create_object` with its snap constraints (#1259); the plant drop uses `place_plant` (#1179). The Text and Callout tools' empty-placement cancellation and Esc keys remain the annotation owner decision (`create_text` takes the finished text).
 - `ui/canvas/canvas_view.py:2725, 2726` (`_create_plant_item_at_scene_pos`, the plant drop): **Routed (#1179)**: now calls the `place_plant` operation (`ui/operations/objects.py`), lowering G1 in `canvas_view.py` and unifying gallery/Plant Lists drops with the `place_plant` MCP tool.
 - `core/auto_constraint.py:108, 117` (`emit_for_polyline`): **Routed (#1259)**: part of drawing a polyline, with no conflict scan and no solve (the vertex sits on the snap point). `commands_for_polyline` builds the commands and `create_object` runs them with the create in ONE `CompoundCommand`; the regression test measured depth 2 before the change and 1 after.
 
@@ -440,10 +445,10 @@ Moved here by group B3 (#826; owner decision items, the agent's call under the a
 - `services/soil_service.py:381` G2 `ProjectManager.set_soil_test_history` in `SoilService.add_record`: service internal
 - `ui/canvas/arrange.py:143` G1 `ArrangeItemsCommand` in `build_arrange_command`: shared builder (arrange_object(s))
 - `ui/canvas/canvas_view.py:1140` G2 `ProjectManager.restore_dirty` in `CanvasView.discard_cancellable_placement`: cancelled placement restores the dirty flag
-- `ui/canvas/canvas_view.py:4335` G1 `execute` in `CanvasView._finalize_drag_move`: live drag
-- `ui/canvas/canvas_view.py:4429` G1 `execute` in `CanvasView._update_plant_bed_relationships`: live drag (bed links at release)
-- `ui/canvas/canvas_view.py:5729` G1 `execute` in `CanvasView._finish_drill_down_drag`: live drag
-- `ui/canvas/canvas_view.py:5730` G1 `MoveItemsCommand` in `CanvasView._finish_drill_down_drag`: live drag
+- `ui/canvas/canvas_view.py:4335` G1 `execute` in `CanvasView._finalize_drag_move`: live drag. **Routed (#1256):** a lone object drag restores the start and calls `move_object`; a multi-selection drag commits through the shared `move_command` builder and `execute_combined` (reached by the move operations).
+- `ui/canvas/canvas_view.py:4429` G1 `execute` in `CanvasView._update_plant_bed_relationships`: live drag (bed links at release). **Routed (#1256):** runs each `bed_link_command` through `execute_combined`.
+- `ui/canvas/canvas_view.py:5729` G1 `execute` in `CanvasView._finish_drill_down_drag`: live drag. **Routed (#1256):** the focused member's drag calls `move_object` (scene delta, `clamp_to_canvas=False`).
+- `ui/canvas/canvas_view.py:5730` G1 `MoveItemsCommand` in `CanvasView._finish_drill_down_drag`: live drag. **Routed (#1256)**, as above.
 - `ui/canvas/drag_constraints.py:549` G1 `MultiVertexMoveCommand` in `DragConstraints._enforce_after_vertex_drag`: live drag. **Routed (#1257):** `_enforce_after_vertex_drag` now calls `commit_vertex_drag` → `set_vertex`; the construction and push are gone.
 - `ui/canvas/drag_constraints.py:554` G1 `register_applied_with_membership` in `DragConstraints._enforce_after_vertex_drag`: live drag. **Routed (#1257):** as above.
 - `ui/canvas/geometry_apply.py:436` G1 `MoveVertexCommand` in `build_move_vertex_command`: shared builder (set_vertex)
@@ -476,8 +481,8 @@ Moved here by group B3 (#826; owner decision items, the agent's call under the a
 - `ui/object_property_apply.py:1035` G1 `ChangePropertyCommand` in `lifetime_date_command`: G3 applicator
 - `ui/object_property_apply.py:1045` G1 `ChangePropertyCommand` in `reference_point_command`: G3 applicator
 - `ui/panels/properties_panel.py:2186` G1 `register_applied` in `PropertiesPanel._on_text_content_commit`: live edit registered at commit
-- `ui/panels/properties_panel.py:2883` G1 `ResizeItemCommand` in `PropertiesPanel._on_dimension_changed`: live edit registered at commit
-- `ui/panels/properties_panel.py:2889` G1 `register_applied` in `PropertiesPanel._on_dimension_changed`: live edit registered at commit
+- `ui/panels/properties_panel.py:2883` G1 `ResizeItemCommand` in `PropertiesPanel._on_dimension_changed`: live edit registered at commit. **Routed (#1255):** the Size fields run `resize_object(panel_edit=True)`; the panel keeps its anchor and live-constraint solve in the operation's one step (`resize_detached_item` for loose test items).
+- `ui/panels/properties_panel.py:2889` G1 `register_applied` in `PropertiesPanel._on_dimension_changed`: live edit registered at commit. **Routed (#1255)**, as above.
 - `ui/panels/properties_panel.py:2966` G1 `register_applied` in `PropertiesPanel._on_name_commit`: live edit registered at commit
 - `ui/plant_details_apply.py:125` G1 `PlantInstanceEditCommand` in `_instance_edit`: shared builder (set_plant_details)
 - `ui/plant_details_apply.py:201` G1 `CompoundCommand` in `plant_details_command`: shared builder (set_plant_details)
@@ -619,8 +624,9 @@ routed in this package.
 
 ### g7_v2 (P1-11, widened G7 replacing `g7`)
 G7 now counts the 14 added input signals and the five widget event overrides
-(`declare_event`). The ten view-only declarations are recorded in §8.38; the
-keys below remain counted for a later routing issue.
+(`declare_event`). The nine view-only declarations are recorded in §8.38; the
+keys below remain counted for a later routing issue. (`connect:valueChanged` fell 13 to 11
+when #1267's two scrollbar connections were declared with `bind_signal`.)
 
 - `add_action_text`: 0
 - `connect:activated`: 0
@@ -649,7 +655,7 @@ keys below remain counted for a later routing issue.
 - `connect:timeChanged`: 0
 - `connect:toggled`: 2
 - `connect:triggered`: 1
-- `connect:valueChanged`: 13
+- `connect:valueChanged`: 11
 - `event:CalloutItem.mouseDoubleClickEvent`: 1
 - `event:CanvasView.dropEvent`: 1
 - `event:CanvasView.mouseDoubleClickEvent`: 1

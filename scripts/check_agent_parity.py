@@ -917,6 +917,7 @@ def _validate_baseline(
         errors.append(f"{BASELINE}: schema_version must be 1")
     commands = tree.command_classes()
     surfaces = {surface.name: surface for surface in SURFACES}
+    flat_keys = _flat_write_keys(tree)
     sections: dict[str, dict[str, int]] = {}
     for section in SECTIONS:
         values = data.get(section)
@@ -937,7 +938,7 @@ def _validate_baseline(
                     "(a count of zero is removed, not kept)"
                 )
                 continue
-            if not _known_key(section, key, commands, surfaces, tree):
+            if not _known_key(section, key, commands, surfaces, tree, flat_keys):
                 errors.append(
                     f"{BASELINE}: {section}.{key} names nothing that exists any more; "
                     "lower the baseline with --update-baseline"
@@ -963,10 +964,10 @@ def _flat_write_keys(tree: Tree) -> set[str]:
 
 def _known_key(
     section: str, key: str, commands: Mapping[str, object], surfaces: Mapping[str, Surface],
-    tree: Tree,
+    tree: Tree, flat_keys: set[str] | None = None,
 ) -> bool:
     if section == "G2_flat_writes":
-        return key in _flat_write_keys(tree)
+        return key in (flat_keys if flat_keys is not None else _flat_write_keys(tree))
     if section == "G1_constructions":
         return key in commands
     if section == "G1_stack_calls":
@@ -1365,6 +1366,8 @@ ALLOW_LISTS: tuple[tuple[str, str], ...] = (
     ("scripts/agent_parity_sources.py", "FOREIGN_RECEIVERS"),
     ("scripts/agent_parity_sources.py", "NOT_STORE_MODULES"),
     ("scripts/agent_parity_sources.py", "SURFACES"),
+    ("scripts/agent_parity_sources.py", "TRANSIENT_ATTR_PREFIXES"),
+    ("scripts/agent_parity_sources.py", "COMMAND_LIFECYCLE"),
     ("scripts/agent_parity_gui_sources.py", "GUI_ONLY_BY_DESIGN"),
 )
 

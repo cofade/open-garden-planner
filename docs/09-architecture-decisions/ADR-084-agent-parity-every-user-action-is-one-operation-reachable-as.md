@@ -352,9 +352,8 @@ itself. It makes forgetting impossible; it cannot prove the declaration true.
 - **Decided by name, not type.** A `valueChanged` of an animation is counted (an accepted
   over-count). `addAction(x)` counts unless `x` reads as an existing action (a local bound to
   `QAction(...)`, `bind_action(...)` or `addAction(...)`, or a name containing `action`,
-  starting `act_` or ending `shortcut`). Known holes: an aliased import (`QAction as A`), a
-  signal kept in a variable before `.connect`, and a custom signal that re-emits a click (the
-  click inside the widget is counted where it is connected).
+  starting `act_` or ending `shortcut`). The complete, current list of known holes is
+  section 8.38's "Known holes" paragraph; it is not restated here.
 - **Operation names.** A test checks every `op=` against `core.operations.OPERATIONS` (and that
   the scanner's own source read of the `@operation` decorators agrees with it); the helpers do
   not look the registry up at run time, so a menu never fails to build over it.
@@ -2243,7 +2242,7 @@ and the measured numbers remain on #1176 for a PR that carries the label or a ne
   refusal in `tests/parity/scenarios/network.py`.
 
 
-## ADR-084 addendum: widened parity scans and the Properties Position field (#1176, #1255)
+## ADR-084 addendum: widened parity scans and the panel/drawing/drag routes (#1176, #1255, #1256, #1258)
 
 **Widened scans, under new section names (owner decision, 2026-12-13).** A widened scan
 does not raise an existing baseline section: it writes its counts under a new section
@@ -2257,7 +2256,7 @@ the old section is removed. Two scans landed under that rule:
   `doubleClicked`), and G7 now counts overrides of `mousePressEvent`,
   `mouseReleaseEvent`, `mouseDoubleClickEvent`, `dropEvent` and `wheelEvent`. The new
   `declare_event("Class.method", op=... | view_only=...)` in `ui/operations/binding.py`
-  declares an event override; the ten obviously view-only handlers (canvas wheel zoom,
+  declares an event override; the nine obviously view-only handlers (canvas wheel zoom,
   minimap press/release, calibration points, ignored date-field wheel, wipe line, Gantt
   row selection, gallery thumbnail press, panel header pin) are declared, and every
   data-changing handler stays counted in `g7_v2`.
@@ -2279,12 +2278,50 @@ the old section is removed. Two scans landed under that rule:
   listed; adding names to `GUI_ONLY_KWARGS` needs the owner's label in PR mode, so that
   growth remains on #1176 for an owner-labelled PR.
 
-**Properties panel Position routing (#1255).** The Position fields call
+**Properties panel Position and Size routing (#1255).** The Position fields call
 `set_object_position(..., frame="geometric_top_left")` through the item's context. The
 operation derives the delta from the geometric frame's top-left in scene coordinates and
 runs the same shared move orchestration as the tool and a drag (bed children carried,
 plant relinked, constraints solved, canvas clamp), one undo step; the refusal texts and
-`fixed` handling are unchanged. Size/align and live edits stay group D as recorded; `G1
-constructions` fell by two keys and `G1_stack_calls.execute` by two. Pinned by
-`tests/integration/test_properties_position_routing.py` and the existing constrained GUI
-matrix.
+`fixed` handling are unchanged. The Size fields call `resize_object(..., panel_edit=True)`
+- the panel keeps its own anchor (round items hold their centre; boxes grow from the local
+origin) and its looser live-constraint solve, while sharing the operation's builders,
+`ResizeItemCommand` and one undo step. `panel_edit` is deliberately outside
+`GUI_ONLY_KWARGS` (allow-list growth needs the owner's label), so
+`tests/unit/test_agent_parity_tools.py::test_no_tool_passes_the_panel_only_resize_keyword`
+guards that no tool passes it. Live edits Name/diameter/width/height/radii stay group D as
+recorded. Pinned by `tests/integration/test_properties_position_routing.py`, the
+constrained GUI matrix and `tests/ui/test_properties_panel.py`.
+
+**Drawing tools through `create_object` (#1258).** `RectangleTool`, `CircleTool`,
+`EllipseTool` and `PolygonTool` finish through `create_object` (the arc tool's collinear
+fallback too), so the house's linked ridge and a plant's category/date/permaculture layer
+ride in the one create step and a locked active layer refuses like the agent. The circle
+tool's gallery category crosses as a drawing-tool-only optional parameter
+(`plant_category`), guarded by the sibling test. `CanvasView.add_item` and
+`add_cancellable_item` build and execute through `create_object`'s shared command helpers
+(`build_create_command` / `commit_create_command`); text/callout cancellation remains the
+annotation owner decision. Pinned by `tests/integration/test_drawing_creation_parity.py`
+and `tests/integration/test_backlog_package_workflows.py`.
+
+**Drag and drill-down moves through `move_object` (#1256).** A lone object drag and both
+the drill-down nudge and body drag call `move_object` operation after restoring the drag
+start; the operation maps the scene delta into the member's group frame (PF-CAN-70) and
+carries the member's bed children with the member's net scene delta. The drill-down arrow
+keys declare `op="move_object"`. `clamp_to_canvas=False` is the drag's own optional keyword
+(guarded like `panel_edit`), so a rotated member whose scene box is partly past an edge
+still lands at its scene delta. A multi-selection drag keeps its live preview and shared
+per-item deltas, then commits through `move_command` and `execute_combined` (both reached
+by `move_object`/`move_objects`), so no `execute` remains outside `ui/operations/`.
+Pinned by `tests/integration/test_move_shared_body.py` (the drill-down nudge and agent
+move end alike), `tests/integration/test_group_drill_down.py` and the bed-membership /
+reference-point drag suites.
+
+**Measured baseline (2026-12-15, after the package).** G1 constructions outside
+`ui/operations/` fell 29 -> 25 (`CreateItemCommand`, `MoveItemsCommand` and
+`ResizeItemCommand` are zero); `G1_stack_calls.execute` fell 2 -> 0 and `register_applied`
+8 -> 7; the only remaining `G1_operation_sites` key is
+`ui/operations/records.py::journal_delete_commands::DeleteJournalNoteCommand` (the
+`register_live_edit_with_solve`, `bed_link_command` and `execute_combined` helpers are
+reached by the operations now). No existing baseline key rose and the PR-mode
+`--exemptions-vs-base` passes with no labels.

@@ -2965,28 +2965,3 @@ the #806 twilight tests), `test_scene3d_weather.py` (the occlusion's share of th
 `test_scene3d_particles.py`; render tier `test_view3d_looks_render.py`
 (`test_the_small_examples_fade_monotonically_through_twilight`, the bench dusk gate).
 PF-L3D-51, PF-L3D-53.
-
-
-## ADR-059 addendum: the opening view includes the tallest thing (#1223)
-
-**Status**: Accepted (2026-12-15, package "backlog fixes and parity gates"; the issue's
-recommended option 1).
-
-**Context.** #888's opening view framed the plan's ground alone so the plan fills the
-picture; `Bounds.height_cm` only kept an eye standing over the plan above it. A mature
-date palm (30.5 m) on the default blank plan therefore showed only its trunk in the first
-3D frame (measured visible top ~16.9 m on a 50 x 30 m plan at 16:9), and "Reset 3D View"
-returned to that crop.
-
-**Decision.** `camera.opening_pose` now keeps `OPENING_PLAN_SHOWN` (97 %) of the plan's
-ground in view **and** grows the distance, with a bisection between the ground fit and
-`frame_pose(bounds)` (which shows the whole box), until every ground sample at
-`bounds.height_cm` lies inside the frustum. The target stays the plan's ground centre,
-the eye clearance rule is unchanged, and `frame_pose` keeps its own rule for tours. For a
-tall plan the plan's share of the picture is necessarily smaller than #888's 40 % (the
-family garden's 9.5 m birch: 19.7 %; the balcony's 2.6 m wall: 11.0 %); the ground is
-still ≥ 97 % in view and the whole plan volume is visible. Tests: `tests/unit/
-test_scene3d_camera.py::TestOpeningView::test_a_tall_palms_crown_is_in_the_opening_view`,
-the updated share test (distance at most the height-inclusive frame, closer pose fails
-either the ground share or the top fit), and the unchanged `test_scene3d_look.py` fog
-checks (flat/ground-only camera cases).

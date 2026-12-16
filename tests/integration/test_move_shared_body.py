@@ -93,6 +93,47 @@ def test_a_dragged_plant_relinks_to_the_bed_it_lands_in(window: GardenPlannerApp
     assert plant.parent_bed_id == bed.item_id and plant.pos() == start
 
 
+def test_a_drill_down_nudge_is_one_step_and_matches_move_object(window: GardenPlannerApp) -> None:
+    """#1256: the focused member's arrow-key nudge runs move_object, one undo step."""
+    first = RectangleItem(0, 0, 100, 100, layer_id=window.canvas_scene.active_layer.id)
+    second = RectangleItem(200, 0, 100, 100, layer_id=window.canvas_scene.active_layer.id)
+    view = window.canvas_view
+    for item in (first, second):
+        window.canvas_scene.addItem(item)
+        item.setSelected(True)
+    view.group_selected()
+    group = first.parentItem()
+    assert group is not None
+    window.canvas_scene.clearSelection()
+    group.setSelected(True)
+    view.begin_group_drill_down(first)
+    start = QPointF(first.scenePos())
+    group_before = QPointF(group.pos())
+    depth = view.command_manager.undo_depth
+    view._move_selected_items(
+        QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
+    )
+    gui_end = QPointF(first.scenePos())
+    assert gui_end.x() > start.x()
+    assert group.pos() == group_before, "the group itself did not move"
+    assert view.command_manager.undo_depth == depth + 1
+    view.command_manager.undo()
+    assert first.scenePos() == start
+
+    result = call_op(
+        window,
+        "move_object",
+        item_id=str(first.item_id),
+        dx=gui_end.x() - start.x(),
+        dy=gui_end.y() - start.y(),
+    )
+    assert result["action"] == "move"
+    assert first.scenePos() == pytest.approx(gui_end, abs=1e-6)
+    assert view.command_manager.undo_depth == depth + 1
+    view.command_manager.undo()
+    assert first.scenePos() == start
+
+
 def test_the_agent_move_gives_the_same_outcome(window: GardenPlannerApp) -> None:
     bed, plant = _planted_bed(window)
     other = _bed(window, 1000)

@@ -85,21 +85,36 @@ class EllipseTool(BaseTool):
         snapped_pos = self._view.snap_point(scene_pos)
         rect = self._calculate_rect(self._start_point, snapped_pos, event)
         if rect.width() > 1 and rect.height() > 1:
-            from open_garden_planner.ui.canvas.items import EllipseItem
-            scene = self._view.scene()
-            layer_id = scene.active_layer.id if hasattr(scene, 'active_layer') and scene.active_layer else None
-            item = EllipseItem(
-                rect.x(),
-                rect.y(),
-                rect.width(),
-                rect.height(),
-                object_type=self._object_type,
-                layer_id=layer_id,
-            )
-            self._view.add_item(item, "ellipse")
+            self._create_ellipse(rect)
 
         self._reset_state()
         return True
+
+    def _create_ellipse(self, rect: QRectF) -> None:
+        """Create the finished ellipse through ``create_object`` (#1258)."""
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.objects import create_object
+
+        from .base_tool import creation_refusal_text
+
+        try:
+            create_object(
+                self._view.operation_context,
+                object_type=self._object_type.name,
+                x=rect.center().x(),
+                y=rect.center().y(),
+                width=rect.width(),
+                height=rect.height(),
+                radius=None,
+                name=None,
+                species=None,
+            )
+        except OperationRefused as refused:
+            text = creation_refusal_text(refused.code)
+            if text:
+                self._view.set_status_message(text)
+        except ValueError:
+            pass
 
     def key_press(self, event: QKeyEvent) -> bool:
         from open_garden_planner.ui.operations.binding import declare_key
@@ -149,18 +164,7 @@ class EllipseTool(BaseTool):
             self._view.scene().removeItem(self._preview_item)
             self._preview_item = None
         if w > 1 and h > 1:
-            from open_garden_planner.ui.canvas.items import EllipseItem
-
-            scene = self._view.scene()
-            layer_id = (
-                scene.active_layer.id
-                if hasattr(scene, "active_layer") and scene.active_layer
-                else None
-            )
-            item = EllipseItem(
-                x, y, w, h, object_type=self._object_type, layer_id=layer_id
-            )
-            self._view.add_item(item, "ellipse")
+            self._create_ellipse(QRectF(x, y, w, h))
         self._reset_state()
         return True
 

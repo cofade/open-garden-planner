@@ -127,6 +127,35 @@ def test_no_tool_passes_the_polyline_only_snap_contexts() -> None:
     assert all("snap_contexts" not in call.keywords for call in calls), (
         "a tool passes create_object's GUI-only snap_contexts"
     )
+    assert all("plant_category" not in call.keywords for call in calls), (
+        "a tool passes create_object's GUI-only plant_category"
+    )
+
+
+def test_no_tool_passes_the_panel_only_resize_keyword() -> None:
+    """#1255: ``panel_edit`` is the Properties panel's reach, never an agent's.
+
+    Like ``snap_contexts`` it sits outside ``GUI_ONLY_KWARGS`` because growing that
+    list needs the owner's allow-list label (#1177 P2 #5); G4 allows an unlisted
+    optional parameter, so this test is the guard that no tool passes it.
+    """
+    surface = g4.scan_surface(REPO)
+    calls = [
+        call for handler in surface.tools() for call in handler.calls
+        if call.operation == "resize_object"
+    ]
+    assert calls, "no tool reaches resize_object"
+    assert all("panel_edit" not in call.keywords for call in calls), (
+        "a tool passes resize_object's GUI-only panel_edit"
+    )
+    move_calls = [
+        call for handler in surface.tools() for call in handler.calls
+        if call.operation == "move_object"
+    ]
+    assert move_calls, "no tool reaches move_object"
+    assert all("clamp_to_canvas" not in call.keywords for call in move_calls), (
+        "a tool passes move_object's GUI-only clamp_to_canvas"
+    )
 
 
 def test_an_operation_without_a_tool_fails(copy: Path) -> None:

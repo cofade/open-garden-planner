@@ -17,11 +17,11 @@ is pinned by
 and to the plain (non-plant) object types, which is where a quiet divergence would
 otherwise survive.
 
-Two construction paths still exist for these shapes, and that is on purpose: routing
-every tool through ``create_object`` would replace each tool's live item with a spec
-round-trip mid-gesture. What must not drift is the RESULT - one object, one undo step,
-identical stored geometry - and that is what this file asserts. The audit row records the
-handover as the group-D state (#1258), not as routed.
+The drawing tools now commit through ``create_object`` (#1258): the live preview stays
+local to the tool, and the finished shape is built by the same operation the agent's tool
+runs. This file still pins the result the routing must preserve - one object, one undo
+step, identical stored geometry - and adds the locked-layer refusal the old handover
+lacked. The audit row records the handover as routed (#1258).
 """
 
 from __future__ import annotations
@@ -218,3 +218,41 @@ def test_a_drawn_shape_matches_create_object(shape: str, qtbot: Any) -> None:
     manager.undo()
     assert drawn[0].scene() is None
     assert manager.undo_depth == depth
+
+
+@pytest.mark.parametrize("shape", ["rectangle", "ellipse", "circle"])
+def test_a_drawing_tool_on_a_locked_layer_goes_through_create_object(
+    shape: str, qtbot: Any
+) -> None:
+    """#1258: the routed tools refuse a locked layer like create_object, with no step."""
+    case = CASES[shape]
+    scene, view, manager, _ctx, _project = _canvas(qtbot)
+    tool = case.tool(view, case.object_type)
+    scene.active_layer.locked = True
+    said: list[str] = []
+    view.status_message.connect(said.append)
+    depth = manager.undo_depth
+    case.drive(tool, case.start, case.end)
+    assert manager.undo_depth == depth
+    assert not [
+        item for item in scene.items()
+        if getattr(item, "object_type", None) == case.object_type
+    ]
+    assert said and "locked" in said[-1].lower()
+
+
+def test_the_polygon_tool_commits_through_create_object(qtbot: Any) -> None:
+    """#1258: the polygon tool (house ridge included) now commits via the operation."""
+    from open_garden_planner.core.tools.polygon_tool import PolygonTool
+
+    scene, view, manager, _ctx, _project = _canvas(qtbot)
+    tool = PolygonTool(view, ObjectType.HOUSE)
+    depth = manager.undo_depth
+    for point in (QPointF(200, 200), QPointF(600, 200), QPointF(600, 500), QPointF(200, 500)):
+        tool.mouse_press(_mouse(QMouseEvent.Type.MouseButtonPress), point)
+    tool._close_polygon()
+    assert manager.undo_depth == depth + 1
+    houses = [i for i in scene.items() if getattr(i, "object_type", None) == ObjectType.HOUSE]
+    ridges = [i for i in scene.items() if getattr(i, "object_type", None) == ObjectType.ROOF_RIDGE]
+    assert len(houses) == 1 and len(ridges) == 1
+    assert houses[0].metadata.get("ridge_item_id") == str(ridges[0].item_id)

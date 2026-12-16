@@ -1,6 +1,6 @@
 """Circle drawing tool."""
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import QT_TR_NOOP, QCoreApplication, QLineF, QPointF, Qt
 from PyQt6.QtGui import QBrush, QColor, QKeyEvent, QMouseEvent, QPen
@@ -12,7 +12,6 @@ from .base_tool import BaseTool, ToolType
 from .preview_z import PREVIEW_Z_FILL, PREVIEW_Z_LINE
 
 if TYPE_CHECKING:
-    from open_garden_planner.core.plant_renderer import PlantCategory
     from open_garden_planner.ui.canvas.canvas_view import CanvasView
 
 
@@ -170,21 +169,36 @@ class CircleTool(BaseTool):
         # Create final circle if it has a meaningful radius
         if radius > 1:  # Minimum radius in cm
             from open_garden_planner.core.object_types import is_plant_type
-            from open_garden_planner.ui.canvas.items import CircleItem
-            from open_garden_planner.ui.plant_creation import build_plant
+            from open_garden_planner.core.operations import OperationRefused
+            from open_garden_planner.ui.operations.objects import create_object
 
-            scene = self._view.scene()
-            if is_plant_type(self._object_type):
-                item = build_plant(
-                    scene, self._center_point, self._object_type, radius,
-                    species_name=self._plant_species, plant_category=cast("PlantCategory | None", self._plant_category),
-                    auto_assign=self._view.auto_assign_permaculture_layers,
+            from .base_tool import creation_refusal_text
+
+            is_plant = is_plant_type(self._object_type)
+            category = None
+            if is_plant and self._plant_category is not None:
+                category = getattr(
+                    self._plant_category, "name", str(self._plant_category)
                 )
-            else:
-                layer_id = scene.active_layer.id if scene.active_layer else None
-                item = CircleItem(self._center_point.x(), self._center_point.y(), radius,
-                                  object_type=self._object_type, layer_id=layer_id)
-            self._view.add_item(item, "circle")
+            try:
+                create_object(
+                    self._view.operation_context,
+                    object_type=self._object_type.name,
+                    x=self._center_point.x(),
+                    y=self._center_point.y(),
+                    width=None,
+                    height=None,
+                    radius=radius,
+                    name=None,
+                    species=(self._plant_species or None) if is_plant else None,
+                    plant_category=category,
+                )
+            except OperationRefused as refused:
+                text = creation_refusal_text(refused.code)
+                if text:
+                    self._view.set_status_message(text)
+            except ValueError:
+                pass
 
         self._reset_state()
 

@@ -46,6 +46,110 @@ def get_geometry(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
     )
 
 
+def _panel_resize_command(
+    item: Any,
+    *,
+    width: float | None,
+    height: float | None,
+    radius: float | None,
+) -> tuple[dict[str, Any], dict[str, Any], Command]:
+    """Build the Properties panel's numeric-entry resize command (#1255).
+
+    The panel keeps its long-standing anchor policy: round items hold their centre,
+    rectangles and ellipses grow from their local origin. This helper is shared with
+    ``resize_object(panel_edit=True)`` so the panel's numeric fields and the agent's
+    tool run the same geometry and command code.
+    """
+    import math
+
+    from open_garden_planner.core.commands import ResizeItemCommand
+    from open_garden_planner.ui.canvas.geometry_apply import (
+        apply_rect_like_geometry,
+        build_circle_resize,
+        build_rect_resize,
+        is_round_like,
+    )
+
+    if is_round_like(item):
+        diameter = (radius * 2.0) if radius is not None else width
+        if diameter is None or not math.isfinite(diameter) or diameter <= 0:
+            raise ValueError("a round item needs a positive diameter")
+        old_geometry, new_geometry = build_circle_resize(item, diameter)
+    else:
+        current = item.rect()
+        new_width = current.width() if width is None else width
+        new_height = current.height() if height is None else height
+        if not (
+            math.isfinite(new_width)
+            and math.isfinite(new_height)
+            and new_width > 0
+            and new_height > 0
+        ):
+            raise ValueError("a box item needs positive width and height")
+        old_geometry, new_geometry = build_rect_resize(item, new_width, new_height)
+    command = ResizeItemCommand(
+        item, old_geometry, new_geometry, apply_rect_like_geometry
+    )
+    return old_geometry, new_geometry, command
+
+
+def _finish_panel_resize(
+    item: Any,
+    new_geometry: dict[str, Any],
+    command: Command,
+    *,
+    command_manager: Any,
+    scene: Any,
+    solve: bool,
+) -> None:
+    """Apply the panel's live resize and register its one step (#1255)."""
+    from open_garden_planner.ui.canvas.geometry_apply import apply_rect_like_geometry
+
+    apply_rect_like_geometry(item, new_geometry)
+    if scene is None:
+        if command_manager is not None:
+            command_manager.register_applied(command)
+        return
+    if solve:
+        from open_garden_planner.ui.operations.constrained import (
+            register_live_edit_with_solve,
+        )
+
+        register_live_edit_with_solve(command_manager, scene, item, command)
+    elif command_manager is not None:
+        command_manager.register_applied(command)
+    update = getattr(scene, "update", None)
+    if callable(update):
+        update()
+
+
+def resize_detached_item(
+    item: Any,
+    *,
+    width: float | None,
+    height: float | None,
+    radius: float | None,
+    command_manager: Any = None,
+) -> None:
+    """Resize a loose panel item (not in a plan scene) through the shared builder.
+
+    The Properties panel tests and a panel built on its own can show an item in no
+    scene; there is no operation context to resolve it through, so the same builders
+    and ``ResizeItemCommand`` the operation uses run directly (#1255).
+    """
+    _old, new_geometry, command = _panel_resize_command(
+        item, width=width, height=height, radius=radius
+    )
+    _finish_panel_resize(
+        item,
+        new_geometry,
+        command,
+        command_manager=command_manager,
+        scene=None,
+        solve=False,
+    )
+
+
 @operation(domain="geometry", effect="plan_write", gate="write_token")
 def resize_object(
     ctx: OpContext,
@@ -54,6 +158,7 @@ def resize_object(
     width: float | None,
     height: float | None,
     radius: float | None,
+    panel_edit: bool = False,
 ) -> dict[str, Any]:
     """Main-thread body of ``resize_object`` — one undoable step (US-D2.2).
 
@@ -64,6 +169,13 @@ def resize_object(
     and the copies had already drifted (the panel's never re-pinned
     ``transformOriginPoint``, so a rotated item jumped — see section 11.4).
     A third copy for the agent would have been a third chance to drift.
+
+    ``panel_edit`` is the Properties panel's own reach (#1255): it keeps the panel's
+    live-edit semantics (top-left anchoring for boxes, the looser constrained path and
+    its single-step live solve). It is deliberately not in ``GUI_ONLY_KWARGS`` (
+    adding a keyword there needs the owner's allow-list label, #1177 P2 #5), so the
+    guard is
+    ``tests/unit/test_agent_parity_tools.py::test_no_tool_passes_the_panel_only_resize_keyword``.
 
     Anchor policy: **the object's scene centre is preserved**, for every
     type. ``create_object`` and every read tool speak in centres, so it is
@@ -96,6 +208,32 @@ def resize_object(
 
 
     item = resolve_item(ctx, item_id, allow_group_member=True, include_curves=True)
+    if panel_edit:
+        _old, new_geometry, command = _panel_resize_command(
+            item, width=width, height=height, radius=radius
+        )
+        _finish_panel_resize(
+            item,
+            new_geometry,
+            command,
+            command_manager=ctx.command_manager,
+            scene=ctx.scene,
+            solve=True,
+        )
+        cx, cy = item_center(ctx, item)
+        rect = item.rect()
+        is_round = is_round_like(item)
+        return {
+            "item_id": item_id,
+            "action": "resize",
+            "undo_description": command.english_description,
+            "x": cx,
+            "y": cy,
+            "width": None if is_round else rect.width(),
+            "height": None if is_round else rect.height(),
+            "radius": (rect.width() / 2.0) if is_round else None,
+            "moved_objects": [],
+        }
     type_name = object_type_name(item)
     from open_garden_planner.ui.canvas.items.construction_item import (
         ConstructionCircleItem,

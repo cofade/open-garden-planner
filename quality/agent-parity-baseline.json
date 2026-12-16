@@ -59,21 +59,17 @@
     "ChangeObjectTypeCommand": 1,
     "ChangePropertyCommand": 5,
     "CompoundCommand": 4,
-    "CreateItemCommand": 2,
     "CreateItemsCommand": 1,
     "DeleteVertexCommand": 1,
     "GuildMembershipCommand": 3,
     "InsertGuildCommand": 1,
-    "MoveItemsCommand": 1,
     "MoveVertexCommand": 1,
     "PlantInstanceEditCommand": 1,
     "ReconcileBedMembershipCommand": 2,
-    "RemoveConstraintCommand": 1,
-    "ResizeItemCommand": 1
+    "RemoveConstraintCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 6,
-    "register_applied": 8
+    "register_applied": 7
   },
   "G2_writes": {
     "AppSettings.add_recent_file": 2,
@@ -106,13 +102,6 @@
   },
   "G3_constructions": {},
   "G1_operation_sites": {
-    "ui/operations/constrained.py::register_live_edit_with_solve::CompoundCommand": 1,
-    "ui/operations/constrained.py::register_live_edit_with_solve::ConstraintFollowCommand": 1,
-    "ui/operations/constrained.py::register_live_edit_with_solve::register_applied": 1,
-    "ui/operations/constrained.py::register_live_edit_with_solve::register_applied_with_membership": 1,
-    "ui/operations/objects.py::bed_link_command::SetParentBedCommand": 1,
-    "ui/operations/objects.py::execute_combined::CompoundCommand": 1,
-    "ui/operations/objects.py::execute_combined::execute": 1,
     "ui/operations/records.py::journal_delete_commands::DeleteJournalNoteCommand": 1
   },
   "G2_operation_sites": {},
@@ -243,7 +232,7 @@
     "connect:toggled": 2,
     "connect:activated": 0,
     "connect:currentIndexChanged": 7,
-    "connect:valueChanged": 13,
+    "connect:valueChanged": 11,
     "connect:editingFinished": 5,
     "connect:stateChanged": 1,
     "connect:textEdited": 0,
