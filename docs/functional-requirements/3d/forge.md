@@ -110,8 +110,8 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   `scripts/measure_plant_forge_shape.py` measures every recipe at the three seeds and all
   LODs, grouped by resolved archetype, and the six tree controls at seed 303; the original
   52-mound baseline at 80/40/303 LOD0 records 19 distinct position digests and the climber
-  baseline three per comparison (updated counts after #947's two recipes are in
-  `quality/forge-control/summary-v1.json`). `scripts/render_plant_forge_shots.py` renders
+  baseline three per comparison (updated counts after #947's two recipes, including its
+  two rosette digests, are in `quality/forge-control/summary-v1.json`). `scripts/render_plant_forge_shots.py` renders
   equal-size above / path / 45° colour, silhouette and fixed-crop PNGs with fixed cameras,
   sun, date, preset and plain-backdrop digests, recording actual LOD and forged count.
   `tests/integration/view3d_forge_live_driver.py` drives `ForgeWorker.update_camera` through
@@ -119,8 +119,9 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   `scripts/benchmark_forge_control.py` runs a warm-up pair plus at least five alternating
   base/candidate pairs on one adapter/resolution and writes the versioned numeric summary
   and #1229 cost table (`quality/forge-control/summary-v1.json`, `cost-table-v1.md`), with
-  untested hardware and visible frame gaps marked explicitly. The normal board and
-  production scene are unchanged. Pinned by `tests/unit/test_board_forge_path.py` and
+  untested hardware marked explicitly; the RTX 4070 baseline records active-display
+  visible frame gaps (`presented`, not readback). The normal board and production scene
+  are unchanged. Pinned by `tests/unit/test_board_forge_path.py` and
   `tests/integration/test_forge_control.py`.
 - **FR-3D-FORGE-10** (#1232): A plant's seasonal budget is protected before any extra
   branch/leaf detail is allocated. `core/plant_forge/budget.py` splits prediction from

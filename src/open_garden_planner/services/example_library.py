@@ -18,6 +18,14 @@ def user_templates_dir() -> Path:
     return path
 
 
+def existing_user_templates_dir() -> Path | None:
+    """The user's templates folder when it exists; never creates the library folder."""
+    from open_garden_planner.models import storage_paths
+
+    path = storage_paths.get_library_dir() / "templates"
+    return path if path.is_dir() else None
+
+
 @dataclass(frozen=True)
 class ExampleEntry:
     path: Path

@@ -174,6 +174,13 @@ class CustomPlantsDialog(QDialog):
         ctx = library_context(self, plant_library=real)
         failed = False
         committed = False
+        last_detail = ""
+        notified = False
+        from open_garden_planner.ui.library_actions import (
+            _library_write_error_detail,
+            handle_library_refusal,
+        )
+
         self._commit_in_progress = True
         try:
             for staged_id, plant in created:
@@ -182,7 +189,10 @@ class CustomPlantsDialog(QDialog):
                         ctx, fields=plant.to_dict(), trusted=True,
                     )
                 except OperationRefused as refused:
-                    logger.warning("Custom plant commit refused: %s", refused)
+                    last_detail = _library_write_error_detail(refused.__cause__, self.window())
+                    if not committed:
+                        notified = handle_library_refusal(refused, self)
+                    logger.warning("Custom plant commit refused: %s", refused.code)
                     failed = True
                     break
                 self._committed_creations[staged_id] = str(result["plant_id"])
@@ -194,7 +204,10 @@ class CustomPlantsDialog(QDialog):
                             ctx, plant_id=plant_id, fields=plant.to_dict(), trusted=True,
                         )
                     except OperationRefused as refused:
-                        logger.warning("Custom plant commit refused: %s", refused)
+                        last_detail = _library_write_error_detail(refused.__cause__, self.window())
+                        if not committed:
+                            notified = handle_library_refusal(refused, self)
+                        logger.warning("Custom plant commit refused: %s", refused.code)
                         failed = True
                         break
                     self._committed_changes.add(plant_id)
@@ -204,7 +217,10 @@ class CustomPlantsDialog(QDialog):
                     try:
                         library_operations.delete_custom_plant(ctx, plant_id=plant_id)
                     except OperationRefused as refused:
-                        logger.warning("Custom plant commit refused: %s", refused)
+                        last_detail = _library_write_error_detail(refused.__cause__, self.window())
+                        if not committed:
+                            notified = handle_library_refusal(refused, self)
+                        logger.warning("Custom plant commit refused: %s", refused.code)
                         failed = True
                         break
                     self._forget_creation_for(plant_id)
@@ -213,15 +229,21 @@ class CustomPlantsDialog(QDialog):
             self._commit_in_progress = False
 
         if failed:
-            QMessageBox.warning(
-                self,
-                self.tr("Could not save custom plants"),
-                self.tr(
-                    "Some changes were saved, but the rest could not be saved."
-                ) if committed else self.tr(
-                    "The custom plant library could not be changed. Nothing was saved."
-                ),
-            )
+            if committed:
+                QMessageBox.warning(
+                    self,
+                    self.tr("Could not save custom plants"),
+                    self.tr("Some changes were saved, but the rest could not be saved.")
+                    + (f"\n\n{last_detail}" if last_detail else ""),
+                )
+            elif not notified:
+                QMessageBox.warning(
+                    self,
+                    self.tr("Could not save custom plants"),
+                    self.tr(
+                        "The custom plant library could not be changed. Nothing was saved."
+                    ),
+                )
             # Some of the change may have reached the real library; the table still
             # shows the staged intent, and the next OK replays only the remainder.
             return False

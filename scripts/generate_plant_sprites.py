@@ -685,8 +685,55 @@ _KNOWN_KEYS = frozenset({
     "rib_width", "heart", "head", "head_scale", "shadow_col", "fruit",
     "fruit2", "flowers", "puffs", "clusters", "umbels", "pods", "bulb",
     # 2D-only shape keys (the 3D builder reads the shared archetype instead)
-    "barrel",
+    "barrel", "floating",
 })
+
+
+def _floating_pads(p: dict[str, str], r: float, rng: random.Random, n_out: int = 9) -> list[str]:
+    """A floating-leaf rosette (#947): round, notched lily pads lying flat on water.
+
+    Pads overlap in two loose rings around the centre; each carries a radial vein
+    fan, a lighter surface and a dark rim, distinct from the upright pointed rosette.
+    """
+    pads: list[str] = []
+    count = max(int(n_out), 4)
+    for index in range(count):
+        ring = 0 if index == 0 else (1 if index <= count * 0.55 else 2)
+        angle = 2.0 * math.pi * index / max(count - 1, 1) + rng.uniform(-0.2, 0.2)
+        if index == 0:
+            cx, cy = 50.0, 50.0
+            rx = r * 0.43
+        else:
+            dist = r * (0.40 if ring == 1 else 0.70) * rng.uniform(0.85, 1.05)
+            cx, cy = 50.0 + math.cos(angle) * dist, 50.0 + math.sin(angle) * dist
+            rx = r * (0.34 if ring == 1 else 0.27) * rng.uniform(0.88, 1.1)
+        ry = rx * rng.uniform(0.78, 0.9)
+        notch = rng.uniform(0.28, 0.42)
+        theta = rng.uniform(0.0, 2.0 * math.pi)
+        sx = cx + rx * math.cos(theta + notch)
+        sy = cy + ry * math.sin(theta + notch)
+        ex = cx + rx * math.cos(theta - notch)
+        ey = cy + ry * math.sin(theta - notch)
+        fill = mix(p["t0"], p["t1"], 0.35 + 0.3 * rng.random())
+        pads.append(
+            f'<path d="M {cx:.1f} {cy:.1f} L {sx:.1f} {sy:.1f} '
+            f'A {rx:.1f} {ry:.1f} 0 1 1 {ex:.1f} {ey:.1f} Z" '
+            f'fill="{fill}" stroke="{p["b1"]}" stroke-width="0.8"/>'
+        )
+        pads.append(
+            f'<ellipse cx="{cx - rx * 0.16:.1f}" cy="{cy - ry * 0.18:.1f}" '
+            f'rx="{rx * 0.55:.1f}" ry="{ry * 0.45:.1f}" '
+            f'fill="{lighten(p["t1"], 0.2)}" opacity="0.35"/>'
+        )
+        for spread in (-0.45, 0.0, 0.45):
+            vein = theta + math.pi + spread
+            vx = cx + rx * 0.82 * math.cos(vein)
+            vy = cy + ry * 0.82 * math.sin(vein)
+            pads.append(
+                f'<line x1="{cx:.1f}" y1="{cy:.1f}" x2="{vx:.1f}" y2="{vy:.1f}" '
+                f'stroke="{p["b1"]}" stroke-width="0.45" opacity="0.55"/>'
+            )
+    return pads
 
 
 def _barrel_cactus(
@@ -803,6 +850,8 @@ def build_sprite(name: str, cfg: dict) -> str:
         d, b = _barrel_cactus(p, key, r, cfg.get("n_out", 14))
         defs += d
         body += b
+    elif arch == "rosette" and cfg.get("floating"):
+        body += _floating_pads(p, r, rng, cfg.get("n_out", 9))
     elif arch == "rosette":
         d, b = leaf_rings(key, p, rng, r_out=r - 1, leaf_len=r * 0.5 * scale,
                           leaf_w=r * 0.3 * scale, n_out=cfg.get("n_out", 10),

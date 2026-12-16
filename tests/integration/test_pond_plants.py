@@ -93,15 +93,18 @@ class TestPondIsAPlantParentNotSoil:
 
 
 class TestPlantsInAPond:
-    def test_a_water_lily_inside_a_pond_links_to_it_and_is_not_lifted(
+    def test_a_water_lily_inside_a_pond_floats_on_the_water_surface(
         self, canvas: CanvasView
     ) -> None:
         pond = _pond(canvas)
         lily = _plant(canvas, 950.0, 700.0)
         assert lily.parent_bed_id == pond.item_id
         assert lily.item_id in pond.child_item_ids
-        # The pond has no soil surface, so the lily floats at ground level, not on soil.
-        assert _base(canvas, lily) == 0.0
+        # A ground pond's water stands 1 cm above the ground (#947).
+        assert _base(canvas, lily) == pytest.approx(1.0)
+        # A raised pond's water is min(6 cm, 25 %) below its rim.
+        pond.metadata["object_height_cm"] = 20.0
+        assert _base(canvas, lily) == pytest.approx(15.0)
 
     def test_moving_a_pond_carries_its_plant_and_undoes_in_one_step(
         self, canvas: CanvasView

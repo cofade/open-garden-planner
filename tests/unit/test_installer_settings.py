@@ -79,4 +79,3 @@ def test_an_update_runs_the_old_uninstaller_silently_before_installing() -> None
     init_end = NSI.index("FunctionEnd", init_start)
     on_init = NSI[init_start:init_end]
     assert "ExecWait '$R0 /S _?=$INSTDIR'" in on_init
-    assert on_init.index("ExecWait '$R0 /S _?=$INSTDIR'") < init_end

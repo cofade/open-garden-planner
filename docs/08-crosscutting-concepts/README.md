@@ -4626,7 +4626,7 @@ Cross-references: ADR-017 (decision rationale), `tests/integration/test_bed_cont
 
 **Update (US-C3 — containers join the soil predicate).** `is_bed_type()` is now the **soil-capable** predicate, not literally "bed": it returns true for `GARDEN_BED`, `RAISED_BED`, **and** the container types `CONTAINER`/`CONTAINER_ROUND`/`WALL_PLANTER`. So containers ride the same `build_bed_context_menu` path and bed-feature playbook above with no extra work. The parent/relationship behaviour (reparenting, drag/copy propagation, "Contained Plants", **and the bed-style context menu**) gates on a second predicate `is_plant_parent_type()` = soil containers **plus** `TRELLIS` and `POND_POOL` (plant-parents that hold no soil). When adding a feature, pick the predicate by seam: soil → `is_bed_type`; parent/relationship → `is_plant_parent_type`. The four shape items call `build_bed_context_menu(..., supports_grid=…, supports_soil=…)` under an `is_plant_parent_type` guard; for the trellis and the pond both flags are `False` (via `is_bed_type(self.object_type)`), so they show **Pest / Harvest / Succession** but no Grid / Soil-test (US-C3b, #947). The **grid overlay** stays purely on `is_bed_type` — a grid on a vertical surface or on water is meaningless. Container fill is measured by height in litres via the Qt-free `core/container_model.py` (not bed soil-depth). See ADR-031.
 
-**Update (#947 — the pond is a non-soil plant parent).** `ObjectType.POND_POOL` joins `PLANT_PARENT_TYPES` and the agent's `PLANT_PARENT_TYPE_NAMES` drift guard, while `is_bed_type(POND_POOL)` stays `False`. A plant dropped inside a pond therefore links to it through `find_smallest_bed_containing`, is carried by a pond move in the same undo step, appears in Contained Plants, unlinks when it leaves and relinks when a pond leaves a copy with its plants; the pond gets the bed-style context menu (pest/harvest/succession, no grid or soil test) and no soil-mismatch badge or base lift. `set_parent_bed` accepts a `POND_POOL` target. Pinned by `tests/integration/test_pond_plants.py` and `tests/unit/test_agent_api_edits.py`.
+**Update (#947 — the pond is a non-soil plant parent).** `ObjectType.POND_POOL` joins `PLANT_PARENT_TYPES` and the agent's `PLANT_PARENT_TYPE_NAMES` drift guard, while `is_bed_type(POND_POOL)` stays `False`. A plant dropped inside a pond therefore links to it through `find_smallest_bed_containing`, is carried by a pond move in the same undo step, appears in Contained Plants, unlinks when it leaves and relinks when a pond leaves a copy with its plants; the pond gets the bed-style context menu (pest/harvest/succession, no grid or soil test), no soil-mismatch badge, and floats its plants at the pond's water surface (1 cm for a ground pond, rim minus `min(6 cm, 25 %)` for a raised pond; `core.object_height.pond_surface_cm`). `set_parent_bed` accepts a `POND_POOL` target. Pinned by `tests/integration/test_pond_plants.py`, `tests/unit/test_object_height.py`, `tests/unit/test_scene3d_base_stacking.py` and `tests/unit/test_agent_api_edits.py`.
 
 ## 8.15 Google Maps API Key for the Satellite Background Picker (ADR-019)
 
@@ -10299,10 +10299,14 @@ silhouettes and fixed leaf crops at fixed cameras; `tests/integration/view3d_for
 sweeps the live `ForgeWorker.update_camera` route on real plans and a grove;
 `scripts/benchmark_forge_control.py` runs the paired base/candidate protocol and exports
 `quality/forge-control/summary-v1.json` and `cost-table-v1.md` (unknown hardware explicitly
-`untested`). The measured 128-recipe baseline (130 after #947's water plants) records one
-rosette digest per comparison, three per climber comparison, 19 distinct mound digests at
-80/40/303 LOD0, and the live sweep reaching `[0, 1, 2]` and returning to LOD0 on all six
-scene/view runs. FR-3D-FORGE-09, ADR-064.
+`untested`). The measured 128-recipe baseline (130 after #947's water plants) records two
+rosette digests per comparison (17 shared rosettes plus the floating water lily's own
+flat-pad form), three per climber comparison, 19 distinct mound digests at 80/40/303 LOD0,
+and the live sweep reaching `[0, 1, 2]` and returning to LOD0 on all six scene/view runs.
+The RTX 4070 baseline was re-measured with an active display: all six sweeps reported
+`presented` frames (visible-gap p50 16.95 ms, p95 37.24 ms, 97 swaps, 50,319,984 peak
+plant-mesh bytes); real low-power hardware and the software adapter remain `untested`.
+FR-3D-FORGE-09, ADR-064.
 
 **Protected seasonal budget (#1232).** `core/plant_forge/budget.py` splits prediction
 from emission into pure unit demand/cost/cap helpers and immutable `ForgeAllocation` /

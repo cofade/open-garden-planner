@@ -56,8 +56,13 @@ def _make_trellis() -> RectangleItem:
     return RectangleItem(0, 0, 150, 20, object_type=ObjectType.TRELLIS)
 
 
-# (factory, supports_grid, supports_soil) — supports_soil is False only for the
-# trellis (a plant-parent that holds no soil, US-C3b).
+def _make_pond() -> PolygonItem:
+    vertices = [QPointF(0, 0), QPointF(160, 0), QPointF(160, 100), QPointF(0, 100)]
+    return PolygonItem(vertices, object_type=ObjectType.POND_POOL)
+
+
+# (factory, supports_grid, supports_soil) — supports_soil is False for the non-soil
+# plant parents: the trellis (US-C3b) and the pond (#947).
 BED_SHAPES = [
     pytest.param(_make_rectangle, True,  True,  id="RectangleItem-raised-bed"),
     pytest.param(_make_polygon,   True,  True,  id="PolygonItem-garden-bed"),
@@ -69,6 +74,8 @@ BED_SHAPES = [
     pytest.param(_make_container_round, False, True,  id="CircleItem-round-container"),
     # US-C3b: trellis is a plant-parent but NOT soil — no grid, no soil test.
     pytest.param(_make_trellis,         False, False, id="RectangleItem-trellis"),
+    # #947: a pond is a plant-parent but NOT soil — no grid, no soil test.
+    pytest.param(_make_pond,            False, False, id="PolygonItem-pond"),
 ]
 
 

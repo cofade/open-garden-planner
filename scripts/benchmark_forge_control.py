@@ -587,7 +587,10 @@ def main(argv: list[str] | None = None) -> int:
         "sweeps": sweep_summary["candidate"],
     }
     cost_rows = _cost_table_rows(summary, candidate_median, base_median)
-    if "readback" in {str(s.get("presentation_mode")) for s in sweep_summary["candidate"]}:
+    readback = "readback" in {
+        str(s.get("presentation_mode")) for s in sweep_summary["candidate"]
+    }
+    if readback:
         cost_rows.append(
             forge_control.untested_cost_row(
                 "active display: visible frame gaps (untested)",
@@ -605,7 +608,11 @@ def main(argv: list[str] | None = None) -> int:
         "Original-build baseline observations recorded for later #1229 series issues to change.",
         "Position digests detect clones within one size/seed/LOD comparison; hashes are never visual acceptance.",
         "Presentation timing is visible frame gaps when frames are presented; when the display is asleep/off the driver labels finished-readback latency instead and marks visible frame gaps untested.",
-        "Local display presented no frames during this run; real low-power hardware and active-display visible frame gaps remain untested.",
+        (
+            "Local display presented no frames during this run; real low-power hardware and active-display visible frame gaps remain untested."
+            if readback
+            else "The active display presented frames during this run; real low-power hardware and the software adapter remain untested."
+        ),
         "Manual owner check still required: open a saved plate and the same plant in the pane, confirm the LOD label, trigger a real LOD swap and repeat identical input.",
     ]
 

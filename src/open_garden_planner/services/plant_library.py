@@ -169,6 +169,23 @@ class PlantLibrary:
         self._save()
         return True
 
+    def remove_plant_checked(self, plant_id: str) -> bool:
+        """Remove a plant and RAISE ``OSError`` when the write fails.
+
+        The removed record is put back in memory on failure, so the library never
+        holds a value the disk does not (the delete operation reports the cause).
+        """
+        previous = self._plants.get(plant_id)
+        if previous is None:
+            return False
+        del self._plants[plant_id]
+        try:
+            self.save_checked()
+        except OSError:
+            self._plants[plant_id] = previous
+            raise
+        return True
+
     def stored_record(self, plant_id: str) -> dict[str, Any] | None:
         """The plant as the library FILE holds it now, or ``None`` when it is not there.
 

@@ -138,13 +138,19 @@ def ensure_library_ready(
     """
     target = Path(library_dir) if library_dir is not None else storage_paths.library_dir_path()
     legacy = Path(legacy_dir) if legacy_dir is not None else storage_paths.legacy_library_dir()
+    default_paths = library_dir is None and legacy_dir is None
     marker = target / MIGRATION_MARKER
     if marker.exists():
-        storage_paths.set_library_fallback(None)
+        if default_paths:
+            storage_paths.set_library_fallback(None)
         return MigrationOutcome(
             "already_migrated", target, legacy, legacy_present=legacy.is_dir()
         )
 
+    pre_existing = {
+        name: (target / name).exists() or (target / name).is_symlink()
+        for name in (*(name for name, _folder in LIBRARY_ITEMS), README_FILENAME, MIGRATION_MARKER)
+    }
     copied: list[str] = []
     kept: list[str] = []
     missing: list[str] = []
@@ -168,7 +174,21 @@ def ensure_library_ready(
         atomic_write_text(marker, "version=1\n", fsync=True)
     except Exception as error:  # trust boundary: the migration must not crash startup
         logger.exception("Library migration to %s failed; using %s for this session", target, legacy)
-        storage_paths.set_library_fallback(legacy)
+        # Remove only targets CREATED by this failed attempt so the next start
+        # retries from the live legacy folder (never pre-existing user files).
+        for name in (*(name for name, _folder in LIBRARY_ITEMS), README_FILENAME):
+            if pre_existing.get(name, False):
+                continue
+            path = target / name
+            try:
+                if path.is_dir() and not path.is_symlink():
+                    shutil.rmtree(path)
+                elif path.exists() or path.is_symlink():
+                    path.unlink()
+            except OSError:
+                logger.warning("Could not clean partial migration target %s", path)
+        if default_paths:
+            storage_paths.set_library_fallback(legacy)
         return MigrationOutcome(
             "failed",
             target,
@@ -179,7 +199,8 @@ def ensure_library_ready(
             error=str(error),
             legacy_present=legacy.is_dir(),
         )
-    storage_paths.set_library_fallback(None)
+    if default_paths:
+        storage_paths.set_library_fallback(None)
     logger.info(
         "Library ready at %s (copied=%s kept=%s missing=%s)",
         target, copied, kept, missing,

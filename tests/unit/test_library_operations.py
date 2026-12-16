@@ -659,6 +659,12 @@ def test_a_lost_library_write_is_refused_and_the_memory_is_put_back(
             call()
         assert caught.value.code == "save_failed"
         assert libs.state() == before
+    with pytest.raises(OperationRefused) as delete_caught:
+        ops.delete_custom_plant(ctx, plant_id=plant_id)
+    assert delete_caught.value.code == "save_failed"
+    assert isinstance(delete_caught.value.__cause__, OSError), (
+        "the delete operation keeps the OS error as its cause for the save-error dialog"
+    )
     assert libs.plants.get_plant(plant_id).max_height_cm == 50
 
 

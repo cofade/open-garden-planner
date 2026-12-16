@@ -824,7 +824,7 @@ string. The device-pixel path (DPR 1.25 / 1.5 / 2) was not exercised: the dev bo
 
 ## Addendum: split GPU and system-commit capture pre-flight (#1061)
 
-**Status**: Accepted (2026-12-16; issue #1061 close-out).
+**Status**: Partially implemented (2026-12-16; issue #1061 stays open for the four bullets tracked in #1271).
 
 **Context.** #809 decision 3 compared one pooled `memory_headroom()` (the minimum of the
 graphics card's DXGI budget and the system's available page file) with one
@@ -852,6 +852,14 @@ pinned by `test_the_fog_under_a_cloud_is_calibrated_by_day_and_by_night`; the un
 pacer's hold/release contract is pinned on its own by `test_unseen_pacer.py` (no GPU
 API is involved); the spring garden's two far forsythias moved inside the stored orbit's
 24 m blossom reach (24.65 m and 24.11 m -> 23.9 m; `test_example_content.py`).
+
+**Remaining open bullets (#1271).** #1061 is not closed by this addendum: (1)
+`Workspace._carry_owner_state` is still a hand-maintained whitelist split across
+`_restore_owner_state` and `_on_document_shown`; (2) an agent call still tears down the owner's
+warm hidden engine and opening 3D still tears down the unseen engine instead of taking it
+over; (3) `scripts/render_beauty_board.py:1585` still aborts `--living --horizon` on cloudy
+daytime far probes; (4) the unseen pacer's update-hold assumption has only the dev-box
+evidence and needs verification on other hardware. These four are tracked in #1271.
 
 **Measured on the RTX 4070 (Direct3D 11, warm self-test host, DXGI local budget).**
 Successive captures dropped GPU headroom by 63.1 MiB at 320 x 180 (the first capture

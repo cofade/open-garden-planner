@@ -64,6 +64,7 @@ from typing import Final, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
+from ...object_height import POND_GROUND_WATER_CM, raised_pond_water_cm
 from ...plant_art import FLOWERS
 from ...shadow_geometry import ROUND_ARC_TOLERANCE_CM, _offset_line, polyline_round_outline
 from ..build import (
@@ -119,7 +120,7 @@ BOARD_TOP_CM: Final = 6.0
 #: A terrace's deck boards: low, because the furniture on a deck stands on the plan's
 #: ground (z 0) — at 6 cm a chair's legs sank into the boards (3D review of #388).
 DECK_TOP_CM: Final = 2.5
-WATER_CM: Final = 1.0
+WATER_CM: Final = POND_GROUND_WATER_CM
 #: A formal pond/pool's coping: how far it reaches over the water, out over the bank, and up (cm).
 COPING_IN_CM: Final = 13.0
 COPING_OUT_CM: Final = 7.0
@@ -1098,7 +1099,7 @@ def _raised_pool(record: Record, height: float, plan: F64) -> tuple[MeshPart, ..
             profile = [(thick, 0.0), (thick, height - cut), (thick - cut, height), (cut, height),
                        (0.0, height - cut), (0.0, 0.0)]
             walls.append(sweep(profile, points, palette.STONE.linear, closed=True))
-    water = _water(plan, max(0.5, height - min(6.0, 0.25 * height)), uv_origin_of(record))
+    water = _water(plan, raised_pond_water_cm(height), uv_origin_of(record))
     return (MeshPart(Mesh.merge(walls), "vc", name="walls"),
             MeshPart(water, "water", casts_shadow=False, fill_texture=True, name="water"))
 

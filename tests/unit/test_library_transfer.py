@@ -456,6 +456,53 @@ def test_export_write_failure_is_refused_with_cause(
     assert isinstance(caught.value.__cause__, PermissionError)
 
 
+def test_export_does_not_create_a_templates_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    libs = make_libraries(tmp_path / "data", monkeypatch)
+    ctx = _context(libs)
+    archive = tmp_path / "empty.ogplib"
+    exported = ops.export_library(ctx, file_path=str(archive))
+    assert exported["counts"]["plan_templates"] == 0
+    assert not (libs.root / "templates").exists(), "export must not mkdir the library"
+    assert archive.is_file()
+
+
+def test_import_refreshes_earlier_stores_when_a_later_store_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    libs = make_libraries(tmp_path / "data", monkeypatch)
+    ctx = _context(libs)
+    data, _ = build_library_archive(
+        plants={
+            "plant-new": PlantSpeciesData(
+                scientific_name="Mentha spicata", common_name="Spearmint",
+                data_source="custom", source_id="plant-new",
+            )
+        },
+        packets=[SeedPacket(id="seed-new", species_name="Tomato", quantity=5.0)],
+        rules=[], guild_templates=[], plan_templates={}, plant_lists=[],
+        app_version="1.0.0",
+    )
+    path = _write_archive(tmp_path / "partial.ogplib", data)
+    calls: list[str] = []
+    monkeypatch.setattr(ctx, "refresh_seed_inventory", lambda: calls.append("seeds"))
+    monkeypatch.setattr(ctx, "refresh_custom_plants", lambda: calls.append("plants"))
+    monkeypatch.setattr(ctx, "refresh_companion_panel", lambda: calls.append("companion"))
+
+    def fail(*_args: Any, **_kwargs: Any) -> tuple[int, int]:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(ops, "_merge_plant_lists", fail)
+    with pytest.raises(OperationRefused) as refused:
+        ops.import_library(ctx, file_path=str(path))
+    assert refused.value.code == "write_failed"
+    assert set(calls) == {"seeds", "plants", "companion"}
+    # The earlier stores that validated and wrote stay applied and visible.
+    assert libs.plants.get_plant("plant-new") is not None
+    assert libs.seeds.get("seed-new") is not None
+
+
 def test_export_bad_parent_and_import_missing_file_are_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

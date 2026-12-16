@@ -102,6 +102,16 @@ def show_library_save_error(refused: OperationRefused, parent: Any) -> bool:
     return True
 
 
+def handle_library_refusal(refused: OperationRefused, parent: Any) -> bool:
+    """Show the plan-style save error for a library write refusal, else the list warning.
+
+    Returns True when a dialog was shown (the caller skips its generic logging).
+    """
+    if show_library_save_error(refused, parent):
+        return True
+    return show_write_failed_warning(parent, refused.code)
+
+
 def toggle_favorite(
     store: PlantListStore, species: PlantSpeciesData, widget: Any = None
 ) -> bool:
@@ -113,7 +123,7 @@ def toggle_favorite(
             species=species.to_dict(),
         )
     except OperationRefused as refused:
-        if not show_write_failed_warning(widget, refused.code):
+        if not handle_library_refusal(refused, widget):
             logger.warning("Favourite not changed: %s", refused)
     return store.is_favorite(species)
 
@@ -127,5 +137,5 @@ def add_to_list(
             _context(store, widget), list_id=list_id, species=species.to_dict()
         )
     except OperationRefused as refused:
-        if not show_write_failed_warning(widget, refused.code) and refused.code != "already_listed":
+        if not handle_library_refusal(refused, widget) and refused.code != "already_listed":
             logger.warning("Plant not added to the list: %s", refused)

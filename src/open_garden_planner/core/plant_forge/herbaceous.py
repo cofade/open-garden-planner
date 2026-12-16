@@ -151,6 +151,167 @@ def _curved_blades_geo(
     return RawGeo(pos=verts, nrm=nrm, col=cols, uv=uv, tri=tri)
 
 
+def _build_floating_lily(
+    traits: Traits3D,
+    height_cm: float,
+    radius_cm: float,
+    seed: int,
+    *,
+    lod: int,
+) -> tuple[MeshPart, ...]:
+    """A floating water-lily form (#947): flat notched pads on the water plus upright blooms.
+
+    The lily pads are horizontal disc fans (top and bottom faces) at a low height; white
+    petal fans and a yellow centre sit on thin stalks up to the plant height. The recipe
+    keeps ``a="rosette"`` for the 2D sprite's palette but its ``floating`` mark selects
+    this form, so it no longer shares the upright rosette's geometry.
+    """
+    rng = _seed_rng(seed, 0x17A2F10A)
+    if lod == LOD0:
+        n_pads, ring_n, n_blooms = 9, 12, 3
+    elif lod == LOD1:
+        n_pads, ring_n, n_blooms = 6, 9, 2
+    else:
+        n_pads, ring_n, n_blooms = 4, 7, 1
+
+    pad_z = height_cm * 0.12
+    centers: list[tuple[float, float]] = []
+    radii: list[float] = []
+    for index in range(n_pads):
+        if index == 0:
+            cx, cy, pad_r = 0.0, 0.0, radius_cm * 0.36
+        else:
+            ring = 0 if index <= (n_pads - 1) * 0.55 else 1
+            angle = 2.0 * math.pi * (index - 1) / max(n_pads - 1, 1) + rng.uniform(-0.25, 0.25)
+            dist = radius_cm * (0.42 if ring == 0 else 0.68)
+            pad_r = radius_cm * (0.24 if ring == 0 else 0.19) * rng.uniform(0.9, 1.08)
+            cx, cy = math.cos(angle) * dist, math.sin(angle) * dist
+        centers.append((cx, cy))
+        radii.append(pad_r)
+
+    pos_parts: list[np.ndarray] = []
+    nrm_parts: list[np.ndarray] = []
+    col_parts: list[np.ndarray] = []
+    uv_parts: list[np.ndarray] = []
+    tri_parts: list[np.ndarray] = []
+    offset = 0
+
+    def add(positions: np.ndarray, normals: np.ndarray, colors: np.ndarray,
+            uvs: np.ndarray, triangles: np.ndarray) -> None:
+        nonlocal offset
+        pos_parts.append(positions.astype(np.float32))
+        nrm_parts.append(normals.astype(np.float32))
+        col_parts.append(colors.astype(np.float32))
+        uv_parts.append(uvs.astype(np.float32))
+        tri_parts.append((triangles + offset).astype(np.uint32))
+        offset += len(positions)
+
+    # Flat notched pad fans, one top and one bottom face each.
+    for (cx, cy), pad_r in zip(centers, radii, strict=True):
+        pad_rx = pad_r
+        pad_ry = pad_r * rng.uniform(0.82, 0.92)
+        notch = rng.uniform(0.26, 0.42)
+        theta0 = rng.uniform(0.0, 2.0 * math.pi)
+        ring = np.array([
+            [cx + pad_rx * math.cos(theta0 + notch + (2.0 * math.pi - 2.0 * notch) * k / (ring_n - 1)),
+             cy + pad_ry * math.sin(theta0 + notch + (2.0 * math.pi - 2.0 * notch) * k / (ring_n - 1))]
+            for k in range(ring_n)
+        ], dtype=np.float64)
+        pad_color = palette_leaf_colors(
+            traits.palette, traits.sprite, np.full(1, 0.22),
+            np.array([min(1.0, math.hypot(cx, cy) / max(radius_cm, 1e-6))]), rng,
+        )[0]
+        for face in (1, -1):
+            top = face == 1
+            z_ring = pad_z + (0.05 if top else -0.08)
+            z_center = pad_z + (0.16 if top else -0.06)
+            ring3 = np.column_stack([ring, np.full(len(ring), z_ring)])
+            centre = np.array([[cx, cy, z_center]])
+            verts = np.vstack([ring3, centre])
+            nrm = np.tile(np.array([[0.0, 0.0, 1.0 if top else -1.0]]), (len(verts), 1))
+            colour = np.tile(pad_color, (len(verts), 1))
+            if not top:
+                colour[:, :3] *= 0.78
+            uv = rng.random((len(verts), 2))
+            tris = np.array([[k, k + 1, ring_n] for k in range(ring_n - 1)], dtype=np.uint32)
+            if top:
+                tris = tris[:, [0, 2, 1]]
+            add(verts, nrm, colour, uv, tris)
+
+    pads_geo = RawGeo(
+        pos=np.concatenate(pos_parts), nrm=np.concatenate(nrm_parts),
+        col=np.concatenate(col_parts), uv=np.concatenate(uv_parts),
+        tri=np.concatenate(tri_parts),
+    )
+
+    # White petals around a yellow centre on thin stalks reaching the plant height.
+    white = np.array([0.96, 0.96, 0.93, 1.0], dtype=np.float32)
+    yellow = np.array([0.90, 0.70, 0.12, 1.0], dtype=np.float32)
+    bloom_geo: list[RawGeo] = []
+    stem_from: list[np.ndarray] = []
+    stem_to: list[np.ndarray] = []
+    for bloom in range(min(n_blooms, len(centers))):
+        cx, cy = centers[bloom]
+        bx, by = cx * 0.9, cy * 0.9
+        bz = height_cm * (0.94 - 0.03 * bloom)
+        petal_len = max(1.6, radius_cm * (0.11 if lod == LOD0 else 0.16))
+        petal_w = petal_len * 0.42
+        petals = 12 if lod == LOD0 else (8 if lod == LOD1 else 6)
+        verts: list[list[float]] = []
+        cols: list[list[float]] = []
+        tris: list[tuple[int, int, int]] = []
+        az0 = rng.uniform(0.0, 2.0 * math.pi)
+        for k in range(petals):
+            ang = az0 + 2.0 * math.pi * k / petals
+            ca, sa = math.cos(ang), math.sin(ang)
+            px, py = -sa, ca
+            base = len(verts)
+            tip_z = bz + petal_len * (0.28 if k % 2 == 0 else 0.18)
+            mid_z = bz + petal_len * 0.16
+            verts.extend([
+                [bx, by, bz],
+                [bx + ca * petal_len * 0.45 + px * petal_w, by + sa * petal_len * 0.45 + py * petal_w, mid_z],
+                [bx + ca * petal_len, by + sa * petal_len, tip_z],
+                [bx + ca * petal_len * 0.45 - px * petal_w, by + sa * petal_len * 0.45 - py * petal_w, mid_z],
+            ])
+            cols.extend([white.tolist()] * 4)
+            tris.extend([(base, base + 1, base + 2), (base, base + 2, base + 3)])
+        centre_base = len(verts)
+        verts.append([bx, by, bz + petal_len * 0.10])
+        cols.append(yellow.tolist())
+        disc_r = petal_len * 0.22
+        for k in range(6):
+            ang = az0 + math.pi * k / 3.0
+            verts.append([bx + math.cos(ang) * disc_r, by + math.sin(ang) * disc_r, bz + 0.15])
+            cols.append(yellow.tolist())
+        for k in range(6):
+            tris.append((centre_base, centre_base + 1 + k, centre_base + 1 + (k + 1) % 6))
+        v = np.asarray(verts, dtype=np.float64)
+        nv = np.tile(np.array([[0.0, 0.0, 1.0]]), (len(v), 1))
+        uv = rng.random((len(v), 2))
+        bloom_geo.append(RawGeo(pos=v, nrm=nv, col=np.asarray(cols, dtype=np.float32),
+                                uv=uv, tri=np.asarray(tris, dtype=np.uint32)))
+        stem_from.append(np.array([cx * 0.35, cy * 0.35, pad_z]))
+        stem_to.append(np.array([bx, by, bz]))
+        stem_from.append(np.array([0.0, 0.0, 0.0]))
+        stem_to.append(np.array([cx * 0.35, cy * 0.35, pad_z]))
+
+    # Petioles to every pad and stalks to the blooms.
+    for (cx, cy) in centers[: min(len(centers), n_pads)]:
+        stem_from.append(np.array([0.0, 0.0, 0.0]))
+        stem_to.append(np.array([cx, cy, pad_z]))
+    starts = np.asarray(stem_from, dtype=np.float64)
+    ends = np.asarray(stem_to, dtype=np.float64)
+    radii_stem = np.full(len(starts), max(0.18, radius_cm * 0.009), dtype=np.float64)
+    wood = frustum_tubes(
+        starts, ends, radii_stem, radii_stem * 0.65, sides=4 if lod == LOD0 else 3,
+        color_rgba=bark_linear_rgba(traits.branching),
+    )
+    flowers = concat_geo(bloom_geo)
+    return fit_forged_parts(wood, pads_geo, flowers, height_cm, radius_cm,
+                            accents_name=FLOWER_PART)
+
+
 def build_forged_rosette(
     traits: Traits3D,
     height_cm: float,
@@ -162,6 +323,8 @@ def build_forged_rosette(
 ) -> tuple[MeshPart, ...]:
     """Forge a phyllotaxis rosette (`"rosette"` archetype) with cupped blades + micro-leaves."""
     validate_lod(lod)
+    if recipe_for(traits.sprite).get("floating"):
+        return _build_floating_lily(traits, height_cm, radius_cm, seed, lod=lod)
     rng = _seed_rng(seed, 0x1205E77E)
 
     if lod == LOD0:

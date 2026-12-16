@@ -434,7 +434,7 @@ _LOGGER_CALLS = {"warning", "info", "debug", "error", "exception"}
 #: Helpers that map a refusal's code to text; their bodies are scanned too.
 REFUSAL_HELPERS = {
     "_file_refusal_text", "_report_constraint_refusal", "_boolean_refusal_text",
-    "_notify_trim_refused", "show_library_save_error",
+    "_notify_trim_refused", "show_library_save_error", "handle_library_refusal",
 }
 #: Helpers that turn a refusal's chained cause (``refused.__cause__``) into its own
 #: translated text. They take the cause, not the refusal.

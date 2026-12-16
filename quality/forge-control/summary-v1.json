@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "control": "plant_forge_controls_#1230_for_#1229",
-  "generated_at": "2026-12-16T16:06:16.901213+00:00",
+  "generated_at": "2026-12-16T17:47:23.235320+00:00",
   "platform": "Windows-10-10.0.26300-SP0",
   "python": "3.11.9",
   "trees": {
@@ -65,224 +65,224 @@
   "paired_benchmark": {
     "base_samples": [
       {
-        "creation_cold_p50_ms": 8.258,
-        "creation_cold_p90_ms": 26.1041,
-        "lookup_warm_median_ms": 0.3219,
-        "edit_p95_ms": 73.498,
-        "presentation_p50_ms": 7.99,
-        "presentation_p95_ms": 31.806,
+        "creation_cold_p50_ms": 8.0949,
+        "creation_cold_p90_ms": 23.5134,
+        "lookup_warm_median_ms": 0.3264,
+        "edit_p95_ms": 55.573,
+        "presentation_p50_ms": 16.753,
+        "presentation_p95_ms": 38.254,
         "presentation_mode": [
-          "readback"
+          "presented"
         ],
         "peak_resident_mesh_bytes": 50319984,
         "peak_plant_mesh_bytes": 50319984,
         "swap_count": 97,
         "uploads_delta": 3130,
         "sweep_count": 6,
-        "presentation_samples": 198,
+        "presentation_samples": 383,
         "edit_samples": 198
       },
       {
-        "creation_cold_p50_ms": 8.2456,
-        "creation_cold_p90_ms": 25.3934,
-        "lookup_warm_median_ms": 0.3224,
-        "edit_p95_ms": 65.856,
-        "presentation_p50_ms": 7.4095,
-        "presentation_p95_ms": 30.514,
+        "creation_cold_p50_ms": 8.0926,
+        "creation_cold_p90_ms": 23.8282,
+        "lookup_warm_median_ms": 0.318,
+        "edit_p95_ms": 62.073,
+        "presentation_p50_ms": 16.868,
+        "presentation_p95_ms": 38.231,
         "presentation_mode": [
-          "readback"
+          "presented"
         ],
         "peak_resident_mesh_bytes": 50319984,
         "peak_plant_mesh_bytes": 50319984,
         "swap_count": 97,
         "uploads_delta": 3130,
         "sweep_count": 6,
-        "presentation_samples": 198,
+        "presentation_samples": 382,
         "edit_samples": 198
       },
       {
-        "creation_cold_p50_ms": 11.1443,
-        "creation_cold_p90_ms": 26.5836,
-        "lookup_warm_median_ms": 0.3409,
-        "edit_p95_ms": 73.134,
-        "presentation_p50_ms": 8.348,
-        "presentation_p95_ms": 39.111,
+        "creation_cold_p50_ms": 8.4121,
+        "creation_cold_p90_ms": 23.2357,
+        "lookup_warm_median_ms": 0.3289,
+        "edit_p95_ms": 63.451,
+        "presentation_p50_ms": 16.9495,
+        "presentation_p95_ms": 39.151,
         "presentation_mode": [
-          "readback"
+          "presented"
         ],
         "peak_resident_mesh_bytes": 50319984,
         "peak_plant_mesh_bytes": 50319984,
         "swap_count": 97,
         "uploads_delta": 3130,
         "sweep_count": 6,
-        "presentation_samples": 198,
+        "presentation_samples": 384,
         "edit_samples": 198
       },
       {
-        "creation_cold_p50_ms": 8.0406,
-        "creation_cold_p90_ms": 23.4058,
-        "lookup_warm_median_ms": 0.3251,
-        "edit_p95_ms": 88.249,
-        "presentation_p50_ms": 8.7045,
-        "presentation_p95_ms": 33.897,
+        "creation_cold_p50_ms": 8.2718,
+        "creation_cold_p90_ms": 24.2183,
+        "lookup_warm_median_ms": 0.3286,
+        "edit_p95_ms": 61.164,
+        "presentation_p50_ms": 16.986,
+        "presentation_p95_ms": 36.963,
         "presentation_mode": [
-          "readback"
+          "presented"
         ],
         "peak_resident_mesh_bytes": 50319984,
         "peak_plant_mesh_bytes": 50319984,
         "swap_count": 97,
         "uploads_delta": 3130,
         "sweep_count": 6,
-        "presentation_samples": 198,
+        "presentation_samples": 379,
         "edit_samples": 198
       },
       {
-        "creation_cold_p50_ms": 7.7761,
-        "creation_cold_p90_ms": 22.7526,
-        "lookup_warm_median_ms": 0.3188,
-        "edit_p95_ms": 65.655,
-        "presentation_p50_ms": 8.137,
-        "presentation_p95_ms": 33.142,
+        "creation_cold_p50_ms": 8.3775,
+        "creation_cold_p90_ms": 23.6665,
+        "lookup_warm_median_ms": 0.3271,
+        "edit_p95_ms": 60.453,
+        "presentation_p50_ms": 16.842,
+        "presentation_p95_ms": 37.895,
         "presentation_mode": [
-          "readback"
+          "presented"
         ],
         "peak_resident_mesh_bytes": 50319984,
         "peak_plant_mesh_bytes": 50319984,
         "swap_count": 97,
         "uploads_delta": 3130,
         "sweep_count": 6,
-        "presentation_samples": 198,
+        "presentation_samples": 386,
         "edit_samples": 198
       }
     ],
     "candidate_samples": [
       {
-        "creation_cold_p50_ms": 14.191,
-        "creation_cold_p90_ms": 26.1882,
-        "lookup_warm_median_ms": 0.3384,
-        "edit_p95_ms": 75.589,
-        "presentation_p50_ms": 7.674,
-        "presentation_p95_ms": 34.279,
+        "creation_cold_p50_ms": 8.0987,
+        "creation_cold_p90_ms": 24.372,
+        "lookup_warm_median_ms": 0.3285,
+        "edit_p95_ms": 57.327,
+        "presentation_p50_ms": 16.768,
+        "presentation_p95_ms": 38.625,
         "presentation_mode": [
-          "readback"
+          "presented"
         ],
         "peak_resident_mesh_bytes": 50319984,
         "peak_plant_mesh_bytes": 50319984,
         "swap_count": 97,
         "uploads_delta": 3130,
         "sweep_count": 6,
-        "presentation_samples": 198,
+        "presentation_samples": 388,
         "edit_samples": 198
       },
       {
-        "creation_cold_p50_ms": 7.9637,
-        "creation_cold_p90_ms": 22.9184,
-        "lookup_warm_median_ms": 0.3241,
-        "edit_p95_ms": 62.095,
-        "presentation_p50_ms": 7.049,
-        "presentation_p95_ms": 31.35,
+        "creation_cold_p50_ms": 8.4075,
+        "creation_cold_p90_ms": 23.394,
+        "lookup_warm_median_ms": 0.3246,
+        "edit_p95_ms": 58.919,
+        "presentation_p50_ms": 17.005,
+        "presentation_p95_ms": 37.235,
         "presentation_mode": [
-          "readback"
+          "presented"
         ],
         "peak_resident_mesh_bytes": 50319984,
         "peak_plant_mesh_bytes": 50319984,
         "swap_count": 97,
         "uploads_delta": 3130,
         "sweep_count": 6,
-        "presentation_samples": 198,
+        "presentation_samples": 395,
         "edit_samples": 198
       },
       {
-        "creation_cold_p50_ms": 7.6988,
-        "creation_cold_p90_ms": 23.5121,
-        "lookup_warm_median_ms": 0.3284,
-        "edit_p95_ms": 76.759,
-        "presentation_p50_ms": 7.784,
-        "presentation_p95_ms": 31.994,
+        "creation_cold_p50_ms": 7.8091,
+        "creation_cold_p90_ms": 24.6951,
+        "lookup_warm_median_ms": 0.3262,
+        "edit_p95_ms": 64.099,
+        "presentation_p50_ms": 16.9795,
+        "presentation_p95_ms": 42.033,
         "presentation_mode": [
-          "readback"
+          "presented"
         ],
         "peak_resident_mesh_bytes": 50319984,
         "peak_plant_mesh_bytes": 50319984,
         "swap_count": 97,
         "uploads_delta": 3130,
         "sweep_count": 6,
-        "presentation_samples": 198,
+        "presentation_samples": 388,
         "edit_samples": 198
       },
       {
-        "creation_cold_p50_ms": 7.8893,
-        "creation_cold_p90_ms": 26.7036,
-        "lookup_warm_median_ms": 0.3254,
-        "edit_p95_ms": 72.75,
-        "presentation_p50_ms": 7.8065,
-        "presentation_p95_ms": 31.907,
+        "creation_cold_p50_ms": 8.1961,
+        "creation_cold_p90_ms": 23.3763,
+        "lookup_warm_median_ms": 0.3395,
+        "edit_p95_ms": 55.621,
+        "presentation_p50_ms": 16.8775,
+        "presentation_p95_ms": 36.91,
         "presentation_mode": [
-          "readback"
+          "presented"
         ],
         "peak_resident_mesh_bytes": 50319984,
         "peak_plant_mesh_bytes": 50319984,
         "swap_count": 97,
         "uploads_delta": 3130,
         "sweep_count": 6,
-        "presentation_samples": 198,
+        "presentation_samples": 388,
         "edit_samples": 198
       },
       {
-        "creation_cold_p50_ms": 12.2225,
-        "creation_cold_p90_ms": 34.6421,
-        "lookup_warm_median_ms": 0.5408,
-        "edit_p95_ms": 63.116,
-        "presentation_p50_ms": 8.008,
-        "presentation_p95_ms": 31.389,
+        "creation_cold_p50_ms": 8.0961,
+        "creation_cold_p90_ms": 23.8942,
+        "lookup_warm_median_ms": 0.327,
+        "edit_p95_ms": 65.86,
+        "presentation_p50_ms": 16.9515,
+        "presentation_p95_ms": 36.386,
         "presentation_mode": [
-          "readback"
+          "presented"
         ],
         "peak_resident_mesh_bytes": 50319984,
         "peak_plant_mesh_bytes": 50319984,
         "swap_count": 97,
         "uploads_delta": 3130,
         "sweep_count": 6,
-        "presentation_samples": 198,
+        "presentation_samples": 390,
         "edit_samples": 198
       }
     ],
     "arms": {
       "base": {
         "creation_cold_p50_ms": {
-          "median": 8.2456,
-          "min": 7.7761,
-          "max": 11.1443,
+          "median": 8.2718,
+          "min": 8.0926,
+          "max": 8.4121,
           "samples": 5
         },
         "creation_cold_p90_ms": {
-          "median": 25.3934,
-          "min": 22.7526,
-          "max": 26.5836,
+          "median": 23.6665,
+          "min": 23.2357,
+          "max": 24.2183,
           "samples": 5
         },
         "lookup_warm_median_ms": {
-          "median": 0.3224,
-          "min": 0.3188,
-          "max": 0.3409,
+          "median": 0.3271,
+          "min": 0.318,
+          "max": 0.3289,
           "samples": 5
         },
         "edit_p95_ms": {
-          "median": 73.134,
-          "min": 65.655,
-          "max": 88.249,
+          "median": 61.164,
+          "min": 55.573,
+          "max": 63.451,
           "samples": 5
         },
         "presentation_p50_ms": {
-          "median": 8.137,
-          "min": 7.4095,
-          "max": 8.7045,
+          "median": 16.868,
+          "min": 16.753,
+          "max": 16.986,
           "samples": 5
         },
         "presentation_p95_ms": {
-          "median": 33.142,
-          "min": 30.514,
-          "max": 39.111,
+          "median": 38.231,
+          "min": 36.963,
+          "max": 39.151,
           "samples": 5
         },
         "peak_resident_mesh_bytes": {
@@ -312,39 +312,39 @@
       },
       "candidate": {
         "creation_cold_p50_ms": {
-          "median": 7.9637,
-          "min": 7.6988,
-          "max": 14.191,
+          "median": 8.0987,
+          "min": 7.8091,
+          "max": 8.4075,
           "samples": 5
         },
         "creation_cold_p90_ms": {
-          "median": 26.1882,
-          "min": 22.9184,
-          "max": 34.6421,
+          "median": 23.8942,
+          "min": 23.3763,
+          "max": 24.6951,
           "samples": 5
         },
         "lookup_warm_median_ms": {
-          "median": 0.3284,
-          "min": 0.3241,
-          "max": 0.5408,
+          "median": 0.327,
+          "min": 0.3246,
+          "max": 0.3395,
           "samples": 5
         },
         "edit_p95_ms": {
-          "median": 72.75,
-          "min": 62.095,
-          "max": 76.759,
+          "median": 58.919,
+          "min": 55.621,
+          "max": 65.86,
           "samples": 5
         },
         "presentation_p50_ms": {
-          "median": 7.784,
-          "min": 7.049,
-          "max": 8.008,
+          "median": 16.9515,
+          "min": 16.768,
+          "max": 17.005,
           "samples": 5
         },
         "presentation_p95_ms": {
-          "median": 31.907,
-          "min": 31.35,
-          "max": 34.279,
+          "median": 37.235,
+          "min": 36.386,
+          "max": 42.033,
           "samples": 5
         },
         "peak_resident_mesh_bytes": {
@@ -376,75 +376,75 @@
     "pair_ratios": {
       "creation_cold_p50_ms": {
         "values": [
-          1.7185,
-          0.9658,
-          0.6908,
-          0.9812,
-          1.5718
+          1.0005,
+          1.0389,
+          0.9283,
+          0.9908,
+          0.9664
         ],
-        "median": 0.9812,
-        "min": 0.6908,
-        "max": 1.7185
+        "median": 0.9908,
+        "min": 0.9283,
+        "max": 1.0389
       },
       "creation_cold_p90_ms": {
         "values": [
-          1.0032,
-          0.9025,
-          0.8845,
-          1.1409,
-          1.5226
+          1.0365,
+          0.9818,
+          1.0628,
+          0.9652,
+          1.0096
         ],
-        "median": 1.0032,
-        "min": 0.8845,
-        "max": 1.5226
+        "median": 1.0096,
+        "min": 0.9652,
+        "max": 1.0628
       },
       "lookup_warm_median_ms": {
         "values": [
-          1.0513,
-          1.0053,
-          0.9633,
-          1.0009,
-          1.6964
+          1.0064,
+          1.0208,
+          0.9918,
+          1.0332,
+          0.9997
         ],
-        "median": 1.0053,
-        "min": 0.9633,
-        "max": 1.6964
+        "median": 1.0064,
+        "min": 0.9918,
+        "max": 1.0332
       },
       "edit_p95_ms": {
         "values": [
-          1.0284,
-          0.9429,
-          1.0496,
-          0.8244,
-          0.9613
+          1.0316,
+          0.9492,
+          1.0102,
+          0.9094,
+          1.0894
         ],
-        "median": 0.9613,
-        "min": 0.8244,
-        "max": 1.0496
+        "median": 1.0102,
+        "min": 0.9094,
+        "max": 1.0894
       },
       "presentation_p50_ms": {
         "values": [
-          0.9605,
-          0.9513,
-          0.9324,
-          0.8968,
-          0.9841
+          1.0009,
+          1.0081,
+          1.0018,
+          0.9936,
+          1.0065
         ],
-        "median": 0.9513,
-        "min": 0.8968,
-        "max": 0.9841
+        "median": 1.0018,
+        "min": 0.9936,
+        "max": 1.0081
       },
       "presentation_p95_ms": {
         "values": [
-          1.0778,
-          1.0274,
-          0.818,
-          0.9413,
-          0.9471
+          1.0097,
+          0.9739,
+          1.0736,
+          0.9986,
+          0.9602
         ],
-        "median": 0.9471,
-        "min": 0.818,
-        "max": 1.0778
+        "median": 0.9986,
+        "min": 0.9602,
+        "max": 1.0736
       },
       "peak_resident_mesh_bytes": {
         "values": [
@@ -496,24 +496,24 @@
       }
     },
     "base_medians": {
-      "creation_cold_p50_ms": 8.2456,
-      "creation_cold_p90_ms": 25.3934,
-      "lookup_warm_median_ms": 0.3224,
-      "edit_p95_ms": 73.134,
-      "presentation_p50_ms": 8.137,
-      "presentation_p95_ms": 33.142,
+      "creation_cold_p50_ms": 8.2718,
+      "creation_cold_p90_ms": 23.6665,
+      "lookup_warm_median_ms": 0.3271,
+      "edit_p95_ms": 61.164,
+      "presentation_p50_ms": 16.868,
+      "presentation_p95_ms": 38.231,
       "peak_resident_mesh_bytes": 50319984.0,
       "peak_plant_mesh_bytes": 50319984.0,
       "swap_count": 97.0,
       "uploads_delta": 3130.0
     },
     "candidate_medians": {
-      "creation_cold_p50_ms": 7.9637,
-      "creation_cold_p90_ms": 26.1882,
-      "lookup_warm_median_ms": 0.3284,
-      "edit_p95_ms": 72.75,
-      "presentation_p50_ms": 7.784,
-      "presentation_p95_ms": 31.907,
+      "creation_cold_p50_ms": 8.0987,
+      "creation_cold_p90_ms": 23.8942,
+      "lookup_warm_median_ms": 0.327,
+      "edit_p95_ms": 58.919,
+      "presentation_p50_ms": 16.9515,
+      "presentation_p95_ms": 37.235,
       "peak_resident_mesh_bytes": 50319984.0,
       "peak_plant_mesh_bytes": 50319984.0,
       "swap_count": 97.0,
@@ -523,28 +523,28 @@
       "note": "min..max across the paired samples; pair ratios candidate/base",
       "pair_ratio_ranges": {
         "creation_cold_p50_ms": [
-          0.6908,
-          1.7185
+          0.9283,
+          1.0389
         ],
         "creation_cold_p90_ms": [
-          0.8845,
-          1.5226
+          0.9652,
+          1.0628
         ],
         "lookup_warm_median_ms": [
-          0.9633,
-          1.6964
+          0.9918,
+          1.0332
         ],
         "edit_p95_ms": [
-          0.8244,
-          1.0496
+          0.9094,
+          1.0894
         ],
         "presentation_p50_ms": [
-          0.8968,
-          0.9841
+          0.9936,
+          1.0081
         ],
         "presentation_p95_ms": [
-          0.818,
-          1.0778
+          0.9602,
+          1.0736
         ],
         "peak_resident_mesh_bytes": [
           1.0,
@@ -612,35 +612,35 @@
         "uploads_delta": 687,
         "peak_plant_mesh_bytes": 36219840,
         "peak_scene_mesh_bytes": 45090648,
-        "presentation_mode": "readback",
-        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
-        "presented_frames": 0,
+        "presentation_mode": "presented",
+        "visible_frame_gap_reason": null,
+        "presented_frames": 63,
         "steps_without_presented_frame": 0,
         "edit_ms": {
           "samples": 33,
-          "median": 1.2291,
-          "p90": 30.1707,
-          "p95": 73.4978,
-          "max": 83.664,
-          "min": 0.0009
+          "median": 1.7743,
+          "p90": 24.8194,
+          "p95": 62.9873,
+          "max": 85.5881,
+          "min": 0.0424
         },
         "presentation_timing_ms": {
-          "samples": 33,
-          "median": 10.8583,
-          "p90": 38.2514,
-          "p95": 55.498,
-          "max": 7362.8688,
-          "min": 4.9626
+          "samples": 63,
+          "median": 16.5369,
+          "p90": 23.9991,
+          "p95": 39.3046,
+          "max": 6713.0422,
+          "min": 0.0223
         },
-        "visible_frame_gaps_ms": null,
-        "readback_ms": {
-          "samples": 33,
-          "median": 10.8583,
-          "p90": 38.2514,
-          "p95": 55.498,
-          "max": 7362.8688,
-          "min": 4.9626
+        "visible_frame_gaps_ms": {
+          "samples": 63,
+          "median": 16.5369,
+          "p90": 23.9991,
+          "p95": 39.3046,
+          "max": 6713.0422,
+          "min": 0.0223
         },
+        "readback_ms": null,
         "ao": true,
         "ao_bias_cm": 1.4,
         "wind_running": true,
@@ -700,35 +700,35 @@
         "uploads_delta": 593,
         "peak_plant_mesh_bytes": 30232560,
         "peak_scene_mesh_bytes": 39103368,
-        "presentation_mode": "readback",
-        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
-        "presented_frames": 0,
+        "presentation_mode": "presented",
+        "visible_frame_gap_reason": null,
+        "presented_frames": 40,
         "steps_without_presented_frame": 0,
         "edit_ms": {
           "samples": 33,
-          "median": 1.2516,
-          "p90": 19.3162,
-          "p95": 24.0838,
-          "max": 35.5734,
-          "min": 0.001
+          "median": 1.2993,
+          "p90": 19.6913,
+          "p95": 21.9114,
+          "max": 32.5889,
+          "min": 0.0304
         },
         "presentation_timing_ms": {
-          "samples": 33,
-          "median": 9.7719,
-          "p90": 25.1412,
-          "p95": 26.1706,
-          "max": 31.8055,
-          "min": 2.3696
+          "samples": 40,
+          "median": 16.6866,
+          "p90": 22.0911,
+          "p95": 35.7291,
+          "max": 39.7674,
+          "min": 1.6853
         },
-        "visible_frame_gaps_ms": null,
-        "readback_ms": {
-          "samples": 33,
-          "median": 9.7719,
-          "p90": 25.1412,
-          "p95": 26.1706,
-          "max": 31.8055,
-          "min": 2.3696
+        "visible_frame_gaps_ms": {
+          "samples": 40,
+          "median": 16.6866,
+          "p90": 22.0911,
+          "p95": 35.7291,
+          "max": 39.7674,
+          "min": 1.6853
         },
+        "readback_ms": null,
         "ao": true,
         "ao_bias_cm": 1.4,
         "wind_running": true,
@@ -791,35 +791,35 @@
         "uploads_delta": 687,
         "peak_plant_mesh_bytes": 36231888,
         "peak_scene_mesh_bytes": 44672064,
-        "presentation_mode": "readback",
-        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
-        "presented_frames": 0,
+        "presentation_mode": "presented",
+        "visible_frame_gap_reason": null,
+        "presented_frames": 58,
         "steps_without_presented_frame": 0,
         "edit_ms": {
           "samples": 33,
-          "median": 1.3969,
-          "p90": 17.0162,
-          "p95": 65.2319,
-          "max": 103.0481,
-          "min": 0.0011
+          "median": 1.501,
+          "p90": 15.2171,
+          "p95": 57.6122,
+          "max": 71.8414,
+          "min": 0.019
         },
         "presentation_timing_ms": {
-          "samples": 33,
-          "median": 7.697,
-          "p90": 23.3958,
-          "p95": 24.4502,
-          "max": 41.9813,
-          "min": 1.6473
+          "samples": 58,
+          "median": 16.9539,
+          "p90": 29.658,
+          "p95": 33.5652,
+          "max": 46.0204,
+          "min": 1.589
         },
-        "visible_frame_gaps_ms": null,
-        "readback_ms": {
-          "samples": 33,
-          "median": 7.697,
-          "p90": 23.3958,
-          "p95": 24.4502,
-          "max": 41.9813,
-          "min": 1.6473
+        "visible_frame_gaps_ms": {
+          "samples": 58,
+          "median": 16.9539,
+          "p90": 29.658,
+          "p95": 33.5652,
+          "max": 46.0204,
+          "min": 1.589
         },
+        "readback_ms": null,
         "ao": true,
         "ao_bias_cm": 1.4,
         "wind_running": true,
@@ -878,35 +878,35 @@
         "uploads_delta": 593,
         "peak_plant_mesh_bytes": 30251520,
         "peak_scene_mesh_bytes": 38691696,
-        "presentation_mode": "readback",
-        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
-        "presented_frames": 0,
+        "presentation_mode": "presented",
+        "visible_frame_gap_reason": null,
+        "presented_frames": 40,
         "steps_without_presented_frame": 0,
         "edit_ms": {
           "samples": 33,
-          "median": 0.9369,
-          "p90": 16.2792,
-          "p95": 17.0693,
-          "max": 31.9084,
-          "min": 0.0012
+          "median": 0.6622,
+          "p90": 19.1354,
+          "p95": 31.6766,
+          "max": 33.2467,
+          "min": 0.0291
         },
         "presentation_timing_ms": {
-          "samples": 33,
-          "median": 8.0057,
-          "p90": 16.2538,
-          "p95": 23.6486,
-          "max": 27.3646,
-          "min": 1.6481
+          "samples": 40,
+          "median": 16.6389,
+          "p90": 22.2845,
+          "p95": 27.4617,
+          "max": 45.7464,
+          "min": 9.0919
         },
-        "visible_frame_gaps_ms": null,
-        "readback_ms": {
-          "samples": 33,
-          "median": 8.0057,
-          "p90": 16.2538,
-          "p95": 23.6486,
-          "max": 27.3646,
-          "min": 1.6481
+        "visible_frame_gaps_ms": {
+          "samples": 40,
+          "median": 16.6389,
+          "p90": 22.2845,
+          "p95": 27.4617,
+          "max": 45.7464,
+          "min": 9.0919
         },
+        "readback_ms": null,
         "ao": true,
         "ao_bias_cm": 1.4,
         "wind_running": true,
@@ -961,35 +961,35 @@
         "uploads_delta": 284,
         "peak_plant_mesh_bytes": 50319984,
         "peak_scene_mesh_bytes": 50319984,
-        "presentation_mode": "readback",
-        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
-        "presented_frames": 0,
+        "presentation_mode": "presented",
+        "visible_frame_gap_reason": null,
+        "presented_frames": 90,
         "steps_without_presented_frame": 0,
         "edit_ms": {
           "samples": 33,
-          "median": 0.2885,
-          "p90": 42.435,
-          "p95": 97.9092,
-          "max": 186.0373,
-          "min": 0.0015
+          "median": 0.348,
+          "p90": 38.5245,
+          "p95": 55.5727,
+          "max": 191.4795,
+          "min": 0.0161
         },
         "presentation_timing_ms": {
-          "samples": 33,
-          "median": 5.3887,
-          "p90": 13.6,
-          "p95": 25.5299,
-          "max": 31.3168,
-          "min": 1.0601
+          "samples": 90,
+          "median": 16.6157,
+          "p90": 36.3099,
+          "p95": 41.8294,
+          "max": 69.1678,
+          "min": 0.0026
         },
-        "visible_frame_gaps_ms": null,
-        "readback_ms": {
-          "samples": 33,
-          "median": 5.3887,
-          "p90": 13.6,
-          "p95": 25.5299,
-          "max": 31.3168,
-          "min": 1.0601
+        "visible_frame_gaps_ms": {
+          "samples": 90,
+          "median": 16.6157,
+          "p90": 36.3099,
+          "p95": 41.8294,
+          "max": 69.1678,
+          "min": 0.0026
         },
+        "readback_ms": null,
         "ao": true,
         "ao_bias_cm": 1.4,
         "wind_running": true,
@@ -1044,35 +1044,35 @@
         "uploads_delta": 286,
         "peak_plant_mesh_bytes": 49275384,
         "peak_scene_mesh_bytes": 49275384,
-        "presentation_mode": "readback",
-        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
-        "presented_frames": 0,
+        "presentation_mode": "presented",
+        "visible_frame_gap_reason": null,
+        "presented_frames": 92,
         "steps_without_presented_frame": 0,
         "edit_ms": {
           "samples": 33,
-          "median": 0.4208,
-          "p90": 45.227,
-          "p95": 93.1877,
-          "max": 271.647,
-          "min": 0.001
+          "median": 0.3661,
+          "p90": 29.3204,
+          "p95": 34.962,
+          "max": 186.3543,
+          "min": 0.0243
         },
         "presentation_timing_ms": {
-          "samples": 33,
-          "median": 5.7793,
-          "p90": 16.839,
-          "p95": 26.0021,
-          "max": 40.7932,
-          "min": 1.295
+          "samples": 92,
+          "median": 16.8037,
+          "p90": 34.1267,
+          "p95": 36.8209,
+          "max": 53.467,
+          "min": 0.0016
         },
-        "visible_frame_gaps_ms": null,
-        "readback_ms": {
-          "samples": 33,
-          "median": 5.7793,
-          "p90": 16.839,
-          "p95": 26.0021,
-          "max": 40.7932,
-          "min": 1.295
+        "visible_frame_gaps_ms": {
+          "samples": 92,
+          "median": 16.8037,
+          "p90": 34.1267,
+          "p95": 36.8209,
+          "max": 53.467,
+          "min": 0.0016
         },
+        "readback_ms": null,
         "ao": true,
         "ao_bias_cm": 1.4,
         "wind_running": true,
@@ -1137,35 +1137,35 @@
         "uploads_delta": 687,
         "peak_plant_mesh_bytes": 36219840,
         "peak_scene_mesh_bytes": 45090648,
-        "presentation_mode": "readback",
-        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
-        "presented_frames": 0,
+        "presentation_mode": "presented",
+        "visible_frame_gap_reason": null,
+        "presented_frames": 67,
         "steps_without_presented_frame": 0,
         "edit_ms": {
           "samples": 33,
-          "median": 1.0146,
-          "p90": 32.0469,
-          "p95": 62.4419,
-          "max": 195.3522,
-          "min": 0.002
+          "median": 0.9883,
+          "p90": 27.2537,
+          "p95": 64.6809,
+          "max": 100.5688,
+          "min": 0.0444
         },
         "presentation_timing_ms": {
-          "samples": 33,
-          "median": 10.22,
-          "p90": 43.8615,
-          "p95": 54.4564,
-          "max": 6860.236,
-          "min": 4.9577
+          "samples": 67,
+          "median": 16.6968,
+          "p90": 29.3787,
+          "p95": 34.7909,
+          "max": 6853.1021,
+          "min": 0.005
         },
-        "visible_frame_gaps_ms": null,
-        "readback_ms": {
-          "samples": 33,
-          "median": 10.22,
-          "p90": 43.8615,
-          "p95": 54.4564,
-          "max": 6860.236,
-          "min": 4.9577
+        "visible_frame_gaps_ms": {
+          "samples": 67,
+          "median": 16.6968,
+          "p90": 29.3787,
+          "p95": 34.7909,
+          "max": 6853.1021,
+          "min": 0.005
         },
+        "readback_ms": null,
         "ao": true,
         "ao_bias_cm": 1.4,
         "wind_running": true,
@@ -1225,35 +1225,35 @@
         "uploads_delta": 593,
         "peak_plant_mesh_bytes": 30232560,
         "peak_scene_mesh_bytes": 39103368,
-        "presentation_mode": "readback",
-        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
-        "presented_frames": 0,
+        "presentation_mode": "presented",
+        "visible_frame_gap_reason": null,
+        "presented_frames": 40,
         "steps_without_presented_frame": 0,
         "edit_ms": {
           "samples": 33,
-          "median": 1.2994,
-          "p90": 19.7307,
-          "p95": 27.5664,
-          "max": 38.6604,
-          "min": 0.001
+          "median": 1.2314,
+          "p90": 16.3689,
+          "p95": 22.6935,
+          "max": 32.5173,
+          "min": 0.0239
         },
         "presentation_timing_ms": {
-          "samples": 33,
-          "median": 4.9902,
-          "p90": 17.6564,
-          "p95": 22.045,
-          "max": 27.1785,
-          "min": 1.1341
+          "samples": 40,
+          "median": 16.3397,
+          "p90": 20.5369,
+          "p95": 35.4716,
+          "max": 37.2526,
+          "min": 0.0149
         },
-        "visible_frame_gaps_ms": null,
-        "readback_ms": {
-          "samples": 33,
-          "median": 4.9902,
-          "p90": 17.6564,
-          "p95": 22.045,
-          "max": 27.1785,
-          "min": 1.1341
+        "visible_frame_gaps_ms": {
+          "samples": 40,
+          "median": 16.3397,
+          "p90": 20.5369,
+          "p95": 35.4716,
+          "max": 37.2526,
+          "min": 0.0149
         },
+        "readback_ms": null,
         "ao": true,
         "ao_bias_cm": 1.4,
         "wind_running": true,
@@ -1316,35 +1316,35 @@
         "uploads_delta": 687,
         "peak_plant_mesh_bytes": 36231888,
         "peak_scene_mesh_bytes": 44672064,
-        "presentation_mode": "readback",
-        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
-        "presented_frames": 0,
+        "presentation_mode": "presented",
+        "visible_frame_gap_reason": null,
+        "presented_frames": 57,
         "steps_without_presented_frame": 0,
         "edit_ms": {
           "samples": 33,
-          "median": 1.1564,
-          "p90": 32.4633,
-          "p95": 63.7658,
-          "max": 119.6282,
-          "min": 0.0014
+          "median": 1.1236,
+          "p90": 18.4414,
+          "p95": 59.6636,
+          "max": 74.2921,
+          "min": 0.0163
         },
         "presentation_timing_ms": {
-          "samples": 33,
-          "median": 6.5136,
-          "p90": 20.5172,
-          "p95": 38.2582,
-          "max": 64.9676,
-          "min": 1.1322
+          "samples": 57,
+          "median": 17.1898,
+          "p90": 32.5211,
+          "p95": 37.5853,
+          "max": 47.4742,
+          "min": 5.7102
         },
-        "visible_frame_gaps_ms": null,
-        "readback_ms": {
-          "samples": 33,
-          "median": 6.5136,
-          "p90": 20.5172,
-          "p95": 38.2582,
-          "max": 64.9676,
-          "min": 1.1322
+        "visible_frame_gaps_ms": {
+          "samples": 57,
+          "median": 17.1898,
+          "p90": 32.5211,
+          "p95": 37.5853,
+          "max": 47.4742,
+          "min": 5.7102
         },
+        "readback_ms": null,
         "ao": true,
         "ao_bias_cm": 1.4,
         "wind_running": true,
@@ -1403,35 +1403,35 @@
         "uploads_delta": 593,
         "peak_plant_mesh_bytes": 30251520,
         "peak_scene_mesh_bytes": 38691696,
-        "presentation_mode": "readback",
-        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
-        "presented_frames": 0,
+        "presentation_mode": "presented",
+        "visible_frame_gap_reason": null,
+        "presented_frames": 40,
         "steps_without_presented_frame": 0,
         "edit_ms": {
           "samples": 33,
-          "median": 0.9753,
-          "p90": 21.8028,
-          "p95": 30.2278,
-          "max": 42.2512,
-          "min": 0.0041
+          "median": 0.6473,
+          "p90": 18.5926,
+          "p95": 22.8609,
+          "max": 32.9143,
+          "min": 0.0284
         },
         "presentation_timing_ms": {
-          "samples": 33,
-          "median": 6.5464,
-          "p90": 16.9187,
-          "p95": 18.1574,
-          "max": 29.0017,
-          "min": 1.7236
+          "samples": 40,
+          "median": 16.6863,
+          "p90": 21.7399,
+          "p95": 27.3769,
+          "max": 43.2933,
+          "min": 0.0178
         },
-        "visible_frame_gaps_ms": null,
-        "readback_ms": {
-          "samples": 33,
-          "median": 6.5464,
-          "p90": 16.9187,
-          "p95": 18.1574,
-          "max": 29.0017,
-          "min": 1.7236
+        "visible_frame_gaps_ms": {
+          "samples": 40,
+          "median": 16.6863,
+          "p90": 21.7399,
+          "p95": 27.3769,
+          "max": 43.2933,
+          "min": 0.0178
         },
+        "readback_ms": null,
         "ao": true,
         "ao_bias_cm": 1.4,
         "wind_running": true,
@@ -1486,35 +1486,35 @@
         "uploads_delta": 284,
         "peak_plant_mesh_bytes": 50319984,
         "peak_scene_mesh_bytes": 50319984,
-        "presentation_mode": "readback",
-        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
-        "presented_frames": 0,
+        "presentation_mode": "presented",
+        "visible_frame_gap_reason": null,
+        "presented_frames": 92,
         "steps_without_presented_frame": 0,
         "edit_ms": {
           "samples": 33,
-          "median": 0.2997,
-          "p90": 36.0531,
-          "p95": 88.1067,
-          "max": 253.9051,
-          "min": 0.0008
+          "median": 0.3052,
+          "p90": 45.8147,
+          "p95": 57.3272,
+          "max": 217.8396,
+          "min": 0.0202
         },
         "presentation_timing_ms": {
-          "samples": 33,
-          "median": 8.3933,
-          "p90": 17.2053,
-          "p95": 32.0955,
-          "max": 42.8938,
-          "min": 1.37
+          "samples": 92,
+          "median": 16.6418,
+          "p90": 34.0406,
+          "p95": 41.1741,
+          "max": 56.9674,
+          "min": 0.0049
         },
-        "visible_frame_gaps_ms": null,
-        "readback_ms": {
-          "samples": 33,
-          "median": 8.3933,
-          "p90": 17.2053,
-          "p95": 32.0955,
-          "max": 42.8938,
-          "min": 1.37
+        "visible_frame_gaps_ms": {
+          "samples": 92,
+          "median": 16.6418,
+          "p90": 34.0406,
+          "p95": 41.1741,
+          "max": 56.9674,
+          "min": 0.0049
         },
+        "readback_ms": null,
         "ao": true,
         "ao_bias_cm": 1.4,
         "wind_running": true,
@@ -1569,35 +1569,35 @@
         "uploads_delta": 286,
         "peak_plant_mesh_bytes": 49275384,
         "peak_scene_mesh_bytes": 49275384,
-        "presentation_mode": "readback",
-        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
-        "presented_frames": 0,
+        "presentation_mode": "presented",
+        "visible_frame_gap_reason": null,
+        "presented_frames": 92,
         "steps_without_presented_frame": 0,
         "edit_ms": {
           "samples": 33,
-          "median": 0.2926,
-          "p90": 55.371,
-          "p95": 109.1762,
-          "max": 273.5707,
-          "min": 0.002
+          "median": 0.3066,
+          "p90": 40.7127,
+          "p95": 54.926,
+          "max": 303.1907,
+          "min": 0.0368
         },
         "presentation_timing_ms": {
-          "samples": 33,
-          "median": 5.0682,
-          "p90": 13.3795,
-          "p95": 28.7885,
-          "max": 31.4144,
-          "min": 1.3272
+          "samples": 92,
+          "median": 16.9437,
+          "p90": 35.214,
+          "p95": 41.8764,
+          "max": 184.112,
+          "min": 0.002
         },
-        "visible_frame_gaps_ms": null,
-        "readback_ms": {
-          "samples": 33,
-          "median": 5.0682,
-          "p90": 13.3795,
-          "p95": 28.7885,
-          "max": 31.4144,
-          "min": 1.3272
+        "visible_frame_gaps_ms": {
+          "samples": 92,
+          "median": 16.9437,
+          "p90": 35.214,
+          "p95": 41.8764,
+          "max": 184.112,
+          "min": 0.002
         },
+        "readback_ms": null,
         "ao": true,
         "ao_bias_cm": 1.4,
         "wind_running": true,
@@ -1646,9 +1646,9 @@
     },
     "row_count": 1170,
     "cold_build_ms": {
-      "median": 2.1139,
-      "p90": 9.5066,
-      "max": 80.9444
+      "median": 2.016,
+      "p90": 7.9915,
+      "max": 70.9292
     },
     "controls": [
       {
@@ -1678,19 +1678,19 @@
       "mound_recipes": 52,
       "rosette_distinct_digests_by_size_seed_lod": {
         "80x40@303": {
-          "lod0": 1,
-          "lod1": 1,
-          "lod2": 1
+          "lod0": 2,
+          "lod1": 2,
+          "lod2": 2
         },
         "35x20@7": {
-          "lod0": 1,
-          "lod1": 1,
-          "lod2": 1
+          "lod0": 2,
+          "lod1": 2,
+          "lod2": 2
         },
         "100x35@1024": {
-          "lod0": 1,
-          "lod1": 1,
-          "lod2": 1
+          "lod0": 2,
+          "lod1": 2,
+          "lod2": 2
         }
       },
       "climber_distinct_digests_by_size_seed_lod": {
@@ -1769,7 +1769,7 @@
           "vertices": 14720,
           "triangles": 8620,
           "nbytes": 810000,
-          "build_ms": 10.0224,
+          "build_ms": 9.5919,
           "bounds": {
             "min": [
               -260.0,
@@ -1808,7 +1808,7 @@
           "vertices": 5874,
           "triangles": 3582,
           "nbytes": 324936,
-          "build_ms": 5.5342,
+          "build_ms": 5.5044,
           "bounds": {
             "min": [
               -260.0,
@@ -1847,7 +1847,7 @@
           "vertices": 1216,
           "triangles": 784,
           "nbytes": 67776,
-          "build_ms": 2.3064,
+          "build_ms": 2.2709,
           "bounds": {
             "min": [
               -270.4,
@@ -1886,7 +1886,7 @@
           "vertices": 9578,
           "triangles": 7008,
           "nbytes": 543840,
-          "build_ms": 10.386,
+          "build_ms": 10.6048,
           "bounds": {
             "min": [
               -400.0,
@@ -1925,7 +1925,7 @@
           "vertices": 3922,
           "triangles": 3016,
           "nbytes": 224448,
-          "build_ms": 6.0305,
+          "build_ms": 6.9508,
           "bounds": {
             "min": [
               -396.3305,
@@ -1964,7 +1964,7 @@
           "vertices": 844,
           "triangles": 596,
           "nbytes": 47664,
-          "build_ms": 2.9049,
+          "build_ms": 2.6716,
           "bounds": {
             "min": [
               -416.0,
@@ -2003,7 +2003,7 @@
           "vertices": 51532,
           "triangles": 24930,
           "nbytes": 2772696,
-          "build_ms": 182.0728,
+          "build_ms": 160.7883,
           "bounds": {
             "min": [
               -241.9659,
@@ -2042,7 +2042,7 @@
           "vertices": 10481,
           "triangles": 5928,
           "nbytes": 574224,
-          "build_ms": 14.1619,
+          "build_ms": 14.7315,
           "bounds": {
             "min": [
               -255.8986,
@@ -2081,7 +2081,7 @@
           "vertices": 1316,
           "triangles": 800,
           "nbytes": 72768,
-          "build_ms": 3.0961,
+          "build_ms": 3.6501,
           "bounds": {
             "min": [
               -267.7843,
@@ -2120,7 +2120,7 @@
           "vertices": 46032,
           "triangles": 20962,
           "nbytes": 2461080,
-          "build_ms": 25.74,
+          "build_ms": 27.2415,
           "bounds": {
             "min": [
               -185.1797,
@@ -2159,7 +2159,7 @@
           "vertices": 10851,
           "triangles": 5930,
           "nbytes": 592008,
-          "build_ms": 11.8032,
+          "build_ms": 9.5677,
           "bounds": {
             "min": [
               -180.0,
@@ -2198,7 +2198,7 @@
           "vertices": 1316,
           "triangles": 800,
           "nbytes": 72768,
-          "build_ms": 3.3064,
+          "build_ms": 3.1412,
           "bounds": {
             "min": [
               -187.2,
@@ -2237,7 +2237,7 @@
           "vertices": 41638,
           "triangles": 24144,
           "nbytes": 2288352,
-          "build_ms": 22.9722,
+          "build_ms": 23.7492,
           "bounds": {
             "min": [
               -320.0,
@@ -2276,7 +2276,7 @@
           "vertices": 9299,
           "triangles": 5872,
           "nbytes": 516816,
-          "build_ms": 9.8397,
+          "build_ms": 8.6017,
           "bounds": {
             "min": [
               -290.7712,
@@ -2315,7 +2315,7 @@
           "vertices": 1228,
           "triangles": 784,
           "nbytes": 68352,
-          "build_ms": 2.2673,
+          "build_ms": 2.3929,
           "bounds": {
             "min": [
               -332.8,
@@ -2354,7 +2354,7 @@
           "vertices": 40793,
           "triangles": 24488,
           "nbytes": 2251920,
-          "build_ms": 25.1794,
+          "build_ms": 25.3559,
           "bounds": {
             "min": [
               -135.9898,
@@ -2393,7 +2393,7 @@
           "vertices": 9299,
           "triangles": 5872,
           "nbytes": 516816,
-          "build_ms": 8.0634,
+          "build_ms": 12.2623,
           "bounds": {
             "min": [
               -150.0,
@@ -2432,7 +2432,7 @@
           "vertices": 1220,
           "triangles": 784,
           "nbytes": 67968,
-          "build_ms": 2.2677,
+          "build_ms": 2.3467,
           "bounds": {
             "min": [
               -150.676,
@@ -2471,10 +2471,10 @@
       "height_cm": 420,
       "radius_cm": 180,
       "seed": 303,
-      "cold_median_ms": 4.919749999999112,
-      "cold_p90_ms": 19.849799999974493,
-      "cold_max_ms": 256.6231999999218,
-      "warm_median_ms": 0.3700750000007247
+      "cold_median_ms": 3.9790999990145792,
+      "cold_p90_ms": 18.06820000092557,
+      "cold_max_ms": 166.50300000037532,
+      "warm_median_ms": 0.3123125000001892
     },
     "recipes": 130
   },
@@ -3619,35 +3619,35 @@
         "uploads_delta": 687,
         "peak_plant_mesh_bytes": 36219840,
         "peak_scene_mesh_bytes": 45090648,
-        "presentation_mode": "readback",
-        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
-        "presented_frames": 0,
+        "presentation_mode": "presented",
+        "visible_frame_gap_reason": null,
+        "presented_frames": 67,
         "steps_without_presented_frame": 0,
         "edit_ms": {
           "samples": 33,
-          "median": 1.0146,
-          "p90": 32.0469,
-          "p95": 62.4419,
-          "max": 195.3522,
-          "min": 0.002
+          "median": 0.9883,
+          "p90": 27.2537,
+          "p95": 64.6809,
+          "max": 100.5688,
+          "min": 0.0444
         },
         "presentation_timing_ms": {
-          "samples": 33,
-          "median": 10.22,
-          "p90": 43.8615,
-          "p95": 54.4564,
-          "max": 6860.236,
-          "min": 4.9577
+          "samples": 67,
+          "median": 16.6968,
+          "p90": 29.3787,
+          "p95": 34.7909,
+          "max": 6853.1021,
+          "min": 0.005
         },
-        "visible_frame_gaps_ms": null,
-        "readback_ms": {
-          "samples": 33,
-          "median": 10.22,
-          "p90": 43.8615,
-          "p95": 54.4564,
-          "max": 6860.236,
-          "min": 4.9577
+        "visible_frame_gaps_ms": {
+          "samples": 67,
+          "median": 16.6968,
+          "p90": 29.3787,
+          "p95": 34.7909,
+          "max": 6853.1021,
+          "min": 0.005
         },
+        "readback_ms": null,
         "ao": true,
         "ao_bias_cm": 1.4,
         "wind_running": true,
@@ -3707,35 +3707,35 @@
         "uploads_delta": 593,
         "peak_plant_mesh_bytes": 30232560,
         "peak_scene_mesh_bytes": 39103368,
-        "presentation_mode": "readback",
-        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
-        "presented_frames": 0,
+        "presentation_mode": "presented",
+        "visible_frame_gap_reason": null,
+        "presented_frames": 40,
         "steps_without_presented_frame": 0,
         "edit_ms": {
           "samples": 33,
-          "median": 1.2994,
-          "p90": 19.7307,
-          "p95": 27.5664,
-          "max": 38.6604,
-          "min": 0.001
+          "median": 1.2314,
+          "p90": 16.3689,
+          "p95": 22.6935,
+          "max": 32.5173,
+          "min": 0.0239
         },
         "presentation_timing_ms": {
-          "samples": 33,
-          "median": 4.9902,
-          "p90": 17.6564,
-          "p95": 22.045,
-          "max": 27.1785,
-          "min": 1.1341
+          "samples": 40,
+          "median": 16.3397,
+          "p90": 20.5369,
+          "p95": 35.4716,
+          "max": 37.2526,
+          "min": 0.0149
         },
-        "visible_frame_gaps_ms": null,
-        "readback_ms": {
-          "samples": 33,
-          "median": 4.9902,
-          "p90": 17.6564,
-          "p95": 22.045,
-          "max": 27.1785,
-          "min": 1.1341
+        "visible_frame_gaps_ms": {
+          "samples": 40,
+          "median": 16.3397,
+          "p90": 20.5369,
+          "p95": 35.4716,
+          "max": 37.2526,
+          "min": 0.0149
         },
+        "readback_ms": null,
         "ao": true,
         "ao_bias_cm": 1.4,
         "wind_running": true,
@@ -3798,35 +3798,35 @@
         "uploads_delta": 687,
         "peak_plant_mesh_bytes": 36231888,
         "peak_scene_mesh_bytes": 44672064,
-        "presentation_mode": "readback",
-        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
-        "presented_frames": 0,
+        "presentation_mode": "presented",
+        "visible_frame_gap_reason": null,
+        "presented_frames": 57,
         "steps_without_presented_frame": 0,
         "edit_ms": {
           "samples": 33,
-          "median": 1.1564,
-          "p90": 32.4633,
-          "p95": 63.7658,
-          "max": 119.6282,
-          "min": 0.0014
+          "median": 1.1236,
+          "p90": 18.4414,
+          "p95": 59.6636,
+          "max": 74.2921,
+          "min": 0.0163
         },
         "presentation_timing_ms": {
-          "samples": 33,
-          "median": 6.5136,
-          "p90": 20.5172,
-          "p95": 38.2582,
-          "max": 64.9676,
-          "min": 1.1322
+          "samples": 57,
+          "median": 17.1898,
+          "p90": 32.5211,
+          "p95": 37.5853,
+          "max": 47.4742,
+          "min": 5.7102
         },
-        "visible_frame_gaps_ms": null,
-        "readback_ms": {
-          "samples": 33,
-          "median": 6.5136,
-          "p90": 20.5172,
-          "p95": 38.2582,
-          "max": 64.9676,
-          "min": 1.1322
+        "visible_frame_gaps_ms": {
+          "samples": 57,
+          "median": 17.1898,
+          "p90": 32.5211,
+          "p95": 37.5853,
+          "max": 47.4742,
+          "min": 5.7102
         },
+        "readback_ms": null,
         "ao": true,
         "ao_bias_cm": 1.4,
         "wind_running": true,
@@ -3885,35 +3885,35 @@
         "uploads_delta": 593,
         "peak_plant_mesh_bytes": 30251520,
         "peak_scene_mesh_bytes": 38691696,
-        "presentation_mode": "readback",
-        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
-        "presented_frames": 0,
+        "presentation_mode": "presented",
+        "visible_frame_gap_reason": null,
+        "presented_frames": 40,
         "steps_without_presented_frame": 0,
         "edit_ms": {
           "samples": 33,
-          "median": 0.9753,
-          "p90": 21.8028,
-          "p95": 30.2278,
-          "max": 42.2512,
-          "min": 0.0041
+          "median": 0.6473,
+          "p90": 18.5926,
+          "p95": 22.8609,
+          "max": 32.9143,
+          "min": 0.0284
         },
         "presentation_timing_ms": {
-          "samples": 33,
-          "median": 6.5464,
-          "p90": 16.9187,
-          "p95": 18.1574,
-          "max": 29.0017,
-          "min": 1.7236
+          "samples": 40,
+          "median": 16.6863,
+          "p90": 21.7399,
+          "p95": 27.3769,
+          "max": 43.2933,
+          "min": 0.0178
         },
-        "visible_frame_gaps_ms": null,
-        "readback_ms": {
-          "samples": 33,
-          "median": 6.5464,
-          "p90": 16.9187,
-          "p95": 18.1574,
-          "max": 29.0017,
-          "min": 1.7236
+        "visible_frame_gaps_ms": {
+          "samples": 40,
+          "median": 16.6863,
+          "p90": 21.7399,
+          "p95": 27.3769,
+          "max": 43.2933,
+          "min": 0.0178
         },
+        "readback_ms": null,
         "ao": true,
         "ao_bias_cm": 1.4,
         "wind_running": true,
@@ -3968,35 +3968,35 @@
         "uploads_delta": 284,
         "peak_plant_mesh_bytes": 50319984,
         "peak_scene_mesh_bytes": 50319984,
-        "presentation_mode": "readback",
-        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
-        "presented_frames": 0,
+        "presentation_mode": "presented",
+        "visible_frame_gap_reason": null,
+        "presented_frames": 92,
         "steps_without_presented_frame": 0,
         "edit_ms": {
           "samples": 33,
-          "median": 0.2997,
-          "p90": 36.0531,
-          "p95": 88.1067,
-          "max": 253.9051,
-          "min": 0.0008
+          "median": 0.3052,
+          "p90": 45.8147,
+          "p95": 57.3272,
+          "max": 217.8396,
+          "min": 0.0202
         },
         "presentation_timing_ms": {
-          "samples": 33,
-          "median": 8.3933,
-          "p90": 17.2053,
-          "p95": 32.0955,
-          "max": 42.8938,
-          "min": 1.37
+          "samples": 92,
+          "median": 16.6418,
+          "p90": 34.0406,
+          "p95": 41.1741,
+          "max": 56.9674,
+          "min": 0.0049
         },
-        "visible_frame_gaps_ms": null,
-        "readback_ms": {
-          "samples": 33,
-          "median": 8.3933,
-          "p90": 17.2053,
-          "p95": 32.0955,
-          "max": 42.8938,
-          "min": 1.37
+        "visible_frame_gaps_ms": {
+          "samples": 92,
+          "median": 16.6418,
+          "p90": 34.0406,
+          "p95": 41.1741,
+          "max": 56.9674,
+          "min": 0.0049
         },
+        "readback_ms": null,
         "ao": true,
         "ao_bias_cm": 1.4,
         "wind_running": true,
@@ -4051,35 +4051,35 @@
         "uploads_delta": 286,
         "peak_plant_mesh_bytes": 49275384,
         "peak_scene_mesh_bytes": 49275384,
-        "presentation_mode": "readback",
-        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
-        "presented_frames": 0,
+        "presentation_mode": "presented",
+        "visible_frame_gap_reason": null,
+        "presented_frames": 92,
         "steps_without_presented_frame": 0,
         "edit_ms": {
           "samples": 33,
-          "median": 0.2926,
-          "p90": 55.371,
-          "p95": 109.1762,
-          "max": 273.5707,
-          "min": 0.002
+          "median": 0.3066,
+          "p90": 40.7127,
+          "p95": 54.926,
+          "max": 303.1907,
+          "min": 0.0368
         },
         "presentation_timing_ms": {
-          "samples": 33,
-          "median": 5.0682,
-          "p90": 13.3795,
-          "p95": 28.7885,
-          "max": 31.4144,
-          "min": 1.3272
+          "samples": 92,
+          "median": 16.9437,
+          "p90": 35.214,
+          "p95": 41.8764,
+          "max": 184.112,
+          "min": 0.002
         },
-        "visible_frame_gaps_ms": null,
-        "readback_ms": {
-          "samples": 33,
-          "median": 5.0682,
-          "p90": 13.3795,
-          "p95": 28.7885,
-          "max": 31.4144,
-          "min": 1.3272
+        "visible_frame_gaps_ms": {
+          "samples": 92,
+          "median": 16.9437,
+          "p90": 35.214,
+          "p95": 41.8764,
+          "max": 184.112,
+          "min": 0.002
         },
+        "readback_ms": null,
         "ao": true,
         "ao_bias_cm": 1.4,
         "wind_running": true,
@@ -4124,15 +4124,15 @@
       "size": "960x540",
       "wind": "running (strength 2.5)",
       "ao": "on (bias 1.4 cm)",
-      "cold_creation_p50_ms": 7.9637,
-      "cold_creation_p90_ms": 26.1882,
-      "warm_lookup_median_ms": 0.3284,
-      "edit_p95_ms": 72.75,
-      "presentation_gap_p50_ms": 7.784,
-      "presentation_gap_p95_ms": 31.907,
+      "cold_creation_p50_ms": 8.0987,
+      "cold_creation_p90_ms": 23.8942,
+      "warm_lookup_median_ms": 0.327,
+      "edit_p95_ms": 58.919,
+      "presentation_gap_p50_ms": 16.9515,
+      "presentation_gap_p95_ms": 37.235,
       "peak_resident_mesh_bytes": 50319984,
       "swap_count": 97,
-      "note": "paired with base/candidate ratios in paired_benchmark; presentation timing is finished readback (display asleep: no visible frame gaps); base cold p50/p90 8.2456/25.3934 ms"
+      "note": "paired with base/candidate ratios in paired_benchmark; presentation timing is visible frame gaps; base cold p50/p90 8.2718/23.6665 ms"
     },
     {
       "hardware": "low-power laptop / integrated GPU (untested)",
@@ -4184,23 +4184,6 @@
       "peak_resident_mesh_bytes": null,
       "swap_count": null,
       "note": "unknown hardware: not measured on this machine"
-    },
-    {
-      "hardware": "active display: visible frame gaps (untested)",
-      "status": "untested",
-      "driver": "Direct3D11 / Qt 6.12.0",
-      "size": "960x540",
-      "wind": "running",
-      "ao": "on",
-      "cold_creation_p50_ms": null,
-      "cold_creation_p90_ms": null,
-      "warm_lookup_median_ms": null,
-      "edit_p95_ms": null,
-      "presentation_gap_p50_ms": null,
-      "presentation_gap_p95_ms": null,
-      "peak_resident_mesh_bytes": null,
-      "swap_count": null,
-      "note": "display asleep during this run; no frames presented; readback timing is labelled in the measured row"
     }
   ],
   "notes": [
@@ -4208,7 +4191,7 @@
     "Original-build baseline observations recorded for later #1229 series issues to change.",
     "Position digests detect clones within one size/seed/LOD comparison; hashes are never visual acceptance.",
     "Presentation timing is visible frame gaps when frames are presented; when the display is asleep/off the driver labels finished-readback latency instead and marks visible frame gaps untested.",
-    "Local display presented no frames during this run; real low-power hardware and active-display visible frame gaps remain untested.",
+    "The active display presented frames during this run; real low-power hardware and the software adapter remain untested.",
     "Manual owner check still required: open a saved plate and the same plant in the pane, confirm the LOD label, trigger a real LOD swap and repeat identical input."
   ]
 }

@@ -125,16 +125,22 @@ prefixes: ["FR-PLANT", "FR-GUILD", "FR-LIB", "FR-TIMELINE"]
   values; provenance recorded in `resources/data/PROVENANCE.md`), each with a
   generated 2D sprite (`cattail`, `water_lily`) from the shared plant-art
   recipes and its own 3D traits (reed: grass archetype, teal palette; water
-  lily: low broad-pad rosette with white summer flowers, June–August,
-  `radius_cm=5`, `cover=0.038`, `face_up=0.9`). The resolver maps the common
-  names, aliases and scientific names to these two sprites, leaving "Water
-  Aloe" and the true lily on their own looks. `ObjectType.POND_POOL` is a
-  **plant parent but not a soil container**: a plant inside a pond links to
-  it automatically, moves with it in one undo step, unlinks when it leaves,
-  appears in the pond's Contained Plants and can be linked or detached
-  through the Agent API's `set_parent_bed` (which accepts a pond target);
-  the pond gets the bed-style context menu with pest/harvest/succession but
-  no grid, soil test, base lift or soil-mismatch border. Duplicating a pond
-  copies and relinks its plants. Pinned by
-  `tests/unit/test_water_plants.py`, `tests/integration/test_pond_plants.py`
+  lily: low broad-pad form with white summer flowers, June–August,
+  `radius_cm=5`, `cover=0.038`, `face_up=0.9`). The water lily's
+  `floating=True` recipe mark selects a notched floating-pad 2D sprite and a
+  flat horizontal-pad 3D form with blooms on stalks, not the upright rosette
+  blades. The resolver maps the common names, aliases and scientific names to
+  these two sprites, leaving "Water Aloe" and the true lily on their own
+  looks. `ObjectType.POND_POOL` is a **plant parent but not a soil container**:
+  a plant inside a pond links to it automatically, moves with it in one undo
+  step, unlinks when it leaves, appears in the pond's Contained Plants and can
+  be linked or detached through the Agent API's `set_parent_bed` (which accepts
+  a pond target); the pond gets the bed-style context menu with
+  pest/harvest/succession but no grid, soil test or soil-mismatch border. A
+  pond-linked plant floats at the pond's water surface: 1 cm above the ground
+  for a ground pond, or `height - min(6 cm, 25 % of height)` for a raised pond,
+  so it is never submerged under the water mesh. Duplicating a pond copies and
+  relinks its plants. Pinned by
+  `tests/unit/test_water_plants.py`, `tests/integration/test_pond_plants.py`,
+  `tests/unit/test_object_height.py`, `tests/unit/test_scene3d_plants.py`
   and the plant-parent drift guard in `tests/unit/test_agent_api_edits.py`.

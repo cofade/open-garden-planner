@@ -246,7 +246,9 @@ uninstall keeps it.
    the target), copies each of the six legacy items only when the target does not exist
    (atomic temp-and-replace, never overwriting or deleting the legacy files, which stay
    as a backup), writes a short translated `README.txt`, and on any failure logs the
-   error, points the session at the legacy folder via `storage_paths.set_library_fallback`,
+   error, removes only targets created by that failed attempt (so the next start can
+   retry from any edits made to the legacy folder), points the session at the legacy
+   folder via `storage_paths.set_library_fallback` when the default paths are in use,
    writes no marker and retries next start; the window shows one non-modal notice. On
    success it shows nothing. The same migration protects GitHub installs across a
    Windows reset or reinstall.
@@ -259,8 +261,12 @@ uninstall keeps it.
    members, duplicate JSON keys, non-finite numbers and unknown versions are refused
    before anything is written. The whole archive is validated against each store's
    loader first; import is merge-only (existing entries kept, imported entries with an
-   existing id/plant pair/file name skipped), each store writes atomically with rollback
-   on failure, and a repeat import adds nothing. Operations
+   existing id/plant pair/file name skipped); each store writes atomically and rolls
+   back its own additions on failure. Import is not one cross-store transaction: a
+   failure in a later store leaves the earlier validated stores applied, and the UI is
+   refreshed for them in a `finally`; a repeat import adds nothing. Export reads the
+   templates directory without creating it, so a read-only library can still export.
+   Operations
    `libraries.export_library` / `libraries.import_library` back File > Export
    library... / Import library... and the token-gated Agent API tools `export_library`
    (effect `file`) / `import_library` (effect `app_data`); neither is an undo step
@@ -275,12 +281,19 @@ uninstall keeps it.
    automates the version N → N+1 in-place update measurement with those probes and
    uploads both logs.
 
-**Not measured here.** The live MSIX update measurement (admin test-signed install,
-version N → N+1) needs a real `msix-store-verify` run on a Windows CI runner; the
-workflow steps are wired but the result is **pending** that run. One assumption to
-watch: a regenerated test certificate with the same publisher subject must be accepted
-for the in-place update; if it is not, the workflow must reuse the original signing
-certificate.
+**Measured on the Windows CI runner (2026-12-16, run 49862334842, commit
+984b6eb97).** The `Store package verify` workflow (`windows-latest`) built the release
+bundle at version 1.55.7, test-signed and installed the MSIX through its execution alias,
+ran the frozen smoke and `--selftest` (exit 0), then wrote the QSettings probe
+`selftest/msix_update_probe` and the Documents-library seed packet `msix-update-probe`
+through the installed package. It then built version 1.55.8 from the same bundle with a
+fresh test-signing certificate, installed it in place over 1.55.7 (Windows updated the
+package to `OpenGardenPlanner.Dev_1.55.8.0_x64__7sjkjxhj42b3c`), and ran `--selftest`
+with the verify probe: **"Update measurement passed: setting selftest/msix_update_probe
+and seed inventory packet survived 1.55.7 -> 1.55.8."** The regenerated certificate with
+the same publisher subject was accepted for the in-place update, and the package was
+removed together with its test certificate afterwards. This confirms settings and the
+Documents library survive a Store update; no move of settings into `Library\` is needed.
 
 **Consequences.** `PRIVACY.md` now states the Documents library location, the one-time
 copy, the `.ogplib` backup path and that a Store uninstall keeps the library while

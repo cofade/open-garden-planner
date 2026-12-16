@@ -176,46 +176,69 @@ def test_failed_migration_falls_back_to_legacy_and_retries(
         raise PermissionError("Controlled Folder Access")
 
     monkeypatch.setattr(atomic_io, "atomic_write_text", failing_write)
-    failed = ensure_library_ready(library_dir=library, legacy_dir=legacy)
+    monkeypatch.setattr(storage_paths, "legacy_library_dir", lambda: legacy)
+    library = _library()
+    failed = ensure_library_ready()
 
     assert failed.status == "failed"
     assert "Controlled Folder Access" in failed.error
     assert failed.copied, "the copies before the failing write landed"
     assert not (library / MIGRATION_MARKER).exists()
     assert storage_paths.get_library_dir() == legacy
-    # The old folder's data is intact and in use; the library never appears empty.
+    # A failed attempt removes only what it created, so the next start retries cleanly.
+    assert not (library / "custom_plants.json").exists()
+    assert not (library / "guilds").exists()
+    assert not (library / README_FILENAME).exists()
+    # The old folder's data is intact and in use; session edits land there.
     assert (legacy / "custom_plants.json").is_file()
-    assert json.loads((legacy / "custom_plants.json").read_text(encoding="utf-8"))["plants"]
+    edited = json.loads((legacy / "custom_plants.json").read_text(encoding="utf-8"))
+    edited["plants"]["p1"]["common_name"] = "Thyme edited in fallback"
+    (legacy / "custom_plants.json").write_text(json.dumps(edited), encoding="utf-8")
 
-    # Retry: a copied target must be kept (never overwritten), the rest finishes.
+    # Retry copies the live legacy content; no stale partial target hides it.
     monkeypatch.setattr(atomic_io, "atomic_write_text", real_write)
-    copied_file = library / "custom_plants.json"
-    copied_file.write_text('{"version": "1.0", "plants": {"kept": {}}}', encoding="utf-8")
-    retried = ensure_library_ready(library_dir=library, legacy_dir=legacy)
+    retried = ensure_library_ready()
 
     assert retried.status == "migrated"
-    assert "custom_plants.json" in retried.kept_existing
-    assert "kept" in json.loads(copied_file.read_text(encoding="utf-8"))["plants"]
+    assert "custom_plants.json" in retried.copied
+    copied_file = library / "custom_plants.json"
+    assert "Thyme edited in fallback" in copied_file.read_text(encoding="utf-8")
     assert (library / "seed_inventory.json").is_file()
     assert (library / MIGRATION_MARKER).is_file()
     assert storage_paths.get_library_dir() == library
-    assert calls["count"] == 1
 
 
-def test_unwritable_library_root_falls_back_then_retries(tmp_path: Path) -> None:
+def test_explicit_migration_paths_do_not_touch_the_session_fallback(
+    tmp_path: Path,
+) -> None:
+    legacy = tmp_path / "appdata"
+    legacy.mkdir()
+    blocked = tmp_path / "blocked"
+    blocked.write_text("not a folder", encoding="utf-8")
+    before = storage_paths.get_library_dir()
+    failed = ensure_library_ready(library_dir=blocked, legacy_dir=legacy)
+    assert failed.status == "failed"
+    assert storage_paths.get_library_dir() == before
+
+
+def test_unwritable_library_root_falls_back_then_retries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     legacy = tmp_path / "appdata"
     legacy.mkdir()
     (legacy / "custom_plants.json").write_text('{"plants": {}}', encoding="utf-8")
     blocked = _library()
     blocked.parent.mkdir(parents=True)
     blocked.write_text("not a folder", encoding="utf-8")
+    monkeypatch.setattr(storage_paths, "library_dir_path", lambda: blocked)
+    monkeypatch.setattr(storage_paths, "legacy_library_dir", lambda: legacy)
 
-    failed = ensure_library_ready(library_dir=blocked, legacy_dir=legacy)
+    failed = ensure_library_ready()
     assert failed.status == "failed"
     assert storage_paths.get_library_dir() == legacy
 
     blocked.unlink()
-    retried = ensure_library_ready(library_dir=blocked, legacy_dir=legacy)
+    retried = ensure_library_ready()
     assert retried.status == "migrated"
     assert (blocked / "custom_plants.json").is_file()
     assert storage_paths.get_library_dir() == blocked

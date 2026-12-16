@@ -175,6 +175,10 @@ class TestWaterPlantResolution:
     def test_recipes_reuse_the_shared_archetypes(self) -> None:
         assert SPECIES["cattail"]["a"] == "grass"
         assert SPECIES["water_lily"]["a"] in {"rosette", "ground"}
+        # #947: the floating mark gives the lily its own 2D and 3D form, not the
+        # upright garden rosette's blades.
+        assert SPECIES["water_lily"].get("floating") is True
+        assert not SPECIES["lettuce"].get("floating")
         flowers = SPECIES["water_lily"]["flowers"]
         assert isinstance(flowers, dict)
         assert flowers["spec"] in {"white", "pink"}
@@ -277,6 +281,36 @@ class TestWaterPlant3D:
         assert float(flower_pos[:, 2].min()) > 0.0
         if lod in (LOD0, LOD1):
             assert len(np.unique(flowers.mesh.uvs[:, 1])) > 1
+
+    @pytest.mark.parametrize("lod", [LOD0, LOD1, LOD2])
+    def test_the_floating_form_is_flat_notched_pads_and_differs_from_a_rosette(
+        self, lod: int
+    ) -> None:
+        height, radius = 12.0, 45.0
+        lily = forge_plant(WATER_LILY, height, radius, seed=7, lod=lod, cache=None)
+        rosette = forge_plant(
+            SpriteRef("species", "lettuce"), height, radius,
+            seed=7, lod=lod, cache=None,
+        )
+        lily_foliage = next(part for part in lily if part.name == PART_FOLIAGE)
+        rosette_foliage = next(part for part in rosette if part.name == PART_FOLIAGE)
+        # Same nominal size and seed, different form: the lily no longer shares the
+        # generic upright rosette's foliage geometry (#947).
+        assert not np.array_equal(
+            lily_foliage.mesh.positions, rosette_foliage.mesh.positions
+        )
+        # The pads are horizontal discs near the water surface: low z spread and
+        # face normals along +/-z, unlike a rosette's upright curved blades.
+        pad_positions = lily_foliage.mesh.positions
+        assert float(np.ptp(pad_positions[:, 2])) < height * 0.25
+        assert float(np.min(pad_positions[:, 2])) < height * 0.25
+        pad_normals = np.abs(lily_foliage.mesh.normals[:, 2])
+        assert float(pad_normals.min()) > 0.8
+        # The water-lily flowers stand on stalks above the pads.
+        flowers = next(part for part in lily if part.name == FLOWER_PART)
+        assert float(flowers.mesh.positions[:, 2].max()) > float(
+            pad_positions[:, 2].max()
+        )
 
     def test_the_silhouettes_are_deterministic_too(self) -> None:
         for stem, height, radius in (("cattail", 190.0, 28.0),

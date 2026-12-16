@@ -1445,7 +1445,13 @@ def delete_custom_plant(ctx: OpContext, *, plant_id: str) -> dict[str, Any]:
         raise OperationRefused(
             "unknown_plant", f"No custom plant has the id {plant_id!r}. See list_custom_plants."
         )
-    library.remove_plant(plant_id)
+    try:
+        library.remove_plant_checked(plant_id)
+    except OSError as error:
+        raise OperationRefused(
+            "save_failed",
+            "The custom plant could not be removed from the file; nothing was changed.",
+        ) from error
     if library.stored_record(plant_id) is not None:
         library.add_plant(existing)
         raise OperationRefused(
@@ -1537,18 +1543,21 @@ def export_library(ctx: OpContext, *, file_path: str | None = None) -> dict[str,
     plan_templates: dict[str, dict[str, Any]] = {}
     try:
         from open_garden_planner.core.plan_io import read_plan
-        from open_garden_planner.services.example_library import user_templates_dir
+        from open_garden_planner.services.example_library import existing_user_templates_dir
 
-        templates_dir = user_templates_dir()
-        for path in sorted(templates_dir.glob("*.ogp"), key=lambda item: item.name.casefold()):
-            if path.is_file():
-                try:
-                    plan_templates[path.name] = read_plan(path)
-                except Exception as error:  # one unreadable template must not block the export
-                    logging.getLogger(__name__).warning(
-                        "Skipping unreadable plan template %s in library export: %s",
-                        _Path(path).name, error,
-                    )
+        templates_dir = existing_user_templates_dir()
+        if templates_dir is not None:
+            for path in sorted(
+                templates_dir.glob("*.ogp"), key=lambda item: item.name.casefold()
+            ):
+                if path.is_file():
+                    try:
+                        plan_templates[path.name] = read_plan(path)
+                    except Exception as error:  # one unreadable template must not block the export
+                        logging.getLogger(__name__).warning(
+                            "Skipping unreadable plan template %s in library export: %s",
+                            _Path(path).name, error,
+                        )
     except OSError as error:
         raise OperationRefused(
             "write_failed", f"The library could not be written: {error}"
@@ -1620,10 +1629,12 @@ def import_library(ctx: OpContext, *, file_path: str) -> dict[str, Any]:
 
     added = dict.fromkeys(STORE_KEYS, 0)
     skipped = dict.fromkeys(STORE_KEYS, 0)
+    mutated_any = False
     try:
         # Custom plants: one atomic save for all newly added records.
         a, s = ctx.plant_library._merge_imported_plants(archive.custom_plants)
         added["custom_plants"], skipped["custom_plants"] = a, s
+        mutated_any = mutated_any or a > 0
 
         # Seed inventory.
         seed_store = ctx.seed_inventory
@@ -1642,6 +1653,7 @@ def import_library(ctx: OpContext, *, file_path: str) -> dict[str, Any]:
                 for packet in new_packets:
                     seed_store.remove(packet.id)
                 raise
+            mutated_any = True
 
         # Custom companion rules (same plant pair kept, including reverse direction).
         rule_dicts = [
@@ -1656,6 +1668,7 @@ def import_library(ctx: OpContext, *, file_path: str) -> dict[str, Any]:
         ]
         a, s = ctx.companion_service._merge_imported_rules(rule_dicts)
         added["companion_rules"], skipped["companion_rules"] = a, s
+        mutated_any = mutated_any or a > 0
 
         # User guild templates (bundled and existing user ids are kept).
         guild_library = ctx.guild_library()
@@ -1677,6 +1690,7 @@ def import_library(ctx: OpContext, *, file_path: str) -> dict[str, Any]:
             with contextlib.suppress(Exception):
                 guild_library.reload()
             raise
+        mutated_any = mutated_any or bool(created_guild_files)
 
         # User plan templates (existing file names are kept).
         from open_garden_planner.core.plan_io import write_plan
@@ -1704,10 +1718,12 @@ def import_library(ctx: OpContext, *, file_path: str) -> dict[str, Any]:
                 with contextlib.suppress(OSError):
                     path.unlink()
             raise
+        mutated_any = mutated_any or bool(created_template_files)
 
         # Plant lists and favourites (entries of an existing list merged by id/species).
         a, s = _merge_plant_lists(ctx, archive)
         added["plant_lists"], skipped["plant_lists"] = a, s
+        mutated_any = mutated_any or a > 0
     except OperationRefused:
         raise
     except OSError as error:
@@ -1715,10 +1731,12 @@ def import_library(ctx: OpContext, *, file_path: str) -> dict[str, Any]:
             "write_failed",
             f"The library could not be saved: {error}",
         ) from error
+    finally:
+        if mutated_any:
+            ctx.refresh_seed_inventory()
+            ctx.refresh_custom_plants()
+            ctx.refresh_companion_panel()
 
-    ctx.refresh_seed_inventory()
-    ctx.refresh_custom_plants()
-    ctx.refresh_companion_panel()
     logging.getLogger(__name__).info(
         "Imported library %s: added=%s skipped=%s", resolved.name, added, skipped
     )

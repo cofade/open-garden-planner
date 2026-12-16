@@ -346,7 +346,7 @@ SPECIES: dict[str, Recipe] = {
     # with a white flower feature, so 2D and 3D read the same recipe.
     "cattail": dict(a="grass", pal="teal", r=42, n_out=18, leaf_scale=1.05),
     "water_lily": dict(a="rosette", pal="crisp", r=42, n_out=9, leaf_scale=1.2,
-                       heart=False,
+                       floating=True, heart=False,
                        flowers=dict(spec="white", petals=12, radius=7.5, n=3,
                                     double=True, zone=(10, 30))),
 }

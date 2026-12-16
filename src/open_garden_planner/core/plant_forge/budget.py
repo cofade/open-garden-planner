@@ -688,6 +688,11 @@ def plan_forge_allocation(
     protected first.  Requested extra structural sprays and leaf detail spend
     only the remaining spare triangles; a unit too large for the spare uses its
     cheaper complete representation or is skipped whole.
+
+    ``include_accents=False`` is recorded on the returned allocation only: the
+    baseline seasonal reserves above stay planned and counted in
+    ``estimated_vertex_bytes`` for the structural-cache contract, so direct
+    callers must not expect a smaller accent plan from this flag.
     """
     validate_lod(lod)
     demand = NO_DETAIL_DEMAND if detail_demand is None else detail_demand

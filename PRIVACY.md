@@ -30,7 +30,7 @@ does not send it.
 - **Microsoft Store version:** Windows keeps the settings and the files the Store version
   creates in `AppData` inside the app's own package folder
   (`%LOCALAPPDATA%\Packages\<package folder>\LocalCache`) and **deletes them when you
-  uninstall the app** - that covers logs and caches, not your library, plan files or their
+  uninstall the app** - that covers settings, logs and caches, not your library, plan files or their
   autosaves: the library in Documents and the plans are outside the package and survive an
   uninstall. An exported `.ogplib` file stays wherever you saved it. Files left in `AppData`
   by an earlier GitHub installation are not touched by a Store install or uninstall; the
