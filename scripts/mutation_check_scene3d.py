@@ -783,7 +783,7 @@ MUTANTS: tuple[Mutant, ...] = (
            COUNT),
     Mutant("a script's Qt locations stay the user's own",
            "scripts/script_isolation.py",
-           "    redirect_qt_locations(isolate_profile())\n", "    isolate_profile()\n",
+           "    redirect_qt_locations(root)\n", "    _ = root\n",
            (ISOLATION,)),
     # ── fix round 5 (P1): no union is a tree; the regions of a record in a stated order ──
     Mutant("the plain union is asked for a tree again (the defect of fix round 4)",

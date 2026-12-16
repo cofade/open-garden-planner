@@ -79,6 +79,7 @@ def test_migration_copies_every_item_leaves_backup_and_writes_readme_and_marker(
     assert legacy.is_dir()
 
 
+@pytest.mark.guard
 def test_second_run_is_idempotent_and_changes_nothing(tmp_path: Path) -> None:
     legacy = tmp_path / "appdata"
     library = _library()

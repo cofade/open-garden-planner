@@ -195,6 +195,7 @@ class TestWaterPlantResolution:
 
 
 class TestWaterPlantSpriteArt:
+    @pytest.mark.guard
     def test_generated_sprites_are_deterministic_and_match_the_shipped_files(self) -> None:
         generator = _load_generator()
         generated = generator.generate_all()

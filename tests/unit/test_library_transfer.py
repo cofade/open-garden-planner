@@ -324,6 +324,7 @@ def _make_library_with_entries(
     return libs, ctx
 
 
+@pytest.mark.guard
 def test_export_and_import_merge_by_id_and_second_import_is_all_skipped(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

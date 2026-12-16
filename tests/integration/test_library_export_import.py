@@ -43,6 +43,7 @@ def _wipe_visible_library(libs: Libraries) -> None:
             path.unlink()
 
 
+@pytest.mark.guard
 def test_add_custom_plant_and_seed_packet_export_wipe_import_and_import_again(
     app_and_libraries: tuple[GardenPlannerApp, Libraries],
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

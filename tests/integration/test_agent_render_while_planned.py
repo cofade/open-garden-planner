@@ -219,7 +219,7 @@ def test_a_refused_picture_gives_its_plants_detail_back(
     from open_garden_planner.ui.view3d import workspace_capture
 
     rig.open_3d()
-    monkeypatch.setattr(workspace_capture, "_headroom", lambda _host: 0)
+    monkeypatch.setattr(workspace_capture, "_headrooms", lambda _host: (None, None, 0))
     shot = PerspectiveShot((1.0, 2.0, 300.0), (4.0, 5.0, 6.0), 50.0)
     with pytest.raises(CaptureRefused) as refused:
         rig.workspace.capture.agent_picture((640, 360), shot)

@@ -36,7 +36,7 @@ from mcp.server.fastmcp.exceptions import ToolError
 
 from open_garden_planner.agent_api.providers import OperationDispatcher
 from open_garden_planner.agent_api.registry import Registrar
-from open_garden_planner.agent_api.tools import files, garden, plan_setup, view3d
+from open_garden_planner.agent_api.tools import files, garden, libraries, plan_setup, view3d
 from open_garden_planner.config import paths as paths_module
 from open_garden_planner.core.operations import AGENT_CALL, OperationRefused
 from open_garden_planner.core.project import ProjectManager
@@ -64,11 +64,13 @@ WRITE_SUFFIXES: dict[str, str] = {
     "save_plan_as_template": ".ogp",
     "save_3d_photo": ".png, .jpg or .jpeg",
     "record_3d_tour": ".mp4",
+    "export_library": ".ogplib",
 }
 READ_TOOLS: frozenset[str] = frozenset({
     "open_plan", "list_dxf_layers", "import_dxf", "new_plan_from_template",
     "import_background_image", "create_season", "add_pest_log", "edit_pest_log",
     "add_harvest_record", "edit_harvest_record", "add_journal_note", "edit_journal_note",
+    "import_library",
 })
 
 #: The suffix the OPERATION resolves for a writing tool. ``create_season`` carries the
@@ -145,7 +147,7 @@ def server() -> tuple[FastMCP, Registrar, _Recorder]:
     mcp = FastMCP("paths-test")
     registrar = Registrar(mcp, writes_active=True, check_write_auth=lambda: None)
     recorder = _Recorder()
-    for module in (files, plan_setup, view3d, garden):
+    for module in (files, plan_setup, view3d, garden, libraries):
         module.register(registrar, recorder.dispatcher)
     return mcp, registrar, recorder
 
@@ -213,8 +215,8 @@ def _resolved(requested: str, manager: ProjectManager, suffix: str | None) -> Pa
 # -- the list, the declarations and the descriptions ---------------------------------
 
 
-def test_the_surface_lists_twenty_one_path_taking_tools() -> None:
-    assert len(PATH_TOOLS) == 22, [name for name, _ in PATH_TOOLS]
+def test_the_surface_lists_twenty_four_path_taking_tools() -> None:
+    assert len(PATH_TOOLS) == 24, [name for name, _ in PATH_TOOLS]
     assert {name for name, _ in PATH_TOOLS} == set(WRITE_SUFFIXES) | READ_TOOLS
 
 
@@ -464,7 +466,7 @@ def handler_server(manager: ProjectManager) -> tuple[FastMCP, _ResolvingRecorder
     mcp = FastMCP("handlers-test")
     registrar = Registrar(mcp, writes_active=True, check_write_auth=lambda: None)
     recorder = _ResolvingRecorder(manager)
-    for module in (files, plan_setup, view3d, garden):
+    for module in (files, plan_setup, view3d, garden, libraries):
         module.register(registrar, recorder.dispatcher)
     return mcp, recorder
 

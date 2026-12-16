@@ -1058,7 +1058,7 @@
         {
           "path": ".agents/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
           "sha256": "e465ebd6f8c9ad9470cff566901ec5795418fac90aeac5373e7d72d6034c8944",
-          "current_sha256": "0959b54704616b53abdbff01e93b2c378b3aac86aed4abe014f38035d2cdfa98"
+          "current_sha256": "708360de1f014b243636122149eb86a6de3eeb34e41f4ff81b49808ec16f5399"
         },
         {
           "path": ".agents/skills/ogp-architecture-contract/references/004-2-module-map-and-dependency-rules.md",
@@ -2458,7 +2458,7 @@
         {
           "path": ".claude/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
           "sha256": "e465ebd6f8c9ad9470cff566901ec5795418fac90aeac5373e7d72d6034c8944",
-          "current_sha256": "0959b54704616b53abdbff01e93b2c378b3aac86aed4abe014f38035d2cdfa98"
+          "current_sha256": "708360de1f014b243636122149eb86a6de3eeb34e41f4ff81b49808ec16f5399"
         },
         {
           "path": ".claude/skills/ogp-architecture-contract/references/004-2-module-map-and-dependency-rules.md",
@@ -3057,7 +3057,7 @@
     },
     {
       "pr": 902,
-      "reason": "PR #902 (#827) adds the sanctioned one-way OFF the stack to invariant 3: CommandManager.discard, plus the CreateItemCommand hand-back from CanvasView.add_item. Master in the same window refreshed the execute/register_applied citations in the same row, so the merged row carries both edits; current_sha256 is recomputed from the merged fragment and the original migration hashes are preserved. The same branch adds 6 lines to CanvasView.add_item, which pushed the debug-verbose case study 049 soil citation past the +/-20 window (1426 -> 1448) in both libraries; current_sha256 refreshed for those two twins, original migration hashes preserved. The same PR adds debug-verbose case study 234 (a ghost undo entry that outlived its annotation, #827) and its case-index row in both libraries — a new file, not a migrated fragment, so no extra hash is tracked.",
+      "reason": "PR #902 (#827) adds the sanctioned one-way OFF the stack to invariant 3: CommandManager.discard, plus the CreateItemCommand hand-back from CanvasView.add_item. Master in the same window refreshed the execute/register_applied citations in the same row, so the merged row carries both edits; current_sha256 is recomputed from the merged fragment and the original migration hashes are preserved. The same branch adds 6 lines to CanvasView.add_item, which pushed the debug-verbose case study 049 soil citation past the +/-20 window (1426 -> 1448) in both libraries; current_sha256 refreshed for those two twins, original migration hashes preserved. The same PR adds debug-verbose case study 234 (a ghost undo entry that outlived its annotation, #827) and its case-index row in both libraries \u2014 a new file, not a migrated fragment, so no extra hash is tracked.",
       "fragments": [
         ".agents/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
         ".claude/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
@@ -3152,6 +3152,14 @@
     {
       "issue": 1041,
       "reason": "The plan georeference (#1041) adds lines to core/project.py; refresh the shifted set_task_status and set_task_completion citations of invariant 6 in both libraries. Original migration hashes remain unchanged.",
+      "fragments": [
+        ".agents/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
+        ".claude/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md"
+      ]
+    },
+    {
+      "issue": 947,
+      "reason": "Issue #947 adds POND_POOL to the plant-parent predicate (non-soil parent) and moves line citations for is_bed_type / is_plant_parent_type / is_container_type in object_types.py; invariant 8 is updated in both libraries. Original migration hashes remain unchanged.",
       "fragments": [
         ".agents/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
         ".claude/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md"
