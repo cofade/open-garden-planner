@@ -2343,16 +2343,8 @@ helper no `@operation` reaches: its two command sites are honestly counted in
 drag, refused lone-object drag, agent move), `tests/integration/test_group_drill_down.py`
 and the bed-membership / reference-point drag suites.
 
-**Measured baseline (master -> package, 2026-12-16).** G1 constructions outside
-`ui/operations/` fell 31 -> 27 (16 classes; `MoveItemsCommand`, `AlignItemsCommand` and
-`ResizeItemCommand` are zero, while `CreateItemCommand` stays 2 for the Text/Callout
-add helpers, equal to master); `G1_stack_calls.execute` fell 8 -> 4 (`add_item`,
-`add_cancellable_item`, the multi-selection drag and `_update_plant_bed_relationships`
-remain counted) and `register_applied` fell 8 -> 7; `G1_operation_sites` fell 8 -> 3,
-and the three remaining keys are
-`ui/operations/objects.py::execute_combined::CompoundCommand` (1),
-`ui/operations/objects.py::execute_combined::execute` (1) and
-`ui/operations/records.py::journal_delete_commands::DeleteJournalNoteCommand` (1)
-(`register_live_edit_with_solve` and `bed_link_command` are reached by operations now).
-No existing baseline key rose against the base and the PR-mode
-`--exemptions-vs-base` passes with no labels.
+**Measured baseline (master -> package, 2026-12-16).** The final G1/G7 counts, key
+mapping and honest remaining call sites are recorded once in the
+[baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md)'s
+"Final package baseline against master". No existing baseline key rose against the base
+and the PR-mode `--exemptions-vs-base` passes with no labels.

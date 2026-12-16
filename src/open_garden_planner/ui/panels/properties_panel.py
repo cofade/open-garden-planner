@@ -740,6 +740,20 @@ class PropertiesPanel(QWidget):
         finally:
             self._updating = False
 
+    def _force_refresh_field_values(self) -> None:
+        """Refresh every field, including one that currently has keyboard focus.
+
+        A refusal (Position, Size or a rigid edge-length resize) must put the
+        rejected value back even while the user's spin box still owns focus;
+        ``_refresh_widget`` deliberately protects a focused editor unless
+        ``_history_refresh`` says this refresh is authoritative.
+        """
+        self._history_refresh = True
+        try:
+            self._refresh_field_values()
+        finally:
+            self._history_refresh = False
+
     def _flush_pending_text_commits(self) -> None:
         """Commit active free-text edits; retain callbacks until form teardown.
 
@@ -2844,11 +2858,7 @@ class PropertiesPanel(QWidget):
         self, item: QGraphicsItem, x_spin: QDoubleSpinBox, y_spin: QDoubleSpinBox
     ) -> None:
         """Write the item's real position back into the edited fields (no signals)."""
-        self._history_refresh = True
-        try:
-            self._refresh_field_values()
-        finally:
-            self._history_refresh = False
+        self._force_refresh_field_values()
         with contextlib.suppress(Exception):
             actual_x, actual_y = self._position_xy(item)
             x_spin.blockSignals(True)
@@ -3080,7 +3090,7 @@ class PropertiesPanel(QWidget):
             item,
         )
         # The typed value was never applied; put the field back on the model.
-        self._refresh_field_values()
+        self._force_refresh_field_values()
         return True
 
     def _show_status_message(self, message: str, item: QGraphicsItem) -> None:
@@ -3159,7 +3169,10 @@ class PropertiesPanel(QWidget):
             return
 
         from open_garden_planner.core.operations import OperationRefused
-        from open_garden_planner.core.tools.refusal_messages import common_messages
+        from open_garden_planner.core.tools.refusal_messages import (
+            common_messages,
+            message_for,
+        )
         from open_garden_planner.ui.operations.context import item_context
         from open_garden_planner.ui.operations.geometry import (
             resize_detached_item,
@@ -3189,14 +3202,12 @@ class PropertiesPanel(QWidget):
                 panel_edit=True,
             )
         except OperationRefused as refused:
-            text = common_messages().get(refused.code)
-            if text:
-                self._show_status_message(text, item)
+            self._show_status_message(message_for(common_messages(), refused), item)
             _logger.debug("Resize edit refused: %s", refused)
-            self._refresh_field_values()
+            self._force_refresh_field_values()
         except ValueError as error:
             _logger.debug("Resize edit did not resize: %s", error)
-            self._refresh_field_values()
+            self._force_refresh_field_values()
 
     def _attach_commit_timer(self, edit: QWidget, on_commit: Callable[[], None]) -> None:
         """Attach a single-shot debounce timer that commits a free-text edit.

@@ -283,12 +283,14 @@ Sites moved to group D or left counted, each waiting for a decision:
     objects onto one (the panel checks it); closing that gap changes an existing tool.
 
 24. The live-edit commit helpers under `ui/operations/` that no `@operation` reaches (P1-9,
-    #1176; the baseline's `G1_operation_sites`): three sites remain —
+    #1176; the baseline's `G1_operation_sites`): three sites remain -
     `records.journal_delete_commands::DeleteJournalNoteCommand` and
-    `objects.execute_combined`'s `CompoundCommand` and `execute` (the helper is used by
-    the image-only selection drag and the test-facing `_update_plant_bed_relationships`,
-    and `apply_object_move` executes directly rather than through it). **Routed by
-    #1255/#1256:** `constrained.register_live_edit_with_solve` is reached by
+    `objects.execute_combined`'s `CompoundCommand` and `execute`. `execute_combined` is
+    called only by the image-only selection branch in `CanvasView._finalize_drag_move`;
+    `_update_plant_bed_relationships` executes each link command directly through
+    `self._command_manager.execute`, and `apply_object_move` executes directly rather
+    than through `execute_combined`. **Routed by #1255/#1256:**
+    `constrained.register_live_edit_with_solve` is reached by
     `resize_object(panel_edit=True)` and `objects.bed_link_command` by
     `reconcile_bed_membership_command`. `curve_edits.register_curve_edit` was **routed and
     deleted by #1257** (the curve handle now runs `set_curve_geometry`).
@@ -500,26 +502,25 @@ Moved here by group B3 (#826; owner decision items, the agent's call under the a
 - `ui/view3d/look_controller.py:269` G2 `AppSettings.view3d_auto_bars=` in `LookController.keep_bars`: app-written (NOT_A_CHOICE)
 - `ui/view3d/workspace.py:953` G2 `UiStateStore.save_splitter` in `Workspace.save_state`: window state
 
-## Widened scans of #1176 (2026-12-15; review round 2, 2026-12-16)
+## Widened scans of #1176 (2026-12-15)
 The owner decision of 2026-12-13 replaced each widened scan's baseline section
 under a new name absent from the base, so the bootstrap rule admits the first
 PR's keys without a gate exemption or label. The two new sections, with every
 key and count, follow. The old `g7` section was removed when `g7_v2` replaced it.
 
-**Final package baseline against master (2026-12-16).** G1 constructions outside
-`ui/operations/`: 31 -> 27 (19 -> 16 classes; `MoveItemsCommand`,
-`AlignItemsCommand` and `ResizeItemCommand` zero; `CreateItemCommand` stays 2 for
-`CanvasView.add_item` / `add_cancellable_item`, equal to master). G1 stack calls:
-`execute` 8 -> 4 (the two add helpers, the multi-selection drag and the
-test-facing `_update_plant_bed_relationships`) and `register_applied` 8 -> 7.
-`G1_operation_sites`: 8 -> 3 — `execute_combined::CompoundCommand` (1),
-`execute_combined::execute` (1) and the journal delete helper (1); the helper is
-no longer reached by any `@operation`. G7 `connect:valueChanged`: 13 -> 6 (all
-seven panel Position/Size spin boxes bound by #1255). No existing baseline key
-rose against master; `--exemptions-vs-base` passes with labels `[]`. The
-`CreateItemCommand=2`, `execute=4` and `execute_combined` operation-site counts
-are restored to master's honest values after review round 2 removed the
-`commit_create_command` / `execute_combined` indirection that had zeroed them.
+### Final package baseline against master (2026-12-16)
+G1 constructions outside `ui/operations/`: 31 -> 27 (19 -> 16 classes;
+`MoveItemsCommand`, `AlignItemsCommand` and `ResizeItemCommand` zero;
+`CreateItemCommand` stays 2 for `CanvasView.add_item` / `add_cancellable_item`,
+equal to master). G1 stack calls: `execute` 8 -> 4 (the two add helpers, the
+multi-selection drag and the test-facing `_update_plant_bed_relationships`) and
+`register_applied` 8 -> 7. `G1_operation_sites`: 8 -> 3 -
+`execute_combined::CompoundCommand` (1), `execute_combined::execute` (1) and the
+journal delete helper (1); `execute_combined` is called only by the image-only
+selection branch and is no longer reached by any `@operation`. G7
+`connect:valueChanged`: 13 -> 6 (all seven panel Position/Size spin boxes bound
+by #1255). No existing baseline key rose against master;
+`--exemptions-vs-base` passes with labels `[]`.
 
 ### G2_flat_writes (P1-12, new sub-scan)
 Keys are the receiver/attribute or method counts from `scripts/check_agent_parity.py`

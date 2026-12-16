@@ -1608,19 +1608,14 @@ the operation it triggers, or why it changes no data. Build it through
   with the tool's own undo label `item_type`; a locked active layer is refused with the
   polygon tool's sentence; a `ValueError` the operation raises is logged and shown, not
   swallowed). A lone object drag and the drill-down nudge/drag call `move_object`
-  (declared `op="move_object"` on the drill-down arrow keys). A multi-selection drag still
-  commits through the shared `move_command` builder and the existing `execute_combined`
-  helper, and the Text/Callout placement pair keeps `CanvasView.add_item` /
-  `add_cancellable_item`; those remain counted. Measured against master: G1 constructions
-  outside `ui/operations/` fell 31 -> 27 (16 classes; `MoveItemsCommand`,
-  `AlignItemsCommand` and `ResizeItemCommand` are zero, while `CreateItemCommand` stays 2
-  for the annotation handover), `G1_stack_calls.execute` fell 8 -> 4 (`add_item`,
-  `add_cancellable_item`, the multi-selection drag and `_update_plant_bed_relationships`
-  remain counted), `register_applied` fell 8 -> 7, and `G1_operation_sites` fell 8 -> 3
-  (the `execute_combined` helper's two command sites and the journal delete helper remain;
-  `register_live_edit_with_solve` and `bed_link_command` are reached by operations now).
-  `g7_v2`'s raw `connect:valueChanged` fell 13 -> 6 as those seven panel spin boxes were
-  bound.
+  (declared `op="move_object"` on the drill-down arrow keys). A multi-selection drag
+  commits through the shared `move_command` builder and `self._command_manager.execute`;
+  only the image-only selection branch calls `execute_combined`, which remains an
+  unreached helper counted in `G1_operation_sites`. The Text/Callout placement pair keeps
+  `CanvasView.add_item` / `add_cancellable_item`; those remain counted too. The measured
+  G1/G7 deltas and the honest remaining call sites are recorded once in the
+  [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md)'s
+  "Final package baseline against master".
 - **Old sites are counted, not migrated.** The `g7_v2` section of
   `quality/agent-parity-baseline.json` (shared with gates G1-G3) holds the undeclared sites per
   name (`qaction`, `qshortcut`, `add_action_text`, `connect:<signal>`,
@@ -12361,17 +12356,17 @@ entry stays the default) and `ArcTool`'s straight-line fallback commit through
 `create_object`; a test drives every registered shape tool, and a `ValueError` is logged
 and shown in the status bar rather than swallowed. A lone object drag and the drill-down
 nudge/drag call `move_object`. A multi-selection drag uses the shared `move_command`
-builder and the `execute_combined` helper, and `_update_plant_bed_relationships`
-(the test-facing re-evaluation helper) executes its link commands directly;
-`CanvasView.add_item` / `add_cancellable_item` remain the Text/Callout placement pair.
-Those unrouted sites stay honestly counted by G1 (`execute` 4 including `add_item`,
-`add_cancellable_item`, the multi-selection drag and `_update_plant_bed_relationships`;
-`CreateItemCommand` 2 for the two add_item helpers; `execute_combined`'s two command sites
-in `G1_operation_sites`), and no trampoline helper was added to hide them. The live edits
-still registered at commit are Name and text content (group D, reasons in the audit
-snapshot; text/callout cancellation and the Text/Callout Esc keys remain the annotation
-owner decision). Measured against master: G1 constructions 31 -> 27, G1 stack calls
-(`execute` 8 -> 4, `register_applied` 8 -> 7), `G1_operation_sites` 8 -> 3. Pinned by
+builder and `self._command_manager.execute`; `_update_plant_bed_relationships`
+(the test-facing re-evaluation helper) executes its link commands directly too. Only the
+image-only selection branch uses the `execute_combined` helper, which is no longer
+reached by an operation and stays counted in `G1_operation_sites`. `CanvasView.add_item`
+/ `add_cancellable_item` remain the Text/Callout placement pair. Those unrouted sites
+stay honestly counted by G1, and no trampoline helper was added to hide them; the
+measured numbers and key mapping are recorded once in the
+[baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md)'s
+"Final package baseline against master". The live edits still registered at commit are
+Name and text content (group D, reasons in the audit snapshot; text/callout cancellation
+and the Text/Callout Esc keys remain the annotation owner decision). Pinned by
 `tests/integration/test_properties_position_routing.py`,
 `tests/integration/test_drawing_creation_parity.py`,
 `tests/integration/test_backlog_package_workflows.py` and

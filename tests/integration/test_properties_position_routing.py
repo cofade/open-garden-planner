@@ -352,13 +352,18 @@ def test_panel_ellipse_axes_route_through_resize_object(ctx: OpContext, qtbot: A
 def test_panel_size_edit_on_a_locked_layer_refuses_and_restores_the_field(
     ctx: OpContext, qtbot: Any
 ) -> None:
-    """#1255 review: a refused Size edit pushes nothing and puts the typed value back."""
+    """#1255 review: a refused Size edit pushes nothing and puts the typed value back,
+    even while the edited spin box still owns keyboard focus (the focus guard's path)."""
     item = RectangleItem(100.0, 200.0, 80.0, 40.0, layer_id=ctx.scene.active_layer.id)
     ctx.scene.addItem(item)
     panel = PropertiesPanel(command_manager=ctx.command_manager)
     qtbot.addWidget(panel)
     panel.set_selected_items([item])
+    panel.show()
+    qtbot.waitExposed(panel)
     w_spin = _panel_spin(panel, prefix="W: ")
+    w_spin.setFocus()
+    qtbot.waitUntil(lambda: w_spin.hasFocus())
     ctx.scene.active_layer.locked = True
     said: list[str] = []
     ctx.view.status_message.connect(said.append)
