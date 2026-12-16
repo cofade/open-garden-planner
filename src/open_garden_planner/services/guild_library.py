@@ -2,11 +2,10 @@
 
 import json
 import logging
-import os
-import tempfile
 from pathlib import Path
 
 from open_garden_planner.models import storage_paths
+from open_garden_planner.models.atomic_io import atomic_write_text
 from open_garden_planner.models.guild import GuildTemplate
 from open_garden_planner.services.bundled_species_db import get_species_db
 
@@ -58,18 +57,10 @@ class GuildLibrary:
         validated = GuildTemplate.from_dict(template.to_dict())
         self.user_dir.mkdir(parents=True, exist_ok=True)
         target = self.user_paths.get(validated.id, self.user_dir / f"{validated.id}.json")
-        temporary: Path | None = None
-        try:
-            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.user_dir,
-                                             suffix=".tmp", delete=False) as stream:
-                temporary = Path(stream.name)
-                json.dump(validated.to_dict(), stream, ensure_ascii=False, indent=2)
-                stream.write("\n")
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, target)
-        finally:
-            if temporary is not None:
-                temporary.unlink(missing_ok=True)
+        atomic_write_text(
+            target,
+            json.dumps(validated.to_dict(), ensure_ascii=False, indent=2) + "\n",
+            fsync=True,
+        )
         self.reload()
         return target

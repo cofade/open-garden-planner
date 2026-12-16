@@ -2,7 +2,7 @@
 
 The bundled JSON database covers 60+ common vegetables, herbs, and flowers with
 beneficial and antagonistic relationships.  Users can extend it with custom rules
-that are persisted per-machine in the app-data directory.
+that are persisted per-machine in the user library directory.
 
 Lookups are bidirectional: if A–B is stored, querying either A or B returns it.
 Names are matched case-insensitively by common name, scientific name, or alias.

@@ -6,8 +6,8 @@ Provides:
     source is removed or unreachable.
   * PlantList: A named collection of species entries (e.g. Favorites,
     a bed palette, or a companion grouping).
-  * PlantListStore: Cross-project persistent store backed by
-    <app-data>/plant_lists.json using atomic file replacement.
+  * PlantListStore: Cross-project persistent store backed by the user
+    library folder's plant_lists.json using atomic file replacement.
 """
 
 from __future__ import annotations
@@ -275,6 +275,7 @@ class PlantListStore(QObject):
             text,
             prefix=".ogp-plant-lists-",
             suffix=".tmp",
+            fsync=True,
         )
 
     def save(self) -> None:
