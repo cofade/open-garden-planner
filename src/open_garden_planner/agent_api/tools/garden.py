@@ -1119,8 +1119,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             Pass bed_id=None to detach the plant from whatever bed it is in.
 
             A plant's parent can be a garden bed, raised bed, container, round
-            container, wall planter, or a TRELLIS. Note a trellis holds plants
-            but has no soil, so a plant on one has no soil readings.
+            container, wall planter, a TRELLIS, or a POND_POOL. Note a trellis
+            or a pond holds plants but has no soil, so a plant on one has no
+            soil readings.
 
             Fails if the object is not a plant, if bed_id names something that
             cannot hold plants, if the plant is already in that state, if
