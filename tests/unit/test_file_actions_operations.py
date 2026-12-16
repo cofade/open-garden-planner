@@ -651,6 +651,42 @@ def test_save_plan_as_template_refuses_both_neither_and_the_two_forbidden_target
             file_path=str(BUNDLED_EXAMPLES / "raised-bed.ogp"))
 
 
+def test_a_blocked_templates_folder_skips_listing_and_refuses_writes(
+    ctx: OpContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An unwritable library folder must not raise from a read or a save (#767)."""
+    from open_garden_planner.services import example_library
+
+    blocker = tmp_path / "not_a_folder"
+    blocker.write_text("x", encoding="utf-8")
+    blocked = blocker / "templates"
+    monkeypatch.setattr(example_library, "user_templates_dir", lambda: blocked)
+
+    listed = files.list_plan_templates(ctx)["templates"]
+    assert any(entry["kind"] == "example" for entry in listed)
+    assert not any(entry["kind"] == "user" for entry in listed)
+    refused = _refuse(ctx, "save_plan_as_template", "write_failed", name="blocked")
+    assert isinstance(refused.__cause__, OSError)
+    assert not blocked.exists()
+
+
+def test_templates_path_lookup_is_pure_and_creation_is_explicit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from open_garden_planner.services import example_library
+
+    library = tmp_path / "missing-library"
+    monkeypatch.setattr(
+        "open_garden_planner.models.storage_paths.get_library_dir", lambda: library
+    )
+    assert example_library.user_templates_dir() == library / "templates"
+    assert example_library.existing_user_templates_dir() is None
+    assert example_library.templates_dialog_dir() == library
+    assert not library.exists()
+    created = example_library.ensure_user_templates_dir()
+    assert created == library / "templates" and created.is_dir()
+
+
 def test_a_failed_template_write_is_not_reported_as_a_forbidden_target(
     ctx: OpContext, tmp_path: Path, templates_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

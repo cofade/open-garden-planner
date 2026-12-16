@@ -3562,7 +3562,7 @@ class GardenPlannerApp(QMainWindow):
             self._open_template_file(path)
 
     def _on_save_template(self) -> None:
-        from open_garden_planner.services.example_library import user_templates_dir
+        from open_garden_planner.services.example_library import ensure_user_templates_dir
 
         explanation = self.tr(
             "Templates remove location, journal notes and pins, harvest and pest logs, soil tests, "
@@ -3576,7 +3576,7 @@ class GardenPlannerApp(QMainWindow):
                                 QMessageBox.StandardButton.Cancel) != QMessageBox.StandardButton.Save:
             return
         try:
-            templates_dir = user_templates_dir()
+            templates_dir = ensure_user_templates_dir()
         except OSError as error:
             QMessageBox.critical(
                 self, self.tr("Error"),

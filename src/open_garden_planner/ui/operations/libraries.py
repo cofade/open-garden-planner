@@ -1692,22 +1692,31 @@ def import_library(ctx: OpContext, *, file_path: str) -> dict[str, Any]:
             raise
         mutated_any = mutated_any or bool(created_guild_files)
 
-        # User plan templates (existing file names are kept).
+        # User plan templates (existing file names are kept). The templates folder is
+        # created only when a new template is actually written, so a no-op repeat
+        # import writes nothing (and works on a read-only library).
         from open_garden_planner.core.plan_io import write_plan
-        from open_garden_planner.services.example_library import user_templates_dir
+        from open_garden_planner.services.example_library import (
+            ensure_user_templates_dir,
+            existing_user_templates_dir,
+        )
 
-        templates_dir = user_templates_dir()
-        existing_names = {
+        templates_dir = existing_user_templates_dir()
+        existing_names = set() if templates_dir is None else {
             path.name.casefold()
             for path in templates_dir.glob("*.ogp")
             if path.is_file()
         }
         created_template_files = []
+        created_templates_dir = False
         try:
             for name, plan in archive.plan_templates.items():
                 if name.casefold() in existing_names:
                     skipped["plan_templates"] += 1
                     continue
+                if templates_dir is None:
+                    templates_dir = ensure_user_templates_dir()
+                    created_templates_dir = True
                 target = templates_dir / name
                 write_plan(target, plan)
                 created_template_files.append(target)
@@ -1717,6 +1726,9 @@ def import_library(ctx: OpContext, *, file_path: str) -> dict[str, Any]:
             for path in created_template_files:
                 with contextlib.suppress(OSError):
                     path.unlink()
+            if created_templates_dir and templates_dir is not None:
+                with contextlib.suppress(OSError):
+                    templates_dir.rmdir()
             raise
         mutated_any = mutated_any or bool(created_template_files)
 

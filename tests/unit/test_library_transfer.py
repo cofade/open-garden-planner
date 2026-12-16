@@ -394,6 +394,31 @@ def test_export_and_import_merge_by_id_and_second_import_is_all_skipped(
     assert after == before
 
 
+def test_a_repeat_import_never_asks_to_create_the_templates_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Adding nothing writes nothing, even when the templates folder is unwritable (#767)."""
+    source_libs, source_ctx = _make_library_with_entries(tmp_path / "source", monkeypatch)
+    archive_path = tmp_path / "backup.ogplib"
+    ops.export_library(source_ctx, file_path=str(archive_path))
+
+    target_libs = make_libraries(tmp_path / "target", monkeypatch)
+    target_ctx = _context(target_libs)
+    first = ops.import_library(target_ctx, file_path=str(archive_path))
+    assert first["added"]["plan_templates"] == 1
+
+    from open_garden_planner.services import example_library
+
+    monkeypatch.setattr(
+        example_library,
+        "ensure_user_templates_dir",
+        lambda: pytest.fail("a no-op import must not create the templates folder"),
+    )
+    again = ops.import_library(target_ctx, file_path=str(archive_path))
+    assert again["total_added"] == 0
+    assert again["skipped"]["plan_templates"] == 1
+
+
 def test_import_validates_the_whole_file_before_writing_anything(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

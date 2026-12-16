@@ -192,11 +192,17 @@ class CompanionPlantingService:
         rule.is_custom = True
         rule.plant_a = rule.plant_a.lower()
         rule.plant_b = rule.plant_b.lower()
-        # Remove existing rule for this pair first, then rebuild adjacency
-        self._remove_rule_from_lists(rule.plant_a, rule.plant_b)
-        self._custom_rules.append(rule)
-        self._rebuild_adjacency()
-        self._save_custom_rules()
+        previous = list(self._custom_rules)
+        try:
+            # Remove existing rule for this pair first, then rebuild adjacency
+            self._remove_rule_from_lists(rule.plant_a, rule.plant_b)
+            self._custom_rules.append(rule)
+            self._rebuild_adjacency()
+            self._save_custom_rules()
+        except OSError:
+            self._custom_rules = previous
+            self._rebuild_adjacency()
+            raise
 
     def remove_custom_rule(self, plant_a: str, plant_b: str) -> bool:
         """Remove a custom rule by plant pair.
@@ -211,10 +217,16 @@ class CompanionPlantingService:
         can_a = self._resolve(plant_a)
         can_b = self._resolve(plant_b)
         original_count = len(self._custom_rules)
+        previous = list(self._custom_rules)
         self._remove_rule_from_lists(can_a, can_b)
         if len(self._custom_rules) < original_count:
             self._rebuild_adjacency()
-            self._save_custom_rules()
+            try:
+                self._save_custom_rules()
+            except OSError:
+                self._custom_rules = previous
+                self._rebuild_adjacency()
+                raise
             return True
         return False
 

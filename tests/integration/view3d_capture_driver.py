@@ -1381,9 +1381,10 @@ def scenario_agent_detail(out: Path) -> dict[str, Any]:
 
 
 def scenario_opening_tall(out: Path) -> dict[str, Any]:
-    """#1223: the real workspace opens a plan with a mature 30.5 m date palm on it.
+    """#1223: the real workspace opens `bench_small.ogp` (24 x 16 m) with a mature
+    30.5 m date palm on it.
 
-    Drops the palm on the default blank plan, enters 3D and reads back the opening
+    Drops the palm on the 24 x 16 m bench plan, enters 3D and reads back the opening
     frame. Returns the pose, the bounds (``height_cm`` 3050), the old ground-only
     opening pose for comparison, the projected crown base/top and the saved PNG."""
     from PyQt6.QtCore import QPointF

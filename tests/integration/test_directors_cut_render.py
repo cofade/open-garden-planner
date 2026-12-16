@@ -448,8 +448,8 @@ def test_a_small_pane_has_its_1080p_saves_occlusion(ao_heights: dict[str, Any], 
 
 @render_alone("opens and captures a 30.5 m date palm's opening frame")
 def test_a_tall_palms_opening_frame_shows_its_crown(tmp_path: Path) -> None:
-    """#1223: the real app opens a default plan with a mature 30.5 m date palm. The old
-    ground-only framing put its crown outside the picture; the height-inclusive opening
+    """#1223: the real app opens the 24 x 16 m bench plan with a mature 30.5 m date palm.
+    The old ground-only framing put its crown outside the picture; the height-inclusive opening
     pose keeps crown base and top inside, and hiding the palm changes the crown's pixels."""
     result = drive(tmp_path, "opening_tall")
     assert result["bounds"][-1] == pytest.approx(3050.0)

@@ -103,7 +103,7 @@ def _copy_directory(src: Path, dst: Path) -> None:
             shutil.rmtree(temporary, ignore_errors=True)
 
 
-def _migrate_item(src: Path, dst: Path, *, is_folder: bool) -> str:
+def _migrate_item(src: Path, dst: Path) -> str:
     """Copy one legacy item when the target is missing.
 
     Returns ``"copied"``, ``"kept"`` (target already existed) or ``"missing"``
@@ -113,16 +113,10 @@ def _migrate_item(src: Path, dst: Path, *, is_folder: bool) -> str:
         return "kept"
     if not src.exists():
         return "missing"
-    if is_folder or src.is_dir():
-        if src.is_dir():
-            _copy_directory(src, dst)
-        else:
-            _copy_file(src, dst)
+    if src.is_dir():
+        _copy_directory(src, dst)
     else:
-        if src.is_dir():
-            _copy_directory(src, dst)
-        else:
-            _copy_file(src, dst)
+        _copy_file(src, dst)
     return "copied"
 
 
@@ -156,8 +150,8 @@ def ensure_library_ready(
     missing: list[str] = []
     try:
         target.mkdir(parents=True, exist_ok=True)
-        for name, is_folder in LIBRARY_ITEMS:
-            result = _migrate_item(legacy / name, target / name, is_folder=is_folder)
+        for name, _folder in LIBRARY_ITEMS:
+            result = _migrate_item(legacy / name, target / name)
             if result == "copied":
                 copied.append(name)
             elif result == "kept":

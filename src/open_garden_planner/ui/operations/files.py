@@ -603,13 +603,14 @@ def list_plan_templates(ctx: OpContext) -> dict[str, Any]:
     from open_garden_planner.config.settings import active_language
     from open_garden_planner.services.example_library import (
         bundled_examples,
-        user_templates_dir,
+        existing_user_templates_dir,
     )
 
     bundled = [(entry, "example") for entry in bundled_examples(active_language())]
-    own = [
+    user_dir = existing_user_templates_dir()
+    own = [] if user_dir is None else [
         (_user_entry(path), "user")
-        for path in sorted(user_templates_dir().glob("*.ogp")) if path.is_file()
+        for path in sorted(user_dir.glob("*.ogp")) if path.is_file()
     ]
     return {
         "templates": [
@@ -633,7 +634,7 @@ def _user_entry(path: Path) -> Any:
 
 def _template_target(ctx: OpContext, name: str | None, file_path: str | None) -> Path:
     """Where a template goes: the user templates folder under ``name``, or ``file_path``."""
-    from open_garden_planner.services.example_library import user_templates_dir
+    from open_garden_planner.services.example_library import ensure_user_templates_dir
 
     if (name is None) == (file_path is None):
         raise OperationRefused(
@@ -661,7 +662,13 @@ def _template_target(ctx: OpContext, name: str | None, file_path: str | None) ->
             "separators and none of : * ? \" < > |. To choose a folder, pass file_path "
             "instead.",
         )
-    return user_templates_dir() / f"{text}.ogp"
+    try:
+        templates_dir = ensure_user_templates_dir()
+    except OSError as error:
+        raise OperationRefused(
+            "write_failed", f"The template folder could not be created: {error}"
+        ) from error
+    return templates_dir / f"{text}.ogp"
 
 
 @operation(domain="files", effect="file", gate="write_token",

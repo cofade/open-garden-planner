@@ -2993,9 +2993,10 @@ the new rule.
 
 **Consequences.** On 16:9 the family garden (24 x 16 m, 9.49 m tall) drops from 42 % to
 19 % of the picture and the balcony (5 x 3 m, 2.6 m tall) from 39 % to 11 %; a plan with
-no height keeps #888's 42 %. A default 50 x 30 m plan with a 30.5 m date palm opens at
-95.57 m against the ground-only 24.32 m, and the old ground pose put both the crown base
-and the top outside the frame. No file-format change, no new dependency, no new
+no height keeps #888's 42 %. The `opening_tall` driver scenario on `bench_small.ogp`
+(24 x 16 m) with a 30.5 m date palm opens at 95.57 m against the ground-only 24.32 m;
+the default 50 x 30 m blank plan differs at 103.75 m against 48.51 m. The old ground
+pose put both the crown base and the top outside the frame. No file-format change, no new dependency, no new
 user-visible string. Tests: `tests/unit/test_scene3d_camera.py::TestOpeningView`,
 `tests/integration/test_view3d_workspace_widget.py::test_a_mature_date_palm_opens_with_its_crown_in_frame`,
 and the render tier
