@@ -122,6 +122,20 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   untested hardware and visible frame gaps marked explicitly. The normal board and
   production scene are unchanged. Pinned by `tests/unit/test_board_forge_path.py` and
   `tests/integration/test_forge_control.py`.
+- **FR-3D-FORGE-10** (#1232): A plant's seasonal budget is protected before any extra
+  branch/leaf detail is allocated. `core/plant_forge/budget.py` splits prediction from
+  emission into pure unit demand, triangle cost, cap and vertex-byte helpers and immutable
+  `ForgeAllocation` / `AccentAllocation` records; a canopy plans after actual wood cost,
+  protects its reference coarse crown (fixed 2-triangle reference leaf estimate) and every
+  baseline-visible seasonal family's original attainable cover, and offers only spare
+  capacity to requested detail, spending it on complete flower/cluster/fruit units — a
+  unit that does not fit uses its cheaper complete representation or is skipped, never an
+  arbitrary prefix cut. The LOD2 far reserve remains 64 triangles for a canopy with a far
+  crop and 16 otherwise, and the default (no extra detail) mesh is byte-identical to before
+  (no golden changed). `diagnose_forge_plant` / `ForgeDiagnostics` expose planned and
+  emitted counts without mutable cache bookkeeping. Pinned by
+  `tests/unit/test_plant_forge_budget.py` and the real-calendar phase-preservation case in
+  `tests/integration/test_plant_forge_calendar.py`.
 
 Acceptance: `tests/integration/test_plant_forge.py`,
 `tests/integration/test_plant_forge_workspace.py`,

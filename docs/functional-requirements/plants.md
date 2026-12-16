@@ -64,7 +64,7 @@ prefixes: ["FR-PLANT", "FR-GUILD", "FR-LIB", "FR-TIMELINE"]
 
 - **FR-LIB-01**: User can define custom object templates and plant collections (US-G4 #320: Plant Lists & Favorites panel with reserved `⭐ Favorites` and user-defined named collections).
 - **FR-LIB-02**: Template / entry includes: name, scientific name, default geometry, snapshot botanical data (`PlantSpeciesData`), and user notes.
-- **FR-LIB-03**: Library stored locally, persists across projects in `<app-data>/plant_lists.json` using atomic replace writes.
+- **FR-LIB-03**: Library stored locally, persists across projects in `<Documents>/Open Garden Planner/Library/plant_lists.json` using atomic replace writes.
 - **FR-LIB-04**: Drag species from list to canvas to create instances with auto-parenting to underlying beds, proper sizing, today's planting date stamped, and single-step undo.
 - **FR-LIB-05**: "Update from plan" allows user-confirmed, explicit snapshot refresh from placed plants (no silent automatic overwrites).
 - **FR-LIB-06**: Import/export plant lists as standalone JSON files for sharing.
@@ -75,6 +75,18 @@ prefixes: ["FR-PLANT", "FR-GUILD", "FR-LIB", "FR-TIMELINE"]
   and the window close button write nothing, and a failed commit keeps the dialog open with
   the staged state so a retry is safe. A creation is committed before the dialog's picker
   answer is used, so the Plant Details path receives the real library id.
+- **FR-LIB-09** (#767, ADR-073 addendum): The user-authored library - custom plants, seed
+  inventory, custom companion rules, guild templates, plan templates and plant lists -
+  lives in `<Documents>/Open Garden Planner/Library` (the OS Documents folder, the same
+  folder as the plans; the path is Qt-free and follows a redirected Documents folder:
+  `SHGetKnownFolderPath` on Windows, XDG on Linux, `~/Documents` on macOS). On first start
+  a one-time idempotent migration copies each item from the legacy app-data folder only
+  when the target does not exist (the legacy files stay as a backup; atomic never-overwrite
+  copies), writes a short `README.txt` and the `.library-migrated` marker, and on any
+  failure (write access, disk full) logs it, uses the legacy folder for that session only
+  (no marker written) and retries next start. Store uninstalls leave the Documents library
+  outside the package intact. Pinned by `tests/unit/test_library_storage_migration.py`,
+  `tests/integration/test_app_data_isolation.py` and `tests/unit/test_installer_settings.py`.
 
 ## Plan timeline and plant lifetimes
 

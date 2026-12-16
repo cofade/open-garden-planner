@@ -509,6 +509,7 @@ Since epic #810 (ADR-084) the subsystem has four layers: the **operations** (`ui
 | `core/record_photos.py` (#820) | Qt-free: the photo folders (`pest_photos`, `harvest_photos`, `journal_photos`), the image extensions, `copy_photo_into_project`, the one copy the three record dialogs and the agent tools share. | source file → relative POSIX path |
 | `core/agent/records_schema.py` (#820) | The agent shapes of the records: `RecordWriteResult` and the pest, harvest, soil and journal list views. | — |
 | `ui/operations/plan_data.py`, `core/agent/plan_data_schema.py` (#821) | The ten operations of the plan data the GUI keeps in project settings (domain `plan_data`, toolset `garden`): task status, propagation dates, crop-rotation records, amendment preferences and the shopping list, each over one command of `core/commands.py` (`SetTaskStatusCommand`, `SetPropagationOverrideCommand`, `SetCropRotationCommand`, `SetAmendmentPreferencesCommand`, `SetShoppingItemCommand`). Beside each operation that checks an agent's ids sits the body the widgets call with an id they already hold (`apply_task_status`, `apply_propagation_steps`, `replace_bed_records`, `apply_shopping_item`), plus `is_crop_rotation_bed` and `crop_rotation_history`. The schema file has the result models and the `OMITTED` marker. | ids + values → one command → plain dict |
+| `services/library_migration.py`, `services/library_transfer.py` (#767, ADR-073 addendum) | `library_migration.ensure_library_ready`: one-time idempotent copy of the legacy library (custom plants, seed inventory, companion rules, guilds, templates, plant lists) into `<Documents>/Open Garden Planner/Library`, atomic never-overwrite copies, `README.txt`, `.library-migrated` marker, session fallback to the legacy folder on failure (no marker, retry next start). `library_transfer`: `.ogplib` ZIP writer/reader (`manifest.json` + one JSON per store), merge-only import validation with hostile-archive limits, stable refusal codes, probe packet helpers for the MSIX update measurement. | library stores, path → archive file / validated archive / migration outcome |
 | `ui/operations/libraries.py`, `ui/operations/guilds.py`, `ui/library_actions.py`, `core/agent/library_schema.py` (#822) | The operations on the libraries outside the plan. `libraries.py`: the plant lists and favourites (`list_plant_lists`, `create_plant_list`, `add_plant_list_entry`, `update_plant_list_entry`, `set_favorite`, `import_plant_list`, ...), the seed inventory (`save_seed_packet`, `delete_seed_packet`) and the custom plants (`save_custom_plant`, `delete_custom_plant`), each `app_data` and not undoable, with the helpers the GUI shares (`plant_species_of_item`, `species_record`, `SEED_FIELDS`, `PLANT_FIELDS`). `guilds.py`: `list_guild_templates`, `save_guild_template`, `list_guilds` and the three one-step plan writes `insert_guild`, `add_to_guild`, `remove_from_guild`. `OpContext` hands out the stores (`plant_list_store`, `seed_inventory`, `plant_library`, `guild_library()`). `ui/library_actions.py` is what the stars and the gallery's "Add to List" call (`toggle_favorite`, `add_to_list`). `library_schema.py` is the Qt-free pydantic result shapes (`LibraryWriteResult`, `PlantListsView`, `SeedPacketListView`, `CustomPlantListView`, `GuildListView`, `GuildWriteResult`, ...). | ids + values → store write or one command → plain dict |
 | `core/agent/file_actions_schema.py` (#823) | Qt-free result models of the File-menu tools: `ImageExportResult` (PNG/SVG), `DxfLayerList`, `DxfImportSummary`, `PrinterList`, `PrintResult`, `PlanTemplateList`, `RecentPlanList`, `RecentPlansCleared`. Each tool has its own model so `ExportResult`'s published schema stays unchanged. | operation dict → tool result |
 | `ui/operations/plan_setup.py`, `core/plan_setup.py`, `core/plan_setup_commands.py`, `core/agent/setup_schema.py`, `agent_api/tools/plan_setup.py` (#833) | The plan's own settings (domain `plan_setup`, eighteen operations and tools): the garden location, the canvas size, the ruler guides, the background images, the seasons and the two permaculture switches. `plan_setup.py` holds the bodies and the GUI refusal texts (`refusal_messages`); `core/plan_setup.py` the Qt-free rules (`build_location`, `parse_guides`, `calibrated_scale_factor`, `check_image_path`, `suggest_season_path`, `season_entries`); `core/plan_setup_commands.py` the commands (`SetLocationCommand`, `ResizeCanvasCommand`, `SetGuidesCommand`, `SetBackgroundImageStateCommand`; an image is added and removed with `CreateItemCommand` / `DeleteItemsCommand`); `setup_schema.py` the tools' own result models. The File menu's location, canvas-size, import and season entries, the guide gestures (`CanvasView._set_guides`), the image's context menu and calibration, and the two Layers panel switches call these operations. | values + ids → one command (or a season file) → plain dict |
@@ -560,7 +561,7 @@ bed-reparenting behavior. All constrained geometry writes refuse at the shared
 perimeter; `get_geometry` remains the unauthenticated explanatory read.
 
 D3 adds domain adapters over companion, succession, task and soil services. With
-editing enabled, the registered surface is **237 tools, 7 resources and 6 prompts** (`reorder_layers` joined in #813,
+editing enabled, the registered surface is **239 tools, 7 resources and 6 prompts** (`reorder_layers` joined in #813,
 the five property tools of `agent_api/tools/properties.py` in #816, the ten site-measurement and
 height tools of #1043 on the merge of master, the seven multi-object tools of `agent_api/tools/selection.py` in #817,
 the twelve copy-and-repeat tools of `agent_api/tools/editing.py` in #832, the twelve drawing-board tools of #818,
@@ -568,7 +569,7 @@ the seven constraint tools of `agent_api/tools/constraints.py` in #819,
 the fifteen garden-record tools of `agent_api/tools/garden.py` in #820 and the two laboratory
 soil-test tools of #1169,
 the nine plan-data tools of `agent_api/tools/plan_data.py` in #821,
-the sixteen library tools of `agent_api/tools/libraries.py` and the six guild tools of `agent_api/tools/guilds.py` in #822,
+the eighteen library tools of `agent_api/tools/libraries.py` (with `export_library` and `import_library`, #767) and the six guild tools of `agent_api/tools/guilds.py` in #822,
 the eleven File-menu tools of `agent_api/tools/files.py` in #823,
 the sixteen plan-setup tools of `agent_api/tools/plan_setup.py` in #833 (with `move_background_image`, #1170),
 the five network tools of `agent_api/tools/network.py` in #834,
@@ -644,7 +645,7 @@ Black-box view of persistent plant collections, favourites, drag-to-canvas orche
 
 | Building block | Responsibility | Interface (in → out) |
 |----------------|----------------|----------------------|
-| `models/plant_lists.py` (`PlantListEntry`, `PlantList`, `PlantListStore`) | Data model and store for plant collections. Persists to `<app-data>/plant_lists.json` using atomic replace (tempfile + `os.replace`). Reserves immutable `favorites` list ID. Emits `changed` signal on any mutation. Supports JSON export/import with versioning and ID re-generation. | CRUD operations, JSON import/export, `changed` signal |
+| `models/plant_lists.py` (`PlantListEntry`, `PlantList`, `PlantListStore`) | Data model and store for plant collections. Persists to `<Documents>/Open Garden Planner/Library/plant_lists.json` using atomic replace (tempfile + `os.replace`). Reserves immutable `favorites` list ID. Emits `changed` signal on any mutation. Supports JSON export/import with versioning and ID re-generation. | CRUD operations, JSON import/export, `changed` signal |
 | `ui/panels/plant_lists_panel.py` (`PlantListsPanel`) | Sidebar accordion panel: list switcher (`⭐ Favorites` + custom lists), list action menu (New, Rename, Delete, Export, Import), draggable entries list (`_DraggablePlantListWidget`), entry context menu (Edit Note, Move to List, Update from Plan, Remove), and "+ Add Selected from Plan" bulk button. | store + scene → reactive list & drag UI |
 | `ui/canvas/canvas_view.py` (`_create_plant_item_at_scene_pos`) | Canonical unified plant creation helper shared between gallery drops and `plant_list:<entry_id>` drops: sizes footprint (respects `max_spread_cm`), auto-parents to underlying bed, stamps default planting date (US-E8), assigns active layer, runs as a single undo step via `CreateItemCommand`. | `(scene_pos, tool_type, obj_type, radius, ...)` → created `CircleItem` |
 | `ui/canvas/plant_grid_tool.py` (`PlantGridTool`) | The Plant Grid tool (FR-PLANT-25). It keeps a multi-press draft (rectangle, rotation, one plant diameter), paints it through `BaseTool.paint_foreground` (ADR-082), builds each plant with `ui/plant_creation.build_species_plant`, and commits through `CreateItemsCommand` (bed membership) plus an optional `GroupCommand` as one undo step. Its control strip has units-aware size/column spacing/width/height fields and snaps move/resize/rotate/size handles. The species search is built by `PlantAPIManager.from_settings()`. | rows, columns, species, grid transform → planted `CircleItem`s (optionally grouped) |
@@ -1009,6 +1010,14 @@ plant at a time off the GUI thread. The workspace admits current completions,
 updates LOD on orbit/walk movement and sends seasonal values to persistent
 Models. Scene recovery invalidates remembered upgrades. See ADR-064.
 
+`core/plant_forge/budget.py` (#1232) owns the immutable `ForgeAllocation` and
+`AccentAllocation` planning split from emission: pure seasonal unit demand, cost,
+cap and vertex-byte helpers plus `plan_accent_family` / `plan_forge_allocation`
+protect the reference crown and baseline seasonal units before extra detail is
+allocated by whole units. `plant_forge.diagnose_forge_plant` returns
+`ForgeDiagnostics` (planned/emitted counts); `accents.py` re-exports the moved
+helpers for existing callers. FR-3D-FORGE-10, §8.29.11.
+
 
 ## Stacking, arrange and canvas bounds blocks (#338/#377/#380, AUD-076, ADR-043)
 
@@ -1053,7 +1062,7 @@ Models. Scene recovery invalidates remembered upgrades. See ADR-064.
 | Module | Responsibility and dependencies |
 |---|---|
 | `config/settings.py`, `config/paths.py` | Shared QtCore configuration/factory and safe dialog paths; no application/UI imports. `app` compatibility paths alias these exact modules. |
-| `models/theme.py`, `models/parametric_eval.py`, `models/storage_paths.py` | Theme values, bounded arithmetic evaluation and per-user data path; Qt-free leaves. Old evaluator and service imports remain compatible. |
+| `models/theme.py`, `models/parametric_eval.py`, `models/storage_paths.py` | Theme values, bounded arithmetic evaluation and per-user data paths; Qt-free leaves. `storage_paths` now owns both the legacy app-data directory (`get_app_data_dir`, weather cache and migration source) and the user-authored library in `<Documents>/Open Garden Planner/Library` (`get_library_dir`, `library_dir_path`, `legacy_library_dir`, Qt-free Documents resolution with session fallback; #767). Old evaluator and service imports remain compatible. |
 | `ui/canvas/clipboard_operations.py` | Clipboard, duplicate and array orchestration using the existing loader, guild-copy and command paths; the view retains state. |
 | `ui/canvas/drag_constraints.py` | Drag/vertex constraint propagation and solve preparation using the existing graph and geometry seams; the view retains interaction state. |
 | `ui/canvas/items/common_menu.py` | Common repeat-action identities and view dispatch; each shape owns its capabilities and bed/Boolean/edit actions. |
