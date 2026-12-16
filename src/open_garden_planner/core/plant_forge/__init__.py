@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any
 
 from ..plant_art import (
@@ -55,6 +55,14 @@ from .accents import (
     build_umbel_accents,
 )
 from .assemble import PART_ACCENTS, PART_FOLIAGE, PART_WOOD, fit_forged_parts, silhouette_iou
+from .budget import (
+    NO_DETAIL_DEMAND,
+    VERTEX_BYTES,
+    AccentAllocation,
+    DetailDemand,
+    ForgeAllocation,
+    plan_forge_allocation,
+)
 from .cache import (
     DEFAULT_FORGE_CACHE,
     QUANT_STEP,
@@ -80,7 +88,7 @@ from .climbers import (
     recipe_traits,
     resolve_climber_support,
 )
-from .foliage import RawGeo, concat_geo, empty_geo, micro_leaves, palette_leaf_colors
+from .foliage import LEAF_VERTICES, RawGeo, concat_geo, empty_geo, micro_leaves, palette_leaf_colors
 from .herbaceous import (
     GOLDEN_ANGLE,
     build_forged_allium,
@@ -114,7 +122,12 @@ from .lod import (
     validate_lod,
 )
 from .skeleton import Skeleton, grow_skeleton
-from .trees import bark_linear_rgba, build_forged_tree, build_tree_foliage_from_skeleton
+from .trees import (
+    bark_linear_rgba,
+    build_forged_tree,
+    build_forged_tree_with_allocation,
+    build_tree_foliage_from_skeleton,
+)
 from .tube import cylinder_geo, frustum_tubes, limb_tubes
 from .woody import (
     build_forged_conifer,
@@ -183,6 +196,7 @@ def forge_plant(
     support: Mapping[str, Any] | None = None,
     include_accents: bool = True,
     traits_override_json: str = "",
+    detail_demand: DetailDemand | None = None,
 ) -> tuple[MeshPart, ...]:
     """Forge a 3D plant mesh for ``sprite`` at ``(height_cm, radius_cm, seed, lod)``.
 
@@ -192,8 +206,14 @@ def forge_plant(
     ``traits_override_json`` is the canonical JSON of a custom recipe (specimen over
     species, ``traits3d.merge_overrides``). It is part of the cache key, so editing a
     recipe can never serve a mesh forged from the old one.
+
+    ``detail_demand`` (#1232) is the optional complete-unit extra detail request for the
+    canopy planner; all-zero keeps the original forge unchanged.
     """
     validate_lod(lod)
+    demand = NO_DETAIL_DEMAND if detail_demand is None else detail_demand
+    if not isinstance(demand, DetailDemand):
+        raise TypeError("detail_demand must be a DetailDemand or None")
     h = float(height_cm)
     r = float(radius_cm)
     if not (math.isfinite(h) and math.isfinite(r)) or h <= 0.0 or r <= 0.0:
@@ -214,12 +234,17 @@ def forge_plant(
         extra_sig = f"{extra_sig}|no_accents"
     if traits_override_json:
         extra_sig = f"{extra_sig}|recipe={traits_override_json}"
+    if demand != NO_DETAIL_DEMAND:
+        extra_sig = f"{extra_sig}|detail={demand.signature()}"
     key = make_cache_key(sprite.group, sprite.name, seed, lod, h_bucket, r_bucket, extra_sig)
 
     def _build() -> tuple[MeshPart, ...]:
         traits = traits_with_override_json(traits_for(sprite), traits_override_json)
+        allocation: ForgeAllocation | None = None
         if traits.archetype == "canopy":
-            parts = build_forged_tree(traits, h_bucket, r_bucket, seed, lod=lod)
+            parts, allocation = build_forged_tree_with_allocation(
+                traits, h_bucket, r_bucket, seed, lod=lod, detail_demand=demand,
+            )
         elif traits.archetype == "conifer":
             parts = build_forged_conifer(traits, h_bucket, r_bucket, seed, lod=lod)
         elif traits.archetype == "palm":
@@ -250,7 +275,8 @@ def forge_plant(
         else:
             return build_silhouette(recipe_for(sprite), int(seed), h_bucket, r_bucket)
         if include_accents:
-            return attach_accents(parts, traits, h_bucket, r_bucket, seed, lod=lod)
+            return attach_accents(parts, traits, h_bucket, r_bucket, seed, lod=lod,
+                                  allocation=allocation)
         # a bulb's or a stemmed flower's builder placed its own flowers (#940)
         return tuple(p for p in parts if p.name not in SEASONAL_PARTS)
 
@@ -276,6 +302,7 @@ def forge_species_plant(
     cache: ForgeCache | None = DEFAULT_FORGE_CACHE,
     support: Mapping[str, Any] | None = None,
     traits_override_json: str = "",
+    detail_demand: DetailDemand | None = None,
 ) -> tuple[MeshPart, ...]:
     """Resolve ``(kind, common_name, scientific_name, plant_category)`` and forge the plant."""
     species_text = f"{common_name} {scientific_name}".strip() if scientific_name else common_name
@@ -296,6 +323,7 @@ def forge_species_plant(
         cache=cache,
         support=support,
         traits_override_json=traits_override_json,
+        detail_demand=detail_demand,
     )
 
 
@@ -459,12 +487,99 @@ def register_forged_plants(
         registry.register(kind, _builder, replace=replace)
 
 
+@dataclass(frozen=True, slots=True)
+class ForgeDiagnostics:
+    """Test-only planned and emitted counts for one uncached canopy forge (#1232).
+
+    Nothing is stored on a cached mesh or in a persistent cache: ``diagnose_forge_plant``
+    forges one fresh uncached plant and returns the pure allocation beside the emitted
+    part triangle counts.
+    """
+
+    allocation: ForgeAllocation
+    emitted_triangles: tuple[tuple[str, int], ...]
+    emitted_leaves: int
+
+    def planned_by_part(self) -> dict[str, int]:
+        """Planned triangle counts per part name (wood/foliage/seasonal families)."""
+        planned: dict[str, int] = {}
+        if self.allocation.wood:
+            planned["wood"] = self.allocation.wood
+        if self.allocation.leaf_triangles:
+            planned["foliage"] = self.allocation.leaf_triangles
+        for entry in self.allocation.accents:
+            if entry.triangles:
+                planned[entry.family] = planned.get(entry.family, 0) + entry.triangles
+        return planned
+
+    def emitted_by_part(self) -> dict[str, int]:
+        """Emitted triangle counts per part name."""
+        return dict(self.emitted_triangles)
+
+
+def diagnose_forge_plant(
+    sprite: SpriteRef,
+    height_cm: float,
+    radius_cm: float,
+    *,
+    seed: int = 0,
+    lod: int = LOD0,
+    support: Mapping[str, Any] | None = None,
+    traits_override_json: str = "",
+    detail_demand: DetailDemand | None = None,
+) -> ForgeDiagnostics:
+    """Forge one fresh uncached plant and expose planned and emitted counts (#1232)."""
+    demand = NO_DETAIL_DEMAND if detail_demand is None else detail_demand
+    if not isinstance(demand, DetailDemand):
+        raise TypeError("detail_demand must be a DetailDemand or None")
+    traits = traits_with_override_json(traits_for(sprite), traits_override_json)
+    parts = forge_plant(
+        sprite,
+        height_cm,
+        radius_cm,
+        seed=seed,
+        lod=lod,
+        cache=None,
+        support=support,
+        traits_override_json=traits_override_json,
+        detail_demand=demand,
+    )
+    wood_part = next((p for p in parts if p.name == PART_WOOD), None)
+    allocation = plan_forge_allocation(
+        traits,
+        float(height_cm),
+        float(radius_cm),
+        lod=lod,
+        wood_triangles=wood_part.mesh.triangle_count if wood_part is not None else 0,
+        wood_vertices=wood_part.mesh.vertex_count if wood_part is not None else 0,
+        detail_demand=demand,
+    )
+    foliage_part = next((p for p in parts if p.name == PART_FOLIAGE), None)
+    emitted_leaves = (
+        foliage_part.mesh.vertex_count // LEAF_VERTICES
+        if foliage_part is not None else 0
+    )
+    return ForgeDiagnostics(
+        allocation=allocation,
+        emitted_triangles=tuple((part.name, part.mesh.triangle_count) for part in parts),
+        emitted_leaves=emitted_leaves,
+    )
+
+
 __all__ = [
     "ACCENT_FAMILIES",
+    "AccentAllocation",
+    "DetailDemand",
     "FLOWER_PART",
     "FRUIT_PART",
+    "ForgeAllocation",
+    "ForgeDiagnostics",
+    "NO_DETAIL_DEMAND",
     "SEASONAL_PARTS",
     "TUBER_PART",
+    "VERTEX_BYTES",
+    "diagnose_forge_plant",
+    "plan_forge_allocation",
     "CLIMBER_SUPPORT_MAX_DISTANCE_CM",
     "CacheKey",
     "DEFAULT_FORGE_CACHE",
@@ -515,6 +630,7 @@ __all__ = [
     "build_forged_rosette",
     "build_forged_shrub",
     "build_forged_tree",
+    "build_forged_tree_with_allocation",
     "build_fruit_accents",
     "build_pod_accents",
     "build_tree_foliage_from_skeleton",

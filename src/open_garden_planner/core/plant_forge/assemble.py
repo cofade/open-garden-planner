@@ -68,7 +68,9 @@ def _fix_vc_flat_normals(pos: np.ndarray, nrm: np.ndarray, tri: np.ndarray) -> n
     return out
 
 
-def pin_foliage_spread(parts: tuple[MeshPart, ...], *, leaves: int = 4) -> tuple[MeshPart, ...]:
+def pin_foliage_spread(
+    parts: tuple[MeshPart, ...], *, leaves: int = 4, leaf_limit: int | None = None,
+) -> tuple[MeshPart, ...]:
     """Rotate the FITTED foliage's outermost micro-leaves onto the plan's four axes (#970).
 
     The fit scales a plant's box to the canopy diameter and then pulls every vertex
@@ -85,6 +87,10 @@ def pin_foliage_spread(parts: tuple[MeshPart, ...], *, leaves: int = 4) -> tuple
     along the crown (at LOD2 the leaf is decorative, not tied to a drawn twig, and the
     four turned leaves are not seen as detached). A concrete-supported climber's wood and
     support plane are untouched: the pin acts on the foliage part only.
+
+    ``leaf_limit`` (#1232): restrict the four turned leaves to the first ``leaf_limit``
+    leaves of the fitted foliage buffer, so appended discretionary leaves never move the
+    protected reference crown's spread.
     """
     index = next((i for i, part in enumerate(parts) if part.name == PART_FOLIAGE), None)
     if index is None:
@@ -96,6 +102,8 @@ def pin_foliage_spread(parts: tuple[MeshPart, ...], *, leaves: int = 4) -> tuple
     nrm = mesh.normals.astype(np.float64).reshape(-1, 4, 3)
     radius = np.hypot(pos[..., 0], pos[..., 1]).max(axis=1)
     order = np.argsort(radius)[::-1]
+    if leaf_limit is not None:
+        order = order[order < max(0, int(leaf_limit))]
     chosen = [int(i) for i in order[:leaves] if radius[i] > 1e-6]
     if len(chosen) < leaves:
         return parts
@@ -134,6 +142,7 @@ def fit_forged_parts(
     anchor_weight: float = 0.0,
     reach_max: float = REACH_MAX,
     accents_name: str = PART_ACCENTS,
+    frame_vertices: int | None = None,
 ) -> tuple[MeshPart, ...]:
     """Fit ``(wood, foliage, accents)`` to ``height_cm`` and ``radius_cm`` and wrap as ``MeshPart``s.
 
@@ -147,7 +156,12 @@ def fit_forged_parts(
 
     ``accents_name``: the third part's name - ``"flowers"`` when a builder places its own
     flowers inside the fit (a bulb's scapes, a sunflower's heads: #940), so the season
-    shows and hides them like any plant's flowers."""
+    shows and hides them like any plant's flowers.
+
+    ``frame_vertices`` (#1232): when given, only the first ``frame_vertices`` vertices
+    of the foliage part define the fit frame; appended discretionary leaves are still
+    transformed and clamped to the frame, so the protected crown and wood keep the exact
+    positions they had without extra detail."""
     raw_list = [
         (PART_WOOD, "vc", wood),
         (PART_FOLIAGE, "foliage", foliage),
@@ -158,8 +172,21 @@ def fit_forged_parts(
         return ()
 
     all_pos = np.concatenate([g.pos for _, _, g in non_empty], axis=0)
-    z_min = float(all_pos[:, 2].min())
-    z_max = float(all_pos[:, 2].max())
+    if frame_vertices is not None:
+        # #1232: discretionary extra leaves appended after the reference crown do not
+        # move the fit frame; the protected crown and wood keep their original bounds.
+        frame_parts = []
+        limit = max(0, int(frame_vertices))
+        for name, _mat, geo in non_empty:
+            if name == PART_FOLIAGE and 0 < limit < geo.vertex_count:
+                frame_parts.append(geo.pos[:limit])
+            else:
+                frame_parts.append(geo.pos)
+        bounds_pos = np.concatenate(frame_parts, axis=0)
+    else:
+        bounds_pos = all_pos
+    z_min = float(bounds_pos[:, 2].min())
+    z_max = float(bounds_pos[:, 2].max())
     if structural_height and wood.vertex_count:
         # The structural skeleton owns the common frame. Scaling wood alone
         # moves the twigs away from their leaves and exposes bare summer spikes.
@@ -171,10 +198,10 @@ def fit_forged_parts(
 
     # Compute horizontal bounds from upper 85% of plant so crown is centred on (0, 0)
     # while the trunk base stays anchored near (0, 0).
-    x_min = float(all_pos[:, 0].min())
-    x_max = float(all_pos[:, 0].max())
-    y_min = float(all_pos[:, 1].min())
-    y_max = float(all_pos[:, 1].max())
+    x_min = float(bounds_pos[:, 0].min())
+    x_max = float(bounds_pos[:, 0].max())
+    y_min = float(bounds_pos[:, 1].min())
+    y_max = float(bounds_pos[:, 1].max())
     cx = 0.5 * (x_min + x_max)
     cy = 0.5 * (y_min + y_max)
     span_x = x_max - x_min
