@@ -2,6 +2,8 @@
 
 Run with locked Python 3.11: ``python scripts/measure_plant_forge.py --out FILE``.
 Results exclude engine upload, first-frame latency and presentation time.
+For per-control shape/LOD/topology comparisons and leaf chords, run the separate
+diagnostic ``scripts/measure_plant_forge_shape.py`` (it reuses ``recipe_refs`` here).
 """
 
 from __future__ import annotations
@@ -24,15 +26,20 @@ from open_garden_planner.core.plant_art import CATEGORIES, SPECIES, SpriteRef
 from open_garden_planner.core.plant_forge import ForgeCache, forge_plant
 
 
+def recipe_refs() -> list[SpriteRef]:
+    """Every canonical recipe in the same sorted order as the cost table."""
+    return [SpriteRef(group, name) for group, names in (
+        ("species", SPECIES), ("categories", CATEGORIES),
+    ) for name in sorted(names)]
+
+
 def main() -> int:
     script_isolation.isolate()
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    refs = [SpriteRef(group, name) for group, names in (
-        ("species", SPECIES), ("categories", CATEGORIES),
-    ) for name in sorted(names)]
+    refs = recipe_refs()
     rows = []
     for ref in refs:
         durations = []

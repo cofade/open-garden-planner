@@ -1,0 +1,4214 @@
+{
+  "schema_version": 1,
+  "control": "plant_forge_controls_#1230_for_#1229",
+  "generated_at": "2026-12-16T16:06:16.901213+00:00",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "python": "3.11.9",
+  "trees": {
+    "base": "<base worktree>",
+    "candidate": "<candidate worktree>"
+  },
+  "protocol": {
+    "warmup_pairs": 1,
+    "pairs": 5,
+    "ordering": "base,candidate alternating per pair after unrecorded warm-up pair",
+    "same_adapter": "Direct3D11",
+    "same_resolution": "960x540",
+    "preset": "high",
+    "scenes": [
+      "family_garden",
+      "bench_small",
+      "grove"
+    ],
+    "views": [
+      "normal",
+      "backlit"
+    ],
+    "size": [
+      960,
+      540
+    ],
+    "steps_each_way": 16,
+    "driver": "tests/integration/view3d_forge_live_driver.py",
+    "timing_split": "cold creation; warm lookup; edit (worker update_camera + drain/step); presentation (visible gap or readback when display asleep)"
+  },
+  "hardware": {
+    "platform": "Windows-10-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "machine": "AMD64",
+    "logical_cpus": 20,
+    "python": "3.11.9",
+    "qt": "6.12.0",
+    "graphics_api": "Direct3D11",
+    "software_adapter": false,
+    "adapter_names": [
+      "NVIDIA GeForce RTX 4070",
+      "Microsoft Basic Render Driver"
+    ]
+  },
+  "warmup_run_dirs": [
+    "<out>\\warmup-00-base",
+    "<out>\\warmup-00-candidate"
+  ],
+  "pair_run_dirs": [
+    "<out>\\pair-00-base",
+    "<out>\\pair-00-candidate",
+    "<out>\\pair-01-base",
+    "<out>\\pair-01-candidate",
+    "<out>\\pair-02-base",
+    "<out>\\pair-02-candidate",
+    "<out>\\pair-03-base",
+    "<out>\\pair-03-candidate",
+    "<out>\\pair-04-base",
+    "<out>\\pair-04-candidate"
+  ],
+  "paired_benchmark": {
+    "base_samples": [
+      {
+        "creation_cold_p50_ms": 8.258,
+        "creation_cold_p90_ms": 26.1041,
+        "lookup_warm_median_ms": 0.3219,
+        "edit_p95_ms": 73.498,
+        "presentation_p50_ms": 7.99,
+        "presentation_p95_ms": 31.806,
+        "presentation_mode": [
+          "readback"
+        ],
+        "peak_resident_mesh_bytes": 50319984,
+        "peak_plant_mesh_bytes": 50319984,
+        "swap_count": 97,
+        "uploads_delta": 3130,
+        "sweep_count": 6,
+        "presentation_samples": 198,
+        "edit_samples": 198
+      },
+      {
+        "creation_cold_p50_ms": 8.2456,
+        "creation_cold_p90_ms": 25.3934,
+        "lookup_warm_median_ms": 0.3224,
+        "edit_p95_ms": 65.856,
+        "presentation_p50_ms": 7.4095,
+        "presentation_p95_ms": 30.514,
+        "presentation_mode": [
+          "readback"
+        ],
+        "peak_resident_mesh_bytes": 50319984,
+        "peak_plant_mesh_bytes": 50319984,
+        "swap_count": 97,
+        "uploads_delta": 3130,
+        "sweep_count": 6,
+        "presentation_samples": 198,
+        "edit_samples": 198
+      },
+      {
+        "creation_cold_p50_ms": 11.1443,
+        "creation_cold_p90_ms": 26.5836,
+        "lookup_warm_median_ms": 0.3409,
+        "edit_p95_ms": 73.134,
+        "presentation_p50_ms": 8.348,
+        "presentation_p95_ms": 39.111,
+        "presentation_mode": [
+          "readback"
+        ],
+        "peak_resident_mesh_bytes": 50319984,
+        "peak_plant_mesh_bytes": 50319984,
+        "swap_count": 97,
+        "uploads_delta": 3130,
+        "sweep_count": 6,
+        "presentation_samples": 198,
+        "edit_samples": 198
+      },
+      {
+        "creation_cold_p50_ms": 8.0406,
+        "creation_cold_p90_ms": 23.4058,
+        "lookup_warm_median_ms": 0.3251,
+        "edit_p95_ms": 88.249,
+        "presentation_p50_ms": 8.7045,
+        "presentation_p95_ms": 33.897,
+        "presentation_mode": [
+          "readback"
+        ],
+        "peak_resident_mesh_bytes": 50319984,
+        "peak_plant_mesh_bytes": 50319984,
+        "swap_count": 97,
+        "uploads_delta": 3130,
+        "sweep_count": 6,
+        "presentation_samples": 198,
+        "edit_samples": 198
+      },
+      {
+        "creation_cold_p50_ms": 7.7761,
+        "creation_cold_p90_ms": 22.7526,
+        "lookup_warm_median_ms": 0.3188,
+        "edit_p95_ms": 65.655,
+        "presentation_p50_ms": 8.137,
+        "presentation_p95_ms": 33.142,
+        "presentation_mode": [
+          "readback"
+        ],
+        "peak_resident_mesh_bytes": 50319984,
+        "peak_plant_mesh_bytes": 50319984,
+        "swap_count": 97,
+        "uploads_delta": 3130,
+        "sweep_count": 6,
+        "presentation_samples": 198,
+        "edit_samples": 198
+      }
+    ],
+    "candidate_samples": [
+      {
+        "creation_cold_p50_ms": 14.191,
+        "creation_cold_p90_ms": 26.1882,
+        "lookup_warm_median_ms": 0.3384,
+        "edit_p95_ms": 75.589,
+        "presentation_p50_ms": 7.674,
+        "presentation_p95_ms": 34.279,
+        "presentation_mode": [
+          "readback"
+        ],
+        "peak_resident_mesh_bytes": 50319984,
+        "peak_plant_mesh_bytes": 50319984,
+        "swap_count": 97,
+        "uploads_delta": 3130,
+        "sweep_count": 6,
+        "presentation_samples": 198,
+        "edit_samples": 198
+      },
+      {
+        "creation_cold_p50_ms": 7.9637,
+        "creation_cold_p90_ms": 22.9184,
+        "lookup_warm_median_ms": 0.3241,
+        "edit_p95_ms": 62.095,
+        "presentation_p50_ms": 7.049,
+        "presentation_p95_ms": 31.35,
+        "presentation_mode": [
+          "readback"
+        ],
+        "peak_resident_mesh_bytes": 50319984,
+        "peak_plant_mesh_bytes": 50319984,
+        "swap_count": 97,
+        "uploads_delta": 3130,
+        "sweep_count": 6,
+        "presentation_samples": 198,
+        "edit_samples": 198
+      },
+      {
+        "creation_cold_p50_ms": 7.6988,
+        "creation_cold_p90_ms": 23.5121,
+        "lookup_warm_median_ms": 0.3284,
+        "edit_p95_ms": 76.759,
+        "presentation_p50_ms": 7.784,
+        "presentation_p95_ms": 31.994,
+        "presentation_mode": [
+          "readback"
+        ],
+        "peak_resident_mesh_bytes": 50319984,
+        "peak_plant_mesh_bytes": 50319984,
+        "swap_count": 97,
+        "uploads_delta": 3130,
+        "sweep_count": 6,
+        "presentation_samples": 198,
+        "edit_samples": 198
+      },
+      {
+        "creation_cold_p50_ms": 7.8893,
+        "creation_cold_p90_ms": 26.7036,
+        "lookup_warm_median_ms": 0.3254,
+        "edit_p95_ms": 72.75,
+        "presentation_p50_ms": 7.8065,
+        "presentation_p95_ms": 31.907,
+        "presentation_mode": [
+          "readback"
+        ],
+        "peak_resident_mesh_bytes": 50319984,
+        "peak_plant_mesh_bytes": 50319984,
+        "swap_count": 97,
+        "uploads_delta": 3130,
+        "sweep_count": 6,
+        "presentation_samples": 198,
+        "edit_samples": 198
+      },
+      {
+        "creation_cold_p50_ms": 12.2225,
+        "creation_cold_p90_ms": 34.6421,
+        "lookup_warm_median_ms": 0.5408,
+        "edit_p95_ms": 63.116,
+        "presentation_p50_ms": 8.008,
+        "presentation_p95_ms": 31.389,
+        "presentation_mode": [
+          "readback"
+        ],
+        "peak_resident_mesh_bytes": 50319984,
+        "peak_plant_mesh_bytes": 50319984,
+        "swap_count": 97,
+        "uploads_delta": 3130,
+        "sweep_count": 6,
+        "presentation_samples": 198,
+        "edit_samples": 198
+      }
+    ],
+    "arms": {
+      "base": {
+        "creation_cold_p50_ms": {
+          "median": 8.2456,
+          "min": 7.7761,
+          "max": 11.1443,
+          "samples": 5
+        },
+        "creation_cold_p90_ms": {
+          "median": 25.3934,
+          "min": 22.7526,
+          "max": 26.5836,
+          "samples": 5
+        },
+        "lookup_warm_median_ms": {
+          "median": 0.3224,
+          "min": 0.3188,
+          "max": 0.3409,
+          "samples": 5
+        },
+        "edit_p95_ms": {
+          "median": 73.134,
+          "min": 65.655,
+          "max": 88.249,
+          "samples": 5
+        },
+        "presentation_p50_ms": {
+          "median": 8.137,
+          "min": 7.4095,
+          "max": 8.7045,
+          "samples": 5
+        },
+        "presentation_p95_ms": {
+          "median": 33.142,
+          "min": 30.514,
+          "max": 39.111,
+          "samples": 5
+        },
+        "peak_resident_mesh_bytes": {
+          "median": 50319984.0,
+          "min": 50319984.0,
+          "max": 50319984.0,
+          "samples": 5
+        },
+        "peak_plant_mesh_bytes": {
+          "median": 50319984.0,
+          "min": 50319984.0,
+          "max": 50319984.0,
+          "samples": 5
+        },
+        "swap_count": {
+          "median": 97.0,
+          "min": 97.0,
+          "max": 97.0,
+          "samples": 5
+        },
+        "uploads_delta": {
+          "median": 3130.0,
+          "min": 3130.0,
+          "max": 3130.0,
+          "samples": 5
+        }
+      },
+      "candidate": {
+        "creation_cold_p50_ms": {
+          "median": 7.9637,
+          "min": 7.6988,
+          "max": 14.191,
+          "samples": 5
+        },
+        "creation_cold_p90_ms": {
+          "median": 26.1882,
+          "min": 22.9184,
+          "max": 34.6421,
+          "samples": 5
+        },
+        "lookup_warm_median_ms": {
+          "median": 0.3284,
+          "min": 0.3241,
+          "max": 0.5408,
+          "samples": 5
+        },
+        "edit_p95_ms": {
+          "median": 72.75,
+          "min": 62.095,
+          "max": 76.759,
+          "samples": 5
+        },
+        "presentation_p50_ms": {
+          "median": 7.784,
+          "min": 7.049,
+          "max": 8.008,
+          "samples": 5
+        },
+        "presentation_p95_ms": {
+          "median": 31.907,
+          "min": 31.35,
+          "max": 34.279,
+          "samples": 5
+        },
+        "peak_resident_mesh_bytes": {
+          "median": 50319984.0,
+          "min": 50319984.0,
+          "max": 50319984.0,
+          "samples": 5
+        },
+        "peak_plant_mesh_bytes": {
+          "median": 50319984.0,
+          "min": 50319984.0,
+          "max": 50319984.0,
+          "samples": 5
+        },
+        "swap_count": {
+          "median": 97.0,
+          "min": 97.0,
+          "max": 97.0,
+          "samples": 5
+        },
+        "uploads_delta": {
+          "median": 3130.0,
+          "min": 3130.0,
+          "max": 3130.0,
+          "samples": 5
+        }
+      }
+    },
+    "pair_ratios": {
+      "creation_cold_p50_ms": {
+        "values": [
+          1.7185,
+          0.9658,
+          0.6908,
+          0.9812,
+          1.5718
+        ],
+        "median": 0.9812,
+        "min": 0.6908,
+        "max": 1.7185
+      },
+      "creation_cold_p90_ms": {
+        "values": [
+          1.0032,
+          0.9025,
+          0.8845,
+          1.1409,
+          1.5226
+        ],
+        "median": 1.0032,
+        "min": 0.8845,
+        "max": 1.5226
+      },
+      "lookup_warm_median_ms": {
+        "values": [
+          1.0513,
+          1.0053,
+          0.9633,
+          1.0009,
+          1.6964
+        ],
+        "median": 1.0053,
+        "min": 0.9633,
+        "max": 1.6964
+      },
+      "edit_p95_ms": {
+        "values": [
+          1.0284,
+          0.9429,
+          1.0496,
+          0.8244,
+          0.9613
+        ],
+        "median": 0.9613,
+        "min": 0.8244,
+        "max": 1.0496
+      },
+      "presentation_p50_ms": {
+        "values": [
+          0.9605,
+          0.9513,
+          0.9324,
+          0.8968,
+          0.9841
+        ],
+        "median": 0.9513,
+        "min": 0.8968,
+        "max": 0.9841
+      },
+      "presentation_p95_ms": {
+        "values": [
+          1.0778,
+          1.0274,
+          0.818,
+          0.9413,
+          0.9471
+        ],
+        "median": 0.9471,
+        "min": 0.818,
+        "max": 1.0778
+      },
+      "peak_resident_mesh_bytes": {
+        "values": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "median": 1.0,
+        "min": 1.0,
+        "max": 1.0
+      },
+      "peak_plant_mesh_bytes": {
+        "values": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "median": 1.0,
+        "min": 1.0,
+        "max": 1.0
+      },
+      "swap_count": {
+        "values": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "median": 1.0,
+        "min": 1.0,
+        "max": 1.0
+      },
+      "uploads_delta": {
+        "values": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "median": 1.0,
+        "min": 1.0,
+        "max": 1.0
+      }
+    },
+    "base_medians": {
+      "creation_cold_p50_ms": 8.2456,
+      "creation_cold_p90_ms": 25.3934,
+      "lookup_warm_median_ms": 0.3224,
+      "edit_p95_ms": 73.134,
+      "presentation_p50_ms": 8.137,
+      "presentation_p95_ms": 33.142,
+      "peak_resident_mesh_bytes": 50319984.0,
+      "peak_plant_mesh_bytes": 50319984.0,
+      "swap_count": 97.0,
+      "uploads_delta": 3130.0
+    },
+    "candidate_medians": {
+      "creation_cold_p50_ms": 7.9637,
+      "creation_cold_p90_ms": 26.1882,
+      "lookup_warm_median_ms": 0.3284,
+      "edit_p95_ms": 72.75,
+      "presentation_p50_ms": 7.784,
+      "presentation_p95_ms": 31.907,
+      "peak_resident_mesh_bytes": 50319984.0,
+      "peak_plant_mesh_bytes": 50319984.0,
+      "swap_count": 97.0,
+      "uploads_delta": 3130.0
+    },
+    "uncertainty": {
+      "note": "min..max across the paired samples; pair ratios candidate/base",
+      "pair_ratio_ranges": {
+        "creation_cold_p50_ms": [
+          0.6908,
+          1.7185
+        ],
+        "creation_cold_p90_ms": [
+          0.8845,
+          1.5226
+        ],
+        "lookup_warm_median_ms": [
+          0.9633,
+          1.6964
+        ],
+        "edit_p95_ms": [
+          0.8244,
+          1.0496
+        ],
+        "presentation_p50_ms": [
+          0.8968,
+          0.9841
+        ],
+        "presentation_p95_ms": [
+          0.818,
+          1.0778
+        ],
+        "peak_resident_mesh_bytes": [
+          1.0,
+          1.0
+        ],
+        "peak_plant_mesh_bytes": [
+          1.0,
+          1.0
+        ],
+        "swap_count": [
+          1.0,
+          1.0
+        ],
+        "uploads_delta": [
+          1.0,
+          1.0
+        ]
+      }
+    }
+  },
+  "sweeps": {
+    "base": [
+      {
+        "scene": "family_garden",
+        "view": "normal",
+        "target_id": "2d451f98-2938-42b1-846e-c1164f41b85e",
+        "target_height_cm": 949.0958904109589,
+        "lod0_reach_cm": 1800.0,
+        "lod1_reach_cm": 17083.72602739726,
+        "lod_policy_label": "2d451f98-2938-42b1-846e-c1164f41b85e: LOD0 <= 1800 cm; LOD1 <= 17084 cm (hold band 0.1); selected by production ForgeWorker.update_camera (background, camera sweep)",
+        "start_distance_cm": 900.0,
+        "end_distance_cm": 19355.8615890411,
+        "speed_cm_per_step": 1153.4913493150686,
+        "steps_each_way": 16,
+        "levels_seen": [
+          0,
+          1,
+          2
+        ],
+        "initial_target_lod": 0,
+        "final_target_lod": 0,
+        "swap_frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          11,
+          15,
+          16,
+          18,
+          19,
+          23,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32
+        ],
+        "swap_count": 20,
+        "uploads_delta": 687,
+        "peak_plant_mesh_bytes": 36219840,
+        "peak_scene_mesh_bytes": 45090648,
+        "presentation_mode": "readback",
+        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
+        "presented_frames": 0,
+        "steps_without_presented_frame": 0,
+        "edit_ms": {
+          "samples": 33,
+          "median": 1.2291,
+          "p90": 30.1707,
+          "p95": 73.4978,
+          "max": 83.664,
+          "min": 0.0009
+        },
+        "presentation_timing_ms": {
+          "samples": 33,
+          "median": 10.8583,
+          "p90": 38.2514,
+          "p95": 55.498,
+          "max": 7362.8688,
+          "min": 4.9626
+        },
+        "visible_frame_gaps_ms": null,
+        "readback_ms": {
+          "samples": 33,
+          "median": 10.8583,
+          "p90": 38.2514,
+          "p95": 55.498,
+          "max": 7362.8688,
+          "min": 4.9626
+        },
+        "ao": true,
+        "ao_bias_cm": 1.4,
+        "wind_running": true,
+        "wind_strength": 2.5,
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          960,
+          540
+        ],
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "end_frame_file": "family_garden_normal_end.png"
+      },
+      {
+        "scene": "family_garden",
+        "view": "backlit",
+        "target_id": "2d451f98-2938-42b1-846e-c1164f41b85e",
+        "target_height_cm": 949.0958904109589,
+        "lod0_reach_cm": 1800.0,
+        "lod1_reach_cm": 17083.72602739726,
+        "lod_policy_label": "2d451f98-2938-42b1-846e-c1164f41b85e: LOD0 <= 1800 cm; LOD1 <= 17084 cm (hold band 0.1); selected by production ForgeWorker.update_camera (background, camera sweep)",
+        "start_distance_cm": 900.0,
+        "end_distance_cm": 19355.8615890411,
+        "speed_cm_per_step": 1153.4913493150686,
+        "steps_each_way": 16,
+        "levels_seen": [
+          0,
+          1,
+          2
+        ],
+        "initial_target_lod": 0,
+        "final_target_lod": 0,
+        "swap_frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          7,
+          8,
+          10,
+          16,
+          18,
+          24,
+          26,
+          28,
+          29,
+          30,
+          31,
+          32
+        ],
+        "swap_count": 17,
+        "uploads_delta": 593,
+        "peak_plant_mesh_bytes": 30232560,
+        "peak_scene_mesh_bytes": 39103368,
+        "presentation_mode": "readback",
+        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
+        "presented_frames": 0,
+        "steps_without_presented_frame": 0,
+        "edit_ms": {
+          "samples": 33,
+          "median": 1.2516,
+          "p90": 19.3162,
+          "p95": 24.0838,
+          "max": 35.5734,
+          "min": 0.001
+        },
+        "presentation_timing_ms": {
+          "samples": 33,
+          "median": 9.7719,
+          "p90": 25.1412,
+          "p95": 26.1706,
+          "max": 31.8055,
+          "min": 2.3696
+        },
+        "visible_frame_gaps_ms": null,
+        "readback_ms": {
+          "samples": 33,
+          "median": 9.7719,
+          "p90": 25.1412,
+          "p95": 26.1706,
+          "max": 31.8055,
+          "min": 2.3696
+        },
+        "ao": true,
+        "ao_bias_cm": 1.4,
+        "wind_running": true,
+        "wind_strength": 2.5,
+        "sun": {
+          "elevation_deg": 15.2,
+          "azimuth_deg": 286.0
+        },
+        "preset": "high",
+        "size": [
+          960,
+          540
+        ],
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "end_frame_file": "family_garden_backlit_end.png"
+      },
+      {
+        "scene": "bench_small",
+        "view": "normal",
+        "target_id": "2d451f98-2938-42b1-846e-c1164f41b85e",
+        "target_height_cm": 929.3698630136986,
+        "lod0_reach_cm": 1800.0,
+        "lod1_reach_cm": 16728.657534246573,
+        "lod_policy_label": "2d451f98-2938-42b1-846e-c1164f41b85e: LOD0 <= 1800 cm; LOD1 <= 16729 cm (hold band 0.1); selected by production ForgeWorker.update_camera (background, camera sweep)",
+        "start_distance_cm": 900.0,
+        "end_distance_cm": 18953.56898630137,
+        "speed_cm_per_step": 1128.3480616438355,
+        "steps_each_way": 16,
+        "levels_seen": [
+          0,
+          1,
+          2
+        ],
+        "initial_target_lod": 0,
+        "final_target_lod": 0,
+        "swap_frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          9,
+          14,
+          16,
+          18,
+          20,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32
+        ],
+        "swap_count": 20,
+        "uploads_delta": 687,
+        "peak_plant_mesh_bytes": 36231888,
+        "peak_scene_mesh_bytes": 44672064,
+        "presentation_mode": "readback",
+        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
+        "presented_frames": 0,
+        "steps_without_presented_frame": 0,
+        "edit_ms": {
+          "samples": 33,
+          "median": 1.3969,
+          "p90": 17.0162,
+          "p95": 65.2319,
+          "max": 103.0481,
+          "min": 0.0011
+        },
+        "presentation_timing_ms": {
+          "samples": 33,
+          "median": 7.697,
+          "p90": 23.3958,
+          "p95": 24.4502,
+          "max": 41.9813,
+          "min": 1.6473
+        },
+        "visible_frame_gaps_ms": null,
+        "readback_ms": {
+          "samples": 33,
+          "median": 7.697,
+          "p90": 23.3958,
+          "p95": 24.4502,
+          "max": 41.9813,
+          "min": 1.6473
+        },
+        "ao": true,
+        "ao_bias_cm": 1.4,
+        "wind_running": true,
+        "wind_strength": 2.5,
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          960,
+          540
+        ],
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "end_frame_file": "bench_small_normal_end.png"
+      },
+      {
+        "scene": "bench_small",
+        "view": "backlit",
+        "target_id": "2d451f98-2938-42b1-846e-c1164f41b85e",
+        "target_height_cm": 929.3698630136986,
+        "lod0_reach_cm": 1800.0,
+        "lod1_reach_cm": 16728.657534246573,
+        "lod_policy_label": "2d451f98-2938-42b1-846e-c1164f41b85e: LOD0 <= 1800 cm; LOD1 <= 16729 cm (hold band 0.1); selected by production ForgeWorker.update_camera (background, camera sweep)",
+        "start_distance_cm": 900.0,
+        "end_distance_cm": 18953.56898630137,
+        "speed_cm_per_step": 1128.3480616438355,
+        "steps_each_way": 16,
+        "levels_seen": [
+          0,
+          1,
+          2
+        ],
+        "initial_target_lod": 0,
+        "final_target_lod": 0,
+        "swap_frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          7,
+          8,
+          16,
+          18,
+          19,
+          26,
+          28,
+          29,
+          30,
+          31,
+          32
+        ],
+        "swap_count": 16,
+        "uploads_delta": 593,
+        "peak_plant_mesh_bytes": 30251520,
+        "peak_scene_mesh_bytes": 38691696,
+        "presentation_mode": "readback",
+        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
+        "presented_frames": 0,
+        "steps_without_presented_frame": 0,
+        "edit_ms": {
+          "samples": 33,
+          "median": 0.9369,
+          "p90": 16.2792,
+          "p95": 17.0693,
+          "max": 31.9084,
+          "min": 0.0012
+        },
+        "presentation_timing_ms": {
+          "samples": 33,
+          "median": 8.0057,
+          "p90": 16.2538,
+          "p95": 23.6486,
+          "max": 27.3646,
+          "min": 1.6481
+        },
+        "visible_frame_gaps_ms": null,
+        "readback_ms": {
+          "samples": 33,
+          "median": 8.0057,
+          "p90": 16.2538,
+          "p95": 23.6486,
+          "max": 27.3646,
+          "min": 1.6481
+        },
+        "ao": true,
+        "ao_bias_cm": 1.4,
+        "wind_running": true,
+        "wind_strength": 2.5,
+        "sun": {
+          "elevation_deg": 15.2,
+          "azimuth_deg": 286.0
+        },
+        "preset": "high",
+        "size": [
+          960,
+          540
+        ],
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "end_frame_file": "bench_small_backlit_end.png"
+      },
+      {
+        "scene": "grove",
+        "view": "normal",
+        "target_id": "palm-3-3",
+        "target_height_cm": 3050.0,
+        "lod0_reach_cm": 3660.0,
+        "lod1_reach_cm": 54900.0,
+        "lod_policy_label": "palm-3-3: LOD0 <= 3660 cm; LOD1 <= 54900 cm (hold band 0.1); selected by production ForgeWorker.update_camera (background, camera sweep)",
+        "start_distance_cm": 1830.0,
+        "end_distance_cm": 62201.70000000001,
+        "speed_cm_per_step": 3773.2312500000007,
+        "steps_each_way": 16,
+        "levels_seen": [
+          0,
+          1,
+          2
+        ],
+        "initial_target_lod": 0,
+        "final_target_lod": 0,
+        "swap_frames": [
+          1,
+          2,
+          3,
+          14,
+          15,
+          16,
+          18,
+          19,
+          20,
+          21,
+          31,
+          32
+        ],
+        "swap_count": 12,
+        "uploads_delta": 284,
+        "peak_plant_mesh_bytes": 50319984,
+        "peak_scene_mesh_bytes": 50319984,
+        "presentation_mode": "readback",
+        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
+        "presented_frames": 0,
+        "steps_without_presented_frame": 0,
+        "edit_ms": {
+          "samples": 33,
+          "median": 0.2885,
+          "p90": 42.435,
+          "p95": 97.9092,
+          "max": 186.0373,
+          "min": 0.0015
+        },
+        "presentation_timing_ms": {
+          "samples": 33,
+          "median": 5.3887,
+          "p90": 13.6,
+          "p95": 25.5299,
+          "max": 31.3168,
+          "min": 1.0601
+        },
+        "visible_frame_gaps_ms": null,
+        "readback_ms": {
+          "samples": 33,
+          "median": 5.3887,
+          "p90": 13.6,
+          "p95": 25.5299,
+          "max": 31.3168,
+          "min": 1.0601
+        },
+        "ao": true,
+        "ao_bias_cm": 1.4,
+        "wind_running": true,
+        "wind_strength": 2.5,
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          960,
+          540
+        ],
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "end_frame_file": "grove_normal_end.png"
+      },
+      {
+        "scene": "grove",
+        "view": "backlit",
+        "target_id": "palm-3-3",
+        "target_height_cm": 3050.0,
+        "lod0_reach_cm": 3660.0,
+        "lod1_reach_cm": 54900.0,
+        "lod_policy_label": "palm-3-3: LOD0 <= 3660 cm; LOD1 <= 54900 cm (hold band 0.1); selected by production ForgeWorker.update_camera (background, camera sweep)",
+        "start_distance_cm": 1830.0,
+        "end_distance_cm": 62201.70000000001,
+        "speed_cm_per_step": 3773.2312500000007,
+        "steps_each_way": 16,
+        "levels_seen": [
+          0,
+          1,
+          2
+        ],
+        "initial_target_lod": 0,
+        "final_target_lod": 0,
+        "swap_frames": [
+          1,
+          2,
+          3,
+          14,
+          15,
+          16,
+          18,
+          19,
+          20,
+          30,
+          31,
+          32
+        ],
+        "swap_count": 12,
+        "uploads_delta": 286,
+        "peak_plant_mesh_bytes": 49275384,
+        "peak_scene_mesh_bytes": 49275384,
+        "presentation_mode": "readback",
+        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
+        "presented_frames": 0,
+        "steps_without_presented_frame": 0,
+        "edit_ms": {
+          "samples": 33,
+          "median": 0.4208,
+          "p90": 45.227,
+          "p95": 93.1877,
+          "max": 271.647,
+          "min": 0.001
+        },
+        "presentation_timing_ms": {
+          "samples": 33,
+          "median": 5.7793,
+          "p90": 16.839,
+          "p95": 26.0021,
+          "max": 40.7932,
+          "min": 1.295
+        },
+        "visible_frame_gaps_ms": null,
+        "readback_ms": {
+          "samples": 33,
+          "median": 5.7793,
+          "p90": 16.839,
+          "p95": 26.0021,
+          "max": 40.7932,
+          "min": 1.295
+        },
+        "ao": true,
+        "ao_bias_cm": 1.4,
+        "wind_running": true,
+        "wind_strength": 2.5,
+        "sun": {
+          "elevation_deg": 15.2,
+          "azimuth_deg": 286.0
+        },
+        "preset": "high",
+        "size": [
+          960,
+          540
+        ],
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "end_frame_file": "grove_backlit_end.png"
+      }
+    ],
+    "candidate": [
+      {
+        "scene": "family_garden",
+        "view": "normal",
+        "target_id": "2d451f98-2938-42b1-846e-c1164f41b85e",
+        "target_height_cm": 949.0958904109589,
+        "lod0_reach_cm": 1800.0,
+        "lod1_reach_cm": 17083.72602739726,
+        "lod_policy_label": "2d451f98-2938-42b1-846e-c1164f41b85e: LOD0 <= 1800 cm; LOD1 <= 17084 cm (hold band 0.1); selected by production ForgeWorker.update_camera (background, camera sweep)",
+        "start_distance_cm": 900.0,
+        "end_distance_cm": 19355.8615890411,
+        "speed_cm_per_step": 1153.4913493150686,
+        "steps_each_way": 16,
+        "levels_seen": [
+          0,
+          1,
+          2
+        ],
+        "initial_target_lod": 0,
+        "final_target_lod": 0,
+        "swap_frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          11,
+          15,
+          16,
+          18,
+          19,
+          23,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32
+        ],
+        "swap_count": 20,
+        "uploads_delta": 687,
+        "peak_plant_mesh_bytes": 36219840,
+        "peak_scene_mesh_bytes": 45090648,
+        "presentation_mode": "readback",
+        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
+        "presented_frames": 0,
+        "steps_without_presented_frame": 0,
+        "edit_ms": {
+          "samples": 33,
+          "median": 1.0146,
+          "p90": 32.0469,
+          "p95": 62.4419,
+          "max": 195.3522,
+          "min": 0.002
+        },
+        "presentation_timing_ms": {
+          "samples": 33,
+          "median": 10.22,
+          "p90": 43.8615,
+          "p95": 54.4564,
+          "max": 6860.236,
+          "min": 4.9577
+        },
+        "visible_frame_gaps_ms": null,
+        "readback_ms": {
+          "samples": 33,
+          "median": 10.22,
+          "p90": 43.8615,
+          "p95": 54.4564,
+          "max": 6860.236,
+          "min": 4.9577
+        },
+        "ao": true,
+        "ao_bias_cm": 1.4,
+        "wind_running": true,
+        "wind_strength": 2.5,
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          960,
+          540
+        ],
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "end_frame_file": "family_garden_normal_end.png"
+      },
+      {
+        "scene": "family_garden",
+        "view": "backlit",
+        "target_id": "2d451f98-2938-42b1-846e-c1164f41b85e",
+        "target_height_cm": 949.0958904109589,
+        "lod0_reach_cm": 1800.0,
+        "lod1_reach_cm": 17083.72602739726,
+        "lod_policy_label": "2d451f98-2938-42b1-846e-c1164f41b85e: LOD0 <= 1800 cm; LOD1 <= 17084 cm (hold band 0.1); selected by production ForgeWorker.update_camera (background, camera sweep)",
+        "start_distance_cm": 900.0,
+        "end_distance_cm": 19355.8615890411,
+        "speed_cm_per_step": 1153.4913493150686,
+        "steps_each_way": 16,
+        "levels_seen": [
+          0,
+          1,
+          2
+        ],
+        "initial_target_lod": 0,
+        "final_target_lod": 0,
+        "swap_frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          7,
+          8,
+          10,
+          16,
+          18,
+          24,
+          26,
+          28,
+          29,
+          30,
+          31,
+          32
+        ],
+        "swap_count": 17,
+        "uploads_delta": 593,
+        "peak_plant_mesh_bytes": 30232560,
+        "peak_scene_mesh_bytes": 39103368,
+        "presentation_mode": "readback",
+        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
+        "presented_frames": 0,
+        "steps_without_presented_frame": 0,
+        "edit_ms": {
+          "samples": 33,
+          "median": 1.2994,
+          "p90": 19.7307,
+          "p95": 27.5664,
+          "max": 38.6604,
+          "min": 0.001
+        },
+        "presentation_timing_ms": {
+          "samples": 33,
+          "median": 4.9902,
+          "p90": 17.6564,
+          "p95": 22.045,
+          "max": 27.1785,
+          "min": 1.1341
+        },
+        "visible_frame_gaps_ms": null,
+        "readback_ms": {
+          "samples": 33,
+          "median": 4.9902,
+          "p90": 17.6564,
+          "p95": 22.045,
+          "max": 27.1785,
+          "min": 1.1341
+        },
+        "ao": true,
+        "ao_bias_cm": 1.4,
+        "wind_running": true,
+        "wind_strength": 2.5,
+        "sun": {
+          "elevation_deg": 15.2,
+          "azimuth_deg": 286.0
+        },
+        "preset": "high",
+        "size": [
+          960,
+          540
+        ],
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "end_frame_file": "family_garden_backlit_end.png"
+      },
+      {
+        "scene": "bench_small",
+        "view": "normal",
+        "target_id": "2d451f98-2938-42b1-846e-c1164f41b85e",
+        "target_height_cm": 929.3698630136986,
+        "lod0_reach_cm": 1800.0,
+        "lod1_reach_cm": 16728.657534246573,
+        "lod_policy_label": "2d451f98-2938-42b1-846e-c1164f41b85e: LOD0 <= 1800 cm; LOD1 <= 16729 cm (hold band 0.1); selected by production ForgeWorker.update_camera (background, camera sweep)",
+        "start_distance_cm": 900.0,
+        "end_distance_cm": 18953.56898630137,
+        "speed_cm_per_step": 1128.3480616438355,
+        "steps_each_way": 16,
+        "levels_seen": [
+          0,
+          1,
+          2
+        ],
+        "initial_target_lod": 0,
+        "final_target_lod": 0,
+        "swap_frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          9,
+          14,
+          16,
+          18,
+          20,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32
+        ],
+        "swap_count": 20,
+        "uploads_delta": 687,
+        "peak_plant_mesh_bytes": 36231888,
+        "peak_scene_mesh_bytes": 44672064,
+        "presentation_mode": "readback",
+        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
+        "presented_frames": 0,
+        "steps_without_presented_frame": 0,
+        "edit_ms": {
+          "samples": 33,
+          "median": 1.1564,
+          "p90": 32.4633,
+          "p95": 63.7658,
+          "max": 119.6282,
+          "min": 0.0014
+        },
+        "presentation_timing_ms": {
+          "samples": 33,
+          "median": 6.5136,
+          "p90": 20.5172,
+          "p95": 38.2582,
+          "max": 64.9676,
+          "min": 1.1322
+        },
+        "visible_frame_gaps_ms": null,
+        "readback_ms": {
+          "samples": 33,
+          "median": 6.5136,
+          "p90": 20.5172,
+          "p95": 38.2582,
+          "max": 64.9676,
+          "min": 1.1322
+        },
+        "ao": true,
+        "ao_bias_cm": 1.4,
+        "wind_running": true,
+        "wind_strength": 2.5,
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          960,
+          540
+        ],
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "end_frame_file": "bench_small_normal_end.png"
+      },
+      {
+        "scene": "bench_small",
+        "view": "backlit",
+        "target_id": "2d451f98-2938-42b1-846e-c1164f41b85e",
+        "target_height_cm": 929.3698630136986,
+        "lod0_reach_cm": 1800.0,
+        "lod1_reach_cm": 16728.657534246573,
+        "lod_policy_label": "2d451f98-2938-42b1-846e-c1164f41b85e: LOD0 <= 1800 cm; LOD1 <= 16729 cm (hold band 0.1); selected by production ForgeWorker.update_camera (background, camera sweep)",
+        "start_distance_cm": 900.0,
+        "end_distance_cm": 18953.56898630137,
+        "speed_cm_per_step": 1128.3480616438355,
+        "steps_each_way": 16,
+        "levels_seen": [
+          0,
+          1,
+          2
+        ],
+        "initial_target_lod": 0,
+        "final_target_lod": 0,
+        "swap_frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          7,
+          8,
+          16,
+          18,
+          19,
+          26,
+          28,
+          29,
+          30,
+          31,
+          32
+        ],
+        "swap_count": 16,
+        "uploads_delta": 593,
+        "peak_plant_mesh_bytes": 30251520,
+        "peak_scene_mesh_bytes": 38691696,
+        "presentation_mode": "readback",
+        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
+        "presented_frames": 0,
+        "steps_without_presented_frame": 0,
+        "edit_ms": {
+          "samples": 33,
+          "median": 0.9753,
+          "p90": 21.8028,
+          "p95": 30.2278,
+          "max": 42.2512,
+          "min": 0.0041
+        },
+        "presentation_timing_ms": {
+          "samples": 33,
+          "median": 6.5464,
+          "p90": 16.9187,
+          "p95": 18.1574,
+          "max": 29.0017,
+          "min": 1.7236
+        },
+        "visible_frame_gaps_ms": null,
+        "readback_ms": {
+          "samples": 33,
+          "median": 6.5464,
+          "p90": 16.9187,
+          "p95": 18.1574,
+          "max": 29.0017,
+          "min": 1.7236
+        },
+        "ao": true,
+        "ao_bias_cm": 1.4,
+        "wind_running": true,
+        "wind_strength": 2.5,
+        "sun": {
+          "elevation_deg": 15.2,
+          "azimuth_deg": 286.0
+        },
+        "preset": "high",
+        "size": [
+          960,
+          540
+        ],
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "end_frame_file": "bench_small_backlit_end.png"
+      },
+      {
+        "scene": "grove",
+        "view": "normal",
+        "target_id": "palm-3-3",
+        "target_height_cm": 3050.0,
+        "lod0_reach_cm": 3660.0,
+        "lod1_reach_cm": 54900.0,
+        "lod_policy_label": "palm-3-3: LOD0 <= 3660 cm; LOD1 <= 54900 cm (hold band 0.1); selected by production ForgeWorker.update_camera (background, camera sweep)",
+        "start_distance_cm": 1830.0,
+        "end_distance_cm": 62201.70000000001,
+        "speed_cm_per_step": 3773.2312500000007,
+        "steps_each_way": 16,
+        "levels_seen": [
+          0,
+          1,
+          2
+        ],
+        "initial_target_lod": 0,
+        "final_target_lod": 0,
+        "swap_frames": [
+          1,
+          2,
+          3,
+          14,
+          15,
+          16,
+          18,
+          19,
+          20,
+          21,
+          31,
+          32
+        ],
+        "swap_count": 12,
+        "uploads_delta": 284,
+        "peak_plant_mesh_bytes": 50319984,
+        "peak_scene_mesh_bytes": 50319984,
+        "presentation_mode": "readback",
+        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
+        "presented_frames": 0,
+        "steps_without_presented_frame": 0,
+        "edit_ms": {
+          "samples": 33,
+          "median": 0.2997,
+          "p90": 36.0531,
+          "p95": 88.1067,
+          "max": 253.9051,
+          "min": 0.0008
+        },
+        "presentation_timing_ms": {
+          "samples": 33,
+          "median": 8.3933,
+          "p90": 17.2053,
+          "p95": 32.0955,
+          "max": 42.8938,
+          "min": 1.37
+        },
+        "visible_frame_gaps_ms": null,
+        "readback_ms": {
+          "samples": 33,
+          "median": 8.3933,
+          "p90": 17.2053,
+          "p95": 32.0955,
+          "max": 42.8938,
+          "min": 1.37
+        },
+        "ao": true,
+        "ao_bias_cm": 1.4,
+        "wind_running": true,
+        "wind_strength": 2.5,
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          960,
+          540
+        ],
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "end_frame_file": "grove_normal_end.png"
+      },
+      {
+        "scene": "grove",
+        "view": "backlit",
+        "target_id": "palm-3-3",
+        "target_height_cm": 3050.0,
+        "lod0_reach_cm": 3660.0,
+        "lod1_reach_cm": 54900.0,
+        "lod_policy_label": "palm-3-3: LOD0 <= 3660 cm; LOD1 <= 54900 cm (hold band 0.1); selected by production ForgeWorker.update_camera (background, camera sweep)",
+        "start_distance_cm": 1830.0,
+        "end_distance_cm": 62201.70000000001,
+        "speed_cm_per_step": 3773.2312500000007,
+        "steps_each_way": 16,
+        "levels_seen": [
+          0,
+          1,
+          2
+        ],
+        "initial_target_lod": 0,
+        "final_target_lod": 0,
+        "swap_frames": [
+          1,
+          2,
+          3,
+          14,
+          15,
+          16,
+          18,
+          19,
+          20,
+          30,
+          31,
+          32
+        ],
+        "swap_count": 12,
+        "uploads_delta": 286,
+        "peak_plant_mesh_bytes": 49275384,
+        "peak_scene_mesh_bytes": 49275384,
+        "presentation_mode": "readback",
+        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
+        "presented_frames": 0,
+        "steps_without_presented_frame": 0,
+        "edit_ms": {
+          "samples": 33,
+          "median": 0.2926,
+          "p90": 55.371,
+          "p95": 109.1762,
+          "max": 273.5707,
+          "min": 0.002
+        },
+        "presentation_timing_ms": {
+          "samples": 33,
+          "median": 5.0682,
+          "p90": 13.3795,
+          "p95": 28.7885,
+          "max": 31.4144,
+          "min": 1.3272
+        },
+        "visible_frame_gaps_ms": null,
+        "readback_ms": {
+          "samples": 33,
+          "median": 5.0682,
+          "p90": 13.3795,
+          "p95": 28.7885,
+          "max": 31.4144,
+          "min": 1.3272
+        },
+        "ao": true,
+        "ao_bias_cm": 1.4,
+        "wind_running": true,
+        "wind_strength": 2.5,
+        "sun": {
+          "elevation_deg": 15.2,
+          "azimuth_deg": 286.0
+        },
+        "preset": "high",
+        "size": [
+          960,
+          540
+        ],
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "end_frame_file": "grove_backlit_end.png"
+      }
+    ]
+  },
+  "reproducible_commands": [
+    "venv/Scripts/python.exe scripts/measure_plant_forge.py --out \"$env:TEMP/forge-control.json\"",
+    "venv/Scripts/python.exe scripts/measure_plant_forge_shape.py --out \"$env:TEMP/forge-shape.json\"",
+    "venv/Scripts/python.exe scripts/render_plant_forge_shots.py --out \"$env:TEMP/forge-shots\" --recipes species/birch,species/oak,species/cherry_tree,species/apple_tree,species/willow,species/japanese_maple --height 420 --radius 180 --seed 303 --size 640x480 --preset high",
+    "venv/Scripts/python.exe tests/integration/view3d_forge_live_driver.py --out \"$env:TEMP/forge-live\" --size 960x540 --preset high --steps-each-way 16",
+    "venv/Scripts/python.exe scripts/benchmark_forge_control.py --out \"$env:TEMP/forge-benchmark\" --summary quality/forge-control/summary-v1.json --cost-table-md quality/forge-control/cost-table-v1.md --base-tree <base worktree> --candidate-tree <candidate worktree> --shape-json \"$env:TEMP/forge-shape.json\" --recipe-cost-json \"$env:TEMP/forge-control.json\" --shots-json \"$env:TEMP/forge-shots/results.json\" --pairs 5 --size 960x540 --preset high --steps-each-way 16"
+  ],
+  "shape_baseline": {
+    "source_file": "<shape-json>",
+    "recipe_count": 128,
+    "archetype_count": 14,
+    "archetypes": {
+      "allium": 5,
+      "cactus": 1,
+      "canopy": 20,
+      "climber": 8,
+      "conifer": 4,
+      "feathery": 6,
+      "flower": 1,
+      "grass": 8,
+      "ground": 1,
+      "head": 3,
+      "hedge": 1,
+      "mound": 52,
+      "palm": 1,
+      "rosette": 17
+    },
+    "row_count": 1152,
+    "cold_build_ms": {
+      "median": 2.0165,
+      "p90": 8.1489,
+      "max": 79.4886
+    },
+    "controls": [
+      {
+        "height_cm": 80.0,
+        "radius_cm": 40.0,
+        "seed": 303
+      },
+      {
+        "height_cm": 35.0,
+        "radius_cm": 20.0,
+        "seed": 7
+      },
+      {
+        "height_cm": 100.0,
+        "radius_cm": 35.0,
+        "seed": 1024
+      }
+    ],
+    "lods": [
+      0,
+      1,
+      2
+    ],
+    "baseline_observations": {
+      "rosette_recipes": 17,
+      "climber_recipes": 8,
+      "mound_recipes": 52,
+      "rosette_distinct_digests_by_size_seed_lod": {
+        "80x40@303": {
+          "lod0": 1,
+          "lod1": 1,
+          "lod2": 1
+        },
+        "35x20@7": {
+          "lod0": 1,
+          "lod1": 1,
+          "lod2": 1
+        },
+        "100x35@1024": {
+          "lod0": 1,
+          "lod1": 1,
+          "lod2": 1
+        }
+      },
+      "climber_distinct_digests_by_size_seed_lod": {
+        "80x40@303": {
+          "lod0": 3,
+          "lod1": 3,
+          "lod2": 3
+        },
+        "35x20@7": {
+          "lod0": 3,
+          "lod1": 3,
+          "lod2": 3
+        },
+        "100x35@1024": {
+          "lod0": 3,
+          "lod1": 3,
+          "lod2": 3
+        }
+      },
+      "mound_distinct_digests_by_size_seed_lod": {
+        "80x40@303": {
+          "lod0": 19,
+          "lod1": 16,
+          "lod2": 15
+        },
+        "35x20@7": {
+          "lod0": 15,
+          "lod1": 15,
+          "lod2": 15
+        },
+        "100x35@1024": {
+          "lod0": 19,
+          "lod1": 19,
+          "lod2": 17
+        }
+      },
+      "mound_80x40_303_lod0": {
+        "recipes": 52,
+        "distinct_foliage_position_digests": 19
+      },
+      "diamond_layout_rows_by_archetype": {
+        "canopy": 180,
+        "feathery": 54,
+        "mound": 468,
+        "grass": 9,
+        "climber": 72,
+        "conifer": 36,
+        "ground": 9,
+        "hedge": 9
+      },
+      "other_topology_rows_by_archetype": {
+        "head": 27,
+        "rosette": 153,
+        "cactus": 9,
+        "allium": 45,
+        "grass": 63,
+        "flower": 9,
+        "palm": 9
+      },
+      "notes": [
+        "Original build baseline observations; later #1229 series issues are expected to change them.",
+        "Digests compare only identical size, seed and LOD rows within one resolved archetype.",
+        "Position digests are clone detectors, never visual acceptance evidence."
+      ]
+    },
+    "tree_controls": {
+      "seed": 303,
+      "rows": [
+        {
+          "recipe": "species/birch",
+          "archetype": "canopy",
+          "height_cm": 950.0,
+          "radius_cm": 260.0,
+          "seed": 303,
+          "lod": 0,
+          "vertices": 14720,
+          "triangles": 8620,
+          "nbytes": 810000,
+          "build_ms": 9.6459,
+          "bounds": {
+            "min": [
+              -260.0,
+              -236.3058,
+              0.0
+            ],
+            "max": [
+              260.0,
+              236.3058,
+              950.0
+            ],
+            "size": [
+              520.0,
+              472.6116,
+              950.0
+            ]
+          },
+          "foliage_position_digest": "e6c9eaa84cbde754",
+          "leaf_chord": {
+            "measured": true,
+            "layout": "diamond-quad:v0=base,v2=tip",
+            "count": 3393,
+            "median_cm": 43.617,
+            "min_cm": 29.377,
+            "max_cm": 52.603,
+            "p90_cm": 50.357
+          }
+        },
+        {
+          "recipe": "species/birch",
+          "archetype": "canopy",
+          "height_cm": 950.0,
+          "radius_cm": 260.0,
+          "seed": 303,
+          "lod": 1,
+          "vertices": 5874,
+          "triangles": 3582,
+          "nbytes": 324936,
+          "build_ms": 5.7634,
+          "bounds": {
+            "min": [
+              -260.0,
+              -239.4572,
+              0.0
+            ],
+            "max": [
+              260.0,
+              239.4572,
+              950.0
+            ],
+            "size": [
+              519.9999,
+              478.9144,
+              950.0
+            ]
+          },
+          "foliage_position_digest": "c311ac63b0b01911",
+          "leaf_chord": {
+            "measured": true,
+            "layout": "diamond-quad:v0=base,v2=tip",
+            "count": 1326,
+            "median_cm": 66.342,
+            "min_cm": 42.692,
+            "max_cm": 84.766,
+            "p90_cm": 77.151
+          }
+        },
+        {
+          "recipe": "species/birch",
+          "archetype": "canopy",
+          "height_cm": 950.0,
+          "radius_cm": 260.0,
+          "seed": 303,
+          "lod": 2,
+          "vertices": 1216,
+          "triangles": 784,
+          "nbytes": 67776,
+          "build_ms": 2.258,
+          "bounds": {
+            "min": [
+              -270.4,
+              -262.0253,
+              0.0
+            ],
+            "max": [
+              270.4,
+              270.4,
+              950.0
+            ],
+            "size": [
+              540.8,
+              532.4253,
+              950.0
+            ]
+          },
+          "foliage_position_digest": "dedc61272c3880a8",
+          "leaf_chord": {
+            "measured": true,
+            "layout": "diamond-quad:v0=base,v2=tip",
+            "count": 268,
+            "median_cm": 146.225,
+            "min_cm": 49.284,
+            "max_cm": 300.872,
+            "p90_cm": 220.022
+          }
+        },
+        {
+          "recipe": "species/oak",
+          "archetype": "canopy",
+          "height_cm": 950.0,
+          "radius_cm": 400.0,
+          "seed": 303,
+          "lod": 0,
+          "vertices": 9578,
+          "triangles": 7008,
+          "nbytes": 543840,
+          "build_ms": 10.0567,
+          "bounds": {
+            "min": [
+              -400.0,
+              -378.4185,
+              0.0
+            ],
+            "max": [
+              400.0,
+              378.4185,
+              950.0
+            ],
+            "size": [
+              800.0,
+              756.8371,
+              950.0
+            ]
+          },
+          "foliage_position_digest": "0c39a1142ffb34df",
+          "leaf_chord": {
+            "measured": true,
+            "layout": "diamond-quad:v0=base,v2=tip",
+            "count": 1887,
+            "median_cm": 62.652,
+            "min_cm": 49.562,
+            "max_cm": 76.546,
+            "p90_cm": 71.867
+          }
+        },
+        {
+          "recipe": "species/oak",
+          "archetype": "canopy",
+          "height_cm": 950.0,
+          "radius_cm": 400.0,
+          "seed": 303,
+          "lod": 1,
+          "vertices": 3922,
+          "triangles": 3016,
+          "nbytes": 224448,
+          "build_ms": 6.9402,
+          "bounds": {
+            "min": [
+              -396.3305,
+              -400.0,
+              0.0
+            ],
+            "max": [
+              396.3305,
+              400.0,
+              950.0
+            ],
+            "size": [
+              792.661,
+              799.9999,
+              950.0
+            ]
+          },
+          "foliage_position_digest": "5d4cc89e1195e743",
+          "leaf_chord": {
+            "measured": true,
+            "layout": "diamond-quad:v0=base,v2=tip",
+            "count": 738,
+            "median_cm": 103.667,
+            "min_cm": 61.222,
+            "max_cm": 125.878,
+            "p90_cm": 119.386
+          }
+        },
+        {
+          "recipe": "species/oak",
+          "archetype": "canopy",
+          "height_cm": 950.0,
+          "radius_cm": 400.0,
+          "seed": 303,
+          "lod": 2,
+          "vertices": 844,
+          "triangles": 596,
+          "nbytes": 47664,
+          "build_ms": 2.1253,
+          "bounds": {
+            "min": [
+              -416.0,
+              -416.0,
+              0.0
+            ],
+            "max": [
+              416.0,
+              416.0,
+              950.0
+            ],
+            "size": [
+              832.0,
+              832.0,
+              950.0
+            ]
+          },
+          "foliage_position_digest": "36f7b988e61452ce",
+          "leaf_chord": {
+            "measured": true,
+            "layout": "diamond-quad:v0=base,v2=tip",
+            "count": 174,
+            "median_cm": 206.831,
+            "min_cm": 39.979,
+            "max_cm": 379.543,
+            "p90_cm": 272.442
+          }
+        },
+        {
+          "recipe": "species/cherry_tree",
+          "archetype": "canopy",
+          "height_cm": 550.0,
+          "radius_cm": 260.0,
+          "seed": 303,
+          "lod": 0,
+          "vertices": 51532,
+          "triangles": 24930,
+          "nbytes": 2772696,
+          "build_ms": 197.9123,
+          "bounds": {
+            "min": [
+              -241.9659,
+              -260.0,
+              0.0
+            ],
+            "max": [
+              241.9659,
+              260.0,
+              550.0
+            ],
+            "size": [
+              483.9318,
+              520.0,
+              550.0
+            ]
+          },
+          "foliage_position_digest": "a97db7f3a025e02e",
+          "leaf_chord": {
+            "measured": true,
+            "layout": "diamond-quad:v0=base,v2=tip",
+            "count": 3593,
+            "median_cm": 32.823,
+            "min_cm": 20.315,
+            "max_cm": 39.52,
+            "p90_cm": 37.933
+          }
+        },
+        {
+          "recipe": "species/cherry_tree",
+          "archetype": "canopy",
+          "height_cm": 550.0,
+          "radius_cm": 260.0,
+          "seed": 303,
+          "lod": 1,
+          "vertices": 10481,
+          "triangles": 5928,
+          "nbytes": 574224,
+          "build_ms": 31.2222,
+          "bounds": {
+            "min": [
+              -255.8986,
+              -260.0,
+              0.0
+            ],
+            "max": [
+              255.7002,
+              249.8243,
+              550.0
+            ],
+            "size": [
+              511.5987,
+              509.8243,
+              550.0
+            ]
+          },
+          "foliage_position_digest": "4030a84e1b691740",
+          "leaf_chord": {
+            "measured": true,
+            "layout": "diamond-quad:v0=base,v2=tip",
+            "count": 1404,
+            "median_cm": 52.838,
+            "min_cm": 39.937,
+            "max_cm": 63.772,
+            "p90_cm": 61.427
+          }
+        },
+        {
+          "recipe": "species/cherry_tree",
+          "archetype": "canopy",
+          "height_cm": 550.0,
+          "radius_cm": 260.0,
+          "seed": 303,
+          "lod": 2,
+          "vertices": 1316,
+          "triangles": 800,
+          "nbytes": 72768,
+          "build_ms": 5.9074,
+          "bounds": {
+            "min": [
+              -267.7843,
+              -250.6161,
+              0.0
+            ],
+            "max": [
+              270.4,
+              260.0695,
+              550.0
+            ],
+            "size": [
+              538.1843,
+              510.6856,
+              550.0
+            ]
+          },
+          "foliage_position_digest": "297cfeb068e7b9e1",
+          "leaf_chord": {
+            "measured": true,
+            "layout": "diamond-quad:v0=base,v2=tip",
+            "count": 244,
+            "median_cm": 111.735,
+            "min_cm": 28.347,
+            "max_cm": 230.4,
+            "p90_cm": 163.311
+          }
+        },
+        {
+          "recipe": "species/apple_tree",
+          "archetype": "canopy",
+          "height_cm": 420.0,
+          "radius_cm": 180.0,
+          "seed": 303,
+          "lod": 0,
+          "vertices": 46032,
+          "triangles": 20962,
+          "nbytes": 2461080,
+          "build_ms": 37.3008,
+          "bounds": {
+            "min": [
+              -185.1797,
+              -184.6732,
+              0.0
+            ],
+            "max": [
+              181.5755,
+              179.8738,
+              420.0
+            ],
+            "size": [
+              366.7552,
+              364.547,
+              420.0
+            ]
+          },
+          "foliage_position_digest": "8677e2c39f35df90",
+          "leaf_chord": {
+            "measured": true,
+            "layout": "diamond-quad:v0=base,v2=tip",
+            "count": 3392,
+            "median_cm": 25.103,
+            "min_cm": 16.026,
+            "max_cm": 30.452,
+            "p90_cm": 29.021
+          }
+        },
+        {
+          "recipe": "species/apple_tree",
+          "archetype": "canopy",
+          "height_cm": 420.0,
+          "radius_cm": 180.0,
+          "seed": 303,
+          "lod": 1,
+          "vertices": 10851,
+          "triangles": 5930,
+          "nbytes": 592008,
+          "build_ms": 9.4814,
+          "bounds": {
+            "min": [
+              -180.0,
+              -150.2015,
+              0.0
+            ],
+            "max": [
+              180.0,
+              160.0027,
+              420.0
+            ],
+            "size": [
+              360.0,
+              310.2041,
+              420.0
+            ]
+          },
+          "foliage_position_digest": "39665c62b59f4dc7",
+          "leaf_chord": {
+            "measured": true,
+            "layout": "diamond-quad:v0=base,v2=tip",
+            "count": 1325,
+            "median_cm": 35.215,
+            "min_cm": 21.327,
+            "max_cm": 47.913,
+            "p90_cm": 42.292
+          }
+        },
+        {
+          "recipe": "species/apple_tree",
+          "archetype": "canopy",
+          "height_cm": 420.0,
+          "radius_cm": 180.0,
+          "seed": 303,
+          "lod": 2,
+          "vertices": 1316,
+          "triangles": 800,
+          "nbytes": 72768,
+          "build_ms": 3.3651,
+          "bounds": {
+            "min": [
+              -187.2,
+              -185.0318,
+              0.0
+            ],
+            "max": [
+              187.2,
+              187.2,
+              420.0
+            ],
+            "size": [
+              374.4,
+              372.2318,
+              420.0
+            ]
+          },
+          "foliage_position_digest": "52e7a7b0af0e6f0c",
+          "leaf_chord": {
+            "measured": true,
+            "layout": "diamond-quad:v0=base,v2=tip",
+            "count": 244,
+            "median_cm": 87.056,
+            "min_cm": 13.116,
+            "max_cm": 188.773,
+            "p90_cm": 142.669
+          }
+        },
+        {
+          "recipe": "species/willow",
+          "archetype": "canopy",
+          "height_cm": 700.0,
+          "radius_cm": 320.0,
+          "seed": 303,
+          "lod": 0,
+          "vertices": 41638,
+          "triangles": 24144,
+          "nbytes": 2288352,
+          "build_ms": 23.1064,
+          "bounds": {
+            "min": [
+              -320.0,
+              -299.6805,
+              0.0
+            ],
+            "max": [
+              320.0,
+              299.6805,
+              700.0
+            ],
+            "size": [
+              640.0,
+              599.3611,
+              700.0
+            ]
+          },
+          "foliage_position_digest": "87f472da46323736",
+          "leaf_chord": {
+            "measured": true,
+            "layout": "diamond-quad:v0=base,v2=tip",
+            "count": 9650,
+            "median_cm": 38.077,
+            "min_cm": 18.053,
+            "max_cm": 46.339,
+            "p90_cm": 44.014
+          }
+        },
+        {
+          "recipe": "species/willow",
+          "archetype": "canopy",
+          "height_cm": 700.0,
+          "radius_cm": 320.0,
+          "seed": 303,
+          "lod": 1,
+          "vertices": 9299,
+          "triangles": 5872,
+          "nbytes": 516816,
+          "build_ms": 8.4254,
+          "bounds": {
+            "min": [
+              -290.7712,
+              -320.0,
+              0.0
+            ],
+            "max": [
+              291.1576,
+              320.0,
+              700.0
+            ],
+            "size": [
+              581.9288,
+              640.0,
+              700.0
+            ]
+          },
+          "foliage_position_digest": "e9f8cd50f0bc5cc7",
+          "leaf_chord": {
+            "measured": true,
+            "layout": "diamond-quad:v0=base,v2=tip",
+            "count": 2041,
+            "median_cm": 90.102,
+            "min_cm": 32.067,
+            "max_cm": 121.477,
+            "p90_cm": 107.553
+          }
+        },
+        {
+          "recipe": "species/willow",
+          "archetype": "canopy",
+          "height_cm": 700.0,
+          "radius_cm": 320.0,
+          "seed": 303,
+          "lod": 2,
+          "vertices": 1228,
+          "triangles": 784,
+          "nbytes": 68352,
+          "build_ms": 2.3298,
+          "bounds": {
+            "min": [
+              -332.8,
+              -332.8,
+              0.0
+            ],
+            "max": [
+              332.8,
+              332.8,
+              700.0
+            ],
+            "size": [
+              665.6,
+              665.5999,
+              700.0
+            ]
+          },
+          "foliage_position_digest": "30d6ad1ce09c60ad",
+          "leaf_chord": {
+            "measured": true,
+            "layout": "diamond-quad:v0=base,v2=tip",
+            "count": 268,
+            "median_cm": 272.701,
+            "min_cm": 72.966,
+            "max_cm": 440.211,
+            "p90_cm": 363.701
+          }
+        },
+        {
+          "recipe": "species/japanese_maple",
+          "archetype": "canopy",
+          "height_cm": 240.0,
+          "radius_cm": 150.0,
+          "seed": 303,
+          "lod": 0,
+          "vertices": 40793,
+          "triangles": 24488,
+          "nbytes": 2251920,
+          "build_ms": 35.1235,
+          "bounds": {
+            "min": [
+              -135.9898,
+              -150.0,
+              0.0
+            ],
+            "max": [
+              135.9898,
+              149.5486,
+              240.0
+            ],
+            "size": [
+              271.9797,
+              299.5486,
+              240.0
+            ]
+          },
+          "foliage_position_digest": "c21017afa4542917",
+          "leaf_chord": {
+            "measured": true,
+            "layout": "diamond-quad:v0=base,v2=tip",
+            "count": 9276,
+            "median_cm": 10.193,
+            "min_cm": 4.619,
+            "max_cm": 12.184,
+            "p90_cm": 11.749
+          }
+        },
+        {
+          "recipe": "species/japanese_maple",
+          "archetype": "canopy",
+          "height_cm": 240.0,
+          "radius_cm": 150.0,
+          "seed": 303,
+          "lod": 1,
+          "vertices": 9299,
+          "triangles": 5872,
+          "nbytes": 516816,
+          "build_ms": 22.1713,
+          "bounds": {
+            "min": [
+              -150.0,
+              -127.104,
+              0.0
+            ],
+            "max": [
+              150.0,
+              127.104,
+              240.0
+            ],
+            "size": [
+              300.0,
+              254.208,
+              240.0
+            ]
+          },
+          "foliage_position_digest": "7ef98a867b6010ee",
+          "leaf_chord": {
+            "measured": true,
+            "layout": "diamond-quad:v0=base,v2=tip",
+            "count": 2041,
+            "median_cm": 23.515,
+            "min_cm": 8.781,
+            "max_cm": 31.893,
+            "p90_cm": 28.119
+          }
+        },
+        {
+          "recipe": "species/japanese_maple",
+          "archetype": "canopy",
+          "height_cm": 240.0,
+          "radius_cm": 150.0,
+          "seed": 303,
+          "lod": 2,
+          "vertices": 1220,
+          "triangles": 784,
+          "nbytes": 67968,
+          "build_ms": 4.5734,
+          "bounds": {
+            "min": [
+              -150.676,
+              -141.1004,
+              0.0
+            ],
+            "max": [
+              156.0,
+              150.1227,
+              240.0
+            ],
+            "size": [
+              306.676,
+              291.2231,
+              240.0
+            ]
+          },
+          "foliage_position_digest": "5a4f8992cd988ed7",
+          "leaf_chord": {
+            "measured": true,
+            "layout": "diamond-quad:v0=base,v2=tip",
+            "count": 268,
+            "median_cm": 56.178,
+            "min_cm": 12.939,
+            "max_cm": 137.236,
+            "p90_cm": 95.184
+          }
+        }
+      ]
+    }
+  },
+  "recipe_cost_420x180_seed303_lod0": {
+    "source_file": "<recipe-cost-json>",
+    "summary": {
+      "recipes": 128,
+      "height_cm": 420,
+      "radius_cm": 180,
+      "seed": 303,
+      "cold_median_ms": 3.954900000280759,
+      "cold_p90_ms": 20.843799999965995,
+      "cold_max_ms": 192.08200000002762,
+      "warm_median_ms": 0.31434500000386834
+    },
+    "recipes": 128
+  },
+  "shot_set": {
+    "source_file": "<shots-json>",
+    "schema_version": 1,
+    "tool": "render_plant_forge_shots",
+    "config": {
+      "recipes": [
+        "species/birch",
+        "species/oak",
+        "species/cherry_tree",
+        "species/apple_tree",
+        "species/willow",
+        "species/japanese_maple"
+      ],
+      "height_cm": 420.0,
+      "radius_cm": 180.0,
+      "seed": 303,
+      "views": [
+        "above",
+        "path",
+        "45deg"
+      ],
+      "size": [
+        640,
+        480
+      ],
+      "preset": "high",
+      "date": "2026-06-21",
+      "time_utc": "2026-06-21T11:00:00+00:00",
+      "sun": {
+        "elevation_deg": 40.0,
+        "azimuth_deg": 220.0
+      },
+      "background": "plain: ground=None, show_meadow=False, sky_light=False",
+      "actual_lod": 0,
+      "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+      "software": false
+    },
+    "cameras": {
+      "above": {
+        "view": "above",
+        "kind": "top_down",
+        "center": [
+          0.0,
+          0.0
+        ],
+        "px_per_cm": 1.018182,
+        "size": [
+          640,
+          480
+        ],
+        "margin_fraction": 0.08,
+        "nominal_bbox_px": [
+          118.4,
+          38.4,
+          521.6,
+          441.6
+        ],
+        "crop_box": [
+          260,
+          180,
+          380,
+          300
+        ],
+        "target": [
+          0.0,
+          0.0,
+          210.0
+        ],
+        "fov_deg": null,
+        "eye": null,
+        "distance_cm": null
+      },
+      "path": {
+        "view": "path",
+        "kind": "perspective",
+        "eye": [
+          -493.0387,
+          -853.9681,
+          165.0
+        ],
+        "target": [
+          0.0,
+          0.0,
+          210.0
+        ],
+        "fov_deg": 40.0,
+        "distance_cm": 986.0774,
+        "elevation_deg": -2.6129,
+        "azimuth_deg": 210.0,
+        "size": [
+          640,
+          480
+        ],
+        "margin_fraction": 0.08,
+        "nominal_bbox_px": [
+          150.133,
+          38.4,
+          517.041,
+          424.068
+        ],
+        "crop_box": [
+          330,
+          107,
+          440,
+          217
+        ]
+      },
+      "45deg": {
+        "view": "45deg",
+        "kind": "perspective",
+        "eye": [
+          -408.0018,
+          -706.6799,
+          1026.0037
+        ],
+        "target": [
+          0.0,
+          0.0,
+          210.0
+        ],
+        "fov_deg": 40.0,
+        "distance_cm": 1154.0034,
+        "elevation_deg": 45.0,
+        "azimuth_deg": 210.0,
+        "size": [
+          640,
+          480
+        ],
+        "margin_fraction": 0.08,
+        "nominal_bbox_px": [
+          151.23,
+          52.807,
+          506.896,
+          441.6
+        ],
+        "crop_box": [
+          325,
+          124,
+          432,
+          231
+        ]
+      }
+    },
+    "camera_digests": {
+      "above": "d4e22cd8b935cc06",
+      "path": "4604ba3950678a4a",
+      "45deg": "aa8f2194f41db23a"
+    },
+    "background_digests": {
+      "above": "fa0235a68108651e",
+      "path": "aa681911ea753139",
+      "45deg": "aa681911ea753139"
+    },
+    "requested_result_count": 18,
+    "rows": [
+      {
+        "recipe": "species/birch",
+        "item_id": "species/birch",
+        "archetype": "canopy",
+        "view": "above",
+        "height_cm": 420.0,
+        "radius_cm": 180.0,
+        "seed": 303,
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "time_utc": "2026-06-21T11:00:00+00:00",
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          640,
+          480
+        ],
+        "actual_lod": 0,
+        "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+        "forged_plants": 1,
+        "known_plant_count": 1,
+        "camera_digest": "d4e22cd8b935cc06",
+        "background_digest": "fa0235a68108651e",
+        "mask": {
+          "area_px": 66623,
+          "holes": 375,
+          "extent": {
+            "x_min": 138,
+            "y_min": 91,
+            "x_max": 503,
+            "y_max": 389,
+            "width": 366,
+            "height": 299
+          }
+        },
+        "crop_box": [
+          260,
+          180,
+          380,
+          300
+        ],
+        "colour_file": "species_birch_above_colour.png",
+        "silhouette_file": "species_birch_above_silhouette.png",
+        "crop_file": "species_birch_above_crop.png",
+        "crop_silhouette_file": "species_birch_above_crop_silhouette.png",
+        "graphics_api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070",
+        "label": "species/birch | above | LOD0 (board-forced) | forged=1 | 2026-06-21 | sun 40/220 | high"
+      },
+      {
+        "recipe": "species/birch",
+        "item_id": "species/birch",
+        "archetype": "canopy",
+        "view": "path",
+        "height_cm": 420.0,
+        "radius_cm": 180.0,
+        "seed": 303,
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "time_utc": "2026-06-21T11:00:00+00:00",
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          640,
+          480
+        ],
+        "actual_lod": 0,
+        "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+        "forged_plants": 1,
+        "known_plant_count": 1,
+        "camera_digest": "4604ba3950678a4a",
+        "background_digest": "aa681911ea753139",
+        "mask": {
+          "area_px": 37356,
+          "holes": 233,
+          "extent": {
+            "x_min": 193,
+            "y_min": 83,
+            "x_max": 432,
+            "y_max": 382,
+            "width": 240,
+            "height": 300
+          }
+        },
+        "crop_box": [
+          330,
+          107,
+          440,
+          217
+        ],
+        "colour_file": "species_birch_path_colour.png",
+        "silhouette_file": "species_birch_path_silhouette.png",
+        "crop_file": "species_birch_path_crop.png",
+        "crop_silhouette_file": "species_birch_path_crop_silhouette.png",
+        "graphics_api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070",
+        "label": "species/birch | path | LOD0 (board-forced) | forged=1 | 2026-06-21 | sun 40/220 | high"
+      },
+      {
+        "recipe": "species/birch",
+        "item_id": "species/birch",
+        "archetype": "canopy",
+        "view": "45deg",
+        "height_cm": 420.0,
+        "radius_cm": 180.0,
+        "seed": 303,
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "time_utc": "2026-06-21T11:00:00+00:00",
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          640,
+          480
+        ],
+        "actual_lod": 0,
+        "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+        "forged_plants": 1,
+        "known_plant_count": 1,
+        "camera_digest": "aa8f2194f41db23a",
+        "background_digest": "aa681911ea753139",
+        "mask": {
+          "area_px": 26967,
+          "holes": 243,
+          "extent": {
+            "x_min": 210,
+            "y_min": 107,
+            "x_max": 416,
+            "y_max": 318,
+            "width": 207,
+            "height": 212
+          }
+        },
+        "crop_box": [
+          325,
+          124,
+          432,
+          231
+        ],
+        "colour_file": "species_birch_45deg_colour.png",
+        "silhouette_file": "species_birch_45deg_silhouette.png",
+        "crop_file": "species_birch_45deg_crop.png",
+        "crop_silhouette_file": "species_birch_45deg_crop_silhouette.png",
+        "graphics_api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070",
+        "label": "species/birch | 45deg | LOD0 (board-forced) | forged=1 | 2026-06-21 | sun 40/220 | high"
+      },
+      {
+        "recipe": "species/oak",
+        "item_id": "species/oak",
+        "archetype": "canopy",
+        "view": "above",
+        "height_cm": 420.0,
+        "radius_cm": 180.0,
+        "seed": 303,
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "time_utc": "2026-06-21T11:00:00+00:00",
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          640,
+          480
+        ],
+        "actual_lod": 0,
+        "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+        "forged_plants": 1,
+        "known_plant_count": 1,
+        "camera_digest": "d4e22cd8b935cc06",
+        "background_digest": "fa0235a68108651e",
+        "mask": {
+          "area_px": 73994,
+          "holes": 241,
+          "extent": {
+            "x_min": 139,
+            "y_min": 56,
+            "x_max": 500,
+            "y_max": 419,
+            "width": 362,
+            "height": 364
+          }
+        },
+        "crop_box": [
+          260,
+          180,
+          380,
+          300
+        ],
+        "colour_file": "species_oak_above_colour.png",
+        "silhouette_file": "species_oak_above_silhouette.png",
+        "crop_file": "species_oak_above_crop.png",
+        "crop_silhouette_file": "species_oak_above_crop_silhouette.png",
+        "graphics_api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070",
+        "label": "species/oak | above | LOD0 (board-forced) | forged=1 | 2026-06-21 | sun 40/220 | high"
+      },
+      {
+        "recipe": "species/oak",
+        "item_id": "species/oak",
+        "archetype": "canopy",
+        "view": "path",
+        "height_cm": 420.0,
+        "radius_cm": 180.0,
+        "seed": 303,
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "time_utc": "2026-06-21T11:00:00+00:00",
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          640,
+          480
+        ],
+        "actual_lod": 0,
+        "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+        "forged_plants": 1,
+        "known_plant_count": 1,
+        "camera_digest": "4604ba3950678a4a",
+        "background_digest": "aa681911ea753139",
+        "mask": {
+          "area_px": 33235,
+          "holes": 98,
+          "extent": {
+            "x_min": 193,
+            "y_min": 97,
+            "x_max": 439,
+            "y_max": 383,
+            "width": 247,
+            "height": 287
+          }
+        },
+        "crop_box": [
+          330,
+          107,
+          440,
+          217
+        ],
+        "colour_file": "species_oak_path_colour.png",
+        "silhouette_file": "species_oak_path_silhouette.png",
+        "crop_file": "species_oak_path_crop.png",
+        "crop_silhouette_file": "species_oak_path_crop_silhouette.png",
+        "graphics_api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070",
+        "label": "species/oak | path | LOD0 (board-forced) | forged=1 | 2026-06-21 | sun 40/220 | high"
+      },
+      {
+        "recipe": "species/oak",
+        "item_id": "species/oak",
+        "archetype": "canopy",
+        "view": "45deg",
+        "height_cm": 420.0,
+        "radius_cm": 180.0,
+        "seed": 303,
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "time_utc": "2026-06-21T11:00:00+00:00",
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          640,
+          480
+        ],
+        "actual_lod": 0,
+        "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+        "forged_plants": 1,
+        "known_plant_count": 1,
+        "camera_digest": "aa8f2194f41db23a",
+        "background_digest": "aa681911ea753139",
+        "mask": {
+          "area_px": 26298,
+          "holes": 156,
+          "extent": {
+            "x_min": 205,
+            "y_min": 108,
+            "x_max": 434,
+            "y_max": 321,
+            "width": 230,
+            "height": 214
+          }
+        },
+        "crop_box": [
+          325,
+          124,
+          432,
+          231
+        ],
+        "colour_file": "species_oak_45deg_colour.png",
+        "silhouette_file": "species_oak_45deg_silhouette.png",
+        "crop_file": "species_oak_45deg_crop.png",
+        "crop_silhouette_file": "species_oak_45deg_crop_silhouette.png",
+        "graphics_api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070",
+        "label": "species/oak | 45deg | LOD0 (board-forced) | forged=1 | 2026-06-21 | sun 40/220 | high"
+      },
+      {
+        "recipe": "species/cherry_tree",
+        "item_id": "species/cherry_tree",
+        "archetype": "canopy",
+        "view": "above",
+        "height_cm": 420.0,
+        "radius_cm": 180.0,
+        "seed": 303,
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "time_utc": "2026-06-21T11:00:00+00:00",
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          640,
+          480
+        ],
+        "actual_lod": 0,
+        "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+        "forged_plants": 1,
+        "known_plant_count": 1,
+        "camera_digest": "d4e22cd8b935cc06",
+        "background_digest": "fa0235a68108651e",
+        "mask": {
+          "area_px": 57493,
+          "holes": 348,
+          "extent": {
+            "x_min": 138,
+            "y_min": 95,
+            "x_max": 501,
+            "y_max": 384,
+            "width": 364,
+            "height": 290
+          }
+        },
+        "crop_box": [
+          260,
+          180,
+          380,
+          300
+        ],
+        "colour_file": "species_cherry_tree_above_colour.png",
+        "silhouette_file": "species_cherry_tree_above_silhouette.png",
+        "crop_file": "species_cherry_tree_above_crop.png",
+        "crop_silhouette_file": "species_cherry_tree_above_crop_silhouette.png",
+        "graphics_api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070",
+        "label": "species/cherry_tree | above | LOD0 (board-forced) | forged=1 | 2026-06-21 | sun 40/220 | high"
+      },
+      {
+        "recipe": "species/cherry_tree",
+        "item_id": "species/cherry_tree",
+        "archetype": "canopy",
+        "view": "path",
+        "height_cm": 420.0,
+        "radius_cm": 180.0,
+        "seed": 303,
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "time_utc": "2026-06-21T11:00:00+00:00",
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          640,
+          480
+        ],
+        "actual_lod": 0,
+        "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+        "forged_plants": 1,
+        "known_plant_count": 1,
+        "camera_digest": "4604ba3950678a4a",
+        "background_digest": "aa681911ea753139",
+        "mask": {
+          "area_px": 30287,
+          "holes": 164,
+          "extent": {
+            "x_min": 193,
+            "y_min": 89,
+            "x_max": 435,
+            "y_max": 382,
+            "width": 243,
+            "height": 294
+          }
+        },
+        "crop_box": [
+          330,
+          107,
+          440,
+          217
+        ],
+        "colour_file": "species_cherry_tree_path_colour.png",
+        "silhouette_file": "species_cherry_tree_path_silhouette.png",
+        "crop_file": "species_cherry_tree_path_crop.png",
+        "crop_silhouette_file": "species_cherry_tree_path_crop_silhouette.png",
+        "graphics_api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070",
+        "label": "species/cherry_tree | path | LOD0 (board-forced) | forged=1 | 2026-06-21 | sun 40/220 | high"
+      },
+      {
+        "recipe": "species/cherry_tree",
+        "item_id": "species/cherry_tree",
+        "archetype": "canopy",
+        "view": "45deg",
+        "height_cm": 420.0,
+        "radius_cm": 180.0,
+        "seed": 303,
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "time_utc": "2026-06-21T11:00:00+00:00",
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          640,
+          480
+        ],
+        "actual_lod": 0,
+        "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+        "forged_plants": 1,
+        "known_plant_count": 1,
+        "camera_digest": "aa8f2194f41db23a",
+        "background_digest": "aa681911ea753139",
+        "mask": {
+          "area_px": 21654,
+          "holes": 162,
+          "extent": {
+            "x_min": 207,
+            "y_min": 122,
+            "x_max": 430,
+            "y_max": 320,
+            "width": 224,
+            "height": 199
+          }
+        },
+        "crop_box": [
+          325,
+          124,
+          432,
+          231
+        ],
+        "colour_file": "species_cherry_tree_45deg_colour.png",
+        "silhouette_file": "species_cherry_tree_45deg_silhouette.png",
+        "crop_file": "species_cherry_tree_45deg_crop.png",
+        "crop_silhouette_file": "species_cherry_tree_45deg_crop_silhouette.png",
+        "graphics_api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070",
+        "label": "species/cherry_tree | 45deg | LOD0 (board-forced) | forged=1 | 2026-06-21 | sun 40/220 | high"
+      },
+      {
+        "recipe": "species/apple_tree",
+        "item_id": "species/apple_tree",
+        "archetype": "canopy",
+        "view": "above",
+        "height_cm": 420.0,
+        "radius_cm": 180.0,
+        "seed": 303,
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "time_utc": "2026-06-21T11:00:00+00:00",
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          640,
+          480
+        ],
+        "actual_lod": 0,
+        "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+        "forged_plants": 1,
+        "known_plant_count": 1,
+        "camera_digest": "d4e22cd8b935cc06",
+        "background_digest": "fa0235a68108651e",
+        "mask": {
+          "area_px": 80183,
+          "holes": 342,
+          "extent": {
+            "x_min": 144,
+            "y_min": 66,
+            "x_max": 499,
+            "y_max": 413,
+            "width": 356,
+            "height": 348
+          }
+        },
+        "crop_box": [
+          260,
+          180,
+          380,
+          300
+        ],
+        "colour_file": "species_apple_tree_above_colour.png",
+        "silhouette_file": "species_apple_tree_above_silhouette.png",
+        "crop_file": "species_apple_tree_above_crop.png",
+        "crop_silhouette_file": "species_apple_tree_above_crop_silhouette.png",
+        "graphics_api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070",
+        "label": "species/apple_tree | above | LOD0 (board-forced) | forged=1 | 2026-06-21 | sun 40/220 | high"
+      },
+      {
+        "recipe": "species/apple_tree",
+        "item_id": "species/apple_tree",
+        "archetype": "canopy",
+        "view": "path",
+        "height_cm": 420.0,
+        "radius_cm": 180.0,
+        "seed": 303,
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "time_utc": "2026-06-21T11:00:00+00:00",
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          640,
+          480
+        ],
+        "actual_lod": 0,
+        "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+        "forged_plants": 1,
+        "known_plant_count": 1,
+        "camera_digest": "4604ba3950678a4a",
+        "background_digest": "aa681911ea753139",
+        "mask": {
+          "area_px": 40207,
+          "holes": 185,
+          "extent": {
+            "x_min": 193,
+            "y_min": 93,
+            "x_max": 447,
+            "y_max": 382,
+            "width": 255,
+            "height": 290
+          }
+        },
+        "crop_box": [
+          330,
+          107,
+          440,
+          217
+        ],
+        "colour_file": "species_apple_tree_path_colour.png",
+        "silhouette_file": "species_apple_tree_path_silhouette.png",
+        "crop_file": "species_apple_tree_path_crop.png",
+        "crop_silhouette_file": "species_apple_tree_path_crop_silhouette.png",
+        "graphics_api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070",
+        "label": "species/apple_tree | path | LOD0 (board-forced) | forged=1 | 2026-06-21 | sun 40/220 | high"
+      },
+      {
+        "recipe": "species/apple_tree",
+        "item_id": "species/apple_tree",
+        "archetype": "canopy",
+        "view": "45deg",
+        "height_cm": 420.0,
+        "radius_cm": 180.0,
+        "seed": 303,
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "time_utc": "2026-06-21T11:00:00+00:00",
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          640,
+          480
+        ],
+        "actual_lod": 0,
+        "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+        "forged_plants": 1,
+        "known_plant_count": 1,
+        "camera_digest": "aa8f2194f41db23a",
+        "background_digest": "aa681911ea753139",
+        "mask": {
+          "area_px": 31021,
+          "holes": 231,
+          "extent": {
+            "x_min": 209,
+            "y_min": 97,
+            "x_max": 429,
+            "y_max": 331,
+            "width": 221,
+            "height": 235
+          }
+        },
+        "crop_box": [
+          325,
+          124,
+          432,
+          231
+        ],
+        "colour_file": "species_apple_tree_45deg_colour.png",
+        "silhouette_file": "species_apple_tree_45deg_silhouette.png",
+        "crop_file": "species_apple_tree_45deg_crop.png",
+        "crop_silhouette_file": "species_apple_tree_45deg_crop_silhouette.png",
+        "graphics_api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070",
+        "label": "species/apple_tree | 45deg | LOD0 (board-forced) | forged=1 | 2026-06-21 | sun 40/220 | high"
+      },
+      {
+        "recipe": "species/willow",
+        "item_id": "species/willow",
+        "archetype": "canopy",
+        "view": "above",
+        "height_cm": 420.0,
+        "radius_cm": 180.0,
+        "seed": 303,
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "time_utc": "2026-06-21T11:00:00+00:00",
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          640,
+          480
+        ],
+        "actual_lod": 0,
+        "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+        "forged_plants": 1,
+        "known_plant_count": 1,
+        "camera_digest": "d4e22cd8b935cc06",
+        "background_digest": "fa0235a68108651e",
+        "mask": {
+          "area_px": 56790,
+          "holes": 1125,
+          "extent": {
+            "x_min": 137,
+            "y_min": 79,
+            "x_max": 502,
+            "y_max": 400,
+            "width": 366,
+            "height": 322
+          }
+        },
+        "crop_box": [
+          260,
+          180,
+          380,
+          300
+        ],
+        "colour_file": "species_willow_above_colour.png",
+        "silhouette_file": "species_willow_above_silhouette.png",
+        "crop_file": "species_willow_above_crop.png",
+        "crop_silhouette_file": "species_willow_above_crop_silhouette.png",
+        "graphics_api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070",
+        "label": "species/willow | above | LOD0 (board-forced) | forged=1 | 2026-06-21 | sun 40/220 | high"
+      },
+      {
+        "recipe": "species/willow",
+        "item_id": "species/willow",
+        "archetype": "canopy",
+        "view": "path",
+        "height_cm": 420.0,
+        "radius_cm": 180.0,
+        "seed": 303,
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "time_utc": "2026-06-21T11:00:00+00:00",
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          640,
+          480
+        ],
+        "actual_lod": 0,
+        "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+        "forged_plants": 1,
+        "known_plant_count": 1,
+        "camera_digest": "4604ba3950678a4a",
+        "background_digest": "aa681911ea753139",
+        "mask": {
+          "area_px": 39104,
+          "holes": 280,
+          "extent": {
+            "x_min": 192,
+            "y_min": 85,
+            "x_max": 435,
+            "y_max": 382,
+            "width": 244,
+            "height": 298
+          }
+        },
+        "crop_box": [
+          330,
+          107,
+          440,
+          217
+        ],
+        "colour_file": "species_willow_path_colour.png",
+        "silhouette_file": "species_willow_path_silhouette.png",
+        "crop_file": "species_willow_path_crop.png",
+        "crop_silhouette_file": "species_willow_path_crop_silhouette.png",
+        "graphics_api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070",
+        "label": "species/willow | path | LOD0 (board-forced) | forged=1 | 2026-06-21 | sun 40/220 | high"
+      },
+      {
+        "recipe": "species/willow",
+        "item_id": "species/willow",
+        "archetype": "canopy",
+        "view": "45deg",
+        "height_cm": 420.0,
+        "radius_cm": 180.0,
+        "seed": 303,
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "time_utc": "2026-06-21T11:00:00+00:00",
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          640,
+          480
+        ],
+        "actual_lod": 0,
+        "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+        "forged_plants": 1,
+        "known_plant_count": 1,
+        "camera_digest": "aa8f2194f41db23a",
+        "background_digest": "aa681911ea753139",
+        "mask": {
+          "area_px": 25713,
+          "holes": 300,
+          "extent": {
+            "x_min": 210,
+            "y_min": 115,
+            "x_max": 416,
+            "y_max": 325,
+            "width": 207,
+            "height": 211
+          }
+        },
+        "crop_box": [
+          325,
+          124,
+          432,
+          231
+        ],
+        "colour_file": "species_willow_45deg_colour.png",
+        "silhouette_file": "species_willow_45deg_silhouette.png",
+        "crop_file": "species_willow_45deg_crop.png",
+        "crop_silhouette_file": "species_willow_45deg_crop_silhouette.png",
+        "graphics_api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070",
+        "label": "species/willow | 45deg | LOD0 (board-forced) | forged=1 | 2026-06-21 | sun 40/220 | high"
+      },
+      {
+        "recipe": "species/japanese_maple",
+        "item_id": "species/japanese_maple",
+        "archetype": "canopy",
+        "view": "above",
+        "height_cm": 420.0,
+        "radius_cm": 180.0,
+        "seed": 303,
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "time_utc": "2026-06-21T11:00:00+00:00",
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          640,
+          480
+        ],
+        "actual_lod": 0,
+        "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+        "forged_plants": 1,
+        "known_plant_count": 1,
+        "camera_digest": "d4e22cd8b935cc06",
+        "background_digest": "fa0235a68108651e",
+        "mask": {
+          "area_px": 70508,
+          "holes": 485,
+          "extent": {
+            "x_min": 141,
+            "y_min": 78,
+            "x_max": 503,
+            "y_max": 401,
+            "width": 363,
+            "height": 324
+          }
+        },
+        "crop_box": [
+          260,
+          180,
+          380,
+          300
+        ],
+        "colour_file": "species_japanese_maple_above_colour.png",
+        "silhouette_file": "species_japanese_maple_above_silhouette.png",
+        "crop_file": "species_japanese_maple_above_crop.png",
+        "crop_silhouette_file": "species_japanese_maple_above_crop_silhouette.png",
+        "graphics_api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070",
+        "label": "species/japanese_maple | above | LOD0 (board-forced) | forged=1 | 2026-06-21 | sun 40/220 | high"
+      },
+      {
+        "recipe": "species/japanese_maple",
+        "item_id": "species/japanese_maple",
+        "archetype": "canopy",
+        "view": "path",
+        "height_cm": 420.0,
+        "radius_cm": 180.0,
+        "seed": 303,
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "time_utc": "2026-06-21T11:00:00+00:00",
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          640,
+          480
+        ],
+        "actual_lod": 0,
+        "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+        "forged_plants": 1,
+        "known_plant_count": 1,
+        "camera_digest": "4604ba3950678a4a",
+        "background_digest": "aa681911ea753139",
+        "mask": {
+          "area_px": 36647,
+          "holes": 251,
+          "extent": {
+            "x_min": 192,
+            "y_min": 95,
+            "x_max": 430,
+            "y_max": 382,
+            "width": 239,
+            "height": 288
+          }
+        },
+        "crop_box": [
+          330,
+          107,
+          440,
+          217
+        ],
+        "colour_file": "species_japanese_maple_path_colour.png",
+        "silhouette_file": "species_japanese_maple_path_silhouette.png",
+        "crop_file": "species_japanese_maple_path_crop.png",
+        "crop_silhouette_file": "species_japanese_maple_path_crop_silhouette.png",
+        "graphics_api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070",
+        "label": "species/japanese_maple | path | LOD0 (board-forced) | forged=1 | 2026-06-21 | sun 40/220 | high"
+      },
+      {
+        "recipe": "species/japanese_maple",
+        "item_id": "species/japanese_maple",
+        "archetype": "canopy",
+        "view": "45deg",
+        "height_cm": 420.0,
+        "radius_cm": 180.0,
+        "seed": 303,
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "time_utc": "2026-06-21T11:00:00+00:00",
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          640,
+          480
+        ],
+        "actual_lod": 0,
+        "lod_policy": "LOD0: offscreen.forge_scene_plants forces LOD0 for still frames",
+        "forged_plants": 1,
+        "known_plant_count": 1,
+        "camera_digest": "aa8f2194f41db23a",
+        "background_digest": "aa681911ea753139",
+        "mask": {
+          "area_px": 26413,
+          "holes": 272,
+          "extent": {
+            "x_min": 210,
+            "y_min": 112,
+            "x_max": 410,
+            "y_max": 319,
+            "width": 201,
+            "height": 208
+          }
+        },
+        "crop_box": [
+          325,
+          124,
+          432,
+          231
+        ],
+        "colour_file": "species_japanese_maple_45deg_colour.png",
+        "silhouette_file": "species_japanese_maple_45deg_silhouette.png",
+        "crop_file": "species_japanese_maple_45deg_crop.png",
+        "crop_silhouette_file": "species_japanese_maple_45deg_crop_silhouette.png",
+        "graphics_api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070",
+        "label": "species/japanese_maple | 45deg | LOD0 (board-forced) | forged=1 | 2026-06-21 | sun 40/220 | high"
+      }
+    ]
+  },
+  "live_sweep": {
+    "note": "candidate arm sweep summaries (full step output in pair run directories outside the checkout)",
+    "sweeps": [
+      {
+        "scene": "family_garden",
+        "view": "normal",
+        "target_id": "2d451f98-2938-42b1-846e-c1164f41b85e",
+        "target_height_cm": 949.0958904109589,
+        "lod0_reach_cm": 1800.0,
+        "lod1_reach_cm": 17083.72602739726,
+        "lod_policy_label": "2d451f98-2938-42b1-846e-c1164f41b85e: LOD0 <= 1800 cm; LOD1 <= 17084 cm (hold band 0.1); selected by production ForgeWorker.update_camera (background, camera sweep)",
+        "start_distance_cm": 900.0,
+        "end_distance_cm": 19355.8615890411,
+        "speed_cm_per_step": 1153.4913493150686,
+        "steps_each_way": 16,
+        "levels_seen": [
+          0,
+          1,
+          2
+        ],
+        "initial_target_lod": 0,
+        "final_target_lod": 0,
+        "swap_frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          11,
+          15,
+          16,
+          18,
+          19,
+          23,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32
+        ],
+        "swap_count": 20,
+        "uploads_delta": 687,
+        "peak_plant_mesh_bytes": 36219840,
+        "peak_scene_mesh_bytes": 45090648,
+        "presentation_mode": "readback",
+        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
+        "presented_frames": 0,
+        "steps_without_presented_frame": 0,
+        "edit_ms": {
+          "samples": 33,
+          "median": 1.0146,
+          "p90": 32.0469,
+          "p95": 62.4419,
+          "max": 195.3522,
+          "min": 0.002
+        },
+        "presentation_timing_ms": {
+          "samples": 33,
+          "median": 10.22,
+          "p90": 43.8615,
+          "p95": 54.4564,
+          "max": 6860.236,
+          "min": 4.9577
+        },
+        "visible_frame_gaps_ms": null,
+        "readback_ms": {
+          "samples": 33,
+          "median": 10.22,
+          "p90": 43.8615,
+          "p95": 54.4564,
+          "max": 6860.236,
+          "min": 4.9577
+        },
+        "ao": true,
+        "ao_bias_cm": 1.4,
+        "wind_running": true,
+        "wind_strength": 2.5,
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          960,
+          540
+        ],
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "end_frame_file": "family_garden_normal_end.png"
+      },
+      {
+        "scene": "family_garden",
+        "view": "backlit",
+        "target_id": "2d451f98-2938-42b1-846e-c1164f41b85e",
+        "target_height_cm": 949.0958904109589,
+        "lod0_reach_cm": 1800.0,
+        "lod1_reach_cm": 17083.72602739726,
+        "lod_policy_label": "2d451f98-2938-42b1-846e-c1164f41b85e: LOD0 <= 1800 cm; LOD1 <= 17084 cm (hold band 0.1); selected by production ForgeWorker.update_camera (background, camera sweep)",
+        "start_distance_cm": 900.0,
+        "end_distance_cm": 19355.8615890411,
+        "speed_cm_per_step": 1153.4913493150686,
+        "steps_each_way": 16,
+        "levels_seen": [
+          0,
+          1,
+          2
+        ],
+        "initial_target_lod": 0,
+        "final_target_lod": 0,
+        "swap_frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          7,
+          8,
+          10,
+          16,
+          18,
+          24,
+          26,
+          28,
+          29,
+          30,
+          31,
+          32
+        ],
+        "swap_count": 17,
+        "uploads_delta": 593,
+        "peak_plant_mesh_bytes": 30232560,
+        "peak_scene_mesh_bytes": 39103368,
+        "presentation_mode": "readback",
+        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
+        "presented_frames": 0,
+        "steps_without_presented_frame": 0,
+        "edit_ms": {
+          "samples": 33,
+          "median": 1.2994,
+          "p90": 19.7307,
+          "p95": 27.5664,
+          "max": 38.6604,
+          "min": 0.001
+        },
+        "presentation_timing_ms": {
+          "samples": 33,
+          "median": 4.9902,
+          "p90": 17.6564,
+          "p95": 22.045,
+          "max": 27.1785,
+          "min": 1.1341
+        },
+        "visible_frame_gaps_ms": null,
+        "readback_ms": {
+          "samples": 33,
+          "median": 4.9902,
+          "p90": 17.6564,
+          "p95": 22.045,
+          "max": 27.1785,
+          "min": 1.1341
+        },
+        "ao": true,
+        "ao_bias_cm": 1.4,
+        "wind_running": true,
+        "wind_strength": 2.5,
+        "sun": {
+          "elevation_deg": 15.2,
+          "azimuth_deg": 286.0
+        },
+        "preset": "high",
+        "size": [
+          960,
+          540
+        ],
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "end_frame_file": "family_garden_backlit_end.png"
+      },
+      {
+        "scene": "bench_small",
+        "view": "normal",
+        "target_id": "2d451f98-2938-42b1-846e-c1164f41b85e",
+        "target_height_cm": 929.3698630136986,
+        "lod0_reach_cm": 1800.0,
+        "lod1_reach_cm": 16728.657534246573,
+        "lod_policy_label": "2d451f98-2938-42b1-846e-c1164f41b85e: LOD0 <= 1800 cm; LOD1 <= 16729 cm (hold band 0.1); selected by production ForgeWorker.update_camera (background, camera sweep)",
+        "start_distance_cm": 900.0,
+        "end_distance_cm": 18953.56898630137,
+        "speed_cm_per_step": 1128.3480616438355,
+        "steps_each_way": 16,
+        "levels_seen": [
+          0,
+          1,
+          2
+        ],
+        "initial_target_lod": 0,
+        "final_target_lod": 0,
+        "swap_frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          9,
+          14,
+          16,
+          18,
+          20,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32
+        ],
+        "swap_count": 20,
+        "uploads_delta": 687,
+        "peak_plant_mesh_bytes": 36231888,
+        "peak_scene_mesh_bytes": 44672064,
+        "presentation_mode": "readback",
+        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
+        "presented_frames": 0,
+        "steps_without_presented_frame": 0,
+        "edit_ms": {
+          "samples": 33,
+          "median": 1.1564,
+          "p90": 32.4633,
+          "p95": 63.7658,
+          "max": 119.6282,
+          "min": 0.0014
+        },
+        "presentation_timing_ms": {
+          "samples": 33,
+          "median": 6.5136,
+          "p90": 20.5172,
+          "p95": 38.2582,
+          "max": 64.9676,
+          "min": 1.1322
+        },
+        "visible_frame_gaps_ms": null,
+        "readback_ms": {
+          "samples": 33,
+          "median": 6.5136,
+          "p90": 20.5172,
+          "p95": 38.2582,
+          "max": 64.9676,
+          "min": 1.1322
+        },
+        "ao": true,
+        "ao_bias_cm": 1.4,
+        "wind_running": true,
+        "wind_strength": 2.5,
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          960,
+          540
+        ],
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "end_frame_file": "bench_small_normal_end.png"
+      },
+      {
+        "scene": "bench_small",
+        "view": "backlit",
+        "target_id": "2d451f98-2938-42b1-846e-c1164f41b85e",
+        "target_height_cm": 929.3698630136986,
+        "lod0_reach_cm": 1800.0,
+        "lod1_reach_cm": 16728.657534246573,
+        "lod_policy_label": "2d451f98-2938-42b1-846e-c1164f41b85e: LOD0 <= 1800 cm; LOD1 <= 16729 cm (hold band 0.1); selected by production ForgeWorker.update_camera (background, camera sweep)",
+        "start_distance_cm": 900.0,
+        "end_distance_cm": 18953.56898630137,
+        "speed_cm_per_step": 1128.3480616438355,
+        "steps_each_way": 16,
+        "levels_seen": [
+          0,
+          1,
+          2
+        ],
+        "initial_target_lod": 0,
+        "final_target_lod": 0,
+        "swap_frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          7,
+          8,
+          16,
+          18,
+          19,
+          26,
+          28,
+          29,
+          30,
+          31,
+          32
+        ],
+        "swap_count": 16,
+        "uploads_delta": 593,
+        "peak_plant_mesh_bytes": 30251520,
+        "peak_scene_mesh_bytes": 38691696,
+        "presentation_mode": "readback",
+        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
+        "presented_frames": 0,
+        "steps_without_presented_frame": 0,
+        "edit_ms": {
+          "samples": 33,
+          "median": 0.9753,
+          "p90": 21.8028,
+          "p95": 30.2278,
+          "max": 42.2512,
+          "min": 0.0041
+        },
+        "presentation_timing_ms": {
+          "samples": 33,
+          "median": 6.5464,
+          "p90": 16.9187,
+          "p95": 18.1574,
+          "max": 29.0017,
+          "min": 1.7236
+        },
+        "visible_frame_gaps_ms": null,
+        "readback_ms": {
+          "samples": 33,
+          "median": 6.5464,
+          "p90": 16.9187,
+          "p95": 18.1574,
+          "max": 29.0017,
+          "min": 1.7236
+        },
+        "ao": true,
+        "ao_bias_cm": 1.4,
+        "wind_running": true,
+        "wind_strength": 2.5,
+        "sun": {
+          "elevation_deg": 15.2,
+          "azimuth_deg": 286.0
+        },
+        "preset": "high",
+        "size": [
+          960,
+          540
+        ],
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "end_frame_file": "bench_small_backlit_end.png"
+      },
+      {
+        "scene": "grove",
+        "view": "normal",
+        "target_id": "palm-3-3",
+        "target_height_cm": 3050.0,
+        "lod0_reach_cm": 3660.0,
+        "lod1_reach_cm": 54900.0,
+        "lod_policy_label": "palm-3-3: LOD0 <= 3660 cm; LOD1 <= 54900 cm (hold band 0.1); selected by production ForgeWorker.update_camera (background, camera sweep)",
+        "start_distance_cm": 1830.0,
+        "end_distance_cm": 62201.70000000001,
+        "speed_cm_per_step": 3773.2312500000007,
+        "steps_each_way": 16,
+        "levels_seen": [
+          0,
+          1,
+          2
+        ],
+        "initial_target_lod": 0,
+        "final_target_lod": 0,
+        "swap_frames": [
+          1,
+          2,
+          3,
+          14,
+          15,
+          16,
+          18,
+          19,
+          20,
+          21,
+          31,
+          32
+        ],
+        "swap_count": 12,
+        "uploads_delta": 284,
+        "peak_plant_mesh_bytes": 50319984,
+        "peak_scene_mesh_bytes": 50319984,
+        "presentation_mode": "readback",
+        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
+        "presented_frames": 0,
+        "steps_without_presented_frame": 0,
+        "edit_ms": {
+          "samples": 33,
+          "median": 0.2997,
+          "p90": 36.0531,
+          "p95": 88.1067,
+          "max": 253.9051,
+          "min": 0.0008
+        },
+        "presentation_timing_ms": {
+          "samples": 33,
+          "median": 8.3933,
+          "p90": 17.2053,
+          "p95": 32.0955,
+          "max": 42.8938,
+          "min": 1.37
+        },
+        "visible_frame_gaps_ms": null,
+        "readback_ms": {
+          "samples": 33,
+          "median": 8.3933,
+          "p90": 17.2053,
+          "p95": 32.0955,
+          "max": 42.8938,
+          "min": 1.37
+        },
+        "ao": true,
+        "ao_bias_cm": 1.4,
+        "wind_running": true,
+        "wind_strength": 2.5,
+        "sun": {
+          "elevation_deg": 40.0,
+          "azimuth_deg": 220.0
+        },
+        "preset": "high",
+        "size": [
+          960,
+          540
+        ],
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "end_frame_file": "grove_normal_end.png"
+      },
+      {
+        "scene": "grove",
+        "view": "backlit",
+        "target_id": "palm-3-3",
+        "target_height_cm": 3050.0,
+        "lod0_reach_cm": 3660.0,
+        "lod1_reach_cm": 54900.0,
+        "lod_policy_label": "palm-3-3: LOD0 <= 3660 cm; LOD1 <= 54900 cm (hold band 0.1); selected by production ForgeWorker.update_camera (background, camera sweep)",
+        "start_distance_cm": 1830.0,
+        "end_distance_cm": 62201.70000000001,
+        "speed_cm_per_step": 3773.2312500000007,
+        "steps_each_way": 16,
+        "levels_seen": [
+          0,
+          1,
+          2
+        ],
+        "initial_target_lod": 0,
+        "final_target_lod": 0,
+        "swap_frames": [
+          1,
+          2,
+          3,
+          14,
+          15,
+          16,
+          18,
+          19,
+          20,
+          30,
+          31,
+          32
+        ],
+        "swap_count": 12,
+        "uploads_delta": 286,
+        "peak_plant_mesh_bytes": 49275384,
+        "peak_scene_mesh_bytes": 49275384,
+        "presentation_mode": "readback",
+        "visible_frame_gap_reason": "no frame was presented in the 1.0 s detection window (display asleep/off); finished readback latency is labelled instead",
+        "presented_frames": 0,
+        "steps_without_presented_frame": 0,
+        "edit_ms": {
+          "samples": 33,
+          "median": 0.2926,
+          "p90": 55.371,
+          "p95": 109.1762,
+          "max": 273.5707,
+          "min": 0.002
+        },
+        "presentation_timing_ms": {
+          "samples": 33,
+          "median": 5.0682,
+          "p90": 13.3795,
+          "p95": 28.7885,
+          "max": 31.4144,
+          "min": 1.3272
+        },
+        "visible_frame_gaps_ms": null,
+        "readback_ms": {
+          "samples": 33,
+          "median": 5.0682,
+          "p90": 13.3795,
+          "p95": 28.7885,
+          "max": 31.4144,
+          "min": 1.3272
+        },
+        "ao": true,
+        "ao_bias_cm": 1.4,
+        "wind_running": true,
+        "wind_strength": 2.5,
+        "sun": {
+          "elevation_deg": 15.2,
+          "azimuth_deg": 286.0
+        },
+        "preset": "high",
+        "size": [
+          960,
+          540
+        ],
+        "date": "2026-06-21",
+        "build_date": "2026-06-21",
+        "end_frame_file": "grove_backlit_end.png"
+      }
+    ]
+  },
+  "cost_table_columns": [
+    "hardware",
+    "status",
+    "driver",
+    "size",
+    "wind",
+    "ao",
+    "cold_creation_p50_ms",
+    "cold_creation_p90_ms",
+    "warm_lookup_median_ms",
+    "edit_p95_ms",
+    "presentation_gap_p50_ms",
+    "presentation_gap_p95_ms",
+    "peak_resident_mesh_bytes",
+    "swap_count",
+    "note"
+  ],
+  "cost_table": [
+    {
+      "hardware": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel / NVIDIA GeForce RTX 4070",
+      "status": "measured",
+      "driver": "Direct3D11 / Qt 6.12.0",
+      "size": "960x540",
+      "wind": "running (strength 2.5)",
+      "ao": "on (bias 1.4 cm)",
+      "cold_creation_p50_ms": 7.9637,
+      "cold_creation_p90_ms": 26.1882,
+      "warm_lookup_median_ms": 0.3284,
+      "edit_p95_ms": 72.75,
+      "presentation_gap_p50_ms": 7.784,
+      "presentation_gap_p95_ms": 31.907,
+      "peak_resident_mesh_bytes": 50319984,
+      "swap_count": 97,
+      "note": "paired with base/candidate ratios in paired_benchmark; presentation timing is finished readback (display asleep: no visible frame gaps); base cold p50/p90 8.2456/25.3934 ms"
+    },
+    {
+      "hardware": "low-power laptop / integrated GPU (untested)",
+      "status": "untested",
+      "driver": "unknown",
+      "size": "untested",
+      "wind": "unknown",
+      "ao": "unknown",
+      "cold_creation_p50_ms": null,
+      "cold_creation_p90_ms": null,
+      "warm_lookup_median_ms": null,
+      "edit_p95_ms": null,
+      "presentation_gap_p50_ms": null,
+      "presentation_gap_p95_ms": null,
+      "peak_resident_mesh_bytes": null,
+      "swap_count": null,
+      "note": "unknown hardware: not available for this run; #1229 requires measurement on real low-power hardware"
+    },
+    {
+      "hardware": "software adapter WARP/llvmpipe (untested)",
+      "status": "untested",
+      "driver": "unknown",
+      "size": "untested",
+      "wind": "unknown",
+      "ao": "unknown",
+      "cold_creation_p50_ms": null,
+      "cold_creation_p90_ms": null,
+      "warm_lookup_median_ms": null,
+      "edit_p95_ms": null,
+      "presentation_gap_p50_ms": null,
+      "presentation_gap_p95_ms": null,
+      "peak_resident_mesh_bytes": null,
+      "swap_count": null,
+      "note": "unknown hardware: compatibility adapter not measured for the live sweep"
+    },
+    {
+      "hardware": "other hardware/driver (untested)",
+      "status": "untested",
+      "driver": "unknown",
+      "size": "untested",
+      "wind": "unknown",
+      "ao": "unknown",
+      "cold_creation_p50_ms": null,
+      "cold_creation_p90_ms": null,
+      "warm_lookup_median_ms": null,
+      "edit_p95_ms": null,
+      "presentation_gap_p50_ms": null,
+      "presentation_gap_p95_ms": null,
+      "peak_resident_mesh_bytes": null,
+      "swap_count": null,
+      "note": "unknown hardware: not measured on this machine"
+    },
+    {
+      "hardware": "active display: visible frame gaps (untested)",
+      "status": "untested",
+      "driver": "Direct3D11 / Qt 6.12.0",
+      "size": "960x540",
+      "wind": "running",
+      "ao": "on",
+      "cold_creation_p50_ms": null,
+      "cold_creation_p90_ms": null,
+      "warm_lookup_median_ms": null,
+      "edit_p95_ms": null,
+      "presentation_gap_p50_ms": null,
+      "presentation_gap_p95_ms": null,
+      "peak_resident_mesh_bytes": null,
+      "swap_count": null,
+      "note": "display asleep during this run; no frames presented; readback timing is labelled in the measured row"
+    }
+  ],
+  "notes": [
+    "Control measurements only; no product geometry or board code changed.",
+    "Original-build baseline observations recorded for later #1229 series issues to change.",
+    "Position digests detect clones within one size/seed/LOD comparison; hashes are never visual acceptance.",
+    "Presentation timing is visible frame gaps when frames are presented; when the display is asleep/off the driver labels finished-readback latency instead and marks visible frame gaps untested.",
+    "Local display presented no frames during this run; real low-power hardware and active-display visible frame gaps remain untested.",
+    "Manual owner check still required: open a saved plate and the same plant in the pane, confirm the LOD label, trigger a real LOD swap and repeat identical input."
+  ]
+}
