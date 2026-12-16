@@ -843,7 +843,8 @@ separately; `memory_headroom()` stays as their minimum for callers that ask one 
 `capture_gpu_need_bytes()` against the GPU limit and `capture_commit_need_bytes()`
 (the 16 B/px readback) against commit in `fitting_photo_key`, `write_photo`,
 `start_tour` and `agent_picture`; a stand-in host offering only `memory_headroom()`
-keeps the pooled `capture_need_bytes()` check. A tight pagefile therefore no longer
+keeps the pooled `capture_need_bytes()` check, and when only commit is known (a software
+adapter or no DXGI) it checks the full target plus readback need against commit. A tight pagefile therefore no longer
 refuses a small picture whose render targets fit in VRAM. The all-black heuristic is
 pinned on the darkest night look's sky/horizon/fog colours
 (`test_the_darkest_night_look_is_not_an_all_black_readback`); overcast night fog stays

@@ -186,8 +186,12 @@ def _need_fits(size: tuple[int, int], *, gpu: int | None, commit: int | None,
                pooled: int | None = None) -> bool:
     if pooled is not None:
         return capture_need_bytes(size) <= pooled
-    return ((gpu is None or capture_gpu_need_bytes(size) <= gpu)
-            and (commit is None or capture_commit_need_bytes(size) <= commit))
+    if gpu is not None and commit is not None:
+        return (capture_gpu_need_bytes(size) <= gpu
+                and capture_commit_need_bytes(size) <= commit)
+    if gpu is None:  # software adapter / no DXGI: targets and readback both come from commit
+        return commit is None or capture_need_bytes(size) <= commit
+    return capture_gpu_need_bytes(size) <= gpu
 
 
 def _headroom_summary(gpu: int | None, commit: int | None, pooled: int | None) -> str:

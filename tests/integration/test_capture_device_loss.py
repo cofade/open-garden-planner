@@ -236,6 +236,17 @@ def test_a_tight_pagefile_does_not_refuse_a_small_picture_when_the_gpu_can_hold_
     assert refused.value.code == "memory" and len(host.pictures) == asked
 
 
+def test_the_split_budget_still_checks_targets_against_commit_without_a_gpu_limit() -> None:
+    """#1061: when only system commit is known (a software adapter has no DXGI budget),
+    the full target + readback need is checked against commit, not readback alone."""
+    assert fitting_photo_key("4k", (1280.0, 720.0), 1.0, None,
+                             gpu_headroom=None,
+                             commit_headroom=capture_need_bytes((3840, 2160))) == "4k"
+    assert fitting_photo_key("4k", (1280.0, 720.0), 1.0, None,
+                             gpu_headroom=None,
+                             commit_headroom=capture_need_bytes((2560, 1440))) == "1440p"
+
+
 def test_the_split_photo_fallback_checks_each_share() -> None:
     """#1061: with split limits a fixed size falls back only when its own GPU or
     commit need exceeds that share; unknown limits never refuse."""
