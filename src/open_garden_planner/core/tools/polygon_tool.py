@@ -130,7 +130,12 @@ class PolygonTool(BaseTool):
             self.cancel()
             return True
         if (
-            event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+            event.key() in (
+                # The finished polygon goes through `create_object` (#1258), so
+                # the key declares that operation (gate G7) like the polyline's.
+                declare_key("PolygonTool.key_press", Qt.Key.Key_Return, op="create_object"),
+                declare_key("PolygonTool.key_press", Qt.Key.Key_Enter, op="create_object"),
+            )
             and self._is_drawing
             and len(self._vertices) >= 3
         ):
@@ -250,7 +255,7 @@ class PolygonTool(BaseTool):
             from open_garden_planner.core.operations import OperationRefused
             from open_garden_planner.ui.operations.objects import create_object
 
-            from .base_tool import creation_refusal_text
+            from .base_tool import creation_failure_text, creation_refusal_text
 
             try:
                 create_object(
@@ -270,8 +275,8 @@ class PolygonTool(BaseTool):
                 text = creation_refusal_text(refused.code)
                 if text:
                     self._view.set_status_message(text)
-            except ValueError:
-                pass
+            except ValueError as error:
+                self._view.set_status_message(creation_failure_text("PolygonTool", error))
 
         self._reset_state()
 

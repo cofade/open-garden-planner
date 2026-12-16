@@ -203,15 +203,27 @@ def test_the_scan_actually_covers_the_package() -> None:
     # is lowered deliberately (here, with the count) as later packages move sites into
     # operations; it is never lowered to make a red scan pass. #826 group B measured 34;
     # #1257 removed the last outside MultiVertexMoveCommand (measured 31 afterward);
-    # #1255 routed the Properties panel's Position field through set_object_position
-    # (measured 29 afterward); #1255's size fields, #1256's drag commits and #1258's
-    # drawing tools removed the remaining four outside construction sites (25).
+    # #1255 routed the Properties panel's Position fields through set_object_position,
+    # and the panel's Size fields, the drill-down drag and the shape drawing tools
+    # routed MoveItemsCommand/AlignItemsCommand/ResizeItemCommand (measured 27 after
+    # the #1255/#1256/#1258 package: the two CreateItemCommand sites in
+    # CanvasView.add_item/add_cancellable_item stay honestly counted for the
+    # Text/Callout placement tools, which are an owner decision).
     g1_sites = sum(sections["G1_constructions"].values())
-    assert g1_sites >= 25, f"only {g1_sites} G1 construction sites outside ui/operations/"
-    # #1257 removed every outside register_applied_with_membership push; #1256/#1258
-    # moved every outside execute push into ui/operations/ too, so only register_applied
-    # remains outside (a zero count has no key in the section).
-    assert set(sections["G1_stack_calls"]) == {"register_applied"}
+    assert g1_sites >= 27, f"only {g1_sites} G1 construction sites outside ui/operations/"
+    # #1257 removed every outside register_applied_with_membership push; the routed
+    # moves and creates removed four of the eight outside `execute` pushes, while
+    # add_item, add_cancellable_item, the multi-selection drag commit and the
+    # test-facing _update_plant_bed_relationships stay honestly counted (no trampoline).
+    assert set(sections["G1_stack_calls"]) == {"execute", "register_applied"}
+    assert sections["G1_stack_calls"]["execute"] == 4
+    # execute_combined is a helper no @operation reaches, so its two command sites
+    # are counted in G1_operation_sites again instead of being hidden behind
+    # apply_object_move; only the journal delete helper also remains there.
+    assert "ui/operations/objects.py::execute_combined::execute" in sections["G1_operation_sites"]
+    assert "ui/operations/objects.py::execute_combined::CompoundCommand" in sections[
+        "G1_operation_sites"
+    ]
     # Since #816 the property table's one applicator is the only constructor (G3 is a
     # path rule): the scanner sees its sites there and counts none elsewhere.
     applicator = tree.modules["ui/object_property_apply.py"]
@@ -1950,8 +1962,11 @@ def test_the_scan_is_not_blind(real_scan: g7.Scan) -> None:
     # declares sites lowers the floor it crosses, in the same change, never by more than it
     # declared.
     assert connections >= 36, "the raw connections too, as for QAction below"
+    # #1255 bound the five Properties-panel Size spin boxes (and the two Position
+    # ones before them) through bind_signal(..., op="resize_object"), lowering
+    # connect:valueChanged 13 -> 11 -> 6; the floor follows the measured count.
     floors = {"connect:clicked": 7, "connect:currentIndexChanged": 6,
-              "connect:valueChanged": 10, "connect:triggered": 1, "connect:toggled": 1}
+              "connect:valueChanged": 6, "connect:triggered": 1, "connect:toggled": 1}
     seen = {family: counts.get(family, 0) for family in floors}
     assert all(seen[family] >= floor for family, floor in floors.items()), seen
     # Undeclared QAction sites shrink as entries move to bind_action (#815, #824); the scan
@@ -1962,7 +1977,9 @@ def test_the_scan_is_not_blind(real_scan: g7.Scan) -> None:
     # scanner that no longer sees a single bare ``QAction(...)`` (#835 review; one remains
     # after #826 group C, the Exit entry, so the floor is that one).
     assert counts["qaction"] >= 1
-    assert sum(1 for k in counts if k.startswith("key:")) > 9
+    # PolygonTool.key_press's Return/Enter now declare op="create_object" (#1258),
+    # lowering the raw key-handler tables from 10 to 9.
+    assert sum(1 for k in counts if k.startswith("key:")) >= 8
     # Key codes, counted and declared together: a scanner that stops seeing Qt.Key tests
     # (or declare_key calls) fails here even after the raw key tables reach zero.
     declared_keys = sum(1 for d in real_scan.declarations if d.helper == "declare_key")
@@ -2243,6 +2260,56 @@ def test_a_second_allow_list_assignment_fails_closed() -> None:
     assert len(errors) == 1 and "<unparseable>" in errors[0]
 
 
+def test_every_real_allow_list_parses_as_names() -> None:
+    """A list the reader cannot parse would silently allow growth (review round 2).
+
+    ``_literal_names`` returns ``{"<unparseable>"}`` for a form it cannot read (for
+    example a ``frozenset({...})`` call); comparing that marker on both sides yields
+    no added name, so the label gate would be blind to a real addition.
+    """
+    from scripts.check_agent_parity import ALLOW_LISTS, _literal_names
+
+    for where, name in ALLOW_LISTS:
+        text = (REPO / where).read_text(encoding="utf-8")
+        names = _literal_names(text, name)
+        assert names is not None, (where, name)
+        assert "<unparseable>" not in names, (where, name, sorted(names))
+
+
+def test_growth_of_the_real_flat_write_allow_lists_is_refused() -> None:
+    """Adding a name to either flat-write exclusion list must trip the label gate.
+
+    This uses the repository's own source text, so an AST form the reader cannot
+    enumerate (``frozenset(...)``) fails here instead of hiding growth.
+    """
+    from scripts.check_agent_parity import ALLOW_LISTS
+
+    base: dict[tuple[str, str], str] = {}
+    head: dict[tuple[str, str], str] = {}
+    for identity in ALLOW_LISTS:
+        where, name = identity
+        text = (REPO / where).read_text(encoding="utf-8")
+        base[identity] = text
+        head[identity] = text
+    source_identity = ("scripts/agent_parity_sources.py", "TRANSIENT_ATTR_PREFIXES")
+    source_text = head[source_identity]
+    assert '"_animation",\n)' in source_text
+    head[source_identity] = source_text.replace(
+        '"_animation",\n)', '"_animation", "_probe_new",\n)', 1
+    )
+    lifecycle_identity = ("scripts/agent_parity_sources.py", "COMMAND_LIFECYCLE")
+    lifecycle_text = head[lifecycle_identity]
+    assert '"__new__",\n)' in lifecycle_text
+    head[lifecycle_identity] = lifecycle_text.replace(
+        '"__new__",\n)', '"__new__", "probe_new",\n)', 1
+    )
+    errors = compare_allow_lists(base, head, labelled=False)
+    joined = "\n".join(errors)
+    assert "TRANSIENT_ATTR_PREFIXES gains '_probe_new'" in joined, errors
+    assert "COMMAND_LIFECYCLE gains 'probe_new'" in joined, errors
+    assert compare_allow_lists(base, head, labelled=True) == []
+
+
 # ============================================= #1176 P1-11: widened G7 input paths
 
 
@@ -2376,6 +2443,19 @@ def test_an_item_writing_its_own_plan_field_is_counted() -> None:
 def test_a_flat_write_outside_the_rule_is_not_counted(source: str) -> None:
     counts, errors = _flat_counts(source)
     assert "G2_flat_writes" not in counts or not counts["G2_flat_writes"]
+    assert errors == []
+
+
+def test_transient_prefix_filter_is_scoped_to_item_receivers() -> None:
+    """#1176 P1-12 review: a scene/project-manager ``_cached``/``_last_`` write is plan
+    data and must not hide behind the canvas-item transient exclusion."""
+    counts, errors = _flat_counts(
+        "def probe(scene, project_manager):\n"
+        "    scene._cached_width = 5\n"
+        "    project_manager._last_saved = 'x'\n"
+    )
+    assert counts["G2_flat_writes"]["scene._cached_width="] == 1
+    assert counts["G2_flat_writes"]["project_manager._last_saved="] == 1
     assert errors == []
 
 

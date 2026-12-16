@@ -283,7 +283,7 @@ powershell -File smoke.ps1
   "Current work" section, then `git status` and `git log --oneline -20`.
 - Current release: **v1.55.6** (2026-12-15). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- Next: #1176 part B (P1-10, waits on the owner's `GUI_ONLY_KWARGS` decision); this
+- Next: #1176 part B (P1-10, the separate owner-decided PR per the #1176 split); this
   branch's package (#1267, #1266, #1255, #1256, #1258, #1254, #1260, #1176 P1-11/12)
   is in review; #1223 stays open (owner-decision). The routing package shipped in
   v1.55.5 (PR #1263) and regions/routing-health in v1.55.6 (PR #1265; see Completed).

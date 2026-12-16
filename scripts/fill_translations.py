@@ -1600,6 +1600,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
     # ── PolygonTool ──
     "PolygonTool": {
         "Polygon": "Polygon",
+        "Could not draw the shape here.": "Die Form kann hier nicht gezeichnet werden.",
     },
 
     # ── PolylineItem (context menu — pylupdate6 cannot extract _ alias) ──

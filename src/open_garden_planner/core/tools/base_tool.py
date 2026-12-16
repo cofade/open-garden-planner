@@ -356,3 +356,22 @@ def creation_refusal_text(code: str) -> str:
             "PolygonTool", "The active layer is locked; unlock it before drawing."
         )
     return ""
+
+
+def creation_failure_text(tool_name: str, error: Exception) -> str:
+    """Log why a drawing tool's shape could not be built and return its status text.
+
+    ``create_object`` raises ``ValueError`` for a shape outside its sanity bounds
+    (for example an implausibly large or unreachable footprint) or a building whose
+    ridge cannot be built. A Qt tool must not let that escape a slot; it also must
+    not drop the gesture silently, so the failure is logged and the user is told
+    (#1258 review). The context reuses the shared drawing-tool catalog key.
+    """
+    import logging
+
+    logging.getLogger(__name__).warning(
+        "%s could not create the shape: %s", tool_name, error
+    )
+    return QCoreApplication.translate(
+        "PolygonTool", "Could not draw the shape here."
+    )

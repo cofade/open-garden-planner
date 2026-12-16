@@ -1810,7 +1810,10 @@ implemented. Record them as owner-confirmed in the ADR-084 group-B addendum").
   keyword an operation keeps for the GUI (this group's and the older `trusted`, `overwrite`,
   `project_name`, `progress_callback`, `bounded`, `refresh_species`, `species_record`,
   `while_busy`, `prompts`, `hide_recording`, `zoom_at_cursor`); gate G4 fails a tool call
-  that passes one, or that spreads arguments into an operation taking one.
+  that passes one, or that spreads arguments into an operation taking one. The later
+  drawing/panel-only optional keywords (`snap_contexts`, `panel_edit`, `plant_category`,
+  `item_type`, `clamp_to_canvas`) are deliberately left outside the label-gated list for
+  #1176 PR (B) and are guarded by sibling tests until then (see the addendum below).
 - **The vertex menus** (Insert Before/After, Delete Vertex, Add Vertex Here) run
   `add_vertex` / `delete_vertex`; the vertex bodies' refusals carry codes
   (`geometry.VERTEX_MENU_CODES`, the agent's text unchanged) and each has its own text. A
@@ -2249,11 +2252,12 @@ does not raise an existing baseline section: it writes its counts under a new se
 name absent from the base, so the existing bootstrap rule allows the first PR to fill it;
 the old section is removed. Two scans landed under that rule:
 
-- **G7 (`g7` -> `g7_v2`, #1176 P1-11).** `INPUT_SIGNALS` gained the 14 common Qt 6 input
-  signals the first list missed (`pressed`, `released`, `returnPressed`, `textChanged`,
-  `itemClicked`, `itemDoubleClicked`, `itemChanged`, `itemActivated`, `idClicked`,
-  `checkStateChanged`, `currentRowChanged`, `currentItemChanged`, `selectionChanged`,
-  `doubleClicked`), and G7 now counts overrides of `mousePressEvent`,
+- **G7 (`g7` -> `g7_v2`, #1176 P1-11).** `INPUT_SIGNALS` grew to 27 signals by gaining
+  the 14 common Qt 6 input signals the first list missed (`pressed`, `released`,
+  `returnPressed`, `textChanged`, `itemClicked`, `itemDoubleClicked`, `itemChanged`,
+  `itemActivated`, `idClicked`, `checkStateChanged`, `currentRowChanged`,
+  `currentItemChanged`, `selectionChanged`, `doubleClicked`), and G7 now counts overrides
+  of `mousePressEvent`,
   `mouseReleaseEvent`, `mouseDoubleClickEvent`, `dropEvent` and `wheelEvent`. The new
   `declare_event("Class.method", op=... | view_only=...)` in `ui/operations/binding.py`
   declares an event override; the nine obviously view-only handlers (canvas wheel zoom,
@@ -2263,20 +2267,29 @@ the old section is removed. Two scans landed under that rule:
 - **G2 flat writes (`G2_flat_writes`, #1176 P1-12).** A new sub-scan counts direct
   attribute stores on plan receivers, `.metadata[...]` subscripts, collection mutators on
   scene/manager attributes and canvas items writing their own plan fields. Transient
-  interaction/cache prefixes and the command lifecycle/construction methods are excluded
-  by one documented filter (`scripts/check_agent_parity.py::_flat_write_key`). The dead
-  `_show_properties_dialog` methods were already deleted in #1253.
+  interaction/cache prefixes apply only to canvas-item receivers (never to a scene or
+  project-manager write), and the command lifecycle/construction methods
+  (`COMMAND_LIFECYCLE`, a tuple so the allow-list reader enumerates it) are excluded by
+  one documented filter (`scripts/check_agent_parity.py::_flat_write_key`). Both
+  `TRANSIENT_ATTR_PREFIXES` and `COMMAND_LIFECYCLE` are label-gated in `ALLOW_LISTS`;
+  tests parse every real allow-list and prove growth of either list fails the unlabelled
+  comparison. The dead `_show_properties_dialog` methods were already deleted in #1253.
 - **Bootstrap rule.** `--update-baseline` and the pull-request comparison allow a key in
   a section absent from the base (and a missing renamed G7 section is written afresh by
   `--update-baseline`); once the section exists (even empty), a new key is a raise.
   This is the only gate change the owner decision required; there is no self-approving
   allowance and no exemption. The full before/after key lists are in
   `docs/11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md`.
-- **P1-10 is deliberately not in the tree.** Requiring every operation parameter to be
-  passed by a tool or listed in `GUI_ONLY_KWARGS` would need three legacy parameters
-  (`species` on the two list operations, `preserve_pending_walk`, `snap_contexts`)
-  listed; adding names to `GUI_ONLY_KWARGS` needs the owner's label in PR mode, so that
-  growth remains on #1176 for an owner-labelled PR.
+- **P1-10 is the owner-decided PR (B), deliberately not in this package.** The owner's
+  2026-12-13 split makes P1-10 a small follow-up PR. This package adds operation-only
+  optional keywords that no tool passes: `snap_contexts` already existed, and
+  `panel_edit`, `plant_category`, `item_type` and `clamp_to_canvas` are new. They stay
+  outside `GUI_ONLY_KWARGS` because growing that list needs the owner's
+  `agent-parity-exemption` label; sibling tests in
+  `tests/unit/test_agent_parity_tools.py` guard that no tool passes any of them.
+  PR (B)'s completeness check must settle the still-unlisted optional parameters (the
+  four the issue measured plus these package keywords) under the owner-governed label
+  gate; no tool gains a GUI-only keyword here.
 
 **Properties panel Position and Size routing (#1255).** The Position fields call
 `set_object_position(..., frame="geometric_top_left")` through the item's context. The
@@ -2289,39 +2302,57 @@ origin) and its looser live-constraint solve, while sharing the operation's buil
 `ResizeItemCommand` and one undo step. `panel_edit` is deliberately outside
 `GUI_ONLY_KWARGS` (allow-list growth needs the owner's label), so
 `tests/unit/test_agent_parity_tools.py::test_no_tool_passes_the_panel_only_resize_keyword`
-guards that no tool passes it. Live edits Name/diameter/width/height/radii stay group D as
-recorded. Pinned by `tests/integration/test_properties_position_routing.py`, the
-constrained GUI matrix and `tests/ui/test_properties_panel.py`.
+guards that no tool passes it. All five Size spin boxes (and the two Position ones) are
+declared with `bind_signal(..., op=...)`; that lowered `g7_v2`'s raw `connect:valueChanged`
+13 -> 6. Only the Name and text-content live edits remain registered at commit (group D
+as recorded); the diameter/width/height/radii fields are routed. Pinned by
+`tests/integration/test_properties_position_routing.py` (Position and Size real fields,
+rotated rectangle, ellipse, locked-layer refusal, constrained solve), the constrained GUI
+matrix and `tests/ui/test_properties_panel.py`.
 
 **Drawing tools through `create_object` (#1258).** `RectangleTool`, `CircleTool`,
 `EllipseTool` and `PolygonTool` finish through `create_object` (the arc tool's collinear
 fallback too), so the house's linked ridge and a plant's category/date/permaculture layer
-ride in the one create step and a locked active layer refuses like the agent. The circle
-tool's gallery category and the tools' undo labels cross as drawing-tool-only
-optional parameters (`plant_category`, `item_type`), guarded by the sibling test. `CanvasView.add_item` and
-`add_cancellable_item` build and execute through `create_object`'s shared command helpers
-(`build_create_command` / `commit_create_command`); text/callout cancellation remains the
-annotation owner decision. Pinned by `tests/integration/test_drawing_creation_parity.py`
-and `tests/integration/test_backlog_package_workflows.py`.
+ride in the one create step and a locked active layer refuses like the agent. The GUI
+Garden Bed polygon exposed that `GARDEN_BED` was rectangle-only in `creates`: it now also
+accepts `points` for the free-form polygon the GUI draws while its canonical rectangle
+entry stays the default, and `list_creatable_types` states both forms. A `ValueError`
+the operation raises is logged and shown in the status bar rather than swallowed. The
+circle tool's gallery category and the tools' undo labels cross as drawing-tool-only
+optional parameters (`plant_category`, `item_type`), guarded by the sibling test.
+`CanvasView.add_item` and `add_cancellable_item` are **not** routed: they remain the
+Text/Callout placement pair (owner decision) and stay honestly counted by G1, with no
+`build_create_command` / `commit_create_command` trampoline. Pinned by
+`tests/integration/test_drawing_creation_parity.py` (including a test driving every
+`(tool, object_type)` registered in `CanvasView._setup_tools` and the failure-reporting
+case) and `tests/integration/test_backlog_package_workflows.py`.
 
 **Drag and drill-down moves through `move_object` (#1256).** A lone object drag and both
-the drill-down nudge and body drag call `move_object` operation after restoring the drag
-start; the operation maps the scene delta into the member's group frame (PF-CAN-70) and
-carries the member's bed children with the member's net scene delta. The drill-down arrow
-keys declare `op="move_object"`. `clamp_to_canvas=False` is the drag's own optional keyword
-(guarded like `panel_edit`), so a rotated member whose scene box is partly past an edge
-still lands at its scene delta. A multi-selection drag keeps its live preview and shared
-per-item deltas, then commits through `move_command` and `execute_combined` (both reached
-by `move_object`/`move_objects`), so no `execute` remains outside `ui/operations/`.
-Pinned by `tests/integration/test_move_shared_body.py` (the drill-down nudge and agent
-move end alike), `tests/integration/test_group_drill_down.py` and the bed-membership /
-reference-point drag suites.
+the drill-down nudge and body drag call `move_object` after restoring the drag start; the
+operation maps the scene delta into the member's group frame (PF-CAN-70) and carries the
+member's bed children with its net scene delta. The drill-down arrow keys declare
+`op="move_object"`. `clamp_to_canvas=False` is the drag's own optional keyword (guarded
+like `panel_edit`), so a rotated member whose scene box is partly past an edge still lands
+at its scene delta. A multi-selection drag keeps its live preview and shared per-item
+deltas and commits through `move_command` plus `command_manager.execute` (its site stays
+counted in `G1_stack_calls.execute`); `_update_plant_bed_relationships` does the same.
+`apply_object_move` executes its command directly, so `execute_combined` is again a
+helper no `@operation` reaches: its two command sites are honestly counted in
+`G1_operation_sites` for the image-only selection path. Pinned by
+`tests/integration/test_move_shared_body.py` (drill-down nudge, rotated-group drill-down
+drag, refused lone-object drag, agent move), `tests/integration/test_group_drill_down.py`
+and the bed-membership / reference-point drag suites.
 
-**Measured baseline (2026-12-15, after the package).** G1 constructions outside
-`ui/operations/` fell 29 -> 25 (`CreateItemCommand`, `MoveItemsCommand` and
-`ResizeItemCommand` are zero); `G1_stack_calls.execute` fell 2 -> 0 and `register_applied`
-8 -> 7; the only remaining `G1_operation_sites` key is
-`ui/operations/records.py::journal_delete_commands::DeleteJournalNoteCommand` (the
-`register_live_edit_with_solve`, `bed_link_command` and `execute_combined` helpers are
-reached by the operations now). No existing baseline key rose and the PR-mode
+**Measured baseline (master -> package, 2026-12-16).** G1 constructions outside
+`ui/operations/` fell 31 -> 27 (16 classes; `MoveItemsCommand`, `AlignItemsCommand` and
+`ResizeItemCommand` are zero, while `CreateItemCommand` stays 2 for the Text/Callout
+add helpers, equal to master); `G1_stack_calls.execute` fell 8 -> 4 (`add_item`,
+`add_cancellable_item`, the multi-selection drag and `_update_plant_bed_relationships`
+remain counted) and `register_applied` fell 8 -> 7; `G1_operation_sites` fell 8 -> 3,
+and the three remaining keys are
+`ui/operations/objects.py::execute_combined::CompoundCommand` (1),
+`ui/operations/objects.py::execute_combined::execute` (1) and
+`ui/operations/records.py::journal_delete_commands::DeleteJournalNoteCommand` (1)
+(`register_live_edit_with_solve` and `bed_link_command` are reached by operations now).
+No existing baseline key rose against the base and the PR-mode
 `--exemptions-vs-base` passes with no labels.

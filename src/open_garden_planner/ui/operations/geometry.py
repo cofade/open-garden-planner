@@ -176,6 +176,9 @@ def resize_object(
     adding a keyword there needs the owner's allow-list label, #1177 P2 #5), so the
     guard is
     ``tests/unit/test_agent_parity_tools.py::test_no_tool_passes_the_panel_only_resize_keyword``.
+    The panel path's result reports ``moved_objects: []``: the live-constraint solve
+    rides in the registered step and the panel does not consume a partner list, while
+    the agent path reports every follower it moved.
 
     Anchor policy: **the object's scene centre is preserved**, for every
     type. ``create_object`` and every read tool speak in centres, so it is

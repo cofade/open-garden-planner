@@ -74,6 +74,7 @@ from scripts.agent_parity_sources import (
     DIALOG_NAMES,
     EXEC_NAMES,
     FOREIGN_RECEIVERS,
+    ITEM_ATTRIBUTE_RECEIVERS,
     MANAGER_RECEIVERS,
     NOT_MANAGER_RECEIVERS,
     NOT_STORE_MODULES,
@@ -619,8 +620,12 @@ def _flat_write_key(site: Site) -> str | None:
     function = site.function.rsplit(".", 1)[-1]
     if function in COMMAND_LIFECYCLE:
         return None
-    if site.name != "metadata[]" and site.name not in COLLECTION_MUTATORS and any(
-        site.name.startswith(prefix) for prefix in TRANSIENT_ATTR_PREFIXES
+    is_item_receiver = site.receiver == "self" or site.receiver in ITEM_ATTRIBUTE_RECEIVERS
+    if (
+        is_item_receiver
+        and site.name != "metadata[]"
+        and site.name not in COLLECTION_MUTATORS
+        and any(site.name.startswith(prefix) for prefix in TRANSIENT_ATTR_PREFIXES)
     ):
         return None
     if site.receiver == "self":

@@ -416,6 +416,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         'Union': 'Unir',
     },
     'PolygonTool': {
+        'Could not draw the shape here.': 'No se puede dibujar la forma aquí.',
         'Polygon': 'Polígono',
     },
     'PolylineItem': {

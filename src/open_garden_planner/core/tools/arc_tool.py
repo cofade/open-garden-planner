@@ -210,6 +210,8 @@ class ArcTool(BaseTool):
             from open_garden_planner.core.operations import OperationRefused
             from open_garden_planner.ui.operations.objects import create_object
 
+            from .base_tool import creation_failure_text
+
             try:
                 create_object(
                     self._view.operation_context,
@@ -230,8 +232,8 @@ class ArcTool(BaseTool):
                 self._notify_collinear_fallback()
             except OperationRefused:
                 self._notify_refused()
-            except ValueError:
-                pass
+            except ValueError as error:
+                self._view.set_status_message(creation_failure_text("ArcTool", error))
         else:
             # The same operation the agent's create_arc runs (#818); the bulge point
             # stays the arc's draggable handle.

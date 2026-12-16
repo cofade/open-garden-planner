@@ -1037,17 +1037,16 @@ class CanvasView(QGraphicsView):
         item_type: str = "item",
         *,
         linked_items: list[QGraphicsItem] | None = None,
-    ) -> Any:
-        """Add an item (and any linked siblings, e.g. a HOUSE roof ridge) with undo support."""
-        from open_garden_planner.ui.operations.objects import (
-            build_create_command,
-            commit_create_command,
-        )
+    ) -> CreateItemCommand:
+        """Add an item (and any linked siblings, e.g. a HOUSE roof ridge) with undo support.
 
-        command = build_create_command(
-            self.scene(), item, item_type, linked_items=linked_items
-        )
-        commit_create_command(self.operation_context, command)
+        Only the annotation placement tools still call this: the shape drawing
+        tools commit through ``create_object`` (#1258), while Text/Callout keep
+        their empty-placement cancellation (owner decision). It stays honestly
+        counted by gate G1 until those tools are routed.
+        """
+        command = CreateItemCommand(self.scene(), item, item_type, linked_items=linked_items)
+        self._command_manager.execute(command)
         return command
 
     def add_cancellable_item(
@@ -1066,17 +1065,12 @@ class CanvasView(QGraphicsView):
           counter are snapshotted, so :meth:`discard_cancellable_placement`
           can put the flag back when nothing else happened.
         """
-        from open_garden_planner.ui.operations.objects import (
-            build_create_command,
-            commit_create_command,
-        )
-
         project = getattr(self.window(), "_project_manager", None)
         dirty_before = project.is_dirty if project is not None else None
         self._canvas_scene.begin_plan_change_hold()
         try:
-            command = build_create_command(self._canvas_scene, item, item_type)
-            commit_create_command(self.operation_context, command)
+            command = CreateItemCommand(self._canvas_scene, item, item_type)
+            self._command_manager.execute(command)
         finally:
             self._canvas_scene.end_plan_change_hold(commit=False)
         placement = CancellablePlacement(
@@ -4612,9 +4606,7 @@ class CanvasView(QGraphicsView):
                 ),
                 links=[*links, *image_commands],
             )
-            from open_garden_planner.ui.operations.objects import execute_combined
-
-            execute_combined(self.operation_context, [command])
+            self._command_manager.execute(command)
         # A click (not a drag) used to re-evaluate the selection's links here.
         # Since #443 every command that moves/reshapes an item reconciles its own
         # links, so doing it on a bare click would overrule an explicit Link
@@ -4806,10 +4798,8 @@ class CanvasView(QGraphicsView):
         (issue #443), so a bare click no longer calls this: doing so would
         overrule an explicit Link action the user made on purpose.
         """
-        from open_garden_planner.ui.operations.objects import execute_combined
-
         for command in self._plant_bed_link_commands():
-            execute_combined(self.operation_context, [command])
+            self._command_manager.execute(command)
 
     def _plant_bed_link_commands(self) -> list[Command]:
         """The parent links the selection's positions ask for, as commands - NOT run.

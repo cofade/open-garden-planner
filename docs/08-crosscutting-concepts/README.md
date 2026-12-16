@@ -1597,20 +1597,30 @@ the operation it triggers, or why it changes no data. Build it through
   `tests/integration/test_handle_operation_routing.py`,
   `tests/unit/test_gui_refusal_messages.py` (both code maps stay exhaustive) and
   `tests/integration/test_constrained_vertex_equivalence.py`.
-- **Panel Size and drawing/drag commits (#1255, #1256, #1258).** The Properties panel's
-  Size fields run `resize_object(panel_edit=True)`: the panel keeps its top-left anchor
-  and live-constraint solve, one undo step, through the same operation the agent's tool
-  uses. `RectangleTool`, `CircleTool`, `EllipseTool`, `PolygonTool` and `ArcTool`'s
-  collinear fallback commit through `create_object` (the operation builds the house
-  ridge and the plant category/date/permaculture layer in the same step, with the
-tool's own undo label (`item_type`); a locked active layer is refused with the
-polygon tool's sentence. A lone object drag and the
-  drill-down nudge/drag call `move_object` (declared `op="move_object"` on the
-  drill-down arrow keys); a multi-selection drag commits through the shared
-  `move_command` builder and `execute_combined` runner. G1 constructions outside
-  `ui/operations/` fell 29 -> 25 (`CreateItemCommand`, `MoveItemsCommand` and
-  `ResizeItemCommand` zero), `G1_stack_calls.execute` fell 2 -> 0 and
-  `register_applied` fell 8 -> 7.
+- **Panel Position/Size and drawing/drag commits (#1255, #1256, #1258).** The Properties
+  panel's Position fields run `set_object_position(..., frame="geometric_top_left")` and
+  its Size fields run `resize_object(panel_edit=True)`; the seven Position/Size spin boxes
+  are declared with `bind_signal(..., op=...)`, and the panel keeps its own anchor and
+  live-constraint solve, one undo step, through the same operations the agent's tools use.
+  `RectangleTool`, `CircleTool`, `EllipseTool`, `PolygonTool` (including the Garden Bed
+  polygon) and `ArcTool`'s collinear fallback commit through `create_object` (the operation
+  builds the house ridge and the plant category/date/permaculture layer in the same step,
+  with the tool's own undo label `item_type`; a locked active layer is refused with the
+  polygon tool's sentence; a `ValueError` the operation raises is logged and shown, not
+  swallowed). A lone object drag and the drill-down nudge/drag call `move_object`
+  (declared `op="move_object"` on the drill-down arrow keys). A multi-selection drag still
+  commits through the shared `move_command` builder and the existing `execute_combined`
+  helper, and the Text/Callout placement pair keeps `CanvasView.add_item` /
+  `add_cancellable_item`; those remain counted. Measured against master: G1 constructions
+  outside `ui/operations/` fell 31 -> 27 (16 classes; `MoveItemsCommand`,
+  `AlignItemsCommand` and `ResizeItemCommand` are zero, while `CreateItemCommand` stays 2
+  for the annotation handover), `G1_stack_calls.execute` fell 8 -> 4 (`add_item`,
+  `add_cancellable_item`, the multi-selection drag and `_update_plant_bed_relationships`
+  remain counted), `register_applied` fell 8 -> 7, and `G1_operation_sites` fell 8 -> 3
+  (the `execute_combined` helper's two command sites and the journal delete helper remain;
+  `register_live_edit_with_solve` and `bed_link_command` are reached by operations now).
+  `g7_v2`'s raw `connect:valueChanged` fell 13 -> 6 as those seven panel spin boxes were
+  bound.
 - **Old sites are counted, not migrated.** The `g7_v2` section of
   `quality/agent-parity-baseline.json` (shared with gates G1-G3) holds the undeclared sites per
   name (`qaction`, `qshortcut`, `add_action_text`, `connect:<signal>`,
@@ -12232,22 +12242,33 @@ resize and rotate handles. What they are, by kind:
   the group C section of the
   [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).
 
-**Widened scans (#1176 P1-11, P1-12; 2026-12-15).** G7 now counts the common Qt input signals
-and the five widget event overrides (`declare_event` declares one view-only or by its
-operation; the nine obviously view-only handlers are declared, the rest — including the new
-`selectionChanged` and item/row connections and the handles' mouse overrides — stay counted
-in `g7_v2`). G2 now counts flat plan writes in its own section `G2_flat_writes`: a
-`.metadata[...]` store, an attribute store on a plan receiver, a collection mutator on a
-scene/manager attribute, and a canvas item writing its own plan fields (transient/cache
-prefixes and the command lifecycle / construction methods are excluded). Both sections are
-new names absent from the base, bootstrapped by the mechanism above; every key is listed in
-the [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).
+**Widened scans (#1176 P1-11, P1-12; 2026-12-15).** G7 now counts the common Qt input
+signals (27 in total, including the 14 the first list missed) and the five widget event
+overrides (`declare_event` declares one view-only or by its operation; the nine obviously
+view-only handlers are declared, the rest — including the `selectionChanged` and item/row
+connections and the handles' mouse overrides — stay counted in `g7_v2`). G2 now counts
+flat plan writes in its own section `G2_flat_writes`: a `.metadata[...]` store, an attribute
+store on a plan receiver, a collection mutator on a scene/manager attribute, and a canvas
+item writing its own plan fields. The transient/cache prefix exclusion applies only to
+canvas-item receivers (`ITEM_ATTRIBUTE_RECEIVERS` or `self`), never to a scene or
+project-manager write; the command lifecycle/construction methods (`COMMAND_LIFECYCLE`, a
+tuple so the allow-list reader enumerates it) are excluded by the same documented filter
+(`scripts/check_agent_parity.py::_flat_write_key`). Both `TRANSIENT_ATTR_PREFIXES` and
+`COMMAND_LIFECYCLE` are in `ALLOW_LISTS`; a test parses every real allow-list and proves
+that adding a name to either flat-write list fails the unlabelled comparison. Both sections
+are new names absent from the base, bootstrapped by the mechanism above; every key is
+listed in the
+[baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).
 The remaining holes are the ones listed below: an aliased import, a signal kept in a
 variable, a custom signal that re-emits a click, a key read by `event.text()` or
 `nativeVirtualKey()`, a dialog one call away (G6 is lexical), and a write no chokepoint
 names (a direct `setattr`, a computed attribute name). P1-10 (every operation parameter must
-be passed by a tool or listed in `GUI_ONLY_KWARGS`) is not in the tree yet: it waits on
-listing `GUI_ONLY_KWARGS` growth with the owner's label.
+be passed by a tool or listed in `GUI_ONLY_KWARGS`) is the separate PR (B) of the owner's
+2026-12-13 split and is deliberately not in this package. This package added
+operation-only optional parameters `snap_contexts` (existing), `panel_edit`,
+`plant_category`, `item_type` and `clamp_to_canvas`; they stay outside the label-gated
+`GUI_ONLY_KWARGS` list, and sibling tests in `tests/unit/test_agent_parity_tools.py` prove
+no MCP tool passes any of them.
 
 **GUI-only by design (#1177 P2 #1).** These change no plan data and have no tool on purpose:
 Exit, About, Keyboard Shortcuts, Connect AI Assistant, the update bar's Download & Install,
@@ -12331,20 +12352,31 @@ new data model, not a parameter.
 **Properties panel Position/Size and the drawing/drag routes (#1255, #1256, #1258;
 2026-12-15).** The Properties panel's Position fields call
 `set_object_position(..., frame="geometric_top_left")` through the item's `item_context`,
-and its Size fields call `resize_object(..., panel_edit=True)`: the panel keeps its own
-anchor and live-constraint solve while sharing the operation's geometry builders, command
-and one undo step. `RectangleTool`, `CircleTool`, `EllipseTool`, `PolygonTool` and
-`ArcTool`'s straight-line fallback commit through `create_object`; a lone object drag and
-the drill-down nudge/drag call `move_object`, and a multi-selection drag uses the shared
-`move_command`/`execute_combined` body. `CanvasView.add_item` and `add_cancellable_item`
-build and commit through the same `create_object` command helpers, so no command is
-constructed outside `ui/operations/` by the drawing handover. The live edits Name,
-diameter/width/height/radii stay registered at commit (group D, reasons in the audit
+and its Size fields call `resize_object(..., panel_edit=True)`: all seven spin boxes are
+declared with `bind_signal(..., op=...)`, and the panel keeps its own anchor and
+live-constraint solve while sharing the operation's geometry builders, command and one undo
+step. `RectangleTool`, `CircleTool`, `EllipseTool`, `PolygonTool` (whose Garden Bed form
+is the polygon `create_object` now supports for `GARDEN_BED`, while its canonical rectangle
+entry stays the default) and `ArcTool`'s straight-line fallback commit through
+`create_object`; a test drives every registered shape tool, and a `ValueError` is logged
+and shown in the status bar rather than swallowed. A lone object drag and the drill-down
+nudge/drag call `move_object`. A multi-selection drag uses the shared `move_command`
+builder and the `execute_combined` helper, and `_update_plant_bed_relationships`
+(the test-facing re-evaluation helper) executes its link commands directly;
+`CanvasView.add_item` / `add_cancellable_item` remain the Text/Callout placement pair.
+Those unrouted sites stay honestly counted by G1 (`execute` 4 including `add_item`,
+`add_cancellable_item`, the multi-selection drag and `_update_plant_bed_relationships`;
+`CreateItemCommand` 2 for the two add_item helpers; `execute_combined`'s two command sites
+in `G1_operation_sites`), and no trampoline helper was added to hide them. The live edits
+still registered at commit are Name and text content (group D, reasons in the audit
 snapshot; text/callout cancellation and the Text/Callout Esc keys remain the annotation
-owner decision). Pinned by `tests/integration/test_properties_position_routing.py`,
+owner decision). Measured against master: G1 constructions 31 -> 27, G1 stack calls
+(`execute` 8 -> 4, `register_applied` 8 -> 7), `G1_operation_sites` 8 -> 3. Pinned by
+`tests/integration/test_properties_position_routing.py`,
 `tests/integration/test_drawing_creation_parity.py`,
 `tests/integration/test_backlog_package_workflows.py` and
-`tests/integration/test_move_shared_body.py` (including the drill-down nudge).
+`tests/integration/test_move_shared_body.py` (including the drill-down drag and a refused
+lone-object drag).
 
 **save_plan's prune (#1177 P2 #12).** `save_plan` prunes stale shopping-list prices as
 maintenance. It is the one plan-data change a save makes, it pushes no undo step, and the

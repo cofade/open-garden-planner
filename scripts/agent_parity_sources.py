@@ -72,6 +72,13 @@ PLAN_ATTRIBUTE_RECEIVERS: frozenset[str] = frozenset({
 SCENE_AND_MANAGER_RECEIVERS: frozenset[str] = frozenset({
     "scene", "_scene", "project_manager", "_project_manager", "pm", "_pm",
 })
+#: Plan receivers that are canvas items, whose transient/cache prefixes
+#: ``TRANSIENT_ATTR_PREFIXES`` filters. A scene or project-manager write never takes
+#: that exclusion, even when its attribute happens to share a prefix such as
+#: ``_cached`` or ``_last_`` (#1176 P1-12 review round 2).
+ITEM_ATTRIBUTE_RECEIVERS: frozenset[str] = (
+    PLAN_ATTRIBUTE_RECEIVERS - SCENE_AND_MANAGER_RECEIVERS
+)
 #: Collection methods that change a plan list in place.
 COLLECTION_MUTATORS: frozenset[str] = frozenset(
     {"append", "extend", "insert", "pop", "remove", "clear"}
@@ -95,8 +102,8 @@ TRANSIENT_ATTR_PREFIXES: tuple[str, ...] = (
 #: ``execute``/``undo``/``redo``/``_apply``/``apply_state``/``from_dict`` is the
 #: sanctioned path) and construction (``__init__``/``__new__`` builds an object; it does
 #: not mutate an existing plan object). #1176 P1-12.
-COMMAND_LIFECYCLE: frozenset[str] = frozenset(
-    {"execute", "undo", "redo", "_apply", "apply_state", "from_dict", "__init__", "__new__"}
+COMMAND_LIFECYCLE: tuple[str, ...] = (
+    "execute", "undo", "redo", "_apply", "apply_state", "from_dict", "__init__", "__new__",
 )
 
 

@@ -50,36 +50,6 @@ def list_creatable_types(ctx: OpContext) -> list[dict[str, Any]]:
     return creatable_roster()
 
 
-def build_create_command(
-    scene: Any,
-    item: Any,
-    item_type: str = "item",
-    *,
-    linked_items: list[Any] | None = None,
-    as_items_command: bool = False,
-) -> Command:
-    """Build the one create command for an item (and its linked siblings).
-
-    Shared by ``create_object`` and ``CanvasView.add_item`` /
-    ``add_cancellable_item`` (#1258) so the canvas's remaining handover and the
-    operation construct the same command class, instead of a second path counted by
-    G1. ``as_items_command`` keeps ``create_object``'s linked creation as the
-    ``CreateItemsCommand`` the agent surface has always reported.
-    """
-    from open_garden_planner.core.commands import CreateItemCommand, CreateItemsCommand
-
-    if linked_items and as_items_command:
-        return CreateItemsCommand(scene, [item, *linked_items], "objects")
-    return CreateItemCommand(
-        scene, item, item_type, linked_items=linked_items or None
-    )
-
-
-def commit_create_command(ctx: OpContext, command: Command) -> None:
-    """Execute one create command through the plan's one undo stack (#1258)."""
-    ctx.command_manager.execute(command)
-
-
 @operation(domain="objects", effect="plan_write", gate="write_token")
 def create_object(
     ctx: OpContext,
@@ -143,12 +113,13 @@ def create_object(
     ``plant_category`` and ``item_type`` are the drawing tools' own reach (#1258):
     the gallery category a CircleTool picked and the tool's undo label ("rectangle",
     "circle", "ellipse", "polygon", "polyline"). No tool passes either; guarded by the
-    same sibling test. Other drawing tools now commit through this operation too
+    same sibling test. Every shape drawing tool commits through this operation
     (#1258), with the house's ridge and a plant's auto-assigned permaculture layer
     inside the one step.
     """
 
     from open_garden_planner.core.agent import creates
+    from open_garden_planner.core.commands import CreateItemCommand, CreateItemsCommand
     from open_garden_planner.core.growth_model import stamp_default_planting_date
 
     if species and not creates.is_plant_type_name(object_type):
@@ -262,13 +233,14 @@ def create_object(
 
         constraints = commands_for_polyline(ctx.view, item, snap_contexts)
 
-    create_cmd: Command = build_create_command(
-        ctx.scene,
-        item,
-        item_type or ("polyline" if snap_contexts is not None else "item"),
-        linked_items=linked_items or None,
-        as_items_command=True,
-    )
+    if linked_items:
+        create_cmd: Command = CreateItemsCommand(ctx.scene, items, "objects")
+    elif snap_contexts is not None:
+        # The same Edit > Undo label `CanvasView.add_item(item, "polyline")` gave it
+        # before the tool ran through this operation.
+        create_cmd = CreateItemCommand(ctx.scene, item, item_type or "polyline")
+    else:
+        create_cmd = CreateItemCommand(ctx.scene, item, item_type or "item")
     if constraints:
         from open_garden_planner.core.commands import CompoundCommand
 
@@ -277,7 +249,7 @@ def create_object(
             create_cmd.description,
             english_description=create_cmd.english_description,
         )
-    commit_create_command(ctx, create_cmd)
+    ctx.command_manager.execute(create_cmd)
     if constraints:
         view = ctx.view
         if hasattr(view, "update_dimension_lines"):
@@ -586,9 +558,7 @@ def apply_object_move(
             ctx, final_cmd, pinned=pinned, scope=scope, tool=tool_name
         )
     before = centres(ctx, unique([*moved_items, *followers]))
-    # Execute through the same shared runner the drag finalizer uses (#1256), so
-    # the operation's command and a snapshotted drag commit share one path.
-    execute_combined(ctx, [final_cmd])
+    ctx.command_manager.execute(final_cmd)
     rows = moved_objects(ctx, before, translated=moved_items)
     # The moved object's row is the first; its new centre is the result's x/y.
     cx, cy = rows[0]["new_x"], rows[0]["new_y"]

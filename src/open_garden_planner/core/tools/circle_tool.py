@@ -172,7 +172,7 @@ class CircleTool(BaseTool):
             from open_garden_planner.core.operations import OperationRefused
             from open_garden_planner.ui.operations.objects import create_object
 
-            from .base_tool import creation_refusal_text
+            from .base_tool import creation_failure_text, creation_refusal_text
 
             is_plant = is_plant_type(self._object_type)
             category = None
@@ -198,8 +198,8 @@ class CircleTool(BaseTool):
                 text = creation_refusal_text(refused.code)
                 if text:
                     self._view.set_status_message(text)
-            except ValueError:
-                pass
+            except ValueError as error:
+                self._view.set_status_message(creation_failure_text("CircleTool", error))
 
         self._reset_state()
 

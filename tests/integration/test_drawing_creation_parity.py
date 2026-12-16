@@ -38,8 +38,11 @@ from PyQt6.QtGui import QMouseEvent
 from open_garden_planner.core.commands import CommandManager
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.core.project import ProjectManager
+from open_garden_planner.core.sim_clock import SimClock
 from open_garden_planner.core.tools.circle_tool import CircleTool
 from open_garden_planner.core.tools.ellipse_tool import EllipseTool
+from open_garden_planner.core.tools.polygon_tool import PolygonTool
+from open_garden_planner.core.tools.polyline_tool import PolylineTool
 from open_garden_planner.core.tools.rectangle_tool import RectangleTool
 from open_garden_planner.services.soil_service import SoilService
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
@@ -64,6 +67,7 @@ def _canvas(
         canvas_view=view,
         _project_manager=project,
         _soil_service=SoilService(project),
+        _sim_clock=SimClock(),
     )
     ctx = OpContext(host)
     view.op_context = ctx
@@ -243,8 +247,6 @@ def test_a_drawing_tool_on_a_locked_layer_goes_through_create_object(
 
 def test_the_polygon_tool_commits_through_create_object(qtbot: Any) -> None:
     """#1258: the polygon tool (house ridge included) now commits via the operation."""
-    from open_garden_planner.core.tools.polygon_tool import PolygonTool
-
     scene, view, manager, _ctx, _project = _canvas(qtbot)
     tool = PolygonTool(view, ObjectType.HOUSE)
     depth = manager.undo_depth
@@ -256,3 +258,96 @@ def test_the_polygon_tool_commits_through_create_object(qtbot: Any) -> None:
     ridges = [i for i in scene.items() if getattr(i, "object_type", None) == ObjectType.ROOF_RIDGE]
     assert len(houses) == 1 and len(ridges) == 1
     assert houses[0].metadata.get("ridge_item_id") == str(ridges[0].item_id)
+
+
+_SHAPE_TOOL_CLASSES = (RectangleTool, CircleTool, EllipseTool, PolygonTool, PolylineTool)
+
+
+def _drive_registered_tool(tool: Any) -> None:
+    """One valid gesture for each shape tool kind registered in CanvasView._setup_tools."""
+    if isinstance(tool, (RectangleTool, EllipseTool)):
+        _drag(tool, QPointF(300.0, 300.0), QPointF(500.0, 450.0))
+    elif isinstance(tool, CircleTool):
+        _two_clicks(tool, QPointF(400.0, 400.0), QPointF(460.0, 400.0))
+    elif isinstance(tool, PolygonTool):
+        for point in (
+            QPointF(300.0, 300.0),
+            QPointF(600.0, 300.0),
+            QPointF(600.0, 520.0),
+            QPointF(300.0, 520.0),
+        ):
+            tool.mouse_press(_mouse(QMouseEvent.Type.MouseButtonPress), point)
+        tool._close_polygon()
+    elif isinstance(tool, PolylineTool):
+        tool.mouse_press(_mouse(QMouseEvent.Type.MouseButtonPress), QPointF(300.0, 300.0))
+        tool.mouse_press(_mouse(QMouseEvent.Type.MouseButtonPress), QPointF(700.0, 500.0))
+        tool._finish_polyline()
+
+
+def test_every_registered_shape_tool_draws_its_object_through_create_object(
+    qtbot: Any,
+) -> None:
+    """#1258 review P0: every (tool, object_type) pair CanvasView registers works.
+
+    The Garden Bed PolygonTool was silently broken because its GARDEN_BED polygon
+    form was refused by creates.build_create_dict; a single HOUSE polygon test could
+    not see it. Driving every registered shape tool catches that class of breakage,
+    and each draw is exactly one undo step that one undo removes completely.
+    """
+    scene, view, manager, _ctx, _project = _canvas(qtbot)
+    shape_tools = [
+        tool
+        for tool in view.tool_manager._tools.values()
+        if isinstance(tool, _SHAPE_TOOL_CLASSES)
+    ]
+    unhandled = [
+        (type(tool).__name__, getattr(tool, "_object_type", None))
+        for tool in view.tool_manager._tools.values()
+        if getattr(tool, "_object_type", None) is not None and tool not in shape_tools
+    ]
+    assert unhandled == [], f"a registered object tool kind is not driven by this test: {unhandled}"
+    assert len(shape_tools) >= 40, f"only {len(shape_tools)} registered shape tools found"
+
+    for tool in shape_tools:
+        object_type = tool._object_type
+        before = len(
+            [i for i in scene.items() if getattr(i, "object_type", None) == object_type]
+        )
+        depth = manager.undo_depth
+        _drive_registered_tool(tool)
+        assert manager.undo_depth == depth + 1, (
+            f"{type(tool).__name__}({object_type.name}) did not make exactly one undo step"
+        )
+        after = [
+            i for i in scene.items() if getattr(i, "object_type", None) == object_type
+        ]
+        assert len(after) == before + 1, (
+            f"{type(tool).__name__}({object_type.name}) created {len(after) - before} objects"
+        )
+        manager.undo()
+        assert manager.undo_depth == depth
+        assert not [
+            i for i in scene.items() if getattr(i, "object_type", None) == object_type
+        ], f"one undo did not remove the {object_type.name} drawn by {type(tool).__name__}"
+
+
+def test_a_shape_that_cannot_be_built_reports_instead_of_dropping_silently(
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1258 review P1: a ValueError from create_object is shown, not swallowed."""
+    scene, view, manager, _ctx, _project = _canvas(qtbot)
+    tool = RectangleTool(view, ObjectType.GENERIC_RECTANGLE)
+
+    def _refuse(*_args: Any, **_kwargs: Any) -> Any:
+        raise ValueError("probe: the shape is outside the plan's sanity bounds")
+
+    monkeypatch.setattr(object_ops, "create_object", _refuse)
+    said: list[str] = []
+    view.status_message.connect(said.append)
+    depth = manager.undo_depth
+    _drag(tool, QPointF(300.0, 300.0), QPointF(500.0, 450.0))
+    assert manager.undo_depth == depth
+    assert not [
+        i for i in scene.items() if getattr(i, "object_type", None) == ObjectType.GENERIC_RECTANGLE
+    ]
+    assert said and "could not draw the shape" in said[-1].lower()

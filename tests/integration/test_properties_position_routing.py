@@ -18,10 +18,23 @@ from PyQt6.QtWidgets import QDoubleSpinBox
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
-from open_garden_planner.ui.canvas.items import CircleItem, RectangleItem
+from open_garden_planner.ui.canvas.items import CircleItem, EllipseItem, RectangleItem
 from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.operations.objects import set_object_position
 from open_garden_planner.ui.panels.properties_panel import PropertiesPanel
+
+
+def _panel_spin(
+    panel: PropertiesPanel, *, prefix: str = "", suffix: str = ""
+) -> QDoubleSpinBox:
+    """The one real panel spin box with this prefix/suffix pair."""
+    matches = [
+        spin
+        for spin in panel.findChildren(QDoubleSpinBox)
+        if spin.prefix() == prefix and spin.suffix() == suffix
+    ]
+    assert len(matches) == 1, [(spin.prefix(), spin.suffix()) for spin in panel.findChildren(QDoubleSpinBox)]
+    return matches[0]
 
 
 @pytest.fixture
@@ -268,6 +281,107 @@ def test_panel_size_and_resize_object_agree_for_a_circle(ctx: OpContext, qtbot: 
     assert item.rect() == panel_rect
     assert item.pos() == panel_pos
     assert scene_frame_rect(item) == panel_frame
+
+
+def test_panel_rectangle_size_routes_through_resize_object_and_keeps_its_anchor(
+    ctx: OpContext, qtbot: Any
+) -> None:
+    """#1255 review: a rotated Rectangle's real W/H fields use resize_object(
+    panel_edit=True), keeping the panel's corner anchor and re-pinning the pivot."""
+    from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
+
+    item = RectangleItem(100.0, 200.0, 80.0, 40.0, layer_id=ctx.scene.active_layer.id)
+    ctx.scene.addItem(item)
+    apply_rotation(item, 30.0)
+    anchor_before = item.mapToScene(item.rect().topLeft())
+    panel = PropertiesPanel(command_manager=ctx.command_manager)
+    qtbot.addWidget(panel)
+    panel.set_selected_items([item])
+    w_spin = _panel_spin(panel, prefix="W: ")
+    h_spin = _panel_spin(panel, prefix="H: ")
+    depth = ctx.command_manager.undo_depth
+
+    w_spin.setValue(140.0)
+    assert item.rect().width() == pytest.approx(140.0)
+    assert item.rect().height() == pytest.approx(40.0)
+    anchor_after = item.mapToScene(item.rect().topLeft())
+    assert anchor_after.x() == pytest.approx(anchor_before.x())
+    assert anchor_after.y() == pytest.approx(anchor_before.y())
+    assert item.rotation() == pytest.approx(30.0)
+    assert item.transformOriginPoint().x() == pytest.approx(item.rect().center().x())
+    assert item.transformOriginPoint().y() == pytest.approx(item.rect().center().y())
+    assert ctx.command_manager.undo_depth == depth + 1
+    ctx.command_manager.undo()
+    assert item.rect().width() == pytest.approx(80.0)
+    assert item.transformOriginPoint().x() == pytest.approx(item.rect().center().x())
+
+    h_spin.setValue(60.0)
+    assert item.rect().height() == pytest.approx(60.0)
+    assert ctx.command_manager.undo_depth == depth + 1
+    ctx.command_manager.undo()
+    assert item.rect().height() == pytest.approx(40.0)
+
+
+def test_panel_ellipse_axes_route_through_resize_object(ctx: OpContext, qtbot: Any) -> None:
+    """#1255 review: the real semi-axis fields resize an ellipse in one undo step."""
+    item = EllipseItem(300.0, 200.0, 100.0, 80.0, layer_id=ctx.scene.active_layer.id)
+    ctx.scene.addItem(item)
+    pos_before = QPointF(item.pos())
+    panel = PropertiesPanel(command_manager=ctx.command_manager)
+    qtbot.addWidget(panel)
+    panel.set_selected_items([item])
+    rx_spin = _panel_spin(panel, prefix="X: ", suffix=" cm")
+    ry_spin = _panel_spin(panel, prefix="Y: ", suffix=" cm")
+    depth = ctx.command_manager.undo_depth
+
+    rx_spin.setValue(75.0)
+    assert item.rect().width() == pytest.approx(150.0)
+    assert item.rect().height() == pytest.approx(80.0)
+    assert item.pos() == pos_before
+    assert ctx.command_manager.undo_depth == depth + 1
+    ctx.command_manager.undo()
+    assert item.rect().width() == pytest.approx(100.0)
+
+    ry_spin.setValue(55.0)
+    assert item.rect().height() == pytest.approx(110.0)
+    assert ctx.command_manager.undo_depth == depth + 1
+    ctx.command_manager.undo()
+    assert item.rect().height() == pytest.approx(80.0)
+
+
+def test_panel_size_edit_on_a_locked_layer_refuses_and_restores_the_field(
+    ctx: OpContext, qtbot: Any
+) -> None:
+    """#1255 review: a refused Size edit pushes nothing and puts the typed value back."""
+    item = RectangleItem(100.0, 200.0, 80.0, 40.0, layer_id=ctx.scene.active_layer.id)
+    ctx.scene.addItem(item)
+    panel = PropertiesPanel(command_manager=ctx.command_manager)
+    qtbot.addWidget(panel)
+    panel.set_selected_items([item])
+    w_spin = _panel_spin(panel, prefix="W: ")
+    ctx.scene.active_layer.locked = True
+    said: list[str] = []
+    ctx.view.status_message.connect(said.append)
+    depth = ctx.command_manager.undo_depth
+
+    w_spin.setValue(130.0)
+    assert item.rect().width() == pytest.approx(80.0)
+    assert ctx.command_manager.undo_depth == depth
+    assert w_spin.value() == pytest.approx(80.0), "the refused value must not stay in the field"
+    assert said, "a refused Size edit must report why"
+    ctx.scene.active_layer.locked = False
+
+
+def test_panel_size_constrained_edit_solves_the_partner_in_one_step(
+    ctx: OpContext, qtbot: Any
+) -> None:
+    """#1255 review: the panel_edit constrained solve stays one undo step."""
+    from tests.integration.constrained_cases import run_path
+
+    observed = run_path(ctx, "panel_size", "DISTANCE", qtbot)
+    assert observed["steps"] == 1
+    assert observed["satisfied"] is True
+    assert observed["undo_restores"] is True
 
 
 def test_panel_position_edits_a_background_image_through_its_operation(

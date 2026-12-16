@@ -1405,8 +1405,10 @@ class PropertiesPanel(QWidget):
             diameter_spin.setButtonSymbols(QDoubleSpinBox.ButtonSymbols.UpDownArrows)
             diameter_spin.setAlignment(Qt.AlignmentFlag.AlignRight)
             diameter_spin.setValue(item.radius * 2)
-            diameter_spin.valueChanged.connect(
-                lambda val: self._on_dimension_changed(item, 'circle_diameter', val)
+            bind_signal(
+                diameter_spin.valueChanged,
+                lambda val: self._on_dimension_changed(item, 'circle_diameter', val),
+                op="resize_object",
             )
             self._form_layout.addRow(self.tr("Diameter:"), diameter_spin)
             self._register_refresh(
@@ -1441,11 +1443,15 @@ class PropertiesPanel(QWidget):
             h_spin.setValue(rect.height())
             size_layout.addWidget(h_spin)
 
-            w_spin.valueChanged.connect(
-                lambda _: self._on_dimension_changed(item, 'rect_size', None, w_spin, h_spin)
+            bind_signal(
+                w_spin.valueChanged,
+                lambda _: self._on_dimension_changed(item, 'rect_size', None, w_spin, h_spin),
+                op="resize_object",
             )
-            h_spin.valueChanged.connect(
-                lambda _: self._on_dimension_changed(item, 'rect_size', None, w_spin, h_spin)
+            bind_signal(
+                h_spin.valueChanged,
+                lambda _: self._on_dimension_changed(item, 'rect_size', None, w_spin, h_spin),
+                op="resize_object",
             )
 
             size_widget = QWidget()
@@ -1489,11 +1495,15 @@ class PropertiesPanel(QWidget):
             ry_spin.setValue(rect.height() / 2)
             axes_layout.addWidget(ry_spin)
 
-            rx_spin.valueChanged.connect(
-                lambda _: self._on_dimension_changed(item, 'ellipse_axes', None, rx_spin, ry_spin)
+            bind_signal(
+                rx_spin.valueChanged,
+                lambda _: self._on_dimension_changed(item, 'ellipse_axes', None, rx_spin, ry_spin),
+                op="resize_object",
             )
-            ry_spin.valueChanged.connect(
-                lambda _: self._on_dimension_changed(item, 'ellipse_axes', None, rx_spin, ry_spin)
+            bind_signal(
+                ry_spin.valueChanged,
+                lambda _: self._on_dimension_changed(item, 'ellipse_axes', None, rx_spin, ry_spin),
+                op="resize_object",
             )
 
             axes_widget = QWidget()
