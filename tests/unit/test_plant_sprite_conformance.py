@@ -57,7 +57,7 @@ _GEN = _load_generator()
 class TestFileCoverage:
     @pytest.mark.guard
     def test_species_count(self) -> None:
-        assert len(list(SPECIES_DIR.glob("*.svg"))) == 113
+        assert len(list(SPECIES_DIR.glob("*.svg"))) == 115
 
     @pytest.mark.guard
     def test_category_count(self) -> None:

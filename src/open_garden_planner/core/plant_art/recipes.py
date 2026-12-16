@@ -6,7 +6,7 @@ features. Until Phase 17 L1.7 (#385) these tables lived in
 ``scripts/generate_plant_sprites.py`` and the 3D spike kept a copy of the
 palettes. Now there is one home:
 
-- ``scripts/generate_plant_sprites.py`` imports the tables and draws the 128 SVGs
+- ``scripts/generate_plant_sprites.py`` imports the tables and draws the 130 SVGs
   from them (its output is byte-identical to before the move; pinned by
   ``tests/unit/test_plant_sprite_conformance.py``);
 - ``core/scene3d/builders/plants.py`` reads the SAME recipe to build a plant's
@@ -31,8 +31,8 @@ the meaning of every recipe key:
 To change a plant: edit its recipe here, run the generator, commit both.
 """
 
-# ruff: noqa: C408 - dict() keyword style is deliberate: the 126-entry recipe
-# tables read far better as dict(a=..., pal=...) than as quoted-key literals.
+# ruff: noqa: C408 - dict() keyword style is deliberate: the recipe tables
+# read far better as dict(a=..., pal=...) than as quoted-key literals.
 
 from __future__ import annotations
 
@@ -119,7 +119,7 @@ FLOWERS: dict[str, tuple[str, str, str]] = {
 
 
 # --------------------------------------------------------------------------- #
-# species table — one compact recipe per species (113)
+# species table — one compact recipe per species (115)
 # --------------------------------------------------------------------------- #
 SPECIES: dict[str, Recipe] = {
     # trees
@@ -339,6 +339,16 @@ SPECIES: dict[str, Recipe] = {
                    leaf_scale=1.0, heart=False),
     "succulent": dict(a="rosette", pal="succulent", n_out=12, leaf_scale=1.0,
                       heart=False),
+    # #947: the pond-edge reed and the floating water lily (appended for the same
+    # reason: the table's order is the order the generator writes the files in).
+    # The cattail is a tall, slender clump on the shared grass archetype; the water
+    # lily is a low, spreading rosette of broad pads on the shared rosette archetype
+    # with a white flower feature, so 2D and 3D read the same recipe.
+    "cattail": dict(a="grass", pal="teal", r=42, n_out=18, leaf_scale=1.05),
+    "water_lily": dict(a="rosette", pal="crisp", r=42, n_out=9, leaf_scale=1.2,
+                       heart=False,
+                       flowers=dict(spec="white", petals=12, radius=7.5, n=3,
+                                    double=True, zone=(10, 30))),
 }
 
 # --------------------------------------------------------------------------- #

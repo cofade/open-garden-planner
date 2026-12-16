@@ -16,7 +16,7 @@ pins the move:
 - the dormant spike's palette copy still equals the shared table (until L1.10).
 
 The sprites themselves are pinned by ``test_plant_sprite_conformance.py``, which
-regenerates all 128 SVGs in memory and compares them with the shipped files.
+regenerates all 130 SVGs in memory and compares them with the shipped files.
 
 **#446 changed the rule** (a plant's name is matched as a whole name, not as a
 substring). The golden was regenerated from the new rule; the rule it replaced
@@ -150,7 +150,7 @@ def test_package_is_stdlib_only(path: Path) -> None:
 
 class TestTables:
     def test_counts(self) -> None:
-        assert len(recipes.SPECIES) == 113
+        assert len(recipes.SPECIES) == 115
         assert len(recipes.CATEGORIES) == 15
         assert len(recipes.PALETTES) == 11
         assert len(recipes.FRUITS) == 19
@@ -167,7 +167,7 @@ class TestTables:
             assert loaded == packaged and list(loaded) == list(packaged), name
         assert generator.DEFAULT_PALETTE == recipes.DEFAULT_PALETTE == "fresh"
         assert generator.HEDGE_PALETTE == recipes.HEDGE_PALETTE == "dark"
-        assert len(generator.generate_all()) == 128
+        assert len(generator.generate_all()) == 130
 
     @pytest.mark.guard
     def test_the_generator_defines_no_table_of_its_own(self) -> None:
@@ -190,7 +190,7 @@ class TestTables:
     def test_the_generator_needs_nothing_but_the_standard_library(self) -> None:
         """It was a standard-library script before the tables moved out of it, and it
         still is: with PyQt6 and numpy unimportable it loads, imports no app module,
-        and regenerates all 128 sprites without drift. (An ``import
+        and regenerates all 130 sprites without drift. (An ``import
         open_garden_planner.core.plant_art.recipes`` in it looked just as innocent:
         the package's files are stdlib-only — and importing them runs
         ``core/__init__.py``, which loads PyQt6. Review round 1.)"""
@@ -209,7 +209,7 @@ class TestTables:
         result = subprocess.run([sys.executable, "-c", code, str(SCRIPT)], capture_output=True,
                                 text=True, timeout=120, check=False)
         assert result.returncode == 0, result.stderr
-        assert result.stdout.split() == ["128", "0", "0"]
+        assert result.stdout.split() == ["130", "0", "0"]
 
     def test_every_palette_has_the_six_anchors(self) -> None:
         for name, palette in recipes.PALETTES.items():
@@ -271,7 +271,7 @@ def test_the_norway_maple_is_green_and_the_japanese_one_red() -> None:
 class TestResolution:
     def test_the_golden_covers_the_whole_sprite_set(self) -> None:
         answers = {sprite for *_rest, sprite in GOLDEN_ROWS if sprite}
-        assert len(GOLDEN_ROWS) == 1966 and len(answers) == 128
+        assert len(GOLDEN_ROWS) == 2016 and len(answers) == 130
         assert any(sprite is None for *_rest, sprite in GOLDEN_ROWS)
 
     @pytest.mark.parametrize("available", [None, _file_exists, resolve.has_recipe],
@@ -279,7 +279,7 @@ class TestResolution:
     def test_resolve_sprite_answers_the_golden(self, available) -> None:
         """Held to the golden's answers — whichever way availability is asked: the
         2D renderer asks for a file, the 3D builder for a recipe, and the two sets
-        are the same 128 names."""
+        are the same 130 names."""
         wrong = []
         for species, kind, category, expected in GOLDEN_ROWS:
             sprite = resolve_sprite(kind, species, category, available=available)
@@ -295,7 +295,7 @@ class TestResolution:
         exactly the committed rows."""
         script = _load_golden_script()
         assert script.golden_text() == GOLDEN.read_text(encoding="utf-8")
-        assert len(script.cases()) == len(GOLDEN_ROWS) == 1966
+        assert len(script.cases()) == len(GOLDEN_ROWS) == 2016
 
     def test_a_false_friend_of_a_culm_is_not_a_culm(self) -> None:
         """#967: a bare "bamboo" key drew Nandina and Dracaena as culms (rule 2).
@@ -738,7 +738,7 @@ class TestTheNameIsMatchedAsAWholeName:
     @pytest.mark.guard
     def test_the_rule_changes_nothing_else_in_the_bundled_data(self) -> None:
         """The blast radius, measured rather than asserted: of the bundled
-        species' 164 names, the new rule changes the melon (drawn as an eggplant) and the legacy
+        species' 166 names, the new rule changes the melon (drawn as an eggplant) and the legacy
         substring hits of the Arizona set (Prickly Pear and Cowpea drawn as a pea, Roselle as a rose),
         which was drawn as an eggplant — in all three plant kinds; the exact
         category aliases change three more, each drawn with its category's look
@@ -786,16 +786,18 @@ class TestTheNameIsMatchedAsAWholeName:
 
     @pytest.mark.guard
     def test_the_change_is_small_and_measured(self) -> None:
-        """114 of the golden's 1,966 answers change, and 72 distinct
+        """116 of the golden's 2,016 answers change, and 73 distinct
         (name, before, after) triples are involved: 80 / 41 until #940 added its five species —
         the two category aliases, the new sprites' own file stems, and "palm",
         which the old substring rule would draw as the Japanese maple (it is
-        inside "acer palmatum"). The number is pinned so that a later change to the rule is a
-        deliberate act with a visible number attached."""
+        inside "acer palmatum") — and #947's ``water_lily`` stem, which the old
+        substring rule drew as the true lily ("lily" is inside it). The number is
+        pinned so that a later change to the rule is a deliberate act with a visible
+        number attached."""
         script = _load_golden_script()
         rows = script.legacy_diff()
-        assert len(rows) == 114
-        assert len({(name, was, now) for name, _kind, _cat, was, now in rows}) == 72
+        assert len(rows) == 116
+        assert len({(name, was, now) for name, _kind, _cat, was, now in rows}) == 73
 
     def test_recipe_for_and_resolve_recipe(self) -> None:
         assert recipe_for(SpriteRef("species", "tomato")) is recipes.SPECIES["tomato"]
@@ -812,7 +814,7 @@ class TestTheNameIsMatchedAsAWholeName:
         from open_garden_planner.core.object_types import ObjectType
 
         plants = json.loads(BUNDLED.read_text(encoding="utf-8"))["plants"]
-        assert len(plants) == 164
+        assert len(plants) == 166
         species_sprites = 0
         for record in plants:
             name = record["common_name"]
@@ -825,7 +827,7 @@ class TestTheNameIsMatchedAsAWholeName:
                 assert path is not None
                 assert (path.parent.name, path.stem) == (sprite.group, sprite.name), name
             species_sprites += resolved[0].group == "species"
-        assert species_sprites == 118  # the other 46 take a category recipe
+        assert species_sprites == 120  # the other 46 take a category recipe
 
 
 class TestTraits3D:
@@ -877,7 +879,7 @@ class TestTraits3D:
         assert allowed_2d_hexes >= BARK_COLORS
 
         all_traits = [*SPECIES_TRAITS.values(), *CATEGORY_TRAITS.values()]
-        assert len(all_traits) == 128
+        assert len(all_traits) == 130
         for t in all_traits:
             assert t.crown.shape in CROWN_SHAPES, t.sprite
             assert 0.0 <= t.crown.trunk_share <= 0.78, t.sprite

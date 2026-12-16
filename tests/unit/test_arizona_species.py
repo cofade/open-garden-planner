@@ -30,7 +30,7 @@ TAG = "arizona_lower_desert"
 COUNT = 41
 #: The one record the USDA PLANTS checklist does not list (a garden cactus native to Mexico).
 NO_USDA_SYMBOL = "Echinocactus grusonii"
-#: Keys only these records carry (the older 123 records never have them).
+#: Keys only these records carry (the older 125 records never have them).
 ARIZONA_ONLY_KEYS = ("regions", "uncertain_fields", "notes")
 #: The eight calendar fields: weeks relative to the record's frost anchor.
 CALENDAR_FIELDS = (
@@ -67,8 +67,8 @@ def test_arizona_set_size() -> None:
     assert len(_arizona()) == COUNT
 
 
-def test_the_bundled_catalogue_has_164_records() -> None:
-    assert len(get_species_db()) == 164
+def test_the_bundled_catalogue_has_166_records() -> None:
+    assert len(get_species_db()) == 166
 
 
 def test_reviewed_arizona_calendar_partition() -> None:

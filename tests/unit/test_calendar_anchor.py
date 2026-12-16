@@ -51,12 +51,12 @@ _DATA = (
 GOLDEN_LAST_FROST = datetime.date(2026, 4, 15)
 GOLDEN_FIRST_FROST = datetime.date(2026, 10, 15)
 #: sha256 over the sorted JSON of every bundled record without an ``anchor`` key
-#: (161 records: the 123 pre-existing non-regional records plus the 38 Arizona
+#: (163 records: the 125 pre-existing non-regional records plus the 38 Arizona
 #: lower-desert records left calendar-less and without an anchor; 64 records carry
 #: 190 windows, the rest none). The three re-anchored Arizona records declare an
 #: explicit anchor and are pinned by TestReanchoredArizonaCalendars instead. An absent
 #: ``anchor`` must keep reproducing this digest byte for byte.
-GOLDEN_WINDOWS_SHA256 = "0da706a3ab2266573909ae44be09f9009ad7589507f41a7870afb3e05dffe18d"
+GOLDEN_WINDOWS_SHA256 = "e76e90cf24c0bbb070ae03532eef64a839f43004e5729782fec93aca29d9d27f"
 _CALENDAR_DEFS = (
     ("indoor_sow", "indoor_sow_start", "indoor_sow_end"),
     ("direct_sow", "direct_sow_start", "direct_sow_end"),
@@ -134,7 +134,7 @@ class TestGoldenCalendarDates:
         )
         # The whole no-anchor catalogue is in the digest, not only the non-regional
         # records: the 38 calendar-less Arizona records are included too.
-        assert len(without_anchor) == 161
+        assert len(without_anchor) == 163
         assert sum(1 for r in without_anchor if r.get("regions")) == 38
         for rec in without_anchor:
             species = PlantSpeciesData.from_dict(rec)
