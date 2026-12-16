@@ -274,7 +274,8 @@ class SeedViabilityDB:
 class SeedInventoryStore:
     """Manages the user's global seed inventory (cross-project).
 
-    Packets are stored as a list in ``get_app_data_dir()/seed_inventory.json``.
+    Packets are stored as a list in ``<library>/seed_inventory.json``, i.e.
+    ``<Documents>/Open Garden Planner/Library/seed_inventory.json`` (#767).
     The store is not a singleton — callers obtain a fresh instance via
     ``get_seed_inventory()`` which caches it at module level.
     """
@@ -340,9 +341,9 @@ def get_seed_inventory() -> SeedInventoryStore:
     """Return the application-wide seed inventory (loaded lazily)."""
     global _store
     if _store is None:
-        from open_garden_planner.models.storage_paths import get_app_data_dir
+        from open_garden_planner.models import storage_paths
 
-        _store = SeedInventoryStore(get_app_data_dir() / SeedInventoryStore.FILENAME)
+        _store = SeedInventoryStore(storage_paths.get_library_dir() / SeedInventoryStore.FILENAME)
     return _store
 
 

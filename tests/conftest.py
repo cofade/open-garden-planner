@@ -168,6 +168,13 @@ _isolation_spec.loader.exec_module(_script_isolation)
 REDIRECTED_QT_LOCATIONS = _script_isolation.redirect_qt_locations(TEST_DATA_ROOT)
 assert REDIRECTED_QT_LOCATIONS and _QStandardPaths.writableLocation.__name__ == "writable_location"
 
+# The library's Documents lookup delegates to ``config.paths.get_documents_dir`` when
+# that module is loaded (#767). Import it after the Qt location redirection above so
+# every store built without an application still resolves inside TEST_DATA_ROOT.
+importlib.import_module("open_garden_planner.config.paths")
+_paths_module = sys.modules["open_garden_planner.config.paths"]
+assert str(_paths_module.get_documents_dir()).startswith(str(TEST_DATA_ROOT))
+
 
 @pytest.fixture(autouse=True, scope="session")
 def isolate_qsettings():

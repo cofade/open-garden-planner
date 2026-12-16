@@ -243,8 +243,81 @@ def _run_selftest(log: "RenderLog | None" = None) -> int:
     if not _selftest_gallery():
         ok = False
 
+    # --- Installed-package update probe (#767, optional) -----------------
+    if not _selftest_install_probe(log):
+        ok = False
+
     print("SELFTEST:", "PASS" if ok else "FAIL")
     return 0 if ok else 1
+
+
+#: Environment values of the installed-package update measurement (#767). When set, the
+#: frozen package's ``--selftest`` writes or verifies one QSettings value and one seed
+#: inventory packet, so an MSIX update run can prove both survived (#767, ADR-073).
+SELFTEST_PROBE_WRITE_ENV = "OGP_SELFTEST_PROBE_WRITE"
+SELFTEST_PROBE_VERIFY_ENV = "OGP_SELFTEST_PROBE_VERIFY"
+SELFTEST_PROBE_SETTINGS_KEY = "selftest/msix_update_probe"
+SELFTEST_PROBE_PACKET_ID = "msix-update-probe"
+
+
+def _selftest_install_probe(log: "RenderLog | None" = None) -> bool:
+    """Write or verify the setting and library packet of the MSIX update measurement.
+
+    Does nothing unless ``OGP_SELFTEST_PROBE_WRITE`` or ``OGP_SELFTEST_PROBE_VERIFY`` is
+    set, so an ordinary ``--selftest`` never touches the owner's settings or library.
+    """
+    import os
+
+    write_value = os.environ.get(SELFTEST_PROBE_WRITE_ENV, "").strip()
+    verify_value = os.environ.get(SELFTEST_PROBE_VERIFY_ENV, "").strip()
+    if not write_value and not verify_value:
+        return True
+    try:
+        from open_garden_planner.app.settings import create_qsettings
+        from open_garden_planner.models import storage_paths
+        from open_garden_planner.services.library_transfer import (
+            update_probe_packet_matches,
+            write_update_probe_packet,
+        )
+
+        settings = create_qsettings()
+        library_dir = storage_paths.get_library_dir()
+        if write_value:
+            settings.setValue(SELFTEST_PROBE_SETTINGS_KEY, write_value)
+            settings.sync()
+            if settings.value(SELFTEST_PROBE_SETTINGS_KEY) != write_value:
+                raise AssertionError("the settings probe value was not stored")
+            write_update_probe_packet(
+                library_dir, SELFTEST_PROBE_PACKET_ID, write_value
+            )
+            if not update_probe_packet_matches(
+                library_dir, SELFTEST_PROBE_PACKET_ID, write_value
+            ):
+                raise AssertionError("the library probe packet was not stored")
+        if verify_value:
+            stored = settings.value(SELFTEST_PROBE_SETTINGS_KEY)
+            if stored != verify_value:
+                raise AssertionError(
+                    f"the settings probe value is {stored!r}, expected {verify_value!r}"
+                )
+            if not update_probe_packet_matches(
+                library_dir, SELFTEST_PROBE_PACKET_ID, verify_value
+            ):
+                raise AssertionError("the library probe packet is missing after the update")
+        mode = []
+        if write_value:
+            mode.append(f"wrote {write_value!r}")
+        if verify_value:
+            mode.append(f"verified {verify_value!r}")
+        if log is not None:
+            log("selftest_install_probe", ok=True, mode="; ".join(mode))
+        print(f"  OK   installed-package update probe ({'; '.join(mode)})")
+        return True
+    except Exception as exc:
+        if log is not None:
+            log("selftest_install_probe", ok=False, error=repr(exc))
+        print(f"  FAIL installed-package update probe -> {exc!r}")
+        return False
 
 
 def _name_application_for_selftest() -> None:

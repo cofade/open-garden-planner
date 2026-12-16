@@ -39,6 +39,7 @@ from open_garden_planner.core.object_types import ObjectType
 # Imported while this module is collected — before any QApplication exists, which
 # ``main`` insists on (it imports QtWebEngineWidgets).
 from open_garden_planner.main import _write_crash_log
+from open_garden_planner.models import storage_paths
 from open_garden_planner.models.plant_data import PlantSpeciesData
 from open_garden_planner.services import plant_library as library_module
 from tests.conftest import (
@@ -194,10 +195,9 @@ class TestTheRedirectionMechanismItself:
         hand, on the modules that bound the name with ``from … import``."""
         import sys
 
-        from open_garden_planner.services import companion_planting_service, weather_service
+        from open_garden_planner.services import weather_service
 
         original = library_module.get_app_data_dir
-        assert companion_planting_service.get_app_data_dir is original
         assert weather_service.get_app_data_dir is original
         modules = tuple(module for module in list(sys.modules.values())
                         if getattr(module, "__name__", "").startswith("open_garden_planner")
@@ -209,8 +209,10 @@ class TestTheRedirectionMechanismItself:
         for module in modules:
             assert module.get_app_data_dir is not original
             assert module.get_app_data_dir() == tmp_path / "mac" / "OpenGardenPlanner"
-        assert (tmp_path / "mac" / "OpenGardenPlanner").is_dir()
-        assert library_module.PlantLibrary()._library_path.parent == tmp_path / "mac" / "OpenGardenPlanner"
+        assert (
+            library_module.PlantLibrary()._library_path.parent
+            == storage_paths.get_library_dir()
+        )
 
     def test_the_locations_qt_hands_out(self) -> None:
         """The crash log, ``app.log``, the caches and the default project folder
@@ -304,7 +306,7 @@ class TestNothingReachesTheRealDirectory:
             "custom plants": library_module.get_plant_library()._library_path,
             "plant lists": plant_lists.get_plant_list_store().path,
             "seed inventory": seed_inventory.get_seed_inventory()._path,
-            "companion rules": (companion_planting_service.get_app_data_dir()
+            "companion rules": (storage_paths.get_library_dir()
                                 / companion_planting_service._CUSTOM_RULES_FILENAME),
             "weather cache": WeatherService()._cache_path(52.5, 13.4),
         }
@@ -347,7 +349,7 @@ class TestNothingReachesTheRealDirectory:
         window.close()
 
         # what was saved is where a test's data belongs …
-        data_dir = library_module.get_app_data_dir()
+        data_dir = storage_paths.get_library_dir()
         assert under(data_dir, TEST_DATA_ROOT)
         saved = json.loads((data_dir / "custom_plants.json").read_text(encoding="utf-8"))
         assert [plant["scientific_name"] for plant in saved["plants"].values()].count("Juglans regia") >= 1
@@ -371,8 +373,9 @@ class TestNothingReachesTheRealDirectory:
         the 207 Walnuts is seen — a directory created, a temporary file opened for
         writing and replaced atomically by custom_plants.json."""
         pretend = tmp_path / "pretend-real"
-        monkeypatch.setenv("APPDATA", str(pretend))
-        monkeypatch.setenv("XDG_DATA_HOME", str(pretend))
+        monkeypatch.setattr(
+            storage_paths, "get_library_dir", lambda: pretend / "OpenGardenPlanner"
+        )
         monkeypatch.setattr(library_module, "_library_instance", None)
         library = library_module.get_plant_library()
         library.add_plant(PlantSpeciesData(scientific_name="Juglans regia", common_name="Walnut"))

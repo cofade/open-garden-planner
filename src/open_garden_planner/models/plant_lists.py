@@ -205,9 +205,9 @@ class PlantList:
 class PlantListStore(QObject):
     """Persistent storage for plant lists and favourites.
 
-    Persists to ``<app-data>/plant_lists.json`` using same-directory
-    atomic writes (temp file + ``os.replace``) to prevent corruption.
-    The ``favorites`` list is reserved and always present.
+    Persists to ``<Documents>/Open Garden Planner/Library/plant_lists.json`` (#767)
+    using same-directory atomic writes (temp file + ``os.replace``) to prevent
+    corruption. The ``favorites`` list is reserved and always present.
     """
 
     changed = pyqtSignal()
@@ -218,9 +218,9 @@ class PlantListStore(QObject):
     def __init__(self, storage_path: Path | None = None) -> None:
         super().__init__()
         if storage_path is None:
-            from open_garden_planner.services.plant_library import get_app_data_dir
+            from open_garden_planner.models import storage_paths
 
-            self._path = get_app_data_dir() / self.FILENAME
+            self._path = storage_paths.get_library_dir() / self.FILENAME
         else:
             self._path = storage_path
 
@@ -599,6 +599,60 @@ class PlantListStore(QObject):
             self._lists[imported.id] = imported
             self.save()
         return imported
+
+    def _merge_imported_lists(self, incoming: list[PlantList]) -> tuple[int, int]:
+        """Merge validated library-export lists: keep existing ids and entries.
+
+        Private: the library import operation in ``ui/operations/libraries.py`` is the
+        one caller. A new list is added with its entries. A list whose id already exists
+        is kept (name and description unchanged) and only entries with a new id and a
+        new species key are appended, so the reserved favourites list receives its
+        starred species while existing entries stay. Returns ``(lists_added,
+        lists_skipped)``. Saves once; an ``OSError`` restores memory.
+        """
+        added = 0
+        skipped = 0
+        changed = False
+        snapshot = copy.deepcopy(self._lists)
+        existing_entry_ids = {
+            entry.id for plant_list in self._lists.values() for entry in plant_list.entries
+        }
+        try:
+            for imported in incoming:
+                existing = self._lists.get(imported.id)
+                if existing is None:
+                    new_list = PlantList(
+                        id=imported.id,
+                        name=imported.name,
+                        description=imported.description,
+                        entries=[],
+                    )
+                    seen_keys: set[str] = set()
+                    for entry in imported.entries:
+                        if entry.id in existing_entry_ids or entry.species_key in seen_keys:
+                            continue
+                        new_list.entries.append(copy.deepcopy(entry))
+                        existing_entry_ids.add(entry.id)
+                        seen_keys.add(entry.species_key)
+                    self._lists[new_list.id] = new_list
+                    added += 1
+                    changed = True
+                else:
+                    skipped += 1
+                    seen_keys = {entry.species_key for entry in existing.entries}
+                    for entry in imported.entries:
+                        if entry.id in existing_entry_ids or entry.species_key in seen_keys:
+                            continue
+                        existing.entries.append(copy.deepcopy(entry))
+                        existing_entry_ids.add(entry.id)
+                        seen_keys.add(entry.species_key)
+                        changed = True
+            if changed:
+                self.save()
+        except OSError:
+            self._lists = snapshot
+            raise
+        return added, skipped
 
 
 # ── Global store accessor ─────────────────────────────────────────────────────

@@ -11,9 +11,9 @@ from open_garden_planner.core.templates import BUNDLED_EXAMPLES
 
 
 def user_templates_dir() -> Path:
-    from open_garden_planner.services.plant_library import get_app_data_dir
+    from open_garden_planner.models import storage_paths
 
-    path = get_app_data_dir() / "templates"
+    path = storage_paths.get_library_dir() / "templates"
     path.mkdir(parents=True, exist_ok=True)
     return path
 

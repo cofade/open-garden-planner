@@ -270,7 +270,7 @@ def create_plant_list(ctx: OpContext, *, name: str, description: str = "") -> di
         raise OperationRefused(
             "write_failed",
             f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
-        ) from None
+        ) from error
     return {"action": "create_plant_list", "list_id": created.id, "detail": ""}
 
 
@@ -300,7 +300,7 @@ def rename_plant_list(ctx: OpContext, *, list_id: str, name: str) -> dict[str, A
         raise OperationRefused(
             "write_failed",
             f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
-        ) from None
+        ) from error
     return {"action": "rename_plant_list", "list_id": found.id, "detail": ""}
 
 
@@ -325,7 +325,7 @@ def delete_plant_list(ctx: OpContext, *, list_id: str) -> dict[str, Any]:
         raise OperationRefused(
             "write_failed",
             f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
-        ) from None
+        ) from error
     return {"action": "delete_plant_list", "list_id": found.id, "detail": ""}
 
 
@@ -388,7 +388,7 @@ def add_plant_list_entry(
         raise OperationRefused(
             "write_failed",
             f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
-        ) from None
+        ) from error
     if entry is None:
         raise OperationRefused("unknown_list", f"No plant list has the id {list_id!r}.")
     return {"action": "add_plant_list_entry", "list_id": found.id, "entry_id": entry.id, "detail": ""}
@@ -470,7 +470,7 @@ def update_plant_list_entry(
         raise OperationRefused(
             "write_failed",
             f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
-        ) from None
+        ) from error
     final_list = target.id if target is not None else found.id
     return {
         "action": "update_plant_list_entry",
@@ -495,7 +495,7 @@ def remove_plant_list_entry(ctx: OpContext, *, list_id: str, entry_id: str) -> d
         raise OperationRefused(
             "write_failed",
             f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
-        ) from None
+        ) from error
     return {"action": "remove_plant_list_entry", "list_id": found.id, "entry_id": entry.id,
             "detail": ""}
 
@@ -560,7 +560,7 @@ def set_favorite(
         raise OperationRefused(
             "write_failed",
             f"Could not save plant lists. Check that the folder is writable ({type(error).__name__}).",
-        ) from None
+        ) from error
     return {"action": "set_favorite", "list_id": store.FAVORITES_ID,
             "detail": "favourite" if result else "not a favourite"}
 
@@ -599,7 +599,7 @@ def import_plant_list(
         raise OperationRefused(
             "write_failed",
             f"Could not save plant lists. Check that the folder is writable ({type(exc).__name__}).",
-        ) from None
+        ) from exc
     except Exception as exc:  # untrusted input (invariant 14): any failure is a refusal
         # A failure after the list was inserted must not leave it behind in memory.
         for added in [pl for pl in store.all_lists() if pl.id not in before]:
@@ -807,7 +807,7 @@ def save_seed_packet(
             "save_failed",
             f"The seed inventory could not be written to disk ({exc.__class__.__name__}); "
             "nothing was changed.",
-        ) from None
+        ) from exc
     ctx.refresh_seed_inventory()
     return {"action": "save_seed_packet", "packet_id": packet.id,
             "detail": "added" if existing is None else "changed"}
@@ -839,7 +839,7 @@ def delete_seed_packet(ctx: OpContext, *, packet_id: str) -> dict[str, Any]:
             "save_failed",
             f"The seed inventory could not be written to disk ({exc.__class__.__name__}); "
             "nothing was changed.",
-        ) from None
+        ) from exc
     ctx.refresh_seed_inventory()
     return {"action": "delete_seed_packet", "packet_id": existing.id,
             "detail": f"{linked} plant(s) in the open plan still name this packet"}
@@ -1131,6 +1131,7 @@ def save_custom_plant(
     # what a rollback must put back, not delete.
     prior = existing or (library.get_plant(plant.source_id) if plant.source_id else None)
     new_id = plant_id or plant.source_id
+    save_error: Exception | None = None
     try:
         if existing is None:
             new_id = library.add_plant(plant)
@@ -1142,10 +1143,11 @@ def save_custom_plant(
         # record must not make an honest write look lost.
         wanted = json.loads(json.dumps(stored.to_dict())) if stored is not None else None
         lost = stored is None or library.stored_record(new_id) != wanted
-    except Exception:
+    except Exception as error:
         # An OSError the library swallowed shows as ``lost`` above; a record that cannot be
         # written as JSON raises here, and is just as unsaved.
         lost = True
+        save_error = error
     if lost:
         if prior is not None:
             library.add_plant(prior)
@@ -1154,7 +1156,7 @@ def save_custom_plant(
         raise OperationRefused(
             "save_failed",
             "The custom plant could not be written to disk; nothing was changed.",
-        )
+        ) from save_error
     ctx.refresh_custom_plants()
     return {"action": "save_custom_plant", "plant_id": new_id,
             "detail": "added" if existing is None else "changed"}
@@ -1452,3 +1454,280 @@ def delete_custom_plant(ctx: OpContext, *, plant_id: str) -> dict[str, Any]:
         )
     ctx.refresh_custom_plants()
     return {"action": "delete_custom_plant", "plant_id": plant_id, "detail": ""}
+# -- export / import of the whole user library (#767) ----------------------------------
+
+#: Default file name of an exported user library.
+LIBRARY_DEFAULT_EXPORT_FILENAME = "Open Garden Planner Library.ogplib"
+#: Suffix of a library archive.
+LIBRARY_SUFFIX = ".ogplib"
+
+#: Refusal codes ``export_library`` raises (the File menu maps them to translated text).
+LIBRARY_EXPORT_CODES = frozenset({
+    "invalid_path", "network_path", "bad_path", "write_failed",
+})
+#: Refusal codes ``import_library`` raises.
+LIBRARY_IMPORT_CODES = frozenset({
+    "path_required", "no_such_file", "not_a_file", "bad_path", "invalid_path",
+    "network_path", "not_a_library", "library_too_large", "library_unsupported_version",
+    "library_invalid", "write_failed",
+})
+
+#: Why exporting a library pushes no undo step.
+LIBRARY_EXPORT_REASON = "It writes a .ogplib file to disk and does not change the plan or the library."
+#: Why importing a library pushes no undo step.
+LIBRARY_IMPORT_REASON = (
+    "It merges an exported library file into the app-wide libraries, which are not part "
+    "of the plan and are not on the undo stack."
+)
+
+
+def _library_path_error(error: Exception) -> OperationRefused:
+    """A path refusal from ``services.agent.paths`` as an ``OperationRefused``."""
+    code = getattr(error, "code", "bad_path")
+    return OperationRefused(code, str(error))
+
+
+@operation(domain="libraries", effect="file", gate="write_token", undo="not_undoable",
+           reason=LIBRARY_EXPORT_REASON)
+def export_library(ctx: OpContext, *, file_path: str | None = None) -> dict[str, Any]:
+    """Export the user-authored library as one ``.ogplib`` archive (File > Export library).
+
+    Includes custom plants, seed packets, custom companion rules, guild templates, plan
+    templates and plant lists. Settings, caches, logs and plans are not included.
+    ``file_path`` is the archive path (the ``.ogplib`` suffix is applied when omitted);
+    with ``None`` a default name is used next to the open plan, or in Documents.
+    Writes a file only; the stores and the plan are unchanged.
+    """
+    import logging
+    from pathlib import Path as _Path
+
+    from open_garden_planner.services.agent.exports import ExportRefused, resolve_export_path
+    from open_garden_planner.services.library_transfer import (
+        CompanionRuleRecord,
+        write_library_archive,
+    )
+    from open_garden_planner.services.update_checker import get_current_version
+
+    try:
+        resolved = resolve_export_path(
+            file_path if isinstance(file_path, str) or file_path is None else str(file_path),
+            default_filename=LIBRARY_DEFAULT_EXPORT_FILENAME,
+            suffix=LIBRARY_SUFFIX,
+            project_manager=ctx.project_manager,
+        )
+    except ExportRefused as error:
+        raise _library_path_error(error) from None
+    except ValueError as error:
+        raise OperationRefused("bad_path", str(error)) from None
+
+    plants = dict(ctx.plant_library.get_all_plants())
+    packets = list(ctx.seed_inventory.all())
+    rules = [
+        CompanionRuleRecord(
+            rule.plant_a, rule.plant_b, rule.type, rule.reason, rule.reason_de
+        )
+        for rule in ctx.companion_service.get_custom_rules()
+    ]
+    guild_library = ctx.guild_library()
+    guilds = [
+        guild_library.templates[template_id]
+        for template_id in sorted(guild_library.user_paths)
+        if template_id in guild_library.templates
+    ]
+    plan_templates: dict[str, dict[str, Any]] = {}
+    try:
+        from open_garden_planner.core.plan_io import read_plan
+        from open_garden_planner.services.example_library import user_templates_dir
+
+        templates_dir = user_templates_dir()
+        for path in sorted(templates_dir.glob("*.ogp"), key=lambda item: item.name.casefold()):
+            if path.is_file():
+                try:
+                    plan_templates[path.name] = read_plan(path)
+                except Exception as error:  # one unreadable template must not block the export
+                    logging.getLogger(__name__).warning(
+                        "Skipping unreadable plan template %s in library export: %s",
+                        _Path(path).name, error,
+                    )
+    except OSError as error:
+        raise OperationRefused(
+            "write_failed", f"The library could not be written: {error}"
+        ) from error
+    plant_lists = list(ctx.plant_list_store.all_lists())
+    try:
+        counts = write_library_archive(
+            resolved,
+            plants=plants,
+            packets=packets,
+            rules=rules,
+            guild_templates=guilds,
+            plan_templates=plan_templates,
+            plant_lists=plant_lists,
+            app_version=get_current_version(),
+        )
+    except OSError as error:
+        raise OperationRefused(
+            "write_failed", f"The library could not be written: {error}"
+        ) from error
+    return {
+        "file_path": str(resolved),
+        "format": "ogplib",
+        "counts": counts,
+    }
+
+
+def _merge_plant_lists(ctx: OpContext, archive: Any) -> tuple[int, int]:
+    return ctx.plant_list_store._merge_imported_lists(archive.plant_lists)
+
+
+@operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",
+           reason=LIBRARY_IMPORT_REASON)
+def import_library(ctx: OpContext, *, file_path: str) -> dict[str, Any]:
+    """Merge a ``.ogplib`` library archive (File > Import library) into the user's library.
+
+    The whole archive is validated before anything is written. Import merges and never
+    replaces: every existing entry is kept and an imported entry whose id already exists
+    is skipped (companion rules by plant pair, plan templates by file name). Returns the
+    number added and skipped per store. Not an undo step: the libraries are not part of
+    the plan; a call that adds nothing writes nothing.
+    """
+    import contextlib
+    import logging
+
+    from open_garden_planner.services.agent.exports import ExportRefused, resolve_input_path
+    from open_garden_planner.services.library_transfer import (
+        STORE_KEYS,
+        LibraryArchiveError,
+        read_library_archive,
+    )
+
+    raw_path = file_path if isinstance(file_path, str) else ""
+    try:
+        resolved = resolve_input_path(raw_path, project_manager=ctx.project_manager)
+    except ExportRefused as error:
+        raise _library_path_error(error) from None
+    except ValueError as error:
+        raise OperationRefused("bad_path", str(error)) from None
+    try:
+        archive = read_library_archive(resolved)
+    except LibraryArchiveError as error:
+        raise OperationRefused(error.code, str(error)) from None
+    except OSError as error:
+        raise OperationRefused(
+            "library_invalid",
+            f"The library file could not be read ({type(error).__name__}).",
+        ) from error
+
+    added = dict.fromkeys(STORE_KEYS, 0)
+    skipped = dict.fromkeys(STORE_KEYS, 0)
+    try:
+        # Custom plants: one atomic save for all newly added records.
+        a, s = ctx.plant_library._merge_imported_plants(archive.custom_plants)
+        added["custom_plants"], skipped["custom_plants"] = a, s
+
+        # Seed inventory.
+        seed_store = ctx.seed_inventory
+        new_packets = []
+        for packet in archive.seed_packets:
+            if seed_store.get(packet.id) is not None:
+                skipped["seed_inventory"] += 1
+            else:
+                seed_store.add(packet)
+                new_packets.append(packet)
+                added["seed_inventory"] += 1
+        if new_packets:
+            try:
+                seed_store.save()
+            except OSError:
+                for packet in new_packets:
+                    seed_store.remove(packet.id)
+                raise
+
+        # Custom companion rules (same plant pair kept, including reverse direction).
+        rule_dicts = [
+            {
+                "plant_a": rule.plant_a,
+                "plant_b": rule.plant_b,
+                "type": rule.type,
+                "reason": rule.reason,
+                "reason_de": rule.reason_de,
+            }
+            for rule in archive.companion_rules
+        ]
+        a, s = ctx.companion_service._merge_imported_rules(rule_dicts)
+        added["companion_rules"], skipped["companion_rules"] = a, s
+
+        # User guild templates (bundled and existing user ids are kept).
+        guild_library = ctx.guild_library()
+        existing_guild_ids = set(guild_library.templates) | set(guild_library.user_paths)
+        created_guild_files = []
+        try:
+            for template in archive.guild_templates:
+                if template.id in existing_guild_ids:
+                    skipped["guild_templates"] += 1
+                    continue
+                created = guild_library.save(template)
+                created_guild_files.append(created)
+                existing_guild_ids.add(template.id)
+                added["guild_templates"] += 1
+        except OSError:
+            for path in created_guild_files:
+                with contextlib.suppress(OSError):
+                    path.unlink()
+            with contextlib.suppress(Exception):
+                guild_library.reload()
+            raise
+
+        # User plan templates (existing file names are kept).
+        from open_garden_planner.core.plan_io import write_plan
+        from open_garden_planner.services.example_library import user_templates_dir
+
+        templates_dir = user_templates_dir()
+        existing_names = {
+            path.name.casefold()
+            for path in templates_dir.glob("*.ogp")
+            if path.is_file()
+        }
+        created_template_files = []
+        try:
+            for name, plan in archive.plan_templates.items():
+                if name.casefold() in existing_names:
+                    skipped["plan_templates"] += 1
+                    continue
+                target = templates_dir / name
+                write_plan(target, plan)
+                created_template_files.append(target)
+                existing_names.add(name.casefold())
+                added["plan_templates"] += 1
+        except OSError:
+            for path in created_template_files:
+                with contextlib.suppress(OSError):
+                    path.unlink()
+            raise
+
+        # Plant lists and favourites (entries of an existing list merged by id/species).
+        a, s = _merge_plant_lists(ctx, archive)
+        added["plant_lists"], skipped["plant_lists"] = a, s
+    except OperationRefused:
+        raise
+    except OSError as error:
+        raise OperationRefused(
+            "write_failed",
+            f"The library could not be saved: {error}",
+        ) from error
+
+    ctx.refresh_seed_inventory()
+    ctx.refresh_custom_plants()
+    ctx.refresh_companion_panel()
+    logging.getLogger(__name__).info(
+        "Imported library %s: added=%s skipped=%s", resolved.name, added, skipped
+    )
+    return {
+        "action": "import_library",
+        "file_path": str(resolved),
+        "format": "ogplib",
+        "added": added,
+        "skipped": skipped,
+        "total_added": sum(added.values()),
+        "total_skipped": sum(skipped.values()),
+    }

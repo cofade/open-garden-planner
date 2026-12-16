@@ -6,9 +6,9 @@ import os
 import tempfile
 from pathlib import Path
 
+from open_garden_planner.models import storage_paths
 from open_garden_planner.models.guild import GuildTemplate
 from open_garden_planner.services.bundled_species_db import get_species_db
-from open_garden_planner.services.plant_library import get_app_data_dir
 
 logger = logging.getLogger(__name__)
 _BUNDLED = Path(__file__).parent.parent / "resources/data/guilds"
@@ -17,7 +17,10 @@ _BUNDLED = Path(__file__).parent.parent / "resources/data/guilds"
 class GuildLibrary:
     def __init__(self, bundled_dir: Path | None = None, user_dir: Path | None = None) -> None:
         self.bundled_dir = bundled_dir or _BUNDLED
-        self.user_dir = user_dir if user_dir is not None else get_app_data_dir() / "guilds"
+        self.user_dir = (
+            user_dir if user_dir is not None
+            else storage_paths.get_library_dir() / "guilds"
+        )
         self.templates: dict[str, GuildTemplate] = {}
         self.user_paths: dict[str, Path] = {}
         self.errors: list[tuple[str, str]] = []

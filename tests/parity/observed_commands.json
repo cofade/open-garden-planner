@@ -189,6 +189,7 @@
   ],
   "export_csv": [],
   "export_dxf": [],
+  "export_library": [],
   "export_pdf": [],
   "export_plant_list": [],
   "export_png": [],
@@ -242,6 +243,7 @@
     "CompoundCommand",
     "CreateItemsCommand"
   ],
+  "import_library": [],
   "import_plant_list": [],
   "insert_guild": [
     "InsertGuildCommand"

@@ -149,7 +149,7 @@ class TestFamilyLookup:
 class TestCustomRules:
     def test_add_custom_rule(self, svc: CompanionPlantingService, tmp_path, monkeypatch) -> None:
         monkeypatch.setattr(
-            "open_garden_planner.services.companion_planting_service.get_app_data_dir",
+            "open_garden_planner.models.storage_paths.get_library_dir",
             lambda: tmp_path,
         )
         # Re-create service with monkeypatched path
@@ -170,7 +170,7 @@ class TestCustomRules:
 
     def test_custom_rule_is_persisted(self, svc: CompanionPlantingService, tmp_path, monkeypatch) -> None:
         monkeypatch.setattr(
-            "open_garden_planner.services.companion_planting_service.get_app_data_dir",
+            "open_garden_planner.models.storage_paths.get_library_dir",
             lambda: tmp_path,
         )
         fresh_svc = CompanionPlantingService()
@@ -189,7 +189,7 @@ class TestCustomRules:
 
     def test_remove_custom_rule(self, tmp_path, monkeypatch) -> None:
         monkeypatch.setattr(
-            "open_garden_planner.services.companion_planting_service.get_app_data_dir",
+            "open_garden_planner.models.storage_paths.get_library_dir",
             lambda: tmp_path,
         )
         fresh_svc = CompanionPlantingService()
@@ -207,7 +207,7 @@ class TestCustomRules:
 
     def test_remove_nonexistent_custom_rule_returns_false(self, tmp_path, monkeypatch) -> None:
         monkeypatch.setattr(
-            "open_garden_planner.services.companion_planting_service.get_app_data_dir",
+            "open_garden_planner.models.storage_paths.get_library_dir",
             lambda: tmp_path,
         )
         fresh_svc = CompanionPlantingService()
@@ -215,7 +215,7 @@ class TestCustomRules:
 
     def test_custom_rule_marked_as_custom(self, tmp_path, monkeypatch) -> None:
         monkeypatch.setattr(
-            "open_garden_planner.services.companion_planting_service.get_app_data_dir",
+            "open_garden_planner.models.storage_paths.get_library_dir",
             lambda: tmp_path,
         )
         fresh_svc = CompanionPlantingService()
@@ -231,7 +231,7 @@ class TestCustomRules:
 
     def test_replace_existing_custom_rule(self, tmp_path, monkeypatch) -> None:
         monkeypatch.setattr(
-            "open_garden_planner.services.companion_planting_service.get_app_data_dir",
+            "open_garden_planner.models.storage_paths.get_library_dir",
             lambda: tmp_path,
         )
         fresh_svc = CompanionPlantingService()

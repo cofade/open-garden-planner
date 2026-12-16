@@ -18,10 +18,10 @@ from typing import Any
 
 import pytest
 
-from open_garden_planner.models import plant_lists, seed_inventory
+from open_garden_planner.models import plant_lists, seed_inventory, storage_paths
 from open_garden_planner.models.plant_lists import PlantListStore
 from open_garden_planner.models.seed_inventory import SeedInventoryStore
-from open_garden_planner.services import guild_library, plant_library
+from open_garden_planner.services import plant_library
 from open_garden_planner.services.guild_library import GuildLibrary
 from open_garden_planner.services.plant_library import PlantLibrary
 from open_garden_planner.ui.operations.context import OpContext
@@ -53,10 +53,9 @@ class Libraries:
 
 
 def make_libraries(root: Path, monkeypatch: pytest.MonkeyPatch) -> Libraries:
-    """Empty libraries under ``root``; the modules that default to the app data folder follow."""
+    """Empty libraries under ``root``; the modules that default to the library folder follow."""
     root.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr(plant_library, "get_app_data_dir", lambda: root)
-    monkeypatch.setattr(guild_library, "get_app_data_dir", lambda: root)
+    monkeypatch.setattr(storage_paths, "get_library_dir", lambda: root)
     return Libraries(
         root=root,
         plant_lists=PlantListStore(root / "plant_lists.json"),

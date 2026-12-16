@@ -379,6 +379,25 @@ def test_the_store_verify_workflow_installs_and_selftests_the_package() -> None:
     )
 
 
+@pytest.mark.guard
+def test_the_store_verify_workflow_measures_settings_and_library_across_an_update() -> None:
+    """#767: install version N, write a setting and a library entry through the
+    installed package, build N+1 from the same bundle, install it over N, and verify
+    both survived. The live result belongs in the ADR-073 measurement addendum."""
+    assert "Measure update: write a setting and a library entry" in STORE_VERIFY
+    assert "Measure update: install version N+1" in STORE_VERIFY
+    assert "OGP_SELFTEST_PROBE_WRITE" in STORE_VERIFY
+    assert "OGP_SELFTEST_PROBE_VERIFY" in STORE_VERIFY
+    assert "python installer/build_msix.py --version $next --sign-test" in STORE_VERIFY
+    assert "Add-AppxPackage -Path $msix.FullName" in STORE_VERIFY
+    assert "$pkg.Version -ne [version]" in STORE_VERIFY
+    initial = STORE_VERIFY.index("Verify frozen subsystems in the installed package")
+    write = STORE_VERIFY.index("Measure update: write a setting")
+    update = STORE_VERIFY.index("Measure update: install version N+1")
+    cleanup = STORE_VERIFY.index("Remove the package and the test certificate")
+    assert initial < write < update < cleanup
+
+
 # --------------------------------------------------------------------------- test signing
 
 def test_test_signing_runs_windows_powershell_without_the_inherited_module_path(

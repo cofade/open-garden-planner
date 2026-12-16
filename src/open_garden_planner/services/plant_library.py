@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from open_garden_planner.models import storage_paths
 from open_garden_planner.models.atomic_io import atomic_write_text
 from open_garden_planner.models.plant_data import PlantSpeciesData
 from open_garden_planner.models.storage_paths import get_app_data_dir as get_app_data_dir
@@ -14,7 +15,8 @@ from open_garden_planner.models.storage_paths import get_app_data_dir as get_app
 class PlantLibrary:
     """Manages a library of custom plant species.
 
-    Stores user-defined plants in a JSON file in the application data directory.
+    Stores user-defined plants in a JSON file in the user's Documents library
+    (``<Documents>/Open Garden Planner/Library/custom_plants.json``, #767).
     Plants are indexed by a unique ID for easy retrieval and deletion.
     """
 
@@ -23,7 +25,7 @@ class PlantLibrary:
     def __init__(self) -> None:
         """Initialize the plant library."""
         self._plants: dict[str, PlantSpeciesData] = {}
-        self._library_path = get_app_data_dir() / self.LIBRARY_FILENAME
+        self._library_path = storage_paths.get_library_dir() / self.LIBRARY_FILENAME
         self._load()
 
     def copy_for_staging(self, directory: Path) -> "PlantLibrary":
@@ -83,6 +85,7 @@ class PlantLibrary:
             },
         }
         text = json.dumps(data, indent=2)
+        self._library_path.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text(self._library_path, text, fsync=True)
 
     def _save(self) -> None:
@@ -262,6 +265,36 @@ class PlantLibrary:
             self._save()
 
         return imported
+
+    def _merge_imported_plants(
+        self, incoming: dict[str, PlantSpeciesData]
+    ) -> tuple[int, int]:
+        """Merge validated library-export plants: keep existing ids, add missing ones.
+
+        Private on purpose: the library import operation in ``ui/operations/libraries.py``
+        is the one caller. Saves once, atomically; an ``OSError`` restores memory.
+        """
+        added = 0
+        skipped = 0
+        added_ids: list[str] = []
+        for plant_id, plant in incoming.items():
+            if plant_id in self._plants:
+                skipped += 1
+                continue
+            copy = PlantSpeciesData.from_dict(plant.to_dict())
+            copy.data_source = "custom"
+            copy.source_id = plant_id
+            self._plants[plant_id] = copy
+            added_ids.append(plant_id)
+            added += 1
+        if added:
+            try:
+                self.save_checked()
+            except OSError:
+                for plant_id in added_ids:
+                    self._plants.pop(plant_id, None)
+                raise
+        return added, skipped
 
 
 # Singleton instance for app-wide access

@@ -9911,6 +9911,8 @@
         "save_custom_plant",
         "apply_custom_species",
         "delete_custom_plant",
+        "export_library",
+        "import_library",
         "list_guilds",
         "list_guild_templates",
         "insert_guild",
@@ -19857,6 +19859,65 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Export the whole user-authored library as one .ogplib archive (#767).\n\n            The archive is a ZIP holding manifest.json and one JSON document per store:\n            custom plants, seed inventory, custom companion rules, guild templates, plan\n            templates and plant lists. Settings, caches, logs and plans are NOT included.\n            It writes a file at the given path; the stores and the plan are unchanged,\n            and it is not an undo step.\n\n            Args:\n                file_path: Optional destination path (the .ogplib suffix is applied if\n                    omitted). Omit for \"Open Garden Planner Library.ogplib\" next to the\n                    open plan or in Documents. The parent folder must exist.\n                    The path may start with ~ (your home folder); a relative path is taken from the open plan's folder. The file gets the .ogplib suffix (a different suffix is replaced). An existing file is overwritten. Paths on other computers and names containing ':' are refused.\n            ",
+          "inputSchema": {
+            "properties": {
+              "file_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "File Path"
+              }
+            },
+            "title": "export_libraryArguments",
+            "type": "object"
+          },
+          "name": "export_library",
+          "outputSchema": {
+            "description": "Outcome of exporting the whole user library as one ``.ogplib`` file.",
+            "properties": {
+              "counts": {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "description": "Number of exported entries per store: custom_plants, seed_inventory, companion_rules, guild_templates, plan_templates and plant_lists.",
+                "title": "Counts",
+                "type": "object"
+              },
+              "file_path": {
+                "description": "Absolute path of the .ogplib archive written.",
+                "title": "File Path",
+                "type": "string"
+              },
+              "format": {
+                "const": "ogplib",
+                "description": "Always 'ogplib'.",
+                "title": "Format",
+                "type": "string"
+              }
+            },
+            "required": [
+              "file_path",
+              "format",
+              "counts"
+            ],
+            "title": "LibraryExportResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Export the full garden PDF report (cover, overview, plant list, legend).\n\n        The options are those of File > Export PDF Report; each default is what the\n        report always contained.\n\n        Args:\n            file_path: Optional destination path. Omit for a default name next\n                to the open project (or the app's Documents folder). The path may start with ~ (your home folder); a relative path is taken from the open plan's folder. The file gets the .pdf suffix (a different suffix is replaced). An existing file is overwritten. Paths on other computers and names containing ':' are refused.\n            paper_size: 'A4', 'A3', 'Letter', or 'Legal'.\n            orientation: 'landscape' or 'portrait'.\n            include_cover: The cover page (plan name, author, date).\n            include_overview: The overview page: the plan drawn to scale.\n            include_bed_details: One page per bed with its plants. Off by default.\n            include_plant_list: The plant list page.\n            include_garden_notes: The garden notes (journal) page. Off by default.\n            include_harvest_summary: The harvest summary page. Off by default.\n            include_legend: The legend on the overview.\n            author: The author named on the cover. Empty for none.\n        ",
           "inputSchema": {
             "properties": {
@@ -25146,6 +25207,88 @@
               "undo_description"
             ],
             "title": "DxfImportSummary",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Merge a .ogplib library archive into the user's library (#767).\n\n            Import merges and never replaces: every existing entry is kept, and an\n            imported entry whose id already exists is skipped (companion rules by plant\n            pair, plan templates by file name). The whole archive is validated before\n            anything is written; a repeat call adds nothing and changes nothing. The\n            result reports how many entries were added and skipped per store.\n\n            NOT an undo step: the libraries are app-wide and outside the plan.\n\n            Fails, changing nothing, if file_path is not an existing file, is too large,\n            is not an .ogplib archive, has an unsupported format version, contains\n            unsafe entry paths or duplicate/encrypted entries, or any store document\n            fails its loader validation.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                file_path: Path of the .ogplib archive to read. The path may start with ~ (your home folder); a relative path is taken from the open plan's folder. Paths on other computers and names containing ':' are refused.\n            ",
+          "inputSchema": {
+            "properties": {
+              "file_path": {
+                "title": "File Path",
+                "type": "string"
+              }
+            },
+            "required": [
+              "file_path"
+            ],
+            "title": "import_libraryArguments",
+            "type": "object"
+          },
+          "name": "import_library",
+          "outputSchema": {
+            "description": "Outcome of merging a ``.ogplib`` file into the user's library.",
+            "properties": {
+              "action": {
+                "const": "import_library",
+                "description": "Always 'import_library'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "added": {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "description": "Number of entries added per store: custom_plants, seed_inventory, companion_rules, guild_templates, plan_templates and plant_lists.",
+                "title": "Added",
+                "type": "object"
+              },
+              "file_path": {
+                "description": "Absolute path of the .ogplib archive read.",
+                "title": "File Path",
+                "type": "string"
+              },
+              "format": {
+                "const": "ogplib",
+                "description": "Always 'ogplib'.",
+                "title": "Format",
+                "type": "string"
+              },
+              "skipped": {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "description": "Number of entries skipped because their id (or plant pair or file name) already existed, per store.",
+                "title": "Skipped",
+                "type": "object"
+              },
+              "total_added": {
+                "description": "Sum of added entries over all stores.",
+                "title": "Total Added",
+                "type": "integer"
+              },
+              "total_skipped": {
+                "description": "Sum of skipped entries over all stores.",
+                "title": "Total Skipped",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "action",
+              "file_path",
+              "format",
+              "added",
+              "skipped",
+              "total_added",
+              "total_skipped"
+            ],
+            "title": "LibraryImportResult",
             "type": "object"
           }
         },

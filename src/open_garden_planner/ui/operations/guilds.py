@@ -165,7 +165,7 @@ def save_guild_template(
         raise OperationRefused(
             "save_failed",
             f"The template could not be written ({exc.__class__.__name__}); nothing was changed.",
-        ) from None
+        ) from exc
     return {
         "action": "save_guild_template",
         "template_id": checked.id,

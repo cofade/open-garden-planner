@@ -446,7 +446,10 @@ class CustomPlantsDialog(QDialog):
                 },
             )["plant_id"]
         except OperationRefused as refused:
-            logger.warning("Custom plant not created: %s", refused)
+            from open_garden_planner.ui.library_actions import show_library_save_error
+
+            if not show_library_save_error(refused, self):
+                logger.warning("Custom plant not created: %s", refused)
             return
         finally:
             self._staging_operation = False
@@ -502,7 +505,12 @@ class CustomPlantsDialog(QDialog):
                     try:
                         library_operations.delete_custom_plant(ctx, plant_id=plant_id)
                     except OperationRefused as refused:
-                        logger.warning("Custom plant %s not deleted: %s", plant_id, refused)
+                        from open_garden_planner.ui.library_actions import (
+                            show_library_save_error,
+                        )
+
+                        if not show_library_save_error(refused, self):
+                            logger.warning("Custom plant %s not deleted: %s", plant_id, refused)
             finally:
                 self._staging_operation = False
             self._selected_plant = None

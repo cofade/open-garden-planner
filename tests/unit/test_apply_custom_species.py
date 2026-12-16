@@ -20,8 +20,8 @@ import pytest
 
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.core.operations import OPERATIONS, OperationRefused
+from open_garden_planner.models import storage_paths
 from open_garden_planner.models.plant_data import PlantSpeciesData
-from open_garden_planner.services import plant_library as plant_library_module
 from open_garden_planner.services.plant_library import PlantLibrary
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
@@ -35,7 +35,7 @@ TREE = ObjectType.TREE
 @pytest.fixture()
 def library(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> PlantLibrary:
     """An empty custom-plant library under ``tmp_path`` (never the user's data folder)."""
-    monkeypatch.setattr(plant_library_module, "get_app_data_dir", lambda: tmp_path)
+    monkeypatch.setattr(storage_paths, "get_library_dir", lambda: tmp_path)
     return PlantLibrary()
 
 

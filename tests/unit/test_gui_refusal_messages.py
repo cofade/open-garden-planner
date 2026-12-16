@@ -434,11 +434,11 @@ _LOGGER_CALLS = {"warning", "info", "debug", "error", "exception"}
 #: Helpers that map a refusal's code to text; their bodies are scanned too.
 REFUSAL_HELPERS = {
     "_file_refusal_text", "_report_constraint_refusal", "_boolean_refusal_text",
-    "_notify_trim_refused",
+    "_notify_trim_refused", "show_library_save_error",
 }
 #: Helpers that turn a refusal's chained cause (``refused.__cause__``) into its own
 #: translated text. They take the cause, not the refusal.
-CAUSE_HELPERS = {"_plan_error_message", "_image_error_text"}
+CAUSE_HELPERS = {"_plan_error_message", "_image_error_text", "_library_write_error_detail"}
 _BROAD = {"ValueError", "Exception", "BaseException"}
 #: ``ui.operations`` modules whose names are helpers, not operations.
 _NOT_OPERATIONS = {"binding", "context", "resolve"}
