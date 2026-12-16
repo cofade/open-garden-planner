@@ -184,7 +184,7 @@ class CompanionPlantingService:
         """Add or replace a custom companion planting rule.
 
         If a rule already exists for the same plant pair it is replaced.
-        The rule is persisted to the user app-data directory.
+        The rule is persisted to the user library directory.
 
         Args:
             rule: The custom relationship to add.

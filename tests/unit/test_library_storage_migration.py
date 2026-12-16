@@ -61,7 +61,7 @@ def test_migration_copies_every_item_leaves_backup_and_writes_readme_and_marker(
     outcome = ensure_library_ready(library_dir=library, legacy_dir=legacy)
 
     assert outcome.status == "migrated"
-    assert set(outcome.copied) == {name for name, _folder in LIBRARY_ITEMS}
+    assert set(outcome.copied) == set(LIBRARY_ITEMS)
     assert outcome.error == ""
     assert storage_paths.get_library_dir() == library
     assert (library / "custom_plants.json").read_bytes() == (legacy / "custom_plants.json").read_bytes()
@@ -74,7 +74,7 @@ def test_migration_copies_every_item_leaves_backup_and_writes_readme_and_marker(
     assert "Deleting this folder deletes" in readme
     assert (library / MIGRATION_MARKER).is_file()
     # The old folder is left in place as a backup, never moved.
-    for name, _folder in LIBRARY_ITEMS:
+    for name in LIBRARY_ITEMS:
         assert (legacy / name).exists()
     assert legacy.is_dir()
 
@@ -156,7 +156,7 @@ def test_no_old_folder_at_all_still_prepares_library(tmp_path: Path) -> None:
     assert outcome.status == "migrated"
     assert outcome.legacy_present is False
     assert outcome.copied == ()
-    assert set(outcome.missing) == {name for name, _folder in LIBRARY_ITEMS}
+    assert set(outcome.missing) == set(LIBRARY_ITEMS)
     assert (library / README_FILENAME).is_file()
     assert (library / MIGRATION_MARKER).is_file()
     assert not legacy.exists()

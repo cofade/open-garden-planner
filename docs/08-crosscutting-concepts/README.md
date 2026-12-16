@@ -7009,7 +7009,7 @@ only subdivides the same band, it does not widen it).
 
 ## 8.26 Recorded permaculture traits and guild templates
 
-Species traits are curated facts/design annotations, not a planting-success score. `unknown` and empty functions mean no recorded fact. Botanical niche is independent of the illustration category and drawing layer. `scripts/curate_permaculture_traits.py` is the explicit reviewable assignment table for all 164 bundled species (the 41 Arizona lower-desert records of #1042 in its own `ARIZONA_LAYERS` block): tall woodland/walnut trees use canopy; fruit/smaller ornamental trees sub-canopy; woody bushes/subshrubs shrub; selected low spreading plants ground-cover; harvested underground crops root; climbing/trailing crops vine; remaining herbaceous crops/bulbs/flowers herbaceous. This is a representative food-forest niche, not a universal cultivar height prediction. A bulb grown for flowers stays herbaceous, while garlic grown underground is root. User snapshots can be edited independently.
+Species traits are curated facts/design annotations, not a planting-success score. `unknown` and empty functions mean no recorded fact. Botanical niche is independent of the illustration category and drawing layer. `scripts/curate_permaculture_traits.py` is the explicit reviewable assignment table for all 166 bundled species (the 41 Arizona lower-desert records of #1042 in its own `ARIZONA_LAYERS` block): tall woodland/walnut trees use canopy; fruit/smaller ornamental trees sub-canopy; woody bushes/subshrubs shrub; selected low spreading plants ground-cover; harvested underground crops root; climbing/trailing crops vine; remaining herbaceous crops/bulbs/flowers herbaceous. This is a representative food-forest niche, not a universal cultivar height prediction. A bulb grown for flowers stays herbaceous, while garlic grown underground is root. User snapshots can be edited independently.
 
 ### Function evidence and limitations
 
@@ -12551,10 +12551,10 @@ loosen.
   search (`services/species_catalog.py`), the gallery (`ui/widgets/gallery_data.py`), the
   plant search dialog, the global search field and the Agent API's `search_plant_catalog`
   all call it; there is no second filter predicate.
-- **Never hidden by default.** All 164 bundled records remain visible and findable with
+- **Never hidden by default.** All 166 bundled records remain visible and findable with
   the filter off. A record whose `regions` is non-empty and does not match the plan's
   region carries an informational badge naming the region; a matching record carries no
-  badge. Records without `regions` (the 123 temperate ones), custom species and
+  badge. Records without `regions` (the 125 unscoped ones), custom species and
   online-sourced species are unbadged. Badges never hide a record. Region display names
   are translated data (`ui/plant_region_names.py`: `region_display_name`, `QT_TR_NOOP`
   strings in context `PlantRegions`, an unknown id shows the translated "Unknown region",

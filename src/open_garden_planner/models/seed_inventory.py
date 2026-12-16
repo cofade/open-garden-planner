@@ -302,13 +302,18 @@ class SeedInventoryStore:
             pass  # Corrupt / missing file — start empty
 
     def save(self) -> None:
-        """Persist the inventory to disk."""
+        """Persist the inventory atomically to disk; a failed write keeps the old file."""
+        from open_garden_planner.models.atomic_io import atomic_write_text
+
         self._path.parent.mkdir(parents=True, exist_ok=True)
         packets_list = sorted(
             self._packets.values(), key=lambda p: (p.species_name, p.id)
         )
-        with open(self._path, "w", encoding="utf-8") as fh:
-            json.dump([p.to_dict() for p in packets_list], fh, indent=2)
+        atomic_write_text(
+            self._path,
+            json.dumps([p.to_dict() for p in packets_list], indent=2),
+            fsync=True,
+        )
 
     # ── CRUD ──────────────────────────────────────────────────────────────────
 

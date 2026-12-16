@@ -1672,6 +1672,8 @@ def import_library(ctx: OpContext, *, file_path: str) -> dict[str, Any]:
 
         # User guild templates (bundled and existing user ids are kept).
         guild_library = ctx.guild_library()
+        guilds_dir = guild_library.user_dir
+        created_guilds_dir = not guilds_dir.is_dir()
         existing_guild_ids = set(guild_library.templates) | set(guild_library.user_paths)
         created_guild_files = []
         try:
@@ -1687,6 +1689,9 @@ def import_library(ctx: OpContext, *, file_path: str) -> dict[str, Any]:
             for path in created_guild_files:
                 with contextlib.suppress(OSError):
                     path.unlink()
+            if created_guilds_dir:
+                with contextlib.suppress(OSError):
+                    guilds_dir.rmdir()
             with contextlib.suppress(Exception):
                 guild_library.reload()
             raise

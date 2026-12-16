@@ -41,21 +41,22 @@ class GuildLibrary:
             if any(ref not in catalog for ref in references):
                 raise ValueError(f"Unresolved bundled guild species in {path.name}")
             templates[template.id] = template
-        self.user_dir.mkdir(parents=True, exist_ok=True)
-        for path in sorted(self.user_dir.glob("*.json")):
-            try:
-                template = GuildTemplate.from_dict(json.loads(path.read_text(encoding="utf-8")))
-                templates[template.id] = template
-                self.user_paths[template.id] = path
-            except Exception as error:
-                logger.warning("Skipping guild template %s: %s", path, error)
-                self.errors.append((path.name, str(error)))
-                self.error_objects[path.name] = error
+        if self.user_dir.is_dir():
+            for path in sorted(self.user_dir.glob("*.json")):
+                try:
+                    template = GuildTemplate.from_dict(json.loads(path.read_text(encoding="utf-8")))
+                    templates[template.id] = template
+                    self.user_paths[template.id] = path
+                except Exception as error:
+                    logger.warning("Skipping guild template %s: %s", path, error)
+                    self.errors.append((path.name, str(error)))
+                    self.error_objects[path.name] = error
         self.templates = templates
 
     def save(self, template: GuildTemplate) -> Path:
         """Atomic UTF-8 replacement; a failed write preserves the original file."""
         validated = GuildTemplate.from_dict(template.to_dict())
+        self.user_dir.mkdir(parents=True, exist_ok=True)
         target = self.user_paths.get(validated.id, self.user_dir / f"{validated.id}.json")
         temporary: Path | None = None
         try:

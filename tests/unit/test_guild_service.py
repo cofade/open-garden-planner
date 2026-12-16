@@ -55,6 +55,15 @@ def test_malformed_members_preserved_but_excluded(apple):
     assert saved == members
 
 
+def test_missing_user_folder_is_not_created_until_save(tmp_path, apple):
+    missing = tmp_path / "guilds"
+    library = GuildLibrary(user_dir=missing)
+    assert not missing.exists()
+    assert "apple-guild" in library.templates and not library.user_paths
+    path = library.save(apple)
+    assert missing.is_dir() and path == missing / "apple-guild.json"
+
+
 def test_user_file_isolation_and_atomic_failure(tmp_path, monkeypatch, apple):
     (tmp_path / "bad.json").write_text("[]", encoding="utf8")
     library = GuildLibrary(user_dir=tmp_path)

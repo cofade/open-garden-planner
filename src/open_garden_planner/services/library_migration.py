@@ -34,15 +34,14 @@ from open_garden_planner.models import storage_paths
 logger = logging.getLogger(__name__)
 
 #: File/folder names in the library folder and their legacy application-data source.
-#: The second value is ``True`` for a folder. Smart symbols, weather caches, logs and
-#: settings are deliberately absent (#767).
-LIBRARY_ITEMS: tuple[tuple[str, bool], ...] = (
-    ("custom_plants.json", False),
-    ("seed_inventory.json", False),
-    ("custom_companion_rules.json", False),
-    ("guilds", True),
-    ("templates", True),
-    ("plant_lists.json", False),
+#: Smart symbols, weather caches, logs and settings are deliberately absent (#767).
+LIBRARY_ITEMS: tuple[str, ...] = (
+    "custom_plants.json",
+    "seed_inventory.json",
+    "custom_companion_rules.json",
+    "guilds",
+    "templates",
+    "plant_lists.json",
 )
 
 README_FILENAME = storage_paths.LIBRARY_README_FILENAME
@@ -143,14 +142,14 @@ def ensure_library_ready(
 
     pre_existing = {
         name: (target / name).exists() or (target / name).is_symlink()
-        for name in (*(name for name, _folder in LIBRARY_ITEMS), README_FILENAME, MIGRATION_MARKER)
+        for name in (*LIBRARY_ITEMS, README_FILENAME, MIGRATION_MARKER)
     }
     copied: list[str] = []
     kept: list[str] = []
     missing: list[str] = []
     try:
         target.mkdir(parents=True, exist_ok=True)
-        for name, _folder in LIBRARY_ITEMS:
+        for name in LIBRARY_ITEMS:
             result = _migrate_item(legacy / name, target / name)
             if result == "copied":
                 copied.append(name)
@@ -170,7 +169,7 @@ def ensure_library_ready(
         logger.exception("Library migration to %s failed; using %s for this session", target, legacy)
         # Remove only targets CREATED by this failed attempt so the next start
         # retries from the live legacy folder (never pre-existing user files).
-        for name in (*(name for name, _folder in LIBRARY_ITEMS), README_FILENAME):
+        for name in (*LIBRARY_ITEMS, README_FILENAME):
             if pre_existing.get(name, False):
                 continue
             path = target / name

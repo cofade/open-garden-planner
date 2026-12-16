@@ -31,6 +31,7 @@ from open_garden_planner.services.library_transfer import (
     build_library_archive,
     read_library_archive,
 )
+from open_garden_planner.ui.operations import guilds as guilds_ops
 from open_garden_planner.ui.operations import libraries as ops
 from open_garden_planner.ui.operations.context import OpContext
 from tests.library_helpers import Libraries, library_context, make_libraries
@@ -293,6 +294,19 @@ def _context(libs: Libraries) -> OpContext:
     )
 
 
+def _plain_context(libs: Libraries) -> OpContext:
+    """An OpContext without an injected guild library, as the app builds it."""
+    return OpContext(
+        SimpleNamespace(
+            plant_list_store=libs.plant_lists,
+            seed_inventory=libs.seeds,
+            plant_library=libs.plants,
+            _project_manager=SimpleNamespace(current_file=None),
+            _companion_service=CompanionPlantingService(),
+        )
+    )
+
+
 def _simple_guild() -> dict[str, Any]:
     return {
         "id": "scenario-guild", "version": 1, "name": "Scenario guild",
@@ -417,6 +431,73 @@ def test_a_repeat_import_never_asks_to_create_the_templates_folder(
     again = ops.import_library(target_ctx, file_path=str(archive_path))
     assert again["total_added"] == 0
     assert again["skipped"]["plan_templates"] == 1
+
+
+def test_a_no_op_import_does_not_create_a_blocked_guilds_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The app path builds GuildLibrary() per call; a skip-only import must not mkdir (#767)."""
+    libs = make_libraries(tmp_path / "target", monkeypatch)
+    ctx = _plain_context(libs)
+    data, _ = build_library_archive(
+        plants={
+            "plant-new": PlantSpeciesData(
+                scientific_name="Mentha spicata", common_name="Spearmint",
+                data_source="custom", source_id="plant-new",
+            )
+        },
+        packets=[SeedPacket(id="seed-new", species_name="Tomato", quantity=5.0)],
+        rules=[],
+        guild_templates=[],
+        plan_templates={},
+        plant_lists=[],
+        app_version="1.0.0",
+    )
+    path = _write_archive(tmp_path / "no-guilds.ogplib", data)
+    first = ops.import_library(ctx, file_path=str(path))
+    assert first["total_added"] == 2
+
+    blocker = tmp_path / "blocked"
+    blocker.write_text("x", encoding="utf-8")
+    blocked = blocker / "library"
+    monkeypatch.setattr(
+        "open_garden_planner.models.storage_paths.get_library_dir", lambda: blocked
+    )
+    before = libs.state()
+    again = ops.import_library(ctx, file_path=str(path))
+    assert again["total_added"] == 0
+    assert again["skipped"]["custom_plants"] == 1
+    assert again["skipped"]["seed_inventory"] == 1
+    assert libs.state() == before
+    assert not blocked.exists()
+
+
+def test_missing_and_blocked_library_folders_do_not_break_guild_reads_or_export(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    libs = make_libraries(tmp_path / "data", monkeypatch)
+    ctx = _plain_context(libs)
+    missing = tmp_path / "fresh-library"
+    monkeypatch.setattr(
+        "open_garden_planner.models.storage_paths.get_library_dir", lambda: missing
+    )
+    listed = guilds_ops.list_guild_templates(ctx)
+    assert listed["templates"] and listed["errors"] == []
+    fresh = tmp_path / "fresh.ogplib"
+    exported = ops.export_library(ctx, file_path=str(fresh))
+    assert exported["counts"]["guild_templates"] == 0 and fresh.is_file()
+    assert not missing.exists()
+
+    blocker = tmp_path / "blocked"
+    blocker.write_text("x", encoding="utf-8")
+    blocked = blocker / "library"
+    monkeypatch.setattr(
+        "open_garden_planner.models.storage_paths.get_library_dir", lambda: blocked
+    )
+    assert guilds_ops.list_guild_templates(ctx)["templates"]
+    second = tmp_path / "blocked.ogplib"
+    assert ops.export_library(ctx, file_path=str(second))["counts"]["guild_templates"] == 0
+    assert not blocked.exists()
 
 
 def test_import_validates_the_whole_file_before_writing_anything(
