@@ -14,11 +14,6 @@
     "state": "CLOSED",
     "title": "Plant Grid: place a species grid on the plan in one undo step (PR #1000)"
   },
-  "1003": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Plant Grid precision: typed size/spacing, snapping handle drags, own icon"
-  },
   "1004": {
     "is_pr": false,
     "state": "CLOSED",
@@ -293,6 +288,11 @@
     "is_pr": false,
     "state": "OPEN",
     "title": "3D follow-ups from #1061: carried owner state, unseen-engine takeover, cloudy horizon probes and pacer hardware"
+  },
+  "1272": {
+    "is_pr": true,
+    "state": "OPEN",
+    "title": "feat(package): water, opening pose, forge controls and library storage (#1223, #947, #1246, #1230, #1232, #767; partial #1061, #1144)"
   },
   "16": {
     "is_pr": true,
