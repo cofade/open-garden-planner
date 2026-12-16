@@ -279,60 +279,15 @@
     "state": "CLOSED",
     "title": "3D plant LOD switches to the coarse mesh far too early (coarse inner palm crown at plan distance)"
   },
-  "1254": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Agent parity: the five remaining owner decisions in the P2 notes (P2 #1, #2, #14, #19, #20)"
-  },
-  "1255": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Agent parity: the Properties panel's Position/Size/align fields bypass set_object_position (step 2a)"
-  },
-  "1256": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Agent parity: route the mouse-drag move and the drill-down nudge through move_object (step 2b)"
-  },
-  "1258": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Agent parity: the drawing tools and the plant drop create through create_object (step 2d, fixes the house's two undo steps)"
-  },
-  "1260": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Agent API: name the eight unit settings, the undocumented refusals and the view-state/new_plan wording (P2 #10, #13, #23, #4)"
-  },
   "1262": {
     "is_pr": false,
     "state": "CLOSED",
     "title": "Two order-dependent tests fail in a serial full-suite run (pytest-qt message handler, plant-lists timeout)"
   },
-  "1263": {
-    "is_pr": true,
-    "state": "MERGED",
-    "title": "feat(package): agent-parity routing and test health (#1252, #1259; verified #1254, #1256, #1258, #1260)"
-  },
-  "1265": {
-    "is_pr": true,
-    "state": "MERGED",
-    "title": "feat(package): regions, frost anchors, handle routing and serial-test health (#1249, #1250, #1251, #1257, #1262)"
-  },
   "1266": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Canvas hit-testing: double-clicking a polygon enclosed by an open polyline selects the path"
-  },
-  "1267": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Planting Calendar Gantt: keep the legend/month header row pinned while scrolling vertically"
-  },
-  "1269": {
-    "is_pr": true,
-    "state": "OPEN",
-    "title": "Backlog fixes and parity gates package (#1267, #1266, #1255, #1256, #1258, #1254, #1260, #1176 P1-11/P1-12)"
   },
   "16": {
     "is_pr": true,
