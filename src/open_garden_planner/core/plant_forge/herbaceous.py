@@ -281,10 +281,10 @@ def _build_floating_lily(
         )
         phase = rng.random(bloom_count) * FLOWER_PHASE_MAX
         flower_radius = min(float(flower.radius_cm), radius_cm * 0.22)
-        radii = np.full(bloom_count, flower_radius, dtype=np.float64)
+        bloom_radii = np.full(bloom_count, flower_radius, dtype=np.float64)
         blooms_geo = flowers_geo(
             flower, str(traits.blossom_spec or "white"), bloom_centers, facing,
-            radii, rng, lod=lod, phase=phase,
+            bloom_radii, rng, lod=lod, phase=phase,
         )
         stalk_geos: list[RawGeo] = []
         stalk_sides = 4 if lod == LOD0 else 3
