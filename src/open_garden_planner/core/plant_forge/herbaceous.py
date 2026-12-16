@@ -172,7 +172,7 @@ def _build_floating_lily(
     elif lod == LOD1:
         n_pads, ring_n, n_blooms = 6, 9, 2
     else:
-        n_pads, ring_n, n_blooms = 4, 7, 1
+        n_pads, ring_n, n_blooms = 4, 7, 2
 
     pad_z = max(0.10, height_cm * 0.03)
     centers: list[tuple[float, float]] = []

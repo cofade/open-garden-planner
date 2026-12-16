@@ -1646,9 +1646,9 @@
     },
     "row_count": 1170,
     "cold_build_ms": {
-      "median": 1.8916,
-      "p90": 7.2403,
-      "max": 75.1578
+      "median": 1.948,
+      "p90": 7.4345,
+      "max": 75.9215
     },
     "controls": [
       {
@@ -1769,7 +1769,7 @@
           "vertices": 14720,
           "triangles": 8620,
           "nbytes": 810000,
-          "build_ms": 8.8363,
+          "build_ms": 9.6029,
           "bounds": {
             "min": [
               -260.0,
@@ -1808,7 +1808,7 @@
           "vertices": 5874,
           "triangles": 3582,
           "nbytes": 324936,
-          "build_ms": 5.2707,
+          "build_ms": 5.1915,
           "bounds": {
             "min": [
               -260.0,
@@ -1847,7 +1847,7 @@
           "vertices": 1216,
           "triangles": 784,
           "nbytes": 67776,
-          "build_ms": 2.6355,
+          "build_ms": 2.6182,
           "bounds": {
             "min": [
               -270.4,
@@ -1886,7 +1886,7 @@
           "vertices": 9578,
           "triangles": 7008,
           "nbytes": 543840,
-          "build_ms": 10.261,
+          "build_ms": 10.1648,
           "bounds": {
             "min": [
               -400.0,
@@ -1925,7 +1925,7 @@
           "vertices": 3922,
           "triangles": 3016,
           "nbytes": 224448,
-          "build_ms": 6.1297,
+          "build_ms": 6.4646,
           "bounds": {
             "min": [
               -396.3305,
@@ -1964,7 +1964,7 @@
           "vertices": 844,
           "triangles": 596,
           "nbytes": 47664,
-          "build_ms": 1.9825,
+          "build_ms": 2.0493,
           "bounds": {
             "min": [
               -416.0,
@@ -2003,7 +2003,7 @@
           "vertices": 51532,
           "triangles": 24930,
           "nbytes": 2772696,
-          "build_ms": 165.888,
+          "build_ms": 145.5483,
           "bounds": {
             "min": [
               -241.9659,
@@ -2042,7 +2042,7 @@
           "vertices": 10481,
           "triangles": 5928,
           "nbytes": 574224,
-          "build_ms": 14.4465,
+          "build_ms": 15.3437,
           "bounds": {
             "min": [
               -255.8986,
@@ -2081,7 +2081,7 @@
           "vertices": 1316,
           "triangles": 800,
           "nbytes": 72768,
-          "build_ms": 3.1046,
+          "build_ms": 3.9,
           "bounds": {
             "min": [
               -267.7843,
@@ -2120,7 +2120,7 @@
           "vertices": 46032,
           "triangles": 20962,
           "nbytes": 2461080,
-          "build_ms": 25.458,
+          "build_ms": 31.197,
           "bounds": {
             "min": [
               -185.1797,
@@ -2159,7 +2159,7 @@
           "vertices": 10851,
           "triangles": 5930,
           "nbytes": 592008,
-          "build_ms": 9.2254,
+          "build_ms": 21.1207,
           "bounds": {
             "min": [
               -180.0,
@@ -2198,7 +2198,7 @@
           "vertices": 1316,
           "triangles": 800,
           "nbytes": 72768,
-          "build_ms": 3.66,
+          "build_ms": 3.7425,
           "bounds": {
             "min": [
               -187.2,
@@ -2237,7 +2237,7 @@
           "vertices": 41638,
           "triangles": 24144,
           "nbytes": 2288352,
-          "build_ms": 22.6291,
+          "build_ms": 26.1538,
           "bounds": {
             "min": [
               -320.0,
@@ -2276,7 +2276,7 @@
           "vertices": 9299,
           "triangles": 5872,
           "nbytes": 516816,
-          "build_ms": 12.3811,
+          "build_ms": 8.4978,
           "bounds": {
             "min": [
               -290.7712,
@@ -2315,7 +2315,7 @@
           "vertices": 1228,
           "triangles": 784,
           "nbytes": 68352,
-          "build_ms": 2.8487,
+          "build_ms": 2.7805,
           "bounds": {
             "min": [
               -332.8,
@@ -2354,7 +2354,7 @@
           "vertices": 40793,
           "triangles": 24488,
           "nbytes": 2251920,
-          "build_ms": 24.7075,
+          "build_ms": 38.7061,
           "bounds": {
             "min": [
               -135.9898,
@@ -2393,7 +2393,7 @@
           "vertices": 9299,
           "triangles": 5872,
           "nbytes": 516816,
-          "build_ms": 8.48,
+          "build_ms": 8.3335,
           "bounds": {
             "min": [
               -150.0,
@@ -2432,7 +2432,7 @@
           "vertices": 1220,
           "triangles": 784,
           "nbytes": 67968,
-          "build_ms": 2.2734,
+          "build_ms": 2.1928,
           "bounds": {
             "min": [
               -150.676,
@@ -2471,10 +2471,10 @@
       "height_cm": 420,
       "radius_cm": 180,
       "seed": 303,
-      "cold_median_ms": 4.076199999872188,
-      "cold_p90_ms": 18.233799999507028,
-      "cold_max_ms": 181.76210000092397,
-      "warm_median_ms": 0.30390249999072694
+      "cold_median_ms": 3.96319999890693,
+      "cold_p90_ms": 18.048199999611825,
+      "cold_max_ms": 184.20590000096126,
+      "warm_median_ms": 0.30726999998478277
     },
     "recipes": 130
   },

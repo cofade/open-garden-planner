@@ -282,7 +282,7 @@ class TestWaterPlant3D:
         if lod in (LOD0, LOD1):
             assert len(np.unique(flowers.mesh.uvs[:, 1])) > 1
 
-    @pytest.mark.parametrize(("lod", "pads", "blooms"), [(LOD0, 9, 3), (LOD1, 6, 2), (LOD2, 4, 1)])
+    @pytest.mark.parametrize(("lod", "pads", "blooms"), [(LOD0, 9, 3), (LOD1, 6, 2), (LOD2, 4, 2)])
     def test_the_floating_form_is_flat_notched_pads_and_differs_from_a_rosette(
         self, lod: int, pads: int, blooms: int
     ) -> None:
