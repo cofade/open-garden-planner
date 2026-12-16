@@ -40,6 +40,8 @@ _library_fallback_dir: Path | None = None
 
 def _windows_documents_dir() -> Path | None:
     """``FOLDERID_Documents`` through the Win32 known-folder API, or ``None``."""
+    if sys.platform != "win32":
+        return None
     try:
         import ctypes
         from uuid import UUID
