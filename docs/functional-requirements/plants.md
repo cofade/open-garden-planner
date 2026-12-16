@@ -140,7 +140,12 @@ prefixes: ["FR-PLANT", "FR-GUILD", "FR-LIB", "FR-TIMELINE"]
   pond-linked plant floats at the pond's water surface: 1 cm above the ground
   for a ground pond, or `height - min(6 cm, 25 % of height)` for a raised pond,
   so it is never submerged under the water mesh. Duplicating a pond copies and
-  relinks its plants. Pinned by
+  relinks its plants. Both species are offered in the toolbar picker's Flowers &
+  Perennials gallery (Water Lily, Broadleaf Cattail), searchable under their
+  translated names, and a gallery drop places the real species (the lily links to
+  the pond beneath it); the Trees gallery likewise offers Date Palm (#1223
+  manual-test follow-up). Pinned by
   `tests/unit/test_water_plants.py`, `tests/integration/test_pond_plants.py`,
+  `tests/integration/test_gallery_water_and_date_palm.py`,
   `tests/unit/test_object_height.py`, `tests/unit/test_scene3d_plants.py`
   and the plant-parent drift guard in `tests/unit/test_agent_api_edits.py`.

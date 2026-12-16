@@ -66,7 +66,7 @@ class TestBundledSpeciesDb:
             "apple tree", "cherry tree", "pear tree", "plum tree", "peach tree",
             "fig tree", "olive tree", "lemon tree", "orange tree", "walnut tree",
             "oak", "maple", "japanese maple", "birch", "willow", "magnolia", "pine", "spruce",
-            "windmill palm",
+            "windmill palm", "date palm",
             # Shrubs
             "boxwood", "rhododendron", "blueberry", "raspberry", "blackberry",
             "gooseberry", "currant", "holly", "juniper", "forsythia", "lilac",
@@ -77,6 +77,7 @@ class TestBundledSpeciesDb:
             "peony", "iris", "lily", "marigold", "zinnia", "cosmos", "aster",
             "chrysanthemum", "geranium", "petunia", "pansy", "hydrangea",
             "clematis", "wisteria", "jasmine", "hibiscus", "crocus", "miscanthus",
+            "water lily", "broadleaf cattail",
             # Vegetables & Herbs
             "tomato", "pepper", "eggplant", "zucchini", "cucumber", "pumpkin",
             "bean", "pea", "corn", "carrot", "radish", "potato", "onion",
