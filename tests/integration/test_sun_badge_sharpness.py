@@ -53,6 +53,20 @@ def _badge(plant: CircleItem) -> SunBadgeItem:
     return badge
 
 
+@pytest.fixture
+def light_badge_theme(qapp: QApplication):
+    """Pin the light theme: the pale dark-theme sun ring is under the ink threshold
+    against this test's light plant fill (the worker's theme can be left dark)."""
+    from open_garden_planner.ui.theme import ThemeMode, apply_theme, is_dark_theme
+
+    previous = ThemeMode.DARK if is_dark_theme() else ThemeMode.LIGHT
+    apply_theme(qapp, ThemeMode.LIGHT)
+    try:
+        yield
+    finally:
+        apply_theme(qapp, previous)
+
+
 def _columns_that_change(picture: np.ndarray) -> int:
     """At how many column borders the picture differs from its neighbour."""
     return int((np.abs(np.diff(picture, axis=1)).sum(axis=2) > 24).any(axis=0).sum())
@@ -102,7 +116,7 @@ def test_the_badge_is_as_fine_on_a_dense_display(qtbot, pixel_ratio: float) -> N
     assert _columns_that_change(picture) > 3 * (SOURCE_PX - 1)
 
 
-def test_the_badge_is_upright_and_where_it_was(qtbot) -> None:
+def test_the_badge_is_upright_and_where_it_was(qtbot, light_badge_theme) -> None:
     """The sun in the upper left, the warning triangle in the lower right, in
     the rectangle the placement gives it — whatever paints it."""
     scene = CanvasScene(1200, 800)

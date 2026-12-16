@@ -283,12 +283,15 @@ powershell -File smoke.ps1
   "Current work" section, then `git status` and `git log --oneline -20`.
 - Current release: **v1.55.7** (2026-12-16). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- Next: #1176 part B (P1-10, the separate owner-decided PR per the #1176 split);
-  #1223 stays open (owner-decision). Shipped packages are indexed in the roadmap's
-  Completed table.
-- Open follow-ups: #855, #1144, #1061, #1223, #804, #1182, #375, #1176, #1177.
+- Next: #1176 part B (P1-10, owner-decided PR); this branch's package (#1223, #1061,
+  #947, #1246, #1230, #1232, #767; verified #1144) is in draft review. Shipped packages
+  are indexed in the roadmap's Completed table.
+- Open follow-ups: #855, #804, #1182, #375, #1176, #1177.
   Owner calls wait on #806, #809, #831 and #1012. #1182's option pick is the one open one.
 - Live decisions that constrain the next change:
+  - Library in Documents + `.ogplib` tools (#767, ADR-073 add.); capture GPU/commit split
+    (#1061); height-inclusive opening pose (#1223); forge seasonal budget (#1232,
+    ADR-064 add. 9); pond non-soil plant parent (#947, ADR-031 add.).
   - A palm's 3D crown is pinnate (#1209, ADR-064 add. 6, FR-3D-PLANT-09); a type
     change reports `relinked_plant_ids` (#1135, ADR-037/084 addenda).
   - Cactus 3D (#1196, ADR-064 addendum 5, §8.29.11): a `barrel=True` recipe is
