@@ -285,7 +285,7 @@ powershell -File smoke.ps1
   See the roadmap's Current work table and the open issues.
 - Next: #1176 part B (P1-10, the separate owner-decided PR per the #1176 split); this
   branch's package (#1267, #1266, #1255, #1256, #1258, #1254, #1260, #1176 P1-11/12)
-  is in review; #1223 stays open (owner-decision). The routing package shipped in
+  is in draft review ([PR #1269](https://github.com/cofade/open-garden-planner/pull/1269)); #1223 stays open (owner-decision). The routing package shipped in
   v1.55.5 (PR #1263) and regions/routing-health in v1.55.6 (PR #1265; see Completed).
 - Open follow-ups: #855, #1144, #1061, #1223, #804, #1182, #375, #1176, #1177.
   Owner calls wait on #806, #809, #831 and #1012. #1182's option pick is the one open one.
