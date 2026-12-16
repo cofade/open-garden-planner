@@ -27,8 +27,13 @@ it casts no shadow (the plan gives a surface no height).
   ``lawn_blades``; the engine hides them below) — in the lawn's colour, swaying
   with the wind, nowhere under a flat item painted ABOVE the lawn
   (``params["lawn_cutouts"]``, the snapshot's), so a path on a lawn stays clear.
-  A lawn whose fill pattern is WILDFLOWER (``params["surface_pattern"]``, written
-  for that pattern only) is a flower MEADOW (#940): taller, looser blades, and on
+  An ordinary lawn's blades gather into loose tufts (#1246): a smooth seeded
+  flow pulls each blade's own lean direction part way toward its local heading,
+  and a smooth tuft field re-deals the drawn heights and shade weights — taller,
+  a little darker on its high side — keeping the same roots, counts, topology
+  and drawn distributions (``_tufts``). A lawn whose fill pattern is WILDFLOWER
+  (``params["surface_pattern"]``, written for that pattern only) is a flower
+  MEADOW (#940): taller, looser blades, and on
   one in ``MEADOW_FLOWER_EVERY`` a flower head (``MEADOW_FLOWERS``) — a second,
   untinted part under the same name, so the same presets show it.
 - **MULCH**: on its painted bark loose chips — low bevelled slabs, never
@@ -174,6 +179,23 @@ MAX_DECK_ROWS: Final = 1_000
 MAX_RELIEF_VERTICES: Final = 4_096
 #: A blade's height (cm), before its ±30 % variation.
 BLADE_CM: Final = 7.0
+#: #1246: an ordinary lawn's blades gather into natural tufts by smooth seeded
+#: fields at their roots (the meadow's ``_patches`` at tuft scale, cm): two wave
+#: components make the flow a blade's own lean direction turns toward, and a
+#: third re-deals the drawn heights (taller) and shade weights (a little darker)
+#: on its high side. Tufts are about 15-35 cm across; the three wavelengths per
+#: field are incommensurate so no repeat or regular lattice shows.
+LAWN_TUFT_FLOW_WAVES_CM: Final = (37.0, 59.0, 97.0)
+LAWN_TUFT_WAVES_CM: Final = (41.0, 67.0, 109.0)
+#: How far a blade's lean direction turns toward the local flow (0.5: the
+#: bisector of its own random heading and the flow — still individual).
+LAWN_TUFT_HEADING: Final = 0.5
+#: The tuft field's ordering weights: up to ±7 % in height and ±3 % in shade.
+LAWN_TUFT_HEIGHT: Final = 0.07
+LAWN_TUFT_SHADE: Final = 0.03
+#: The most the re-dealing may move any one blade from its own drawn height (or
+#: shade weight): the height ceiling the issue sets, 8 %.
+LAWN_TUFT_LIMIT: Final = 0.08
 #: How far a mulch bed's border chips are centred past its outline (cm), and how often
 #: one lies along it (before 0.45 of a step's slide and one in five left out). A chip is
 #: at most ``EDGE_CHIP_LENGTH_CM`` x ``EDGE_CHIP_WIDTH_CM`` (11 x 4.4) and turned up to
@@ -1267,15 +1289,25 @@ def _inside(points: F64, ring: F64) -> np.ndarray:
 
 def _blades(footprints: tuple[Ring, ...], holes: tuple[tuple[Ring, ...], ...], seed: str,
             wanted: int | None, blade_cm: float = BLADE_CM,
-            density: float = BLADES_PER_M2) -> tuple[F64, ...]:
+            density: float = BLADES_PER_M2, *, tufted: bool = True) -> tuple[F64, ...]:
     """The blades of a lawn before any cut-out: roots on a jittered grid inside its
-    regions, and each blade's height, heading, lean, width, shade and phase."""
+    regions, and each blade's height, heading, lean, width, shade and phase —
+    an ordinary lawn's grouped into tufts (``_tufts``), moss keeping its own
+    plain blades (``tufted=False``). The drawn values before ``_tufts`` are the
+    same either way, and every extra field draw comes after them."""
     roots, rng = _rooted(footprints, holes, seed, wanted, density)
     if rng is None:
         return (np.zeros((0, 2)),) + (np.zeros(0),) * 6
     n = len(roots)
-    return (roots, blade_cm * rng.uniform(0.7, 1.3, n), rng.uniform(0.0, 2.0 * math.pi, n),
-            rng.uniform(0.1, 0.45, n), rng.uniform(0.8, 1.3, n), rng.uniform(0.92, 1.0, n), rng.random(n))
+    height = blade_cm * rng.uniform(0.7, 1.3, n)
+    heading = rng.uniform(0.0, 2.0 * math.pi, n)
+    lean = rng.uniform(0.1, 0.45, n)
+    width = rng.uniform(0.8, 1.3, n)
+    shade = rng.uniform(0.92, 1.0, n)
+    phase = rng.random(n)
+    if tufted:
+        heading, height, shade = _tufts(roots, rng, heading, height, shade)
+    return roots, height, heading, lean, width, shade, phase
 
 
 def _rooted(footprints: tuple[Ring, ...], holes: tuple[tuple[Ring, ...], ...], seed: str,
@@ -1406,6 +1438,41 @@ def _patches(points: F64, rng: np.random.Generator, waves_cm: tuple[float, ...] 
     return np.asarray(field / math.sqrt(len(waves_cm) / 2.0), dtype=np.float64).clip(-1.0, 1.0)
 
 
+def _reordered(values: F64, field: F64, weight: float, limit: float = LAWN_TUFT_LIMIT) -> F64:
+    """``values`` re-dealt by the smooth ``field``: the blade whose
+    ``values * (1 + weight * field)`` is higher gets the higher drawn value, so the
+    field orders the same drawn multiset — individual irregularity and the current
+    mean, minimum and maximum unchanged — and no blade moves more than ``limit`` of
+    its own draw (the rank could jump further on a very small sample)."""
+    if len(values) < 2:
+        return values
+    order = np.argsort(values * (1.0 + weight * field), kind="stable")
+    ranked = np.empty_like(values)
+    ranked[order] = np.sort(values)
+    return values + np.clip(ranked - values, -limit * values, limit * values)
+
+
+def _tufts(roots: F64, rng: np.random.Generator, heading: F64, height: F64,
+           shade: F64) -> tuple[F64, F64, F64]:
+    """An ordinary lawn's blades gathered into loose tufts (#1246) on ``roots``:
+    two wave components make the smooth flow whose direction each blade's own heading
+    turns toward (``LAWN_TUFT_HEADING`` — half its own draw, half the flow), and a
+    third wave field re-deals the drawn heights taller (``LAWN_TUFT_HEIGHT``) and the
+    shade weights a little darker (``LAWN_TUFT_SHADE``) on its high side. Every field
+    draw comes from ``rng`` after the blade's own six, so roots, lean, width and sway
+    phase are untouched and the blade stays rooted where the wind anchors it."""
+    flow_x = _patches(roots, rng, LAWN_TUFT_FLOW_WAVES_CM)
+    flow_y = _patches(roots, rng, LAWN_TUFT_FLOW_WAVES_CM)
+    flow = np.arctan2(flow_y, flow_x)
+    turn = LAWN_TUFT_HEADING
+    toward = np.stack([(1.0 - turn) * np.cos(heading) + turn * np.cos(flow),
+                       (1.0 - turn) * np.sin(heading) + turn * np.sin(flow)], axis=1)
+    heading = np.arctan2(toward[:, 1], toward[:, 0])
+    patch = _patches(roots, rng, LAWN_TUFT_WAVES_CM)
+    return (heading, _reordered(height, patch, LAWN_TUFT_HEIGHT),
+            _reordered(shade, -patch, LAWN_TUFT_SHADE))
+
+
 @functools.cache
 def flower_colours() -> tuple[F64, F64]:
     """Each ``MEADOW_FLOWERS`` entry's petal and centre colour as the 2D sprites paint
@@ -1528,7 +1595,7 @@ def _sward(footprints: tuple[Ring, ...], holes: tuple[tuple[Ring, ...], ...], se
         grown = _meadow(roots, rng)
     elif moss:
         grown = _grow(*_blades(footprints, holes, seed, wanted, MOSS_BLADE_CM,
-                              MOSS_BLADES_PER_M2))
+                               MOSS_BLADES_PER_M2, tufted=False))
     else:
         grown = _grow(*_blades(footprints, holes, seed, wanted))
     with _SWARD_LOCK:
