@@ -2230,7 +2230,7 @@ class Workspace(QWidget):
             return
         try:
             setter(on)
-        except Exception as error:  # noqa: BLE001 - a dead host must not take the app down
+        except Exception as error:  # a dead host must not take the app down
             _LOG.debug("3D workspace: photo preview could not be set: %s", log_text(error),
                        exc_info=True)
 
@@ -2404,7 +2404,7 @@ class Workspace(QWidget):
     def _restore_carried_document_state(self, carried: Mapping[str, Any]) -> None:
         try:
             self._apply_carried_owner_state(carried, "document")
-        except Exception as error:  # noqa: BLE001 - a setting that cannot come back is not a crash
+        except Exception as error:  # a setting that cannot come back is not a crash
             _log_failure("3D workspace: the owner's carried walk could not be restored", error)
 
     def _restore_photo_carried(self, carried: Mapping[str, Any]) -> None:
@@ -2468,7 +2468,7 @@ class Workspace(QWidget):
             if pane is not None:
                 pane.drop_engine()
             host.show_unseen()
-        except Exception as error:  # noqa: BLE001 - an engine that cannot switch is rebuilt
+        except Exception as error:  # an engine that cannot switch is rebuilt
             _log_failure("3D workspace: the owner's hidden engine could not be handed to the "
                          "agent", error)
             self._carried = carried
@@ -2499,7 +2499,7 @@ class Workspace(QWidget):
         self._set_agent_preparing(False)
         try:
             container = host.container(pane)
-        except Exception as error:  # noqa: BLE001 - fall back to a fresh owner engine
+        except Exception as error:  # fall back to a fresh owner engine
             _log_failure("3D workspace: the unseen engine could not be shown to the owner", error)
             self._end_agent_engine()
             return False
@@ -2522,7 +2522,7 @@ class Workspace(QWidget):
         if carried is not None:
             try:
                 self._apply_carried_owner_state(carried, "now")
-            except Exception as error:  # noqa: BLE001 - a setting that cannot come back is not a crash
+            except Exception as error:  # a setting that cannot come back is not a crash
                 _log_failure("3D workspace: the owner's 3D settings could not be restored", error)
             self._restore_carried_document_state(carried)
         _LOG.info("3D workspace: taking over the unseen engine for the owner's 3D view")

@@ -85,7 +85,7 @@ Symptom (#895, #888): with the fill in the mean of the sky's top and horizon (th
 ### PF-L3D-54
 
 - **Rule:** Judge a night look at the render tier's own resolution. #806's eye-level sky curve 0.35 passed the 640 x 360 beauty board (June new moon eye ratio 0.93) but read 1.01 at 1280 x 720 (meadow 19.98 / sky 19.82), so the night curve is 0.45 and the gate runs 1280 x 720: all nine nights 0.37-0.95 at eye level (worst 0.95) and 0.24-0.65 in the survey camera.
-- **Pinned by:** `tests/integration/test_view3d_night_render.py::test_at_eye_level_the_meadow_stays_under_the_sky_every_night`; `tests/unit/test_quick3d_pure.py::TestLook::test_the_painted_sky_curve_spreads_the_horizon_at_night`
+- **Pinned by:** `tests/integration/test_view3d_night_render.py::test_at_eye_level_the_meadow_stays_under_the_sky_every_night`
 - **Source:** #806; ADR-059 addendum (#806); debug-verbose case study 316
 - **Status:** standing
 - **Legacy:** none (new entry)
