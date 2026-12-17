@@ -333,8 +333,7 @@ def sky_view_rgba16f(sun_direction: tuple[float, float, float], painted: Painted
 # ── the painted sky beneath, and the gain that balances the two ─────────────────
 
 #: Qt's ``ProceduralSkyTextureData`` defaults the app does not set (``atmosphere.frag``
-#: carries the same constants).
-_PAINTED_SKY_CURVE: Final = 0.09
+#: carries the same constants). The sky curve is per-sky (``PaintedSky.sky_curve``, #806).
 _PAINTED_SUN_MIN_DEG: Final = 1.0
 _PAINTED_SUN_MAX_DEG: Final = 100.0
 _PAINTED_SUN_CURVE: Final = 0.05
@@ -354,6 +353,7 @@ class PaintedSky:
     sky_energy: float
     ground_energy: float
     ground_curve: float
+    sky_curve: float
 
 
 def _ease(x: _F, c: float) -> _F:
@@ -379,7 +379,7 @@ def painted_radiance(direction: _F, painted: PaintedSky,
     angle = np.arccos(up)
     top, horizon = np.asarray(painted.top), np.asarray(painted.horizon)
     ground, sun = np.asarray(painted.ground), np.asarray(painted.sun)
-    sky_t = _ease(1.0 - angle / (_PI * 0.5), _PAINTED_SKY_CURVE)[..., None]
+    sky_t = _ease(1.0 - angle / (_PI * 0.5), painted.sky_curve)[..., None]
     sky = (horizon + (top - horizon) * sky_t) * painted.sky_energy
     sun_angle = np.degrees(np.arccos(np.clip(np.sum(direction * np.asarray(sun_direction), axis=-1),
                                              -1.0, 1.0)))
@@ -419,7 +419,7 @@ def painted_gradient(elevation: _F, painted: PaintedSky) -> _F:
     ``elevation`` (radians): ``paintedSky()``'s mix of the horizon colour into the top
     colour — the same in every direction."""
     up = np.clip(np.sin(np.asarray(elevation, dtype=np.float64)), 0.0, 1.0)
-    t = _ease(1.0 - np.arccos(up) / (_PI * 0.5), _PAINTED_SKY_CURVE)[..., None]
+    t = _ease(1.0 - np.arccos(up) / (_PI * 0.5), painted.sky_curve)[..., None]
     horizon, top = np.asarray(painted.horizon), np.asarray(painted.top)
     result: _F = (horizon + (top - horizon) * t) * painted.sky_energy
     return result

@@ -58,6 +58,7 @@ from open_garden_planner.ui.view3d.quick3d.look import (
     deck_anchor,
     deck_closure,
     painted_sky,
+    sky_properties,
 )
 
 QML_DIR = (Path(__file__).resolve().parents[2] / "src" / "open_garden_planner" / "ui" / "view3d"
@@ -165,10 +166,11 @@ def test_the_new_uniforms_are_read_by_the_shader() -> None:
     shader = (QML_DIR / "atmosphere.frag").read_text(encoding="utf-8")
     app_part = shader.split("// Open Garden Planner (Phase 17 L7, #391). Everything above", 1)[1]
     for name in ("paintedTop", "paintedHorizon", "paintedGround", "paintedSun",
-                 "paintedSkyEnergy", "paintedGroundEnergy", "paintedGroundCurve",
-                 "atmosphereWeight", "hazeDeg", "atmosphereGain", "sunDiscColor",
-                 "cloudLightGain", "cloudHueShare"):
+                 "paintedSkyEnergy", "paintedGroundEnergy", "paintedSkyCurve",
+                 "paintedGroundCurve", "atmosphereWeight", "hazeDeg", "atmosphereGain",
+                 "sunDiscColor", "cloudLightGain", "cloudHueShare"):
         assert re.search(rf"\b{name}\b", app_part), name
+    assert "PAINTED_SKY_CURVE" not in app_part, "the sky curve is a uniform, not a constant (#806)"
 
 
 def test_by_day_the_atmosphere_shows_its_sun_over_the_painted_sky() -> None:
@@ -187,7 +189,67 @@ def test_by_day_the_atmosphere_shows_its_sun_over_the_painted_sky() -> None:
     assert inputs["sunDiscColor"] == pytest.approx(
         tuple((srgb_to_linear(sky.sun_disc) * sky.sun_energy * ATMOSPHERE_DISC_ENERGY).tolist()))
     assert inputs["paintedSkyEnergy"] == sky.sky_energy
+    assert inputs["paintedSkyCurve"] == sky.sky_curve
     assert inputs["paintedGroundCurve"] == sky.ground_curve
+
+
+def test_the_atmospheres_painted_night_uses_the_night_sky_curve() -> None:
+    """#806 senior review P0: the atmosphere's painted-sky base receives the look's
+    sky_curve, so its night eye-level horizon is the painted model's night horizon
+    (0.45), not the generator's day default 0.09."""
+    day = look_for(SunState(12.0, 250.0)).sky
+    night = look_for(SunState(-30.0, 10.0)).sky
+    assert day.sky_curve == pytest.approx(0.09) and night.sky_curve == pytest.approx(0.45)
+    day_inputs = atmosphere_properties(replace(day, model=ATMOSPHERE))
+    night_inputs = atmosphere_properties(replace(night, model=ATMOSPHERE))
+    assert day_inputs["paintedSkyCurve"] == pytest.approx(0.09)
+    assert night_inputs["paintedSkyCurve"] == pytest.approx(0.45)
+    assert painted_sky(night).sky_curve == pytest.approx(0.45)
+    elevation = np.radians(np.array([5.0, 12.0, 23.0]))
+    night_painted = painted_sky(night)
+    day_curve = replace(night_painted, sky_curve=0.09)
+    assert painted_gradient(elevation, night_painted) != pytest.approx(
+        painted_gradient(elevation, day_curve), abs=1e-9)
+
+
+def test_every_painted_sky_field_reaches_both_sky_models() -> None:
+    """#806 senior review: SkySpec's painted-sky parameters must reach BOTH the painted
+    texture (``sky_properties``) and the atmosphere base (``atmosphere_properties``);
+    adding a field to one sky model only fails this schema guard."""
+    from dataclasses import fields
+
+    from open_garden_planner.core.scene3d.look import SkySpec
+
+    painted_fields = {field.name for field in fields(SkySpec)} - {
+        "sun_elevation_deg", "sun_azimuth_deg", "night", "cloud", "twilight", "model"}
+    pairs = {
+        "top": ("skyTopColor", "paintedTop"),
+        "horizon": ("skyHorizonColor", "paintedHorizon"),
+        "ground_bottom": ("groundBottomColor", "paintedGround"),
+        "sun_disc": ("sunColor", "paintedSun"),
+        "sky_energy": ("skyEnergy", "paintedSkyEnergy"),
+        "ground_energy": ("groundEnergy", "paintedGroundEnergy"),
+        "ground_curve": ("groundCurve", "paintedGroundCurve"),
+        "sky_curve": ("skyCurve", "paintedSkyCurve"),
+        "sun_energy": ("sunEnergy", "paintedSun"),
+    }
+    assert painted_fields == set(pairs)
+    sky = replace(look_for(SunState(-30.0, 10.0)).sky, model=ATMOSPHERE, cloud=0.5)
+    painted = sky_properties(sky)
+    atmosphere = atmosphere_properties(sky)
+    for field, (painted_name, atmosphere_name) in pairs.items():
+        assert painted_name in painted, (field, painted_name)
+        assert atmosphere_name in atmosphere, (field, atmosphere_name)
+    assert painted["skyCurve"] == sky.sky_curve
+    assert atmosphere["paintedSkyCurve"] == sky.sky_curve
+    assert painted["groundCurve"] == sky.ground_curve
+    assert atmosphere["paintedGroundCurve"] == sky.ground_curve
+    for name, colour in (("top", sky.top), ("horizon", sky.horizon),
+                         ("ground_bottom", sky.ground_bottom)):
+        painted_name, atmosphere_name = pairs[name]
+        assert painted[painted_name] == colour
+        assert atmosphere[atmosphere_name] == pytest.approx(
+            tuple(srgb_to_linear(colour).tolist()))
 
 
 def test_through_twilight_it_fades_into_the_painted_night_with_no_sun() -> None:

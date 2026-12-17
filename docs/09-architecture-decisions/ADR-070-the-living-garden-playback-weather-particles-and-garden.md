@@ -726,9 +726,11 @@ glasshouse frame, transparent solid):
    review P0: a transparent caster overlapping a porous edge lent its neighbour's
    transmittance to boundary cells, up to 390 min of phantom shade).
 4. **The cells whose classification a painter's fill rule can get wrong are settled by
-   exact geometry.** The QImage counting rasterizer recounts the batch at four ±0.05 px
-   (= 0.5 mm on a 10 cm cell, larger than Qt's 1/64 px fixed-point grid) shifts and flags
-   every cell whose count changed (`CountingRaster.boundary`). For every `(boundary | ~painted)
+   exact geometry.** The QImage counting rasterizer recounts the batch at four diagonal
+   ±0.05 px (= 0.5 mm on a 10 cm cell, larger than Qt's 1/64 px fixed-point grid) shifts and
+   flags every cell whose count changed (`CountingRaster.boundary`); the diagonals catch
+   horizontal/vertical edges and a 90° corner on a cell centre (a corner missed by four
+   cardinal probes lost an opaque shadow by 213.75 min, senior round 2). For every `(boundary | ~painted)
    & union` cell - boundary cells and any union pixel the counts missed, including a
    rasterizer whose boundary flags are all false - `_counting_sun_factor` applies
    `points_in_polygons` to each owner's shadow (the opaque union once and every porous
@@ -767,8 +769,9 @@ boundary fix) do not occur.
 counting rasters, the 300-caster saturation case, a boundary cell through the grid centre
 matching the weighted map to 1e-5, `test_a_transparent_caster_casts_no_shade` on the
 counting path with overlapping porous, transparent and solid casters and per-sun checks,
-`test_counting_path_resolves_every_union_pixel_the_counts_missed`, 120 lights at a grazing
-sun with `compute_weighted_shadows` / `_weighted_sun_factor` monkeypatched to fail) and
+`test_counting_path_resolves_every_union_pixel_the_counts_missed`,
+`test_a_corner_on_a_cell_centre_is_still_resolved_by_exact_geometry`, 120 lights at a
+grazing sun with `compute_weighted_shadows` / `_weighted_sun_factor` monkeypatched to fail) and
 `tests/integration/test_open_frame_shade.py::test_the_worker_counts_porous_plans_without_the_pairwise_partition`
 (the production `HeatmapWorker` on a mixed pergola + trellis + oblique wooden fence plan and
 a mixed trellis + solid plan, matching `compute_sun_exposure`'s weighted map to `atol=1e-3`

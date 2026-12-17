@@ -303,8 +303,8 @@ Item {
     }
     // the height the screen-sized measures go by (a particle's and the ring's minimum size)
     readonly property real pictureHeight: captureWanted ? captureHeight / capturePixelRatio
-                                        : photoPreview ? previewTextureHeight / photoPreviewRatio
-                                                       : view.height
+                                        : previewTextureActive ? previewTextureHeight / photoPreviewRatio
+                                                               : view.height
 
     function captureItem() {
         return captureView

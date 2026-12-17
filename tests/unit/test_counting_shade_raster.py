@@ -6,6 +6,7 @@ from datetime import date
 from typing import Any
 
 import numpy as np
+import pytest
 
 from open_garden_planner.core.shade_aggregation import (
     HeatmapGrid,
@@ -196,6 +197,32 @@ def test_a_transparent_caster_casts_no_shade(qtbot: Any) -> None:
         )
         assert actual is not None
         np.testing.assert_allclose(actual, expected, atol=1e-5)
+
+
+def test_a_corner_on_a_cell_centre_is_still_resolved_by_exact_geometry(qtbot: Any) -> None:
+    """#855 senior review round 2: a 90-degree opaque corner on a grid cell centre inside
+    a porous caster's shadow was missed by the four cardinal shifts (QPainter returned 0
+    at the centre and all four probes), losing the opaque shadow (+213.75 min); the four
+    diagonal probes flag the cell and exact geometry resolves it."""
+    grid = HeatmapGrid.for_rect(0.0, 0.0, 120.0, 120.0, cell_cm=10.0)
+
+    def rect(x: float, y: float, w: float, h: float) -> tuple[tuple[float, float], ...]:
+        return ((x, y), (x + w, y), (x + w, y + h), (x, y + h))
+
+    casters = [
+        IdentifiedCaster("pergola", (rect(45.0, 5.0, 30.0, 30.0),), height_cm=200.0,
+                         transmittance=0.75),
+        # its lower-left corner (55.0, 15.0) is the centre of grid cell (row 1, col 5)
+        IdentifiedCaster("shed", (rect(55.0, 15.0, 20.0, 20.0),), height_cm=200.0),
+    ]
+    weighted = compute_sun_exposure(
+        casters, (), *BERLIN, MIDSUMMER, grid, rasterize_polygons_qimage, step_minutes=15)
+    counted = compute_sun_exposure(
+        casters, (), *BERLIN, MIDSUMMER, grid, rasterize_polygons_qimage,
+        count_rasterize=count_rasterize_polygons_qimage, step_minutes=15)
+    assert weighted is not None and counted is not None
+    assert float(counted.minutes[1, 5]) == pytest.approx(45.0)
+    np.testing.assert_allclose(counted.minutes, weighted.minutes, atol=1e-3)
 
 
 def test_counting_path_resolves_every_union_pixel_the_counts_missed(qtbot: Any) -> None:

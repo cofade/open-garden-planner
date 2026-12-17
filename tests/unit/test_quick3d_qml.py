@@ -541,7 +541,7 @@ def test_photo_mode_previews_at_a_1080p_internal_height_and_the_view_stays_auto(
     assert "if (previewAspect * 1080 > previewTextureCap)" in code
     assert "explicitTextureWidth: root.photoPreview ? root.previewTextureWidth : 0" in code
     assert "explicitTextureHeight: root.photoPreview ? root.previewTextureHeight : 0" in code
-    assert ": photoPreview ? previewTextureHeight / photoPreviewRatio" in code
+    assert ": previewTextureActive ? previewTextureHeight / photoPreviewRatio" in code
 
 
 def test_the_sky_is_built_on_request_and_never_bound_live() -> None:

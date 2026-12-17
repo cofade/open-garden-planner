@@ -900,7 +900,7 @@ refuses a small picture whose render targets fit in VRAM. The all-black heuristi
 pinned on the darkest night look's sky/horizon/fog colours
 (`test_the_darkest_night_look_is_not_an_all_black_readback`); overcast night fog stays
 pinned by `test_the_fog_under_a_cloud_is_calibrated_by_day_and_by_night`; the unseen
-pacer's hold/release contract is pinned on its own by `test_unseen_pacer.py` (no GPU
+pacer's hold/release contract is pinned on its own by `tests/integration/test_unseen_pacer.py` (no GPU
 API is involved); the spring garden's two far forsythias moved inside the stored orbit's
 24 m blossom reach (24.65 m and 24.11 m -> 23.9 m; `test_example_content.py`).
 
@@ -962,7 +962,10 @@ asks for #831's photo preview) after which the agent's picture answers at once; 
 ends a hidden owner engine that is still `STARTING` or whose handover failed, so the unseen
 engine can start instead of waiting on a hidden window; `_take_over_unseen_engine()` gives an
 open 3D view the agent's running engine, carrying and restoring the owner's state, clearing
-the agent's warming-up camera detail (`_agent_eyes(None)`) and re-applying photo preview. A
+the agent's warming-up camera detail (`_agent_eyes(None)`) and re-applying photo preview.
+A warm handover's "preparing" notice is cleared on any non-`warming_up` refusal/failure and
+by the next health poll after a transient `warming_up`; the owner's first 3D view frames on
+the next event-loop turn at the shown pane's aspect, not the unseen window's 64x64. A
 failed handover/takeover falls back to a fresh engine and the old tests for that fallback stay.
 
 **Cloudy daytime horizon probes report instead of aborting.** `Board.horizon()` keeps raising
@@ -972,7 +975,7 @@ per-row `step`/`ok`/`file` answers in `metrics.json` and logs `horizon_far_over_
 `tests/unit/test_render_beauty_board.py::test_cloudy_daytime_horizon_probes_are_reported_without_aborting`.
 
 **Unseen pacer: measured on WARP.** The hold-update-while-a-frame-is-in-flight contract is
-pinned GPU-free by `tests/unit/test_unseen_pacer.py`. Engine-level measurement on the same
+pinned GPU-free by `tests/integration/test_unseen_pacer.py`. Engine-level measurement on the same
 Windows box with `QSG_RHI_PREFER_SOFTWARE_RENDERER=1` (WARP, Direct3D 11 software rasteriser,
 Qt 6.12.0; `tests/integration/test_agent_render_while_planned_render.py` passes):
 `longest_gui_stall_ms` 1,808.9 (bound 4,000; 5 stalls over 100 ms), 640 x 360 picture luma
@@ -982,15 +985,19 @@ WARP is a software adapter on the dev machine, not a second physical GPU; the or
 records the WARP back-end measurement instead of claiming a second GPU. #1271 item 4 and the
 parent #1061 therefore stay open after this package.
 
-**Gates**: `tests/integration/test_agent_render_while_planned.py` (37 tests: carrier table and
+**Gates**: `tests/integration/test_agent_render_while_planned.py` (41 tests: carrier table and
 real drift guard, takeover both directions, neutral view, carried state, STARTING handover
-fallback, `_agent_eyes` release, failures/fallbacks;
+fallback, `_agent_eyes` release, warm-handover notice clearing, pane-aspect framing,
+failures/fallbacks;
 `test_every_checkable_3d_action_is_carried_neutralised_or_declared`,
 `test_the_handover_uses_every_carrier_neutralise_hook`,
 `test_an_agent_takes_over_a_hidden_owner_engine_that_is_still_starting`,
-`test_the_owner_taking_over_the_unseen_engine_lets_go_of_the_agents_camera`),
+`test_the_owner_taking_over_the_unseen_engine_lets_go_of_the_agents_camera`,
+`test_a_failed_agent_picture_after_a_warm_handover_clears_the_notice`,
+`test_a_warming_up_refusal_after_a_warm_handover_clears_on_the_next_health_poll`,
+`test_the_owner_opening_3d_after_an_unseen_engine_frames_the_pane_aspect`),
 `tests/integration/test_agent_render_while_planned_render.py` (real engine: no stall, state
-kept, teardown), `tests/unit/test_render_beauty_board.py` (cloudy probes), `tests/unit/test_unseen_pacer.py`,
+kept, teardown), `tests/unit/test_render_beauty_board.py` (cloudy probes), `tests/integration/test_unseen_pacer.py`,
 `tests/ui/test_quick3d_host.py::test_the_host_switches_between_unseen_and_embedded_without_dying`
 (a real `Quick3DHost` in a subprocess covers both `unseen -> container` and
 `container -> show_unseen -> container` through `close()` and exits 0; a fake host cannot see

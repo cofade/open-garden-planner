@@ -335,7 +335,7 @@ def painted_sky(sky: SkySpec) -> PaintedSky:
                       ground=_linear(sky.ground_bottom),
                       sun=_linear(sky.sun_disc, sky.sun_energy),
                       sky_energy=float(sky.sky_energy), ground_energy=float(sky.ground_energy),
-                      ground_curve=float(sky.ground_curve))
+                      ground_curve=float(sky.ground_curve), sky_curve=float(sky.sky_curve))
 
 
 #: The cloud from which the weather's clouds are a deck: the overcast mood's own
@@ -398,8 +398,9 @@ def cloud_light_gain(sky: SkySpec, painted: PaintedSky, sky_gain: float | None =
 def atmosphere_properties(sky: SkySpec) -> dict[str, object]:
     """``sky`` as the property values of ``AtmosphereSky.qml`` (L7).
 
-    The painted sky beneath is ``sky_properties``' sky, in linear light (its curve
-    and sun-glow constants are the generator's defaults, in ``atmosphere.frag``). The
+    The painted sky beneath is ``sky_properties``' sky, in linear light (its sky and
+    ground curves are the look's own, ``sky_curve``/``ground_curve``; its sun-glow
+    constants are the generator's defaults, in ``atmosphere.frag``). The
     atmosphere is painted over it by day and fades out through civil twilight
     (``atmosphereWeight`` = 1 − ``sky.twilight``): the night is the painted night. It
     is scaled to the painted sky's light on the ground (``atmosphereGain``:
@@ -424,6 +425,7 @@ def atmosphere_properties(sky: SkySpec) -> dict[str, object]:
         "paintedSun": painted.sun,
         "paintedSkyEnergy": painted.sky_energy,
         "paintedGroundEnergy": painted.ground_energy,
+        "paintedSkyCurve": painted.sky_curve,
         "paintedGroundCurve": painted.ground_curve,
         "atmosphereWeight": 1.0 - min(max(float(sky.twilight), 0.0), 1.0),
         "hazeDeg": float(ATMOSPHERE_HAZE_DEG),

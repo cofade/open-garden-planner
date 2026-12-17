@@ -170,6 +170,31 @@ def test_the_owner_opening_3d_takes_over_the_unseen_engine(rig: Rig) -> None:
     assert rig.workspace.walk_action.isEnabled()
 
 
+def test_the_owner_opening_3d_after_an_unseen_engine_frames_the_pane_aspect(
+        rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#1271 senior review P2: the owner's first 3D view, taken over from an unseen engine,
+    frames at the shown pane's aspect (800x500), never the unseen 64x64 window's."""
+    from open_garden_planner.core.scene3d.camera import opening_pose
+
+    rig.bed(100.0, 100.0)
+    with pytest.raises(CaptureRefused):
+        rig.workspace.capture.agent_picture((640, 360))
+    _ready_unseen(rig)
+    workspace, host = rig.workspace, rig.host
+
+    def view_size() -> tuple[float, float]:
+        shown = workspace.pane is not None and workspace.pane.isVisible()
+        return (800.0, 500.0) if shown else (64.0, 64.0)
+
+    monkeypatch.setattr(host, "view_size", view_size)
+    workspace.set_mode(WorkspaceMode.VIEW3D)
+    rig.settle(150)
+    assert workspace._framed_document
+    pose = opening_pose(workspace._controller.plan_bounds(), 800.0 / 500.0)
+    assert workspace.camera.pose.eye == pytest.approx(pose.eye)
+    assert workspace.camera.pose.target_scene == pytest.approx(pose.target_scene)
+
+
 def test_an_agents_picture_takes_over_the_owners_warm_hidden_engine(rig: Rig) -> None:
     """#1271: an agent's call while the owner's engine is warm and hidden keeps that engine
     and presents it unseen: no rebuild, and the owner's state survives in the carriage."""
@@ -425,6 +450,66 @@ def test_a_picture_that_fails_otherwise_gives_its_plants_detail_back(
     with pytest.raises(RuntimeError):
         rig.workspace.capture.agent_picture((640, 360), shot)
     assert calls == [[(1.0, 2.0, 300.0)], None]
+
+
+@pytest.mark.parametrize("failure", ["memory", "capture"])
+def test_a_failed_agent_picture_after_a_warm_handover_clears_the_notice(
+        rig: Rig, monkeypatch: pytest.MonkeyPatch, failure: str) -> None:
+    """#1271 senior review P1: a warm handover starts on an engine whose first frame is
+    long past; a memory refusal or an unexpected capture failure must not leave the
+    status bar stuck on "preparing" until the warm time ends."""
+    from open_garden_planner.ui.view3d import workspace_capture
+
+    notices: list[str] = []
+    rig.workspace.agent_notice.connect(notices.append)
+    rig.bed(100.0, 100.0)
+    rig.open_3d()
+    workspace = rig.workspace
+    workspace.set_mode(WorkspaceMode.PLAN)
+    rig.settle(150)
+    if failure == "memory":
+        monkeypatch.setattr(workspace_capture, "_headrooms", lambda _host: (None, None, 0))
+        with pytest.raises(CaptureRefused) as refused:
+            workspace.capture.agent_picture((640, 360))
+        assert refused.value.code == "memory"
+    else:
+        def broken(*_args: Any, **_kwargs: Any) -> Any:
+            raise RuntimeError("the capture broke")
+
+        monkeypatch.setattr(rig.host, "capture", broken)
+        with pytest.raises(RuntimeError):
+            workspace.capture.agent_picture((640, 360))
+    assert not workspace._agent_preparing
+    assert any("preparing a 3D picture" in notice for notice in notices), notices
+    assert notices[-1] == "", notices
+
+
+def test_a_warming_up_refusal_after_a_warm_handover_clears_on_the_next_health_poll(
+        rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#1271 senior review P1: a transient HostStateError ("warming up") keeps the notice
+    briefly, and the next health poll clears it once the engine is idle again."""
+    from open_garden_planner.ui.view3d.quick3d.lifecycle import HostStateError
+
+    notices: list[str] = []
+    rig.workspace.agent_notice.connect(notices.append)
+    rig.bed(100.0, 100.0)
+    rig.open_3d()
+    workspace = rig.workspace
+    workspace.set_mode(WorkspaceMode.PLAN)
+    rig.settle(150)
+    real_capture = rig.host.capture
+
+    def busy(*_args: Any, **_kwargs: Any) -> Any:
+        raise HostStateError("a frame is being taken")
+
+    monkeypatch.setattr(rig.host, "capture", busy)
+    with pytest.raises(CaptureRefused) as refused:
+        workspace.capture.agent_picture((640, 360))
+    assert refused.value.code == "warming_up"
+    assert workspace._agent_preparing and notices[-1] != ""
+    monkeypatch.setattr(rig.host, "capture", real_capture)
+    workspace._poll_health()
+    assert not workspace._agent_preparing and notices[-1] == ""
 
 
 def test_the_agents_camera_asks_for_its_plants_detail_and_lets_go_after(

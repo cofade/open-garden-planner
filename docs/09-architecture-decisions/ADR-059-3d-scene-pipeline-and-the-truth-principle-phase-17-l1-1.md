@@ -2818,9 +2818,13 @@ shortfall is fixed for both the painted sky and every preset.
 **Decision**: give `SkySpec` a `sky_curve` — `PAINTED_SKY_CURVE` 0.09 by day (Qt's default
 horizon-to-top curve) and `NIGHT_SKY_CURVE` 0.45 at full night, mixed through twilight by
 `twilight_mix(t)` — and emit it as `skyCurve` from `quick3d/look.sky_properties` into the
-painted procedural sky. It spreads the horizon colour into the 5–23° band an eye-level
-viewer sees over the meadow without touching the exposure, the light probe, stars, moon or
-windows; the ordinary day sky is unchanged (`sky_curve == 0.09`). The curve was first
+painted procedural sky. The atmosphere model's painted-sky base receives the same curve
+(`paintedSkyCurve` → `PaintedSky.sky_curve`, used by `atmosphere.frag`, `atmosphere_lut.py`
+and the sky-view profile), so its night is the painted night under both sky models; a schema
+guard in `tests/unit/test_scene3d_atmosphere_sky.py` checks that every painted-sky field reaches
+both `sky_properties` and `atmosphere_properties`. It spreads the horizon colour into the 5-23°
+band an eye-level viewer sees over the meadow without touching the exposure, the light probe,
+stars, moon or windows; the ordinary day sky is unchanged (`sky_curve == 0.09`). The curve was first
 measured at 0.35 on a 640 × 360 board; at the render tier's 1280 × 720 the June new moon's
 eye-level meadow read 1.01 of its sky there (21.4/21.5 at 640), so the night value is 0.45.
 
@@ -2849,7 +2853,9 @@ day ramp's largest 0.01869, Low's 0.00559 under 0.01726; the set-sun worst dip �
 and −1.73 (Low), bound 10. No new pass, geometry or `.ogp` change.
 
 **Pinned by**: `tests/integration/test_view3d_night_render.py` (both cameras),
-`tests/unit/test_quick3d_pure.py::test_the_painted_sky_curve_spreads_the_horizon_at_night`,
+`tests/unit/test_quick3d_pure.py::TestLook::test_the_painted_sky_curve_spreads_the_horizon_at_night`,
+`tests/unit/test_scene3d_atmosphere_sky.py::test_the_atmospheres_painted_night_uses_the_night_sky_curve`,
+`tests/unit/test_scene3d_atmosphere_sky.py::test_every_painted_sky_field_reaches_both_sky_models`,
 `test_view3d_looks_render.py::test_dusk_fades_and_sunset_is_no_cliff`.
 
 ## ADR-059 addendum: ground pond water — plan picture, ripples and sky/cloud reflection (#1273)

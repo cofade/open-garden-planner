@@ -9192,7 +9192,8 @@ rule a new object kind has to be placed under:
   `_counting_sun_factor`: one additive QImage count per transmittance `t` (`t ** count`), the
   opaque owners united once with `shadow_geometry.union_polygons`, union presence from the
   rasterizer, and every `(boundary | ~painted) & union` cell - the cells flagged by
-  `CountingRaster.boundary` (the count changes under four ±0.05 px recount shifts) and any
+  `CountingRaster.boundary` (the count changes under four diagonal ±0.05 px recount shifts,
+  which also catch a 90° corner on a cell centre) and any
   union pixel the counts missed - settled by `points_in_polygons` per owner (nearest owner's
   transmittance when no owner contains the centre). A transparent caster (`transmittance=1.0`)
   casts no shade and is excluded from the union: when its geometry was supplied the union is

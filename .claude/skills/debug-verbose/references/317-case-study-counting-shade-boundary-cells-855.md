@@ -41,7 +41,10 @@ family-garden cell 10.26 min apart.
   (up to 390 minutes of phantom shade), and `boundary & union` missed `~painted & union`
   cells. See case study 320 for the fix: the union is rebuilt from the effective
   owners when transparent geometry was supplied and every `(boundary | ~painted) & union`
-  cell is resolved.
+  cell is resolved. A second review round found four cardinal shifts miss a 90° corner
+  on a cell centre (`+213.75 min` on a pergola+shed plan); the shifts are now the four
+  diagonals and `test_a_corner_on_a_cell_centre_is_still_resolved_by_exact_geometry`
+  pins the corner.
 - **Lesson.** When a raster image is used to count overlapping geometry, paint the
   counts additively, flag count-unstable cells with sub-pixel recounts, and settle
   those by exact geometry; make the union and the owner list describe the same casters

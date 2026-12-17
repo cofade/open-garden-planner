@@ -177,18 +177,21 @@ def rasterize_polygons_qimage(
     return (raw > 127).copy()
 
 
-#: #855: the painter-edge probes. A polygon whose edge passes through a cell CENTRE
-#: may be filled by QPainter's top-left rule while the strict point-in-polygon rule
-#: excludes it (or vice versa). Painting the same paths shifted by a few hundredths of
-#: a pixel in four ways and comparing the cell counts marks exactly those cells; the
-#: core resolves them with ``points_in_polygons``. The shift is larger than Qt's
-#: fixed-point grid (1/64 px) and far smaller than a cell (0.05 px of 10 cm = 0.5 mm).
+#: #855: the painter-edge probes. A polygon whose edge (or 90-degree corner) passes
+#: through a cell CENTRE may be filled by QPainter's top-left rule while the strict
+#: point-in-polygon rule excludes it (or vice versa). Painting the same paths shifted by
+#: a few hundredths of a pixel in all four DIAGONAL directions and comparing the cell
+#: counts marks those cells; the core resolves them with ``points_in_polygons``. The
+#: diagonals catch horizontal and vertical edges as well as a corner on a cell centre,
+#: which four cardinal probes miss (senior review round 2, #855). The shift is larger
+#: than Qt's fixed-point grid (1/64 px) and far smaller than a cell (0.05 px of 10 cm =
+#: 0.5 mm).
 _COUNT_SHIFT_PX = 0.05
 _COUNT_SHIFTS = (
-    (_COUNT_SHIFT_PX, 0.0),
-    (-_COUNT_SHIFT_PX, 0.0),
-    (0.0, _COUNT_SHIFT_PX),
-    (0.0, -_COUNT_SHIFT_PX),
+    (_COUNT_SHIFT_PX, _COUNT_SHIFT_PX),
+    (_COUNT_SHIFT_PX, -_COUNT_SHIFT_PX),
+    (-_COUNT_SHIFT_PX, _COUNT_SHIFT_PX),
+    (-_COUNT_SHIFT_PX, -_COUNT_SHIFT_PX),
 )
 
 

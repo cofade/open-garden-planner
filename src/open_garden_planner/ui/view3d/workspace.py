@@ -1938,6 +1938,10 @@ class Workspace(QWidget):
             self.guard.confirm_first_frame()
             self._set_state(View3DState.RUNNING)
             self._health_timer.setInterval(HEALTH_SLOW_MS)
+        if self._agent_preparing:
+            # #1271 senior review P1: a warm handover starts on an engine whose first
+            # frame was seen long ago; the next health poll clears the "preparing"
+            # notice once its scene is idle again.
             self._check_agent_ready()
         resets = int(getattr(health, "graphics_resets", 0))
         if resets > self._graphics_resets_seen:
@@ -2580,10 +2584,10 @@ class Workspace(QWidget):
         self._sync_analysis_actions()
         if not self._framed_document:
             # the owner never framed this document in 3D: the view opens on the same
-            # default side a fresh owner engine would open with
-            self._camera.frame(controller.plan_bounds(), self._aspect(), snap=True,
-                               side=self._opening_side)
-            self._framed_document = True
+            # default side a fresh owner engine would open with. #1271 senior review P2:
+            # the pane is shown after this call, so frame on the next event-loop turn
+            # once it has laid out at the pane's aspect (not the unseen window's 64x64).
+            QTimer.singleShot(0, lambda: self._frame_opening_after_takeover(host, controller))
         self._apply_camera()
         carried, self._carried = self._carried, None
         if carried is not None:
@@ -2594,6 +2598,18 @@ class Workspace(QWidget):
             self._restore_carried_document_state(carried)
         _LOG.info("3D workspace: taking over the unseen engine for the owner's 3D view")
         return True
+
+    def _frame_opening_after_takeover(
+            self, host: Any, controller: Scene3DController | None) -> None:
+        """Frame an owner's first 3D view after taking over an unseen engine, at the
+        shown pane's aspect (#1271 senior review P2)."""
+        if (controller is None or self._framed_document or self._agent_engine
+                or self._host is not host or self._controller is not controller):
+            return
+        self._camera.frame(controller.plan_bounds(), self._aspect(), snap=True,
+                           side=self._opening_side)
+        self._framed_document = True
+        self._apply_camera()
 
     def _end_agent_engine(self) -> None:
         """The agent's engine goes: its warm time is over, or the owner opens 3D. Never
