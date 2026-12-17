@@ -712,24 +712,32 @@ glasshouse frame, transparent solid):
    union — the same union the solid path paints.
 2. **Porous owners are counted per transmittance `t`** in one additive QImage pass
    (`CountingRaster.counts`, 255 casters a batch so an 8-bit channel cannot saturate), and
-   the cell's factor is `t ** count` — mathematically identical to multiplying each
-   owner's transmittance. **Opaque owners (all transmittance 0) are united once**
+   the cell's factor is `t ** count` - mathematically identical to multiplying each
+   owner's transmittance; the batch's `QPainterPath`s are built once (`_count_paths`) and
+   reused across the five shifts. **Opaque owners (all transmittance 0) are united once**
    (`shadow_geometry.union_polygons`) and painted as one boolean shape instead of one path
    per owner, which also fixes the old `has_porous` classification of an explicitly
    transparent caster (`transmittance=1.0`: now on the counting path and casting no shade).
 3. **Presence is the union raster's**, exactly as the weighted path took it (#1007), so the
-   counting path can neither add nor remove a cell against the solid appearance.
+   counting path can neither add nor remove a cell against the solid appearance. The union
+   contains only casters that actually shade: when any caster with `through >= 1.0` had its
+   geometry supplied, `_counting_sun_factor` rebuilds the union from the effective owners
+   (`all_owners`), never from `compute_grouped_shadows`' unfiltered polygon list (senior
+   review P0: a transparent caster overlapping a porous edge lent its neighbour's
+   transmittance to boundary cells, up to 390 min of phantom shade).
 4. **The cells whose classification a painter's fill rule can get wrong are settled by
    exact geometry.** The QImage counting rasterizer recounts the batch at four ±0.05 px
    (= 0.5 mm on a 10 cm cell, larger than Qt's 1/64 px fixed-point grid) shifts and flags
-   every cell whose count changed (`CountingRaster.boundary`). For the boundary cells inside
-   the union `_counting_sun_factor` applies `points_in_polygons` to each owner's shadow
-   (the opaque union once and every porous owner) and takes the product of their
-   transmittances; a cell the union painted whose centre lies in no owner (an edge crossing
-   the cell without the centre) takes the transmittance of the owner whose edge is nearest
-   (`_nearest_owner_transmittance`, equidistant owners the darker one) — never a distant
-   darker owner (the rejected prototype's AABB defect). The exact geometry agrees with
-   `_weighted_sun_factor`'s seam rules.
+   every cell whose count changed (`CountingRaster.boundary`). For every `(boundary | ~painted)
+   & union` cell - boundary cells and any union pixel the counts missed, including a
+   rasterizer whose boundary flags are all false - `_counting_sun_factor` applies
+   `points_in_polygons` to each owner's shadow (the opaque union once and every porous
+   owner) and takes the product of their transmittances; a cell the union painted whose
+   centre lies in no owner (an edge crossing the cell without the centre) takes the
+   transmittance of the owner whose edge is nearest (`_nearest_owner_transmittance`,
+   equidistant owners the darker one) - never a distant darker owner (the rejected
+   prototype's AABB defect). The exact geometry agrees with `_weighted_sun_factor`'s seam
+   rules.
 
 **Measured** (dev box, offscreen, `tests/unit/test_counting_shade_raster.py` and the
 measuring scripts in the package's notes; medians, this machine drifts):
@@ -757,8 +765,10 @@ boundary fix) do not occur.
 
 **Pinned by**: `tests/unit/test_counting_shade_raster.py` (the reference and QImage
 counting rasters, the 300-caster saturation case, a boundary cell through the grid centre
-matching the weighted map to 1e-5, the transparent caster, 120 lights at a grazing sun
-with `compute_weighted_shadows` / `_weighted_sun_factor` monkeypatched to fail) and
+matching the weighted map to 1e-5, `test_a_transparent_caster_casts_no_shade` on the
+counting path with overlapping porous, transparent and solid casters and per-sun checks,
+`test_counting_path_resolves_every_union_pixel_the_counts_missed`, 120 lights at a grazing
+sun with `compute_weighted_shadows` / `_weighted_sun_factor` monkeypatched to fail) and
 `tests/integration/test_open_frame_shade.py::test_the_worker_counts_porous_plans_without_the_pairwise_partition`
 (the production `HeatmapWorker` on a mixed pergola + trellis + oblique wooden fence plan and
 a mixed trellis + solid plan, matching `compute_sun_exposure`'s weighted map to `atol=1e-3`

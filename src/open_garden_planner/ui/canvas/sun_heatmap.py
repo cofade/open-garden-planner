@@ -192,8 +192,23 @@ _COUNT_SHIFTS = (
 )
 
 
+def _count_paths(batch: Sequence[list[Polygon]]) -> list[QPainterPath]:
+    """The odd-even paths of one caster batch, built once for all five shifts (#855)."""
+    paths: list[QPainterPath] = []
+    for polygons in batch:
+        if not polygons:
+            continue
+        path = QPainterPath()
+        path.setFillRule(Qt.FillRule.OddEvenFill)
+        for polygon in polygons:
+            path.addPolygon(QPolygonF([QPointF(x, y) for x, y in polygon]))
+            path.closeSubpath()
+        paths.append(path)
+    return paths
+
+
 def _paint_count_batch(
-    batch: Sequence[list[Polygon]], grid: HeatmapGrid, image: QImage,
+    paths: Sequence[QPainterPath], grid: HeatmapGrid, image: QImage,
     shift_px: tuple[float, float],
 ) -> np.ndarray:
     """Paint one batch's odd-even paths additively at ``shift_px``; return the counts."""
@@ -207,14 +222,7 @@ def _paint_count_batch(
         painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
         painter.scale(1.0 / grid.cell_cm, 1.0 / grid.cell_cm)
         painter.translate(-grid.x0_cm + sx * grid.cell_cm, -grid.y0_cm + sy * grid.cell_cm)
-        for polygons in batch:
-            if not polygons:
-                continue
-            path = QPainterPath()
-            path.setFillRule(Qt.FillRule.OddEvenFill)
-            for polygon in polygons:
-                path.addPolygon(QPolygonF([QPointF(x, y) for x, y in polygon]))
-                path.closeSubpath()
+        for path in paths:
             painter.drawPath(path)
     finally:
         painter.end()
@@ -247,10 +255,11 @@ def count_rasterize_polygons_qimage(
     image = QImage(grid.cols, grid.rows, QImage.Format.Format_ARGB32_Premultiplied)
     for start in range(0, len(groups), batch_size):
         batch = groups[start : start + batch_size]
-        batch_counts = _paint_count_batch(batch, grid, image, (0.0, 0.0))
+        paths = _count_paths(batch)
+        batch_counts = _paint_count_batch(paths, grid, image, (0.0, 0.0))
         counts += batch_counts
         for shift in _COUNT_SHIFTS:
-            boundary |= batch_counts != _paint_count_batch(batch, grid, image, shift)
+            boundary |= batch_counts != _paint_count_batch(paths, grid, image, shift)
     return CountingRaster(counts, boundary)
 
 

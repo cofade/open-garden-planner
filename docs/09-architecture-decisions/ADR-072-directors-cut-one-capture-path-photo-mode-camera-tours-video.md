@@ -834,11 +834,15 @@ the shown `View3D` render at a 1080p-equivalent internal height and present scal
 `Garden.qml`'s `photoPreview` (with `photoPreviewRatio = device_pixel_ratio()`); the main `View3D`
 then binds `explicitTextureWidth/Height` to the aspect-matched 1920 x 1080 device-pixel target
 (`previewTextureHeight = 1080`; `pictureHeight` reports its logical height so screen-sized
-particle and ring measures match a save). `photoPreview = false` restores Qt's automatic sizing
-(`explicitTextureWidth/Height = 0`). The workspace turns it on only when the owner's visible pane
-is in photo mode and not an agent's unseen engine; handover clears photo mode (and with it the
-preview), takeover restores the carried photo mode and re-applies it, and the agent's unseen
-engine never asks for it. The earlier option 2 is rejected for the reasons recorded above; its
+particle and ring measures match a save). The width is aspect-matched and capped so neither side
+asks for more than 4096 px, and the preview stands down to Qt's own sizing (`0`) while the pane
+has no usable width or height (senior review P1: an 8 px tall split pane used to request a
+105,030 px wide texture, past Direct3D 11's 16,384 px limit). `photoPreview = false` restores
+Qt's automatic sizing (`explicitTextureWidth/Height = 0`). The workspace turns it on only when
+the owner's visible pane is in photo mode and not an agent's unseen engine; handover clears photo
+mode (and with it the preview), takeover restores the carried photo mode and re-applies it, and
+the agent's unseen engine never asks for it. `EngineHost` declares `set_photo_preview(on)` so the
+contract is typed rather than duck-typed. The earlier option 2 is rejected for the reasons recorded above; its
 measurement and the strict xfails on the small-capture heights stay.
 
 **Measured** (RTX 4070 / Direct3D 11, DPR 1.0; medium, sun 38 deg / 250 deg; the driver's
@@ -866,6 +870,7 @@ preview now previews its save's ambient occlusion within the owner's tolerance. 
 `tests/integration/test_directors_cut_render.py::test_the_photo_preview_shows_a_1080p_saves_occlusion_near_and_far`,
 `tests/integration/test_directors_cut.py::test_photo_mode_renders_the_pane_at_the_1080p_preview_height`,
 `tests/ui/test_quick3d_host.py::TestSceneFile::test_the_photo_preview_fixes_the_internal_height_and_returns_to_auto`,
+`tests/ui/test_quick3d_host.py::TestSceneFile::test_the_photo_preview_clamps_extreme_aspects_and_stands_down_without_a_size`,
 `tests/unit/test_quick3d_qml.py::test_photo_mode_previews_at_a_1080p_internal_height_and_the_view_stays_auto`.
 
 ## Addendum: split GPU and system-commit capture pre-flight (#1061)
@@ -931,22 +936,34 @@ than the dev box, so #1271 and #1061 remain open.
 
 **Carried owner state is data-driven.** `workspace._OWNER_STATE_CARRIERS` names every carried
 piece of 3D view state as one row: its keys, its restore phase (`now` on the owner's engine
-or `document` once the document reached it), and the `Workspace` read and restore methods.
-`_carry_owner_state()` walks the rows, `_restore_owner_state()` applies the `now` phase and
-`_restore_carried_document_state()` the `document` phase; adding a state is one row. A drift
-guard test checks that the rows cover exactly the carried keys, that every read/restore method
-exists, that the phases are `now`/`document` and that keys are unique.
+or `document` once the document reached it), its `Workspace` read, restore and neutralise
+methods, and the checkable view action(s) it governs. `_carry_owner_state()` walks the rows,
+`_restore_owner_state()` applies the `now` phase and `_restore_carried_document_state()` the
+`document` phase, and `_hand_over_owner_engine_to_agent()` calls each row's `neutralise` hook
+(photo mode, walk, drape, sun path, Cutaway - no second hand-kept whitelist). The drift guard
+`_owner_state_action_accounting()` enumerates every checkable workspace action: a carrier
+action maps to that carrier's first key (carried and neutralised), the sweep action to
+`refuses`, and eye height, workspace mode, weather and life choices to `kept` (not engine-only
+state). `test_every_checkable_3d_action_is_carried_neutralised_or_declared` compares all
+checkable actions found on the workspace with that accounting, and
+`test_the_handover_uses_every_carrier_neutralise_hook` pins that the handover loops the table.
 
 **The warm hidden engine is handed over, not rebuilt.** `Quick3DHost.show_unseen()` now
 detaches an embedded host from its pane container and presents the same host unseen, and
 `Quick3DHost.container()` takes an unseen host back into a widget (`_leave_unseen()` stops the
-pacer, restores window flags and opacity). `Workspace` handles in both directions:
+pacer, restores window flags, opacity and clears `_q_showWithoutActivating`). Detaching is
+order-sensitive: a `QWindowContainer` OWNS the window it embeds, so `show_unseen()` detaches
+the view first (`view.hide(); view.setParent(None)`), then calls `container.hide(); container.deleteLater(); QCoreApplication.sendPostedEvents(container, QEvent.Type.DeferredDelete)`; it never calls
+`container.setParent(None)` or `sip.delete` on it (either plus a reused view crashed with a
+Windows access violation, `0xC0000005`). `Workspace` handles in both directions:
 `_hand_over_owner_engine_to_agent()` carries the owner's state and puts the shared engine into
 a neutral view (no walk, drape, sun path, Cutaway or photo mode; an unseen agent engine never
-asks for #831's photo preview) after which the agent's picture answers at once;
-`_take_over_unseen_engine()` gives an open 3D view the agent's running engine, carrying and
-restoring the owner's state and re-applying photo preview. A failed handover/takeover falls
-back to a fresh engine and the old tests for that fallback stay.
+asks for #831's photo preview) after which the agent's picture answers at once; `serve_agent()`
+ends a hidden owner engine that is still `STARTING` or whose handover failed, so the unseen
+engine can start instead of waiting on a hidden window; `_take_over_unseen_engine()` gives an
+open 3D view the agent's running engine, carrying and restoring the owner's state, clearing
+the agent's warming-up camera detail (`_agent_eyes(None)`) and re-applying photo preview. A
+failed handover/takeover falls back to a fresh engine and the old tests for that fallback stay.
 
 **Cloudy daytime horizon probes report instead of aborting.** `Board.horizon()` keeps raising
 for the clear-sky distant-horizon gate, and for cloudy weather records `far_ok: false` with the
@@ -965,8 +982,16 @@ WARP is a software adapter on the dev machine, not a second physical GPU; the or
 records the WARP back-end measurement instead of claiming a second GPU. #1271 item 4 and the
 parent #1061 therefore stay open after this package.
 
-**Gates**: `tests/integration/test_agent_render_while_planned.py` (33 tests: carrier guard,
-takeover both directions, neutral view, carried state, failures/fallbacks),
+**Gates**: `tests/integration/test_agent_render_while_planned.py` (37 tests: carrier table and
+real drift guard, takeover both directions, neutral view, carried state, STARTING handover
+fallback, `_agent_eyes` release, failures/fallbacks;
+`test_every_checkable_3d_action_is_carried_neutralised_or_declared`,
+`test_the_handover_uses_every_carrier_neutralise_hook`,
+`test_an_agent_takes_over_a_hidden_owner_engine_that_is_still_starting`,
+`test_the_owner_taking_over_the_unseen_engine_lets_go_of_the_agents_camera`),
 `tests/integration/test_agent_render_while_planned_render.py` (real engine: no stall, state
 kept, teardown), `tests/unit/test_render_beauty_board.py` (cloudy probes), `tests/unit/test_unseen_pacer.py`,
-`tests/ui/test_quick3d_host.py` (container/show_unseen methods).
+`tests/ui/test_quick3d_host.py::test_the_host_switches_between_unseen_and_embedded_without_dying`
+(a real `Quick3DHost` in a subprocess covers both `unseen -> container` and
+`container -> show_unseen -> container` through `close()` and exits 0; a fake host cannot see
+the native-window crash).

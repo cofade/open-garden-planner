@@ -362,24 +362,34 @@ class _WrapRow(QLayout):
 class _OwnerStateCarrier:
     """One piece of the owner's 3D view state carried across an engine swap (#736, #1271):
     the keys it reads and writes, whether it is restored as soon as the owner's engine is
-    up (``now``) or after the document reached it (``document``), and the two
-    ``Workspace`` methods that read and restore it. The carry set is data-driven: a new
-    carried state adds one row here and can no longer be forgotten by the restore side."""
+    up (``now``) or after the document reached it (``document``), the ``Workspace``
+    methods that read, restore and neutralise it, and the method naming the checkable
+    view action(s) it governs (the drift guard). The carry set is data-driven: a new
+    carried state adds one row here and can no longer be forgotten by the restore or
+    neutralise side."""
 
     keys: tuple[str, ...]
     when: str
     read: str
     restore: str
+    neutralise: str
+    actions: str
 
 
 _OWNER_STATE_CARRIERS: Final = (
-    _OwnerStateCarrier(("photo",), "now", "_read_photo_carried", "_restore_photo_carried"),
+    _OwnerStateCarrier(("photo",), "now", "_read_photo_carried", "_restore_photo_carried",
+                       "_neutralise_photo_carried", "_carried_photo_actions"),
     _OwnerStateCarrier(("walking", "walk_state"), "document", "_read_walk_carried",
-                       "_restore_walk_carried"),
-    _OwnerStateCarrier(("drape",), "now", "_read_drape_carried", "_restore_drape_carried"),
+                       "_restore_walk_carried", "_neutralise_walk_carried",
+                       "_carried_walk_actions"),
+    _OwnerStateCarrier(("drape",), "now", "_read_drape_carried", "_restore_drape_carried",
+                       "_neutralise_drape_carried", "_carried_drape_actions"),
     _OwnerStateCarrier(("sun_path",), "now", "_read_sun_path_carried",
-                       "_restore_sun_path_carried"),
-    _OwnerStateCarrier(("cutaway",), "now", "_read_cutaway_carried", "_restore_cutaway_carried"),
+                       "_restore_sun_path_carried", "_neutralise_sun_path_carried",
+                       "_carried_sun_path_actions"),
+    _OwnerStateCarrier(("cutaway",), "now", "_read_cutaway_carried",
+                       "_restore_cutaway_carried", "_neutralise_cutaway_carried",
+                       "_carried_cutaway_actions"),
 )
 
 
@@ -2225,11 +2235,8 @@ class Workspace(QWidget):
         if target is None:
             return
         on = bool(self._capture.photo_mode and not self._agent_engine)
-        setter = getattr(target, "set_photo_preview", None)
-        if setter is None:
-            return
         try:
-            setter(on)
+            target.set_photo_preview(on)
         except Exception as error:  # a dead host must not take the app down
             _LOG.debug("3D workspace: photo preview could not be set: %s", log_text(error),
                        exc_info=True)
@@ -2321,6 +2328,11 @@ class Workspace(QWidget):
             if (self._state is View3DState.RUNNING
                     and self._hand_over_owner_engine_to_agent()):
                 return None
+            if self._host is not None:
+                # #1271 senior review P1: the hidden owner engine is still STARTING (or
+                # the handover refused without touching it): end it so the unseen engine
+                # below can start - it would otherwise wait on a hidden window forever.
+                self._end_owner_engine_for_agent()
         if self._host is None:
             self._agent_engine = True
             if self._pane is None:
@@ -2383,6 +2395,63 @@ class Workspace(QWidget):
 
     def _read_cutaway_carried(self) -> dict[str, Any]:
         return {"cutaway": self._cutaway_action.isChecked()}
+
+    def _carried_photo_actions(self) -> list[QAction]:
+        return [self._capture.photo_action]
+
+    def _carried_walk_actions(self) -> list[QAction]:
+        return [self._walk_action]
+
+    def _carried_drape_actions(self) -> list[QAction]:
+        return list(self._drape_actions.values())
+
+    def _carried_sun_path_actions(self) -> list[QAction]:
+        return [self._sun_path_action]
+
+    def _carried_cutaway_actions(self) -> list[QAction]:
+        return [self._cutaway_action]
+
+    def _neutralise_photo_carried(self) -> None:
+        if self._capture.photo_mode:
+            self._capture.set_photo_mode(False)
+
+    def _neutralise_walk_carried(self) -> None:
+        if self.walking:
+            self.set_walking(False)
+
+    def _neutralise_drape_carried(self) -> None:
+        analysis = self._analysis
+        if analysis is not None and analysis.drape_mode is not DrapeMode.NONE:
+            self.set_drape_mode(DrapeMode.NONE)
+
+    def _neutralise_sun_path_carried(self) -> None:
+        analysis = self._analysis
+        if analysis is not None and self._sun_path_action.isChecked():
+            self.set_sun_path_visible(False)
+
+    def _neutralise_cutaway_carried(self) -> None:
+        analysis = self._analysis
+        if analysis is not None and self._cutaway_action.isChecked():
+            self.set_cutaway(False)
+
+    def _owner_state_action_accounting(self) -> dict[int, str]:
+        """#1271: every checkable action of the 3D workspace and what an agent handover
+        does about it (the drift guard in the integration tests): a carrier's first key
+        (carried and neutralised by that carrier), ``refuses`` (work in use ->
+        hidden_view in ``_owner_has_3d_state``), or ``kept`` (workspace mode, eye height,
+        weather and life: not engine-only state, kept across the swap)."""
+        accounting: dict[int, str] = {}
+        for carrier in _OWNER_STATE_CARRIERS:
+            for action in getattr(self, carrier.actions)():
+                accounting[id(action)] = carrier.keys[0]
+        accounting[id(self._sweep_action)] = "refuses"
+        for action in self.eye_height_actions:
+            accounting[id(action)] = "kept"
+        for action in self.mode_actions():
+            accounting[id(action)] = "kept"
+        for action in (*self._living.actions.values(), self._living.life_action):
+            accounting[id(action)] = "kept"
+        return accounting
 
     def _apply_carried_owner_state(self, carried: Mapping[str, Any], when: str) -> None:
         """Restore one phase (``now`` or ``document``) of what was carried (#736, #1271)."""
@@ -2455,15 +2524,10 @@ class Workspace(QWidget):
             carried["walking"], carried["walk_state"] = True, unconsumed["walk_state"]
         self._carried = None   # neutralising below must not cancel the carried walk
         try:
-            if self.walking:
-                self.set_walking(False)
-            if self._analysis is not None:
-                if self._analysis.drape_mode is not DrapeMode.NONE:
-                    self.set_drape_mode(DrapeMode.NONE)
-                if self._sun_path_action.isChecked():
-                    self.set_sun_path_visible(False)
-                if self._cutaway_action.isChecked():
-                    self.set_cutaway(False)
+            # #1271 senior review P1: one table for neutralisation too - each carrier
+            # declares how its setting is turned off (no second hand-kept whitelist).
+            for carrier in _OWNER_STATE_CARRIERS:
+                getattr(self, carrier.neutralise)()
             pane = self._pane
             if pane is not None:
                 pane.drop_engine()
@@ -2496,6 +2560,9 @@ class Workspace(QWidget):
             self._end_agent_engine()
             return False
         self._agent_warm_timer.stop()
+        # #1271 senior review P1: the agent's camera may still hold plant detail
+        # (``_agent_eyes`` stays set while warming up); the owner's engine is not its own
+        self._agent_eyes(None)
         self._set_agent_preparing(False)
         try:
             container = host.container(pane)

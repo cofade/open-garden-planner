@@ -1331,14 +1331,23 @@ class Quick3DHost:
         self._open("show_unseen")
         view = self._view
         container, self._container = self._container, None
-        if container is not None:
-            if not sip.isdeleted(container):
-                container.hide()
-                container.setParent(None)
-                container.deleteLater()
+        if container is not None and not sip.isdeleted(container):
+            # #1271 senior review P0: a QWindowContainer OWNS the window it embeds.
+            # On Windows, reparenting the container (setParent(None)) or letting its
+            # DeferredDelete stay pending after the view was detached and reused
+            # crashed with an access violation (0xC0000005). Detach the window
+            # FIRST, then hide the container and flush its deferred deletion now
+            # (sendPostedEvents delivers DeferredDelete synchronously, even outside
+            # a running event loop).
             if view.parent() is not None:
                 view.hide()
                 view.setParent(None)
+            container.hide()
+            container.deleteLater()
+            QCoreApplication.sendPostedEvents(container, QEvent.Type.DeferredDelete)
+        elif view.parent() is not None:
+            view.hide()
+            view.setParent(None)
         view.setFlags(Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
                       | Qt.WindowType.WindowTransparentForInput
                       | Qt.WindowType.WindowDoesNotAcceptFocus
@@ -1364,6 +1373,7 @@ class Quick3DHost:
             self._pacer = None
         view.hide()
         view.setOpacity(1.0)
+        view.setProperty("_q_showWithoutActivating", False)   # senior review P2
         view.setFlags(Qt.WindowType.Widget)
 
     def show(self) -> None:

@@ -621,11 +621,16 @@ def _counting_sun_factor(
     porous_groups: dict[float, list[list[Polygon]]] = {}
     porous_owners: list[tuple[list[Polygon], float]] = []
     all_owners: list[tuple[list[Polygon], float]] = []
+    transparent_geometry = False
     for caster, owned in zip(identified, owned_polygons, strict=True):
         if not owned:
             continue
         through = caster_transmittance(caster, elevation_deg, azimuth_deg)
         if through >= 1.0:
+            # A transparent caster casts no shade: its polygons must not reach the
+            # union either (the union painted its boundary cells as shaded and
+            # borrowed a neighbour's transmittance, #855 senior review P0).
+            transparent_geometry = True
             continue
         all_owners.append((owned, float(through)))
         if through <= 0.0:
@@ -662,6 +667,11 @@ def _counting_sun_factor(
 
     union_polygons_list = (union_polygons_override
                            if union_polygons_override is not None else [])
+    if transparent_geometry:
+        # Rebuild the union from the effective owners alone: the supplied union
+        # also contains the invisible transparent caster's shadow polygons.
+        union_polygons_list = (union_polygons([owned for owned, _through in all_owners])
+                               if all_owners else [])
     if union_polygons_list:
         union = np.asarray(rasterize(union_polygons_list, grid), dtype=bool)
     else:
@@ -671,7 +681,11 @@ def _counting_sun_factor(
     covered = painted & union
     darkest = float(factor[covered].min()) if covered.any() else 1.0
 
-    rows, cols = np.nonzero(boundary & union)
+    # Resolve every union-painted cell the groups did not paint (!painted) as well
+    # as the painter's boundary cells: a union pixel missed by the count raster
+    # (or a reference raster with no boundary flags) is settled by exact geometry
+    # / the nearest owner, never left at full sun inside the union (#855).
+    rows, cols = np.nonzero((boundary | ~painted) & union)
     if len(rows):
         if should_cancel is not None and should_cancel():
             return None

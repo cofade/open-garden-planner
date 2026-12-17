@@ -290,17 +290,13 @@ powershell -File smoke.ps1
 - Live decisions that constrain the next change:
   - Library in Documents + `.ogplib` tools (#767, ADR-073 add.); capture GPU/commit split
     and unseen-engine takeover/owner state (#1271 items 1-3, ADR-072 add.; item 4 open);
-    height-inclusive
-    opening pose (#1223, ADR-059 add.); forge seasonal budget (#1232, ADR-064 add. 9);
-    pond non-soil plant parent, floating water-lily form and water-surface lift (#947,
-    ADR-014/031 add.); lawn tufts and forge control baseline (#1246/#1230, ADR-059 add.,
-    FR-3D-FORGE-09); pond water picture/ripples/reflection (#1273, ADR-059 add.);
-    `NIGHT_SKY_CURVE` 0.45 at 1280 x 720 (#806, ref 024); photo preview at 1080p internal
-    height only while photo mode is open (#831, ADR-072 add.); recorded tour one date per
-    frame with `pace_regrowth` off (#804, ADR-069 add. 5); porous shade counting path with
-    exact boundary cells (#855, ADR-070 add., PF-CAN-83).
+    height-inclusive opening pose (#1223, ADR-059 add.); forge seasonal budget (#1232,
+    ADR-064 add. 9); pond non-soil plant parent, floating water-lily form and
+    water-surface lift (#947, ADR-014/031 add.); lawn tufts and forge control baseline
+    (#1246/#1230, ADR-059 add., FR-3D-FORGE-09).
   - Agent parity (epic #810, ADR-084): P1-P4 and #826 parts 1-2 shipped; groups A, B, C
-    of the baseline burnt down (#1160, #1163); next owner decisions (TD-043), Fable review.
+    of the baseline burnt down (#1160, #1163); remaining owner decisions (TD-043), Fable
+    review.
     Rules: ADR-084/036 addenda, 8.19, 8.11.8. Every new user-facing action ships its MCP
     tool in the same PR; never change an existing tool's name/params/description unless
     the issue names it.

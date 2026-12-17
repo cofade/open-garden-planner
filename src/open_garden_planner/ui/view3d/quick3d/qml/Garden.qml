@@ -280,9 +280,27 @@ Item {
     // matches that save (ADR-072 decision 5, #831). The everyday view stays at its own size.
     property bool photoPreview: false
     property real photoPreviewRatio: 1.0
-    readonly property int previewTextureHeight: 1080
-    readonly property int previewTextureWidth: Math.max(
-        1, Math.round(previewTextureHeight * view.width / Math.max(view.height, 1.0)))
+    // #831 senior review P1: a GPU texture cannot exceed the device's largest side (16,384
+    // on Direct3D 11) and a narrow split pane asked for a 105,030 px wide preview. The
+    // preview keeps the pane's aspect, capped at a safe 4096 px on either side, and stands
+    // down to Qt's own view size while the pane has no usable size (width or height 0).
+    readonly property int previewTextureCap: 4096
+    readonly property bool previewTextureActive: photoPreview && view.width >= 1 && view.height >= 1
+    readonly property real previewAspect: Math.max(view.width, 1) / Math.max(view.height, 1)
+    readonly property int previewTextureWidth: {
+        if (!previewTextureActive)
+            return 0
+        if (previewAspect * 1080 > previewTextureCap)
+            return previewTextureCap
+        return Math.max(1, Math.round(1080 * previewAspect))
+    }
+    readonly property int previewTextureHeight: {
+        if (!previewTextureActive)
+            return 0
+        if (previewAspect * 1080 > previewTextureCap)
+            return Math.max(1, Math.round(previewTextureCap / previewAspect))
+        return 1080
+    }
     // the height the screen-sized measures go by (a particle's and the ring's minimum size)
     readonly property real pictureHeight: captureWanted ? captureHeight / capturePixelRatio
                                         : photoPreview ? previewTextureHeight / photoPreviewRatio

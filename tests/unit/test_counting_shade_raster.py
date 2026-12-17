@@ -148,19 +148,94 @@ def test_counting_path_resolves_boundary_cells_to_the_weighted_map(qtbot: Any) -
 
 def test_a_transparent_caster_casts_no_shade(qtbot: Any) -> None:
     """#855: a caster whose explicit transmittance is 1.0 (a gabled greenhouse with
-    no frame, FR-SUN-16) is on the weighted path and lets all the sun through."""
+    no frame, FR-SUN-16) casts no shade on the weighted path OR the counting path,
+    even when its footprint overlaps a porous caster's shadow edge (senior review
+    P0: the unfiltered grouped union lent the transparent caster's union cells a
+    neighbour's transmittance, up to 390 minutes of phantom shade)."""
     grid = HeatmapGrid.for_rect(0.0, 0.0, 100.0, 100.0, cell_cm=10.0)
+    porous = IdentifiedCaster(
+        "porous", (_rect(25.0, 35.0, 25.0, 25.0),), height_cm=100.0, transmittance=0.5)
+    transparent = IdentifiedCaster(
+        "glass", (_rect(5.0, 15.0, 70.0, 60.0),), height_cm=100.0, transmittance=1.0)
     solid = IdentifiedCaster(
         "house", (_rect(60.0, 20.0, 20.0, 20.0),), height_cm=100.0)
-    transparent = IdentifiedCaster(
-        "glass", (_rect(10.0, 20.0, 20.0, 20.0),), height_cm=100.0, transmittance=1.0)
+
     alone = compute_sun_exposure(
-        [solid], (), *BERLIN, MIDSUMMER, grid, point_rasterizer_reference, step_minutes=60)
-    with_glass = compute_sun_exposure(
-        [solid, transparent], (), *BERLIN, MIDSUMMER, grid, point_rasterizer_reference,
+        [porous], (), *BERLIN, MIDSUMMER, grid, rasterize_polygons_qimage, step_minutes=60)
+    weighted_glass = compute_sun_exposure(
+        [porous, transparent], (), *BERLIN, MIDSUMMER, grid, rasterize_polygons_qimage,
         step_minutes=60)
-    assert alone is not None and with_glass is not None
-    np.testing.assert_allclose(with_glass.minutes, alone.minutes, atol=1e-4)
+    counting_alone = compute_sun_exposure(
+        [porous], (), *BERLIN, MIDSUMMER, grid, rasterize_polygons_qimage,
+        count_rasterize=count_rasterize_polygons_qimage, step_minutes=60)
+    counting_glass = compute_sun_exposure(
+        [porous, transparent], (), *BERLIN, MIDSUMMER, grid, rasterize_polygons_qimage,
+        count_rasterize=count_rasterize_polygons_qimage, step_minutes=60)
+    assert alone is not None and weighted_glass is not None
+    assert counting_alone is not None and counting_glass is not None
+    np.testing.assert_allclose(weighted_glass.minutes, alone.minutes, atol=1e-4)
+    np.testing.assert_allclose(counting_alone.minutes, alone.minutes, atol=1e-3)
+    np.testing.assert_allclose(counting_glass.minutes, alone.minutes, atol=1e-3)
+
+    # The same overlap at individual suns, with the union of ALL casters passed
+    # in as the optimization override (the shape the worker supplies).
+    casters = [porous, transparent, solid]
+    grouped = [
+        GroupedCaster(c.footprints, c.height_cm, c.base_cm, transmittance=c.transmittance)
+        for c in casters
+    ]
+    for elevation, azimuth in ((10.0, 100.0), (25.0, 150.0), (35.0, 200.0), (50.0, 180.0)):
+        weighted = compute_weighted_shadows(grouped, elevation, azimuth)
+        assert weighted is not None
+        expected = _weighted_sun_factor(weighted, grid, rasterize_polygons_qimage)
+        union, owned = compute_grouped_shadows(grouped, elevation, azimuth)
+        actual = _counting_sun_factor(
+            casters, owned, elevation, azimuth, grid,
+            rasterize_polygons_qimage, count_rasterize_polygons_qimage,
+            union_polygons_override=union,
+        )
+        assert actual is not None
+        np.testing.assert_allclose(actual, expected, atol=1e-5)
+
+
+def test_counting_path_resolves_every_union_pixel_the_counts_missed(qtbot: Any) -> None:
+    """#855 senior review P1: a reference counting rasterizer has no boundary mask,
+    and a painter's fill rule can miss a cell inside the union; those cells must be
+    resolved by exact geometry instead of staying at full sun inside the union."""
+    grid = HeatmapGrid.for_rect(0.0, 0.0, 120.0, 120.0, cell_cm=10.0)
+    casters = [
+        IdentifiedCaster(
+            "edge-rect",
+            (((5.0, 5.0), (15.0, 5.0), (15.0, 35.0), (5.0, 35.0)),),
+            height_cm=80.0, transmittance=0.75,
+        ),
+        IdentifiedCaster(
+            "rotated",
+            ((((50.0, 50.0), (90.0, 55.0), (84.0, 85.0), (44.0, 80.0)),)),
+            height_cm=120.0, transmittance=0.5,
+        ),
+        IdentifiedCaster(
+            "opaque",
+            (((20.0, 0.0), (40.0, 0.0), (40.0, 20.0), (20.0, 20.0)),),
+            height_cm=60.0,
+        ),
+    ]
+    grouped = [
+        GroupedCaster(c.footprints, c.height_cm, c.base_cm, transmittance=c.transmittance)
+        for c in casters
+    ]
+    for elevation, azimuth in ((10.0, 100.0), (35.0, 200.0)):
+        weighted = compute_weighted_shadows(grouped, elevation, azimuth)
+        assert weighted is not None
+        expected = _weighted_sun_factor(weighted, grid, rasterize_polygons_qimage)
+        union, owned = compute_grouped_shadows(grouped, elevation, azimuth)
+        actual = _counting_sun_factor(
+            casters, owned, elevation, azimuth, grid,
+            rasterize_polygons_qimage, count_rasterizer_reference,
+            union_polygons_override=union,
+        )
+        assert actual is not None
+        np.testing.assert_allclose(actual, expected, atol=1e-5)
 
 
 def test_many_lights_at_grazing_sun_match_the_weighted_map_without_the_partition(

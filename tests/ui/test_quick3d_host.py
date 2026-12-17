@@ -220,6 +220,87 @@ def _child_env(scratch: Path) -> dict[str, str]:
     return isolated_env(scratch, QT_QPA_PLATFORM="offscreen")
 
 
+# #1271 item 2 (senior review P0/P1-6): the real host switches presentation in a child
+# process - a death is an exit code, not a broken pytest session. ``pump`` uses
+# ``processEvents`` (DeferredDelete is not delivered by it, as in many probes): the old
+# ``show_unseen`` left the QWindowContainer owning the reused view and the child died
+# with an access violation at teardown.
+_TRANSITIONS = r'''
+import json, sys, time
+from PyQt6 import sip
+from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout
+app = QApplication.instance() or QApplication(sys.argv[:1])
+from open_garden_planner.ui.view3d.quick3d.host import Quick3DHost
+order = sys.argv[1]
+def pump(ms=250):
+    end = time.perf_counter() + ms / 1000.0
+    while time.perf_counter() < end:
+        app.processEvents()
+        time.sleep(0.005)
+def make():
+    return Quick3DHost((160, 120), prefer_software=True, sky_probe=False, show_meadow=False)
+out = {}
+pane = QWidget(); layout = QVBoxLayout(pane); pane.resize(200, 160); pane.show()
+host = make()
+if order == "unseen_to_container":
+    host.show_unseen(); pump()
+    out["unseen_state"] = host.state.value
+    container = host.container(pane); layout.addWidget(container)
+    container.resize(160, 120); container.show(); host.show(); pump()
+    out["embedded_state"] = host.state.value
+    out["unseen_after"] = host.unseen
+    out["same_container"] = host.container() is container
+    host.close(); pump()
+    out["closed"] = host.is_closed
+elif order == "container_to_unseen_to_container":
+    container = host.container(pane); layout.addWidget(container)
+    container.resize(160, 120); container.show(); host.show(); pump()
+    out["shown_state"] = host.state.value
+    host.show_unseen(); pump()
+    out["unseen_state"] = host.state.value
+    out["unseen"] = host.unseen
+    out["old_retired"] = sip.isdeleted(container)
+    again = host.container(pane); layout.addWidget(again)
+    again.resize(160, 120); again.show(); host.show(); pump()
+    out["reshown_state"] = host.state.value
+    out["unseen_after"] = host.unseen
+    out["fresh_container"] = again is not container
+    host.close(); pump()
+    out["closed"] = host.is_closed
+print("RESULT " + json.dumps(out), flush=True)
+print("END", flush=True)
+'''
+
+
+@pytest.mark.parametrize("order", ["unseen_to_container", "container_to_unseen_to_container"])
+def test_the_host_switches_between_unseen_and_embedded_without_dying(tmp_path: Path,
+                                                                    order: str) -> None:
+    """#1271 senior review P0/P1-6: a real ``Quick3DHost`` (not the fake) moves from its
+    unseen window into a widget container and back through ``close()``, and the child
+    process exits 0. The container owns the QWindow, so it is retired after detaching the
+    window (never left owning a reused view)."""
+    proc = subprocess.run(  # noqa: S603 - fixed argv, our own code
+        [sys.executable, "-c", _TRANSITIONS, order], env=_child_env(tmp_path),
+        capture_output=True, text=True, timeout=120)
+    assert proc.returncode == 0, (
+        f"{order}: exit {proc.returncode}\n--- stdout ---\n{proc.stdout[-2000:]}"
+        f"\n--- stderr ---\n{proc.stderr[-2000:]}")
+    lines = proc.stdout.strip().splitlines()
+    assert lines and lines[-1] == "END", proc.stdout[-2000:]
+    result = [line for line in lines if line.startswith("RESULT ")]
+    assert len(result) == 1, proc.stdout[-2000:]
+    out = json.loads(result[0][len("RESULT "):])
+    if order == "unseen_to_container":
+        assert out["unseen_state"] == "live"
+        assert out["embedded_state"] == "live" and out["unseen_after"] is False
+        assert out["same_container"] is True and out["closed"] is True
+    else:
+        assert out["shown_state"] == "live" and out["unseen_state"] == "live"
+        assert out["unseen"] is True and out["old_retired"] is True
+        assert out["reshown_state"] == "live" and out["unseen_after"] is False
+        assert out["fresh_container"] is True and out["closed"] is True
+
+
 @pytest.fixture(scope="module", autouse=True)
 def quick3d_objects_can_be_created(tmp_path_factory: pytest.TempPathFactory) -> None:
     proc = subprocess.run(  # noqa: S603 - fixed argv, our own code
@@ -407,6 +488,30 @@ class TestSceneFile:
         assert host.photo_preview is False
         assert host.scene_property("photoPreview") is False
         assert host.scene_property("pictureHeight") == pytest.approx(240.0)
+
+    def test_the_photo_preview_clamps_extreme_aspects_and_stands_down_without_a_size(
+            self, host) -> None:
+        """#831 senior review P1: a narrow pane used to ask for a 105,030 px wide texture
+        (past Direct3D 11's 16,384 limit); the preview caps at 4096 on either side keeping
+        the aspect, and asks for no explicit texture while the pane has no size."""
+        host.set_photo_preview(True)
+        host._root.setWidth(778)   # the pane's own size (a hidden view's resize does
+        host._root.setHeight(8)    # not reach the root item)
+        QCoreApplication.processEvents()
+        width = host.scene_property("previewTextureWidth")
+        height = host.scene_property("previewTextureHeight")
+        assert width == 4096 and 1 <= height <= 4096
+        assert width / height == pytest.approx(778 / 8, rel=0.05)
+        host._root.setWidth(800)
+        host._root.setHeight(0)
+        QCoreApplication.processEvents()
+        assert host.scene_property("previewTextureWidth") == 0
+        assert host.scene_property("previewTextureHeight") == 0
+        host._root.setWidth(320)
+        host._root.setHeight(240)
+        QCoreApplication.processEvents()
+        assert (host.scene_property("previewTextureWidth"),
+                host.scene_property("previewTextureHeight")) == (1440, 1080)
 
     @pytest.mark.parametrize("preset", PRESETS)
     @pytest.mark.parametrize(("elevation", "azimuth"), [(-20.0, 10.0), (0.5, 300.0), (5.89, 301.5),

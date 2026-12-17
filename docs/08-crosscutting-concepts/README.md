@@ -5184,10 +5184,17 @@ short main-thread hop each, then answers "warming up"; the engine goes `AGENT_WA
 after the last request. Since #1271 (ADR-072 addendum) the owner opening 3D takes THAT unseen
 engine over (same host, scene and camera shown in the pane, the owner's carried state restored)
 instead of replacing it with a fresh one, and an agent's call while the owner has a warm hidden
-engine handed the same engine over unseen (neutral view) rather than tearing it down; a failed
-handover or takeover falls back to a fresh engine. The carried 3D view state (photo mode,
-walking and walker state, drape, sun path, Cutaway) is data-driven (`workspace._OWNER_STATE_CARRIERS`
-with a drift-guard test) and restores in its `now` or `document` phase. This costs graphics
+engine handed the same engine over unseen (neutral view) rather than tearing it down; a hidden
+owner engine still `STARTING` or a failed handover is ended so the unseen engine starts instead
+of waiting on a hidden window, and a failed takeover falls back to a fresh engine. The carried
+3D view state (photo mode, walking and walker state, drape, sun path, Cutaway) is data-driven
+(`workspace._OWNER_STATE_CARRIERS`: read, restore, neutralise hook and owning actions per row),
+restores in its `now` or `document` phase and is neutralised through the same table; the drift
+guard `_owner_state_action_accounting()` accounts for every checkable workspace action
+(carrier key, `refuses`, or `kept`). `Quick3DHost.show_unseen()` detaches the `QQuickView`
+before retiring its `QWindowContainer` (never reparent/`sip.delete` the container while it owns
+the reused view), `_leave_unseen()` clears `_q_showWithoutActivating`, and the owner's takeover
+clears the agent's warming-up camera detail (`_agent_eyes(None)`). This costs graphics
 memory, not data (#1181). The picture's
 camera gets its own plant detail, upgrade only (`ForgeWorker.agent_eyes`). While the unseen engine
 starts and builds, the window's status bar says "An AI assistant is preparing a 3D picture…"
@@ -9184,9 +9191,14 @@ rule a new object kind has to be placed under:
   glasshouse frame, transparent solid) takes `compute_grouped_shadows` plus
   `_counting_sun_factor`: one additive QImage count per transmittance `t` (`t ** count`), the
   opaque owners united once with `shadow_geometry.union_polygons`, union presence from the
-  rasterizer, and the cells flagged by `CountingRaster.boundary` (the count changes under four
-  ±0.05 px recount shifts) settled by `points_in_polygons` per owner (nearest owner's
-  transmittance when no owner contains the centre). The weighted pairwise partition stays the
+  rasterizer, and every `(boundary | ~painted) & union` cell - the cells flagged by
+  `CountingRaster.boundary` (the count changes under four ±0.05 px recount shifts) and any
+  union pixel the counts missed - settled by `points_in_polygons` per owner (nearest owner's
+  transmittance when no owner contains the centre). A transparent caster (`transmittance=1.0`)
+  casts no shade and is excluded from the union: when its geometry was supplied the union is
+  rebuilt from the effective owners, so it cannot lend a neighbour's transmittance (senior
+  review P0). The batch's `QPainterPath`s are built once per batch and reused across the five
+  shifts. The weighted pairwise partition stays the
   fallback without a counting rasterizer and is what tests compare against. Measured (dev box):
   food-forest day map 2,405 → 1,862 ms (0 cells differ), family-garden 3,265 → 2,262 ms
   (1 boundary cell differs by 10.26 min), 500 lights one grazing sun 1,839 → 101 ms at 4°

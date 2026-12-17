@@ -198,8 +198,8 @@ def test_an_agents_picture_takes_over_the_owners_warm_hidden_engine(rig: Rig) ->
 
 
 def test_the_carried_owner_state_is_data_driven_and_fully_restored(rig: Rig) -> None:
-    """#1271: every key the carry reads belongs to a carrier row with a restore in a known
-    phase, and every row's read and restore method exists: no hand-kept whitelist."""
+    """#1271: every key the carry reads belongs to a carrier row with a read, restore and
+    neutralise in a known phase, and every row's methods exist: no hand-kept whitelist."""
     from open_garden_planner.ui.view3d import workspace as workspace_module
 
     rows = workspace_module._OWNER_STATE_CARRIERS
@@ -209,11 +209,131 @@ def test_the_carried_owner_state_is_data_driven_and_fully_restored(rig: Rig) -> 
         keys.extend(row.keys)
         assert callable(getattr(rig.workspace, row.read))
         assert callable(getattr(rig.workspace, row.restore))
+        assert callable(getattr(rig.workspace, row.neutralise))
+        assert callable(getattr(rig.workspace, row.actions))
     assert len(keys) == len(set(keys))
     carried = rig.workspace._carry_owner_state()
     assert set(carried) == set(keys)
     assert carried["walking"] is False and carried["walk_state"] is None
     assert carried["drape"] is not None
+
+
+def test_every_checkable_3d_action_is_carried_neutralised_or_declared(rig: Rig) -> None:
+    """#1271 item 1 (senior review P1): a real drift guard - every checkable action the 3D
+    workspace offers is accounted for in the carrier table (carried and neutralised), as
+    active work that refuses the agent (``refuses``), or as state kept across the swap
+    (``kept``). A new 3D view toggle added without a carrier fails this test."""
+    from PyQt6.QtGui import QAction
+
+    from open_garden_planner.ui.view3d import workspace as workspace_module
+
+    rig.bed(100.0, 100.0)
+    rig.open_3d()   # builds the pane: walk, eye height and analysis actions exist
+    workspace = rig.workspace
+    actual = {id(action): action for action in workspace.findChildren(QAction)
+              if action.isCheckable()}
+    assert len(actual) >= 15, [action.text() for action in actual.values()]
+    accounting = workspace._owner_state_action_accounting()
+    missing = {action.text(): action for key, action in actual.items() if key not in accounting}
+    assert not missing, f"checkable 3D actions not accounted for: {sorted(missing)}"
+    assert set(accounting) == set(actual)
+    rows = workspace_module._OWNER_STATE_CARRIERS
+    keys = {row.keys[0] for row in rows}
+    assert set(accounting.values()) <= keys | {"refuses", "kept"}
+    for row in rows:
+        actions = getattr(workspace, row.actions)()
+        assert actions, f"carrier {row.keys[0]} names no action"
+        for action in actions:
+            assert action.isCheckable() and accounting[id(action)] == row.keys[0]
+    assert accounting[id(workspace.sweep_action)] == "refuses"
+    for action in (*workspace.mode_actions(), *workspace.eye_height_actions):
+        assert accounting[id(action)] == "kept"
+
+
+def test_the_handover_uses_every_carrier_neutralise_hook(rig: Rig) -> None:
+    """#1271 item 1 (senior review P1): neutralisation is one table too - the handover calls
+    each carrier's own neutralise hook, and every carried setting is turned off for the
+    agent's plain view and restored for the owner's next 3D view."""
+    from open_garden_planner.ui.view3d import workspace as workspace_module
+    from open_garden_planner.ui.view3d.analysis_modes import DrapeMode
+
+    rig.bed(100.0, 100.0)
+    rig.open_3d()
+    workspace, capture = rig.workspace, rig.workspace.capture
+    capture.set_photo_mode(True)
+    workspace.set_cutaway(True)
+    workspace.set_sun_path_visible(True)
+    workspace.set_drape_mode(DrapeMode.SHADOWS)
+    assert workspace.set_walking(True)
+    workspace.set_mode(WorkspaceMode.PLAN)
+    rig.settle(150)
+    calls: list[str] = []
+    originals: dict[str, Any] = {}
+    for row in workspace_module._OWNER_STATE_CARRIERS:
+        original = getattr(workspace, row.neutralise)
+        originals[row.neutralise] = original
+
+        def spy(_original: Any = original, _name: str = row.neutralise) -> None:
+            calls.append(_name)
+            _original()
+
+        setattr(workspace, row.neutralise, spy)
+    try:
+        _agent_picture(rig)
+    finally:
+        for name, original in originals.items():
+            setattr(workspace, name, original)
+    assert sorted(calls) == sorted(row.neutralise for row in workspace_module._OWNER_STATE_CARRIERS)
+    assert not capture.photo_mode and not workspace.cutaway_action.isChecked()
+    assert not workspace.walking and not workspace.sun_path_action.isChecked()
+    assert workspace.drape_actions[DrapeMode.NONE].isChecked()
+    workspace.set_mode(WorkspaceMode.VIEW3D)
+    rig.open_3d()
+    assert capture.photo_mode and workspace.cutaway_action.isChecked()
+    assert workspace.walking and workspace.sun_path_action.isChecked()
+    assert workspace.drape_actions[DrapeMode.SHADOWS].isChecked()
+
+
+def test_an_agent_takes_over_a_hidden_owner_engine_that_is_still_starting(rig: Rig) -> None:
+    """#1271 item 2 (senior review P1): a hidden owner engine still STARTING cannot be
+    handed over unseen; it is ended and replaced, never left to hang the agent on a
+    hidden window that renders nothing."""
+    rig.bed(100.0, 100.0)
+    rig.workspace.set_mode(WorkspaceMode.VIEW3D)
+    assert rig.workspace.view3d_state is View3DState.STARTING
+    owner_host = rig.host
+    rig.workspace.set_mode(WorkspaceMode.PLAN)
+    rig.settle(150)
+    assert rig.workspace.view3d_state is View3DState.STARTING
+    answer = _agent_picture(rig)
+    assert answer["image_width_px"] == 640
+    assert owner_host.closed, "the hidden STARTING owner engine is ended, not waited on"
+    assert len(rig.hosts) == 2 and rig.host is not owner_host
+    assert rig.host.unseen and rig.workspace.agent_engine
+
+
+def test_the_owner_taking_over_the_unseen_engine_lets_go_of_the_agents_camera(
+        rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#1271 item 2 (senior review P1): the agent's warming-up camera detail stays asked
+    for until the owner takes the engine back - then the owner's engine lets it go."""
+    rig.bed(100.0, 100.0)
+    calls: list[Any] = []
+
+    def spy(eyes: Any) -> None:
+        calls.append(eyes)
+
+    monkeypatch.setattr(rig.workspace.capture, "_agent_eyes", spy)
+    monkeypatch.setattr(rig.workspace, "_agent_eyes", spy)
+    shot = PerspectiveShot((1.0, 2.0, 300.0), (4.0, 5.0, 6.0), 50.0)
+    with pytest.raises(CaptureRefused) as refused:
+        rig.workspace.capture.agent_picture((640, 360), shot)  # starts the unseen engine
+    assert refused.value.code == "warming_up"
+    assert calls and calls[-1] == [(1.0, 2.0, 300.0)], "warming up keeps the eyes"
+    _ready_unseen(rig)
+    assert rig.workspace.agent_engine and rig.host.unseen
+    rig.workspace.set_mode(WorkspaceMode.VIEW3D)
+    assert not rig.workspace.agent_engine and not rig.host.unseen
+    assert calls[-1] is None, "the owner's engine lets go of the agent's camera's plant detail"
 
 
 def test_an_owner_who_framed_the_plan_keeps_the_camera_through_an_agents_picture(rig: Rig) -> None:

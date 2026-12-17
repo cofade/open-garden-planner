@@ -112,6 +112,10 @@ class FakeHost:
         self.life: list[bool] = []
         self.seasons: list[Any] = []
         self.meadow_seasons: list[Any] = []
+        self.previews: list[bool] = []
+
+    def set_photo_preview(self, on: bool) -> None:
+        self.previews.append(bool(on))
 
     def set_ambient(self, buffers: Any) -> None:
         self.ambient.append(buffers)

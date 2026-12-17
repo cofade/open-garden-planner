@@ -35,9 +35,18 @@ family-garden cell 10.26 min apart.
   boundary cells by `points_in_polygons` and uses `_nearest_owner_transmittance` (never
   a distant AABB owner) for painted cells no owner contains. `HeatmapWorker` passes
   `count_rasterize_polygons_qimage`; the weighted path stays the fallback/reference.
+- **Follow-up (senior review).** The first counting cut still took the unfiltered
+  `compute_grouped_shadows` union, which contained `transmittance=1.0` casters: an
+  overlapping transparent caster lent a porous neighbour's shade to boundary cells
+  (up to 390 minutes of phantom shade), and `boundary & union` missed `~painted & union`
+  cells. See case study 320 for the fix: the union is rebuilt from the effective
+  owners when transparent geometry was supplied and every `(boundary | ~painted) & union`
+  cell is resolved.
 - **Lesson.** When a raster image is used to count overlapping geometry, paint the
   counts additively, flag count-unstable cells with sub-pixel recounts, and settle
-  only those by exact geometry; prove the residual cannot flip a cell between full
-  sun and full shade before accepting it. Keep the union call once for opaque owners.
+  those by exact geometry; make the union and the owner list describe the same casters
+  and resolve every union-painted cell without a count. Prove the residual cannot flip
+  a cell between full sun and full shade before accepting it. Keep the union call once
+  for opaque owners.
 - **Regression pins.** `tests/unit/test_counting_shade_raster.py`,
   `tests/integration/test_open_frame_shade.py::test_the_worker_counts_porous_plans_without_the_pairwise_partition`.

@@ -535,7 +535,10 @@ def test_photo_mode_previews_at_a_1080p_internal_height_and_the_view_stays_auto(
     Qt's normal size."""
     code = _scene()
     assert "property bool photoPreview: false" in code
-    assert "readonly property int previewTextureHeight: 1080" in code
+    assert "readonly property int previewTextureCap: 4096" in code
+    assert "readonly property bool previewTextureActive: photoPreview && view.width >= 1 && view.height >= 1" in code
+    assert "if (!previewTextureActive)" in code
+    assert "if (previewAspect * 1080 > previewTextureCap)" in code
     assert "explicitTextureWidth: root.photoPreview ? root.previewTextureWidth : 0" in code
     assert "explicitTextureHeight: root.photoPreview ? root.previewTextureHeight : 0" in code
     assert ": photoPreview ? previewTextureHeight / photoPreviewRatio" in code
