@@ -254,6 +254,7 @@ bouncing over it) still pays #531's cost per destroyed Model - a separate matter
 regrowth.
 
 **Addendum 5 (2026-12-17, #804 — a recorded year tour moves the date once per frame).**
+**Status**: Shipped in v1.55.9 (2026-12-17; [PR #1275](https://github.com/cofade/open-garden-planner/pull/1275)).
 Addendum 4 left #804 open on the recorder's per-date cost. The stop-motion the issue
 describes was worse than that cost: `tour_frames` (`core/camera_path.py`) moved the date at
 most `DATE_STEPS_PER_S` = 8 times a second, so a year lapse held 3-4 frames on one date and

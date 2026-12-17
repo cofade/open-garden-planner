@@ -2150,6 +2150,8 @@ and the measured numbers remain on #1176 for a PR that carries the label or a ne
 
 ## ADR-084 addendum: the GUI-only list checked entry by entry and P1-1's closing evidence (#1177)
 
+**Status**: Shipped in v1.55.9 (2026-12-17; [PR #1275](https://github.com/cofade/open-garden-planner/pull/1275)).
+
 - **The GUI-only-by-design list is guarded entry by entry now (P2 #1's remaining row).**
   `tests/unit/test_agent_parity.py::test_each_gui_only_by_design_entry_matches_its_g7_declarations`
   maps every one of the 11 names in `agent_parity_gui_sources.GUI_ONLY_BY_DESIGN` to its

@@ -141,7 +141,7 @@
   },
   "1061": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D backlog package follow-ups: one LOD selector, carried owner state, memory pre-flight"
   },
   "1062": {
@@ -201,7 +201,7 @@
   },
   "1177": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Agent parity: remaining G1/G2/G7 sites (Fable P1-1) and the review's 23 P2 notes (epic #810)"
   },
   "1178": {
@@ -281,12 +281,12 @@
   },
   "1271": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D follow-ups from #1061: carried owner state, unseen-engine takeover, cloudy horizon probes and pacer hardware"
   },
   "1273": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D: ground pond reads as a flat blue plate (no ripples, surface detail or cloud reflection)"
   },
   "16": {
@@ -1601,7 +1601,7 @@
   },
   "804": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D: a year time-lapse plays as 7.5 fps stop-motion and the crowns flicker (8 date steps a second)"
   },
   "805": {
@@ -1611,7 +1611,7 @@
   },
   "806": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D night reads as day-for-night: no stars, no moon disc, dark windows, meadow brighter than the sky"
   },
   "807": {
@@ -1666,7 +1666,7 @@
   },
   "831": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D: a small pane is 5-12 levels brighter than a 4K capture of the same camera (ambient occlusion depends on picture size)"
   },
   "835": {
@@ -1746,7 +1746,7 @@
   },
   "855": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "2D shade of an open frame ends where its prism ends, 4-71 cm past the real shadow; many small frames cost 2.5x at a grazing sun"
   },
   "861": {
