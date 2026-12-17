@@ -175,6 +175,7 @@ ALONE: dict[str, set[str]] = {
     },
     "tests/integration/test_view3d_night_render.py": {
         "test_a_new_moon_night_is_dark_but_readable",
+        "test_at_eye_level_the_meadow_stays_under_the_sky_every_night",
         "test_lit_windows_glow_and_dark_ones_do_not",
         "test_stars_on_a_clear_night_and_fewer_under_a_bright_moon",
         "test_the_disc_shows_its_phase_on_the_side_of_the_sun",
@@ -246,7 +247,9 @@ PARALLEL: dict[str, set[str]] = {
         "test_a_tour_writes_every_frame_and_leaves_the_view_where_it_was",
         "test_a_tours_frames_show_the_plants_as_the_view_would_from_there",
         "test_a_year_time_lapse_does_not_jump_at_the_clock_change",
+        "test_a_year_time_lapse_shows_a_new_date_on_every_frame_with_its_plants",
         "test_the_panes_occlusion_is_measured_against_its_1080p_save",
+        "test_the_photo_preview_shows_a_1080p_saves_occlusion_near_and_far",
     },
     "tests/integration/test_drape_legend_render.py": {
         "test_an_opaque_drape_shows_its_legend_colour",
@@ -290,6 +293,7 @@ PARALLEL: dict[str, set[str]] = {
         "test_a_broken_shader_in_a_shown_window_is_seen_by_the_judge",
         "test_a_clean_run_records_no_qt_warning",
         "test_a_faded_raised_lawn_ghosts_in_its_colour_not_white",
+        "test_a_ground_pond_shows_the_plans_water_picture",
         "test_a_lit_top_face_has_the_radiance_the_sun_predicts",
         "test_a_mirrored_or_swapped_mapping_would_fail",
         "test_a_qml_error_fails_the_render",
@@ -426,6 +430,10 @@ STRUCTURAL_OK: dict[str, tuple[frozenset[str], str]] = {
             "stream['mbit_s'] > 0.0",
             "video['duration_ms'] == 2000",
         }), "the video's own duration (frames at 30 fps) and its bitrate, read from the file"),
+    "tests/integration/test_directors_cut_render.py::test_the_photo_preview_shows_a_1080p_saves_occlusion_near_and_far":
+        (frozenset({
+            "timing['on']['median'] >= timing['off']['min']",
+        }), "the tabled frame cost rows: only positive and ordered, no budget"),
     "tests/integration/test_view3d_foliage_render.py::test_at_rest_nothing_moves_and_the_woods_shader_shows_nothing":
         (frozenset({
             "max(still_data[subject]['fps30']['change']) == 0.0",
@@ -626,7 +634,7 @@ def test_the_lists_say_how_much_runs_alone() -> None:
     assert (alone, parallel) == (ALONE_COUNT, PARALLEL_COUNT), (alone, parallel)
 
 
-ALONE_COUNT, PARALLEL_COUNT = 143, 147
+ALONE_COUNT, PARALLEL_COUNT = 144, 150
 
 
 # ── controls: each check fires on a planted violation ───────────────────────
