@@ -128,6 +128,35 @@ class TestBuiltSurfaceParameters:
             assert "ROUGHNESS = uSsrRough;" in src, shader
             assert "float alpha = uRough * uRough;" in src, shader
             assert "qt_sampleGlossy(NORMAL, VIEW_VECTOR, uRough)" in src, shader
+            assert "#1273" in src and "waterRippleSlope" in src and "waterCloud" in src, shader
+            assert "NORMAL = waterNormal(NORMAL, UV0, uTime);" in src, shader
+
+    def test_water_reflection_and_ripples_stay_in_hue_and_wrap_seamlessly(self) -> None:
+        """#1273 3D review round 1 P1/P2: the sky reflection must not turn a
+        golden-hour pond grey-lavender, the first ripple wave must not stripe a
+        SOLID pond, and the animation speeds are whole cycles per the 3600 s
+        wind-clock wrap so the phases do not pop at the wrap."""
+        qml = (QML_DIR / "Garden.qml").read_text(encoding="utf-8")
+        assert qml.count("property real uReflect: 0.25") == 3
+        assert "property real uReflect: 0.60" not in qml
+        for shader in ("water.frag", "water_door.frag"):
+            src = (QML_DIR / shader).read_text(encoding="utf-8")
+            assert "float fresnel = 0.12 + 0.38 * pow(1.0 - ndv, 4.0);" in src, shader
+            for weight in ("* 0.38;", "* 0.34;", "* 0.28;"):
+                assert src.count(weight) == 2, shader  # slope and height
+            for speed, cycles in (("0.69987703", 401), ("0.84997535", 487),
+                                  ("1.15017198", 659)):
+                assert src.count(speed) == 2, shader  # slope and height
+                assert abs(float(speed) * 3600.0 - cycles * 2.0 * math.pi) < 1e-4, shader
+            # waterCloud drifts 10 cycles per 3600 s on both axes, so its inner
+            # 2.3 / 1.7 / 3.1 / 1.1 / 4.7 harmonics are whole cycles too (round 2 P2)
+            cloud = "0.01745329"
+            assert src.count(cloud) == 2, shader
+            cloud_cycles = float(cloud) * 3600.0 / (2.0 * math.pi)
+            assert abs(cloud_cycles - 10.0) < 1e-4, shader
+            for harmonic in (2.3, 1.7, 3.1, 1.1, 4.7):
+                value = cloud_cycles * harmonic
+                assert abs(value - round(value)) < 1e-3, shader
 
 
 class TestNightMinimumFill:
@@ -260,7 +289,7 @@ class TestNaturalPond:
         record = polygon_record("POND_POOL", ring, None)
         assert surfaces.is_natural_pond(record) is True
         water, bank = verify_builder(REGISTRY.builder_for("POND_POOL"), record, plan_margin_cm=10.0)
-        assert water.material_kind == "water" and water.tinted is True
+        assert water.material_kind == "water" and water.fill_texture and not water.tinted
         # Natural pond water is darker and greener than a formal pool's 0.9
         wcol = water.mesh.colors[0]
         assert wcol[1] > wcol[2] and wcol[1] > wcol[0] and wcol[2] < 0.5

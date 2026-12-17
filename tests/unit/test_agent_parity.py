@@ -2225,6 +2225,99 @@ def test_the_gui_only_by_design_list_is_real_and_documented() -> None:
     missing = [name for name in listed if name not in paragraph]
     assert missing == [], f"state these in section 8.38: {missing}"
 
+
+#: #1177 P2 #1: the G7 evidence of each GUI-only-by-design entry, period by period.
+#: A declaration is (file, helper, view_only phrase, how many such declarations); a raw
+#: counted site is (file, G7 site key, how many); an anchor is a source fragment that is
+#: deliberately not a G7 input path (a toolkit dialog or a window layout control).
+_GUI_ONLY_DECLARATIONS: dict[str, tuple[tuple[str, str, str, int], ...]] = {
+    "about": (("app/application.py", "bind_action", "Shows the About window.", 1),),
+    "keyboard shortcuts": (
+        ("app/application.py", "bind_action", "Shows the keyboard shortcuts reference.", 1),
+    ),
+    "connect ai assistant": (
+        (
+            "app/application.py",
+            "bind_action",
+            "Opens the Connect AI Assistant window; its own buttons are separate entries.",
+            1,
+        ),
+    ),
+    "preferences \"test\" buttons": (
+        (
+            "ui/dialogs/preferences_dialog.py",
+            "bind_signal",
+            "Tests the typed key against the provider; nothing is saved.",
+            3,
+        ),
+    ),
+    "before/after wipe line": (
+        (
+            "ui/view3d/wipe.py",
+            "declare_event",
+            "moves the before/after wipe line; a view-only split of the picture",
+            1,
+        ),
+        (
+            "ui/view3d/wipe.py",
+            "declare_key",
+            "Moves the comparison's split line.",
+            2,
+        ),
+        ("ui/view3d/wipe.py", "bind_signal", "Closes the before/after comparison.", 1),
+    ),
+}
+_GUI_ONLY_RAW_SITES: dict[str, tuple[tuple[str, str, int], ...]] = {
+    "exit": (("app/application.py", "qaction", 1), ("app/application.py", "connect:triggered", 1)),
+    "update bar's download & install": (("ui/widgets/update_bar.py", "connect:clicked", 1),),
+    # the compatibility button and the message button of the unavailable pane (both
+    # write the render-mode setting file through Init3DGuard, never plan data)
+    "3d software/hardware flag": (("ui/view3d/workspace.py", "connect:clicked", 2),),
+}
+_GUI_ONLY_ANCHORS: dict[str, tuple[tuple[str, str], ...]] = {
+    "autosave recovery": (("app/application.py", "def _offer_recovery"),),
+    "print page setup": (("ui/dialogs/print_dialog.py", "QPrintPreviewDialog(printer, parent)"),),
+    "split divider": (
+        ("ui/view3d/workspace.py", "self._splitter.splitterMoved.connect(self._remember_split)"),
+    ),
+}
+
+
+def test_each_gui_only_by_design_entry_matches_its_g7_declarations(real_scan: g7.Scan) -> None:
+    """#1177 P2 #1: the list is checked ENTRY BY ENTRY against G7, not only as a set of
+    names. Each declaration named as evidence exists, is a ``view_only=`` declaration (never
+    an ``op=``), and is counted to the expected number; each raw counted site is still a
+    counted G7 site; each non-G7 anchor is a toolkit dialog or a layout control outside G7's
+    input paths. An entry with no evidence, or evidence that moved to an operation, fails."""
+    listed = set(g7.GUI_ONLY_BY_DESIGN)
+    evidence_keys = set(_GUI_ONLY_DECLARATIONS) | set(_GUI_ONLY_RAW_SITES) | set(_GUI_ONLY_ANCHORS)
+    assert evidence_keys == listed
+    assert not (set(_GUI_ONLY_DECLARATIONS) & set(_GUI_ONLY_RAW_SITES))
+    assert not (set(_GUI_ONLY_DECLARATIONS) & set(_GUI_ONLY_ANCHORS))
+    assert not (set(_GUI_ONLY_RAW_SITES) & set(_GUI_ONLY_ANCHORS))
+    for name, expected in _GUI_ONLY_DECLARATIONS.items():
+        for file, helper, phrase, count in expected:
+            matches = [
+                d for d in real_scan.declarations
+                if d.file == file and d.helper == helper and d.op is None
+                and d.view_only is not None and phrase in d.view_only
+            ]
+            assert len(matches) == count, (name, file, helper, phrase, matches)
+    for name, expected in _GUI_ONLY_RAW_SITES.items():
+        for file, key, count in expected:
+            matches = [site for site in real_scan.sites if site.file == file and site.key == key]
+            assert len(matches) == count, (name, file, key, matches)
+    for name, expected in _GUI_ONLY_ANCHORS.items():
+        for file, fragment in expected:
+            source = (REPO / g7.PACKAGE / file).read_text(encoding="utf-8")
+            assert fragment in source, (name, file, fragment)
+            # The anchor is not a G7 declaration or a counted site in disguise.
+            assert not [
+                d for d in real_scan.declarations
+                if d.file == file and d.op is not None and d.op in fragment
+            ], (name, file)
+
+
 def test_a_surface_reader_added_to_another_surface_is_still_growth() -> None:
     identity = ("scripts/agent_parity_sources.py", "SURFACES")
     base = {identity: "SURFACES = (Surface(name='A', readers=('one',)),)\n"}

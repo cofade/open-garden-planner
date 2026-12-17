@@ -608,6 +608,59 @@ def test_placing_a_pergola_shades_the_plant_under_it_and_undo_takes_it_back(qtbo
     assert plants_redone[identity] == pytest.approx(under, abs=1e-3)
 
 
+def test_the_worker_counts_porous_plans_without_the_pairwise_partition(
+    qtbot, monkeypatch
+) -> None:
+    """#855: the production HeatmapWorker counts per transmittance group instead of
+    building the weighted path's pairwise clipper partition, and the map it publishes
+    is the weighted path's map cell for cell (opaque casters united once, boundary
+    cells resolved exactly; includes an oblique wooden fence turning opaque at some
+    sun positions)."""
+    from open_garden_planner.core import shade_aggregation
+    from open_garden_planner.core.object_types import PathFenceStyle
+    from open_garden_planner.core.shade_aggregation import HeatmapGrid, compute_sun_exposure
+    from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
+    from open_garden_planner.ui.canvas.sun_heatmap import rasterize_polygons_qimage
+
+    scene = CanvasScene(1500.0, 1200.0)
+    scene.addItem(_open("TRELLIS", 30.0, centre=(500.0, 600.0)))
+    scene.addItem(_open("PERGOLA", -22.0, centre=(1100.0, 700.0)))
+    scene.addItem(PolylineItem(
+        [QPointF(200.0, 300.0), QPointF(900.0, 620.0)],
+        object_type=ObjectType.FENCE, path_fence_style=PathFenceStyle.WOODEN_FENCE,
+    ))
+    casters = collect_identified_casters(scene, SUMMER)
+    grid = HeatmapGrid.for_rect(0.0, 0.0, 1500.0, 1200.0, 10.0)
+    baseline = compute_sun_exposure(
+        casters, (), BERLIN["latitude"], BERLIN["longitude"], SUMMER, grid,
+        rasterize_polygons_qimage,
+    )
+    assert baseline is not None
+
+    # the mixed plan (a solid beside frames) is counted too, opaque unioned once
+    mixed = CanvasScene(1500.0, 1200.0)
+    mixed.addItem(_open("TRELLIS", 30.0, centre=(500.0, 600.0)))
+    mixed.addItem(_make(ObjectType.GENERIC_RECTANGLE, (200.0, 200.0),
+                        centre=(1100.0, 700.0), height=250.0))
+    mixed_casters = collect_identified_casters(mixed, SUMMER)
+    mixed_baseline = compute_sun_exposure(
+        mixed_casters, (), BERLIN["latitude"], BERLIN["longitude"], SUMMER, grid,
+        rasterize_polygons_qimage,
+    )
+    assert mixed_baseline is not None
+
+    def fail(*_args, **_kwargs):
+        raise AssertionError("the weighted pairwise partition must not run in the worker")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(shade_aggregation, "compute_weighted_shadows", fail)
+        patched.setattr(shade_aggregation, "_weighted_sun_factor", fail)
+        counted, _receivers = _map(qtbot, scene)
+        mixed_counted, _mixed_receivers = _map(qtbot, mixed)
+    np.testing.assert_allclose(counted.minutes, baseline.minutes, atol=1e-3)
+    np.testing.assert_allclose(mixed_counted.minutes, mixed_baseline.minutes, atol=1e-3)
+
+
 def test_every_sample_of_a_two_region_plan_keeps_the_unions_presence() -> None:
     """#1007: two frames side by side, their prisms touching at y = 650, so the
     weighted partition's seam crosses the grid. For every sample of the day the

@@ -36,7 +36,7 @@ from numpy.typing import NDArray
 
 from .scene3d.camera import MAX_PITCH_DEG, MIN_PITCH_DEG, CameraPose
 
-__all__ = ["DATE_STEPS_PER_S", "DEFAULT_FPS", "EYE_SAMPLES_PER_S", "FRAME_RATES", "MAX_DURATION_S",
+__all__ = ["DEFAULT_FPS", "EYE_SAMPLES_PER_S", "FRAME_RATES", "MAX_DURATION_S",
            "MIN_DURATION_S", "MIN_EYE_CM", "ORBIT_EASE_SHARE", "WIND_START_S",
            "CameraKey", "CameraMotion", "CameraPath", "DroneOrbit", "HeldCamera", "TourFrame",
            "TourSpec", "clamp_orbit_pitch", "distinct_keys", "frame_count", "orbit_pitch_range",
@@ -60,12 +60,6 @@ _SAMPLES_PER_SEGMENT: Final = 64
 #: The field of view's weight against centimetres in a key's distance: a key that only
 #: zooms is a real key (and a change of 1 degree counts like a move of 10 cm).
 _FOV_WEIGHT_CM: Final = 10.0
-#: A year's time-lapse moves the plan date at most this often per second of video. A new
-#: date regrows every dated plant, and each regrowth costs the view its Models: about a
-#: second of rendering and 2 MB that #531 never gives back (measured on the small bench
-#: plan). Nobody sees a plant grow between two of eight frames a second; a 12 s video is
-#: then 96 regrowths and a quarter of the time.
-DATE_STEPS_PER_S: Final = 8.0
 #: How often per second ``path_eyes`` samples a flight: a plant's detail changes over metres.
 EYE_SAMPLES_PER_S: Final = 4.0
 _ALPHA: Final = 0.5
@@ -366,7 +360,12 @@ def tour_frames(spec: TourSpec) -> Iterator[TourFrame]:
     count = frame_count(spec)
     last = count - 1
     closed = spec.motion.closed
-    date_steps = max(1, math.ceil(spec.duration_s * DATE_STEPS_PER_S))
+    # #804: one date per frame - the sun and the plants move together on every frame (the
+    # truth rule), and a range with fewer days than frames shows each day for as many
+    # frames as it gets. The recorder's per-date memory cost (lawn tile re-bakes and the
+    # held camera's shadow refit; ADR-069 addendum 5) is documented; eight dates a second
+    # (a stop-motion the eye saw, and plant crowns that flickered) bought nothing for it.
+    date_steps = max(1, last)
     for index in range(count):
         u = index / last
         travel = index / count if closed else u

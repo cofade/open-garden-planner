@@ -277,7 +277,8 @@ vec2 sampleSphericalMap(vec3 v)
 // core/scene3d/cloud_noise.py's volume (pinned by tests/unit/test_scene3d_cloud_noise.py)
 const vec2 DECK_NOISE_MEAN = vec2(0.4203, 0.2766);
 
-const float PAINTED_SKY_CURVE = 0.09;    // ProceduralSkyTextureData's default skyCurve
+// #806: the painted sky's curve is the look's own (paintedSkyCurve: 0.09 by day,
+// 0.45 at night), matching the painted model and the probe's sky_curve.
 const float PAINTED_SUN_MIN_DEG = 1.0;   // ... sunAngleMin
 const float PAINTED_SUN_MAX_DEG = 100.0; // ... sunAngleMax
 const float PAINTED_SUN_CURVE = 0.05;    // ... sunCurve
@@ -290,7 +291,7 @@ vec3 paintedSky(vec3 dir, vec3 sunDir)
         return mix(paintedHorizon, paintedGround, ease(c, paintedGroundCurve)) * paintedGroundEnergy;
     }
     float c = vAngle / (PI * 0.5);
-    vec3 color = mix(paintedHorizon, paintedTop, ease(1.0 - c, PAINTED_SKY_CURVE)) * paintedSkyEnergy;
+    vec3 color = mix(paintedHorizon, paintedTop, ease(1.0 - c, paintedSkyCurve)) * paintedSkyEnergy;
     float sunAngle = degrees(acos(clamp(dot(sunDir, dir), -1.0, 1.0)));
     if (sunAngle < PAINTED_SUN_MIN_DEG)
         return paintedSun;

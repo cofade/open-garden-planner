@@ -1229,6 +1229,41 @@ def test_a_date_held_down_regrows_at_once_and_once_more_on_its_last_day(
     rig.assert_equals_a_from_scratch_apply()
 
 
+def test_a_recorded_tour_regrows_every_date_it_shows_without_the_interval(
+        canvas: CanvasView, qtbot, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#804: a tour being recorded moves the date only after the last frame was taken, one
+    date per frame. With ``pace_regrowth`` off every change regrows at once - no deferral,
+    no trailing timer - so each frame shows its own date's plants and its own sun. The clock
+    is held still (as above): with the interval on, every one of these steps would defer."""
+    now = [10.0]
+    monkeypatch.setattr(sync_controller, "time", SimpleNamespace(
+        monotonic=lambda: now[0], perf_counter=sync_controller.time.perf_counter))
+    rig = Rig(canvas, qtbot, location=dict(BERLIN))
+    apple = _dated_apple(canvas)
+    rig.controller.set_active(True)
+    _until_idle(rig)
+    rig.controller.pace_regrowth = False
+    rig.reports.clear()
+    for day in range(1, 7):
+        rig.clock.set_date(date(2027, 3, day))
+        _until_idle(rig)
+        assert rig.controller._pass_date == date(2027, 3, day), "the frame's own date"
+        assert not rig.controller._date_timer.isActive()
+    assert _regrowths(rig, str(apple.item_id)) == 6
+    assert rig.controller.date_deferrals == 0
+    assert rig.controller.sync.sun == SunState.at_place(
+        BERLIN["latitude"], BERLIN["longitude"], rig.clock.utc)
+    rig.assert_equals_a_from_scratch_apply()
+    rig.controller.pace_regrowth = True   # the interval is back for the next held key
+    now[0] += sync_controller.DATE_REGROW_MIN_MS / 1000.0
+    rig.clock.set_date(date(2027, 3, 7))                  # at once, as ever ...
+    _until_idle(rig)
+    rig.clock.set_date(date(2027, 3, 8))                  # ... and the next one waits
+    QApplication.processEvents()
+    assert rig.controller.date_deferrals == 1
+    rig.controller._date_timer.stop()
+
+
 def test_a_trailing_regrowth_that_finds_its_day_already_shown_takes_no_snapshot(
         canvas: CanvasView, qtbot) -> None:
     """28 steps inside one turn: the posted pass reads the 28th day, so the trailing

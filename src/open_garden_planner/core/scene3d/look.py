@@ -282,6 +282,14 @@ GOLDEN: Final = Rig("#ffb878", 1.9, "#4f7fc8", "#f4d2a6", "#ffd09a", 1.15, 0.50)
 LOW_SUN: Final = Rig("#ff9655", 1.7, "#4a6fb0", "#f2b47c", "#ffb070", 1.25, 0.42)
 #: Night, below 0.5°: moonlight ``#8ea4d6`` / 0.32, a dim sky, exposure 2.4.
 NIGHT: Final = Rig("#8ea4d6", 0.32, "#070d22", "#1b2747", "#9fb2e0", 2.4, 0.35)
+#: #806: the painted sky's horizon-to-top curve by day (Qt's default 0.09: the horizon
+#: colour is a thin band) and at night. At eye level the 5-23° band is the sky a viewer
+#: sees over the meadow; at the day curve it sat almost entirely on the zenith colour
+#: (luma 12-17) and the open meadow (luma 8-23) outshone it on five of nine nights.
+#: Spreading the horizon colour higher at night keeps the meadow below the sky's
+#: luminance at eye level as well as in the survey view (ADR-059 addendum, 8.29).
+PAINTED_SKY_CURVE: Final = 0.09
+NIGHT_SKY_CURVE: Final = 0.45
 #: The three day anchors with the elevation each sits at, low to high.
 DAY: Final[tuple[tuple[float, Rig], ...]] = (
     (NIGHT_BELOW_DEG, LOW_SUN), (GOLDEN_DEG, GOLDEN), (NOON_DEG, NOON))
@@ -661,6 +669,9 @@ class SkySpec:
     sun_energy: float
     night: bool
     ground_curve: float = 0.1
+    #: The procedural sky's horizon-to-top curve (``PAINTED_SKY_CURVE`` by day,
+    #: ``NIGHT_SKY_CURVE`` at full night, mixed through twilight, #806).
+    sky_curve: float = PAINTED_SKY_CURVE
     #: L5.2 (ADR-070): how overcast the weather paints this sky, 0 (clear) .. 1. A
     #: change of it is built at once, like a change of phase (``sky_must_build_now``).
     #: The atmosphere model (L7) also draws it as its volumetric clouds' coverage.
@@ -1204,12 +1215,12 @@ def _rig_look(sun: SunState, preset: str = "high") -> LookSpec:
     sky_energy = 1.0 + (NIGHT_SKY_ENERGY - 1.0) * t
     sun_energy = sky_energy if sun_down else 1.0
     factor, pcf_factor = _NIGHT_SHADOW if sun_down else _DAY_SHADOW   # the moon's, from 0.5°
+    mix = twilight_mix(t)
     if sun_down:
         # #806: the key is the plan's own moon, as bright as its phase; it comes in by the
         # rig's own smoothstep mix (``twilight_mix``: linearly in the night's fraction its
         # light rose faster than the low sun's fell, +0.9 % just below sunset), and the
         # night sky's own light comes in last (``NIGHT_SKY_LATE``)
-        mix = twilight_mix(t)
         moon = moon_key_share(sun.moon)
         sky_mix = mix ** NIGHT_SKY_LATE
         rig = replace(rig, sun_brightness=FULL_MOON_BRIGHTNESS * moon * mix,
@@ -1230,7 +1241,8 @@ def _rig_look(sun: SunState, preset: str = "high") -> LookSpec:
             sun_disc=rig.sky_horizon if sun_down else rig.sun_disc,
             ground_bottom=mix_linear(_DAY_GROUND_BOTTOM, _NIGHT_GROUND_BOTTOM, t),
             sky_energy=sky_energy, ground_energy=sky_energy, sun_energy=sun_energy,
-            night=night, twilight=t),
+            night=night, twilight=t,
+            sky_curve=PAINTED_SKY_CURVE + (NIGHT_SKY_CURVE - PAINTED_SKY_CURVE) * mix),
         shadow=ShadowSpec(cost.shadow_map_quality, cost.shadow_cascades, cost.soft_shadows,
                           cost.shadow_bias, factor, pcf_factor),
         fog_linear=fog,

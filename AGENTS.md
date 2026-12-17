@@ -283,17 +283,20 @@ powershell -File smoke.ps1
   "Current work" section, then `git status` and `git log --oneline -20`.
 - Current release: **v1.55.8** (2026-12-17). No roadmap phase is active.
 - Next: #1176 part B (P1-10, the separate owner-decided PR per the #1176 split); shipped
-  packages are indexed in the roadmap's Completed table.
-- Open follow-ups: #855, #804, #1182, #375, #1176, #1177, #1061, #1271, #1273.
-  Owner calls wait on #806, #809, #831 and #1012.
+  packages are indexed in the roadmap's Completed table. This package's draft PR waits on
+  owner manual testing.
+- Open follow-ups: #1271 (item 4: unseen pacer on hardware other than the dev box), #1061,
+  #1182, #375, #1176. Owner calls wait on #809 and #1012.
 - Live decisions that constrain the next change:
   - Library in Documents + `.ogplib` tools (#767, ADR-073 add.); capture GPU/commit split
-    (#1061 partial, ADR-072 add.; remaining work in #1271); height-inclusive opening pose
-    (#1223, ADR-059 add.); forge seasonal budget (#1232, ADR-064 add. 9); pond non-soil
-    plant parent, floating water-lily form and water-surface lift (#947, ADR-014/031
-    add.); lawn tufts and forge control baseline (#1246/#1230, ADR-059 add., FR-3D-FORGE-09).
+    and unseen-engine takeover/owner state (#1271 items 1-3, ADR-072 add.; item 4 open);
+    height-inclusive opening pose (#1223, ADR-059 add.); forge seasonal budget (#1232,
+    ADR-064 add. 9); pond non-soil plant parent, floating water-lily form and
+    water-surface lift (#947, ADR-014/031 add.); lawn tufts and forge control baseline
+    (#1246/#1230, ADR-059 add., FR-3D-FORGE-09).
   - Agent parity (epic #810, ADR-084): P1-P4 and #826 parts 1-2 shipped; groups A, B, C
-    of the baseline burnt down (#1160, #1163); next owner decisions (TD-043), Fable review.
+    of the baseline burnt down (#1160, #1163); remaining owner decisions (TD-043), Fable
+    review.
     Rules: ADR-084/036 addenda, 8.19, 8.11.8. Every new user-facing action ships its MCP
     tool in the same PR; never change an existing tool's name/params/description unless
     the issue names it.

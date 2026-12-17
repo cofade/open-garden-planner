@@ -581,3 +581,13 @@ Symptom: the render-tier driver `view3d_control_driver.py` died with `0xC0000005
 - **Source:** PR #1178, debug-verbose case study 306.
 - **Status:** standing
 - **Legacy:** the fullscreen test inferred a stale target from the window size change.
+
+### PF-E3D-43
+
+- **Rule:** Never destroy or reparent a `QWindowContainer` while it still owns a `QQuickView` you intend to reuse: detach the window first (`view.hide(); view.setParent(None)`), then hide the container, call `deleteLater()` and flush its `DeferredDelete` with `QCoreApplication.sendPostedEvents`; never `container.setParent(None)` or `sip.delete` on it, or Windows dies with an access violation (`0xC0000005`). Pin the real host's unseen/embedded transitions in a subprocess test, not on a fake host.
+- **Pinned by:** `tests/ui/test_quick3d_host.py::test_the_host_switches_between_unseen_and_embedded_without_dying`
+- **Source:** #1271; ADR-072 addendum (#1271); debug-verbose case study 319
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Symptom: handing an embedded `Quick3DHost` over to unseen presentation (`container() -> show_unseen()`) and closing it crashed the child with a Windows access violation; the fake host in the workspace tests only swapped a plain widget. `QWindowContainer` owns the embedded window, so `container.setParent(None)`, `sip.delete(container)` and a pending `DeferredDelete` left the reused view dangling. Fix: detach the view before retiring the container, flush the deferred deletion synchronously, and prove both transition orders through `close()` in a subprocess on the real host (exit 0); the old sequence fails with exit -1073741819.

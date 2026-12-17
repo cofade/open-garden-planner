@@ -322,6 +322,17 @@ def test_a_time_lapse_follows_the_clock_and_puts_it_back(
     assert day["clock_back"] and year["clock_back"]
 
 
+def test_a_year_time_lapse_shows_a_new_date_on_every_frame_with_its_plants(
+        timelapse_runs: dict[str, Any]) -> None:
+    """#804: one date per frame (the range has more days than the tour has frames), and
+    every frame was taken with the plants grown to ITS date - the sun and the plants on the
+    same day (the truth rule), with no regrowth interval to wait out while recording."""
+    year = timelapse_runs["year"]
+    assert year["ok"] and year["unsettled"] == 0, year
+    assert len(set(year["frame_dates"])) == year["files"] == 24, year["frame_dates"]
+    assert year["grown_dates"] == year["frame_dates"], year
+
+
 def test_a_year_time_lapse_does_not_jump_at_the_clock_change(
         timelapse_runs: dict[str, Any]) -> None:
     """A wall time held across a DST change moves the sun by an hour: the owner saw a
@@ -435,7 +446,8 @@ def test_the_panes_occlusion_is_measured_against_its_1080p_save(ao_heights: dict
 @pytest.mark.parametrize("height", [
     pytest.param(height, marks=pytest.mark.xfail(
         height in AO_OPEN_HEIGHTS, strict=True, raises=AssertionError,
-        reason="#831 open: Qt's SSAO samples pixels; option 2 measured insufficient (ADR-072 addendum)"))
+        reason="#831 shipped option 1 (photo mode's preview); option 2 (all views) remains "
+               "rejected: Qt's SSAO samples pixels and measured insufficient (ADR-072 addendum)"))
     for height in ("360", "540", "720", "900")])
 def test_a_small_pane_has_its_1080p_saves_occlusion(ao_heights: dict[str, Any], height: str) -> None:
     """#831's acceptance as the owner stated it, per height. Strict: a height that starts to
@@ -444,6 +456,38 @@ def test_a_small_pane_has_its_1080p_saves_occlusion(ao_heights: dict[str, Any], 
         row = plan["heights"][height]
         assert abs(row["mean"]) <= AO_PANE_MEAN, (name, height, row)
         assert abs(row["worst_band"]) <= AO_PANE_BAND, (name, height, row)
+
+
+@pytest.fixture(scope="module")
+def ao_preview(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+    return drive(tmp_path_factory.mktemp("preview"), "ao_preview")
+
+
+def test_the_photo_preview_shows_a_1080p_saves_occlusion_near_and_far(
+        ao_preview: dict[str, Any]) -> None:
+    """#831, owner decision 2026-12-10 (option 1, photo panel only): with the preview on the
+    live pane renders at a 1080p-equivalent internal height, so its occlusion is the save's
+    on both reference plans and both framings, within the owner's 1.5 / 4 limits - measured
+    near 0.0 / 0.1. With it off the everyday pane is a capture at its own size, and turning
+    it off restores the pane exactly."""
+    assert set(ao_preview["plans"]) == {"family-garden", "allotment"}
+    for name, plan in ao_preview["plans"].items():
+        assert plan["dpr"] > 0.0
+        assert set(plan["framings"]) == {"near", "far"}, name
+        distances = {key: row["distance_cm"] for key, row in plan["framings"].items()}
+        assert distances["far"] > distances["near"] > 0.0, (name, distances)
+        for framing, row in plan["framings"].items():
+            preview = row["preview"]
+            assert abs(preview["mean"]) <= AO_PANE_MEAN, (name, framing, row)
+            assert abs(preview["worst_band"]) <= AO_PANE_BAND, (name, framing, row)
+            # a 1080p-equivalent internal render is the save's own look, not merely within limits
+            assert abs(preview["mean"]) <= 0.5, (name, framing, row)
+            assert abs(preview["worst_band"]) <= 1.0, (name, framing, row)
+            assert row["off_vs_pane_capture"]["max"] <= SAME, (name, framing, row)
+            assert row["restored"]["max"] <= SAME, (name, framing, row)
+            timing = row["timing_ms"]
+            assert timing["off"]["min"] > 0.0 and timing["on"]["min"] > 0.0, (name, framing, timing)
+            assert timing["on"]["median"] >= timing["off"]["min"], (name, framing, timing)
 
 
 @render_alone("opens and captures a 30.5 m date palm's opening frame")

@@ -478,6 +478,24 @@ def pond_record() -> Record:
                   params=Params({"seed": "pond", "paint_origin": (0.0, 0.0)}))
 
 
+def ground_pond_records() -> dict[str, Record]:
+    """#1273's two ground ponds: a formal pool (stone coping, pool water) and a
+    natural organic pond (low earth bank, olive-weighted water). ONE definition for
+    the driver's frames and the test's masks."""
+    origin = (137.0, -42.0)
+    formal = Record(item_id="pond", kind="POND_POOL", shape="polygon",
+                    footprints=(rect_ring(300.0, 220.0),), transform=Transform(),
+                    material=Material("POND_POOL", fill_rgba=POND_RGBA, pattern="WATER"),
+                    params=Params({"seed": "pond", "paint_origin": origin}))
+    ring = tuple((150.0 * math.cos(2.0 * math.pi * k / 10.0),
+                  120.0 * math.sin(2.0 * math.pi * k / 10.0)) for k in range(10))
+    natural = Record(item_id="pond", kind="POND_POOL", shape="polygon",
+                     footprints=(ring,), transform=Transform(),
+                     material=Material("POND_POOL", fill_rgba=POND_RGBA, pattern="WATER"),
+                     params=Params({"seed": "pond", "paint_origin": origin}))
+    return {"formal": formal, "natural": natural}
+
+
 def scenario_pond(ctx: Context) -> dict[str, Any]:
     """#627's manual pass: a raised pool shows the plan's own water picture.
 
@@ -493,6 +511,21 @@ def scenario_pond(ctx: Context) -> dict[str, Any]:
                           sun=SunState(60.0, 180.0), size=(1000, 700),
                           registry=production_registry())
     return {"top": frame, "fill": list(POND_RGBA)}
+
+
+def scenario_ground_pond(ctx: Context) -> dict[str, Any]:
+    """#1273: a ground pond's water shows the plan's own picture (caustics, in the
+    canvas's phase) under the rippling water shader, not the flat fill colour; the
+    natural pond keeps its olive weighting over the same picture."""
+    from open_garden_planner.core.scene3d.builders import production_registry
+
+    shot = TopDownShot((0.0, 0.0), 2.0)
+    out: dict[str, Any] = {}
+    for key, record in ground_pond_records().items():
+        out[key] = ctx.offscreen(f"ground_pond_{key}", {"pond": record}, shot=shot,
+                                 sun=SunState(60.0, 180.0), size=(1000, 700),
+                                 registry=production_registry())
+    return out
 
 
 def scenario_fill(ctx: Context) -> dict[str, Any]:
@@ -1163,6 +1196,7 @@ SCENARIOS: dict[str, Callable[[Context], dict[str, Any]]] = {
     "fill": scenario_fill,
     "flat_roof_fill": scenario_flat_roof_fill,
     "pond": scenario_pond,
+    "ground_pond": scenario_ground_pond,
     "sun": scenario_sun,
     "edits": scenario_edits,
     "pick": scenario_pick,

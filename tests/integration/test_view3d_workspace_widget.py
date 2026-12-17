@@ -112,6 +112,10 @@ class FakeHost:
         self.life: list[bool] = []
         self.seasons: list[Any] = []
         self.meadow_seasons: list[Any] = []
+        self.previews: list[bool] = []
+
+    def set_photo_preview(self, on: bool) -> None:
+        self.previews.append(bool(on))
 
     def set_ambient(self, buffers: Any) -> None:
         self.ambient.append(buffers)
@@ -176,13 +180,22 @@ class FakeHost:
         self.frames_taken.append("project")
 
     def container(self, parent: QWidget | None = None) -> QWidget:
-        self.widget = QWidget(parent)
+        # #1271: an unseen host can be taken back into a pane container (no rebuild)
+        if self.widget is None:
+            self.widget = QWidget(parent)
+        self.unseen = False
         return self.widget
 
     #: #736: shown in a window nobody sees (an agent's engine) instead of the pane
     unseen = False
 
     def show_unseen(self) -> None:
+        # #1271: an embedded host hands its view to the unseen window: the pane's
+        # container is released (the real host detaches its QQuickView)
+        if self.widget is not None:
+            self.widget.setParent(None)
+            self.widget.deleteLater()
+            self.widget = None
         self.unseen = True
 
     def install_event_filter(self, watcher: Any) -> None:

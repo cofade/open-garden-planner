@@ -80,6 +80,7 @@ import enum
 import logging
 import time
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
 from PyQt6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, QTimer, pyqtSignal
@@ -355,6 +356,41 @@ class _WrapRow(QLayout):
             x += size.width() + self.spacing()
             line = max(line, size.height())
         return y + line - rect.y()
+
+
+@dataclass(frozen=True)
+class _OwnerStateCarrier:
+    """One piece of the owner's 3D view state carried across an engine swap (#736, #1271):
+    the keys it reads and writes, whether it is restored as soon as the owner's engine is
+    up (``now``) or after the document reached it (``document``), the ``Workspace``
+    methods that read, restore and neutralise it, and the method naming the checkable
+    view action(s) it governs (the drift guard). The carry set is data-driven: a new
+    carried state adds one row here and can no longer be forgotten by the restore or
+    neutralise side."""
+
+    keys: tuple[str, ...]
+    when: str
+    read: str
+    restore: str
+    neutralise: str
+    actions: str
+
+
+_OWNER_STATE_CARRIERS: Final = (
+    _OwnerStateCarrier(("photo",), "now", "_read_photo_carried", "_restore_photo_carried",
+                       "_neutralise_photo_carried", "_carried_photo_actions"),
+    _OwnerStateCarrier(("walking", "walk_state"), "document", "_read_walk_carried",
+                       "_restore_walk_carried", "_neutralise_walk_carried",
+                       "_carried_walk_actions"),
+    _OwnerStateCarrier(("drape",), "now", "_read_drape_carried", "_restore_drape_carried",
+                       "_neutralise_drape_carried", "_carried_drape_actions"),
+    _OwnerStateCarrier(("sun_path",), "now", "_read_sun_path_carried",
+                       "_restore_sun_path_carried", "_neutralise_sun_path_carried",
+                       "_carried_sun_path_actions"),
+    _OwnerStateCarrier(("cutaway",), "now", "_read_cutaway_carried",
+                       "_restore_cutaway_carried", "_neutralise_cutaway_carried",
+                       "_carried_cutaway_actions"),
+)
 
 
 class _Pane3D(QWidget):
@@ -874,11 +910,19 @@ class Workspace(QWidget):
         # it — so the app's shortcuts (Delete, Ctrl+X, Ctrl+D) act on what is SHOWN.
         # This replaces the workspace's stopgap ``clear_selection_hidden_by_3d_mode``.
         if mode is not WorkspaceMode.PLAN:
-            if self._agent_engine:
-                # #736: the agent's engine is unseen and not in the pane; the owner's view
-                # is built as it always is (the camera keeps a pose already framed)
-                self._end_agent_engine()
-            self._ensure_pane()
+            if self._agent_engine and self._host is not None and self._state is View3DState.RUNNING:
+                # #1271: the unseen engine is taken over for the owner's view (same host,
+                # same scene, no rebuild); a takeover that cannot be made falls back to a
+                # fresh owner engine
+                self._ensure_pane()
+                if not self._take_over_unseen_engine():
+                    self._ensure_pane()
+            else:
+                if self._agent_engine:
+                    # #736: a still-starting agent engine is unseen and not in the pane;
+                    # the owner's view is built as it always is (camera keeps a framed pose)
+                    self._end_agent_engine()
+                self._ensure_pane()
         pane = self._pane
         # show before hide: the splitter is never without a visible side
         if mode is not WorkspaceMode.VIEW3D:
@@ -1246,6 +1290,8 @@ class Workspace(QWidget):
             else:
                 self._reset_action.setEnabled(True)
                 self._restore_owner_state()   # #736: what an agent's engine swap carried
+            if not unseen:
+                self._apply_photo_preview()
             self._set_state(View3DState.STARTING)
             self._update_compat_notice()
             self._watch_window()
@@ -1528,10 +1574,8 @@ class Workspace(QWidget):
         self._capture.document_shown()  # the new camera gives photo mode's blur its point
         if not self._agent_engine:   # the owner's own engine: what was carried is done
             carried, self._carried = self._carried, None
-            # #736: the owner was walking before the engine swap - from where they stood
-            if (carried is not None and carried["walking"] and self.set_walking(True)
-                    and carried["walk_state"] is not None):
-                self._walk.place(carried["walk_state"])
+            if carried is not None:
+                self._restore_carried_document_state(carried)
 
     def set_opening_side(self, side: tuple[float, float] | None) -> None:
         """The (yaw, pitch) the open document is first seen from in 3D, or None for the
@@ -1894,6 +1938,10 @@ class Workspace(QWidget):
             self.guard.confirm_first_frame()
             self._set_state(View3DState.RUNNING)
             self._health_timer.setInterval(HEALTH_SLOW_MS)
+        if self._agent_preparing:
+            # #1271 senior review P1: a warm handover starts on an engine whose first
+            # frame was seen long ago; the next health poll clears the "preparing"
+            # notice once its scene is idle again.
             self._check_agent_ready()
         resets = int(getattr(health, "graphics_resets", 0))
         if resets > self._graphics_resets_seen:
@@ -2157,7 +2205,7 @@ class Workspace(QWidget):
             aim_lamps=self._living.aim_lamps,   # a picture's own lamps (#687)
             operate=self._run_operation,
         )
-        self._capture.photo_mode_changed.connect(lambda _on: self._refresh_notices())
+        self._capture.photo_mode_changed.connect(self._on_photo_mode_changed)
         self._capture.tour_state_changed.connect(self._on_tour_state_changed)
         self._selection_coordinator.take_click = self._capture.take_click
         self._analysis_coordinator = WorkspaceAnalysisCoordinator(
@@ -2178,6 +2226,24 @@ class Workspace(QWidget):
             date_wanted=self.date_wanted.emit,
         )
         self._analysis_coordinator.take_ground_click = self._capture.take_ground_click
+
+    def _on_photo_mode_changed(self, _on: bool = False) -> None:
+        self._refresh_notices()
+        self._apply_photo_preview()
+
+    def _apply_photo_preview(self, host: Any = None) -> None:
+        """#831: the photo panel is open - render the shown view at a 1080p-equivalent
+        internal height so its ambient occlusion matches a 1080p save (ADR-072 decision 5).
+        Only the owner's visible pane asks for it; an agent's unseen engine keeps its size."""
+        target = self._host if host is None else host
+        if target is None:
+            return
+        on = bool(self._capture.photo_mode and not self._agent_engine)
+        try:
+            target.set_photo_preview(on)
+        except Exception as error:  # a dead host must not take the app down
+            _LOG.debug("3D workspace: photo preview could not be set: %s", log_text(error),
+                       exc_info=True)
 
     def _init_selection_and_walk(self) -> None:
         self._eye_height: float | None = None
@@ -2258,11 +2324,19 @@ class Workspace(QWidget):
         if self._host is not None and not self._agent_engine:
             # the owner's engine, hidden with its pane: a hidden window renders nothing
             # (measured, #736), so it gives way to an unseen one - unless the owner has
-            # something in it a rebuild would lose
+            # something in it a rebuild would lose. #1271: when it is up, the SAME engine
+            # is handed over to unseen presentation instead of being torn down.
             if self._owner_has_3d_state():
                 self._agent_warm_timer.stop()
                 return "hidden_view"
-            self._end_owner_engine_for_agent()
+            if (self._state is View3DState.RUNNING
+                    and self._hand_over_owner_engine_to_agent()):
+                return None
+            if self._host is not None:
+                # #1271 senior review P1: the hidden owner engine is still STARTING (or
+                # the handover refused without touching it): end it so the unseen engine
+                # below can start - it would otherwise wait on a hidden window forever.
+                self._end_owner_engine_for_agent()
         if self._host is None:
             self._agent_engine = True
             if self._pane is None:
@@ -2299,15 +2373,95 @@ class Workspace(QWidget):
                 or self._back_action.isEnabled())
 
     def _carry_owner_state(self) -> dict[str, Any]:
-        """What the owner set in the 3D view that an engine swap would reset (#736)."""
-        analysis = self._analysis
+        """What the owner set in the 3D view that an engine swap would reset (#736, #1271):
+        read through the data-driven carrier table so a new state cannot be read without a
+        restore row."""
+        carried: dict[str, Any] = {}
+        for carrier in _OWNER_STATE_CARRIERS:
+            carried.update(getattr(self, carrier.read)())
+        return carried
+
+    def _read_photo_carried(self) -> dict[str, Any]:
+        return {"photo": self._capture.photo_mode}
+
+    def _read_walk_carried(self) -> dict[str, Any]:
         walk = self._walk
-        return {"photo": self._capture.photo_mode, "walking": self.walking,
+        return {"walking": self.walking,
                 # where the owner stood and looked: a new walk starts at the orbit target
-                "walk_state": walk.state if walk is not None and walk.active else None,
-                "drape": analysis.drape_mode if analysis is not None else DrapeMode.NONE,
-                "sun_path": self._sun_path_action.isChecked(),
-                "cutaway": self._cutaway_action.isChecked()}
+                "walk_state": walk.state if walk is not None and walk.active else None}
+
+    def _read_drape_carried(self) -> dict[str, Any]:
+        analysis = self._analysis
+        return {"drape": analysis.drape_mode if analysis is not None else DrapeMode.NONE}
+
+    def _read_sun_path_carried(self) -> dict[str, Any]:
+        return {"sun_path": self._sun_path_action.isChecked()}
+
+    def _read_cutaway_carried(self) -> dict[str, Any]:
+        return {"cutaway": self._cutaway_action.isChecked()}
+
+    def _carried_photo_actions(self) -> list[QAction]:
+        return [self._capture.photo_action]
+
+    def _carried_walk_actions(self) -> list[QAction]:
+        return [self._walk_action]
+
+    def _carried_drape_actions(self) -> list[QAction]:
+        return list(self._drape_actions.values())
+
+    def _carried_sun_path_actions(self) -> list[QAction]:
+        return [self._sun_path_action]
+
+    def _carried_cutaway_actions(self) -> list[QAction]:
+        return [self._cutaway_action]
+
+    def _neutralise_photo_carried(self) -> None:
+        if self._capture.photo_mode:
+            self._capture.set_photo_mode(False)
+
+    def _neutralise_walk_carried(self) -> None:
+        if self.walking:
+            self.set_walking(False)
+
+    def _neutralise_drape_carried(self) -> None:
+        analysis = self._analysis
+        if analysis is not None and analysis.drape_mode is not DrapeMode.NONE:
+            self.set_drape_mode(DrapeMode.NONE)
+
+    def _neutralise_sun_path_carried(self) -> None:
+        analysis = self._analysis
+        if analysis is not None and self._sun_path_action.isChecked():
+            self.set_sun_path_visible(False)
+
+    def _neutralise_cutaway_carried(self) -> None:
+        analysis = self._analysis
+        if analysis is not None and self._cutaway_action.isChecked():
+            self.set_cutaway(False)
+
+    def _owner_state_action_accounting(self) -> dict[int, str]:
+        """#1271: every checkable action of the 3D workspace and what an agent handover
+        does about it (the drift guard in the integration tests): a carrier's first key
+        (carried and neutralised by that carrier), ``refuses`` (work in use ->
+        hidden_view in ``_owner_has_3d_state``), or ``kept`` (workspace mode, eye height,
+        weather and life: not engine-only state, kept across the swap)."""
+        accounting: dict[int, str] = {}
+        for carrier in _OWNER_STATE_CARRIERS:
+            for action in getattr(self, carrier.actions)():
+                accounting[id(action)] = carrier.keys[0]
+        accounting[id(self._sweep_action)] = "refuses"
+        for action in self.eye_height_actions:
+            accounting[id(action)] = "kept"
+        for action in self.mode_actions():
+            accounting[id(action)] = "kept"
+        for action in (*self._living.actions.values(), self._living.life_action):
+            accounting[id(action)] = "kept"
+        return accounting
+
+    def _apply_carried_owner_state(self, carried: Mapping[str, Any], when: str) -> None:
+        """Restore one phase (``now`` or ``document``) of what was carried (#736, #1271)."""
+        for carrier in _OWNER_STATE_CARRIERS:
+            if carrier.when == when:
+                getattr(self, carrier.restore)(carried)
 
     def _restore_owner_state(self) -> None:
         """The owner's own engine is up again: what was carried is set again (walking once
@@ -2316,16 +2470,36 @@ class Workspace(QWidget):
         if carried is None:
             return
         try:
-            if carried["drape"] is not DrapeMode.NONE:
-                self.set_drape_mode(carried["drape"])
-            if carried["sun_path"]:
-                self.set_sun_path_visible(True)
-            if carried["cutaway"]:
-                self.set_cutaway(True)
-            if carried["photo"]:
-                self._capture.set_photo_mode(True)
+            self._apply_carried_owner_state(carried, "now")
         except Exception as error:  # noqa: BLE001 - a setting that cannot come back is not a crash
             _log_failure("3D workspace: the owner's 3D settings could not be restored", error)
+
+    def _restore_carried_document_state(self, carried: Mapping[str, Any]) -> None:
+        try:
+            self._apply_carried_owner_state(carried, "document")
+        except Exception as error:  # a setting that cannot come back is not a crash
+            _log_failure("3D workspace: the owner's carried walk could not be restored", error)
+
+    def _restore_photo_carried(self, carried: Mapping[str, Any]) -> None:
+        if carried["photo"]:
+            self._capture.set_photo_mode(True)
+
+    def _restore_walk_carried(self, carried: Mapping[str, Any]) -> None:
+        if (carried["walking"] and self.set_walking(True)
+                and carried["walk_state"] is not None):
+            self._walk.place(carried["walk_state"])
+
+    def _restore_drape_carried(self, carried: Mapping[str, Any]) -> None:
+        if carried["drape"] is not DrapeMode.NONE:
+            self.set_drape_mode(carried["drape"])
+
+    def _restore_sun_path_carried(self, carried: Mapping[str, Any]) -> None:
+        if carried["sun_path"]:
+            self.set_sun_path_visible(True)
+
+    def _restore_cutaway_carried(self, carried: Mapping[str, Any]) -> None:
+        if carried["cutaway"]:
+            self.set_cutaway(True)
 
     def _end_owner_engine_for_agent(self) -> None:
         carried = self._carry_owner_state()
@@ -2337,6 +2511,105 @@ class Workspace(QWidget):
         self._carried = carried
         self._stop_engine(keep_closed_dialog=True)
         self._set_state(View3DState.NOT_STARTED)
+
+    def _hand_over_owner_engine_to_agent(self) -> bool:
+        """#1271: keep the owner's warm hidden engine and present it unseen for the agent
+        instead of tearing it down and rebuilding. The owner's state is carried first and
+        the shared engine is put into a neutral view (no walk, drape, sun path, Cutaway or
+        photo mode) so the agent's picture is the plain view it would have got from a new
+        unseen engine. False: nothing was changed in a way the caller cannot fall back
+        from; ``True`` only when the engine now runs unseen for the agent."""
+        host = self._host
+        if host is None or self._controller is None:
+            return False
+        carried = self._carry_owner_state()
+        unconsumed = self._carried
+        if unconsumed is not None and unconsumed.get("walking") and not carried["walking"]:
+            carried["walking"], carried["walk_state"] = True, unconsumed["walk_state"]
+        self._carried = None   # neutralising below must not cancel the carried walk
+        try:
+            # #1271 senior review P1: one table for neutralisation too - each carrier
+            # declares how its setting is turned off (no second hand-kept whitelist).
+            for carrier in _OWNER_STATE_CARRIERS:
+                getattr(self, carrier.neutralise)()
+            pane = self._pane
+            if pane is not None:
+                pane.drop_engine()
+            host.show_unseen()
+        except Exception as error:  # an engine that cannot switch is rebuilt
+            _log_failure("3D workspace: the owner's hidden engine could not be handed to the "
+                         "agent", error)
+            self._carried = carried
+            self._stop_engine(keep_closed_dialog=True)
+            self._set_state(View3DState.NOT_STARTED)
+            return False
+        self._carried = carried
+        self._agent_engine = True
+        self._set_agent_preparing(True)
+        self._capture.set_enabled(False, keep_closed_dialog=True)
+        self._reset_action.setEnabled(False)
+        for action in (self._walk_action, *self._analysis_actions()):
+            action.setEnabled(False)
+        _LOG.info("3D workspace: taking over the owner's warm hidden engine for an agent")
+        self._on_pane_showing(self._pane is not None and self._pane.isVisible())
+        return True
+
+    def _take_over_unseen_engine(self) -> bool:
+        """#1271: the owner opened 3D while an unseen engine runs for an agent: show THAT
+        engine in the pane (same host, scene, camera and date), bring the owner's carried
+        state back and restore the owner's controls. False: the unseen engine was ended
+        and the caller starts the owner's engine afresh."""
+        host, controller, pane = self._host, self._controller, self._pane
+        if host is None or controller is None or self._state is not View3DState.RUNNING:
+            self._end_agent_engine()
+            return False
+        self._agent_warm_timer.stop()
+        # #1271 senior review P1: the agent's camera may still hold plant detail
+        # (``_agent_eyes`` stays set while warming up); the owner's engine is not its own
+        self._agent_eyes(None)
+        self._set_agent_preparing(False)
+        try:
+            container = host.container(pane)
+        except Exception as error:  # fall back to a fresh owner engine
+            _log_failure("3D workspace: the unseen engine could not be shown to the owner", error)
+            self._end_agent_engine()
+            return False
+        self._agent_engine = False
+        if pane is not None:
+            pane.show_engine(container)
+        self._capture.set_enabled(True)
+        self._reset_action.setEnabled(True)
+        for action in (self._walk_action, *self._analysis_actions()):
+            action.setEnabled(True)
+        self._sync_analysis_actions()
+        if not self._framed_document:
+            # the owner never framed this document in 3D: the view opens on the same
+            # default side a fresh owner engine would open with. #1271 senior review P2:
+            # the pane is shown after this call, so frame on the next event-loop turn
+            # once it has laid out at the pane's aspect (not the unseen window's 64x64).
+            QTimer.singleShot(0, lambda: self._frame_opening_after_takeover(host, controller))
+        self._apply_camera()
+        carried, self._carried = self._carried, None
+        if carried is not None:
+            try:
+                self._apply_carried_owner_state(carried, "now")
+            except Exception as error:  # a setting that cannot come back is not a crash
+                _log_failure("3D workspace: the owner's 3D settings could not be restored", error)
+            self._restore_carried_document_state(carried)
+        _LOG.info("3D workspace: taking over the unseen engine for the owner's 3D view")
+        return True
+
+    def _frame_opening_after_takeover(
+            self, host: Any, controller: Scene3DController | None) -> None:
+        """Frame an owner's first 3D view after taking over an unseen engine, at the
+        shown pane's aspect (#1271 senior review P2)."""
+        if (controller is None or self._framed_document or self._agent_engine
+                or self._host is not host or self._controller is not controller):
+            return
+        self._camera.frame(controller.plan_bounds(), self._aspect(), snap=True,
+                           side=self._opening_side)
+        self._framed_document = True
+        self._apply_camera()
 
     def _end_agent_engine(self) -> None:
         """The agent's engine goes: its warm time is over, or the owner opens 3D. Never

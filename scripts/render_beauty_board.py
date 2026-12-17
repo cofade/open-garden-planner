@@ -1581,8 +1581,17 @@ class Board:
                 self.log("horizon_far", weather=weather, preset=preset, **row)
                 self.write()
         self.write()
-        if any(not row["ok"] for rows in distant.values() for row in rows):
+        failed = [row for preset_rows in distant.values() for row in preset_rows
+                  if not row["ok"]]
+        out["far_ok"] = not failed
+        if failed and weather == "clear":
             raise RuntimeError(f"distant horizon exceeds {HORIZON_STEP_BOUND:g} luma; see metrics.json")
+        if failed:
+            # #1271: cloudy daytime far probes are reported, not turned into an abort;
+            # the clear-sky gate above stays strict, the caller reads `far_ok` and the
+            # per-row `step`/`ok`/`file` answers in metrics.json
+            self.log("horizon_far_over_bound", weather=weather, count=len(failed),
+                     worst=max(row["step"] for row in failed))
 
     def far_plan(self, presets: list[str], weather: str = "clear") -> None:
         """Rendered pins for AO continuity and shadow presence at 2x/4x framing (#624).

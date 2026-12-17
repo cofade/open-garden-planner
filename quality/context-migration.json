@@ -1318,7 +1318,7 @@
         {
           "path": ".agents/skills/ogp-lush-cinematic/references/004-4-material-value-ranges-pbr-roughness-0-1.md",
           "sha256": "12a16337b065976b9e28a26e9812998a1d23a19f2cb6c155bc5ae93ce6a2351e",
-          "current_sha256": "92b6981833a32cff6a216a5396a19405793fd87a6a03f160a44b5870018c83af"
+          "current_sha256": "cadfa067a7447069910cd45f94c35993b236f782145f71ecc50687be99c57338"
         },
         {
           "path": ".agents/skills/ogp-lush-cinematic/references/005-5-beauty-board-procedure.md",
@@ -2718,7 +2718,7 @@
         {
           "path": ".claude/skills/ogp-lush-cinematic/references/004-4-material-value-ranges-pbr-roughness-0-1.md",
           "sha256": "12a16337b065976b9e28a26e9812998a1d23a19f2cb6c155bc5ae93ce6a2351e",
-          "current_sha256": "92b6981833a32cff6a216a5396a19405793fd87a6a03f160a44b5870018c83af"
+          "current_sha256": "cadfa067a7447069910cd45f94c35993b236f782145f71ecc50687be99c57338"
         },
         {
           "path": ".claude/skills/ogp-lush-cinematic/references/005-5-beauty-board-procedure.md",
@@ -3163,6 +3163,22 @@
       "fragments": [
         ".agents/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
         ".claude/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md"
+      ]
+    },
+    {
+      "issue": 1273,
+      "reason": "Issue #1273 makes the water material draw the plan's water picture in canvas-phase UVs, tilt its normal with plan-space ripples and use the Fresnel sky/cloud reflection; reference 004's Water row is updated in both libraries. Original migration hashes remain unchanged.",
+      "fragments": [
+        ".agents/skills/ogp-lush-cinematic/references/004-4-material-value-ranges-pbr-roughness-0-1.md",
+        ".claude/skills/ogp-lush-cinematic/references/004-4-material-value-ranges-pbr-roughness-0-1.md"
+      ]
+    },
+    {
+      "issue": 1273,
+      "reason": "3D review round 1 capped the #1273 water sky reflection (uReflect 0.25, Fresnel 0.12 + 0.38*(1-ndv)^4), rebalanced the ripple weights and quantized the ripple/cloud speeds to whole cycles per the 3600 s wind wrap; reference 004's Water row is updated in both libraries. Original migration hashes remain unchanged.",
+      "fragments": [
+        ".agents/skills/ogp-lush-cinematic/references/004-4-material-value-ranges-pbr-roughness-0-1.md",
+        ".claude/skills/ogp-lush-cinematic/references/004-4-material-value-ranges-pbr-roughness-0-1.md"
       ]
     }
   ]

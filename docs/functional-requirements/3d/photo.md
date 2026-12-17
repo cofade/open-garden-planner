@@ -9,7 +9,12 @@ prefixes: ["FR-3D-PHOTO"]
   Mode**: a line of controls for exposure, vignette, blur and a colour grade (Golden Hour, Crisp Day,
   Cool Morning, Soft Film, Black and White). The view previews them at once. They change how the
   picture looks, never what stands in the garden, and with photo mode off the view is the view
-  again, pixel for pixel. The blur is a share of the picture's height, so a saved photo of any size
+  again, pixel for pixel. While photo mode is open the 3D view renders at a 1080p-equivalent
+  internal height (its own aspect, capped at 4096 px per side, and no explicit texture while the
+  pane has no usable size) and is presented scaled, so its ambient occlusion previews a
+  1080p save instead of the pane height's (#831, owner decision 2026-12-10; measured within 0.1
+  luma on both reference plans at near and far framings, ADR-072 addendum). The everyday view
+  keeps its normal render size. The blur is a share of the picture's height, so a saved photo of any size
   shows the blur the view previewed (#743: seen at the preview's size, within 0.06 of the detail a
   60 px tile keeps).
 - **FR-3D-PHOTO-02** (L6.1): In photo mode a **click sets the focus** on what is under it (or on the

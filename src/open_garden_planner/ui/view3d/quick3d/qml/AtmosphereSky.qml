@@ -79,6 +79,7 @@ SkyMaterial {
     property vector3d paintedSun: Qt.vector3d(1, 0.88, 0.72)          // the disc x its energy
     property real paintedSkyEnergy: 1.0
     property real paintedGroundEnergy: 1.0
+    property real paintedSkyCurve: 0.09
     property real paintedGroundCurve: 0.1
     // 1 by day, 0 at night: how much of the atmosphere is painted over the base
     property real atmosphereWeight: 1.0

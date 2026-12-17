@@ -2134,7 +2134,7 @@ Option A of Fable's P1-13: make the promise true instead of describing the hole.
 - **The documentation-only P2 notes:** the GUI-only-by-design list (§8.38), the accepted
   callout asymmetry (`box_dx`/`box_dy`), the remaining gate holes in one place, and
   `save_plan`'s prune in the operation's reason. The per-entry G7 check of the GUI-only
-  list is deferred on #1177.
+  list landed with #1177 (below).
 - **Pinned by:** `tests/unit/test_agent_parity.py` (allow-list growth needs the label, a
   shrink passes, the GUI-only-by-design list), `tests/unit/test_agent_api_bridge.py` (a
   timed-out call never runs later), `tests/ui/test_preferences_dialog.py` (the main thread is
@@ -2147,6 +2147,31 @@ The wider gate work of #1176 (P1-10, P1-11, P1-12) is NOT part of this change: t
 pull-request rule refuses new keys in a present baseline section without the owner's label,
 and the issue's instruction is to stop and report rather than weaken the gate. The findings
 and the measured numbers remain on #1176 for a PR that carries the label or a new section.
+
+## ADR-084 addendum: the GUI-only list checked entry by entry and P1-1's closing evidence (#1177)
+
+- **The GUI-only-by-design list is guarded entry by entry now (P2 #1's remaining row).**
+  `tests/unit/test_agent_parity.py::test_each_gui_only_by_design_entry_matches_its_g7_declarations`
+  maps every one of the 11 names in `agent_parity_gui_sources.GUI_ONLY_BY_DESIGN` to its
+  source evidence: the `view_only=` declaration (`bind_action`, `bind_signal`,
+  `declare_event` or `declare_key`, counted), the still-counted raw G7 site (Exit's
+  `qaction` and `connect:triggered`, the update bar's `connect:clicked`, the 3D
+  compatibility and pane-message buttons' two `connect:clicked` sites), or the non-G7 anchor
+  (`_offer_recovery`'s question box, `QPrintPreviewDialog`, the splitter's `splitterMoved`
+  signal). The three sets must partition the list exactly; an entry that moves to an
+  operation or loses its evidence fails. Section 8.38 states the same guard.
+- **P1-1's closing evidence (2026-12-17).** Every follow-up #1254–#1260 is closed; step 2's
+  Properties position (#1255), move/nudge (#1256), vertex/curve handles (#1257), drawing
+  tools and plant drop (#1258) and polyline constraints (#1259) are routed. The measured
+  baseline is in the audit snapshot's "P1-1 closing evidence" section: G3 is 0 and every
+  remaining G1/G2/G7 site is in the audit with its reason (group D allowed-by-design sites
+  and the owner-confirmed group-B items; the group-C G7 sites each say why they stay
+  counted). The widened scans of #1176 (`g7_v2`, `G2_flat_writes`) are the next routing
+  backlog under the owner's 2026-12-13 decision, not an unmet row of #826's P1-1. #1177 closes
+  on this evidence; #826 and #810 stay with the owner, and the fresh Fable review runs after
+  every P0/P1 follow-up closes.
+- **Pinned by:** the per-entry test above, `tests/unit/test_agent_parity.py`'s list/test
+  guards and `scripts/check_agent_parity.py`.
 
 ## ADR-084 addendum: an optional parameter reached, and one gesture made one step (#1252, #1259)
 

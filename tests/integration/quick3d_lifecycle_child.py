@@ -119,6 +119,7 @@ def _register_calls() -> None:
         "set_life_enabled": lambda host, _part: host.set_life_enabled(True),
         "set_lamps": lambda host, _part: host.set_lamps([]),
         "set_photo": lambda host, _part: host.set_photo(_no_photo()),
+        "set_photo_preview": lambda host, _part: host.set_photo_preview(True),
         "begin_captures": lambda host, _part: host.begin_captures(),
         "show_behind": lambda host, _part: host.show_behind(),
         "show_unseen": lambda host, _part: host.show_unseen(),   # an agent's unseen engine (#736)

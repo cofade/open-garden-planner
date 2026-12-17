@@ -5181,8 +5181,21 @@ x east, y north, z up, cm. **While only the plan is shown (#736, ADR-034 addendu
 starts the workspace's engine UNSEEN (`Workspace.serve_agent`, `Quick3DHost.show_unseen`); the
 provider asks again on its worker thread every 0.25 s for up to 20 s (`AGENT_BUILD_WAIT_S`), one
 short main-thread hop each, then answers "warming up"; the engine goes `AGENT_WARM_MS` (120 s)
-after the last request, and the owner opening 3D replaces it with the owner's own. This costs
-graphics memory, not data (#1181). The picture's
+after the last request. Since #1271 (ADR-072 addendum) the owner opening 3D takes THAT unseen
+engine over (same host, scene and camera shown in the pane, the owner's carried state restored)
+instead of replacing it with a fresh one, and an agent's call while the owner has a warm hidden
+engine handed the same engine over unseen (neutral view) rather than tearing it down; a hidden
+owner engine still `STARTING` or a failed handover is ended so the unseen engine starts instead
+of waiting on a hidden window, and a failed takeover falls back to a fresh engine. The carried
+3D view state (photo mode, walking and walker state, drape, sun path, Cutaway) is data-driven
+(`workspace._OWNER_STATE_CARRIERS`: read, restore, neutralise hook and owning actions per row),
+restores in its `now` or `document` phase and is neutralised through the same table; the drift
+guard `_owner_state_action_accounting()` accounts for every checkable workspace action
+(carrier key, `refuses`, or `kept`). `Quick3DHost.show_unseen()` detaches the `QQuickView`
+before retiring its `QWindowContainer` (never reparent/`sip.delete` the container while it owns
+the reused view), `_leave_unseen()` clears `_q_showWithoutActivating`, and the owner's takeover
+clears the agent's warming-up camera detail (`_agent_eyes(None)`). This costs graphics
+memory, not data (#1181). The picture's
 camera gets its own plant detail, upgrade only (`ForgeWorker.agent_eyes`). While the unseen engine
 starts and builds, the window's status bar says "An AI assistant is preparing a 3D picture…"
 (`Workspace.agent_notice`, painted with `repaint()` before the work, cleared when the engine is
@@ -8886,7 +8899,7 @@ brush uses, RGBA8, opaque, its mean the fill colour) through `vcPart`'s `baseCol
 (`patternMap`). One picture per (pattern, fill colour), shared and refcounted by the sink
 (`release_fill` with the last Model), so a recolour is a material update and a removed object
 leaves nothing behind. A SOLID fill has no picture and shows its colour through the same call.
-UVs are (position + paint_origin) / 256 on the CAP — the canvas's phase, the record's footprint being centred on its anchor (the forge's 256 px at 1 px = 1 cm, pinned against every texture). The SIDES are the item's tint, not the picture: the canvas paints no texture down an edge, and one fill prism smeared a lawn's grass and a bed's soil down the walls (the owner's second pass). A raised flat item keeps its RELIEF too — a lawn's blades ride the new top, and the height gates (`top_cm`/`fit_scale`, `verify_builder`) ignore `ground_detail` so they are not squashed under the requested height. A raised pool's water takes the same picture WITH plan UVs — without them `texture(uFill, UV0)` read one texel (the committed gate measures luma std 0.000 without the UVs — one value over 194,304 pixels — against 17.25 with them, on a 300 × 220 cm pond at 40 cm): `water.frag` samples it through `uFill` (linearised) and keeps its hue rule and reflection. Measured, Direct3D 11,
+UVs are (position + paint_origin) / 256 on the CAP — the canvas's phase, the record's footprint being centred on its anchor (the forge's 256 px at 1 px = 1 cm, pinned against every texture). The SIDES are the item's tint, not the picture: the canvas paints no texture down an edge, and one fill prism smeared a lawn's grass and a bed's soil down the walls (the owner's second pass). A raised flat item keeps its RELIEF too — a lawn's blades ride the new top, and the height gates (`top_cm`/`fit_scale`, `verify_builder`) ignore `ground_detail` so they are not squashed under the requested height. A raised pool's water takes the same picture WITH plan UVs — without them `texture(uFill, UV0)` read one texel (the committed gate measures luma std 0.000 without the UVs — one value over 194,304 pixels — against 17.25 with them, on a 300 × 220 cm pond at 40 cm): `water.frag` samples it through `uFill` (linearised) and keeps its hue rule and reflection; since #1273 ground ponds do the same (fill_texture on their water part, natural ponds olive-weighted) and add ripples, tone and the soft sky/cloud reflection. Measured, Direct3D 11,
 1000 × 400 top-down, two 300 cm squares at 40 cm: GRASS reads luma std 26.0, SOLID 0.0, at the
 same mean (121.3 / 120.8). The X-ray screen door does not sample the map, so a ghosted solid keeps
 its fill colour; PF-L3D-17 holds the two engine traps — a `var` map must bind as
@@ -9173,6 +9186,25 @@ rule a new object kind has to be placed under:
   `core/pergola.layout`). To make a kind an open frame, add its name and nothing else — its
   production builder is read. Do not add a table of shares: the members' sizes are capped, so
   a share that is right for one footprint is wrong for the next.
+- **The map counts porous plans per transmittance group (#855).** `HeatmapWorker` passes
+  `count_rasterize_polygons_qimage`, so a plan with any porous caster (open frame, fence,
+  glasshouse frame, transparent solid) takes `compute_grouped_shadows` plus
+  `_counting_sun_factor`: one additive QImage count per transmittance `t` (`t ** count`), the
+  opaque owners united once with `shadow_geometry.union_polygons`, union presence from the
+  rasterizer, and every `(boundary | ~painted) & union` cell - the cells flagged by
+  `CountingRaster.boundary` (the count changes under four diagonal ±0.05 px recount shifts,
+  which also catch a 90° corner on a cell centre) and any
+  union pixel the counts missed - settled by `points_in_polygons` per owner (nearest owner's
+  transmittance when no owner contains the centre). A transparent caster (`transmittance=1.0`)
+  casts no shade and is excluded from the union: when its geometry was supplied the union is
+  rebuilt from the effective owners, so it cannot lend a neighbour's transmittance (senior
+  review P0). The batch's `QPainterPath`s are built once per batch and reused across the five
+  shifts. The weighted pairwise partition stays the
+  fallback without a counting rasterizer and is what tests compare against. Measured (dev box):
+  food-forest day map 2,405 → 1,862 ms (0 cells differ), family-garden 3,265 → 2,262 ms
+  (1 boundary cell differs by 10.26 min), 500 lights one grazing sun 1,839 → 101 ms at 4°
+  (0 cells differ; tilted by the exact boundary cells at ~0.06–0.10 s against ~0.01 s for a
+  solid union). ADR-070 addendum, FR-SUN-13.
 - **The prism is trimmed to the frame's own far member tip (#855).** `height ÷ tan a` reaches
   past a swing's top beam, which is mid-frame, and left the 2D shade 4-71 cm beyond the real
   one. `open_frame_effective_length` shortens the swept prism to the largest
@@ -9743,10 +9775,17 @@ the start marker and compatibility mode (`ui/view3d/init_guard.py`, FR-3D-WS-07)
 regrowth destroyed their Models, and every Model Qt Quick 3D destroys leaves 15 to 20 kB behind
 (ADR-060 decision 16): an arrow key held in the date field (about 30 steps a second) regrew all
 of them on every step. Since #531 a regrowth reloads the Models in place (the ADR-069 addendum
-has the measured cost); the interval stays until #804 re-measures it. `Scene3DController._on_date_changed` regrows at once if
+has the measured cost). `Scene3DController._on_date_changed` regrows at once if
 `DATE_REGROW_MIN_MS` (500) has passed since the last regrowth for a date, and otherwise books ONE
 trailing regrowth for the end of the interval, which runs only if the clock's date is not the
-one the last records pass read. The light follows every step (a light-only pass, no snapshot).
+one the last records pass read. A **recorded tour** switches the interval off
+(`Scene3DController.pace_regrowth = False`, set by `WorkspaceCaptureCoordinator.start_tour` and
+restored in its teardown) and `tour_frames` gives every frame its own date when the range has a
+day for each frame (`date_steps = max(1, last)`; `DATE_STEPS_PER_S` is gone, #804, ADR-069
+addendum 5): a 1 s bench year tour showed 24 dates in 24 frames with the plants grown to each
+frame's date (measured 288.5 MB committed growth, 90 ground tile uploads; the 4 s tour's
+11-17 MB per date is the recorder's lawn re-bake and shadow refit, recorded in the addendum).
+The light follows every step (a light-only pass, no snapshot).
 The trailing check stamps the throttle only when it marks records dirty (#542).
 A no-op retains the prior timestamp. Controller integration tests use an explicit
 module-scoped clock at three origins, consume a manually fired timer before its
@@ -10643,7 +10682,15 @@ the item's frame; the detail normal fades with distance, the albedo by its mipma
 roughness / specular shift (`wetRoughShift`, `wetSpecularShift`) and the living garden's
 snow (`builtSnow`, the same rule as `built_snow.frag`). The pond's glint is GGX soft-capped in
 `water.frag` (`SPECULAR_LIGHT`, `uGlintCap`), while `MAIN()` sets `ROUGHNESS = uSsrRough` (`0.40`)
-so Ultra SSR renders soft, realistic water reflections instead of sharp building mirrors (#958). How to add a surface: an entry in `SURFACES`
+so Ultra SSR renders soft, realistic water reflections instead of sharp building mirrors (#958).
+Since #1273 a ground pond's water is a `fill_texture` `ground_detail` part (`surfaces._pond`,
+canvas-phase UVs; `MeshPart` allows that for `water` only) and both ground ponds and raised
+pools sample the plan's water picture, tilt `NORMAL` with three plan-space wind ripples
+(`uTime = root.windTime`; weights 0.38 / 0.34 / 0.28, whole-cycle speeds per the 3600 s
+wind wrap), add ±5 % tone, and use a capped Fresnel `0.12 + 0.38*(1-ndv)^4` × `uReflect`
+0.25 with `waterCloud` patches `mix(0.55, 1.45)` over the plan's probe (3D review round 1:
+0.60 with 0.07+0.93 washed golden-hour ponds grey-lavender); `water_door.frag`
+remains the look plus the screen door. How to add a surface: an entry in `SURFACES`
 (§4 of `ogp-lush-cinematic` for its range), the palette entries or the builder that name it,
 and — with a picture — a pattern the canvas ships; the drift guard is
 `test_scene3d_surfaces.py`, the look gate `test_built_materials_render.py` (judged against the
@@ -10991,9 +11038,11 @@ would hit every process on the shared card): the render tier emits Qt's own
 `sceneGraphInvalidated` inside a real frame (`test_capture_device_loss_render.py`).
 
 Known limits: a tour needs the view open (an agent's picture does not since #736); a tour's keys
-live in the session; a capture has the view's quality preset; a year's time-lapse spent #531's 2 MB per regrowth before the Model reuse of 2026-11-24 (about
-13 kB of committed memory per regrown tree since, measured on date playback; the tour is not
-re-measured, #1013); the H.264
+live in the session; a capture has the view's quality preset; a recorded year tour moves the date
+once per frame (#804, ADR-069 addendum 5) and its per-date memory cost is the recorder's lawn
+re-bake and shadow refit: a 1 s 24-frame year tour grew committed memory by 288.5 MB (90 tile
+uploads), and a 4 s 96-frame year tour by 1,687 MB against 960 MB at 33 dates (11-17 MB per
+extra date, #1013/ADR-069 addenda 4-5); the H.264
 profile is Constrained Baseline (no Qt API for another); a year tour started within an hour of midnight uses the nearest reading within the
 missing hour on the frame's date at a DST change (the dates the dialog names are kept, and the
 sun moves by at most that hour).
@@ -11052,12 +11101,27 @@ spike rig's night (`spike_night_light`), which only the DAY's fill (golden ancho
 is held to — so no frame with the sun up changes when the night does. A weather's anchors
 are the same three, weathered (`weather._anchor_lights`).
 
+**The eye-level sky band (#806, owner decision 2026-12-10).** The painted sky's
+horizon-to-top curve (`SkySpec.sky_curve`) is `PAINTED_SKY_CURVE` 0.09 by day and
+`NIGHT_SKY_CURVE` 0.45 at full night, mixed by `twilight_mix(t)` and emitted as
+`skyCurve`; it spreads the horizon colour up the 5–23° band an eye-level viewer sees over
+the meadow. At eye level with the day curve the meadow outshone the sky on five of nine
+nights; 0.35 measured on a 640 × 360 board left the June new moon at 1.01 of its sky at
+the render tier's 1280 × 720, so the night curve is 0.45. With 0.45 the eye-level meadow is
+0.37–0.95 of the sky's luma on every reference night (the survey camera stays 0.24–0.65,
+under its 0.75 gate), moonless December reads 5.52 (June 16.17), full high 12.00, stars
+352–447, and the `--dusk` sweep stays monotone at both presets (frame, ground and default
+framing; High sunset step 0.00568 against the day ramp's largest 0.01869, Low 0.00559
+against 0.01726; set-sun worst dip −1.7 / −1.73). Look-only: no pass, geometry or file
+change.
+
 **How to judge it.** `scripts/render_beauty_board.py --night` renders `NIGHT_CASES` (the
 board's quarter, a high and a low full moon, a new moon, a crescent, a waning quarter, north
 at 45°, Sydney) and records, per case, the eye-level meadow against the sky, the stars,
 the disc's lit share and lit side, and the windows lit and dark; the render tier
-`tests/integration/test_view3d_night_render.py` gates them. A board's night is a moon's
-night: compare like with like (same date, same place).
+`tests/integration/test_view3d_night_render.py` gates them (both the survey and the
+eye-level camera). A board's night is a moon's night: compare like with like (same date,
+same place).
 
 **Lit windows.** `core/building_lights.windows_lit(metadata)` is the one reader; the
 snapshot writes `params["windows_lit"]` only when it is on (a build-only param: a toggle
@@ -12344,10 +12408,16 @@ no MCP tool passes any of them.
 Exit, About, Keyboard Shortcuts, Connect AI Assistant, the update bar's Download & Install,
 autosave recovery at start-up, the Preferences "Test" buttons, print page setup, the 3D
 software/hardware flag, the split divider and the before/after wipe line. A test checks that
-none of them is an operation and that none overlaps `NOT_A_CHOICE`, and that each is stated
-here; it does **not** inspect the G7 declarations per entry (that per-entry check is
-open on #1177). This list is the record of the owner's decision, and a new entry needs the
-owner's `agent-parity-exemption` label in PR mode.
+none of them is an operation and that none overlaps `NOT_A_CHOICE`, that each is stated here,
+and checks the list **entry by entry against G7**
+(`test_each_gui_only_by_design_entry_matches_its_g7_declarations`): every named
+`bind_action` / `bind_signal` / `declare_event` / `declare_key` declaration exists as a
+`view_only=` declaration (never an `op=`) with the expected count, every raw counted site is
+still a counted G7 site (`qaction`, `connect:triggered`, `connect:clicked`), and every
+non-G7 anchor is still a toolkit dialog, a start-up question or a layout signal outside G7's
+input paths. Moving any entry to an operation, or changing its evidence, fails. This list is
+the record of the owner's decision, and a new entry needs the owner's
+`agent-parity-exemption` label in PR mode.
 
 **Accepted asymmetry (#1177 P2 #4).** An agent can place a callout's text box
 (`box_dx`, `box_dy`); the GUI has no handles for it. That is recorded here as accepted, not

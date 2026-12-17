@@ -75,6 +75,7 @@ from open_garden_planner.core.label_layout import LABEL_MIN_OWNER_PX
 from open_garden_planner.core.shade_aggregation import (
     GRID_CELL_CM,
     SAMPLE_STEP_MINUTES,
+    CountingRaster,
     HeatmapGrid,
     IdentifiedCaster,
     SunExposureResult,
@@ -176,51 +177,93 @@ def rasterize_polygons_qimage(
     return (raw > 127).copy()
 
 
+#: #855: the painter-edge probes. A polygon whose edge (or 90-degree corner) passes
+#: through a cell CENTRE may be filled by QPainter's top-left rule while the strict
+#: point-in-polygon rule excludes it (or vice versa). Painting the same paths shifted by
+#: a few hundredths of a pixel in all four DIAGONAL directions and comparing the cell
+#: counts marks those cells; the core resolves them with ``points_in_polygons``. The
+#: diagonals catch horizontal and vertical edges as well as a corner on a cell centre,
+#: which four cardinal probes miss (senior review round 2, #855). The shift is larger
+#: than Qt's fixed-point grid (1/64 px) and far smaller than a cell (0.05 px of 10 cm =
+#: 0.5 mm).
+_COUNT_SHIFT_PX = 0.05
+_COUNT_SHIFTS = (
+    (_COUNT_SHIFT_PX, _COUNT_SHIFT_PX),
+    (_COUNT_SHIFT_PX, -_COUNT_SHIFT_PX),
+    (-_COUNT_SHIFT_PX, _COUNT_SHIFT_PX),
+    (-_COUNT_SHIFT_PX, -_COUNT_SHIFT_PX),
+)
+
+
+def _count_paths(batch: Sequence[list[Polygon]]) -> list[QPainterPath]:
+    """The odd-even paths of one caster batch, built once for all five shifts (#855)."""
+    paths: list[QPainterPath] = []
+    for polygons in batch:
+        if not polygons:
+            continue
+        path = QPainterPath()
+        path.setFillRule(Qt.FillRule.OddEvenFill)
+        for polygon in polygons:
+            path.addPolygon(QPolygonF([QPointF(x, y) for x, y in polygon]))
+            path.closeSubpath()
+        paths.append(path)
+    return paths
+
+
+def _paint_count_batch(
+    paths: Sequence[QPainterPath], grid: HeatmapGrid, image: QImage,
+    shift_px: tuple[float, float],
+) -> np.ndarray:
+    """Paint one batch's odd-even paths additively at ``shift_px``; return the counts."""
+    image.fill(0)
+    painter = QPainter(image)
+    sx, sy = shift_px
+    try:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(0, 0, 1, 255))
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
+        painter.scale(1.0 / grid.cell_cm, 1.0 / grid.cell_cm)
+        painter.translate(-grid.x0_cm + sx * grid.cell_cm, -grid.y0_cm + sy * grid.cell_cm)
+        for path in paths:
+            painter.drawPath(path)
+    finally:
+        painter.end()
+    pointer = image.bits()
+    if pointer is None:
+        raise MemoryError("the heatmap counting mask could not be allocated")
+    pointer.setsize(image.sizeInBytes())
+    raw = np.frombuffer(cast(Any, pointer), np.uint8).reshape(
+        grid.rows, image.bytesPerLine() // 4, 4
+    )[:, : grid.cols, 0]
+    return raw.copy()   # the image buffer is reused for the next shift
+
+
 def count_rasterize_polygons_qimage(
     groups: Sequence[list[Polygon]], grid: HeatmapGrid
-) -> np.ndarray:
+) -> CountingRaster:
     """Count how many caster polygon groups cover each grid cell (#855).
 
     Paints each caster's odd-even path additively (``CompositionMode_Plus``)
     with unit value ``1`` into an ARGB32 image in batches of up to 255 casters
     so the 8-bit channel never saturates. Runs on the worker thread (QImage only).
+    Also recounts the batch at four sub-pixel shifts and returns the cells whose
+    count changed: those are the painter-boundary cells the core resolves exactly.
     """
     counts = np.zeros((grid.rows, grid.cols), dtype=np.int32)
+    boundary = np.zeros((grid.rows, grid.cols), dtype=bool)
     if not groups:
-        return counts
+        return CountingRaster(counts, boundary)
     batch_size = 255
     image = QImage(grid.cols, grid.rows, QImage.Format.Format_ARGB32_Premultiplied)
     for start in range(0, len(groups), batch_size):
         batch = groups[start : start + batch_size]
-        image.fill(0)
-        painter = QPainter(image)
-        try:
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(0, 0, 1, 255))
-            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
-            painter.scale(1.0 / grid.cell_cm, 1.0 / grid.cell_cm)
-            painter.translate(-grid.x0_cm, -grid.y0_cm)
-            for polygons in batch:
-                if not polygons:
-                    continue
-                path = QPainterPath()
-                path.setFillRule(Qt.FillRule.OddEvenFill)
-                for polygon in polygons:
-                    path.addPolygon(QPolygonF([QPointF(x, y) for x, y in polygon]))
-                    path.closeSubpath()
-                painter.drawPath(path)
-        finally:
-            painter.end()
-        pointer = image.bits()
-        if pointer is None:
-            raise MemoryError("the heatmap counting mask could not be allocated")
-        pointer.setsize(image.sizeInBytes())
-        raw = np.frombuffer(cast(Any, pointer), np.uint8).reshape(
-            grid.rows, image.bytesPerLine() // 4, 4
-        )[:, : grid.cols, 0]
-        counts += raw
-    return counts
+        paths = _count_paths(batch)
+        batch_counts = _paint_count_batch(paths, grid, image, (0.0, 0.0))
+        counts += batch_counts
+        for shift in _COUNT_SHIFTS:
+            boundary |= batch_counts != _paint_count_batch(paths, grid, image, shift)
+    return CountingRaster(counts, boundary)
 
 
 #: #852: the fill is interpolated this many sub-cells per grid cell. A 10 cm
@@ -583,9 +626,10 @@ class HeatmapWorker(QThread):
         self._cancelled = True
 
     def run(self) -> None:  # worker thread
-        # #855: keep the production day map on the FR-SUN-16 seam-verified path
-        # until the seam integration test and food-forest before/after timings
-        # validate enabling ``count_rasterize_polygons_qimage`` by default.
+        # #855: porous plans count per transmittance group instead of building the
+        # O(N^2) pairwise clipper partition; boundary cells are resolved exactly in
+        # the core, so the map matches the weighted path cell for cell (pinned in
+        # tests/integration/test_open_frame_shade.py and test_counting_shade_raster.py).
         result = compute_sun_exposure(
             self._casters,
             self._receivers,
@@ -594,6 +638,7 @@ class HeatmapWorker(QThread):
             self._day,
             self._grid,
             rasterize_polygons_qimage,
+            count_rasterize=count_rasterize_polygons_qimage,
             include_sample_masks=self._include_sample_masks,
             north_angle_deg=self._north_angle_deg,
             progress=lambda done, total: self.progress.emit(done, total),

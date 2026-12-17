@@ -81,3 +81,19 @@ Symptom (#895): toward a sun under 6° the atmosphere sky peaked 3.5-4° up and 
 - **Legacy:** none (new entry)
 
 Symptom (#895, #888): with the fill in the mean of the sky's top and horizon (the teal's fix) and the opening view (#888), the balcony's garden rose by day: +0.89-3.75 % a step on the opening view, +1.2 % on the golden-hour camera, where the sky-top fill and the old wide framing gave +0.12-0.57 % and none. Root cause: the day part of the fill grows from 5.65° to 0.5° (#802's rule, held to the spike's night by #806); a plan that is a deck in a wall's shade takes that ambient at its own reflectance while its own light hardly falls. The bench plan and the family garden stay monotone; the balcony by day is recorded (ADR-059 addendum #895) with the measured alternative (no day fill: monotone in every view, the sunset garden at half its light).
+
+### PF-L3D-54
+
+- **Rule:** Judge a night look at the render tier's own resolution. #806's eye-level sky curve 0.35 passed the 640 x 360 beauty board (June new moon eye ratio 0.93) but read 1.01 at 1280 x 720 (meadow 19.98 / sky 19.82), so the night curve is 0.45 and the gate runs 1280 x 720: all nine nights 0.37-0.95 at eye level (worst 0.95) and 0.24-0.65 in the survey camera.
+- **Pinned by:** `tests/integration/test_view3d_night_render.py::test_at_eye_level_the_meadow_stays_under_the_sky_every_night`
+- **Source:** #806; ADR-059 addendum (#806); debug-verbose case study 316
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+### PF-L3D-55
+
+- **Rule:** A water or pond surface draws the plan's own picture in canvas-phase UVs (`fill_texture=True`, `uv_origin_of(record)`, the natural pond's olive weight in `VAR_COLOR.rgb`). `UV0` is in scope only in `MAIN()`: pass it into ripple helpers and write the tilted `NORMAL` there, declare `uTime` on `waterLook`, `waterDoor` and `shaderWarmer`, and keep `water_door.frag` the look plus the screen door (it is a copy; a shader compile error makes the Model vanish rather than raising). Judge the result by hue and clip, not by vividness: measured noon/golden hue moves at most 2.0° with 0 clipped and a capped +1.37 luma mean reflection (`uReflect` 0.25, Fresnel `0.12 + 0.38*(1-ndv)^4`); the first cut's `0.60` with `0.07 + 0.93*(1-ndv)^4` washed golden-hour ponds to 229.6° / sat 0.119 (+23.6°..+37.1° off the 202.3° fill) and was capped back to 211.0° / sat 0.430. Ripple weights 0.38 / 0.34 / 0.28 avoid a SOLID pond's stripes, and the speeds are whole cycles per the 3600 s wind wrap.
+- **Pinned by:** `tests/integration/test_quick3d_render.py::test_a_ground_pond_shows_the_plans_water_picture`; `tests/unit/test_quick3d_qml.py::test_a_door_shader_is_its_look_shader_with_the_screen_door_added`; `tests/unit/test_quick3d_qml.py::test_every_custom_material_declares_every_uniform_its_shaders_use`; `tests/integration/test_built_materials_render.py::test_the_pond_s_morning_glint_does_not_clip`; `tests/unit/test_scene3d_materials_and_built_polish.py::TestBuiltSurfaceParameters`
+- **Source:** #1273; ADR-059 addendum (#1273); debug-verbose case study 318
+- **Status:** standing
+- **Legacy:** none (new entry)

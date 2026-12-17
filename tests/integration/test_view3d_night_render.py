@@ -11,7 +11,9 @@ issue's decisions, through the production Beauty Board's ``--night`` phase
 - decision 3: through the board's night camera — where the 3D survey read the meadow at
   (25, 47, 28) under a (15, 26, 28) sky — the open meadow stays under the sky's luma on
   every night, a high full moon included, and a new-moon night is still readable
-  (``MIN_MOONLESS_MEADOW``);
+  (``MIN_MOONLESS_MEADOW``); at eye level too (the horizon camera's 5-40 % sky band
+  against its 62-95 % meadow band), since #806's painted-sky horizon curve
+  (``NIGHT_SKY_CURVE`` 0.45, mixed through twilight);
 - decision 2: the disc shows where the moon is, lit by its phase on the side that faces
   the sun (``lit_share`` against the illuminated fraction; ``lit_towards_sun``); stars
   show on a clear night, fewer under a bright moon;
@@ -52,6 +54,12 @@ SIZE = "1280x720"
 #: spike's fixed moon): the meadow 1.5-2.5x the sky (24-46 under 16-20). Branch: 0.21-0.59
 #: (4.4-16.9 under 21.5-30.8).
 MAX_MEADOW_OVER_SKY = 0.75
+#: #806's 2026-12-10 eye-level correction: at eye level (the horizon camera, 1280 x 720
+#: high run) the meadow is 0.37-0.95 of the sky's luma across all nine nights (with the
+#: day curve 0.09: brighter than the sky on five, 1.2-1.8; at 0.35 the June new moon read
+#: 1.01 at 1280 x 720, hence 0.45). The bound asks for strictly under the sky at every
+#: night.
+MAX_EYE_MEADOW_OVER_SKY = 1.0
 #: The readability floor: a new-moon night's open meadow is never black — #953's own
 #: definition of black is 3 codes or less. Branch: 4.4 on the December new moon (the
 #: season's darkest grass tint; the lawn and the house read clearly), 14.0 in June.
@@ -95,6 +103,16 @@ def test_the_meadow_stays_under_the_sky_every_night(night: dict[str, Any]) -> No
         survey = row["survey"]
         assert survey["meadow_pixels"] > 20_000, (name, survey)     # the probe saw the meadow
         assert survey["meadow_luma"] < MAX_MEADOW_OVER_SKY * survey["sky_luma"], (name, survey)
+
+
+def test_at_eye_level_the_meadow_stays_under_the_sky_every_night(night: dict[str, Any]) -> None:
+    """#806 owner decision 2026-12-10: the eye-level sky band over the meadow (5-40 % of
+    the rows) is brighter than the meadow band (62-95 %) on every reference night."""
+    for name, row in _cases(night).items():
+        horizon = row["horizon"]
+        assert horizon["meadow_luma"] < MAX_EYE_MEADOW_OVER_SKY * horizon["sky_luma"], (
+            name, horizon)
+        assert horizon["stars"] >= MIN_STARS, (name, horizon)
 
 
 def test_a_new_moon_night_is_dark_but_readable(night: dict[str, Any]) -> None:

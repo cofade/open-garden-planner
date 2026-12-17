@@ -61,11 +61,15 @@ class CapturingHost(FakeHost):
         super().__init__(prefer_software)
         self.pictures: list[dict[str, Any]] = []
         self.photos: list[PhotoSettings] = []
+        self.previews: list[bool] = []
         self.capture_error: Exception | None = None
         self.sessions: list[str] = []
 
     def set_photo(self, settings: PhotoSettings) -> None:
         self.photos.append(settings)
+
+    def set_photo_preview(self, on: bool) -> None:
+        self.previews.append(bool(on))
 
     def begin_captures(self) -> None:
         self.sessions.append("begin")
@@ -191,6 +195,20 @@ def test_the_blur_slider_works_before_any_click_by_focusing_what_the_camera_look
     capture.set_settings(PhotoSettings(blur=0.6, focus_scene=(1.0, 2.0, 3.0)))
     capture._blur.setValue(80)
     assert host.photos[-1].focus_scene == (1.0, 2.0, 3.0), "a focus that was chosen stays"
+
+
+def test_photo_mode_renders_the_pane_at_the_1080p_preview_height(rig: Rig) -> None:
+    """#831: the photo panel asks the view for a 1080p-equivalent internal render, and
+    turning it off returns the everyday view to its own size."""
+    rig.open_3d()
+    capture, host = rig.workspace.capture, rig.host
+    assert host.previews == [False], "opening 3D is the everyday view"
+    capture.set_photo_mode(True)
+    assert host.previews[-1] is True
+    capture.set_photo_mode(False)
+    assert host.previews[-1] is False
+    capture.set_photo_mode(True)
+    assert host.previews[-1] is True
 
 
 def test_photo_mode_back_on_focuses_the_blur_it_kept(rig: Rig) -> None:
@@ -1610,8 +1628,10 @@ def test_a_years_time_lapse_holds_utc_through_the_repeated_autumn_hour(rig: Rig)
 
 
 def test_a_year_time_lapse_repeating_a_change_day_keeps_the_instant(rig: Rig) -> None:
-    """A real tour has several frames on one date (8 date steps per second of video). The
-    fold must hold for every one of them, not only the first (#732, senior review)."""
+    """A tour whose range has fewer days than frames shows a date for several frames (here
+    288 frames over 31 days; #804 gives each frame its own date only while the range has a
+    day for it). The fold must hold for every one of them, not only the first (#732, senior
+    review)."""
     from open_garden_planner.core.camera_path import tour_frames
 
     clock = SimClock(datetime(2026, 10, 1, 3, 30), tz=EU_DST)

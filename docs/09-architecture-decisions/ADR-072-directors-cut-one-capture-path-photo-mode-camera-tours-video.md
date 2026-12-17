@@ -766,6 +766,8 @@ stand-in host (`tests/integration/test_capture_device_loss.py`).
 
 **Status**: Measured, not shipped (#831 stays open). Option 2 cannot meet the owner's acceptance, and
 on a near camera it moves the pane away from its save; the decision goes back to the owner.
+Superseded by the 2026-12-10 owner decision below (photo mode's option 1 preview); the everyday
+view and every capture stay as measured here.
 
 **Context**: decision 5 promises that the view previews what is saved. Measured in #743: a 360 px
 pane read +4.75 luma (mean) and up to +12.3 in a 40-row band brighter than a 1080p save of the same
@@ -822,6 +824,55 @@ far camera's band.
 **Consequences**: no change to the look, no `.ogp` change, no new dependency, no user-visible
 string. The device-pixel path (DPR 1.25 / 1.5 / 2) was not exercised: the dev box runs at 1.0.
 
+## ADR-072 addendum: the photo preview renders at a 1080p-equivalent height (#831)
+
+**Status**: Shipped in this package (2026-12-17), per the owner decision of 2026-12-10. The
+everyday interactive view stays at its own render size; only while the photo panel is open does
+the shown `View3D` render at a 1080p-equivalent internal height and present scaled.
+
+**Decision**: option 1 for photo mode only. `Quick3DHost.set_photo_preview(on)` sets
+`Garden.qml`'s `photoPreview` (with `photoPreviewRatio = device_pixel_ratio()`); the main `View3D`
+then binds `explicitTextureWidth/Height` to the aspect-matched 1920 x 1080 device-pixel target
+(`previewTextureHeight = 1080`; `pictureHeight` reports its logical height so screen-sized
+particle and ring measures match a save). The width is aspect-matched and capped so neither side
+asks for more than 4096 px, and the preview stands down to Qt's own sizing (`0`) while the pane
+has no usable width or height (senior review P1: an 8 px tall split pane used to request a
+105,030 px wide texture, past Direct3D 11's 16,384 px limit). `photoPreview = false` restores
+Qt's automatic sizing (`explicitTextureWidth/Height = 0`). The workspace turns it on only when
+the owner's visible pane is in photo mode and not an agent's unseen engine; handover clears photo
+mode (and with it the preview), takeover restores the carried photo mode and re-applies it, and
+the agent's unseen engine never asks for it. `EngineHost` declares `set_photo_preview(on)` so the
+contract is typed rather than duck-typed. The earlier option 2 is rejected for the reasons recorded above; its
+measurement and the strict xfails on the small-capture heights stay.
+
+**Measured** (RTX 4070 / Direct3D 11, DPR 1.0; medium, sun 38 deg / 250 deg; the driver's
+`ao_preview` scenario reads `off_vs_pane_capture = 0` and `restored = 0`: the pane is a capture at
+its own size when the preview is off, and turning it off restores the same pixels. Signed mean /
+worst 40-row band of the live pane against a same-camera 1920 x 1080 capture; live frame cost is
+interleaved `grabWindow` frames, minimum / median ms, preview off vs on):
+
+| plan | framing (eye-target distance) | pane off: mean / worst band | pane preview on: mean / worst band | frame cost off: min / median ms | frame cost on: min / median ms |
+| ---- | ----------------------------- | -------------------------- | ---------------------------------- | ------------------------------- | ------------------------------ |
+| family garden | near, board hero (4212.8 cm) | +4.013 / +11.884 | -0.015 / -0.054 | 1.03 / 5.18 | 4.55 / 6.25 |
+| family garden | far, whole plan (6737.5 cm) | +3.894 / +6.956 | -0.007 / +0.079 | 1.22 / 8.62 | 11.04 / 12.63 |
+| allotment | near, board hero (4054.5 cm) | +3.232 / +10.127 | -0.008 / +0.066 | 1.38 / 18.75 | 17.71 / 28.29 |
+| allotment | far, whole plan (5983.9 cm) | +4.977 / +8.658 | +0.013 / +0.058 | 1.61 / 25.77 | 31.61 / 31.93 |
+
+All four preview results sit inside the owner's 1.5 mean / 4 worst-band limits and within 0.1 of
+zero; the frame cost rises where a still is being composed (roughly 1.3-2.6x the minimum frame
+time here, ~3.5-30 ms per frame depending on the plan and framing) and not in the everyday view.
+The near/far framing pair was chosen because the sign of the old size error followed the
+camera's distance (previous section). The preview's pixel path at fractional device-pixel ratios
+was not exercised on this box (DPR 1.0).
+
+**Consequences**: no `.ogp` change, no new dependency, no user-visible string; the photo panel's
+preview now previews its save's ambient occlusion within the owner's tolerance. Gates:
+`tests/integration/test_directors_cut_render.py::test_the_photo_preview_shows_a_1080p_saves_occlusion_near_and_far`,
+`tests/integration/test_directors_cut.py::test_photo_mode_renders_the_pane_at_the_1080p_preview_height`,
+`tests/ui/test_quick3d_host.py::TestSceneFile::test_the_photo_preview_fixes_the_internal_height_and_returns_to_auto`,
+`tests/ui/test_quick3d_host.py::TestSceneFile::test_the_photo_preview_clamps_extreme_aspects_and_stands_down_without_a_size`,
+`tests/unit/test_quick3d_qml.py::test_photo_mode_previews_at_a_1080p_internal_height_and_the_view_stays_auto`.
+
 ## Addendum: split GPU and system-commit capture pre-flight (#1061)
 
 **Status**: Partially shipped in v1.55.8 (2026-12-17; PR #1272). Issue #1061 stays open for the four bullets tracked in #1271.
@@ -849,7 +900,7 @@ refuses a small picture whose render targets fit in VRAM. The all-black heuristi
 pinned on the darkest night look's sky/horizon/fog colours
 (`test_the_darkest_night_look_is_not_an_all_black_readback`); overcast night fog stays
 pinned by `test_the_fog_under_a_cloud_is_calibrated_by_day_and_by_night`; the unseen
-pacer's hold/release contract is pinned on its own by `test_unseen_pacer.py` (no GPU
+pacer's hold/release contract is pinned on its own by `tests/integration/test_unseen_pacer.py` (no GPU
 API is involved); the spring garden's two far forsythias moved inside the stored orbit's
 24 m blossom reach (24.65 m and 24.11 m -> 23.9 m; `test_example_content.py`).
 
@@ -876,3 +927,78 @@ new dependency, no new user-visible string. Tests: `tests/integration/test_captu
 `test_the_darkest_night_look_is_not_an_all_black_readback`), `test_quick3d_lifecycle.py`
 (closed-host answers), `tests/unit/test_example_content.py`
 (`test_the_spring_garden_blossom_tour_keeps_every_forsythia_within_reach`).
+
+## ADR-072 addendum: carried owner state, unseen-engine takeover, cloudy horizon and the pacer on WARP (#1271 items 1-3)
+
+**Status**: Shipped in this package (2026-12-17). Items 1-3 of the four bullets left open by the
+#1061 addendum above are delivered; item 4 is measured on WARP but still needs hardware other
+than the dev box, so #1271 and #1061 remain open.
+
+**Carried owner state is data-driven.** `workspace._OWNER_STATE_CARRIERS` names every carried
+piece of 3D view state as one row: its keys, its restore phase (`now` on the owner's engine
+or `document` once the document reached it), its `Workspace` read, restore and neutralise
+methods, and the checkable view action(s) it governs. `_carry_owner_state()` walks the rows,
+`_restore_owner_state()` applies the `now` phase and `_restore_carried_document_state()` the
+`document` phase, and `_hand_over_owner_engine_to_agent()` calls each row's `neutralise` hook
+(photo mode, walk, drape, sun path, Cutaway - no second hand-kept whitelist). The drift guard
+`_owner_state_action_accounting()` enumerates every checkable workspace action: a carrier
+action maps to that carrier's first key (carried and neutralised), the sweep action to
+`refuses`, and eye height, workspace mode, weather and life choices to `kept` (not engine-only
+state). `test_every_checkable_3d_action_is_carried_neutralised_or_declared` compares all
+checkable actions found on the workspace with that accounting, and
+`test_the_handover_uses_every_carrier_neutralise_hook` pins that the handover loops the table.
+
+**The warm hidden engine is handed over, not rebuilt.** `Quick3DHost.show_unseen()` now
+detaches an embedded host from its pane container and presents the same host unseen, and
+`Quick3DHost.container()` takes an unseen host back into a widget (`_leave_unseen()` stops the
+pacer, restores window flags, opacity and clears `_q_showWithoutActivating`). Detaching is
+order-sensitive: a `QWindowContainer` OWNS the window it embeds, so `show_unseen()` detaches
+the view first (`view.hide(); view.setParent(None)`), then calls `container.hide(); container.deleteLater(); QCoreApplication.sendPostedEvents(container, QEvent.Type.DeferredDelete)`; it never calls
+`container.setParent(None)` or `sip.delete` on it (either plus a reused view crashed with a
+Windows access violation, `0xC0000005`). `Workspace` handles in both directions:
+`_hand_over_owner_engine_to_agent()` carries the owner's state and puts the shared engine into
+a neutral view (no walk, drape, sun path, Cutaway or photo mode; an unseen agent engine never
+asks for #831's photo preview) after which the agent's picture answers at once; `serve_agent()`
+ends a hidden owner engine that is still `STARTING` or whose handover failed, so the unseen
+engine can start instead of waiting on a hidden window; `_take_over_unseen_engine()` gives an
+open 3D view the agent's running engine, carrying and restoring the owner's state, clearing
+the agent's warming-up camera detail (`_agent_eyes(None)`) and re-applying photo preview.
+A warm handover's "preparing" notice is cleared on any non-`warming_up` refusal/failure and
+by the next health poll after a transient `warming_up`; the owner's first 3D view frames on
+the next event-loop turn at the shown pane's aspect, not the unseen window's 64x64. A
+failed handover/takeover falls back to a fresh engine and the old tests for that fallback stay.
+
+**Cloudy daytime horizon probes report instead of aborting.** `Board.horizon()` keeps raising
+for the clear-sky distant-horizon gate, and for cloudy weather records `far_ok: false` with the
+per-row `step`/`ok`/`file` answers in `metrics.json` and logs `horizon_far_over_bound`
+(count, worst step), so `--living --horizon` finishes and reports honestly. Unit test:
+`tests/unit/test_render_beauty_board.py::test_cloudy_daytime_horizon_probes_are_reported_without_aborting`.
+
+**Unseen pacer: measured on WARP.** The hold-update-while-a-frame-is-in-flight contract is
+pinned GPU-free by `tests/integration/test_unseen_pacer.py`. Engine-level measurement on the same
+Windows box with `QSG_RHI_PREFER_SOFTWARE_RENDERER=1` (WARP, Direct3D 11 software rasteriser,
+Qt 6.12.0; `tests/integration/test_agent_render_while_planned_render.py` passes):
+`longest_gui_stall_ms` 1,808.9 (bound 4,000; 5 stalls over 100 ms), 640 x 360 picture luma
+std 45.16, picture start 9.30 s, owner frame settled 7.16 s, teardown 1.20 s. **Honest limit:**
+WARP is a software adapter on the dev machine, not a second physical GPU; the original bullet's
+"hardware other than the dev box" remains unverified on other hardware, and this addendum
+records the WARP back-end measurement instead of claiming a second GPU. #1271 item 4 and the
+parent #1061 therefore stay open after this package.
+
+**Gates**: `tests/integration/test_agent_render_while_planned.py` (41 tests: carrier table and
+real drift guard, takeover both directions, neutral view, carried state, STARTING handover
+fallback, `_agent_eyes` release, warm-handover notice clearing, pane-aspect framing,
+failures/fallbacks;
+`test_every_checkable_3d_action_is_carried_neutralised_or_declared`,
+`test_the_handover_uses_every_carrier_neutralise_hook`,
+`test_an_agent_takes_over_a_hidden_owner_engine_that_is_still_starting`,
+`test_the_owner_taking_over_the_unseen_engine_lets_go_of_the_agents_camera`,
+`test_a_failed_agent_picture_after_a_warm_handover_clears_the_notice`,
+`test_a_warming_up_refusal_after_a_warm_handover_clears_on_the_next_health_poll`,
+`test_the_owner_opening_3d_after_an_unseen_engine_frames_the_pane_aspect`),
+`tests/integration/test_agent_render_while_planned_render.py` (real engine: no stall, state
+kept, teardown), `tests/unit/test_render_beauty_board.py` (cloudy probes), `tests/integration/test_unseen_pacer.py`,
+`tests/ui/test_quick3d_host.py::test_the_host_switches_between_unseen_and_embedded_without_dying`
+(a real `Quick3DHost` in a subprocess covers both `unseen -> container` and
+`container -> show_unseen -> container` through `close()` and exits 0; a fake host cannot see
+the native-window crash).

@@ -1005,10 +1005,13 @@ class WorkspaceCaptureCoordinator(QObject):
                                 view_showing=self._is_pane_showing, parent=self)
         recorder.start()   # raises before anything moved
         host.begin_captures()
-        # every frame of a recording shows the plan date's lawns: no hold (SEASON PLAYBACK)
+        # every frame of a recording shows the plan date's lawns: no hold (SEASON PLAYBACK);
+        # and its plants grow to every frame's date at once: the recorder moves the date only
+        # after the last frame was taken, so no interval paces it (#804)
         controller = self._get_controller()
         if controller is not None:
             controller.hold_season = False
+            controller.pace_regrowth = False
         self.clock_wanted.emit()
         # ONE hold, and only a tour that moves the clock takes it (issue #730). A tour
         # with no date and no time range is a flight: it never writes the clock, so it
@@ -1124,6 +1127,7 @@ class WorkspaceCaptureCoordinator(QObject):
         controller = self._get_controller()
         if controller is not None:
             controller.hold_season = True
+            controller.pace_regrowth = True
         try:
             try:
                 self._aim_lamps(None)   # the view's own lamps again (#687)
@@ -1365,6 +1369,7 @@ class WorkspaceCaptureCoordinator(QObject):
             # back, so nothing changes for the owner's view ("Nothing was changed")
             if refused.code != "warming_up":
                 self._agent_eyes(None)
+                self._agent_pictured()   # #1271: a warm handover's notice does not stay
             raise
         if shot is not None:
             self._aim_lamps(shot.target)   # its own lamps, not the view's (#687)
@@ -1377,9 +1382,11 @@ class WorkspaceCaptureCoordinator(QObject):
         except CaptureIncomplete as error:   # #809: a lost device is an error, not a picture
             _LOG.warning("render_3d_view: incomplete picture refused (%s)", log_text(error))
             self._agent_eyes(None)
+            self._agent_pictured()   # #1271: a warm handover's notice does not stay
             raise CaptureRefused("device_lost") from error
         except Exception:   # any other failure gives the detail back too (senior review 2)
             self._agent_eyes(None)
+            self._agent_pictured()   # #1271: a warm handover's notice does not stay
             raise
         finally:
             if shot is not None:

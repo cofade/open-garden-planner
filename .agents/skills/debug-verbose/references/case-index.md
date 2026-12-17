@@ -313,3 +313,8 @@
 | Case study: stale signal connections on process-wide singletons timed out a serial teardown (#1262, 2026-12-14) | [Read](313-case-study-stale-signal-connections-teardown-timeout-1262.md) |
 | Case study: an open path polyline hit-tested its enclosed polygon (#1266) | [Read](314-case-study-open-polyline-shape-closed-1266.md) |
 | Case study: the 3D opening view ignored the plan's height (#1223) | [Read](315-case-study-opening-view-ignored-plan-height-1223.md) |
+| Case study: the night sky curve read differently at the gate's size (#806) | [Read](316-case-study-night-sky-curve-resolved-at-gate-size-806.md) |
+| Case study: counting per-caster shade needed exact seam cells (#855) | [Read](317-case-study-counting-shade-boundary-cells-855.md) |
+| Case study: a ground pond and a raised pool showed different water (#1273) | [Read](318-case-study-ground-pond-water-plan-picture-1273.md) |
+| Case study: handing an embedded 3D view to the unseen window crashed (#1271) | [Read](319-case-study-qwindowcontainer-show-unseen-1271.md) |
+| Case study: a transparent caster lent a neighbour's shade (#855) | [Read](320-case-study-transparent-caster-union-855.md) |

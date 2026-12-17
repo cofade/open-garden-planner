@@ -39,6 +39,7 @@ from .shadow_geometry import (
     compute_grouped_shadows,
     compute_scene_shadows,
     compute_weighted_shadows,
+    union_polygons,
 )
 from .sim_clock import SimInstant
 from .solar import scene_azimuth, solar_position
@@ -109,11 +110,26 @@ class HeatmapGrid:
 #: of shape (rows, cols), True = shaded. Injected so the core stays Qt-free.
 Rasterizer = Callable[[list[Polygon], HeatmapGrid], np.ndarray]
 
-#: A counting rasterizer turns a sequence of per-caster polygon lists into an
-#: integer count array of shape (rows, cols) holding how many casters cover
-#: each cell (#855). Each caster's own polygon list obeys the odd-even rule;
-#: distinct casters accumulate additively so overlapping shadows never cancel.
-CountingRasterizer = Callable[[Sequence[list[Polygon]], HeatmapGrid], np.ndarray]
+@dataclass(frozen=True)
+class CountingRaster:
+    """One counting-raster result (#855).
+
+    ``counts``: shape (rows, cols) int32, how many polygon groups cover each cell.
+    ``boundary``: shape (rows, cols) bool, the cells whose CENTRE lies on (or within
+    sub-pixel reach of) a polygon edge - the only cells where a painter's fill rule
+    and the strict point-in-polygon rule can disagree. They are resolved by exact
+    geometry in ``_counting_sun_factor``; every other cell needs no second pass.
+    """
+
+    counts: np.ndarray
+    boundary: np.ndarray
+
+
+#: A counting rasterizer turns a sequence of per-caster polygon lists into per-cell
+#: coverage counts and the painter's boundary cells (#855). Each group's polygon
+#: list obeys the odd-even rule; distinct groups accumulate additively so
+#: overlapping shadows never cancel.
+CountingRasterizer = Callable[[Sequence[list[Polygon]], HeatmapGrid], CountingRaster]
 
 
 @dataclass(frozen=True)
@@ -503,20 +519,73 @@ def _slice_frame_for_elevation(
 
 def count_rasterizer_reference(
     groups: Sequence[list[Polygon]], grid: HeatmapGrid
-) -> np.ndarray:
-    """Headless point-in-polygon counting rasterizer (#855, reference for tests)."""
+) -> CountingRaster:
+    """Headless point-in-polygon counting rasterizer (#855, reference for tests).
+
+    The point-in-polygon rule IS the strict geometry, so no cell is ambiguous:
+    the returned ``boundary`` mask is empty.
+    """
     counts = np.zeros((grid.rows, grid.cols), dtype=np.int32)
-    if not groups:
-        return counts
-    xs = grid.x0_cm + (np.arange(grid.cols, dtype=float) + 0.5) * grid.cell_cm
-    ys = grid.y0_cm + (np.arange(grid.rows, dtype=float) + 0.5) * grid.cell_cm
-    gx, gy = np.meshgrid(xs, ys)
-    points = np.column_stack((gx.ravel(), gy.ravel()))
-    flat = counts.ravel()
-    for polygons in groups:
-        if polygons:
-            flat += points_in_polygons(polygons, points)
-    return counts
+    if groups:
+        xs = grid.x0_cm + (np.arange(grid.cols, dtype=float) + 0.5) * grid.cell_cm
+        ys = grid.y0_cm + (np.arange(grid.rows, dtype=float) + 0.5) * grid.cell_cm
+        gx, gy = np.meshgrid(xs, ys)
+        points = np.column_stack((gx.ravel(), gy.ravel()))
+        flat = counts.ravel()
+        for polygons in groups:
+            if polygons:
+                flat += points_in_polygons(polygons, points)
+    return CountingRaster(counts, np.zeros((grid.rows, grid.cols), dtype=bool))
+
+
+def _point_boundary_distance(points: np.ndarray, polygons: Sequence[Polygon]) -> np.ndarray:
+    """Smallest distance from each point to the outline of one owner's shadow (#855).
+
+    Used only for the handful of union-painted cells no owner contains strictly
+    (a shadow edge crossing a cell without its centre): the nearest owner's
+    transmittance is the shade that edge belongs to, where a distant darker owner
+    must not lend its transmittance (the previous AABB fallback's defect).
+    """
+    best = np.full(len(points), np.inf, dtype=np.float64)
+    if not len(points):
+        return best
+    for polygon in polygons:
+        if len(polygon) < 2:
+            continue
+        vertices = np.asarray(polygon, dtype=np.float64)
+        starts = vertices
+        ends = np.roll(vertices, -1, axis=0)
+        for (ax, ay), (bx, by) in zip(starts, ends, strict=True):
+            dx, dy = bx - ax, by - ay
+            length2 = dx * dx + dy * dy
+            if length2 <= 0.0:
+                distance = np.hypot(points[:, 0] - ax, points[:, 1] - ay)
+            else:
+                t = np.clip(((points[:, 0] - ax) * dx + (points[:, 1] - ay) * dy) / length2,
+                            0.0, 1.0)
+                distance = np.hypot(points[:, 0] - (ax + t * dx),
+                                    points[:, 1] - (ay + t * dy))
+            best = np.minimum(best, distance)
+    return best
+
+
+def _nearest_owner_transmittance(
+    points: np.ndarray, owners: Sequence[tuple[list[Polygon], float]]
+) -> np.ndarray:
+    """Each point's transmittance from the owner whose shadow edge is nearest (#855).
+
+    Equidistant owners take the darker transmittance (the weighted path's seam tie
+    rule). Points no owner is near keep 1.0.
+    """
+    best_distance = np.full(len(points), np.inf, dtype=np.float64)
+    best_through = np.ones(len(points), dtype=np.float32)
+    for owned, through in owners:
+        distance = _point_boundary_distance(points, owned)
+        closer = (distance < best_distance - 1e-9) | (
+            (np.abs(distance - best_distance) <= 1e-9) & (through < best_through))
+        best_distance = np.where(closer, distance, best_distance)
+        best_through = np.where(closer, np.float32(through), best_through)
+    return best_through
 
 
 def _counting_sun_factor(
@@ -527,46 +596,134 @@ def _counting_sun_factor(
     grid: HeatmapGrid,
     rasterize: Rasterizer,
     count_rasterize: CountingRasterizer,
-) -> np.ndarray:
+    *,
+    union_polygons_override: list[Polygon] | None = None,
+    should_cancel: Callable[[], bool] | None = None,
+) -> np.ndarray | None:
     """Per-cell sunlight fraction via additive counting per transmittance group (#855).
 
     Avoids the O(N^2) pairwise polygon partition of ``compute_weighted_shadows``
     for plans with many open-frame casters at grazing sun angles: casters sharing
     a transmittance ``t`` are counted in one additive raster pass and combined as
-    ``t ** count`` (mathematically identical to multiplicative overlap).
+    ``t ** count`` (mathematically identical to multiplicative overlap). Opaque
+    owners are united once and painted as one boolean shade.
+
+    The painted result matches the weighted path cell for cell: presence comes from
+    the union shade's rasterizer (as the weighted path has always taken it), and the
+    cells whose centre lies on a polygon edge - the only cells a painter's fill rule
+    can classify differently from the strict geometry - are resolved with
+    ``points_in_polygons`` against each owner's own shadow, under the weighted
+    path's own seam rule (the darkest owning region, or the darkest shade of the
+    sample when the union painted a cell no owner covers geometrically). None if
+    cancelled.
     """
     opaque_groups: list[list[Polygon]] = []
     porous_groups: dict[float, list[list[Polygon]]] = {}
+    porous_owners: list[tuple[list[Polygon], float]] = []
+    all_owners: list[tuple[list[Polygon], float]] = []
+    transparent_geometry = False
     for caster, owned in zip(identified, owned_polygons, strict=True):
         if not owned:
             continue
         through = caster_transmittance(caster, elevation_deg, azimuth_deg)
         if through >= 1.0:
+            # A transparent caster casts no shade: its polygons must not reach the
+            # union either (the union painted its boundary cells as shaded and
+            # borrowed a neighbour's transmittance, #855 senior review P0).
+            transparent_geometry = True
             continue
+        all_owners.append((owned, float(through)))
         if through <= 0.0:
             opaque_groups.append(owned)
         else:
             porous_groups.setdefault(float(through), []).append(owned)
+            porous_owners.append((owned, float(through)))
 
     factor = np.ones((grid.rows, grid.cols), dtype=np.float32)
+    boundary = np.zeros((grid.rows, grid.cols), dtype=bool)
     for through, groups in porous_groups.items():
+        if should_cancel is not None and should_cancel():
+            return None
         t32 = np.float32(through)
-        if len(groups) == 1:
-            shaded = np.asarray(rasterize(groups[0], grid), dtype=bool)
-            if shaded.any():
-                factor[shaded] *= t32
-        else:
-            counts = np.asarray(count_rasterize(groups, grid), dtype=np.int32)
-            nonzero = counts > 0
-            if nonzero.any():
-                factor[nonzero] *= np.power(t32, counts[nonzero], dtype=np.float32)
+        raster = count_rasterize(groups, grid)
+        counts = np.asarray(raster.counts, dtype=np.int32)
+        boundary |= np.asarray(raster.boundary, dtype=bool)
+        nonzero = counts > 0
+        if nonzero.any():
+            factor[nonzero] *= np.power(t32, counts[nonzero], dtype=np.float32)
 
-    if len(opaque_groups) == 1:
-        opaque_mask = np.asarray(rasterize(opaque_groups[0], grid), dtype=bool)
-        factor[opaque_mask] = np.float32(0.0)
-    elif opaque_groups:
-        opaque_counts = np.asarray(count_rasterize(opaque_groups, grid), dtype=np.int32)
+    opaque: list[Polygon] = []
+    if opaque_groups:
+        if should_cancel is not None and should_cancel():
+            return None
+        # Any opaque shade is zero: unite the opaque owners once and paint that one
+        # shape (the weighted path's opaque region), not one path per owner.
+        opaque = (opaque_groups[0] if len(opaque_groups) == 1
+                  else union_polygons(opaque_groups))
+        raster = count_rasterize([opaque], grid)
+        opaque_counts = np.asarray(raster.counts, dtype=np.int32)
+        boundary |= np.asarray(raster.boundary, dtype=bool)
         factor[opaque_counts > 0] = np.float32(0.0)
+
+    union_polygons_list = (union_polygons_override
+                           if union_polygons_override is not None else [])
+    if transparent_geometry:
+        # Rebuild the union from the effective owners alone: the supplied union
+        # also contains the invisible transparent caster's shadow polygons.
+        union_polygons_list = (union_polygons([owned for owned, _through in all_owners])
+                               if all_owners else [])
+    if union_polygons_list:
+        union = np.asarray(rasterize(union_polygons_list, grid), dtype=bool)
+    else:
+        union = factor < 1.0
+    painted = factor < 1.0
+    factor[~union] = np.float32(1.0)
+    covered = painted & union
+    darkest = float(factor[covered].min()) if covered.any() else 1.0
+
+    # Resolve every union-painted cell the groups did not paint (!painted) as well
+    # as the painter's boundary cells: a union pixel missed by the count raster
+    # (or a reference raster with no boundary flags) is settled by exact geometry
+    # / the nearest owner, never left at full sun inside the union (#855).
+    rows, cols = np.nonzero((boundary | ~painted) & union)
+    if len(rows):
+        if should_cancel is not None and should_cancel():
+            return None
+        pts = np.column_stack((
+            grid.x0_cm + (cols + 0.5) * grid.cell_cm,
+            grid.y0_cm + (rows + 0.5) * grid.cell_cm,
+        ))
+        exact = np.ones(len(pts), dtype=np.float32)
+        claimed = np.zeros(len(pts), dtype=bool)
+        if opaque:
+            # every opaque owner shades to zero: the united shape answers them all
+            inside_opaque = points_in_polygons(opaque, pts)
+            if inside_opaque.any():
+                exact[inside_opaque] = np.float32(0.0)
+                claimed |= inside_opaque
+        for owned, through in porous_owners:
+            if should_cancel is not None and should_cancel():
+                return None
+            inside = points_in_polygons(owned, pts)
+            if inside.any():
+                exact[inside] *= np.float32(through)
+                claimed |= inside
+        current = factor[rows, cols].copy()
+        resolved = current.copy()
+        resolved[claimed] = exact[claimed]
+        # The union painted the cell but no owner's shape contains its centre and no
+        # group's path painted a value: the shade belongs to the owner whose edge
+        # crosses the cell, never to a distant darker owner (the AABB fallback defect
+        # of the rejected prototype, #855). With no owner geometry at all, fall back
+        # to the darkest shade of this sample.
+        unresolved = ~claimed & (current >= 1.0 - 1e-7)
+        if unresolved.any():
+            if all_owners:
+                resolved[unresolved] = _nearest_owner_transmittance(
+                    pts[unresolved], all_owners)
+            else:
+                resolved[unresolved] = np.float32(darkest)
+        factor[rows, cols] = resolved
     return factor
 
 
@@ -884,7 +1041,7 @@ def _aggregate_day(
     has_porous = any(
         caster.fence_style is not None
         or caster.frame is not None
-        or (caster.transmittance is not None and 0.0 < caster.transmittance < 1.0)
+        or caster.transmittance is not None
         for caster in identified
     )
     packed_cols = (grid.cols + 7) // 8
@@ -960,10 +1117,14 @@ def _aggregate_day(
             polygons = compute_scene_shadows(
                 casters, sample_elev, sample.azimuth_deg)
         if has_porous and identified and count_rasterize is not None:
-            sun_factor = _counting_sun_factor(
+            counted = _counting_sun_factor(
                 identified, owned_polygons, sample_elev, sample.azimuth_deg,
                 grid, rasterize, count_rasterize,
+                union_polygons_override=polygons, should_cancel=should_cancel,
             )
+            if counted is None:
+                return None
+            sun_factor = counted
         elif weighted is not None:
             sun_factor = _weighted_sun_factor(weighted, grid, rasterize)
         elif polygons:

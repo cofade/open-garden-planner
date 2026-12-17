@@ -849,6 +849,24 @@ def compute_grouped_shadows(
     return [_from_int(p) for p in _union_int(all_paths)], owned
 
 
+def union_polygons(groups: Iterable[Sequence[Sequence[Point]]]) -> list[Polygon]:
+    """The union of several polygon groups as one polygon list (#855).
+
+    The groups are the per-owner shadows of ``compute_grouped_shadows`` (already
+    unioned per owner, outers CCW and holes CW). The result is the same clipper grid
+    and fill rule as the per-sample union the weighted path paints: used to paint the
+    opaque owners as ONE shade instead of one boolean per owner.
+    """
+    paths: list[list[tuple[int, int]]] = []
+    for group in groups:
+        for polygon in group:
+            if len(polygon) >= 3:
+                paths.append(_to_int(polygon))
+    if not paths:
+        return []
+    return [_from_int(path) for path in _union_int(paths)]
+
+
 def compute_weighted_shadows(
     casters: Iterable[Any],
     elevation_deg: float,

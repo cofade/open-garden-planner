@@ -1062,8 +1062,9 @@ def _water_plan(regions: tuple[tuple[Ring, tuple[Ring, ...]], ...]) -> F64 | Non
 
 def _water(plan: F64, level: float, uv_origin: tuple[float, float] = (0.0, 0.0),
            color: Color | None = None) -> Mesh:
-    """The water surface at ``level``, with the plan's UVs (a raised pool shows its
-    own water picture: one texel per vertex would sample a single texel, #627)."""
+    """The water surface at ``level``, with the plan's UVs in the canvas's phase
+    (ground ponds and raised pools both show the plan's own water picture: one texel
+    per vertex would sample a single texel, #627, #1273)."""
     triangles = np.concatenate([plan, np.full((len(plan), 3, 1), level)], axis=2)
     normalised = np.asarray(uv_origin, dtype=np.float64)
     uvs = (triangles[:, :, :2] + normalised) / PATTERN_TILE_CM
@@ -1117,7 +1118,15 @@ def _pond(record: Record) -> tuple[MeshPart, ...]:
         return ()
     if record.height_cm is not None:
         return _raised_pool(record, record.height_cm, plan)
-    water = _water(plan, WATER_CM, color=NATURAL_POND_WATER_WEIGHT if natural else None)
+    water = _water(plan, WATER_CM, uv_origin_of(record),
+                   color=NATURAL_POND_WATER_WEIGHT if natural else None)
+    # #1273: the ground pond's water shows the plan's water picture too (fill_texture,
+    # sampleable with its UVs), in the same canvas phase and colour as a raised pool's;
+    # the water shader adds the ripples, sky/cloud reflection and tonal variation to
+    # both. The part stays ground_detail (it is relief on the baked plan and is never
+    # picked), and the natural pond's olive weight rides in its vertex colour.
+    water_part = MeshPart(water, "water", casts_shadow=False, name="water",
+                          ground_detail=True, fill_texture=True)
     coping = []
     # the water's work bound holds per region: this total cap is what bounds the coping
     # of a pond of many regions
@@ -1144,8 +1153,7 @@ def _pond(record: Record) -> tuple[MeshPart, ...]:
                            (0.3 * COPING_IN_CM, up), (-0.3 * COPING_OUT_CM, up), (-0.8 * COPING_OUT_CM, 0.8 * up),
                            (-COPING_OUT_CM, 0.4 * up), (-COPING_OUT_CM, 0.0)]
                 coping.append(sweep(profile, pts, palette.STONE.linear, closed=True))
-    return (*_relief([water], "water", "water"),
-            *_relief(coping, "coping", tinted=False))
+    return (water_part, *_relief(coping, "coping", tinted=False))
 
 
 # ── rocks (#955) ─────────────────────────────────────────────────────────────

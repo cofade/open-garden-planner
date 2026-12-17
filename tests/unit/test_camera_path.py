@@ -12,7 +12,6 @@ import pytest
 
 from open_garden_planner.core import camera_path
 from open_garden_planner.core.camera_path import (
-    DATE_STEPS_PER_S,
     EYE_SAMPLES_PER_S,
     FRAME_RATES,
     MIN_EYE_CM,
@@ -288,16 +287,25 @@ def test_a_time_lapse_reaches_both_ends_of_its_ranges() -> None:
     assert days == sorted(days), "the date only moves forward"
 
 
-def test_a_year_moves_in_steps_a_video_second_can_show() -> None:
-    """Each new date regrows every dated plant (#531): at most DATE_STEPS_PER_S of them per
-    second, whatever the frame rate — and a short range still shows all its days."""
+def test_a_year_moves_the_date_on_every_frame() -> None:
+    """#804: one date per frame - the sun and the plants move together on every frame, no
+    stop-motion of several frames on one date while the range has a day for each."""
+    spec = TourSpec(HeldCamera(KEYS[0]), 10.0, 30, date_range=(date(2026, 1, 1), date(2026, 12, 31)))
+    days = [frame.plan_date for frame in tour_frames(spec)]
+    assert len(days) == 300 and len(set(days)) == 300, "a date of its own for every frame"
+    assert days[0] == date(2026, 1, 1) and days[-1] == date(2026, 12, 31)
+    gaps = {(later - earlier).days for earlier, later in zip(days, days[1:], strict=False)}
+    assert gaps <= {1, 2}, "evenly"
+
+
+def test_a_range_with_fewer_days_than_frames_shows_every_day() -> None:
     spec = TourSpec(HeldCamera(KEYS[0]), 12.0, 60, date_range=(date(2026, 3, 1), date(2026, 10, 31)))
     days = [frame.plan_date for frame in tour_frames(spec)]
-    assert len(set(days)) <= 12.0 * DATE_STEPS_PER_S + 1
     assert days[0] == date(2026, 3, 1) and days[-1] == date(2026, 10, 31)
-    gaps = {(later - earlier).days for earlier, later in zip(sorted(set(days)), sorted(set(days))[1:],
-                                                             strict=False)}
-    assert max(gaps) - min(gaps) <= 1, "evenly"
+    assert len(set(days)) == (date(2026, 10, 31) - date(2026, 3, 1)).days + 1, "no day skipped"
+    assert days == sorted(days)
+    runs = [len([day for day in days if day == one]) for one in sorted(set(days))]
+    assert max(runs) - min(runs) <= 1, "each day for about as many frames"
     short = TourSpec(HeldCamera(KEYS[0]), 10.0, 30, date_range=(date(2026, 5, 1), date(2026, 5, 4)))
     assert len({frame.plan_date for frame in tour_frames(short)}) == 4
     one = TourSpec(HeldCamera(KEYS[0]), 1.0, 24, date_range=(date(2026, 5, 1), date(2026, 5, 1)))
