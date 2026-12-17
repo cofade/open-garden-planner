@@ -281,11 +281,10 @@ powershell -File smoke.ps1
 
 - The issue tracker is the only work list. Read the issue and the roadmap's
   "Current work" section, then `git status` and `git log --oneline -20`.
-- Current release: **v1.55.7** (2026-12-16). No roadmap phase is active.
-- Next: #1176 part B (P1-10, owner-decided PR); this branch's package (#1223, #947,
-  #1246, #1230, #1232, #767, #1144; #1061 partial) is in
-  draft review ([PR #1272](https://github.com/cofade/open-garden-planner/pull/1272)).
-- Open follow-ups: #855, #804, #1182, #375, #1176, #1177, #1061, #1271.
+- Current release: **v1.55.8** (2026-12-17). No roadmap phase is active.
+- Next: #1176 part B (P1-10, the separate owner-decided PR per the #1176 split); shipped
+  packages are indexed in the roadmap's Completed table.
+- Open follow-ups: #855, #804, #1182, #375, #1176, #1177, #1061, #1271, #1273.
   Owner calls wait on #806, #809, #831 and #1012.
 - Live decisions that constrain the next change:
   - Library in Documents + `.ogplib` tools (#767, ADR-073 add.); capture GPU/commit split

@@ -169,11 +169,6 @@
     "state": "MERGED",
     "title": "feat(#110,#111): Hedge tiled texture polygon + roof ridge with mirrored tiles"
   },
-  "1144": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Render tier: pan-cost perf test fails on its canvas-size precondition (Plan 881 px vs Split 921 px)"
-  },
   "1148": {
     "is_pr": false,
     "state": "CLOSED",
@@ -251,7 +246,7 @@
   },
   "1223": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D: the opening view crops a mature tall plant's crown (a 30.5 m date palm starts above the first frame)"
   },
   "1225": {
@@ -261,17 +256,17 @@
   },
   "1230": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D • Measure plant shape, visual quality and cost at garden and walking distances"
   },
   "1232": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D • Protect blossom, fruit and crown mass before allocating extra branch and leaf detail"
   },
   "1246": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D • Make lawn blades gather into natural tufts at the same vertex count"
   },
   "1262": {
@@ -289,10 +284,10 @@
     "state": "OPEN",
     "title": "3D follow-ups from #1061: carried owner state, unseen-engine takeover, cloudy horizon probes and pacer hardware"
   },
-  "1272": {
-    "is_pr": true,
+  "1273": {
+    "is_pr": false,
     "state": "OPEN",
-    "title": "feat(package): water, opening pose, forge controls and library storage (#1223, #947, #1246, #1230, #1232, #767, #1144; partial #1061)"
+    "title": "3D: ground pond reads as a flat blue plate (no ripples, surface detail or cloud reflection)"
   },
   "16": {
     "is_pr": true,
@@ -1481,7 +1476,7 @@
   },
   "767": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Store (MSIX) uninstall deletes custom plants, seed inventory and other user data kept outside plans"
   },
   "768": {
@@ -1976,7 +1971,7 @@
   },
   "947": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "No water plants: a pond is only water and a stone edge"
   },
   "948": {
