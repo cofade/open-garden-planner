@@ -923,10 +923,11 @@ new dependency, no new user-visible string. Tests: `tests/integration/test_captu
 (closed-host answers), `tests/unit/test_example_content.py`
 (`test_the_spring_garden_blossom_tour_keeps_every_forsythia_within_reach`).
 
-## ADR-072 addendum: carried owner state, unseen-engine takeover, cloudy horizon and the pacer on WARP (#1271, closes #1061)
+## ADR-072 addendum: carried owner state, unseen-engine takeover, cloudy horizon and the pacer on WARP (#1271 items 1-3)
 
-**Status**: Shipped in this package (2026-12-17), closing the four bullets left open by the
-#1061 addendum above. #1061 closes with #1271.
+**Status**: Shipped in this package (2026-12-17). Items 1-3 of the four bullets left open by the
+#1061 addendum above are delivered; item 4 is measured on WARP but still needs hardware other
+than the dev box, so #1271 and #1061 remain open.
 
 **Carried owner state is data-driven.** `workspace._OWNER_STATE_CARRIERS` names every carried
 piece of 3D view state as one row: its keys, its restore phase (`now` on the owner's engine
@@ -961,7 +962,8 @@ Qt 6.12.0; `tests/integration/test_agent_render_while_planned_render.py` passes)
 std 45.16, picture start 9.30 s, owner frame settled 7.16 s, teardown 1.20 s. **Honest limit:**
 WARP is a software adapter on the dev machine, not a second physical GPU; the original bullet's
 "hardware other than the dev box" remains unverified on other hardware, and this addendum
-records the WARP back-end measurement instead of claiming a second GPU.
+records the WARP back-end measurement instead of claiming a second GPU. #1271 item 4 and the
+parent #1061 therefore stay open after this package.
 
 **Gates**: `tests/integration/test_agent_render_while_planned.py` (33 tests: carrier guard,
 takeover both directions, neutral view, carried state, failures/fallbacks),

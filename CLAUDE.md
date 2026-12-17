@@ -285,10 +285,12 @@ powershell -File smoke.ps1
 - Next: #1176 part B (P1-10, the separate owner-decided PR per the #1176 split); shipped
   packages are indexed in the roadmap's Completed table. This package's draft PR waits on
   owner manual testing.
-- Open follow-ups: #1182, #375, #1176. Owner calls wait on #809 and #1012.
+- Open follow-ups: #1271 (item 4: unseen pacer on hardware other than the dev box), #1061,
+  #1182, #375, #1176. Owner calls wait on #809 and #1012.
 - Live decisions that constrain the next change:
   - Library in Documents + `.ogplib` tools (#767, ADR-073 add.); capture GPU/commit split
-    and unseen-engine takeover/owner state (#1061+#1271, ADR-072 add.); height-inclusive
+    and unseen-engine takeover/owner state (#1271 items 1-3, ADR-072 add.; item 4 open);
+    height-inclusive
     opening pose (#1223, ADR-059 add.); forge seasonal budget (#1232, ADR-064 add. 9);
     pond non-soil plant parent, floating water-lily form and water-surface lift (#947,
     ADR-014/031 add.); lawn tufts and forge control baseline (#1246/#1230, ADR-059 add.,
