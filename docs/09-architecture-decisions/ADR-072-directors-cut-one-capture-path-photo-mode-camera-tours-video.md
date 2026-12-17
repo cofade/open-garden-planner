@@ -826,7 +826,7 @@ string. The device-pixel path (DPR 1.25 / 1.5 / 2) was not exercised: the dev bo
 
 ## ADR-072 addendum: the photo preview renders at a 1080p-equivalent height (#831)
 
-**Status**: Shipped in this package (2026-12-17), per the owner decision of 2026-12-10. The
+**Status**: Shipped in v1.55.9 (2026-12-17; [PR #1275](https://github.com/cofade/open-garden-planner/pull/1275)), per the owner decision of 2026-12-10. The
 everyday interactive view stays at its own render size; only while the photo panel is open does
 the shown `View3D` render at a 1080p-equivalent internal height and present scaled.
 
@@ -875,7 +875,7 @@ preview now previews its save's ambient occlusion within the owner's tolerance. 
 
 ## Addendum: split GPU and system-commit capture pre-flight (#1061)
 
-**Status**: Partially shipped in v1.55.8 (2026-12-17; PR #1272). Issue #1061 stays open for the four bullets tracked in #1271.
+**Status**: Shipped across v1.55.8 and v1.55.9 (2026-12-17): this split shipped in v1.55.8 (PR #1272), and the four remaining bullets tracked in #1271 shipped or were settled in v1.55.9 (PR #1275), closing #1061.
 
 **Context.** #809 decision 3 compared one pooled `memory_headroom()` (the minimum of the
 graphics card's DXGI budget and the system's available page file) with one
@@ -904,13 +904,10 @@ pacer's hold/release contract is pinned on its own by `tests/integration/test_un
 API is involved); the spring garden's two far forsythias moved inside the stored orbit's
 24 m blossom reach (24.65 m and 24.11 m -> 23.9 m; `test_example_content.py`).
 
-**Remaining open bullets (#1271).** #1061 is not closed by this addendum: (1)
-`Workspace._carry_owner_state` is still a hand-maintained whitelist split across
-`_restore_owner_state` and `_on_document_shown`; (2) an agent call still tears down the owner's
-warm hidden engine and opening 3D still tears down the unseen engine instead of taking it
-over; (3) `scripts/render_beauty_board.py:1585` still aborts `--living --horizon` on cloudy
-daytime far probes; (4) the unseen pacer's update-hold assumption has only the dev-box
-evidence and needs verification on other hardware. These four are tracked in #1271.
+**Remaining bullets (#1271, closed in v1.55.9 by PR #1275).** #1061 was not closed by this
+addendum alone: the carrier whitelist, the hidden-engine and unseen-engine teardown,
+`--living --horizon` on cloudy daytime far probes, and the unseen pacer's verification on
+other hardware were tracked as #1271 and closed with the addendum below.
 
 **Measured on the RTX 4070 (Direct3D 11, warm self-test host, DXGI local budget).**
 Successive captures dropped GPU headroom by 63.1 MiB at 320 x 180 (the first capture
@@ -928,11 +925,11 @@ new dependency, no new user-visible string. Tests: `tests/integration/test_captu
 (closed-host answers), `tests/unit/test_example_content.py`
 (`test_the_spring_garden_blossom_tour_keeps_every_forsythia_within_reach`).
 
-## ADR-072 addendum: carried owner state, unseen-engine takeover, cloudy horizon and the pacer on WARP (#1271 items 1-3)
+## ADR-072 addendum: carried owner state, unseen-engine takeover, cloudy horizon and the pacer on WARP (#1271)
 
-**Status**: Shipped in this package (2026-12-17). Items 1-3 of the four bullets left open by the
-#1061 addendum above are delivered; item 4 is measured on WARP but still needs hardware other
-than the dev box, so #1271 and #1061 remain open.
+**Status**: Shipped in v1.55.9 (2026-12-17; [PR #1275](https://github.com/cofade/open-garden-planner/pull/1275)). Items 1-3 of the four bullets left open by the
+#1061 addendum above are delivered; item 4 is measured on WARP (below), and the owner confirmed
+on 2026-12-17 that no other hardware is available, closing #1271 and #1061.
 
 **Carried owner state is data-driven.** `workspace._OWNER_STATE_CARRIERS` names every carried
 piece of 3D view state as one row: its keys, its restore phase (`now` on the owner's engine
@@ -979,11 +976,14 @@ pinned GPU-free by `tests/integration/test_unseen_pacer.py`. Engine-level measur
 Windows box with `QSG_RHI_PREFER_SOFTWARE_RENDERER=1` (WARP, Direct3D 11 software rasteriser,
 Qt 6.12.0; `tests/integration/test_agent_render_while_planned_render.py` passes):
 `longest_gui_stall_ms` 1,808.9 (bound 4,000; 5 stalls over 100 ms), 640 x 360 picture luma
-std 45.16, picture start 9.30 s, owner frame settled 7.16 s, teardown 1.20 s. **Honest limit:**
-WARP is a software adapter on the dev machine, not a second physical GPU; the original bullet's
-"hardware other than the dev box" remains unverified on other hardware, and this addendum
-records the WARP back-end measurement instead of claiming a second GPU. #1271 item 4 and the
-parent #1061 therefore stay open after this package.
+std 45.16, picture start 9.30 s, owner frame settled 7.16 s, teardown 1.20 s. **Honest limit
+and close-out:** WARP is a software adapter on the dev machine, not a second physical GPU;
+verification on other physical hardware was not possible because the owner confirmed on
+2026-12-17 that no other hardware is available. This addendum records the WARP back-end
+measurement as item 4's outcome instead of claiming a second GPU. Under the issue's done
+clause (a regression test or recorded measurement and ADR-072 states the outcome), #1271 and
+the parent #1061 were closed after v1.55.9 shipped; reopen #1271 if other hardware later
+becomes available.
 
 **Gates**: `tests/integration/test_agent_render_while_planned.py` (41 tests: carrier table and
 real drift guard, takeover both directions, neutral view, carried state, STARTING handover

@@ -2812,7 +2812,7 @@ procedural, its turn is true.
 
 ## ADR-059 addendum: the eye-level night sky band (#806, owner decision 2026-12-10)
 
-**Status**: Shipped in this package (2026-12-17). The previous addendum's eye-level
+**Status**: Shipped in v1.55.9 (2026-12-17; [PR #1275](https://github.com/cofade/open-garden-planner/pull/1275)). The previous addendum's eye-level
 shortfall is fixed for both the painted sky and every preset.
 
 **Decision**: give `SkySpec` a `sky_curve` — `PAINTED_SKY_CURVE` 0.09 by day (Qt's default
@@ -2860,7 +2860,7 @@ and −1.73 (Low), bound 10. No new pass, geometry or `.ogp` change.
 
 ## ADR-059 addendum: ground pond water — plan picture, ripples and sky/cloud reflection (#1273)
 
-**Status**: Shipped in this package (2026-12-17), per the issue's request after the owner's
+**Status**: Shipped in v1.55.9 (2026-12-17; [PR #1275](https://github.com/cofade/open-garden-planner/pull/1275)), per the issue's request after the owner's
 manual test of PR #1272 (`fc96a7c3c`): two identical ponds in one plan, a raised one and a
 ground one, showed completely different textures.
 

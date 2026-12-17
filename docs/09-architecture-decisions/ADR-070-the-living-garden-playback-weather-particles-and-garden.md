@@ -701,7 +701,7 @@ the transmittance against the trimmed prism, and the turned frame) and
 **Addendum (issue #855, 2026-12-17): the production map counts per transmittance group
 instead of building the pairwise partition.**
 
-**Status**: Shipped in this package. The weighted path stays for any map without a
+**Status**: Shipped in v1.55.9 (2026-12-17; [PR #1275](https://github.com/cofade/open-garden-planner/pull/1275)). The weighted path stays for any map without a
 `count_rasterize` rasterizer (the default core API, tests and old callers); the hours-of-sun
 worker (`ui/canvas/sun_heatmap.HeatmapWorker`) passes `count_rasterize_polygons_qimage`.
 
