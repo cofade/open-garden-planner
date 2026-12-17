@@ -1005,10 +1005,13 @@ class WorkspaceCaptureCoordinator(QObject):
                                 view_showing=self._is_pane_showing, parent=self)
         recorder.start()   # raises before anything moved
         host.begin_captures()
-        # every frame of a recording shows the plan date's lawns: no hold (SEASON PLAYBACK)
+        # every frame of a recording shows the plan date's lawns: no hold (SEASON PLAYBACK);
+        # and its plants grow to every frame's date at once: the recorder moves the date only
+        # after the last frame was taken, so no interval paces it (#804)
         controller = self._get_controller()
         if controller is not None:
             controller.hold_season = False
+            controller.pace_regrowth = False
         self.clock_wanted.emit()
         # ONE hold, and only a tour that moves the clock takes it (issue #730). A tour
         # with no date and no time range is a flight: it never writes the clock, so it
@@ -1124,6 +1127,7 @@ class WorkspaceCaptureCoordinator(QObject):
         controller = self._get_controller()
         if controller is not None:
             controller.hold_season = True
+            controller.pace_regrowth = True
         try:
             try:
                 self._aim_lamps(None)   # the view's own lamps again (#687)

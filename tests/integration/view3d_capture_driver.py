@@ -461,6 +461,79 @@ def scenario_ao_heights(out: Path) -> dict[str, Any]:
     return result
 
 
+def scenario_ao_preview(out: Path) -> dict[str, Any]:
+    """#831, owner decision 2026-12-10: while the photo panel is open the shown view renders
+    at a 1080p-equivalent internal height and is presented scaled. Measured on the family
+    garden and the allotment, near (the board's hero camera) and far (the whole-plan framing):
+    the live pane with the preview ON against a same-camera 1080p capture (signed mean and
+    worst 40-row band, the owner's limits AO_PANE_MEAN / AO_PANE_BAND), the everyday view
+    with the preview OFF, that turning it off restores the pane exactly, and the frame-time
+    cost (interleaved live grabs with the preview off and on)."""
+    from open_garden_planner.core.scene3d.camera import FOV_DEG, Bounds, frame_pose
+
+    result: dict[str, Any] = {"plans": {}}
+    aspect = VIEW[0] / VIEW[1]
+    for name, plan in (("family-garden", FAMILY_GARDEN), ("allotment", ALLOTMENT)):
+        host, _sync = shown_host(out, plan=plan)
+        try:
+            host.wait_ready(5.0)
+            ratio = host.device_pixel_ratio()
+            pane = (round(VIEW[0] * ratio), round(VIEW[1] * ratio))
+            answers: dict[str, Any] = {"dpr": ratio, "framings": {}}
+            width = float(host.scene_property("groundWidth"))
+            depth = float(host.scene_property("groundDepth"))
+            far = frame_pose(Bounds.of_plan(width, depth), aspect)
+            for framing in ("near", "far"):
+                if framing == "far":
+                    host.set_camera(far.eye, far.target_scene, FOV_DEG)
+                    pump(80)
+                label = f"{name}_{framing}"
+                reference = host.capture((1920, 1080), label=f"{label} 1080", wind_time_s=0.0)
+                reference.save(str(out / f"preview_{label}_1080.png"))
+                pane_capture = rgb(host.capture(pane, label=f"{label} pane", wind_time_s=0.0))
+                host.set_photo_preview(False)
+                off = host.grab(f"{label} off")
+                off.save(str(out / f"preview_{label}_off.png"))
+                off_pixels = rgb(off)
+                host.set_photo_preview(True)
+                pump(100)
+                shown = host.grab(f"{label} preview")
+                shown.save(str(out / f"preview_{label}_on.png"))
+                preview = row_profile_gap(rgb(shown), rgb(reference))
+                host.set_photo_preview(False)
+                pump(100)
+                restored = rgb(host.grab(f"{label} off again"))
+                # frame cost: live grabs interleaved, preview off / on, the same camera
+                spent: dict[str, list[float]] = {"off": [], "on": []}
+                for index in range(8):
+                    for state, on in (("off", False), ("on", True)):
+                        host.set_photo_preview(on)
+                        pump(16)
+                        started = time.perf_counter()
+                        host.grab(f"{label} timing {state} {index}")
+                        spent[state].append((time.perf_counter() - started) * 1000.0)
+                host.set_photo_preview(False)
+                pump(50)
+                camera = host._camera_scene  # noqa: SLF001 - the camera in place, for the report
+                answers["framings"][framing] = {
+                    "distance_cm": round(math.dist(camera.eye, camera.target), 1)
+                    if camera is not None else 0.0,
+                    "off": row_profile_gap(off_pixels, rgb(reference)),
+                    "off_vs_pane_capture": difference(off_pixels, pane_capture),
+                    "preview": preview,
+                    "restored": difference(restored, off_pixels),
+                    "timing_ms": {
+                        state: {"min": round(min(values), 2),
+                                "median": round(float(np.median(values)), 2)}
+                        for state, values in spent.items()},
+                }
+            result["plans"][name] = answers
+        finally:
+            host.close()
+            pump(100)
+    return result
+
+
 def scenario_grades(out: Path) -> dict[str, Any]:
     from open_garden_planner.core.scene3d.photo import GRADES, NO_GRADE, PhotoSettings, lut_strip
     from open_garden_planner.ui.view3d.quick3d.patterns import PatternTexture
@@ -969,12 +1042,23 @@ def scenario_timelapse(out: Path) -> dict[str, Any]:
             clock = window._sim_clock
             folder = out / name
             before = committed_mb()
+            from open_garden_planner.ui.view3d.quick3d.geometry import BufferGeometry
+            from open_garden_planner.ui.view3d.quick3d.ground_tiles import TileTexture
+
+            controller = workspace.controller
+            counted = (TileTexture.uploads, BufferGeometry.uploads, controller.snapshot_count,
+                       controller.sync.sink.models_destroyed)
             recorder = capture.start_tour(spec, (640, 360), PngSequenceWriter(folder))
 
+            shown: list[str | None] = []   # #804: the date the plants were grown to
+
             def moment(*_arguments: Any, seen: list[tuple[str, str]] = seen,
-                       utc_seen: list[str] = utc_seen, clock: Any = clock) -> None:
+                       utc_seen: list[str] = utc_seen, clock: Any = clock,
+                       shown: list[str | None] = shown) -> None:
                 seen.append((clock.plan_date.isoformat(), clock.time_of_day.isoformat("minutes")))
                 utc_seen.append(clock.utc.time().isoformat(timespec="minutes"))
+                grown = workspace.controller.pass_date
+                shown.append(None if grown is None else grown.isoformat())
 
             recorder.progress.connect(moment)
             recorder.finished.connect(outcome.append)
@@ -990,10 +1074,17 @@ def scenario_timelapse(out: Path) -> dict[str, Any]:
                           "unsettled": tour.unsettled if tour else None,
                           "wall_s": round(time.monotonic() - started, 1),
                           "growth_mb": round(committed_mb() - before, 1),
+                          # what the recording cost the engine (#804)
+                          "tile_uploads": TileTexture.uploads - counted[0],
+                          "geometry_uploads": BufferGeometry.uploads - counted[1],
+                          "snapshots": controller.snapshot_count - counted[2],
+                          "models_destroyed": controller.sync.sink.models_destroyed - counted[3],
                           "files": len(files),
                           "first_moment": seen[0] if seen else None,
                           "last_moment": seen[-1] if seen else None,
                           "utc_times": utc_seen,
+                          "frame_dates": [day for day, _time in seen],
+                          "grown_dates": shown,
                           "luma_steps": steps,
                           "clock_back": clock.wall == clock_before}
             settled(workspace)
@@ -1497,7 +1588,8 @@ SCENARIOS: dict[str, Callable[[Path], dict[str, Any]]] = {
     "daysoak": scenario_daysoak, "ultra_blur": scenario_ultra_blur,
     "picture": scenario_picture, "blur_bench": scenario_blur_bench,
     "agent_unseen": scenario_agent_unseen, "agent_detail": scenario_agent_detail,
-    "ao_heights": scenario_ao_heights, "opening_tall": scenario_opening_tall,
+    "ao_heights": scenario_ao_heights, "ao_preview": scenario_ao_preview,
+    "opening_tall": scenario_opening_tall,
 }
 
 

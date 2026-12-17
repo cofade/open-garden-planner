@@ -58,7 +58,8 @@ Run = tuple[dict[str, Any], Path]
 def run(tmp_path_factory: pytest.TempPathFactory) -> Run:
     out = tmp_path_factory.mktemp("quick3d_render")
     proc, result = run_driver(
-        out, "truth,materials,fill,pond,rest,states,edits,recovery,pick,sun,shown_materials")
+        out, "truth,materials,fill,pond,ground_pond,rest,states,edits,recovery,pick,sun,"
+        "shown_materials")
     assert proc.returncode == 0 and result.get("status") == "ok", failure_report(proc, out)
     return result, out
 
@@ -291,6 +292,55 @@ def test_a_raised_pool_shows_the_plans_water(run: Run) -> None:
     # lit and reflected by the water shader, so darker than the raw fill colour -
     # the check is only that it is water, not black or white
     assert 20.0 < float(luma.mean()) < 200.0
+
+
+def test_a_ground_pond_shows_the_plans_water_picture(run: Run) -> None:
+    """#1273: a ground pond's water is the plan's own water picture in the canvas's
+    phase (caustics), under the rippling/reflecting water shader - not the flat fill
+    colour it showed before (the SHADER and the fill picture both have to reach the
+    ground_detail part). The natural pond keeps its olive weighting over the same
+    picture: greener water than the formal pool's."""
+    shot = driver.TopDownShot((0.0, 0.0), 2.0)
+    records = driver.ground_pond_records()
+    means: dict[str, np.ndarray] = {}
+    for key, record in records.items():
+        step = run[0]["scenarios"]["ground_pond"][key]
+        rgb, dpr = _frame(run, step)
+        inside = footprint_mask(record, shot, rgb.shape, dpr)
+        red = rgb[:, :, 0].astype(int)
+        green = rgb[:, :, 1].astype(int)
+        blue = rgb[:, :, 2].astype(int)
+        # water is the blue-cyan pixels of the pond (the coping/bank is grey or brown);
+        # the natural pond's olive weight is teal, so its threshold is lower
+        water = inside & (blue - red > (40 if key == "formal" else 10))
+        assert int(water.sum()) > 10_000, f"{key}: the ground pond's water must be in the frame"
+        pixels = rgb[water][:, :3].astype(float)
+        luma = pixels @ np.asarray([0.2126, 0.7152, 0.0722])
+        assert float(luma.std()) > 4.0, (
+            f"{key}: the ground water is a flat colour (no plan picture/ripples reached it)")
+        assert 15.0 < float(luma.mean()) < 220.0
+        means[key] = pixels.mean(axis=0)
+        if key == "natural":
+            assert (green[water] > red[water]).mean() > 0.9
+    assert means["formal"][2] > means["formal"][0] + 30.0, "formal pool water stays blue"
+    assert (means["natural"][1] / means["natural"][2]
+            > means["formal"][1] / means["formal"][2]), (
+        "natural pond water is greener relative to blue (olive weight)")
+    assert means["natural"].sum() < means["formal"].sum(), "natural water is darker overall"
+    # #1273: the same pond at ground level and raised 40 cm shows the same water
+    # picture and shader (the owner's manual test compared two identical ponds)
+    raised_step = run[0]["scenarios"]["pond"]["top"]
+    raised_rgb, raised_dpr = _frame(run, raised_step)
+    raised_record = driver.pond_record()
+    raised_inside = footprint_mask(raised_record, shot, raised_rgb.shape, raised_dpr)
+    raised_water = raised_inside & (
+        raised_rgb[:, :, 2].astype(int) - raised_rgb[:, :, 0].astype(int) > 40)
+    raised_px = raised_rgb[raised_water][:, :3].astype(float)
+    raised_luma = raised_px @ np.asarray([0.2126, 0.7152, 0.0722])
+    ground_luma = (rgb_means := means["formal"]) @ np.asarray([0.2126, 0.7152, 0.0722])
+    assert abs(float(raised_luma.mean()) - float(ground_luma)) < 10.0, (
+        f"raised and ground pond water differ: {raised_luma.mean():.1f} vs {ground_luma:.1f}")
+    assert abs(float(raised_px.mean(axis=0)[2]) - float(rgb_means[2])) < 15.0
 
 
 def test_an_item_removed_and_added_again_renders_and_picks(run: Run) -> None:

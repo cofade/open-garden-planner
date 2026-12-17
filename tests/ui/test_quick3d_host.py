@@ -391,6 +391,23 @@ class TestSceneFile:
         assert host.scene_property("skyBuilt") is False and host.scene_property("skyBuilds") == 0
         assert host.engine_parts() == []
 
+    def test_the_photo_preview_fixes_the_internal_height_and_returns_to_auto(self, host) -> None:
+        """#831: while the photo panel is open the view renders at a 1080p-equivalent
+        internal height; off it returns to the pane's own height."""
+        assert host.photo_preview is False
+        assert host.scene_property("photoPreview") is False
+        host.set_photo_preview(True)
+        assert host.photo_preview is True
+        assert host.scene_property("photoPreview") is True
+        assert host.scene_property("previewTextureHeight") == 1080
+        assert host.scene_property("previewTextureWidth") == 1440, "4:3 at 1080 high"
+        assert host.scene_property("pictureHeight") == pytest.approx(
+            1080.0 / host.device_pixel_ratio())
+        host.set_photo_preview(False)
+        assert host.photo_preview is False
+        assert host.scene_property("photoPreview") is False
+        assert host.scene_property("pictureHeight") == pytest.approx(240.0)
+
     @pytest.mark.parametrize("preset", PRESETS)
     @pytest.mark.parametrize(("elevation", "azimuth"), [(-20.0, 10.0), (0.5, 300.0), (5.89, 301.5),
                                                         (15.23, 280.0), (60.9, 170.0)])

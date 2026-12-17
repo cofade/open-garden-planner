@@ -274,9 +274,19 @@ Item {
     // A frame whose camera does not move - a picture, a held camera's time-lapse - fits
     // the shadow map to the casters (the key light, #734); the view never does.
     property bool fittedShadows: false
+    // #831: while the photo panel is open the view renders at a 1080p-equivalent internal
+    // height and is shown scaled. Qt's ambient occlusion is sampled in PIXELS, so its look
+    // depends on picture height; at the same internal height as a 1080p save the preview
+    // matches that save (ADR-072 decision 5, #831). The everyday view stays at its own size.
+    property bool photoPreview: false
+    property real photoPreviewRatio: 1.0
+    readonly property int previewTextureHeight: 1080
+    readonly property int previewTextureWidth: Math.max(
+        1, Math.round(previewTextureHeight * view.width / Math.max(view.height, 1.0)))
     // the height the screen-sized measures go by (a particle's and the ring's minimum size)
     readonly property real pictureHeight: captureWanted ? captureHeight / capturePixelRatio
-                                                        : view.height
+                                        : photoPreview ? previewTextureHeight / photoPreviewRatio
+                                                       : view.height
 
     function captureItem() {
         return captureView
@@ -1097,15 +1107,20 @@ Item {
             materials: fade < 1.0 ? [waterDoor] : [waterLook]
             CustomMaterial {
                 id: waterLook
-                // a raised pool shows the plan's own water picture, in the canvas's
-                // phase; a ground pond has none and keeps the flat tint (water.frag)
+                // ground ponds and raised pools both show the plan's own water picture,
+                // in the canvas's phase, when the adapter supplies it (#627, #1273)
                 property TextureInput uFill: TextureInput {
                     texture: patternMap ? patternMap : null
                 }
                 property real uHasFill: patternMap ? 1.0 : 0.0
                 property vector3d uTint: tintLinear
                 property real uBody: 0.5      // = the principled diffuse's (1 - specularAmount)
-                property real uReflect: 0.15
+                // #1273: a visible sky/cloud reflection at ordinary viewing angles
+                // (0.15 left only 0.3 % of the sky at the top-down Fresnel; 0.60 with
+                // the softer Fresnel below reads as soft sky patches without washing out hue)
+                property real uReflect: 0.60
+                // #1273: the wind clock drives the ripple field (0 at rest: stills)
+                property real uTime: root.windTime
                 // a crisp sun glint: 0.3 blew it over the pond, 0.05 still clipped ~23 %
                 // of the visible pond at morning (spike, creator round 2)
                 property real uRough: 0.02
@@ -1122,7 +1137,7 @@ Item {
             }
             CustomMaterial {   // the same water as a screen door (X-ray, L2.4)
                 id: waterDoor
-                // the raised pool's own water picture travels with it (water.frag has
+                // the pond's own water picture travels with it (water.frag has
                 // the same branch: the door is the look plus the dither)
                 property TextureInput uFill: TextureInput {
                     texture: patternMap ? patternMap : null
@@ -1130,7 +1145,8 @@ Item {
                 property real uHasFill: patternMap ? 1.0 : 0.0
                 property vector3d uTint: tintLinear
                 property real uBody: 0.5
-                property real uReflect: 0.15
+                property real uReflect: 0.60
+                property real uTime: root.windTime
                 property real uRough: 0.02
                 property real uSsrRough: 0.40
                 property real uGlintCap: 0.6 / (root.exposure * root.photoExposure)
@@ -1340,6 +1356,10 @@ Item {
     View3D {
         id: view
         anchors.fill: parent
+        // #831: 0 keeps Qt's normal size (the view's own pixels); while photo mode is on,
+        // the fixed internal size is a 1080p save of the same aspect, presented scaled.
+        explicitTextureWidth: root.photoPreview ? root.previewTextureWidth : 0
+        explicitTextureHeight: root.photoPreview ? root.previewTextureHeight : 0
         camera: root.topDown ? topCam : cam
 
         // the sky texture of the last buildSky(), or null: no sky was asked for
@@ -2097,7 +2117,8 @@ Item {
                     property real uHasFill: 0.0
                     property vector3d uTint: Qt.vector3d(1, 1, 1)
                     property real uBody: 0.5
-                    property real uReflect: 0.15
+                    property real uReflect: 0.60
+                    property real uTime: 0.0
                     property real uRough: 0.02
                     property real uSsrRough: 0.40
                     property real uGlintCap: 0.6

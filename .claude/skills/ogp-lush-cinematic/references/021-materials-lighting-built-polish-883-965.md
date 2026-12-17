@@ -67,6 +67,8 @@ fill) or `004` (material roughness/specular), this reference is the current auth
 - `#959`: `pebbles` and `compost` textures re-authored matte (`gloss=0.0`) in
   `scripts/generate_asset_forge_textures.py` (`PROVENANCE.md` updated; tileability `compost`
   `0.43 / 0.49`, `pebbles` `0.70 / 0.61` vs `1.6` threshold).
+## Built-world fidelity (#957, #959, #961, #965)
+
 - `#961`: ground `POND_POOL` polygons with `>= 5` vertices per ring (`is_natural_pond`) smooth
   convex corners inward via clamped quadratic Bézier fillets (`NATURAL_POND_MAX_CUT_CM = 5.5 cm`,
   `BANK_OUT_CM = 7.0 cm`, reflex corners skipped) with a low flush earth shore (`BANK_UP_CM = 1.35 cm`
@@ -80,3 +82,23 @@ fill) or `004` (material roughness/specular), this reference is the current auth
   custom 2D fills (e.g. `GRASS` green roofs) switch to matte `concrete` (`roughness=0.95`,
   `specular=0.0`, `albedo_scale=0.85`) on the material path (`quick3d/materials.fill_surface_name`,
   `host.set_part_fill`) with no geometry rebuild, matching automatic ridge-less flat houses.
+
+## Ground pond water (#1273)
+
+- A ground pond is a `ground_detail` water part that now also carries `fill_texture=True` and
+  the item's `uv_origin_of(record)`: it shows the plan's water picture in the canvas's phase
+  (formal pools like raised pools; natural ponds multiply it by
+  `NATURAL_POND_WATER_WEIGHT` olive in `VAR_COLOR.rgb`). `MeshPart` allows a fill picture on a
+  `ground_detail` part for the `water` kind only.
+- `water.frag` / `water_door.frag` add three plan-space travelling ripples (slope 0.075,
+  `uTime = root.windTime`; 0 = still), tilt `NORMAL` in `MAIN()` (pass `NORMAL`/`UV0` into
+  the helper), add ±5 % zero-mean tonal variation, and lift the sky probe with Fresnel
+  `0.07 + 0.93*(1 - ndv)^4`, `uReflect` 0.60, and `waterCloud` patches `mix(0.55, 1.45, …)`
+  anchored to the reflected direction. `uTime` is declared on waterLook, waterDoor and
+  shaderWarmer.
+- Measured (960 × 540 High, RTX 4070): formal family-garden pond hue 199.5° → 199.7° noon
+  and 199.8° → 200.2° golden (p95 luma 132.7 → 155.3, 0 clipped); natural japanese-garden
+  pond hue 176.0° → 183.5° / 175.6° → 184.1°, luma 74.7 → 82.1; noon reflection on vs off
+  +3.69 luma mean (delta std 2.32, p95 8.57, hue Δ0.34°, 0 clipped); wind 0 → 2.5 s moves
+  the water (mean abs 3.55 luma) with mean luma and hue held; raised and ground 300 × 220
+  pond means 63.6 vs 66.1 luma. No new pass/texture.

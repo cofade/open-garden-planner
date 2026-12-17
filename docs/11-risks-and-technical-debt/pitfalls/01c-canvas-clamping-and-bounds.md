@@ -27,3 +27,11 @@ The canvas clamp (`CanvasView._clamp_items_to_canvas`, the delta clamps and the 
 - **Source:** #1188 (follow-up of #1170)
 - **Status:** standing
 - **Legacy:** none (new entry)
+
+### PF-CAN-83
+
+- **Rule:** A QPainter fill rule is not point-in-polygon geometry. When counting per-caster shadow coverage in a QImage, unite the opaque owners once (`shadow_geometry.union_polygons`), take presence from the union rasterizer, mark every cell whose count changes under four ±0.05 px shifted recounts (`CountingRaster.boundary`) and settle those cells by exact `points_in_polygons` per owner; a union-painted cell no owner contains takes the transmittance of the nearest owner's edge, never a distant darker owner's (the rejected AABB fallback, #855).
+- **Pinned by:** `tests/unit/test_counting_shade_raster.py`; `tests/integration/test_open_frame_shade.py::test_the_worker_counts_porous_plans_without_the_pairwise_partition`
+- **Source:** #855; ADR-070 addendum; debug-verbose case study 317
+- **Status:** standing
+- **Legacy:** none (new entry)

@@ -89,7 +89,10 @@ Furniture, structures, buildings and surfaces in 3D (#388, ADR-065).
   starts in the 2D sprites' light soil colour. A terrace or driveway shows kerbs, or deck boards for a wood pattern;
   a formal pool (rectangular, circular or raised) shows water inside a stone coping,
   while an organic multi-vertex ground pond (5+ vertices per ring) shows a smoothed
-  flush low earth shore (strictly below deck height) and darker natural water (#961). All of this lies on the plan's painted
+  flush low earth shore (strictly below deck height) and darker natural water (#961).
+  A ground pond shows the plan's own water picture in the canvas's phase (natural ponds
+  olive-weighted) under the rippling water shader with its soft sky/cloud reflection,
+  the same picture and shader a raised pool uses (#1273). All of this lies on the plan's painted
   ground, casts no shadow and cannot be clicked: a click on it is a click on the
   ground, as on the flat surface before L4. A surface given a height is a raised solid with that top.
 - **FR-3D-BUILT-05** (L4.2): A path's width is its width on the ground in cm. New
@@ -126,7 +129,8 @@ Furniture, structures, buildings and surfaces in 3D (#388, ADR-065).
   height was newly reachable for (a lawn, path, terrace, driveway, generic shape, and
   a garden bed whose soil cap is its "Boden-Substrat", not a builder's palette soil
   colour); a raised DECK keeps its boards instead, and a raised pond its water — the
-  plan's water picture, sampled by the water shader, lit and reflecting as water.
+  plan's water picture, sampled by the water shader, lit and reflecting as water, with
+  ripples and a soft sky/cloud reflection; a ground pond shows the same (#1273).
   The picture is cached per (pattern, colour) and shared, so a recolour is a material
   update and a removed object leaves no picture behind. Not shown while X-ray fades
   an object: a faded solid is a screen door of its colour.

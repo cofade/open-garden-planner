@@ -182,8 +182,8 @@ class TestLook:
             "sunLatitude": 12.0, "sunLongitude": 340.0,
             "skyTopColor": day["skyTopColor"], "skyHorizonColor": day["skyHorizonColor"],
             "groundHorizonColor": day["skyHorizonColor"], "groundBottomColor": "#3c4d2e",
-            "sunColor": day["sunColor"], "skyEnergy": 1.0, "groundEnergy": 1.0,
-            "groundCurve": 0.1, "sunEnergy": 1.0}
+            "sunColor": day["sunColor"], "skyEnergy": 1.0, "skyCurve": 0.09,
+            "groundEnergy": 1.0, "groundCurve": 0.1, "sunEnergy": 1.0}
         night = sky_properties(look_for(SunState(-30.0, 10.0), "high").sky)
         # the night ground hemisphere at the sky's energy, 0.25 — the spike's 0.15 left a
         # dark line at the night horizon (L1.4 round 5; ``SkySpec.ground_energy``)
@@ -200,6 +200,21 @@ class TestLook:
                      "data.groundCurve = 0.1",
                      "data.sunEnergy = root.night ? 0.0 : 1.0"):         # ... and so is this one
             assert line in spike, line
+
+    def test_the_painted_sky_curve_spreads_the_horizon_at_night(self) -> None:
+        """#806: the night sky's horizon-to-top curve is 0.45 (by day Qt's 0.09), mixed
+        through twilight - so the eye-level band the meadow sits under is the sky's own
+        horizon colour rather than its zenith, and the light fades monotonically into it."""
+        day = look_for(SunState(20.0, 180.0), "high").sky
+        night = look_for(SunState(-30.0, 10.0), "high").sky
+        assert day.sky_curve == pytest.approx(0.09)
+        assert night.sky_curve == pytest.approx(0.45)
+        curves = [look_for(SunState(elevation, 280.0), "high").sky.sky_curve
+                  for elevation in (6.0, 2.0, 0.6, 0.4, 0.0, -1.0, -3.0, -6.0, -8.0)]
+        assert all(a <= b for a, b in zip(curves, curves[1:], strict=False)), curves
+        assert curves[0] == pytest.approx(0.09) and curves[-1] == pytest.approx(0.45)
+        assert all(0.09 <= value <= 0.45 for value in curves), curves
+        assert any(0.09 < value < 0.45 for value in curves), curves
 
 
 # ── shots ────────────────────────────────────────────────────────────────────

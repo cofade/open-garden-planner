@@ -4,6 +4,17 @@
 //
 // albedo = vertex colour x the part's tint, both linear (the spike read one colour
 // for every pond from a uniform; here the mesh carries it, like every other kind).
+// When the part carries the plan's water picture (uHasFill: ground ponds and raised
+// pools since #1273, #627) that picture is the albedo, weighted by the mesh's own
+// shade (the natural pond's olive multiplier keeps its hue).
+//
+// #1273: gentle wind ripples (three directions in plan space, slow drift on the
+// wind clock) tilt the normal used by the sun, the glint and the sky probe; a subtle
+// tone ripple keeps the surface alive when the reflection is not facing the viewer.
+// The sky reflection is a Fresnel term over the plan's own probe (so sun, moon and
+// sky colour stay truthful) with soft cloud-like patches drifting across it, and a
+// steady F0 so the sky reads at ordinary viewing angles as well as at grazing ones.
+// Settled at wind time 0 in stills: the ripples are deterministic.
 //
 // Why not a PrincipledMaterial (measured on the spike's bench board, golden hour):
 // its image-based sky reflection turned the pond lavender (hue 284 vs the 2D
@@ -20,17 +31,67 @@ float waterLuma(vec3 c)
     return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }
 
+// #1273: the ripple field - three travelling waves whose wavelengths are ~69, 43
+// and 30 cm in plan space (UV0 is in 256 cm tiles). Returns the slope (gradient of
+// the height field) so the normal leans with the crests.
+vec2 waterRippleSlope(vec2 uv, float time)
+{
+    vec2 p = uv * 6.2831853;
+    vec2 g = vec2(0.0);
+    g += vec2(0.84, 0.54) * cos(dot(p, vec2(0.84, 0.54)) * 3.7 + time * 0.70) * 0.50;
+    g += vec2(-0.47, 0.88) * cos(dot(p, vec2(-0.47, 0.88)) * 5.9 - time * 0.85 + 1.3) * 0.32;
+    g += vec2(0.62, -0.78) * cos(dot(p, vec2(0.62, -0.78)) * 8.6 + time * 1.15 + 4.1) * 0.18;
+    return g;
+}
+
+float waterRippleHeight(vec2 uv, float time)
+{
+    vec2 p = uv * 6.2831853;
+    float h = sin(dot(p, vec2(0.84, 0.54)) * 3.7 + time * 0.70) * 0.50;
+    h += sin(dot(p, vec2(-0.47, 0.88)) * 5.9 - time * 0.85 + 1.3) * 0.32;
+    h += sin(dot(p, vec2(0.62, -0.78)) * 8.6 + time * 1.15 + 4.1) * 0.18;
+    return h;
+}
+
+// The water's normal: the mesh's up-facing normal tilted by the ripple slopes (about
+// 4 degrees at their steepest - subtle at the product's ordinary 3D distances). UV0 is
+// the plan-space tile coordinate; it is passed in from MAIN (the varying is only in
+// scope there), and the tilted normal is written back to NORMAL for every lighting
+// function.
+vec3 waterNormal(vec3 n, vec2 uv, float time)
+{
+    vec2 slope = waterRippleSlope(uv, time) * 0.075;
+    return normalize(vec3(n.x + slope.x, n.y, n.z - slope.y));
+}
+
+// Soft cloud-like patches in the reflected sky, anchored to the reflected direction
+// (so they move with the waves and with the viewing angle). Multiplies the probe's
+// own radiance, keeping its hue and the time of day.
+float waterCloud(vec2 plane, float time)
+{
+    vec2 q = plane * 2.4 + vec2(time * 0.012, time * 0.008);
+    float c = sin(q.x * 2.3 + sin(q.y * 1.7 + 0.6)) * 0.55
+            + sin(q.y * 3.1 - q.x * 1.1 + 2.1) * 0.30
+            + sin((q.x + q.y) * 4.7 + 4.3) * 0.15;
+    return smoothstep(-0.45, 0.45, c);
+}
+
 void MAIN()
 {
-    // the plan's own water picture when the part has one (a raised pool, #627);
-    // its sRGB bytes are linearised with the ground's own polynomial
+    // the plan's own water picture when the part has one (a ground pond or raised
+    // pool, #627/#1273); its sRGB bytes are linearised with the ground's own
+    // polynomial and weighted by the mesh's shade (natural ponds are olive-green)
     vec3 base = VAR_COLOR.rgb * uTint;
     if (uHasFill > 0.5)
     {
         vec3 srgb = texture(uFill, UV0).rgb;
-        base = srgb * (srgb * (srgb * 0.305306011 + 0.682171111) + 0.012522878);
+        base = srgb * (srgb * (srgb * 0.305306011 + 0.682171111) + 0.012522878)
+               * VAR_COLOR.rgb;
     }
+    // subtle crest/trough tonal variation, zero-mean so the fill's mean hue holds
+    base *= 1.0 + 0.05 * waterRippleHeight(UV0, uTime);
     BASE_COLOR = vec4(base, 1.0);   // linear
+    NORMAL = waterNormal(NORMAL, UV0, uTime);
     // #958: Qt's Ultra SSR pass reads ROUGHNESS; keeping it above the sharp-mirror
     // threshold avoids mirror-like house reflections on pools while SPECULAR_LIGHT
     // and IBL_PROBE below still use uRough for crisp sun glints and sky Fresnel.
@@ -80,7 +141,13 @@ void IBL_PROBE()
 #if QSSG_ENABLE_LIGHT_PROBE || defined(SAMPLE_PROBE_GLSLLIB)
     DIFFUSE += BASE_COLOR.rgb * uBody * waterLuma(qt_sampleDiffuse(NORMAL).rgb) * AO_FACTOR;
     float ndv = clamp(dot(NORMAL, VIEW_VECTOR), 0.0, 1.0);
-    float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
-    SPECULAR += uReflect * fresnel * qt_sampleGlossy(NORMAL, VIEW_VECTOR, uRough).rgb;
+    // #1273: a gentle Fresnel (F0 0.07, power 4) over the plan's probe, with a wider
+    // cloud-tone band (0.55..1.45) so the soft sky patches read at ordinary viewing
+    // angles; still the probe's own hue and the day's own light
+    float fresnel = 0.07 + 0.93 * pow(1.0 - ndv, 4.0);
+    vec3 reflected = reflect(-VIEW_VECTOR, NORMAL);
+    vec3 sky = qt_sampleGlossy(NORMAL, VIEW_VECTOR, uRough).rgb;
+    sky *= mix(0.55, 1.45, waterCloud(reflected.xz, uTime));
+    SPECULAR += uReflect * fresnel * sky;
 #endif
 }

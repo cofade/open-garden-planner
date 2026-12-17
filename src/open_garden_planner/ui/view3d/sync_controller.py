@@ -236,11 +236,14 @@ NET_SETTLE_MS: Final = 50
 #: the toolbar's date field steps it about 30 times a second — regrows the dated
 #: plants at most once per this interval: the first change at once, the last one
 #: when the interval is over (if the date is not the one the last pass read). Every
-#: step still moves the light (a light-only pass, no snapshot). Why: a regrowth
-#: replaces the Models of every dated plant, and each Model Qt Quick 3D destroys
-#: leaves 15 to 20 kB behind that no cache release returns (#531) — 20 dated plants
-#: at 30 steps a second were an estimated 0.7 GB a minute; at two a second it is a
-#: fifteenth of that (the measured numbers are in §8.29.9).
+#: step still moves the light (a light-only pass, no snapshot). Why: a regrowth pass
+#: reads the whole plan and rebuilds every dated plant on the GUI thread. Memory no
+#: longer argues for the interval - a regrowth keeps every Model and reloads it in
+#: place (#531), and a regrowth of the same plants keeps nothing measurable (#1013,
+#: ADR-069 addendum 4) - but the pass's time does: with no interval the 20-tree gate
+#: managed about five steps a second where the key repeats thirty (§8.29.9). A
+#: recorded tour paces its own dates, one per frame, and switches it off
+#: (``pace_regrowth``).
 DATE_REGROW_MIN_MS: Final = 500
 #: SEASON PLAYBACK (#531). A lawn's colour follows the plan date on a four-day grid, and
 #: a re-coloured lawn is re-baked: every tile under it is a new Model with a new picture,
@@ -622,6 +625,11 @@ class Scene3DController(QObject):
         #: False: the lawns always show the plan date's colour. A caller that needs every
         #: picture exact (a tour being recorded, ``workspace_capture``) switches the hold off.
         self.hold_season = True
+        #: False: every date change regrows at once, with no ``DATE_REGROW_MIN_MS``
+        #: interval. A caller that moves the date only after the last one was shown - a
+        #: tour being recorded (``workspace_capture``, #804) - switches it off, so each
+        #: frame's plants grow to the frame's date without waiting out the interval.
+        self.pace_regrowth = True
         # CONTEXT PLAYBACK (#388): when context params were last applied, and the one
         # timer that books the trailing pass of a change held back
         self._context_at = -math.inf
@@ -1078,8 +1086,9 @@ class Scene3DController(QObject):
     def _on_date_changed(self, _day: date) -> None:
         """Growth is keyed on the plan date: the dated plants regrow — at most once per
         ``DATE_REGROW_MIN_MS`` while the date keeps changing (DATE PLAYBACK, #531): the
-        first change at once, the last one when the interval is over. The light follows
-        every change on its own (``_on_instant_changed``)."""
+        first change at once, the last one when the interval is over; with
+        ``pace_regrowth`` off (a recorded tour, #804) every change at once. The light
+        follows every change on its own (``_on_instant_changed``)."""
         now = time.monotonic()
         self._date_moving = (now - self._date_changed_at) * 1000.0 < SEASON_REST_MS
         self._date_changed_at = now
@@ -1087,11 +1096,13 @@ class Scene3DController(QObject):
             self.mark_dirty()  # paused: the flag is all that happens
             return
         with contextlib.suppress(RuntimeError):  # the #230 teardown guard
-            if self._date_timer.isActive():
+            if not self.pace_regrowth:
+                self._date_timer.stop()   # this change regrows now: nothing is owed after it
+            elif self._date_timer.isActive():
                 self.date_deferrals += 1  # the trailing regrowth reads the date then
                 return
             waited_ms = (time.monotonic() - self._regrown_at) * 1000.0
-            if waited_ms < DATE_REGROW_MIN_MS:
+            if self.pace_regrowth and waited_ms < DATE_REGROW_MIN_MS:
                 self.date_deferrals += 1
                 self._date_timer.start(max(1, math.ceil(DATE_REGROW_MIN_MS - waited_ms)))
                 return

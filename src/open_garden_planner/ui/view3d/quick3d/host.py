@@ -578,6 +578,9 @@ class Quick3DHost:
         #: How pictures are developed (L6.1), and the colour grades made so far: each its
         #: ``Texture`` and the data object Python owns, for the host's life (``set_photo``).
         self._photo: PhotoSettings = NO_PHOTO
+        #: #831: the photo panel is open - the view renders at a 1080p-equivalent internal
+        #: height so its ambient occlusion matches a 1080p save (``set_photo_preview``).
+        self._photo_preview = False
         self._photo_grades: dict[tuple[str, float, float], tuple[QObject, PatternTexture]] = {}
         #: Pictures taken through the capture view (L6; the gates read it), and whether its
         #: view stays between them (``begin_captures``).
@@ -1288,8 +1291,14 @@ class Quick3DHost:
         but ``SPENT``: a host whose scene is gone would die when its parent
         shows it (measured: embedding a view that is live, starting or hidden is
         fine).
+
+        #1271: a host presented unseen (``show_unseen``) can be taken over for the
+        owner's pane: its view leaves the unseen window's flags and opacity and is
+        embedded in the parent here, with no rebuild.
         """
         state = self._open("container")
+        if self.unseen:
+            self._leave_unseen()
         if self._container is None:
             if state is HostState.SPENT:
                 raise HostStateError(
@@ -1314,12 +1323,22 @@ class Quick3DHost:
         render loop, the state contract and ``capture`` work as they do for a shown view —
         that is tiny, fully transparent, takes no input and no focus, has no taskbar
         entry, stays under every other window and stands beside every screen. A capture
-        does not depend on the window's size (the capture view's own targets). Not for a
-        host that is embedded (``container``)."""
+        does not depend on the window's size (the capture view's own targets).
+
+        #1271: an embedded host is DETACHED from its container and shown unseen instead
+        (the owner's warm hidden engine handed to an agent, no rebuild); its pane
+        container is released. The same host can later be taken back with ``container``."""
         self._open("show_unseen")
-        if self._container is not None:
-            raise HostStateError("show_unseen(): this host is embedded in a widget")
         view = self._view
+        container, self._container = self._container, None
+        if container is not None:
+            if not sip.isdeleted(container):
+                container.hide()
+                container.setParent(None)
+                container.deleteLater()
+            if view.parent() is not None:
+                view.hide()
+                view.setParent(None)
         view.setFlags(Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
                       | Qt.WindowType.WindowTransparentForInput
                       | Qt.WindowType.WindowDoesNotAcceptFocus
@@ -1329,10 +1348,23 @@ class Quick3DHost:
         view.setPosition(*UNSEEN_POSITION)
         view.setOpacity(0.0)
         self.unseen = True
-        if self.pace_unseen:
+        if self.pace_unseen and self._pacer is None:
             self._pacer = _UnseenPacer(view, lambda: self.frames_presented)
             view.installEventFilter(self._pacer)
         self.show()
+
+    def _leave_unseen(self) -> None:
+        """#1271: an unseen host goes back into a widget container: stop the pacer, hide
+        the unseen window, restore normal window attributes and opacity."""
+        self.unseen = False
+        view = self._view
+        if self._pacer is not None:
+            view.removeEventFilter(self._pacer)
+            self._pacer.deleteLater()
+            self._pacer = None
+        view.hide()
+        view.setOpacity(1.0)
+        view.setFlags(Qt.WindowType.Widget)
 
     def show(self) -> None:
         state = self._open("show")
@@ -1769,6 +1801,19 @@ class Quick3DHost:
     @property
     def photo(self) -> PhotoSettings:
         return self._photo
+
+    def set_photo_preview(self, on: bool) -> None:
+        """#831: while the photo panel is open, render the view at a 1080p-equivalent
+        internal height (its own aspect), scaled to the pane, so its ambient occlusion is
+        a 1080p save's instead of the pane height's. Off restores the view's own size."""
+        self._open("set_photo_preview")
+        self._photo_preview = bool(on)
+        _set(self._root, "photoPreviewRatio", self.device_pixel_ratio())
+        _set(self._root, "photoPreview", self._photo_preview)
+
+    @property
+    def photo_preview(self) -> bool:
+        return self._photo_preview
 
     def _apply_photo(self) -> None:
         """The photo settings for the camera in place. Nothing in them depends on a picture's

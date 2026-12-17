@@ -6,6 +6,11 @@ requires every G1, G2 and G7 count to be zero apart from the six live-preview en
 row is not met. The counts may only shrink (`scripts/check_agent_parity.py
 --update-baseline`).
 
+**Closed with evidence on 2026-12-17 (#1177):** the follow-ups #1254–#1260 are closed and
+every remaining count has its reason below; see "P1-1 closing evidence" at the end. The
+widened scans of #1176 (`g7_v2`, `G2_flat_writes`) stay as that next routing backlog under
+the owner's 2026-12-13 decision.
+
 Measured on 2026-12-02 at the #826 close-out branch (after the scaffolding deletion; the
 deletion removed no gated site). Re-measure: `check_agent_parity.run(root).counts.sites` for
 G1/G2, `agent_parity_gui_sources.scan(root)` for G7.
@@ -727,3 +732,35 @@ Return/Enter keys declare `op="create_object"` (#1258) and are off the list.)
 - `qaction`: 1
 - `qml_input`: 0
 - `qshortcut`: 1
+
+## P1-1 closing evidence (2026-12-17, #1177)
+
+The closing rule of #1177 asks for the G1/G2/G7 counts at zero **or every remaining site
+declared with a reason**. Every follow-up #1254-#1260 is closed and the parity gate passes
+(`scripts/check_agent_parity.py`); `quality/agent-parity-baseline.json` holds these measured
+counts, with every nonzero key and its classification named above in this audit:
+
+| Gate | Remaining | Where its reason is |
+|---|---|---|
+| G3 constructions | 0 | - |
+| G1 constructions | 27 (16 command classes) | Group D shared builders and the owner-confirmed annotation/create handovers; each site is listed in section "D. Allowed by design / must stay" and the group-B routed notes |
+| G1 stack calls | 11 (`execute` 4, `register_applied` 7) | Group D (annotation handover, test-facing helper, shared builders); listed in section D |
+| G1 operation sites | 3 (`execute_combined` x2, `DeleteJournalNoteCommand`) | Group D's shared live-edit builders; listed in section D and in item 24 above |
+| G2 writes | 33 (27 keys) | Group D: never-exposed settings (API keys, Agent API switches), tool memories, window state, document-path manager calls; each key is listed in section D |
+| G7 (`g7_v2`) | 117 counted sites over 50 keys, plus the 9 key tables listed above | The counted sites are the group-C/owner-decision entries listed in this section; every key has its reason in the group-C "Undeclared: what stays counted" notes or in the group-D list (the Properties panel's live edits, the tour dialog's own buttons, canvas item overrides, etc.) |
+| G2 flat writes (`G2_flat_writes`) | 172 sites over 116 keys | #1176 P1-12 widened scan, the next routing backlog; every key and count is listed above in "G2_flat_writes (P1-12, new sub-scan)" |
+| Live-preview exceptions | 6 | Listed with their reasons in `quality/agent-parity-baseline.json` (resize/rotate handles) |
+| Exemptions | 2 | `quality/agent-parity-exemptions.json`: the two address-lookup security exemptions from ADR-088 (owner-labelled PR); no exemption is used for a group-D site |
+
+**Widened scans are not an unmet P1-1 row.** Under the owner's 2026-12-13 decision, #1176's
+`g7_v2` and `G2_flat_writes` replaced the old G7 section and were accepted as the next
+routing backlog, never routed in this package. They are listed with their keys above; no
+count rose against the base (`--exemptions-vs-base`, labels `[]`).
+
+**Owner-confirmed group-B items:** the policy calls 1-13 and the group-D stays are recorded
+in ADR-084's #1177 addendum and in sections B/D above; #1177's own remaining rows (the
+per-entry G7 check of the GUI-only-by-design list, and the later #1255/#1256 routes) are
+done: `tests/unit/test_agent_parity.py::test_each_gui_only_by_design_entry_matches_its_g7_declarations`
+maps all 11 GUI-only entries to their G7 declarations/raw sites/non-G7 anchors, and
+`test_the_gui_only_by_design_list_is_real_and_documented` checks operations and
+`NOT_A_CHOICE`.

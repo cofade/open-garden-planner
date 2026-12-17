@@ -698,6 +698,72 @@ the transmittance against the trimmed prism, and the turned frame) and
 `tests/integration/test_open_frame_shade.py` (the real overlay and map). FR-SUN-13,
 §8.29.6 and the shadow table carry the new numbers.
 
+**Addendum (issue #855, 2026-12-17): the production map counts per transmittance group
+instead of building the pairwise partition.**
+
+**Status**: Shipped in this package. The weighted path stays for any map without a
+`count_rasterize` rasterizer (the default core API, tests and old callers); the hours-of-sun
+worker (`ui/canvas/sun_heatmap.HeatmapWorker`) passes `count_rasterize_polygons_qimage`.
+
+**How.** For every daylight sample of a plan with a porous caster (open frame, fence,
+glasshouse frame, transparent solid):
+
+1. **One grouped sweep** (`compute_grouped_shadows`) gives every owner's own shadow and the
+   union — the same union the solid path paints.
+2. **Porous owners are counted per transmittance `t`** in one additive QImage pass
+   (`CountingRaster.counts`, 255 casters a batch so an 8-bit channel cannot saturate), and
+   the cell's factor is `t ** count` — mathematically identical to multiplying each
+   owner's transmittance. **Opaque owners (all transmittance 0) are united once**
+   (`shadow_geometry.union_polygons`) and painted as one boolean shape instead of one path
+   per owner, which also fixes the old `has_porous` classification of an explicitly
+   transparent caster (`transmittance=1.0`: now on the counting path and casting no shade).
+3. **Presence is the union raster's**, exactly as the weighted path took it (#1007), so the
+   counting path can neither add nor remove a cell against the solid appearance.
+4. **The cells whose classification a painter's fill rule can get wrong are settled by
+   exact geometry.** The QImage counting rasterizer recounts the batch at four ±0.05 px
+   (= 0.5 mm on a 10 cm cell, larger than Qt's 1/64 px fixed-point grid) shifts and flags
+   every cell whose count changed (`CountingRaster.boundary`). For the boundary cells inside
+   the union `_counting_sun_factor` applies `points_in_polygons` to each owner's shadow
+   (the opaque union once and every porous owner) and takes the product of their
+   transmittances; a cell the union painted whose centre lies in no owner (an edge crossing
+   the cell without the centre) takes the transmittance of the owner whose edge is nearest
+   (`_nearest_owner_transmittance`, equidistant owners the darker one) — never a distant
+   darker owner (the rejected prototype's AABB defect). The exact geometry agrees with
+   `_weighted_sun_factor`'s seam rules.
+
+**Measured** (dev box, offscreen, `tests/unit/test_counting_shade_raster.py` and the
+measuring scripts in the package's notes; medians, this machine drifts):
+
+| Case | Weighted path | Counting path | Difference |
+|---|---|---|---|
+| food-forest, 21 June day map (300 × 200 grid, 139 casters) | 2,405 ms | 1,862 ms | 0 cells; receivers 0.000 min |
+| family-garden, 21 June day map (240 × 160 grid, 89 casters) | 3,265 ms | 2,262 ms | **1 cell**, 10.26 min (the boundary-cell residual; no cell changed between 0 and a full sample) |
+| 500 garden lights, one sun at 10° (1,200 × 1,200 / 10 cm) | sweep 146 ms + factor 665 ms | sweep 10 ms + factor 52 ms | 0 cells (factor max abs 0.000) |
+| 500 garden lights, one sun at 4° (same grid) | sweep 378 ms + factor 1,461 ms | sweep 10 ms + factor 91 ms | 0 cells (factor max abs 0.000) |
+
+The pairwise partition is gone (500 lights: ~13–18× faster than the weighted path; both
+example day maps 23–31 % faster; the food-forest first-open-frame cost 2.4 s → 1.9 s is now
+below its pre-open-frame cost, because the counting path no longer pays the partition at
+all). **What remains:** one boundary cell in family-garden reads 10.26 min differently from
+the weighted path (the weighted path's own seam classification at that cell differs from the
+exact owner build-up; the counting map has no cell that turned from shaded to full sun or
+the reverse); and at a grazing sun the counting path still costs more than the solid path
+(about 0.06 s at 10° and 0.10 s at 4° against ~0.01 s), because it paints counts plus settles
+~3,000–7,000 boundary cells per sample instead of one union path. That is the documented
+price of exactness for hundreds of porous casters; the rejected prototype's defects (a
+distant transmittance lent through an AABB, an oblique fence turning opaque, the
+counting-raster count itself differing from the weighted map on 74–119 cells before the
+boundary fix) do not occur.
+
+**Pinned by**: `tests/unit/test_counting_shade_raster.py` (the reference and QImage
+counting rasters, the 300-caster saturation case, a boundary cell through the grid centre
+matching the weighted map to 1e-5, the transparent caster, 120 lights at a grazing sun
+with `compute_weighted_shadows` / `_weighted_sun_factor` monkeypatched to fail) and
+`tests/integration/test_open_frame_shade.py::test_the_worker_counts_porous_plans_without_the_pairwise_partition`
+(the production `HeatmapWorker` on a mixed pergola + trellis + oblique wooden fence plan and
+a mixed trellis + solid plan, matching `compute_sun_exposure`'s weighted map to `atol=1e-3`
+with the weighted functions forbidden). No `.ogp` change.
+
 ## ADR-059 addendum: a parasol is a raised canopy and a glasshouse is its frame (#830)
 
 **Status**: Shipped in v1.43.2 with #830's package (PR #1027; owner decision

@@ -529,6 +529,18 @@ def test_the_look_rules_the_spike_paid_for() -> None:
     assert "ambientColor: view.skyShown ? root.twilightFill : root.fillColor" in code
 
 
+def test_photo_mode_previews_at_a_1080p_internal_height_and_the_view_stays_auto() -> None:
+    """#831: while the photo panel is open the main View3D renders at a 1080p-equivalent
+    internal height (its own aspect) and is presented scaled; 0 leaves the everyday view at
+    Qt's normal size."""
+    code = _scene()
+    assert "property bool photoPreview: false" in code
+    assert "readonly property int previewTextureHeight: 1080" in code
+    assert "explicitTextureWidth: root.photoPreview ? root.previewTextureWidth : 0" in code
+    assert "explicitTextureHeight: root.photoPreview ? root.previewTextureHeight : 0" in code
+    assert ": photoPreview ? previewTextureHeight / photoPreviewRatio" in code
+
+
 def test_the_sky_is_built_on_request_and_never_bound_live() -> None:
     """The generator recomputes the whole sky on the GUI thread for every input change,
     and the environment filters its probe once per Texture object: so the scene

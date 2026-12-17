@@ -10,7 +10,11 @@ prefixes: ["FR-3D-TOUR"]
   at all; and the clock not at all, through **a day**, or **through the year**. Duration 1 to 600 s, 24
   to 60 frames per second, 720p to 4K. A **year** tour holds the UTC time, not the wall time: the sun
   moves evenly through both daylight-saving changes, the local clock shifts by the offset, and the
-  dates the dialog names are the dates of the first and last frame. *(#807)* The orbit has a
+  dates the dialog names are the dates of the first and last frame. A **recorded year tour**
+  moves the date once per frame while the range has a day for each frame (each frame's sun
+  and plants on the same date, with no 8-a-second stop-motion; a shorter range still shows
+  every day evenly, #804; the recorder's per-date memory cost is recorded in ADR-069
+  addendum 5). *(#807)* The orbit has a
   **Camera tilt** (5 to 89 degrees; the eye never closer than 20 cm to the ground) and **Start and
   stop smoothly**: an orbit that eases starts and ends at rest on its first view; one that does not
   turns at one speed and loops without a jump. A new orbit tilts 18 degrees (the horizon and a band

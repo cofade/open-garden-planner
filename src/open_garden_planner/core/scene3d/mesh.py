@@ -318,7 +318,9 @@ class MeshPart:
     the mesh, so a recolour or a pattern change is a material update. Not
     ``tinted`` (the picture already carries the colour) and only for the parts
     whose material takes a picture: ``"vc"`` and ``"roof"`` (``baseColorMap``), and ``"water"``
-    (``uFill``: a raised pool keeps the plan's water, #627's manual pass).
+    (``uFill``: a raised pool keeps the plan's water, #627's manual pass; a ground
+    pond's water is a ``ground_detail`` part that paints its own 1 cm water surface
+    over the bake, #1273).
 
     ``surface`` (#803): what the part is MADE of — a key of
     ``core.scene3d.materials.SURFACES`` (its roughness, specular amount and detail
@@ -371,7 +373,10 @@ class MeshPart:
             if self.tinted:
                 raise ValueError("a fill_texture part is not tinted: its picture already carries "
                                  "the item's fill colour")
-            if self.ground_detail:
+            # #1273: a ground pond's water is relief on the baked ground AND shows the
+            # plan's water picture (it stands 1 cm over the paint it covers and is never
+            # picked, like every ground_detail part); other kinds stand above the bake.
+            if self.ground_detail and self.material_kind != "water":
                 raise ValueError("a fill_texture part is not ground detail: it stands above the "
                                  "baked ground")
 

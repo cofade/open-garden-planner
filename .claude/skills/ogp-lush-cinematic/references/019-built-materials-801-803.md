@@ -57,7 +57,9 @@ rain's roughness / specular shift from the dry ground's (`wetRoughShift`, `wetSp
 ground's own cover (0.75) a terracotta roof read pink.
 
 **The pond's glint** is GGX soft-capped at 0.6 / exposure (`water.frag`): a believable bright
-glint (peak luma 213-237 at the mirror angle of a 10-30° sun), no clipped blob.
+glint (peak luma 213-237 at the mirror angle of a 10-30° sun), no clipped blob. Since #1273
+the same shader also samples the plan's water picture and adds ripples, tone and a soft
+sky/cloud reflection on ground ponds and raised pools alike (reference 021).
 
 Taste calls left to the owner (none of these was said by the owner): the plaster's speckle (the
 canvas's concrete picture) against a smoother render; the masonry's dark joints in shade; a

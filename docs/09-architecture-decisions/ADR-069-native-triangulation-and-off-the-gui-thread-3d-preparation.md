@@ -252,3 +252,39 @@ pins the bounce (no Model destroyed, the same plants every cycle, at most
 is the case it rejects (Models destroyed). A planting date crossed again and again (a date
 bouncing over it) still pays #531's cost per destroyed Model - a separate matter, not a
 regrowth.
+
+**Addendum 5 (2026-12-17, #804 — a recorded year tour moves the date once per frame).**
+Addendum 4 left #804 open on the recorder's per-date cost. The stop-motion the issue
+describes was worse than that cost: `tour_frames` (`core/camera_path.py`) moved the date at
+most `DATE_STEPS_PER_S` = 8 times a second, so a year lapse held 3-4 frames on one date and
+the crowns jumped with the regrowth. **Decision:**
+
+1. `tour_frames` uses `date_steps = max(1, last)` (one date per frame when the range has a
+   day for each frame; a shorter range still shows every day, each for about as many frames
+   as the others). `DATE_STEPS_PER_S` is removed.
+2. `Scene3DController.pace_regrowth` (default `True`; off for a recording by
+   `WorkspaceCaptureCoordinator.start_tour`, restored in its teardown, #804) makes every
+   date change of a recorded tour regrow at once instead of waiting out
+   `DATE_REGROW_MIN_MS` (500 ms). The interactive date field keeps the interval.
+
+**Measured** (RTX 4070, `tests/integration/view3d_capture_driver.py` `timelapse`, 1 s =
+24 frames, 640 x 360, `bench_small.ogp`): the year tour (1 March - 31 October 2026, 24
+unique frame dates, crossing the plan's 15 April planting date) showed **24 distinct dates
+in 24 frames**, and every frame's plants were grown to that frame's date
+(`grown_dates == frame_dates`), 0 unsettled frames, wall 11.9 s, committed memory growth
+288.5 MB, 90 ground tile uploads, 2,652 geometry uploads, 24 snapshots and 181 Models
+destroyed (at the planting date). With 8 date steps a second the same tour shows 9 dates at
+most. Addendum 4's 4 s year tour measured 960 MB with 33 dates against 1,687 MB with one
+date per frame (96 dates, 11-17 MB per extra date, recording 18.7 against 37.3 s). **Known
+cost:** a recorded year tour is still heavier per date than an interactive playback - the
+same candidates as addendum 4 (the lawns re-baked at every date because a tour never holds
+their colour, #532; the held camera's shadow refit; the plants forged in new buckets), now
+paid at one date per frame by design. The 24-frame probe's own memory growth is the
+recorder's tile/geometry uploads (90 tile uploads for 24 dates), not regrowth Models: the
+regrowth itself stays free (`models_destroyed` only at the planting-date crossing).
+
+**Pinned by**: `tests/unit/test_camera_path.py` (a year tour has one date per frame; a short
+range shows every day evenly), `tests/integration/test_view3d_sync_controller.py::test_a_recorded_tour_regrows_every_date_it_shows_without_the_interval`,
+`tests/integration/test_directors_cut.py`, and on the real engine
+`tests/integration/test_directors_cut_render.py::test_a_year_time_lapse_shows_a_new_date_on_every_frame_with_its_plants`.
+No file-format, dependency or look change.

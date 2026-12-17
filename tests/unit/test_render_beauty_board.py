@@ -32,6 +32,40 @@ SPIKE = json.loads((Path(__file__).resolve().parents[1] / "data" / "l0_spike_ref
 SCRIPT = Path(board.__file__)
 
 
+def test_cloudy_daytime_horizon_probes_are_reported_without_aborting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1271: ``--living --horizon`` finishes under cloudy weather and records the far
+    probe answers honestly; the clear-sky gate still raises."""
+    from datetime import UTC, datetime
+
+    args = board._parse(["--living", "--horizon", "--shots", "none", "--presets", "low"])
+    logged: list[tuple[str, dict]] = []
+    instance = board.Board(args, tmp_path, lambda phase, **fields: logged.append((phase, fields)), {})
+    instance.width, instance.depth, instance.size = 1000.0, 800.0, (320, 180)
+    instance.sun_at = lambda _utc: SimpleNamespace(azimuth_deg=180.0, elevation_deg=40.0)
+    instance.plan_ground = lambda: None
+    instance.write = lambda: None
+    monkeypatch.setattr(board, "weather_look", lambda _sun, _preset, _weather: None)
+    monkeypatch.setattr(board.probes, "horizon_step",
+                        lambda _rgb, _camera: {"step": 0.1, "dip": 0.1, "ridge": 0.1})
+    monkeypatch.setattr(board.probes, "outer_row_step",
+                        lambda _rgb: {"step": 5.0, "dip": 0.1, "ridge": 0.1})
+    monkeypatch.setattr(instance, "frame",
+                        lambda *_args, **_kwargs: (np.zeros((2, 2, 3), np.uint8), None,
+                                                   {"file": "x.png"}))
+    shots = [SimpleNamespace(name=name, when_utc=datetime(2026, 6, 21, 12, tzinfo=UTC))
+             for name in (*board.HORIZON_SHOTS, "golden_hour")]
+    instance.horizon(shots, ["low"], "overcast")
+    out = instance.metrics["horizon_overcast"]
+    assert out["far_ok"] is False
+    assert all(not row["ok"] for rows in out["distance_rows"].values() for row in rows)
+    assert any(phase == "horizon_far_over_bound" and fields["weather"] == "overcast"
+               for phase, fields in logged)
+    with pytest.raises(RuntimeError, match="distant horizon exceeds"):
+        instance.horizon(shots, ["low"], "clear")
+
+
 def test_distant_horizon_cameras_exercise_the_fog_distance_and_low_pitch() -> None:
     from open_garden_planner.core.scene3d.camera import DEFAULT_PITCH_DEG
 

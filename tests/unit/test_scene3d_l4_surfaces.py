@@ -1159,13 +1159,21 @@ def test_the_mulch_presets_stay_dark_enough_not_to_clip_at_noon() -> None:
 
 
 def test_a_pond_is_water_inside_a_stone_coping() -> None:
-    record = polygon_record("POND_POOL", rectangle(400.0, 300.0), None)
+    record = dataclasses.replace(
+        polygon_record("POND_POOL", rectangle(400.0, 300.0), None),
+        params=Params({"seed": "pond", "paint_origin": (137.0, -42.0)}))
     water, coping = verify_builder(REGISTRY.builder_for("POND_POOL"), record, plan_margin_cm=10.0)
-    assert (water.material_kind, water.name, water.tinted) == ("water", "water", True)
+    assert (water.material_kind, water.name, water.tinted) == ("water", "water", False)
+    assert water.fill_texture, "a ground pond shows the plan's water picture (#1273)"
     assert coping.material_kind == "vc" and not coping.tinted
     assert all(part.ground_detail and not part.casts_shadow for part in (water, coping))
     assert float(water.mesh.positions[:, 2].max()) == pytest.approx(surfaces.WATER_CM)
     assert float(coping.mesh.positions[:, 2].max()) == pytest.approx(surfaces.COPING_UP_CM)
+    # the picture sits in the canvas's phase, like a raised pool's (#627)
+    from open_garden_planner.core.scene3d import PATTERN_TILE_CM
+
+    expected = (water.mesh.positions[:, :2] + np.asarray([137.0, -42.0])) / PATTERN_TILE_CM
+    assert np.allclose(water.mesh.uvs, expected)
 
 
 def test_a_round_pond_is_round_not_the_records_24_facets() -> None:

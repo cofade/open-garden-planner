@@ -128,6 +128,8 @@ class TestBuiltSurfaceParameters:
             assert "ROUGHNESS = uSsrRough;" in src, shader
             assert "float alpha = uRough * uRough;" in src, shader
             assert "qt_sampleGlossy(NORMAL, VIEW_VECTOR, uRough)" in src, shader
+            assert "#1273" in src and "waterRippleSlope" in src and "waterCloud" in src, shader
+            assert "NORMAL = waterNormal(NORMAL, UV0, uTime);" in src, shader
 
 
 class TestNightMinimumFill:
@@ -260,7 +262,7 @@ class TestNaturalPond:
         record = polygon_record("POND_POOL", ring, None)
         assert surfaces.is_natural_pond(record) is True
         water, bank = verify_builder(REGISTRY.builder_for("POND_POOL"), record, plan_margin_cm=10.0)
-        assert water.material_kind == "water" and water.tinted is True
+        assert water.material_kind == "water" and water.fill_texture and not water.tinted
         # Natural pond water is darker and greener than a formal pool's 0.9
         wcol = water.mesh.colors[0]
         assert wcol[1] > wcol[2] and wcol[1] > wcol[0] and wcol[2] < 0.5

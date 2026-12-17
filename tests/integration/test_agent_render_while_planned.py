@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 
 from open_garden_planner.core.camera_path import HeldCamera, TourSpec
+from open_garden_planner.core.scene3d.photo import NO_PHOTO
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.view3d.quick3d.shots import PerspectiveShot
 from open_garden_planner.ui.view3d.video_writer import NullWriter
@@ -62,6 +63,17 @@ def _ready_unseen(rig: Rig) -> None:
         return rig.workspace.capture.capture_blocker(for_agent=True) is None
 
     rig.qtbot.waitUntil(ready, timeout=5000)
+
+
+def _agent_picture(rig: Rig, size: tuple[int, int] = (640, 360), shot: Any = None) -> dict[str, Any]:
+    """A picture; an engine already built (a taken-over warm engine) answers at once, a
+    freshly started one is refused ``warming_up`` until it settles."""
+    try:
+        return rig.workspace.capture.agent_picture(size, shot)
+    except CaptureRefused as refused:
+        assert refused.code == "warming_up", refused.code
+        _ready_unseen(rig)
+        return rig.workspace.capture.agent_picture(size, shot)
 
 
 def test_the_first_call_in_plan_starts_an_unseen_engine_and_changes_nothing(rig: Rig) -> None:
@@ -139,18 +151,69 @@ def test_each_picture_restarts_the_warm_time(rig: Rig, monkeypatch: pytest.Monke
     assert not rig.host.closed, "pictures about a second apart keep a 3 s warm engine"
 
 
-def test_the_owner_opening_3d_gets_the_view_built_as_always(rig: Rig) -> None:
+def test_the_owner_opening_3d_takes_over_the_unseen_engine(rig: Rig) -> None:
+    """#1271: the owner opens 3D while an agent's unseen engine runs: that engine is taken
+    over (same host, same scene, no rebuild), shown in the pane and made the owner's."""
     rig.bed(100.0, 100.0)
     with pytest.raises(CaptureRefused):
         rig.workspace.capture.agent_picture((640, 360))
     _ready_unseen(rig)
     unseen = rig.host
     rig.workspace.set_mode(WorkspaceMode.VIEW3D)
-    assert unseen.closed, "the agent's engine gives way"
-    assert len(rig.hosts) == 2 and rig.host.widget is not None and not rig.host.unseen
+    assert not unseen.closed, "the unseen engine is taken over, not torn down"
+    assert len(rig.hosts) == 1 and rig.host is unseen
+    assert rig.host.widget is not None and not rig.host.unseen
     rig.open_3d()
     assert rig.workspace.capture.capture_blocker() is None
     assert not rig.workspace.agent_engine
+    assert rig.workspace.reset_view_action.isEnabled()
+    assert rig.workspace.walk_action.isEnabled()
+
+
+def test_an_agents_picture_takes_over_the_owners_warm_hidden_engine(rig: Rig) -> None:
+    """#1271: an agent's call while the owner's engine is warm and hidden keeps that engine
+    and presents it unseen: no rebuild, and the owner's state survives in the carriage."""
+    rig.bed(100.0, 100.0)
+    rig.open_3d()
+    workspace, capture = rig.workspace, rig.workspace.capture
+    owner_host = rig.host
+    capture.set_photo_mode(True)
+    assert owner_host.previews[-1] is True, "#831: the owner's photo preview is on"
+    workspace.set_cutaway(True)
+    workspace.set_mode(WorkspaceMode.PLAN)
+    rig.settle(150)
+    grabbed = _agent_picture(rig)
+    assert len(rig.hosts) == 1 and rig.host is owner_host, "the owner's warm engine is kept"
+    assert rig.host.unseen and workspace.agent_engine
+    assert grabbed["image_width_px"] == 640
+    assert rig.host.pictures[-1]["photo"] == NO_PHOTO
+    assert not capture.photo_mode and not workspace.cutaway_action.isChecked(), "neutral view"
+    assert owner_host.previews[-1] is False, "an unseen agent engine never renders the photo preview"
+    workspace.set_mode(WorkspaceMode.VIEW3D)
+    rig.open_3d()
+    assert rig.host is owner_host and not rig.host.closed and not rig.host.unseen
+    assert len(rig.hosts) == 1
+    assert capture.photo_mode and workspace.cutaway_action.isChecked(), "the owner's state is back"
+    assert owner_host.previews[-1] is True, "the owner's photo preview comes back with photo mode"
+
+
+def test_the_carried_owner_state_is_data_driven_and_fully_restored(rig: Rig) -> None:
+    """#1271: every key the carry reads belongs to a carrier row with a restore in a known
+    phase, and every row's read and restore method exists: no hand-kept whitelist."""
+    from open_garden_planner.ui.view3d import workspace as workspace_module
+
+    rows = workspace_module._OWNER_STATE_CARRIERS
+    assert {row.when for row in rows} == {"now", "document"}
+    keys: list[str] = []
+    for row in rows:
+        keys.extend(row.keys)
+        assert callable(getattr(rig.workspace, row.read))
+        assert callable(getattr(rig.workspace, row.restore))
+    assert len(keys) == len(set(keys))
+    carried = rig.workspace._carry_owner_state()
+    assert set(carried) == set(keys)
+    assert carried["walking"] is False and carried["walk_state"] is None
+    assert carried["drape"] is not None
 
 
 def test_an_owner_who_framed_the_plan_keeps_the_camera_through_an_agents_picture(rig: Rig) -> None:
@@ -163,10 +226,8 @@ def test_an_owner_who_framed_the_plan_keeps_the_camera_through_an_agents_picture
     camera.snap()
     turned = camera.pose
     rig.workspace.set_mode(WorkspaceMode.PLAN)
-    with pytest.raises(CaptureRefused):
-        rig.workspace.capture.agent_picture((640, 360))
-    _ready_unseen(rig)
-    answer = rig.workspace.capture.agent_picture((640, 360))
+    rig.settle(150)
+    answer = _agent_picture(rig)
     assert answer["eye"] == pytest.approx(turned.eye), "the owner's own view"
     assert rig.workspace.camera.pose == turned
     rig.workspace.set_mode(WorkspaceMode.VIEW3D)
@@ -307,11 +368,8 @@ def test_a_closed_tour_dialog_is_not_work_in_use_and_survives_the_swap(rig: Rig)
     dialog.close()
     rig.qtbot.waitUntil(lambda: not dialog.isVisible(), timeout=3000)
     rig.workspace.set_mode(WorkspaceMode.PLAN)
-    with pytest.raises(CaptureRefused) as refused:
-        capture.agent_picture((640, 360))
-    assert refused.value.code == "warming_up", "not hidden_view: the dialog is closed"
-    _ready_unseen(rig)
-    assert capture.agent_picture((640, 360))["image_width_px"] == 640
+    rig.settle(150)
+    assert _agent_picture(rig)["image_width_px"] == 640
     assert capture.dialog is dialog, "the closed dialog and its unsaved tour are kept"
     rig.workspace.set_mode(WorkspaceMode.VIEW3D)
     rig.open_3d()
@@ -320,18 +378,15 @@ def test_a_closed_tour_dialog_is_not_work_in_use_and_survives_the_swap(rig: Rig)
 
 def test_settings_only_set_in_the_hidden_view_are_carried_to_the_owners_next_view(rig: Rig) -> None:
     """Photo mode and Cutaway set in the hidden view do not refuse the agent; the owner's
-    next 3D view has them again."""
+    next 3D view has them again (now over the owner's own taken-over engine, #1271)."""
     rig.bed(100.0, 100.0)
     rig.open_3d()
     workspace, capture = rig.workspace, rig.workspace.capture
     capture.set_photo_mode(True)
     workspace.set_cutaway(True)
     workspace.set_mode(WorkspaceMode.PLAN)
-    with pytest.raises(CaptureRefused) as refused:
-        capture.agent_picture((640, 360))
-    assert refused.value.code == "warming_up"
-    _ready_unseen(rig)
-    capture.agent_picture((640, 360))
+    rig.settle(150)
+    _agent_picture(rig)
     workspace.set_mode(WorkspaceMode.VIEW3D)
     rig.open_3d()
     assert capture.photo_mode and workspace.cutaway_action.isChecked()
@@ -345,7 +400,7 @@ def test_an_owner_walking_in_the_hidden_view_walks_on_from_the_same_spot(rig: Ri
 
     rig.bed(100.0, 100.0)
     rig.open_3d()
-    workspace, capture = rig.workspace, rig.workspace.capture
+    workspace = rig.workspace
     assert workspace.set_walking(True)
     walk = workspace.walk
     start = walk.state
@@ -353,11 +408,8 @@ def test_an_owner_walking_in_the_hidden_view_walks_on_from_the_same_spot(rig: Ri
     walked = (start.east + 300.0, start.north - 200.0)
     walk._state = WalkState(walked[0], walked[1], 123.0, -12.0, 0.0, walked)
     workspace.set_mode(WorkspaceMode.PLAN)
-    with pytest.raises(CaptureRefused) as refused:
-        capture.agent_picture((640, 360))
-    assert refused.value.code == "warming_up", "walking is not work in use"
-    _ready_unseen(rig)
-    capture.agent_picture((640, 360))
+    rig.settle(150)
+    _agent_picture(rig)
     workspace.set_mode(WorkspaceMode.VIEW3D)
     rig.open_3d()
     assert workspace.walking
@@ -374,18 +426,16 @@ def test_a_walk_not_yet_taken_up_survives_a_second_swap(rig: Rig) -> None:
 
     rig.bed(100.0, 100.0)
     rig.open_3d()
-    workspace, capture = rig.workspace, rig.workspace.capture
+    workspace = rig.workspace
     assert workspace.set_walking(True)
     start = workspace.walk.state
     walked = (start.east + 300.0, start.north - 200.0)
     workspace.walk._state = WalkState(walked[0], walked[1], 123.0, -12.0, 0.0, walked)
     for _swap in range(2):
         workspace.set_mode(WorkspaceMode.PLAN)
-        with pytest.raises(CaptureRefused):
-            capture.agent_picture((640, 360))
-        _ready_unseen(rig)
-        capture.agent_picture((640, 360))
-        workspace.set_mode(WorkspaceMode.VIEW3D)   # not settled: the document is not shown yet
+        rig.settle(150)
+        _agent_picture(rig)
+        workspace.set_mode(WorkspaceMode.VIEW3D)   # over the same engine, back and forth
     rig.open_3d()
     assert workspace.walking
     after = workspace.walk.state
@@ -458,14 +508,13 @@ def test_set_3d_walk_off_cancels_carried_walk_before_document_shown(rig: Rig) ->
 
     rig.bed(100.0, 100.0)
     rig.open_3d()
-    workspace, capture = rig.workspace, rig.workspace.capture
+    workspace = rig.workspace
     assert workspace.set_walking(True)
     workspace.set_mode(WorkspaceMode.PLAN)
-    with pytest.raises(CaptureRefused):
-        capture.agent_picture((640, 360))
-    _ready_unseen(rig)
-    capture.agent_picture((640, 360))
-    # Enter 3D without settling: carried walk is pending while build holds.
+    rig.settle(150)
+    _agent_picture(rig)
+    workspace._end_agent_engine()   # the agent's warm time ends before the owner returns
+    # Enter 3D without settling: carried walk is pending while the new build holds.
     workspace.set_mode(WorkspaceMode.VIEW3D)
     assert workspace.walk_pending and not workspace.walking
 
@@ -484,13 +533,12 @@ def test_reset_view_cancels_carried_walk_before_document_shown(rig: Rig) -> None
     """#1061: Reset 3D View during the build hold cancels a carried walk."""
     rig.bed(100.0, 100.0)
     rig.open_3d()
-    workspace, capture = rig.workspace, rig.workspace.capture
+    workspace = rig.workspace
     assert workspace.set_walking(True)
     workspace.set_mode(WorkspaceMode.PLAN)
-    with pytest.raises(CaptureRefused):
-        capture.agent_picture((640, 360))
-    _ready_unseen(rig)
-    capture.agent_picture((640, 360))
+    rig.settle(150)
+    _agent_picture(rig)
+    workspace._end_agent_engine()
     workspace.set_mode(WorkspaceMode.VIEW3D)
     assert workspace.walk_pending and not workspace.walking
 
@@ -524,13 +572,11 @@ def test_unseen_startup_exception_does_not_fail_owners_first_open(rig: Rig) -> N
     rig.open_3d()
     assert rig.workspace.view3d_state is View3DState.RUNNING
 
-    # Returning to Plan mode after a healthy owner frame allows agent pictures again.
+    # Returning to Plan mode after a healthy owner frame allows agent pictures again
+    # (#1271: over the owner's warm hidden engine, answered without a wait).
     rig.workspace.set_mode(WorkspaceMode.PLAN)
-    with pytest.raises(CaptureRefused) as warming:
-        rig.workspace.capture.agent_picture((640, 360))
-    assert warming.value.code == "warming_up"
-    _ready_unseen(rig)
-    assert rig.workspace.capture.agent_picture((640, 360))["image_width_px"] == 640
+    rig.settle(150)
+    assert _agent_picture(rig)["image_width_px"] == 640
 
 
 def test_unseen_show_unseen_exception_clears_notice_and_leaves_owners_open_working(
@@ -573,13 +619,12 @@ def test_eye_height_change_preserves_carried_walk(rig: Rig) -> None:
     """#1061: changing eye height during the build hold keeps the carried walk pending."""
     rig.bed(100.0, 100.0)
     rig.open_3d()
-    workspace, capture = rig.workspace, rig.workspace.capture
+    workspace = rig.workspace
     assert workspace.set_walking(True)
     workspace.set_mode(WorkspaceMode.PLAN)
-    with pytest.raises(CaptureRefused):
-        capture.agent_picture((640, 360))
-    _ready_unseen(rig)
-    capture.agent_picture((640, 360))
+    rig.settle(150)
+    _agent_picture(rig)
+    workspace._end_agent_engine()
     workspace.set_mode(WorkspaceMode.VIEW3D)
     assert workspace.walk_pending and not workspace.walking
 
@@ -626,13 +671,12 @@ def test_mcp_walk_off_with_eye_height_cancels_carried_walk(rig: Rig) -> None:
 
     rig.bed(100.0, 100.0)
     rig.open_3d()
-    workspace, capture = rig.workspace, rig.workspace.capture
+    workspace = rig.workspace
     assert workspace.set_walking(True)
     workspace.set_mode(WorkspaceMode.PLAN)
-    with pytest.raises(CaptureRefused):
-        capture.agent_picture((640, 360))
-    _ready_unseen(rig)
-    capture.agent_picture((640, 360))
+    rig.settle(150)
+    _agent_picture(rig)
+    workspace._end_agent_engine()
     workspace.set_mode(WorkspaceMode.VIEW3D)
     assert workspace.walk_pending and not workspace.walking
 

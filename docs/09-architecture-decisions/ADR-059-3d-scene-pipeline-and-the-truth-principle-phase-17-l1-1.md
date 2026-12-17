@@ -2810,6 +2810,113 @@ field of view) — whether the owner wants it larger is a taste question for the
 Twinkling, the Milky Way and real constellations are out of scope: the star field is
 procedural, its turn is true.
 
+## ADR-059 addendum: the eye-level night sky band (#806, owner decision 2026-12-10)
+
+**Status**: Shipped in this package (2026-12-17). The previous addendum's eye-level
+shortfall is fixed for both the painted sky and every preset.
+
+**Decision**: give `SkySpec` a `sky_curve` — `PAINTED_SKY_CURVE` 0.09 by day (Qt's default
+horizon-to-top curve) and `NIGHT_SKY_CURVE` 0.45 at full night, mixed through twilight by
+`twilight_mix(t)` — and emit it as `skyCurve` from `quick3d/look.sky_properties` into the
+painted procedural sky. It spreads the horizon colour into the 5–23° band an eye-level
+viewer sees over the meadow without touching the exposure, the light probe, stars, moon or
+windows; the ordinary day sky is unchanged (`sky_curve == 0.09`). The curve was first
+measured at 0.35 on a 640 × 360 board; at the render tier's 1280 × 720 the June new moon's
+eye-level meadow read 1.01 of its sky there (21.4/21.5 at 640), so the night value is 0.45.
+
+**Measured** (RTX 4070 / Direct3D 11, High, 1280 × 720, `render_beauty_board.py --night`,
+the render-tier gate's own size):
+
+| Case | Survey meadow / sky (ratio) | Eye-level sky / meadow (ratio) |
+|---|---|---|
+| quarter, west | 17.9 / 28.8 (0.62) | 25.5 / 22.4 (0.88) |
+| full, high | 12.0 / 32.5 (0.37) | 29.3 / 16.0 (0.55) |
+| full, low | 19.4 / 33.0 (0.59) | 29.7 / 23.5 (0.79) |
+| new moon | 5.5 / 23.3 (0.24) | 21.1 / 7.8 (0.37) |
+| new moon, June | 16.2 / 24.8 (0.65) | 21.1 / 20.1 (0.95) |
+| crescent | 11.7 / 24.0 (0.49) | 21.1 / 15.1 (0.71) |
+| waning quarter | 19.1 / 29.6 (0.64) | 25.9 / 24.0 (0.93) |
+| full, high, north 45° | 12.0 / 32.4 (0.37) | 29.3 / 16.4 (0.56) |
+| Sydney, full | 8.8 / 31.9 (0.28) | 29.3 / 13.2 (0.45) |
+
+Eye level went from brighter than the sky on five of nine nights (7 of 9 after #895) to
+under it on all nine (worst 0.95); the survey gate stays under 0.75 (0.24–0.65). Moonless
+December reads 5.52, full high 12.00 (> new + 2); stars 352–447, the high full moon's star
+light 20 649 < the new moon's 35 000; the disc's lit shares stay inside the 0.2 tolerance;
+lit windows 151/0 warm pixels at this size. The `--dusk` sweep is monotone for the frame,
+the ground and the default framing at both presets: High's sunset step 0.00568 under the
+day ramp's largest 0.01869, Low's 0.00559 under 0.01726; the set-sun worst dip −1.7 (High)
+and −1.73 (Low), bound 10. No new pass, geometry or `.ogp` change.
+
+**Pinned by**: `tests/integration/test_view3d_night_render.py` (both cameras),
+`tests/unit/test_quick3d_pure.py::test_the_painted_sky_curve_spreads_the_horizon_at_night`,
+`test_view3d_looks_render.py::test_dusk_fades_and_sunset_is_no_cliff`.
+
+## ADR-059 addendum: ground pond water — plan picture, ripples and sky/cloud reflection (#1273)
+
+**Status**: Shipped in this package (2026-12-17), per the issue's request after the owner's
+manual test of PR #1272 (`fc96a7c3c`): two identical ponds in one plan, a raised one and a
+ground one, showed completely different textures.
+
+**Decision.**
+
+1. **Ground ponds show the plan's water picture.** `surfaces._pond` gives the ground water
+   part `fill_texture=True` and the item's `uv_origin_of(record)` (the canvas's phase,
+   exactly like `_raised_pool`); `MeshPart` allows a `fill_texture` part to stay
+   `ground_detail` for the `water` kind only (it stands 1 cm over the baked paint and is
+   never picked, like every ground_detail part). The shader samples `uFill` and linearises
+   it with the ground's own polynomial, multiplied by the mesh's vertex colour, so a
+   natural organic pond keeps its `NATURAL_POND_WATER_WEIGHT` olive weighting and a formal
+   ground pond reads like a raised pool.
+2. **Ripples and tonal variation in the existing pass.** `water.frag` (and its screen-door
+   copy `water_door.frag`, still generated as the look plus the dither) adds three
+   travelling waves in plan UV space (wavelengths ~69, 43 and 30 cm; slope 0.075 ≈ 4° at
+   the steepest) driven by `uTime = root.windTime` (0 at rest, deterministic stills), tilts
+   `NORMAL` in `MAIN()` from `NORMAL` and `UV0` (the varyings are in scope only in `MAIN`),
+   and adds a zero-mean ±5 % crest/trough tonal ripple to the albedo. Sun diffuse, the
+   soft-capped GGX glint (`SPECULAR_LIGHT`) and the sky probe (`IBL_PROBE`) all use the
+   tilted normal. No new pass, no new texture, no geometry change.
+3. **A soft visible sky/cloud reflection that keeps the hue.** `IBL_PROBE` uses
+   Fresnel `0.07 + 0.93 * (1 - ndv)^4` with `uReflect` 0.60 (was 0.04 Schlick × 0.15,
+   which left 0.3 % of the sky at ordinary angles) over the plan's own `qt_sampleGlossy`
+   probe, with cloud-like patches `mix(0.55, 1.45, waterCloud(reflected.xz, uTime))`
+   anchored to the reflected direction. `uTime` is declared on `waterLook`, `waterDoor`
+   and the `shaderWarmer` water material (the uniform contract test checks every `u*`).
+
+**Measured** (RTX 4070 / Direct3D 11, High; 960 × 540 captures of `family-garden` (formal
+ground pond) and `japanese-garden` (natural organic pond) at noon (sun 50°/180°) and golden
+hour (15°/280°); the mask is the screen-space pixels that changed between the base and the
+branch — the water surface; before = base commit):
+
+| Plan / light | Water luma mean | Luma std (p95) | Hue | Clipped pixels | Mean abs change |
+|---|---|---|---|---|---|
+| family-garden noon | 117.0 → 120.0 | 25.8 → 28.1 (132.7 → 155.3) | 199.5° → 199.7° | 0 → 0 | 10.6 |
+| family-garden golden | 115.1 → 119.3 | 24.5 → 26.7 (130.1 → 153.4) | 199.8° → 200.2° | 1 → 1 | 10.5 |
+| japanese-garden noon | 74.7 → 82.1 | 26.6 → 28.9 (103.3 → 122.8) | 176.0° → 183.5° | 0 → 0 | 9.8 |
+| japanese-garden golden | 74.0 → 82.9 | 25.6 → 27.8 (102.0 → 122.1) | 175.6° → 184.1° | 0 → 0 | 11.5 |
+
+The noon/golden hue moves at most 0.6° after the change (no lavender at golden hour); the
+single clipped pixel in the golden family-garden mask is pre-existing (1 before, 1 after).
+The committed morning-glint gate (`test_the_pond_s_morning_glint_does_not_clip`) passes with
+the new reflection (`uReflect` 0.60, RTX 4070, 2026-12-17): the sun glint still does not clip.
+Reflection contribution (same frame with `uReflect` 0.60 vs 0.0 at noon, 59 831 water
+pixels): mean luma 138.95 → 142.64 (+3.69), delta std 2.32, abs delta 95th percentile 8.57,
+hue 197.63° → 197.97° (Δ0.34°), 0 clipped (max luma 202.9). Ripple motion between
+`wind_time_s` 0 and 2.5 on the water mask (56 761 pixels at noon, 86 393 at golden): all
+noon and 66 350 golden water pixels change, mean abs 3.55 / 3.64 luma (p95 6.0 / 12.0),
+while mean luma (142.86 → 143.00; 63.12 → 63.13) and hue (198.1°; 210.4°) hold. Raised
+pool and ground pond with the same 300 × 220 cm record, colour, pattern and paint origin,
+top-down: raised water mean luma 63.6 (std 15.7), ground 66.1 (std 16.5), mean RGB
+(9.2, 71.0, 149.8) vs (9.6, 74.0, 155.0) — the two ponds now read the same picture and
+shader. Budget: same two passes, arithmetic only; no new full-screen pass or texture.
+
+**Pinned by**: `tests/integration/test_quick3d_render.py::test_a_ground_pond_shows_the_plans_water_picture`
+(ground formal + natural frames, variation, hue/green weighting, raised-vs-ground
+consistency), `tests/unit/test_scene3d_l4_surfaces.py::test_a_pond_is_water_inside_a_stone_coping`
+(fill_texture and canvas UV phase), `tests/integration/test_built_materials_render.py::test_the_pond_s_morning_glint_does_not_clip`,
+`tests/unit/test_quick3d_qml.py` (door drift and uniform declaration contracts),
+`tests/unit/test_scene3d_materials_and_built_polish.py::TestBuiltSurfaceParameters::test_water_shaders_decouple_ssr_roughness_from_glint_roughness`.
+
 ## ADR-059 addendum: the opening view, the turf, the kettle and the bark (#888)
 
 **Status**: Proposed (2026-11-28, 3D backlog package; awaiting the 3D review and the owner).

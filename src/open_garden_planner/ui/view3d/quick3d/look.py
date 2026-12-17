@@ -293,6 +293,7 @@ def sky_properties(sky: SkySpec) -> dict[str, object]:
         "groundBottomColor": sky.ground_bottom,
         "sunColor": sky.sun_disc,
         "skyEnergy": float(sky.sky_energy),
+        "skyCurve": float(sky.sky_curve),
         "groundEnergy": float(sky.ground_energy),
         "groundCurve": float(sky.ground_curve),
         "sunEnergy": float(sky.sun_energy),

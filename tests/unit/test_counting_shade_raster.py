@@ -95,8 +95,118 @@ def test_qimage_counting_rasterizer_handles_more_than_255_overlapping_casters(qt
     poly = [list(_rect(20.0, 20.0, 60.0, 60.0))]
     groups = [poly for _ in range(300)]
     counts = count_rasterize_polygons_qimage(groups, grid)
-    assert int(counts[5, 5]) == 300
-    assert int(counts[0, 0]) == 0
+    assert int(counts.counts[5, 5]) == 300
+    assert int(counts.counts[0, 0]) == 0
+    assert not bool(counts.boundary[5, 5])
+
+
+def test_counting_path_resolves_boundary_cells_to_the_weighted_map(qtbot: Any) -> None:
+    """#855: a cell centre on a shadow polygon edge is painted by QPainter's fill
+    rule and excluded by the strict rule; the counting path flags it, resolves it
+    with exact geometry and matches the weighted map cell for cell."""
+    from open_garden_planner.core.shade_aggregation import _counting_sun_factor
+
+    grid = HeatmapGrid.for_rect(0.0, 0.0, 120.0, 120.0, cell_cm=10.0)
+    casters = [
+        # footprint edge x = 5/15 puts the swept shadow's vertical edge exactly on
+        # grid column 1's centre (x = 15) at low suns
+        IdentifiedCaster(
+            "edge-rect",
+            (((5.0, 5.0), (15.0, 5.0), (15.0, 35.0), (5.0, 35.0)),),
+            height_cm=80.0, transmittance=0.75,
+        ),
+        IdentifiedCaster(
+            "rotated",
+            ((((50.0, 50.0), (90.0, 55.0), (84.0, 85.0), (44.0, 80.0)),)),
+            height_cm=120.0, transmittance=0.5,
+        ),
+        IdentifiedCaster(
+            "opaque",
+            (((20.0, 0.0), (40.0, 0.0), (40.0, 20.0), (20.0, 20.0)),),
+            height_cm=60.0,
+        ),
+    ]
+    grouped = [
+        GroupedCaster(c.footprints, c.height_cm, c.base_cm, transmittance=c.transmittance)
+        for c in casters
+    ]
+    for elevation, azimuth in ((10.0, 100.0), (35.0, 200.0)):
+        weighted = compute_weighted_shadows(grouped, elevation, azimuth)
+        assert weighted is not None
+        expected = _weighted_sun_factor(weighted, grid, rasterize_polygons_qimage)
+        union, owned = compute_grouped_shadows(grouped, elevation, azimuth)
+        raster = count_rasterize_polygons_qimage([owned[0]], grid)
+        assert raster.boundary.any(), "the axis-aligned shadow edge must flag its cells"
+        actual = _counting_sun_factor(
+            casters, owned, elevation, azimuth, grid,
+            rasterize_polygons_qimage, count_rasterize_polygons_qimage,
+            union_polygons_override=union,
+        )
+        assert actual is not None
+        np.testing.assert_allclose(actual, expected, atol=1e-5)
+
+
+def test_a_transparent_caster_casts_no_shade(qtbot: Any) -> None:
+    """#855: a caster whose explicit transmittance is 1.0 (a gabled greenhouse with
+    no frame, FR-SUN-16) is on the weighted path and lets all the sun through."""
+    grid = HeatmapGrid.for_rect(0.0, 0.0, 100.0, 100.0, cell_cm=10.0)
+    solid = IdentifiedCaster(
+        "house", (_rect(60.0, 20.0, 20.0, 20.0),), height_cm=100.0)
+    transparent = IdentifiedCaster(
+        "glass", (_rect(10.0, 20.0, 20.0, 20.0),), height_cm=100.0, transmittance=1.0)
+    alone = compute_sun_exposure(
+        [solid], (), *BERLIN, MIDSUMMER, grid, point_rasterizer_reference, step_minutes=60)
+    with_glass = compute_sun_exposure(
+        [solid, transparent], (), *BERLIN, MIDSUMMER, grid, point_rasterizer_reference,
+        step_minutes=60)
+    assert alone is not None and with_glass is not None
+    np.testing.assert_allclose(with_glass.minutes, alone.minutes, atol=1e-4)
+
+
+def test_many_lights_at_grazing_sun_match_the_weighted_map_without_the_partition(
+    qtbot: Any, monkeypatch: Any
+) -> None:
+    """#855: hundreds of garden lights at a grazing sun count per group instead of
+    the pairwise partition, and give the weighted path's map cell for cell."""
+    from open_garden_planner.core import shade_aggregation
+
+    grid = HeatmapGrid.for_rect(0.0, 0.0, 1000.0, 1000.0, cell_cm=20.0)
+    casters = [
+        IdentifiedCaster(
+            f"light-{i}",
+            # off the grid lines, so the map equality is about the algorithm and not
+            # about a cell centre lying exactly on a footprint edge (pinned separately)
+            (_rect(37.0 + (i % 20) * 45.0, 41.0 + (i // 20) * 45.0, 12.0, 12.0),),
+            height_cm=80.0, transmittance=0.75,
+        )
+        for i in range(120)
+    ]
+    grouped = [
+        GroupedCaster(c.footprints, c.height_cm, c.base_cm, transmittance=c.transmittance)
+        for c in casters
+    ]
+    weighted = compute_weighted_shadows(grouped, 10.0, 100.0)
+    assert weighted is not None
+    expected = _weighted_sun_factor(weighted, grid, rasterize_polygons_qimage)
+
+    def fail(*_args, **_kwargs):
+        raise AssertionError("the pairwise partition must not run")
+
+    monkeypatch.setattr(shade_aggregation, "compute_weighted_shadows", fail)
+    result = compute_sun_exposure(
+        casters, (), *BERLIN, MIDSUMMER, grid, rasterize_polygons_qimage,
+        count_rasterize=count_rasterize_polygons_qimage, step_minutes=15,
+    )
+    assert result is not None
+    # compare a single sample directly (the day loop uses the same factor function)
+    union, owned = compute_grouped_shadows(grouped, 10.0, 100.0)
+    actual = _counting_sun_factor(
+        casters, owned, 10.0, 100.0, grid,
+        rasterize_polygons_qimage, count_rasterize_polygons_qimage,
+        union_polygons_override=union,
+    )
+    assert actual is not None
+    np.testing.assert_allclose(actual, expected, atol=1e-5)
 
 
 def test_qimage_counting_path_handles_many_lights_at_grazing_sun(qtbot: Any) -> None:
