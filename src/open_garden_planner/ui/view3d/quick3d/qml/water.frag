@@ -36,7 +36,8 @@ float waterLuma(vec3 c)
 // the first wave does not stripe a SOLID pond (3D review round 1). Returns the slope
 // (gradient of the height field) so the normal leans with the crests.
 // The angular speeds are whole cycles per the 3600 s wind-clock wrap (401, -487 and
-// 659 cycles; waterCloud 7 and 5), so the phases are seamless across the wrap.
+// 659 cycles; waterCloud 10 cycles on each axis, so its 2.3 / 1.7 / 3.1 / 1.1 / 4.7
+// harmonics are the whole cycles 23 / 17 / 31 / 11 / 47), so the phases are seamless.
 vec2 waterRippleSlope(vec2 uv, float time)
 {
     vec2 p = uv * 6.2831853;
@@ -72,7 +73,7 @@ vec3 waterNormal(vec3 n, vec2 uv, float time)
 // own radiance, keeping its hue and the time of day.
 float waterCloud(vec2 plane, float time)
 {
-    vec2 q = plane * 2.4 + vec2(time * 0.01221730, time * 0.00872665);
+    vec2 q = plane * 2.4 + vec2(time * 0.01745329, time * 0.01745329);
     float c = sin(q.x * 2.3 + sin(q.y * 1.7 + 0.6)) * 0.55
             + sin(q.y * 3.1 - q.x * 1.1 + 2.1) * 0.30
             + sin((q.x + q.y) * 4.7 + 4.3) * 0.15;

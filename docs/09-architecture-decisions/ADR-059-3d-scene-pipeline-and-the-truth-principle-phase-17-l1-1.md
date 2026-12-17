@@ -2873,7 +2873,9 @@ ground one, showed completely different textures.
    travelling waves in plan UV space (wavelengths ~69, 43 and 30 cm; wave weights
    0.38 / 0.34 / 0.28 so the first wave does not stripe a SOLID pond, 3D review round 1;
    angular speeds 401, -487 and 659 whole cycles per the 3600 s wind-clock wrap, with
-   `waterCloud` drifting 7 and 5 cycles; slope 0.075 ≈ 4° at
+   `waterCloud` drifting 10 cycles on
+   each axis (its inner 2.3 / 1.7 / 3.1 / 1.1 / 4.7 harmonics are the whole cycles
+   23 / 17 / 31 / 11 / 47); slope 0.075 ≈ 4° at
    the steepest) driven by `uTime = root.windTime` (0 at rest, deterministic stills), tilts
    `NORMAL` in `MAIN()` from `NORMAL` and `UV0` (the varyings are in scope only in `MAIN`),
    and adds a zero-mean ±5 % crest/trough tonal ripple to the albedo. Sun diffuse, the

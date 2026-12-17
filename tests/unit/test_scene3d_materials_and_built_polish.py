@@ -148,9 +148,15 @@ class TestBuiltSurfaceParameters:
                                   ("1.15017198", 659)):
                 assert src.count(speed) == 2, shader  # slope and height
                 assert abs(float(speed) * 3600.0 - cycles * 2.0 * math.pi) < 1e-4, shader
-            for speed, cycles in (("0.01221730", 7), ("0.00872665", 5)):
-                assert src.count(speed) == 1, shader  # waterCloud drift
-                assert abs(float(speed) * 3600.0 - cycles * 2.0 * math.pi) < 1e-4, shader
+            # waterCloud drifts 10 cycles per 3600 s on both axes, so its inner
+            # 2.3 / 1.7 / 3.1 / 1.1 / 4.7 harmonics are whole cycles too (round 2 P2)
+            cloud = "0.01745329"
+            assert src.count(cloud) == 2, shader
+            cloud_cycles = float(cloud) * 3600.0 / (2.0 * math.pi)
+            assert abs(cloud_cycles - 10.0) < 1e-4, shader
+            for harmonic in (2.3, 1.7, 3.1, 1.1, 4.7):
+                value = cloud_cycles * harmonic
+                assert abs(value - round(value)) < 1e-3, shader
 
 
 class TestNightMinimumFill:

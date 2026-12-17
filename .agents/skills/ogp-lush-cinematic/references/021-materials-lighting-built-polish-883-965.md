@@ -92,7 +92,7 @@ fill) or `004` (material roughness/specular), this reference is the current auth
   `ground_detail` part for the `water` kind only.
 - `water.frag` / `water_door.frag` add three plan-space travelling ripples (weights
   0.38 / 0.34 / 0.28 so the first wave does not stripe a SOLID pond; whole-cycle angular
-  speeds 401, -487 and 659 per the 3600 s wind-clock wrap, `waterCloud` 7 and 5; slope
+  speeds 401, -487 and 659 per the 3600 s wind-clock wrap, `waterCloud` 10 cycles on both axes (inner harmonics 23 / 17 / 31 / 11 / 47); slope
   0.075, `uTime = root.windTime`; 0 = still), tilt `NORMAL` in `MAIN()` (pass
   `NORMAL`/`UV0` into the helper), add ±5 % zero-mean tonal variation, and lift the sky
   probe with a capped Fresnel `0.12 + 0.38*(1 - ndv)^4`, `uReflect` 0.25, and
