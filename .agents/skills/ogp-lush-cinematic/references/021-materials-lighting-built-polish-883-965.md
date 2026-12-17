@@ -90,15 +90,21 @@ fill) or `004` (material roughness/specular), this reference is the current auth
   (formal pools like raised pools; natural ponds multiply it by
   `NATURAL_POND_WATER_WEIGHT` olive in `VAR_COLOR.rgb`). `MeshPart` allows a fill picture on a
   `ground_detail` part for the `water` kind only.
-- `water.frag` / `water_door.frag` add three plan-space travelling ripples (slope 0.075,
-  `uTime = root.windTime`; 0 = still), tilt `NORMAL` in `MAIN()` (pass `NORMAL`/`UV0` into
-  the helper), add ±5 % zero-mean tonal variation, and lift the sky probe with Fresnel
-  `0.07 + 0.93*(1 - ndv)^4`, `uReflect` 0.60, and `waterCloud` patches `mix(0.55, 1.45, …)`
-  anchored to the reflected direction. `uTime` is declared on waterLook, waterDoor and
+- `water.frag` / `water_door.frag` add three plan-space travelling ripples (weights
+  0.38 / 0.34 / 0.28 so the first wave does not stripe a SOLID pond; whole-cycle angular
+  speeds 401, -487 and 659 per the 3600 s wind-clock wrap, `waterCloud` 7 and 5; slope
+  0.075, `uTime = root.windTime`; 0 = still), tilt `NORMAL` in `MAIN()` (pass
+  `NORMAL`/`UV0` into the helper), add ±5 % zero-mean tonal variation, and lift the sky
+  probe with a capped Fresnel `0.12 + 0.38*(1 - ndv)^4`, `uReflect` 0.25, and
+  `waterCloud` patches `mix(0.55, 1.45, …)` anchored to the reflected direction. 3D
+  review round 1: `0.60` with `0.07 + 0.93*(1 - ndv)^4` washed golden-hour ponds
+  grey-lavender (+23.6°..+37.1° off the 2D fill, saturation 0.07-0.12); with the cap
+  `golden_hour_high` returns to 211.0° (+8.8°, sat 0.430), `sunset_high` 211.8°
+  (+9.5°), `noon_high` 198.1°. `uTime` is declared on waterLook, waterDoor and
   shaderWarmer.
-- Measured (960 × 540 High, RTX 4070): formal family-garden pond hue 199.5° → 199.7° noon
-  and 199.8° → 200.2° golden (p95 luma 132.7 → 155.3, 0 clipped); natural japanese-garden
-  pond hue 176.0° → 183.5° / 175.6° → 184.1°, luma 74.7 → 82.1; noon reflection on vs off
-  +3.69 luma mean (delta std 2.32, p95 8.57, hue Δ0.34°, 0 clipped); wind 0 → 2.5 s moves
-  the water (mean abs 3.55 luma) with mean luma and hue held; raised and ground 300 × 220
-  pond means 63.6 vs 66.1 luma. No new pass/texture.
+- Measured (960 × 540 High, RTX 4070): formal family-garden pond hue 199.5° → 199.2° noon
+  and 199.7° → 199.5° golden (luma std 25.0 → 28.8, 0 clipped); natural japanese-garden
+  pond hue 176.9° → 178.5° / 176.5° → 178.5°, luma 75.8 → 78.5; noon reflection on (0.25)
+  vs off +1.37 luma mean (delta std 0.81, p95 3.07, hue Δ0.14°, 0 clipped); wind 0 → 2.5 s
+  moves the water (mean abs 3.53 luma) with mean luma and hue held; raised and ground
+  300 × 220 pond means 63.6 vs 66.1 luma. No new pass/texture.

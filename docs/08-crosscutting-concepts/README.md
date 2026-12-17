@@ -10673,8 +10673,10 @@ so Ultra SSR renders soft, realistic water reflections instead of sharp building
 Since #1273 a ground pond's water is a `fill_texture` `ground_detail` part (`surfaces._pond`,
 canvas-phase UVs; `MeshPart` allows that for `water` only) and both ground ponds and raised
 pools sample the plan's water picture, tilt `NORMAL` with three plan-space wind ripples
-(`uTime = root.windTime`), add ±5 % tone, and use Fresnel `0.07 + 0.93*(1-ndv)^4` × `uReflect`
-0.60 with `waterCloud` patches `mix(0.55, 1.45)` over the plan's probe; `water_door.frag`
+(`uTime = root.windTime`; weights 0.38 / 0.34 / 0.28, whole-cycle speeds per the 3600 s
+wind wrap), add ±5 % tone, and use a capped Fresnel `0.12 + 0.38*(1-ndv)^4` × `uReflect`
+0.25 with `waterCloud` patches `mix(0.55, 1.45)` over the plan's probe (3D review round 1:
+0.60 with 0.07+0.93 washed golden-hour ponds grey-lavender); `water_door.frag`
 remains the look plus the screen door. How to add a surface: an entry in `SURFACES`
 (§4 of `ogp-lush-cinematic` for its range), the palette entries or the builder that name it,
 and — with a picture — a pattern the canvas ships; the drift guard is

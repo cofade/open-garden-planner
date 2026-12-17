@@ -2870,14 +2870,19 @@ ground one, showed completely different textures.
    ground pond reads like a raised pool.
 2. **Ripples and tonal variation in the existing pass.** `water.frag` (and its screen-door
    copy `water_door.frag`, still generated as the look plus the dither) adds three
-   travelling waves in plan UV space (wavelengths ~69, 43 and 30 cm; slope 0.075 ≈ 4° at
+   travelling waves in plan UV space (wavelengths ~69, 43 and 30 cm; wave weights
+   0.38 / 0.34 / 0.28 so the first wave does not stripe a SOLID pond, 3D review round 1;
+   angular speeds 401, -487 and 659 whole cycles per the 3600 s wind-clock wrap, with
+   `waterCloud` drifting 7 and 5 cycles; slope 0.075 ≈ 4° at
    the steepest) driven by `uTime = root.windTime` (0 at rest, deterministic stills), tilts
    `NORMAL` in `MAIN()` from `NORMAL` and `UV0` (the varyings are in scope only in `MAIN`),
    and adds a zero-mean ±5 % crest/trough tonal ripple to the albedo. Sun diffuse, the
    soft-capped GGX glint (`SPECULAR_LIGHT`) and the sky probe (`IBL_PROBE`) all use the
    tilted normal. No new pass, no new texture, no geometry change.
 3. **A soft visible sky/cloud reflection that keeps the hue.** `IBL_PROBE` uses
-   Fresnel `0.07 + 0.93 * (1 - ndv)^4` with `uReflect` 0.60 (was 0.04 Schlick × 0.15,
+   Fresnel `0.12 + 0.38 * (1 - ndv)^4` with `uReflect` 0.25 (capped after 3D review
+   round 1: 0.60 with 0.07 + 0.93 washed golden-hour ponds grey-lavender, +23.6° to
+   +37.1° off the 2D fill hue; was 0.04 Schlick × 0.15,
    which left 0.3 % of the sky at ordinary angles) over the plan's own `qt_sampleGlossy`
    probe, with cloud-like patches `mix(0.55, 1.45, waterCloud(reflected.xz, uTime))`
    anchored to the reflected direction. `uTime` is declared on `waterLook`, `waterDoor`
@@ -2886,36 +2891,43 @@ ground one, showed completely different textures.
 **Measured** (RTX 4070 / Direct3D 11, High; 960 × 540 captures of `family-garden` (formal
 ground pond) and `japanese-garden` (natural organic pond) at noon (sun 50°/180°) and golden
 hour (15°/280°); the mask is the screen-space pixels that changed between the base and the
-branch — the water surface; before = base commit):
+branch — the water surface; before = base commit, after = the capped reflection of 3D review
+round 1, `uReflect` 0.25 with Fresnel `0.12 + 0.38 * (1 - ndv)^4`):
 
 | Plan / light | Water luma mean | Luma std (p95) | Hue | Clipped pixels | Mean abs change |
 |---|---|---|---|---|---|
-| family-garden noon | 117.0 → 120.0 | 25.8 → 28.1 (132.7 → 155.3) | 199.5° → 199.7° | 0 → 0 | 10.6 |
-| family-garden golden | 115.1 → 119.3 | 24.5 → 26.7 (130.1 → 153.4) | 199.8° → 200.2° | 1 → 1 | 10.5 |
-| japanese-garden noon | 74.7 → 82.1 | 26.6 → 28.9 (103.3 → 122.8) | 176.0° → 183.5° | 0 → 0 | 9.8 |
-| japanese-garden golden | 74.0 → 82.9 | 25.6 → 27.8 (102.0 → 122.1) | 175.6° → 184.1° | 0 → 0 | 11.5 |
+| family-garden noon | 118.0 → 117.5 | 25.0 → 28.8 (132.8 → 153.4) | 199.5° → 199.2° | 0 → 0 | 11.1 |
+| family-garden golden | 115.9 → 115.8 | 23.8 → 27.7 (130.2 → 150.9) | 199.7° → 199.5° | 0 → 0 | 10.9 |
+| japanese-garden noon | 75.8 → 78.5 | 25.8 → 28.9 (102.1 → 119.7) | 176.9° → 178.5° | 0 → 0 | 7.2 |
+| japanese-garden golden | 74.9 → 78.0 | 24.7 → 27.9 (100.4 → 117.9) | 176.5° → 178.5° | 0 → 0 | 7.2 |
 
-The noon/golden hue moves at most 0.6° after the change (no lavender at golden hour); the
-single clipped pixel in the golden family-garden mask is pre-existing (1 before, 1 after).
-The committed morning-glint gate (`test_the_pond_s_morning_glint_does_not_clip`) passes with
-the new reflection (`uReflect` 0.60, RTX 4070, 2026-12-17): the sun glint still does not clip.
-Reflection contribution (same frame with `uReflect` 0.60 vs 0.0 at noon, 59 831 water
-pixels): mean luma 138.95 → 142.64 (+3.69), delta std 2.32, abs delta 95th percentile 8.57,
-hue 197.63° → 197.97° (Δ0.34°), 0 clipped (max luma 202.9). Ripple motion between
-`wind_time_s` 0 and 2.5 on the water mask (56 761 pixels at noon, 86 393 at golden): all
-noon and 66 350 golden water pixels change, mean abs 3.55 / 3.64 luma (p95 6.0 / 12.0),
-while mean luma (142.86 → 143.00; 63.12 → 63.13) and hue (198.1°; 210.4°) hold. Raised
-pool and ground pond with the same 300 × 220 cm record, colour, pattern and paint origin,
-top-down: raised water mean luma 63.6 (std 15.7), ground 66.1 (std 16.5), mean RGB
-(9.2, 71.0, 149.8) vs (9.6, 74.0, 155.0) — the two ponds now read the same picture and
-shader. Budget: same two passes, arithmetic only; no new full-screen pass or texture.
+The noon/golden hue moves at most 2.0° after the change (no lavender at golden hour) and no
+water pixel clips. 3D review round 1 measured the Beauty Board's `bench_small` pond at
+1280 × 720 before and after the cap: with the first cut (`0.60` and `0.07 + 0.93`, plus
+`1.45×` cloud patches) `golden_hour_high` read 229.6° (sat 0.119, +23.6° to +37.1° off its
+202.3° 2D fill) and `sunset_high` 220.1° (+17.8°); after the cap `golden_hour_high` reads
+211.0° (+8.8°, sat 0.430, luma 68.7), `sunset_high` 211.8° (+9.5°, sat 0.577, luma 56.8)
+and `noon_high` 198.1° (sat 0.776, luma 137.3, std 14.7). The committed morning-glint gate
+(`test_the_pond_s_morning_glint_does_not_clip`) passes with the final reflection (`uReflect`
+0.25, RTX 4070, 2026-12-17): the sun glint still does not clip. Reflection contribution
+(same frame with `uReflect` 0.25 vs 0.0 at noon, 59 626 water pixels): mean luma
+138.96 → 140.33 (+1.37), delta std 0.81, abs delta 95th percentile 3.07, hue
+197.69° → 197.83° (Δ0.14°), 0 clipped (max luma 202.8). Ripple motion between `wind_time_s`
+0 and 2.5 on the water mask (55 978 pixels at noon, 86 193 at golden): all noon and 64 933
+golden water pixels change, mean abs 3.53 / 2.48 luma (p95 7.0 / 6.0), while mean luma
+(140.45 → 140.63; 57.28 → 57.29) and hue (197.9°; 209.1°) hold. Raised pool and ground pond
+with the same 300 × 220 cm record, colour, pattern and paint origin, top-down: raised water
+mean luma 63.6 (std 15.6), ground 66.1 (std 16.5), mean RGB (9.2, 71.0, 149.8) vs
+(9.6, 73.9, 155.0) — the two ponds now read the same picture and shader. Budget: same two
+passes, arithmetic only; no new full-screen pass or texture.
 
 **Pinned by**: `tests/integration/test_quick3d_render.py::test_a_ground_pond_shows_the_plans_water_picture`
 (ground formal + natural frames, variation, hue/green weighting, raised-vs-ground
 consistency), `tests/unit/test_scene3d_l4_surfaces.py::test_a_pond_is_water_inside_a_stone_coping`
 (fill_texture and canvas UV phase), `tests/integration/test_built_materials_render.py::test_the_pond_s_morning_glint_does_not_clip`,
 `tests/unit/test_quick3d_qml.py` (door drift and uniform declaration contracts),
-`tests/unit/test_scene3d_materials_and_built_polish.py::TestBuiltSurfaceParameters::test_water_shaders_decouple_ssr_roughness_from_glint_roughness`.
+`tests/unit/test_scene3d_materials_and_built_polish.py::TestBuiltSurfaceParameters::test_water_shaders_decouple_ssr_roughness_from_glint_roughness`,
+`tests/unit/test_scene3d_materials_and_built_polish.py::TestBuiltSurfaceParameters::test_water_reflection_and_ripples_stay_in_hue_and_wrap_seamlessly`.
 
 ## ADR-059 addendum: the opening view, the turf, the kettle and the bark (#888)
 

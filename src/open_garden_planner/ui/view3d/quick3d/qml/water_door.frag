@@ -32,24 +32,27 @@ float waterLuma(vec3 c)
 }
 
 // #1273: the ripple field - three travelling waves whose wavelengths are ~69, 43
-// and 30 cm in plan space (UV0 is in 256 cm tiles). Returns the slope (gradient of
-// the height field) so the normal leans with the crests.
+// and 30 cm in plan space (UV0 is in 256 cm tiles), weighted 0.38 / 0.34 / 0.28 so
+// the first wave does not stripe a SOLID pond (3D review round 1). Returns the slope
+// (gradient of the height field) so the normal leans with the crests.
+// The angular speeds are whole cycles per the 3600 s wind-clock wrap (401, -487 and
+// 659 cycles; waterCloud 7 and 5), so the phases are seamless across the wrap.
 vec2 waterRippleSlope(vec2 uv, float time)
 {
     vec2 p = uv * 6.2831853;
     vec2 g = vec2(0.0);
-    g += vec2(0.84, 0.54) * cos(dot(p, vec2(0.84, 0.54)) * 3.7 + time * 0.70) * 0.50;
-    g += vec2(-0.47, 0.88) * cos(dot(p, vec2(-0.47, 0.88)) * 5.9 - time * 0.85 + 1.3) * 0.32;
-    g += vec2(0.62, -0.78) * cos(dot(p, vec2(0.62, -0.78)) * 8.6 + time * 1.15 + 4.1) * 0.18;
+    g += vec2(0.84, 0.54) * cos(dot(p, vec2(0.84, 0.54)) * 3.7 + time * 0.69987703) * 0.38;
+    g += vec2(-0.47, 0.88) * cos(dot(p, vec2(-0.47, 0.88)) * 5.9 - time * 0.84997535 + 1.3) * 0.34;
+    g += vec2(0.62, -0.78) * cos(dot(p, vec2(0.62, -0.78)) * 8.6 + time * 1.15017198 + 4.1) * 0.28;
     return g;
 }
 
 float waterRippleHeight(vec2 uv, float time)
 {
     vec2 p = uv * 6.2831853;
-    float h = sin(dot(p, vec2(0.84, 0.54)) * 3.7 + time * 0.70) * 0.50;
-    h += sin(dot(p, vec2(-0.47, 0.88)) * 5.9 - time * 0.85 + 1.3) * 0.32;
-    h += sin(dot(p, vec2(0.62, -0.78)) * 8.6 + time * 1.15 + 4.1) * 0.18;
+    float h = sin(dot(p, vec2(0.84, 0.54)) * 3.7 + time * 0.69987703) * 0.38;
+    h += sin(dot(p, vec2(-0.47, 0.88)) * 5.9 - time * 0.84997535 + 1.3) * 0.34;
+    h += sin(dot(p, vec2(0.62, -0.78)) * 8.6 + time * 1.15017198 + 4.1) * 0.28;
     return h;
 }
 
@@ -69,7 +72,7 @@ vec3 waterNormal(vec3 n, vec2 uv, float time)
 // own radiance, keeping its hue and the time of day.
 float waterCloud(vec2 plane, float time)
 {
-    vec2 q = plane * 2.4 + vec2(time * 0.012, time * 0.008);
+    vec2 q = plane * 2.4 + vec2(time * 0.01221730, time * 0.00872665);
     float c = sin(q.x * 2.3 + sin(q.y * 1.7 + 0.6)) * 0.55
             + sin(q.y * 3.1 - q.x * 1.1 + 2.1) * 0.30
             + sin((q.x + q.y) * 4.7 + 4.3) * 0.15;
@@ -158,10 +161,11 @@ void IBL_PROBE()
 #if QSSG_ENABLE_LIGHT_PROBE || defined(SAMPLE_PROBE_GLSLLIB)
     DIFFUSE += BASE_COLOR.rgb * uBody * waterLuma(qt_sampleDiffuse(NORMAL).rgb) * AO_FACTOR;
     float ndv = clamp(dot(NORMAL, VIEW_VECTOR), 0.0, 1.0);
-    // #1273: a gentle Fresnel (F0 0.07, power 4) over the plan's probe, with a wider
-    // cloud-tone band (0.55..1.45) so the soft sky patches read at ordinary viewing
-    // angles; still the probe's own hue and the day's own light
-    float fresnel = 0.07 + 0.93 * pow(1.0 - ndv, 4.0);
+    // #1273: a gentle Fresnel (F0 0.12, power 4, cap 0.50) over the plan's probe, with a
+    // wider cloud-tone band (0.55..1.45) so the soft sky patches read at ordinary viewing
+    // angles; still the probe's own hue and the day's own light. 3D review round 1: the
+    // 0.07+0.93 curve with uReflect 0.60 turned golden-hour ponds grey-lavender
+    float fresnel = 0.12 + 0.38 * pow(1.0 - ndv, 4.0);
     vec3 reflected = reflect(-VIEW_VECTOR, NORMAL);
     vec3 sky = qt_sampleGlossy(NORMAL, VIEW_VECTOR, uRough).rgb;
     sky *= mix(0.55, 1.45, waterCloud(reflected.xz, uTime));

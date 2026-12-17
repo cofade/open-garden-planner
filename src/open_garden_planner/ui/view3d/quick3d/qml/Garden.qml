@@ -1116,9 +1116,10 @@ Item {
                 property vector3d uTint: tintLinear
                 property real uBody: 0.5      // = the principled diffuse's (1 - specularAmount)
                 // #1273: a visible sky/cloud reflection at ordinary viewing angles
-                // (0.15 left only 0.3 % of the sky at the top-down Fresnel; 0.60 with
-                // the softer Fresnel below reads as soft sky patches without washing out hue)
-                property real uReflect: 0.60
+                // without swamping the water's own hue (0.15 left only 0.3 % of the sky
+                // at the top-down Fresnel; 0.60 with Fresnel 0.07+0.93 washed golden-hour
+                // ponds grey-lavender in 3D review round 1 - 0.25 with 0.12+0.38 holds)
+                property real uReflect: 0.25
                 // #1273: the wind clock drives the ripple field (0 at rest: stills)
                 property real uTime: root.windTime
                 // a crisp sun glint: 0.3 blew it over the pond, 0.05 still clipped ~23 %
@@ -1145,7 +1146,7 @@ Item {
                 property real uHasFill: patternMap ? 1.0 : 0.0
                 property vector3d uTint: tintLinear
                 property real uBody: 0.5
-                property real uReflect: 0.60
+                property real uReflect: 0.25
                 property real uTime: root.windTime
                 property real uRough: 0.02
                 property real uSsrRough: 0.40
@@ -2117,7 +2118,7 @@ Item {
                     property real uHasFill: 0.0
                     property vector3d uTint: Qt.vector3d(1, 1, 1)
                     property real uBody: 0.5
-                    property real uReflect: 0.60
+                    property real uReflect: 0.25
                     property real uTime: 0.0
                     property real uRough: 0.02
                     property real uSsrRough: 0.40
